@@ -146,6 +146,16 @@ func auxiliary_objects(col: int, tile_south: int) -> Array[Vector3i]:
 	return result
 
 
+## lookahead_tiles_tables: the 23 tiles drawn for a view heading (1/1024 turns),
+## each (east offset, south offset, detail level).
+func lookahead_tiles(heading: int) -> Array[Vector3i]:
+	var table := _r16(_sym("lookahead_tiles_tables") + ((heading & 0x3FF) >> 7) * 2)
+	var result: Array[Vector3i] = []
+	for i in 23:
+		result.append(Vector3i(_to_signed(mem[table + i * 3], 8), _to_signed(mem[table + i * 3 + 1], 8), mem[table + i * 3 + 2]))
+	return result
+
+
 func far_byte(table: String, index: int) -> int:
 	return mem[_far[table] + index]
 

@@ -35,6 +35,14 @@ var _prev_pos := Vector3.ZERO
 var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
 var _sign_nodes: Array[MeshInstance3D] = []
+## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
+const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): [node, shape name].
+var _animated: Array = []
+var _game_frame := 0  # state.game_frame
+var _shown_paint := 0
+## Placed shapes with lines: {node, name, rotation, unk, groups: [[mask, node]]}.
+var _line_objects: Array[Dictionary] = []
 var _status: Label
 var _start_place := PackedFloat64Array()
 
@@ -67,6 +75,7 @@ func _ready() -> void:
 		_build_labels()
 
 	camera = Camera3D.new()
+	camera.fov = ShapeMesh.CAMERA_FOV
 	camera.near = 0.5
 	camera.far = 1500.0
 	add_child(camera)
@@ -86,7 +95,9 @@ func _ready() -> void:
 			while done < int(shots[i]):
 				_prev_pos = _sim.position
 				_prev_yaw = _sim.yaw
+				_prev_basis = _sim.body_basis()
 				_sim.step(input)
+				_game_frame += 1
 				done += 1
 			_accum = 0.0
 			_update_drive_view(1.0, 1.0)
@@ -119,7 +130,8 @@ func _flags() -> Dictionary:
 		if not arg.begins_with("--"):
 			continue
 		var parts := arg.substr(2).split("=", true, 1)
-		flags[parts[0]] = parts[1] if parts.size() > 1 else true
+		if Debug.ENABLED or not parts[0] in Debug.DEBUG_FLAGS:
+			flags[parts[0]] = parts[1] if parts.size() > 1 else true
 	return flags
 
 
@@ -237,7 +249,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0, 1.0)
-	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   Backspace: restart   F: free camera   H: hide this"
+	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   Backspace: restart" + ("   F: free camera" if Debug.ENABLED else "") + "   H: hide this"
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -265,6 +277,7 @@ func _reset_car() -> void:
 	_prev_yaw = _sim.yaw
 	_prev_basis = _sim.body_basis()
 	_accum = 0.0
+	_game_frame = 0
 	_chase_snap = true
 
 
@@ -288,6 +301,7 @@ func _process_drive(delta: float) -> void:
 		_prev_yaw = _sim.yaw
 		_prev_basis = _sim.body_basis()
 		_sim.step(input)
+		_game_frame += 1
 		_accum -= tick
 	_update_drive_view(_accum / tick, 1.0 - exp(-delta * 6.0))
 
@@ -310,6 +324,8 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
+	_update_animated()
+	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
 	if _sim.crash_state == 1:
 		text += "   CRASHED - Backspace to restart"
@@ -411,20 +427,81 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 		x += 0.5
 	if span & 1:
 		z -= 0.5
-	_place(obj[0], maxi(obj[3], 0), obj[1], x, z, height)
+	var node := _place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
+	if obj[3] < 0 and node != null:
+		_animated.append([node, obj[0]])
 
 
 ## Places a shape at tile coordinates (tile units; +row is north) and a height
 ## in original units.
-func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float) -> void:
+func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false) -> MeshInstance3D:
 	var mesh := meshes.get_mesh(shape_name, paint)
 	if mesh == null:
-		return
+		return null
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
 	node.rotation.y = -TAU * float(rotation) / 1024.0
 	add_child(node)
+	var masks := meshes.line_masks(shape_name)
+	if not masks.is_empty():
+		var groups := []
+		for mask in masks:
+			var lines := MeshInstance3D.new()
+			lines.mesh = meshes.line_mesh(shape_name, paint, mask)
+			node.add_child(lines)
+			groups.append([mask, lines])
+		_line_objects.append({"node": node, "name": shape_name, "rotation": rotation, "unk": 0x400 if multi_tile else 0x800, "groups": groups})
+	return node
+
+
+## Sets every animated element to the paint for the current game frame.
+func _update_animated() -> void:
+	var paint: int = ANIMATED_PAINT[_game_frame & 0xF]
+	if paint == _shown_paint:
+		return
+	_shown_paint = paint
+	for entry in _animated:
+		entry[0].mesh = meshes.get_mesh(entry[1], paint)
+	for object in _line_objects:
+		if _animated.any(func(entry): return entry[0] == object.node):
+			for group in object.groups:
+				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
+
+
+## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
+## camera only those whose cull mask has the bit of the view sector, closer all.
+func _update_line_visibility() -> void:
+	var view := camera.global_transform
+	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
+	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
+	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
+	for object in _line_objects:
+		var p: Vector3 = object.node.position
+		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
+		var limit: int = object.unk * 2
+		var in_object: Vector3 = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
+		var mask := 0xFFFFFFFF
+		if (in_object.y <= 0.0 or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
+			mask = 0x80000000 >> _view_sector(in_object)
+		for group in object.groups:
+			group[1].visible = (group[0] & mask) != 0
+
+
+## vector_op_unk2: the 0-31 sector a view direction falls in.
+func _view_sector(v: Vector3) -> int:
+	var x := int(v.x)
+	var y := int(v.y)
+	var z := int(v.z)
+	if BtoVm.polar_radius(absi(x), absi(z)) < absi(y):
+		if y < 0:
+			return 0x1E
+		if y > 0:
+			return 0x1F
+	var angle := -BtoVm.polar_angle(z, -x)
+	if angle < 0:
+		angle += 0x400
+	return (0x0F if y > 0 else 0) + (((angle << 4) - angle) >> 10)
 
 
 ## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
@@ -438,6 +515,14 @@ func _process(delta: float) -> void:
 
 
 func _process_free(delta: float) -> void:
+	# debug only (Debug.ENABLED): the animations keep their game rate here
+	var tick := 1.0 / CarSim.TICKS_PER_SECOND
+	_accum += delta
+	while _accum >= tick:
+		_game_frame += 1
+		_accum -= tick
+	_update_animated()
+	_update_line_visibility()
 	var x := _key_axis(KEY_LEFT, KEY_RIGHT)
 	var y := _key_axis(KEY_UP, KEY_DOWN)
 	if x == 0.0 and y == 0.0:
@@ -483,7 +568,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4:  # low, ground level
 				_set_camera(Vector3(15 * TILE, 8, 4 * TILE), 0.0, -0.1)
 			KEY_F:
-				if _drive:
+				if _drive and Debug.ENABLED:
 					_free = not _free
 					_chase_snap = true
 			KEY_BACKSPACE:

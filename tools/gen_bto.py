@@ -45,7 +45,8 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td05_aerotable_op', 'trackdata6', 'trackdata7', 'td08_direction_related', 'trackdata9',
            'td10_track_check_rel', 'td11_highscores', 'trackdata12', 'td13_rpl_header', 'td14_elem_map_main',
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
-           'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23']
+           'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
+           'lookahead_tiles_tables']
 
 # ---------------------------------------------------------------- data segment
 
@@ -77,6 +78,7 @@ def parse_values(text):
 image = bytearray()
 labels = {}
 types = {}
+relocations = []  # (image offset, symbol, field, addend) of `dw offset ...` values
 for line in dseg:
     m = re.match(r'^(\w+)?\s+(db|dw|dd)\b\s*(.*)$', line)
     if not m:
@@ -86,6 +88,9 @@ for line in dseg:
         labels[label] = len(image)
         types[label] = kind
     size = SIZES[kind]
+    m = re.match(r'offset\s+(\w+)(?:\.(\w+))?(?:\+([0-9A-Fa-f]+)h?)?\s*(?:;.*)?$', rest.strip())
+    if kind == 'dw' and m:
+        relocations.append((len(image), m.group(1), m.group(2), int(m.group(3), 16) if m.group(3) else 0))
     for v in parse_values(rest):
         image.extend((v & ((1 << (8 * size)) - 1)).to_bytes(size, 'little'))
 
@@ -122,6 +127,11 @@ for line in structs_inc:
     if m:
         v = m.group(2)
         consts[m.group(1)] = int(v[:-1], 16) if v.endswith('h') else int(v)
+
+for offset, symbol, field, addend in relocations:
+    if symbol in labels:
+        value = labels[symbol] + (fields[field][0] if field else 0) + addend
+        image[offset:offset + 2] = (value & 0xFFFF).to_bytes(2, 'little')
 
 # ---------------------------------------------------------------- procedures
 

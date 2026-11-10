@@ -5,6 +5,11 @@ extends RefCounted
 ## Original units to Godot units; one tile is 10.24 units. The original's axes
 ## are left-handed (+X east, +Y up, +Z north), Godot's right-handed, so Z is negated.
 const SCALE := 0.01
+## set_projection(35, 33, 320, 200): the outside view has half-angles of 99 and 93
+## units (1/1024 turns) and is shown at 4:3, so x is stretched against a true
+## perspective by cot(99) * (4 / 3) / cot(93).
+const CAMERA_FOV := 65.39
+const HORIZONTAL_STRETCH := 1.2316
 ## Coplanar overlapping polygons (road markings, windows, kerbs) are drawn in
 ## list order by the original, with z-bias flagged ones last. A depth buffer
 ## would flicker, so each layer is pulled towards the camera along its view ray
@@ -34,14 +39,50 @@ void vertex() {
 	v -= normalize(v) * UV.x * %s;
 	v *= 1.0 - UV.x * %s;
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
+	POSITION.x *= %s;
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
 %s}
 """
 
+## Lines (the original's primitive type 2) are 1/864 of the view height thick,
+## measured along the line's minor axis as a line rasteriser draws them. The width
+## comes from the user's real-game screenshots (2 pixels at 1728 high, on near and
+## far signs alike), not from the source. Each is a quad widened in screen space;
+## UV.x is the depth layer, UV.y the side, CUSTOM0 the other end of the line.
+const LINE_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() {
+	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 b = (MODELVIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
+	vec3 p = a;
+	vec3 q = b;
+	if (p.z > -0.1 && q.z < -0.1) p = mix(q, p, (-0.1 - q.z) / (p.z - q.z));
+	if (q.z > -0.1 && p.z < -0.1) q = mix(p, q, (-0.1 - p.z) / (q.z - p.z));
+	vec4 cp = PROJECTION_MATRIX * vec4(p, 1.0);
+	vec4 cq = PROJECTION_MATRIX * vec4(q, 1.0);
+	cp.x *= %s;
+	cq.x *= %s;
+	vec2 dir = normalize((cq.xy / cq.w - cp.xy / cp.w) * VIEWPORT_SIZE);
+	a -= normalize(a) * UV.x * %s;
+	a *= 1.0 - UV.x * %s;
+	POSITION = PROJECTION_MATRIX * vec4(a, 1.0);
+	POSITION.x *= %s;
+	vec2 offset = abs(dir.x) >= abs(dir.y)
+		? vec2(0.0, sign(dir.x) / 864.0)
+		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / 864.0, 0.0);
+	POSITION.xy += offset * UV.y * POSITION.w;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+}
+"""
+
 var _data: StuntsData
 var _cache := {}
+var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _blend_material := ShaderMaterial.new()
 
@@ -49,11 +90,14 @@ var _blend_material := ShaderMaterial.new()
 func _init(data: StuntsData) -> void:
 	_data = data
 	var opaque := Shader.new()
-	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), ""]
+	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH), ""]
 	_material.shader = opaque
 	var blend := Shader.new()
-	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), "\tALPHA = COLOR.a;\n"]
+	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH), "\tALPHA = COLOR.a;\n"]
 	_blend_material.shader = blend
+	var line := Shader.new()
+	line.code = LINE_SHADER_CODE % [str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH), str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH)]
+	_line_material.shader = line
 
 
 ## Mesh for a shape with the given paint job index, or null if it has no polygons.
@@ -65,6 +109,56 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var mesh: ArrayMesh = null
 	if shape != null:
 		mesh = _build(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
+	_cache[key] = mesh
+	return mesh
+
+
+## The distinct view sector masks of a shape's lines, one mesh per mask.
+func line_masks(shape_name: String) -> Array[int]:
+	var masks: Array[int] = []
+	var shape: StuntsShape = _data.shapes.get(shape_name)
+	if shape != null:
+		for prim in shape.prims:
+			if prim.type == StuntsShape.PRIM_LINE and not masks.has(prim.cull1):
+				masks.append(prim.cull1)
+	return masks
+
+
+## The shape's lines with the given view sector mask, in the given paint.
+func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
+	var key := "%s/%d/lines/%d" % [shape_name, paint, mask]
+	if _cache.has(key):
+		return _cache[key]
+	var shape: StuntsShape = _data.shapes[shape_name]
+	var top_layer := 1
+	for layer in Coplanar.analyze(shape).layers:
+		top_layer = maxi(top_layer, layer)
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var others := PackedFloat32Array()
+	for prim in shape.prims:
+		if prim.type != StuntsShape.PRIM_LINE or prim.cull1 != mask:
+			continue
+		var materials: PackedByteArray = prim.materials
+		var color := material_color(materials[mini(paint, materials.size() - 1)])
+		var a := _to_godot(shape.verts[prim.indices[0]])
+		var b := _to_godot(shape.verts[prim.indices[1]])
+		# two triangles; the far end's side is negated because its direction is reversed
+		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
+			verts.append(corner[0])
+			colors.append(color)
+			uvs.append(Vector2(top_layer + 1, corner[2]))
+			others.append_array([corner[1].x, corner[1].y, corner[1].z])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_CUSTOM0] = others
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh.surface_set_material(0, _line_material)
 	_cache[key] = mesh
 	return mesh
 

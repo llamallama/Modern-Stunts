@@ -29,6 +29,7 @@ names = [bytes(names[i * 5:i * 5 + 4]).decode() for i in range(0x74)]
 raw = db_from('trkObjectList', 215 * 14)
 BASE = 30284  # offset of game3dshapes[0] in the data segment
 rows = []
+low_detail = {}
 for i in range(215):
     _, rot, shp, lo, overlay, surf, zb, multi, phys, _ = struct.unpack('<HhHHBBBBBB', bytes(raw[i * 14:i * 14 + 14]))
     idx = (shp - BASE) // 22
@@ -36,6 +37,9 @@ for i in range(215):
     if surf > 127:
         surf -= 256
     rows.append((name, rot, overlay, surf, multi, phys))
+    low_idx = (lo - BASE) // 22
+    if name and lo and lo != shp and 0 <= low_idx < len(names):
+        low_detail[name] = names[low_idx]
 
 raw2 = db_from('sceneshapes2', 19 * 14)
 terrain = []
@@ -89,3 +93,10 @@ print('const TERRAIN := [')
 for t in terrain:
     print('\t["%s", %d],' % t)
 print(']')
+
+print()
+print('## Shape name -> low-detail shape name, which the original draws on far tiles.')
+print('const LOW_DETAIL := {')
+for k in sorted(low_detail):
+    print('\t"%s": "%s",' % (k, low_detail[k]))
+print('}')

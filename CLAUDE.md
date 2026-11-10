@@ -15,6 +15,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - `build.sh [Linux|Windows|macOS ...]` exports from podman image `docker.io/barichello/godot-ci:4.4` into `build/`. No local Godot install exists or is needed.
 - `reference/restunts/` is a clone of github.com/4d-stunts/restunts. Its `stunts/` folder holds the game data files we load. Source of truth for formats: `src/resfile/`, `src/restunts/c/fileio.c` (decompression), `src/restunts/asm/dseg.asm` (data tables), `docs/`.
 - `tools/gen_track_objects.py <dseg.asm>` regenerates `game/sim/track_objects.gd`.
+- `game/debug.gd`: `Debug.ENABLED` switches off development-only features for the final version (free camera, debug command line flags). Put any new debug feature behind it.
 
 ## Run and test
 - Run: `./build/linux/stunts` (drive mode; `--free` or `F` for the free camera, arrows only). Data dir: env `STUNTS_DIR`, default `reference/restunts/stunts`.
@@ -39,13 +40,15 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Warning signs: the original's `track_setup` (seg004.asm) walks the path from the start line. A piece whose `si_opp3` is set, reached after more than 3 pieces with `si_opp3` 0, puts a sign on the previous tile (at most 0x30). Position, rotation and type land in `td10_track_check_rel`, `td08_direction_related`, `trackdata23`; `frame.c` draws element `212 + type`. `TrackMap.signs` reads these after running the routine in `BtoVm`.
 
+- Lines (primitive type 2): height / 864 thick and drawn at every distance, measured from the user's real-game screenshots, whose 3D image has 864 lines. The source alone would give one 320x200 pixel and no lines on far tiles (`zres` etc. have none).
+
 ## Status
 Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.
 
 Not done yet:
 - Sky and ground now come from materials 17 and 16 of the color list for every skybox; the scenery files (`DESERT.PVS` etc.) may alter them per skybox, unchecked. No tropical `.PVS` exists.
 - Water and coast (terrain 1-5) are drawn but untested: the default track has none. Diagonal-corner terrain (bytes 11-18) renders but is unverified against the original.
-- Animated paint (`surface = -1`) uses paint 0; z-bias is replaced by a +5 unit lift on hills; low-detail "z" shapes ignored; dithered materials are blended, not pixel dithered, sphere/line primitives skipped; no fog or lighting.
+- z-bias is replaced by a +5 unit lift on hills; low-detail "z" shapes ignored; dithered materials are blended, not pixel dithered, sphere primitives skipped; no fog or lighting.
 - Car shapes and `.RES` car data (`CAR*.RES`, `cinf`/`plan`/`wall` in `GAME.PRE`), physics port from restunts, lap timing, opponents, menus.
 - Sound (interface for named sound events first, MT-32 later).
 - Not a git repo yet.
