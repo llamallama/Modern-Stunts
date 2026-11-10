@@ -10,6 +10,11 @@ const SCALE := 0.01
 ## perspective by cot(99) * (4 / 3) / cot(93).
 const CAMERA_FOV := 65.39
 const HORIZONTAL_STRETCH := 1.2316
+## preRender_wheel's constants, 14-bit fractions in the original: the ring point
+## coefficients and the hub's size relative to the wheel.
+const WHEEL_SIDE := 0x393E / 16384.0
+const WHEEL_DIAGONAL := 0x2D41 / 16384.0
+const WHEEL_HUB := 0x2500 / 16384.0
 ## Coplanar overlapping polygons (road markings, windows, kerbs) are drawn in
 ## list order by the original, with z-bias flagged ones last. A depth buffer
 ## would flicker, so each layer is pulled towards the camera along its view ray
@@ -239,12 +244,26 @@ func material_color(material: int) -> Color:
 	return _data.palette[index & 0xFF]
 
 
-## Mesh for a shape that is not in the shared shape table (such as a car).
+## Mesh for a car body: its shape without the wheels, which move while driving.
 func build(shape: StuntsShape, paint: int) -> ArrayMesh:
-	return _build(shape, paint, 0)
+	return _build(shape, paint, 0, false)
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
+## Replaces the contents of `mesh` with the shape's wheels as they are now.
+func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int) -> void:
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	for prim in shape.prims:
+		if prim.type == StuntsShape.PRIM_WHEEL:
+			var materials: PackedByteArray = prim.materials
+			_add_wheel(shape, prim.indices, materials[mini(paint, materials.size() - 1)], verts, colors)
+	var uvs := PackedVector2Array()
+	uvs.resize(verts.size())
+	mesh.clear_surfaces()
+	_add_surface(mesh, verts, colors, uvs, _material)
+
+
+func _build(shape: StuntsShape, paint: int, base_layer: int, wheels := true) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
@@ -267,7 +286,9 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 				continue
 			blended = true
 		if prim.type == StuntsShape.PRIM_WHEEL:
-			_add_wheel(shape, indices, color, verts, colors)
+			if not wheels:
+				continue
+			_add_wheel(shape, indices, mat, verts, colors)
 			while uvs.size() < verts.size():
 				uvs.append(Vector2.ZERO)
 			continue
@@ -318,34 +339,44 @@ func _fill_fraction(mask: int) -> float:
 	return bits / 16.0
 
 
-## A wheel primitive holds two cap centers, each followed by an up and a forward
-## radius point; it is drawn as a short prism.
-func _add_wheel(shape: StuntsShape, idx: PackedByteArray, color: Color, verts: PackedVector3Array, colors: PackedColorArray) -> void:
-	const SEGMENTS := 12
-	var caps: Array[Vector3] = []
-	var ups: Array[Vector3] = []
-	var fwds: Array[Vector3] = []
+## A wheel primitive holds two cap centers, each followed by two radius points.
+## preRender_wheel draws the tread in the material's color, a ring in the next
+## color and the hub in the one after. The original builds its 16-point rings on
+## screen from the projected points of the nearer cap; here they are built on both
+## caps in the shape's space, with the same coefficients, and depth picks the nearer.
+func _add_wheel(shape: StuntsShape, idx: PackedByteArray, material: int, verts: PackedVector3Array, colors: PackedColorArray) -> void:
+	const POINTS := 16
+	var tread := material_color(material)
+	var side := material_color(material + 1)
+	var hub := material_color(material + 2)
 	for k in 2:
 		var center := shape.verts[idx[k * 3]]
-		caps.append(center)
-		ups.append(shape.verts[idx[k * 3 + 1]] - center)
-		fwds.append(shape.verts[idx[k * 3 + 2]] - center)
-	var rings: Array[PackedVector3Array] = []
-	for k in 2:
-		var ring := PackedVector3Array()
-		for i in SEGMENTS:
-			var a := TAU * i / SEGMENTS
-			ring.append(_to_godot(caps[k] + ups[k] * cos(a) + fwds[k] * sin(a)))
-		rings.append(ring)
-	for i in SEGMENTS:
-		var j := (i + 1) % SEGMENTS
-		for tri in [[rings[0][i], rings[1][i], rings[1][j]], [rings[0][i], rings[1][j], rings[0][j]]]:
-			verts.append_array(tri)
-			for _n in 3:
-				colors.append(color)
-		for k in 2:
-			verts.append(_to_godot(caps[k]))
-			verts.append(rings[k][i])
-			verts.append(rings[k][j])
-			for _n in 3:
-				colors.append(color)
+		var a := shape.verts[idx[k * 3 + 1]] - center
+		var b := shape.verts[idx[k * 3 + 2]] - center
+		var outer := _wheel_ring(center, a, b)
+		var inner := _wheel_ring(center, a * WHEEL_HUB, b * WHEEL_HUB)
+		var to_far := shape.verts[idx[3]] - center
+		for i in POINTS:
+			var j := (i + 1) % POINTS
+			_add_quad(outer[i], outer[j], inner[j], inner[i], side, verts, colors)
+			_add_quad(center, inner[i], inner[j], inner[j], hub, verts, colors)
+			if k == 0:
+				_add_quad(outer[i], outer[j], outer[j] + to_far, outer[i] + to_far, tread, verts, colors)
+
+
+## preRender_wheel_helper3: 16 points around `center`, not quite a true circle.
+func _wheel_ring(center: Vector3, a: Vector3, b: Vector3) -> PackedVector3Array:
+	var half := [a, (a + b * 0.5) * WHEEL_SIDE, (a + b) * WHEEL_DIAGONAL, (b + a * 0.5) * WHEEL_SIDE,
+		b, (b - a * 0.5) * WHEEL_SIDE, (b - a) * WHEEL_DIAGONAL, (b * 0.5 - a) * WHEEL_SIDE]
+	var ring := PackedVector3Array()
+	for v in half:
+		ring.append(center + v)
+	for v in half:
+		ring.append(center - v)
+	return ring
+
+
+func _add_quad(p: Vector3, q: Vector3, r: Vector3, s: Vector3, color: Color, verts: PackedVector3Array, colors: PackedColorArray) -> void:
+	for v in [p, q, r, p, r, s]:
+		verts.append(_to_godot(v))
+		colors.append(color)

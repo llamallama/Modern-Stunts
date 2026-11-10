@@ -42,6 +42,8 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Lines (primitive type 2): height / 864 thick and drawn at every distance, measured from the user's real-game screenshots, whose 3D image has 864 lines. The source alone would give one 320x200 pixel and no lines on far tiles (`zres` etc. have none).
 
+- Wheels: `ShapeMesh._add_wheel` follows `preRender_wheel` (tread, ring and hub colors are materials m, m+1, m+2). `CarWheelShape` (`sub_204AE`) rewrites car shape vertices 8-31 for steering and suspension. Follow `asmorig/seg004.asm`; the C port of that routine is wrong. `--chase=back,up[,right]` moves the chase camera (negative back shows the car's front).
+
 ## Status
 Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.
 

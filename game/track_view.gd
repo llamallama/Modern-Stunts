@@ -30,6 +30,12 @@ var _drive := false
 var _free := false
 var _sim: CarSim
 var _car_node: MeshInstance3D
+var _car_shape: StuntsShape
+var _wheel_shape: CarWheelShape
+var _wheel_mesh := ArrayMesh.new()
+var _chase_back := CHASE_BACK
+var _chase_up := CHASE_UP
+var _chase_right := 0.0
 var _accum := 0.0
 var _prev_pos := Vector3.ZERO
 var _prev_yaw := 0.0
@@ -235,7 +241,20 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_car_node = MeshInstance3D.new()
 	_car_node.mesh = meshes.build(shape, 0)
 	add_child(_car_node)
+	_car_shape = shape
+	_wheel_shape = CarWheelShape.new(shape)
+	meshes.update_wheels(_wheel_mesh, shape, 0)
+	var wheels := MeshInstance3D.new()
+	wheels.mesh = _wheel_mesh
+	_car_node.add_child(wheels)
 	var flags := _flags()
+	if flags.has("chase"):
+		# --chase=back,up[,right]: chase camera offset in world units; a negative back looks at the car's front
+		var offset: PackedFloat64Array = flags["chase"].split_floats(",")
+		_chase_back = offset[0]
+		_chase_up = offset[1]
+		if offset.size() > 2:
+			_chase_right = offset[2]
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
@@ -314,8 +333,11 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	var sink := minf(_sim.sink_ticks * SINK_PER_TICK, SINK_MAX)
 	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, (RIDE_HEIGHT - sink) * ShapeMesh.SCALE, 0)
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
+	if _wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2):
+		meshes.update_wheels(_wheel_mesh, _car_shape, 0)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
-	var wanted := (pos - fwd * CHASE_BACK + Vector3.UP * CHASE_UP) * ShapeMesh.SCALE
+	var right := Vector3(cos(yaw), 0.0, sin(yaw))
+	var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
 	if _chase_snap:
 		camera.position = wanted
 		_chase_snap = false
