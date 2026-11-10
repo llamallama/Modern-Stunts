@@ -791,6 +791,8 @@ func _key_axis(neg: Key, pos: Key) -> float:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _drive and not _free and event is InputEventMouse:
+		return  # the mouse only flies the free camera, never the car's view
 	if event is InputEventMouseMotion and event.button_mask != 0:
 		_yaw -= event.relative.x * 0.004
 		_pitch = clampf(_pitch - event.relative.y * 0.004, -PI / 2, PI / 2)
