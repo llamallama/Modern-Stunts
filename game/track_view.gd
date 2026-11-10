@@ -51,6 +51,8 @@ var _explosion_sprite: TextureRect
 var _crack: WindscreenCrack
 var _crack_sprite: TextureRect
 var _crack_shown := -1
+## The water rising over the cockpit view when the car sinks (do_sinking).
+var _sink_rect: ColorRect
 ## The car file's exp0-exp3 meshes: the player's crash pieces (sceneshapes3 4-7).
 var _car_debris_meshes: Array[ArrayMesh] = []
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
@@ -117,7 +119,7 @@ func _ready() -> void:
 				_prev_basis = _sim.body_basis()
 				_sim.step(input)
 				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
-					_sim.crash(1, "debug")  # --crash-at=TICK: force a crash to look at the explosion
+					_sim.crash(int(flags.get("crash-kind", "1")), "debug")  # --crash-at=TICK [--crash-kind=2 for water]: force a crash
 				_game_frame += 1
 				done += 1
 			_accum = 0.0
@@ -383,6 +385,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_update_wheels()
 	_update_explosion()
 	_update_crack()
+	_update_sinking()
 	_update_animated()
 	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
@@ -491,6 +494,11 @@ func _build_explosion() -> void:
 	_crack_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crack_sprite.visible = false
 	layer.add_child(_crack_sprite)
+	_sink_rect = ColorRect.new()
+	_sink_rect.color = meshes.material_color(100)  # skybox_wat_color: word 0xC8 of the material color list
+	_sink_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sink_rect.visible = false
+	layer.add_child(_sink_rect)
 	add_child(layer)
 
 
@@ -569,6 +577,28 @@ func _update_crack() -> void:
 	_crack_sprite.size = Vector2(WindscreenCrack.WIDTH * px.x, WindscreenCrack.HEIGHT * px.y)
 	_crack_sprite.position = Vector2((view.x - _crack_sprite.size.x) / 2.0, 0.0)
 	_crack_sprite.visible = true
+
+
+## frame.c, camera mode 0: with the car in water (flag 2) do_sinking fills the
+## 3D view with the water colour from the bottom up, rows = height * frames / (4 *
+## framespersec) with the frames since the crash capped at 4 * framespersec, so
+## the screen is full after 4 seconds. The view is 200 original rows here (no dashboard).
+func _update_sinking() -> void:
+	if _sink_rect == null:
+		return
+	_sink_rect.visible = false
+	if not _cockpit or _sim.crash_state != 2:
+		return
+	var limit := CarSim.TICKS_PER_SECOND * 4
+	var frames := mini(_sim.game_frame - _sim.crash_frame, limit)
+	var rows := WindscreenCrack.HEIGHT * frames / limit
+	if rows <= 0:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var px := _original_pixel()
+	_sink_rect.position = Vector2(0.0, (WindscreenCrack.HEIGHT - rows) * px.y)
+	_sink_rect.size = Vector2(view.x, rows * px.y)
+	_sink_rect.visible = true
 
 
 ## frame.c: while the player car is crashed (flag 1) and drawn, ex01-ex03 cycle
