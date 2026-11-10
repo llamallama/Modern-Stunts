@@ -176,7 +176,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Windmill blades
 - [ ] Highway entrance lights
 - [ ] Joe's neon, blink timing
-- [ ] Front wheels steer **(user reported: not right)**
+- [x] Front wheels steer (compared with the original by the user)
 - [ ] Wheels follow suspension
 - [ ] Brake lights **(not built)**
 - [ ] Crash explosion sprites **(not built)**

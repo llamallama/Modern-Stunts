@@ -33,6 +33,7 @@ var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
 var _wheel_shape: CarWheelShape
 var _wheel_mesh := ArrayMesh.new()
+var _wheel_facing := -1
 var _chase_back := CHASE_BACK
 var _chase_up := CHASE_UP
 var _chase_right := 0.0
@@ -243,7 +244,6 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	add_child(_car_node)
 	_car_shape = shape
 	_wheel_shape = CarWheelShape.new(shape)
-	meshes.update_wheels(_wheel_mesh, shape, 0)
 	var wheels := MeshInstance3D.new()
 	wheels.mesh = _wheel_mesh
 	_car_node.add_child(wheels)
@@ -333,8 +333,6 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	var sink := minf(_sim.sink_ticks * SINK_PER_TICK, SINK_MAX)
 	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, (RIDE_HEIGHT - sink) * ShapeMesh.SCALE, 0)
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
-	if _wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2):
-		meshes.update_wheels(_wheel_mesh, _car_shape, 0)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))
 	var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
@@ -346,6 +344,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
+	_update_wheels()
 	_update_animated()
 	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
@@ -491,6 +490,17 @@ func _update_animated() -> void:
 				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
 
 
+## Rebuilds the wheels when they moved or the view changed which cap is nearer.
+func _update_wheels() -> void:
+	if _wheel_shape == null:
+		return
+	var moved := _wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
+	var facing := meshes.wheel_facing(_car_shape, _car_node.global_transform, camera)
+	if moved or facing != _wheel_facing:
+		_wheel_facing = facing
+		meshes.update_wheels(_wheel_mesh, _car_shape, 0, facing)
+
+
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
 ## camera only those whose cull mask has the bit of the view sector, closer all.
 func _update_line_visibility() -> void:
@@ -545,6 +555,7 @@ func _process_free(delta: float) -> void:
 		_accum -= tick
 	_update_animated()
 	_update_line_visibility()
+	_update_wheels()
 	var x := _key_axis(KEY_LEFT, KEY_RIGHT)
 	var y := _key_axis(KEY_UP, KEY_DOWN)
 	if x == 0.0 and y == 0.0:
