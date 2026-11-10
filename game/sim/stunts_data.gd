@@ -4,6 +4,8 @@ extends RefCounted
 
 var shapes := {}  # four-character name -> StuntsShape
 var palette := PackedColorArray()
+## SDGAME2.PVS: ex01-ex03 (explosion), left, righ (arrows), by chunk id.
+var sprites := {}
 
 
 static func load_dir(dir: String) -> StuntsData:
@@ -18,6 +20,11 @@ static func load_dir(dir: String) -> StuntsData:
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs != null and pvs.chunks.has("!pal"):
 		data.palette = _parse_palette(pvs.chunks["!pal"])
+	var game2 := ResFile.load_file(dir.path_join("SDGAME2.PVS"))
+	if game2 != null:
+		for id in ["ex01", "ex02", "ex03", "left", "righ"]:
+			if game2.chunks.has(id):
+				data.sprites[id] = StuntsSprite.parse(game2.chunks[id])
 	return data
 
 
@@ -36,7 +43,13 @@ static func _parse_palette(bytes: PackedByteArray) -> PackedColorArray:
 
 ## The world-scale car body shape ("car1") from the car's ST*.P3S file.
 static func load_car_shape(dir: String, id: String) -> StuntsShape:
+	return load_car_chunk(dir, id, "car1")
+
+
+## Any shape chunk of the car's ST*.P3S file: car0-car2 and exp0-exp3 (the
+## pieces that fly off in a crash).
+static func load_car_chunk(dir: String, id: String, chunk: String) -> StuntsShape:
 	var res := ResFile.load_file(dir.path_join("ST%s.P3S" % id.to_upper()))
-	if res == null or not res.chunks.has("car1"):
+	if res == null or not res.chunks.has(chunk):
 		return null
-	return StuntsShape.parse(res.chunks["car1"])
+	return StuntsShape.parse(res.chunks[chunk])

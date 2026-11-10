@@ -48,6 +48,8 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Wheels: `ShapeMesh._add_wheel` follows `preRender_wheel` (tread, ring and hub colors are materials m, m+1, m+2; only the nearer cap is drawn, all at that cap's centre depth). `CarWheelShape` (`sub_204AE`) rewrites car shape vertices 8-31 for steering and suspension. Follow `asmorig/seg004.asm`; the C port of that routine is wrong. `--chase=back,up[,right]` moves the chase camera (negative back shows the car's front).
 
+- Crash explosion and car debris: `track_view._update_explosion` / `StuntsSprite.blit` draw SDGAME2 ex01-ex03 over the crashed car exactly as `shape_op_explosion` does, `CarSim.crash` spawns the pieces (see PROGRESS.md); `--crash-at=TICK` (debug) forces a crash in `--drive-shots`.
+
 ## Status
 Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.
 

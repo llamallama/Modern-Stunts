@@ -45,6 +45,10 @@ var _prev_basis := Basis.IDENTITY
 var _sign_nodes: Array[MeshInstance3D] = []
 ## One node per debris slot (Debris.SLOTS).
 var _debris_nodes: Array[MeshInstance3D] = []
+## The crash explosion (frame.c, shape_op_explosion).
+var _explosion_sprite: TextureRect
+## The car file's exp0-exp3 meshes: the player's crash pieces (sceneshapes3 4-7).
+var _car_debris_meshes: Array[ArrayMesh] = []
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): [node, shape name].
@@ -108,6 +112,8 @@ func _ready() -> void:
 				_prev_yaw = _sim.yaw
 				_prev_basis = _sim.body_basis()
 				_sim.step(input)
+				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
+					_sim.crash(1, "debug")  # --crash-at=TICK: force a crash to look at the explosion
 				_game_frame += 1
 				done += 1
 			_accum = 0.0
@@ -271,6 +277,11 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 8)
 	_help.get_parent().add_child(_status)
+	for k in 4:
+		var piece_shape := StuntsData.load_car_chunk(dir, car_id, "exp%d" % k)
+		if piece_shape != null:
+			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
+	_build_explosion()
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0, 1.0)
@@ -364,6 +375,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
 	_update_debris()
 	_update_wheels()
+	_update_explosion()
 	_update_animated()
 	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
@@ -455,19 +467,126 @@ func _build_signs() -> void:
 		_debris_nodes.append(piece)
 
 
+func _build_explosion() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	_explosion_sprite = TextureRect.new()
+	_explosion_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_explosion_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	_explosion_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_explosion_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_explosion_sprite.visible = false
+	layer.add_child(_explosion_sprite)
+	add_child(layer)
+
+
+## The original draws in 320x200 pixels that the monitor stretches to 4:3, so
+## one of its pixels is vh / 240 wide and vh / 200 tall here.
+func _original_pixel() -> Vector2:
+	var vh := get_viewport().get_visible_rect().size.y
+	return Vector2(vh / 240.0, vh / 200.0)
+
+
+## The car's rectangle in original pixels as transformed_shape_op builds it
+## (seg006.asm): it starts inverted (cliprect_unk) and grows to the projected
+## vertices of every drawn polygon (two-sided or facing the camera,
+## is_facing_camera), +1 on the right and bottom, and for each wheel to both cap
+## centres plus or minus the nearer cap's larger radius + 1. Clipped to the view.
+func _car_screen_rect() -> Rect2i:
+	var px := _original_pixel()
+	var view := get_viewport().get_visible_rect().size
+	var to_world := _car_node.global_transform
+	var lo := Vector2i(9999, 9999)
+	var hi := Vector2i(-1, -1)
+	for prim in _car_shape.prims:
+		var is_wheel: bool = prim.type == StuntsShape.PRIM_WHEEL
+		if not is_wheel and (prim.type < 3 or prim.type > 10):
+			continue
+		var pts: Array[Vector2i] = []
+		var behind := false
+		for index in prim.indices:
+			var w: Vector3 = to_world * ShapeMesh._to_godot(_car_shape.verts[index])
+			if camera.is_position_behind(w):
+				behind = true
+				break
+			var p := camera.unproject_position(w)
+			pts.append(Vector2i(floori(p.x / px.x), floori(p.y / px.y)))
+		if behind:
+			continue
+		if is_wheel:
+			var d0 := pts[2] - pts[1]
+			var d1 := pts[0] - pts[1]
+			var near := 0 if d0.x * d1.y - d1.x * d0.y > 0 else 3
+			var radius := maxi(roundi(Vector2(pts[near] - pts[near + 1]).length()), roundi(Vector2(pts[near] - pts[near + 2]).length())) + 1
+			for c in [pts[0], pts[3]]:
+				lo = lo.min(c - Vector2i(radius, radius))
+				hi = hi.max(c + Vector2i(radius, radius) + Vector2i.ONE)
+			continue
+		if not (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED):
+			var a := pts[0] - pts[1]
+			var b := pts[2] - pts[1]
+			if b.x * a.y - a.x * b.y <= 0:
+				continue
+		for p in pts:
+			lo = lo.min(p)
+			hi = hi.max(p + Vector2i.ONE)
+	if lo.x > hi.x:
+		return Rect2i()
+	var clip := Rect2i(0, 0, ceili(view.x / px.x), 200)
+	return Rect2i(lo, hi - lo).intersection(clip)
+
+
+## frame.c: while the player car is crashed (flag 1) and drawn, ex01-ex03 cycle
+## every 4 game frames (`(game_frame >> 2) % 3`) over the car. The scale is the
+## larger side of the car's rectangle * 256 / the sprite's width, the anchor
+## the rectangle's centre, and the sprite is clipped to the rectangle
+## (shape_op_explosion, StuntsSprite.blit).
+func _update_explosion() -> void:
+	if _explosion_sprite == null:
+		return
+	_explosion_sprite.visible = false
+	if _sim.crash_state != 1 or _cockpit or not data.sprites.has("ex01"):
+		return
+	var rect := _car_screen_rect()
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		return
+	var sprite: StuntsSprite = data.sprites["ex0%d" % ((_game_frame >> 2) % 3 + 1)]
+	var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
+	var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
+	var drawn := sprite.blit(scale, center.x, center.y, rect, data.palette)
+	if drawn.is_empty():
+		return
+	var px := _original_pixel()
+	var image: Image = drawn.image
+	_explosion_sprite.texture = ImageTexture.create_from_image(image)
+	_explosion_sprite.position = Vector2(drawn.x * px.x, drawn.y * px.y)
+	_explosion_sprite.size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
+	_explosion_sprite.visible = true
+
+
 ## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
 ## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
-## with the heading negated, in shapes exp0-exp3. Car crash pieces are not drawn yet.
+## with the heading negated, in shapes exp0-exp3 (a crashed car's: the car file's).
 func _update_debris() -> void:
 	var d := _sim.debris
 	for i in _debris_nodes.size():
 		var node := _debris_nodes[i]
-		if d.speed[i] == 0 or d.owner[i] < 2:
+		if d.speed[i] == 0 or d.owner[i] == 1:  # owner 1 is the opponent, who is not here yet
 			node.visible = false
 			continue
-		var sign_pos: Vector3i = _sim.track_map.signs[d.owner[i] - 2].pos
-		var p := sign_pos + Vector3i(d.offset[i].x >> 6, d.offset[i].y >> 6, d.offset[i].z >> 6)
-		node.mesh = meshes.get_mesh("exp%d" % d.shape[i], 0)
+		var offset := Vector3(d.offset[i]) / 64.0
+		var base: Vector3
+		if d.owner[i] == 0:
+			# frame.c: a crashed car's pieces fly relative to the car, in the car file's exp0-exp3
+			if d.shape[i] - 4 >= _car_debris_meshes.size():
+				node.visible = false
+				continue
+			node.mesh = _car_debris_meshes[d.shape[i] - 4]
+			base = _car_node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
+		else:
+			node.mesh = meshes.get_mesh("exp%d" % d.shape[i], 0)
+			base = Vector3(_sim.track_map.signs[d.owner[i] - 2].pos)
+		var p := base + offset
 		node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
 		node.basis = Basis(Vector3.UP, d.heading[i] * CarWheels.UNIT) * Basis(Vector3.RIGHT, d.pitch[i] * CarWheels.UNIT) * Basis(Vector3.BACK, -d.roll[i] * CarWheels.UNIT)
 		node.visible = true

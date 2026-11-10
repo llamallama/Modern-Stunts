@@ -326,6 +326,9 @@ func crash(kind: int, why := "") -> void:
 		return
 	crash_why = why
 	crash_state = 2 if kind == 2 else 1
+	if crash_state == 1:
+		# update_crash_state: state_op_unk(player, car_rotate.x, 0); our heading is -car_rotate.x
+		debris.spawn(0, -heading_units, 0)
 	if kind == 2 or kind == 5:
 		speed = 0
 		speed2 = 0
