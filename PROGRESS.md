@@ -80,6 +80,8 @@ Next milestone (agreed with the user): hills, bridges, ramps and jumps, i.e. mak
 
 - Validation tracks: `tools/gen_validation_tracks.py` writes 19 circuits into `tracks/validation/` (V01ROAD ... V19SCENE, listed in `VALIDATION.md`). A turtle lays elements from the original's TRKOBJINFO connection data (ports 1-12 = tile edges of a multi-tile element; types 0 road, 1 elevated, 2/3 bank, 4 pipe, 5 highway) and `subst_hillroad_track`'s table on slopes; every placeable element id is used. `game/tools/check_tracks.gd` runs the original's track_setup in BtoVm: all 19 pass. Top-down screenshots of all 19 looked right. Not yet loaded in the real game.
 
+- Water: the invented sinking is gone. The user tested the original: the car vanishes in a single frame. `frame.c` gives a car with crash state 2 no tile, so `track_view` now just hides the car node (`sink_ticks`, `SINK_PER_TICK`, `SINK_MAX` removed). Checked by screenshot on V18LAKE: car gone, HUD shows IN THE WATER.
+
 ## Rules from the user to keep following
 - Change nothing outside this folder without asking (the podman image pull was the one exception).
 - Do not kill processes I did not start (the user's open game window); a `pkill` was rejected once.

@@ -212,7 +212,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Sinking screen in water **(not built)**
 - [ ] Steering wheel in cockpit **(not built)**
 - [ ] Gauges **(not built)**
-- [ ] Car hidden once in water, ours still sinks it (invented, to remove) **(approx)**
+- [x] Car disappears in one frame when it lands in water (compared with the original by the user)
 
 ## 8. Cameras and display
 

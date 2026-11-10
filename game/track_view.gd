@@ -23,9 +23,6 @@ const CHASE_BACK := 260.0
 const CHASE_UP := 110.0
 const CHASE_LOOK_UP := 40.0
 const RIDE_HEIGHT := 1.0
-## A car in water sinks this many units per tick, until it is out of sight.
-const SINK_PER_TICK := 12.0
-const SINK_MAX := 300.0
 var _drive := false
 var _free := false
 var _sim: CarSim
@@ -330,8 +327,9 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	var sim_pos := _prev_pos.lerp(_sim.position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
 	var yaw := lerp_angle(_prev_yaw, _sim.yaw, alpha)
-	var sink := minf(_sim.sink_ticks * SINK_PER_TICK, SINK_MAX)
-	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, (RIDE_HEIGHT - sink) * ShapeMesh.SCALE, 0)
+	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, RIDE_HEIGHT * ShapeMesh.SCALE, 0)
+	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
+	_car_node.visible = _sim.crash_state != 2
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))

@@ -57,8 +57,6 @@ var surface_whl: Array[int] = [1, 1, 1, 1]
 ## 0 = running, 1 = crashed into something, 2 = fell in water.
 var crash_state := 0
 var crash_why := ""  # which check fired, for debugging
-## Ticks since the car fell in water (it sinks while this counts up).
-var sink_ticks := 0
 var wheels := CarWheels.new(self)
 ## Signs the car has knocked over (state.field_3FA).
 var signs_hit: Array[bool] = []
@@ -98,7 +96,6 @@ func reset(pos: Vector3, heading: float) -> void:
 	angle_z = 0
 	sliding = false
 	crash_state = 0
-	sink_ticks = 0
 	surface_whl = [1, 1, 1, 1]
 	speed = 0
 	speed2 = 0
@@ -138,8 +135,6 @@ func mph() -> float:
 
 
 func step(input: int) -> void:
-	if crash_state == 2:
-		sink_ticks += 1
 	if crash_state != 0:
 		input = INPUT_BRAKE
 		# player_op: a crashed car that has come to rest is no longer simulated
