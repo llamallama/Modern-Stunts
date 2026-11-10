@@ -78,6 +78,8 @@ Next milestone (agreed with the user): hills, bridges, ramps and jumps, i.e. mak
 
 - Wheels painted like the original (user: they turn but do not look right): a real depth buffer cut through the skewed wheel, because `sub_204AE` does not keep the axle square to the disc. Now only the nearer cap is built (`ShapeMesh.wheel_facing`, a port of `is_facing_camera`, rebuilt when it changes), and tread, ring and hub all take the depth of that cap's centre, layered in painting order (`WHEEL_SHADER_CODE`), since the original sorts a wheel by that one point. Checked by screenshot from the front-side camera: straight, full left (disc faces the camera) and full right (nearly edge-on), and a real-scene run with no script errors. The user then compared turning to full lock with the real game and confirmed it behaves the same, including the disc going edge-on while the tread nearly disappears: the skew is the original's.
 
+- Validation tracks: `tools/gen_validation_tracks.py` writes 19 circuits into `tracks/validation/` (V01ROAD ... V19SCENE, listed in `VALIDATION.md`). A turtle lays elements from the original's TRKOBJINFO connection data (ports 1-12 = tile edges of a multi-tile element; types 0 road, 1 elevated, 2/3 bank, 4 pipe, 5 highway) and `subst_hillroad_track`'s table on slopes; every placeable element id is used. `game/tools/check_tracks.gd` runs the original's track_setup in BtoVm: all 19 pass. Top-down screenshots of all 19 looked right. Not yet loaded in the real game.
+
 ## Rules from the user to keep following
 - Change nothing outside this folder without asking (the podman image pull was the one exception).
 - Do not kill processes I did not start (the user's open game window); a `pkill` was rejected once.

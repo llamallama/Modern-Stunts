@@ -6,6 +6,32 @@ Element ids are the track file bytes in hex. Rotations are as stored in the orig
 
 Test tracks: `tracks/all_items_1..3.trk`, `tracks/terrain_all.trk`, `tracks/surfaces.trk`, `tracks/bridge.trk`, `tracks/ramp_s.trk`. The game runs at full monitor resolution, with no pixelated look and no graphics detail settings, so those are not compared. Everything is compared against the original at its highest detail setting. Useful flags: `--track=`, `--place=col,row,heading`, `--car=`, `--chase=back,up,right`, `--free`. The all_items tracks were not built to pass the original's track check, so confirm the original will load them.
 
+## Test tracks, in order
+
+Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes the original's own track check (`game/tools/check_tracks.gd`, regenerate with `python3 tools/gen_validation_tracks.py`). Ours: `./build/linux/stunts -- --track=tracks/validation/V01ROAD.TRK`. Together they place every element you can place in the editor; each track runs clockwise, so every rotation appears.
+
+| Track | Scenery | What it shows |
+|---|---|---|
+| V01ROAD | desert | Road: straights, 4 tight and 4 wide corners |
+| V02DIRT | tropical | The same in dirt |
+| V03ICE | alpine | The same in ice |
+| V04RAMPS | city | Ramps, solid ramps and bridges, up and down, both axes |
+| V05ELEV | country | Elevated straights, all elevated corners, elevated spans over road |
+| V06SPIRL | tropical | Large spirals, left and right, up and down |
+| V07BANK | tropical | Banked straights, banked corners, every way on and off a bank |
+| V08PIPE | tropical | Pipes, pipe entrances, half pipes |
+| V09HIWAY | tropical | Highway and its entrances (animated lights) |
+| V10SPEC | tropical | Tunnels, loops, corkscrews, slalom, chicanes |
+| V11JUNC | tropical | T junctions, all three surfaces |
+| V12FORK | tropical | Crossroads (all surfaces) and forks |
+| V13HILL | tropical | Plus-shaped hill: every slope, outer and inner corner; road over it both ways |
+| V14HILL2 | tropical | Ramps off the hill heading north and west, onto elevated road |
+| V15HILL3 | tropical | Ramps off the hill heading south and east |
+| V16HILL4 | tropical | Dirt road over the hill |
+| V17HILL5 | tropical | Ice road over the hill |
+| V18LAKE | tropical | Lake and the four coast pieces |
+| V19SCENE | tropical | Every building, tree and plant in all rotations, on a grid inside the circuit |
+
 ## 1. Whole picture
 
 - [ ] Field of view and horizontal stretch at the same camera position
