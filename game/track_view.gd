@@ -150,7 +150,7 @@ func _build_labels() -> void:
 			label.font_size = 48
 			label.outline_size = 12
 			var x := col + 0.5 + (0.5 if obj[4] & 2 else 0.0)
-			var z := row + 0.5 + (0.5 if obj[4] & 1 else 0.0)
+			var z := row + 0.5 - (0.5 if obj[4] & 1 else 0.0)
 			label.position = Vector3(x * TILE, 14.0, -z * TILE)
 			add_child(label)
 
@@ -159,7 +159,7 @@ func _build_labels() -> void:
 ## each step plus a contact sheet, to check the scene from many angles.
 func _capture_sequence(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
-	var center := Vector3(9.5 * TILE, 4.0, -15.0 * TILE)
+	var center := Vector3(9.5 * TILE, 4.0, -14.0 * TILE)
 	var frames := 16
 	var images: Array[Image] = []
 	for i in frames:
@@ -207,7 +207,7 @@ func _build_ground() -> void:
 
 
 ## Tiles are addressed by column (east) and row (north), both from 0. The
-## terrain grid is stored south to north, the item grid north to south.
+## item grid is stored with row 0 first, the terrain grid with row 29 first.
 func _setup_drive(dir: String, car_id: String) -> void:
 	var car := CarData.load_car(dir, car_id)
 	var shape := StuntsData.load_car_shape(dir, car_id)
@@ -254,9 +254,9 @@ func _reset_car() -> void:
 	var heading := angle * TAU / 1024.0
 	var fwd := Vector3(sin(heading), 0.0, cos(heading))
 	var left := Vector3(cos(heading), 0.0, -sin(heading))
-	var center := Vector3((col + 0.5) * 1024.0, 0.0, -(row + 0.5) * 1024.0)
+	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
 	if _start_place.size() == 3:
-		_sim.reset(Vector3(_start_place[0] * 1024.0, 0.0, -_start_place[1] * 1024.0), PI + deg_to_rad(_start_place[2]))
+		_sim.reset(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
 	else:
 		_sim.reset(center - fwd * 210.0 + left * 36.0, heading)
 	_prev_pos = _sim.position
@@ -292,12 +292,13 @@ func _process_drive(delta: float) -> void:
 
 ## Draws the car interpolated between the last two ticks and moves the chase camera.
 func _update_drive_view(alpha: float, follow: float) -> void:
-	var pos := _prev_pos.lerp(_sim.position, alpha)
+	var sim_pos := _prev_pos.lerp(_sim.position, alpha)
+	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
 	var yaw := lerp_angle(_prev_yaw, _sim.yaw, alpha)
 	var sink := minf(_sim.sink_ticks * SINK_PER_TICK, SINK_MAX)
 	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, (RIDE_HEIGHT - sink) * ShapeMesh.SCALE, 0)
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
-	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var wanted := (pos - fwd * CHASE_BACK + Vector3.UP * CHASE_UP) * ShapeMesh.SCALE
 	if _chase_snap:
 		camera.position = wanted
@@ -305,7 +306,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	else:
 		camera.position = camera.position.lerp(wanted, follow)
 	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
-	var text := "%3d mph   tile col %d row %d (row 0 = north edge of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori((pos.z + 30720.0) / 1024.0)]
+	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
 	if _sim.crash_state == 1:
 		text += "   CRASHED - Backspace to restart"
 	elif _sim.crash_state == 2:
@@ -328,11 +329,11 @@ func _build_help() -> void:
 
 
 func _terrain_at(col: int, row: int) -> int:
-	return track.terrain[row * Track.SIZE + col]
+	return track.terrain[(Track.SIZE - 1 - row) * Track.SIZE + col]
 
 
 func _item_at(col: int, row: int) -> int:
-	return track.items[(Track.SIZE - 1 - row) * Track.SIZE + col]
+	return track.items[row * Track.SIZE + col]
 
 
 func _build_terrain() -> void:
@@ -382,19 +383,19 @@ func _overlay_object(index: int) -> Array:
 func _build_hill_base(span: int, col: int, row: int) -> void:
 	for dc in (2 if span & 2 else 1):
 		for dr in (2 if span & 1 else 1):
-			_place("high", 0, 0, col + dc + 0.5, row + dr + 0.5, HILL_HEIGHT)
+			_place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT)
 
 
 func _add_object(obj: Array, col: int, row: int, height: float) -> void:
-	# Multi-tile elements are anchored on their south-west tile and cover the
-	# tiles east and north, so they are centered on the shared tile corner.
+	# Multi-tile elements cover the tile to the east and the next lower row,
+	# so they are centered on the shared tile corner.
 	var span: int = obj[4]
 	var x := col + 0.5
 	var z := row + 0.5
 	if span & 2:
 		x += 0.5
 	if span & 1:
-		z += 0.5
+		z -= 0.5
 	_place(obj[0], maxi(obj[3], 0), obj[1], x, z, height)
 
 
@@ -407,7 +408,7 @@ func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_r
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
-	node.rotation.y = TAU * float(rotation) / 1024.0
+	node.rotation.y = -TAU * float(rotation) / 1024.0
 	add_child(node)
 
 

@@ -9,13 +9,14 @@ extends RefCounted
 const TICKS_PER_SECOND := 20
 const INPUT_ACCELERATE := 1
 const INPUT_BRAKE := 2
-const INPUT_STEER_LEFT := 4
-const INPUT_STEER_RIGHT := 8
+## The original's input bits: its key table maps Right to 4 and Left to 8.
+const INPUT_STEER_RIGHT := 4
+const INPUT_STEER_LEFT := 8
 
 const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
 const WORLD_MIN := 60.0
 const WORLD_MAX := 30660.0
-## The original puts the map's north-west corner at z = 0; ours puts the south edge there.
+## position.z is the original's Z minus this, so it runs from -30720 to 0.
 const Z_OFFSET := 30720.0
 const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
 
@@ -40,7 +41,7 @@ var pseudo_gravity := 0
 var on_ground := true  # some wheel touches the ground (car_sumSurfAllWheels != 0)
 
 # Steering and grip state (names follow restunts' CARSTATE).
-var steering_angle := 0  # steering wheel, +-240; positive turns left
+var steering_angle := 0  # steering wheel, +-240; positive turns right
 var front_wheel_angle := 0  # car_40MfrontWhlAngle, a quarter of it is the wheel angle in 1/1024 turns
 var wheel_angle36 := 0  # car_36MwhlAngle: direction of travel relative to the body while sliding
 var angle_z := 0  # body rotation relative to the wheels during a large slide
@@ -64,11 +65,11 @@ var wheel_fall: Array[int] = [0, 0, 0, 0]
 ## (negative when the left side is higher).
 var pitch := 0.0
 var roll := 0.0
-## Wheel contact positions after the last tick, original coordinates (x east, z south).
+## Wheel contact positions after the last tick, original coordinates (x east, z north).
 var wheel_xz: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 
-# Pose: world units, +X east, +Z south. The heading is in 1/1024 turns, the
-# model's Godot Y rotation; 512 faces north (-Z), and positive turns left.
+# Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
+# The heading is in 1/1024 turns; 0 faces north and positive turns right.
 var position := Vector3.ZERO
 var heading_units := 512
 
@@ -118,9 +119,10 @@ func _reset_wheels() -> void:
 	wheels.reset(position.x, position.z + Z_OFFSET, heading_units, position.y)
 
 
-## Orientation of the car body for rendering, the original's Y(heading) X(-pitch) Z(-roll).
+## Orientation of the car body in Godot's axes: the original's
+## Y(heading) X(-pitch) Z(-roll) with its Z axis negated.
 func body_basis() -> Basis:
-	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.BACK, -roll)
+	return Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, -roll)
 
 
 func mph() -> float:

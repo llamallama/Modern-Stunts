@@ -2,8 +2,8 @@ class_name ShapeMesh
 extends RefCounted
 ## Builds Godot meshes from StuntsShape polygons, colored through the palette.
 
-## Original units to Godot units; one tile is 10.24 units. The original uses
-## the same axes as Godot (+X east, +Y up, +Z south), so shapes are used as is.
+## Original units to Godot units; one tile is 10.24 units. The original's axes
+## are left-handed (+X east, +Y up, +Z north), Godot's right-handed, so Z is negated.
 const SCALE := 0.01
 ## Coplanar overlapping polygons (road markings, windows, kerbs) are drawn in
 ## list order by the original, with z-bias flagged ones last. A depth buffer
@@ -17,6 +17,10 @@ const LAYER_DEPTH_BIAS := 0.00015
 const LAYER_DEPTH_PUSH := 0.03
 ## Markings are snapped onto their surface and then lifted this much, in shape units.
 const MARKING_LIFT := 0.5
+## Only a surface this close to a marking can be the one it lies on. Across every
+## shape in the game real markings are at most 10.8 units off their surface; the
+## next distance is 40, polygons that merely carry the z-bias flag.
+const MARKING_SNAP_RANGE := 12.0
 
 ## Terrain shapes sit under roads and buildings that share their plane (a road on
 ## a hilltop lies exactly on the hill block), so they are pushed back one layer.
@@ -67,8 +71,8 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 
 ## A road marking (z-bias polygon) lies on a surface in the original but its
 ## integer vertices can sit a couple of units below it, worst on slopes. This
-## puts each vertex on the plane of the topmost flat-ish polygon under it, a
-## hair above.
+## puts each vertex on the plane of the nearest flat-ish polygon above or below
+## it, a hair above; with no surface in range the polygon stays where it is.
 func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVector3Array:
 	if marking.size() < 3 or absf(_poly_normal(marking).y) < 0.5:
 		return marking
@@ -76,6 +80,7 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 	for v in marking:
 		center += v
 	center /= marking.size()
+	var best_dist := MARKING_SNAP_RANGE
 	var best_y := -INF
 	var best_normal := Vector3.ZERO
 	var best_point := Vector3.ZERO
@@ -89,7 +94,8 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 		if absf(n.y) < 0.5 or not _inside_xz(base, Vector2(center.x, center.z)):
 			continue
 		var y := base[0].y - (n.x * (center.x - base[0].x) + n.z * (center.z - base[0].z)) / n.y
-		if y > best_y:
+		if absf(y - center.y) <= best_dist:
+			best_dist = absf(y - center.y)
 			best_y = y
 			best_normal = n
 			best_point = base[0]
@@ -100,6 +106,10 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 		var y := best_point.y - (best_normal.x * (v.x - best_point.x) + best_normal.z * (v.z - best_point.z)) / best_normal.y
 		out.append(Vector3(v.x, y + MARKING_LIFT, v.z))
 	return out
+
+
+static func _to_godot(v: Vector3) -> Vector3:
+	return Vector3(v.x, v.y, -v.z) * SCALE
 
 
 func _poly_normal(poly: PackedVector3Array) -> Vector3:
@@ -179,11 +189,11 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		for k in range(1, poly.size() - 1):
 			for v in [poly[0], poly[k], poly[k + 1]]:
 				if blended:
-					blend_verts.append(v * SCALE)
+					blend_verts.append(_to_godot(v))
 					blend_colors.append(color)
 					blend_uvs.append(layer)
 				else:
-					verts.append(v * SCALE)
+					verts.append(_to_godot(v))
 					colors.append(color)
 					uvs.append(layer)
 	if verts.is_empty() and blend_verts.is_empty():
@@ -231,7 +241,7 @@ func _add_wheel(shape: StuntsShape, idx: PackedByteArray, color: Color, verts: P
 		var ring := PackedVector3Array()
 		for i in SEGMENTS:
 			var a := TAU * i / SEGMENTS
-			ring.append((caps[k] + ups[k] * cos(a) + fwds[k] * sin(a)) * SCALE)
+			ring.append(_to_godot(caps[k] + ups[k] * cos(a) + fwds[k] * sin(a)))
 		rings.append(ring)
 	for i in SEGMENTS:
 		var j := (i + 1) % SEGMENTS
@@ -240,7 +250,7 @@ func _add_wheel(shape: StuntsShape, idx: PackedByteArray, color: Color, verts: P
 			for _n in 3:
 				colors.append(color)
 		for k in 2:
-			verts.append(caps[k] * SCALE)
+			verts.append(_to_godot(caps[k]))
 			verts.append(rings[k][i])
 			verts.append(rings[k][j])
 			for _n in 3:
