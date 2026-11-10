@@ -577,6 +577,11 @@ func _update_debris() -> void:
 		var offset := Vector3(d.offset[i]) / 64.0
 		var base: Vector3
 		if d.owner[i] == 0:
+			if _cockpit:
+				# frame.c finds the player's tile only for camera modes other than 0, so the
+				# car and its pieces are drawn in the same block and never from inside
+				node.visible = false
+				continue
 			# frame.c: a crashed car's pieces fly relative to the car, in the car file's exp0-exp3
 			if d.shape[i] - 4 >= _car_debris_meshes.size():
 				node.visible = false
