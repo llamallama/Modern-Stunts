@@ -36,6 +36,8 @@ var _wheel_facing := -1
 var _chase_back := CHASE_BACK
 var _chase_up := CHASE_UP
 var _chase_right := 0.0
+## --cockpit: the original's camera mode 0 position, without the dashboard (debug only for now).
+var _cockpit := false
 var _accum := 0.0
 var _prev_pos := Vector3.ZERO
 var _prev_yaw := 0.0
@@ -251,6 +253,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	wheels.mesh = _wheel_mesh
 	_car_node.add_child(wheels)
 	var flags := _flags()
+	_set_cockpit(flags.has("cockpit"))
 	if flags.has("chase"):
 		# --chase=back,up[,right]: chase camera offset in world units; a negative back looks at the car's front
 		var offset: PackedFloat64Array = flags["chase"].split_floats(",")
@@ -271,7 +274,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0, 1.0)
-	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   Backspace: restart" + ("   F: free camera" if Debug.ENABLED else "") + "   H: hide this"
+	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   C: camera   Backspace: restart" + ("   F: free camera" if Debug.ENABLED else "") + "   H: hide this"
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -342,13 +345,21 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))
-	var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
-	if _chase_snap:
-		camera.position = wanted
-		_chase_snap = false
+	if _cockpit:
+		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
+		# turned with the car, looking along the car. The own car is not drawn.
+		# There is no dashboard yet.
+		_car_node.visible = false
+		var eye := pos + _car_node.basis * Vector3(0, _sim.car.car_height - 6, 0)
+		camera.global_transform = Transform3D(_car_node.basis, eye * ShapeMesh.SCALE)
 	else:
-		camera.position = camera.position.lerp(wanted, follow)
-	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
+		var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
+		if _chase_snap:
+			camera.position = wanted
+			_chase_snap = false
+		else:
+			camera.position = camera.position.lerp(wanted, follow)
+		camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
 	_update_debris()
@@ -521,6 +532,14 @@ func _update_animated() -> void:
 				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
 
 
+## Switches between the cockpit position (camera mode 0, no dashboard yet) and the chase camera.
+func _set_cockpit(on: bool) -> void:
+	_cockpit = on
+	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
+	camera.near = 0.02 if on else 0.5
+	_chase_snap = true
+
+
 ## Rebuilds the wheels when they moved or the view changed which cap is nearer.
 func _update_wheels() -> void:
 	if _wheel_shape == null:
@@ -637,6 +656,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _drive and Debug.ENABLED:
 					_free = not _free
 					_chase_snap = true
+			KEY_C:  # stand-in for the original's camera keys (C cycles F1-F4 there)
+				if _drive and not _free:
+					_set_cockpit(not _cockpit)
 			KEY_BACKSPACE:
 				if _drive:
 					_reset_car()

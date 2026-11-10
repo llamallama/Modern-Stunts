@@ -218,10 +218,19 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 ## 8. Cameras and display
 
-- [ ] Cockpit view and dashboard art per car (`STDA*`, `STDB*`) **(not built)**
-- [ ] Chase camera: position, lag, height **(approx)**, ours is our own
-- [ ] Every other camera view in the original **(not built)**
-- [ ] Replay cameras and controls **(not built)**
+- [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car **(approx: no dashboard)**
+- [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(not built)**
+- [ ] F2 chase camera (mode 1): position, lag, height **(approx)**, ours is our own
+- [ ] F3 adjustable camera (mode 2): arrows turn it around the car, + and - change the distance (120-1500) **(not built)**
+- [ ] F4 trackside cameras (mode 3) **(not built)**
+- [ ] C cycles the four cameras, not before the start; ours toggles cockpit and chase for now **(approx)**
+- [ ] T follows the opponent's car instead of yours **(not built)**
+- [ ] R shows and hides the replay bar **(not built)**
+- [ ] H toggles HKeyFlag (find what it does); ours uses H to hide the help text **(not built)**
+- [ ] M shows the mouse message **(not built)**
+- [ ] Esc ends the race **(not built)**
+- [ ] Any other key starts the race from the start line **(not built)**
+- [ ] Replay controls: play, pause, rewind, fast forward, camera choice **(not built)**
 - [ ] Race timer **(not built)**
 - [ ] Penalty display **(not built)**
 - [ ] Speedometer, tachometer **(not built)**
@@ -288,16 +297,23 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 ## 12. Screens
 
+Routine names from the original's code in brackets.
+
+- [ ] Intro and attract mode, playing demo replays with a different camera each time (`run_intro`, `run_intro_looped`) **(not built)**
 - [ ] Title **(not built)**
-- [ ] Main menu **(not built)**
-- [ ] Car selection **(not built)**
-- [ ] Opponent selection **(not built)**
-- [ ] Track selection **(not built)**
-- [ ] Track editor **(not built)**
-- [ ] Options **(not built)**
-- [ ] Pause **(not built)**
-- [ ] Evaluation after a race **(not built)**
-- [ ] Credits **(not built)**
+- [ ] Main menu (`run_menu`) **(not built)**
+- [ ] Car selection: rotating `car0` model, specs, paint, automatic or manual gears (`run_car_menu`) **(not built)**
+- [ ] Opponent selection: the six opponents, their cars and paint (`run_opponent_menu`) **(not built)**
+- [ ] Track selection with the track preview, load a track (`run_tracks_menu`, `draw_track_preview`, `do_fileselect_dialog`) **(not built)**
+- [ ] Track editor (`TEDIT.PRE`, `SDTEDIT.PES`) **(not built)**
+- [ ] Options (`run_option_menu`): every entry; the graphics level menu is left out by design **(not built)**
+- [ ] Sound and music on/off messages (`do_sonsof_restext`, `do_mof_restext`) **(not built)**
+- [ ] Keyboard, joystick and mouse messages (`do_key_restext`, `do_joy_restext`, `do_mou_restext`) **(not built)**
+- [ ] Pause (`do_pau_restext`) **(not built)**
+- [ ] End of race: evaluation, high score entry and table (`enter_hiscore`, `end_hiscore`) **(not built)**
+- [ ] Replay save and load dialogs (`do_savefile_dialog`, `do_fileselect_dialog`) **(not built)**
+- [ ] Quit to DOS question and error messages (`do_dos_restext`, `do_mer_restext`) **(not built)**
+- [ ] Credits (`CRED.RES`, `SDCRED.PES`) **(not built)**
 - [ ] Fonts: `FONTDEF`, `FONTLED`, `FONTN` **(not built)**
 
 ## 13. Sound
