@@ -47,6 +47,10 @@ var _sign_nodes: Array[MeshInstance3D] = []
 var _debris_nodes: Array[MeshInstance3D] = []
 ## The crash explosion (frame.c, shape_op_explosion).
 var _explosion_sprite: TextureRect
+## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
+var _crack: WindscreenCrack
+var _crack_sprite: TextureRect
+var _crack_shown := -1
 ## The car file's exp0-exp3 meshes: the player's crash pieces (sceneshapes3 4-7).
 var _car_debris_meshes: Array[ArrayMesh] = []
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
@@ -282,6 +286,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if piece_shape != null:
 			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
 	_build_explosion()
+	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
+		_crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0, 1.0)
@@ -376,6 +382,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_update_debris()
 	_update_wheels()
 	_update_explosion()
+	_update_crack()
 	_update_animated()
 	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
@@ -477,6 +484,13 @@ func _build_explosion() -> void:
 	_explosion_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_explosion_sprite.visible = false
 	layer.add_child(_explosion_sprite)
+	_crack_sprite = TextureRect.new()
+	_crack_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_crack_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	_crack_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_crack_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crack_sprite.visible = false
+	layer.add_child(_crack_sprite)
 	add_child(layer)
 
 
@@ -534,6 +548,27 @@ func _car_screen_rect() -> Rect2i:
 		return Rect2i()
 	var clip := Rect2i(0, 0, ceili(view.x / px.x), 200)
 	return Rect2i(lo, hi - lo).intersection(clip)
+
+
+## frame.c, camera mode 0: after a crash (flag 1) init_crak draws the cracks in
+## the windscreen, more of them as the frames since the crash (game_frame -
+## game_pEndFrame) go by. The 3D view is the whole 320x200 picture here (no
+## dashboard), drawn in the middle 4:3 of the window.
+func _update_crack() -> void:
+	if _crack_sprite == null:
+		return
+	_crack_sprite.visible = false
+	if not _cockpit or _crack == null or _sim.crash_state != 1:
+		return
+	var count := _crack.line_count(_sim.game_frame - _sim.crash_frame, CarSim.TICKS_PER_SECOND)
+	if count != _crack_shown:
+		_crack_shown = count
+		_crack_sprite.texture = ImageTexture.create_from_image(_crack.render(count, 0, WindscreenCrack.HEIGHT, data.palette[15], data.palette[0]))
+	var view := get_viewport().get_visible_rect().size
+	var px := _original_pixel()
+	_crack_sprite.size = Vector2(WindscreenCrack.WIDTH * px.x, WindscreenCrack.HEIGHT * px.y)
+	_crack_sprite.position = Vector2((view.x - _crack_sprite.size.x) / 2.0, 0.0)
+	_crack_sprite.visible = true
 
 
 ## frame.c: while the player car is crashed (flag 1) and drawn, ex01-ex03 cycle

@@ -134,7 +134,7 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
 - [ ] Sign knocked over when hit: 8 pieces (`exp0`-`exp3`) fan out ahead of the car and tumble until they fall below the car's height
 - [ ] Start flag `flag`: shape, wave, position, colors by countdown **(not built)**
-- [ ] Debris shapes `exp0`-`exp3` in GAME files **(not built)**
+- [ ] Debris shapes `exp0`-`exp3` in GAME files (built, not compared)
 - [ ] Transporter truck `truk` at the start line before the race: position, paint, ramp lowering, car rolling off its deck (the deck and ramp are drivable planes 0x83/0x84 while the race has not started) **(not built)**
 - [ ] `hig1`, `hig2`, `hig3`, `temp`: find where the original shows them **(not built)**
 
@@ -146,57 +146,57 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] AUDI
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] COUN
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] FGTO
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] JAGU: `car1` has only 2 wheel primitives
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] LANC
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] LM02: 5 wheels, spare included; has lines
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] P962
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] PC04
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] PMIN: axle lines use wheel vertices; `car0` has a sphere
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 - [ ] VETT
   - [ ] `car1` chase shape
   - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
   - [ ] `car0` model on the car selection screen **(not built)**
-  - [ ] `exp0`-`exp3` debris **(not built)**
+  - [ ] `exp0`-`exp3` debris (built from the car file, not compared)
 
 ## 7. Animations
 
@@ -205,12 +205,12 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Joe's neon, blink timing
 - [x] Front wheels steer (compared with the original by the user)
 - [ ] Wheels follow suspension
-- [ ] Brake lights **(not built)**
-- [ ] Crash explosion sprites **(not built)**
-- [ ] Flying debris **(not built)**
+- [ ] Brake lights (built, not compared: off 0x2E, on 0x2F)
+- [x] Crash explosion sprites (accepted by the user after watching it; built; compared by measurement against one frame of the user's footage only: size ratio and centre close, not frame exact; camera is a stand-in, so size can differ until the original camera is ported): ex01-ex03 cycle every 4 frames, size, position, clipping to the car's rectangle
+- [x] Flying debris (accepted by the user after watching it; built; compared by eye against the user's footage: ring of pieces from the car, speed, height, how long they fly, colours; not measured): sign pieces and the car's own pieces; hidden in the cockpit view as in the original
 - [ ] Start flag **(not built)**
 - [ ] Truck ramp lowering at the start **(not built)**
-- [ ] Windscreen crack **(not built)**
+- [x] Windscreen crack (accepted by the user; built; the user's footage of the full crack: 2289 of our 2315 white pixels are white at the same place in the video frame, 98.9%, the video's extra white pixels are clouds and the timer; stage timing looks the same by eye, not measured): stage timing (4 stages), line positions, black outline, picture size and position without the dashboard; needs the real view height once the dashboard exists
 - [ ] Sinking screen in water **(not built)**
 - [ ] Steering wheel in cockpit **(not built)**
 - [ ] Gauges **(not built)**

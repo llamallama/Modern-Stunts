@@ -64,6 +64,9 @@ var wheels := CarWheels.new(self)
 var signs_hit: Array[bool] = []
 ## Pieces of knocked-over signs in flight (state_op_unk, sub_19BA0).
 var debris := Debris.new()
+## state.game_frame (counted from the first step) and game_pEndFrame (the frame of the crash).
+var game_frame := 0
+var crash_frame := 0
 ## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
 ## per tick, positive = falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -121,6 +124,8 @@ func reset(pos: Vector3, heading: float) -> void:
 	wheel_fall = [0, 0, 0, 0]
 	signs_hit.clear()
 	debris.clear()
+	game_frame = 0
+	crash_frame = 0
 	if track_map != null:
 		signs_hit.resize(track_map.signs.size())
 	_reset_wheels()
@@ -143,6 +148,7 @@ func mph() -> float:
 ## One game tick: player_op, then the debris (restunts.c runs sub_19BA0 after
 ## the cars while any piece is flying).
 func step(input: int) -> void:
+	game_frame += 1  # update_gamestate counts the frame before player_op
 	_player_op(input)
 	if debris.active:
 		debris.update(int(wheels.body.y))
@@ -325,6 +331,7 @@ func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
 	crash_why = why
+	crash_frame = game_frame  # state.game_pEndFrame
 	crash_state = 2 if kind == 2 else 1
 	if crash_state == 1:
 		# update_crash_state: state_op_unk(player, car_rotate.x, 0); our heading is -car_rotate.x
