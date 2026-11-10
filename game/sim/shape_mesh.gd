@@ -268,8 +268,10 @@ func material_color(material: int) -> Color:
 
 
 ## Mesh for a car body: its shape without the wheels, which move while driving.
-func build(shape: StuntsShape, paint: int) -> ArrayMesh:
-	return _build(shape, paint, 0)
+## Material 0x2D is the brake lights; frame.c draws it as 0x2F while the car
+## brakes and 0x2E otherwise (backlights_paint_override).
+func build(shape: StuntsShape, paint: int, braking := false) -> ArrayMesh:
+	return _build(shape, paint, 0, 0x2F if braking else 0x2E)
 
 
 ## is_facing_camera for each wheel primitive, as a bit mask: a set bit means the
@@ -317,7 +319,7 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	mesh.surface_set_material(0, _wheel_material)
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
+func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
@@ -330,6 +332,8 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		var indices: PackedByteArray = prim.indices
 		var materials: PackedByteArray = prim.materials
 		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
+		if mat == 0x2D:
+			mat = backlight
 		var color := material_color(mat)
 		# Dithered materials only fill part of their pixels in the original, so the
 		# background shows through; they are drawn blended by their fill fraction.

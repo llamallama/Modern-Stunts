@@ -56,6 +56,8 @@ var track_map: TrackMap
 var surface_whl: Array[int] = [1, 1, 1, 1]
 ## 0 = running, 1 = crashed into something, 2 = fell in water.
 var crash_state := 0
+## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
+var is_braking := false
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## Signs the car has knocked over (state.field_3FA).
@@ -96,6 +98,7 @@ func reset(pos: Vector3, heading: float) -> void:
 	angle_z = 0
 	sliding = false
 	crash_state = 0
+	is_braking = false
 	surface_whl = [1, 1, 1, 1]
 	speed = 0
 	speed2 = 0
@@ -373,6 +376,7 @@ func _update_speed(input: int) -> void:
 		currpm = car.max_rpm - 1
 		delta -= car.braking_eff
 	elif (input & 3) == INPUT_ACCELERATE:
+		is_braking = false
 		if changing_gear:
 			engine_limiter_timer = 0
 			currpm -= 0x28
@@ -393,7 +397,10 @@ func _update_speed(input: int) -> void:
 				engine_limiter_timer = 5
 	elif (input & 3) == INPUT_BRAKE:
 		engine_limiter_timer = 0
+		is_braking = true
 		delta -= car.braking_eff
+	else:
+		is_braking = false
 
 	# Apply the speed change with 16 bit unsigned semantics.
 	if delta < 0:

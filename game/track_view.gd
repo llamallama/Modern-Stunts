@@ -28,6 +28,8 @@ var _free := false
 var _sim: CarSim
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
+## The car body with its brake lights off and on.
+var _car_meshes: Array[ArrayMesh] = []
 var _wheel_shape: CarWheelShape
 var _wheel_mesh := ArrayMesh.new()
 var _wheel_facing := -1
@@ -91,6 +93,7 @@ func _ready() -> void:
 		_setup_drive(dir, flags.get("car", "COUN"))
 	if _drive and flags.has("drive-shots"):
 		# --drive-shots=100,200 --input=1 --out=DIR: run the sim with a fixed input, save a chase view at each tick count
+		_scripted = true  # the frame loop must not step the sim with live keys meanwhile
 		DirAccess.make_dir_recursive_absolute(flags["out"])
 		var done := 0
 		var input := int(flags.get("input", "1"))
@@ -237,7 +240,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		_build_signs()
 	_car_node = MeshInstance3D.new()
-	_car_node.mesh = meshes.build(shape, 0)
+	_car_meshes = [meshes.build(shape, 0, false), meshes.build(shape, 0, true)]
+	_car_node.mesh = _car_meshes[0]
 	add_child(_car_node)
 	_car_shape = shape
 	_wheel_shape = CarWheelShape.new(shape)
@@ -298,6 +302,8 @@ func _reset_car() -> void:
 
 
 var _chase_snap := true
+## --drive-shots is running the sim itself (debug only).
+var _scripted := false
 
 
 func _process_drive(delta: float) -> void:
@@ -330,6 +336,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, RIDE_HEIGHT * ShapeMesh.SCALE, 0)
 	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
 	_car_node.visible = _sim.crash_state != 2
+	_car_node.mesh = _car_meshes[1 if _sim.is_braking else 0]
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))
@@ -538,6 +545,8 @@ func _view_sector(v: Vector3) -> int:
 ## switches to strafing (Left/Right) and height (Up/Down); Ctrl+Up/Down looks up
 ## and down. Page Up/Down double or halve the speed.
 func _process(delta: float) -> void:
+	if _scripted:
+		return
 	if _drive and not _free:
 		_process_drive(delta)
 	else:

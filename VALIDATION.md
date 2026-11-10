@@ -135,7 +135,8 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 - [ ] Sign knocked over when hit, flying away **(approx)**, ours just disappears
 - [ ] Start flag `flag`: shape, wave, position, colors by countdown **(not built)**
 - [ ] Debris shapes `exp0`-`exp3` in GAME files **(not built)**
-- [ ] `hig1`, `hig2`, `hig3`, `temp`, `truk`: find where the original shows them **(not built)**
+- [ ] Transporter truck `truk` at the start line before the race: position, paint, ramp lowering, car rolling off its deck (the deck and ramp are drivable planes 0x83/0x84 while the race has not started) **(not built)**
+- [ ] `hig1`, `hig2`, `hig3`, `temp`: find where the original shows them **(not built)**
 
 ## 6. Cars
 
@@ -208,6 +209,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Crash explosion sprites **(not built)**
 - [ ] Flying debris **(not built)**
 - [ ] Start flag **(not built)**
+- [ ] Truck ramp lowering at the start **(not built)**
 - [ ] Windscreen crack **(not built)**
 - [ ] Sinking screen in water **(not built)**
 - [ ] Steering wheel in cockpit **(not built)**

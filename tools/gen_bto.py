@@ -357,7 +357,10 @@ tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items()}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
+symbols = {k: labels[k] for k in EXPORTS}
+# struct fields the interpreter sets: build_track_object reads state.game_inputmode
+symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
 out += ['## Real data segment offsets of the symbols the interpreter uses.',
-        'const SYMBOLS := ' + repr({k: labels[k] for k in EXPORTS}).replace("'", '"')]
+        'const SYMBOLS := ' + repr(symbols).replace("'", '"')]
 open(os.path.join(root, 'game/sim/bto_data.gd'), 'w').write('\n'.join(out) + '\n')
 print('instructions:', len(instrs), 'image bytes:', len(image), 'tables:', list(tabs))

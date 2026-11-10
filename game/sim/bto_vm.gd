@@ -190,6 +190,10 @@ func set_var(name: String, value: int) -> void:
 	_w16(_sym(name), value)
 
 
+func set_byte(name: String, value: int) -> void:
+	mem[_sym(name)] = value & 0xFF
+
+
 func _sym(name: String) -> int:
 	return BtoData.SYMBOLS[name]
 
