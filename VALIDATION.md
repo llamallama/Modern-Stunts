@@ -200,9 +200,9 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 ## 7. Animations
 
-- [ ] Windmill blades
-- [ ] Highway entrance lights
-- [ ] Joe's neon, blink timing
+- [x] Windmill blades (accepted by the user)
+- [x] Highway entrance lights (accepted by the user)
+- [x] Joe's neon, blink timing (accepted by the user)
 - [x] Front wheels steer (compared with the original by the user)
 - [ ] Wheels follow suspension
 - [ ] Brake lights (built, not compared: off 0x2E, on 0x2F)
