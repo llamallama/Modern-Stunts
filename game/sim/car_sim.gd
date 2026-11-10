@@ -19,6 +19,9 @@ const WORLD_MAX := 30660.0
 ## position.z is the original's Z minus this, so it runs from -30720 to 0.
 const Z_OFFSET := 30720.0
 const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
+## Box corner signs, word_3BE04 and word_3BE0C.
+const CORNER_X := [-1.0, 1.0, 1.0, -1.0]
+const CORNER_Z := [1.0, 1.0, -1.0, -1.0]
 
 var car: CarData
 var automatic := true
@@ -57,6 +60,8 @@ var crash_why := ""  # which check fired, for debugging
 ## Ticks since the car fell in water (it sinks while this counts up).
 var sink_ticks := 0
 var wheels := CarWheels.new(self)
+## Signs the car has knocked over (state.field_3FA).
+var signs_hit: Array[bool] = []
 ## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
 ## per tick, positive = falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -112,6 +117,9 @@ func reset(pos: Vector3, heading: float) -> void:
 	pitch = 0.0
 	roll = 0.0
 	wheel_fall = [0, 0, 0, 0]
+	signs_hit.clear()
+	if track_map != null:
+		signs_hit.resize(track_map.signs.size())
 	_reset_wheels()
 
 
@@ -130,16 +138,18 @@ func mph() -> float:
 
 
 func step(input: int) -> void:
+	if crash_state == 2:
+		sink_ticks += 1
 	if crash_state != 0:
 		input = INPUT_BRAKE
+		# player_op: a crashed car that has come to rest is no longer simulated
+		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
+			return
 	_update_speed(input)
 	_update_steering((input >> 2) & 3)
 	_update_grip()
 	wheels.move()
-	if crash_state == 2:
-		sink_ticks += 1
-	if crash_state == 0:
-		_hit_objects()
+	_hit_objects()
 	on_ground = false
 	for surface in surface_whl:
 		if surface != 0:
@@ -246,32 +256,55 @@ func _update_grip() -> void:
 			speed2 = 0
 
 
-## Crash into thin solid objects (pillars, poles, trees, the start gate posts):
-## the car's box against the object's, which overlap when their heights and
-## footprints do.
+## The end of update_player_state: solid objects on the car's tile, the
+## warning sign there, and the start gate posts.
 func _hit_objects() -> void:
-	var ground := Vector2(position.x, position.z + Z_OFFSET)
-	var tile_objects := track_map.objects_near(ground)
-	for o in tile_objects:
-		if _overlaps(o, TrackMap.OBJECT_BOX, ground):
+	var p := Vector3i((wheels.body / 64.0).floor())
+	var col := p.x >> 10
+	var tile_south := 29 - (p.z >> 10)
+	if col < 0 or col >= TrackMap.SIZE or tile_south < 0 or tile_south >= TrackMap.SIZE:
+		return
+	for o in track_map.objects_near(col, tile_south):
+		if _collides(p, TrackMap.OBJECT_BOX, o):
+			wheel_angle36 -= 0x200
+			crash(1, "object")
+			wheels.undo_pose()
 			return
-	var line: Variant = track_map.start_line()
-	if line != null and Vector2i(floori(ground.x / TrackMap.TILE), floori(ground.y / TrackMap.TILE)) == line[0]:
-		for o in track_map.gate_posts():
-			if _overlaps(o, TrackMap.GATE_BOX, ground):
+	var index := track_map.sign_tiles[(29 - tile_south) * TrackMap.SIZE + col]
+	if index != 0xFF and not signs_hit[index]:
+		if _collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos):
+			signs_hit[index] = true
+	if Vector2i(col, tile_south) == track_map.gate_tile():
+		for post in track_map.gate_posts():
+			if _collides(p, TrackMap.GATE_BOX, post):
+				crash(1, "gate")
+				wheels.undo_pose()
 				return
 
 
-func _overlaps(o: Vector3, obj: Vector4, ground: Vector2) -> bool:
-	var box := car.collide_box
-	var car_base := wheels.body.y / 64.0
-	if o.y > car_base + box.y or o.y + obj.y < car_base:
+## car_car_coll_detect: the car at `p` against an unrotated box at `o`. Boxes are
+## half width, height, half length, bounding radius.
+func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
+	var own := car.collide_box
+	var reach := int(own.w + box.w)
+	var d := p - o
+	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
 		return false
-	var local := _rotate(Vector2(o.x, o.z) - ground, -_units_to_rad(heading_units))
-	if absf(local.x) <= box.x + obj.x and absf(local.y) <= box.z + obj.z:
-		wheel_angle36 -= 0x200
-		crash(1, "object")
-		return true
+	if BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) > reach:
+		return false
+	var unit := TAU / TWO_PI_UNITS
+	var to_world := CarWheels._rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units)
+	for i in 4:
+		var corner := CarWheels._mul(to_world, Vector3(CORNER_X[i] * own.x, 0, CORNER_Z[i] * own.z)) + Vector3(p)
+		var v := Vector3(o) - corner
+		if v.y >= 0.0 and box.y >= v.y and v.x >= -box.x and v.x <= box.x and -box.z <= v.z and box.z >= v.z:
+			return true
+	var to_car := Basis(Vector3.BACK, wheels.rot_z * unit) * Basis(Vector3.RIGHT, wheels.rot_x * unit) * Basis(Vector3.UP, -heading_units * unit)
+	for i in 4:
+		var corner := Vector3(o) + Vector3(CORNER_X[i] * box.x, 0, CORNER_Z[i] * box.z)
+		var v := CarWheels._mul(to_car, Vector3(p) - corner)
+		if v.y >= 0.0 and own.y >= v.y and v.x >= -own.x and v.x <= own.x and -own.z <= v.z and own.z >= v.z:
+			return true
 	return false
 
 
@@ -285,14 +318,6 @@ func crash(kind: int, why := "") -> void:
 	if kind == 2 or kind == 5:
 		speed = 0
 		speed2 = 0
-
-
-## Rotates a ground vector like the original's rot_y: positive angles turn the
-## forward direction (0, 1) towards +X.
-func _rotate(v: Vector2, angle: float) -> Vector2:
-	var c := cos(angle)
-	var s := sin(angle)
-	return Vector2(c * v.x + s * v.y, -s * v.x + c * v.y)
 
 
 func _units_to_rad(units: float) -> float:

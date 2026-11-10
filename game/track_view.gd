@@ -34,6 +34,7 @@ var _accum := 0.0
 var _prev_pos := Vector3.ZERO
 var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
+var _sign_nodes: Array[MeshInstance3D] = []
 var _status: Label
 var _start_place := PackedFloat64Array()
 
@@ -218,6 +219,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
 	if pre != null and pre.chunks.has("wall"):
 		_sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+		_build_signs()
 	_car_node = MeshInstance3D.new()
 	_car_node.mesh = meshes.build(shape, 0)
 	add_child(_car_node)
@@ -306,6 +308,8 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	else:
 		camera.position = camera.position.lerp(wanted, follow)
 	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
+	for i in _sign_nodes.size():
+		_sign_nodes[i].visible = not _sim.signs_hit[i]
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
 	if _sim.crash_state == 1:
 		text += "   CRASHED - Backspace to restart"
@@ -377,6 +381,17 @@ func _overlay_object(index: int) -> Array:
 		return TrackObjects.TABLE[index]
 	var terrain: Array = TrackObjects.TERRAIN[index - TrackObjects.TABLE.size()]
 	return [terrain[0], terrain[1], 0, 0, 0, 0]
+
+
+## The warning signs track_setup placed; frame.c draws element 212 + type there.
+func _build_signs() -> void:
+	for sign_data in _sim.track_map.signs:
+		var node := MeshInstance3D.new()
+		node.mesh = meshes.get_mesh(TrackObjects.TABLE[212 + sign_data.type][0], 0)
+		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
+		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
+		add_child(node)
+		_sign_nodes.append(node)
 
 
 ## Elevated land under an element, one block per tile it covers.

@@ -11,7 +11,7 @@ func _init() -> void:
 	var start := Vector2i.ZERO
 	for r in 30:
 		for c in 30:
-			if map.item_at(c, r) in [1, 0xB3]:
+			if TrackMap.START_ELEMENTS.has(map.item_at(c, r)):
 				start = Vector2i(c, r)
 	var sim := CarSim.new(car)
 	sim.track_map = map

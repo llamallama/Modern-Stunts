@@ -1,12 +1,33 @@
 class_name BtoVm
 extends RefCounted
-## Interpreter for restunts' build_track_object (and subst_hillroad_track),
-## translated from the original assembly by tools/gen_bto.py into BtoData.
-## 16 bit registers, flat 64 KiB memory, the few runtime helpers (sin, cos,
-## polar angles, 32 bit multiply and divide) implemented natively.
+## Interpreter for routines translated from the original assembly by
+## tools/gen_bto.py into BtoData: build_track_object, subst_hillroad_track,
+## bto_auxiliary1 and track_setup. 16 bit registers, the data segment at its
+## real offsets, the track tables in a far segment laid out like the original's
+## "trakdata" block, and the few runtime helpers (sin, cos, polar angles, 32 bit
+## multiply and divide, memory manager) implemented natively.
 
 const END := 0xFFFF
 const STACK_TOP := 0xFE00
+## Free space above the data segment for the vectors passed to the routines.
+const ARGS := 0xF000
+const OBJECT_BUFFER := 0xF100
+const FAR_SEGMENT := 0x1000
+const FAR_LINEAR := FAR_SEGMENT << 4
+## restunts.c: the "trakdata" allocation, in order, with each table's size.
+const TRAKDATA := [
+	["td01_track_file_cpy", 0x70A], ["td02_penalty_related", 0x70A], ["trackdata3", 0x70A],
+	["td04_aerotable_pl", 0x80], ["td05_aerotable_op", 0x80], ["trackdata6", 0x80], ["trackdata7", 0x80],
+	["td08_direction_related", 0x60], ["trackdata9", 0x180], ["td10_track_check_rel", 0x120],
+	["td11_highscores", 0x16C], ["trackdata12", 0xF0], ["td13_rpl_header", 0x1A],
+	["td14_elem_map_main", 0x385], ["td15_terr_map_main", 0x385], ["td16_rpl_buffer", 0x2EE0],
+	["td17_trk_elem_ordered", 0x385], ["trackdata18", 0x385], ["trackdata19", 0x385],
+	["td20_trk_file_appnd", 0x7AC], ["td21_col_from_path", 0x385], ["td22_row_from_path", 0x385],
+	["trackdata23", 0x30],
+]
+const TCOMP_OFFSET := 0x6C00  # track_setup's "tcomp" work block, 0x380 bytes
+const WALLS_OFFSET := 0x7000
+const FAR_SIZE := 0x7600
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -45,6 +66,9 @@ const SBB := 32
 const ADC := 33
 const XOR := 34
 const SHR := 35
+const LEA := 36
+const MOVSW := 37
+const IDIV := 38
 
 const SINTAB := [
 	0, 101, 201, 302, 402, 503, 603, 704, 804, 904, 1005, 1105, 1205, 1306, 1406, 1506, 1606, 1706, 1806, 1906, 2006, 2105, 2205, 2305, 2404, 2503, 2603, 2702, 2801, 2900, 2999, 3098, 3196, 3295, 3393, 3492, 3590, 3688, 3786, 3883, 3981, 4078, 4176, 4273, 4370, 4467, 4563, 4660, 4756, 4852, 4948, 5044, 5139, 5235, 5330, 5425, 5520, 5614, 5708, 5803, 5897, 5990, 6084, 6177, 6270, 6363, 6455, 6547, 6639, 6731, 6823, 6914, 7005, 7096, 7186, 7276, 7366, 7456, 7545, 7635, 7723, 7812, 7900, 7988, 8076, 8163, 8250, 8337, 8423, 8509, 8595, 8680, 8765, 8850, 8935, 9019, 9102, 9186, 9269, 9352, 9434, 9516, 9598, 9679, 9760, 9841, 9921, 10001, 10080, 10159, 10238, 10316, 10394, 10471, 10549, 10625, 10702, 10778, 10853, 10928, 11003, 11077, 11151, 11224, 11297, 11370, 11442, 11514, 11585, 11656, 11727, 11797, 11866, 11935, 12004, 12072, 12140, 12207, 12274, 12340, 12406, 12472, 12537, 12601, 12665, 12729, 12792, 12854, 12916, 12978, 13039, 13100, 13160, 13219, 13279, 13337, 13395, 13453, 13510, 13567, 13623, 13678, 13733, 13788, 13842, 13896, 13949, 14001, 14053, 14104, 14155, 14206, 14256, 14305, 14354, 14402, 14449, 14497, 14543, 14589, 14635, 14680, 14724, 14768, 14811, 14854, 14896, 14937, 14978, 15019, 15059, 15098, 15137, 15175, 15213, 15250, 15286, 15322, 15357, 15392, 15426, 15460, 15493, 15525, 15557, 15588, 15619, 15649, 15679, 15707, 15736, 15763, 15791, 15817, 15843, 15868, 15893, 15917, 15941, 15964, 15986, 16008, 16029, 16049, 16069, 16088, 16107, 16125, 16143, 16160, 16176, 16192, 16207, 16221, 16235, 16248, 16261, 16273, 16284, 16295, 16305, 16315, 16324, 16332, 16340, 16347, 16353, 16359, 16364, 16369, 16373, 16376, 16379, 16381, 16383, 16384, 16384
@@ -57,56 +81,82 @@ var sf := false
 var of := false
 var cf := false
 var pc := 0
+var es := 0
+var ds := 0
+var ss := 0
+var _far := {}  # trakdata table name -> linear address
 var trace: Array[int] = []
 var tracing := false
 
 
 func _init() -> void:
-	mem.resize(65536)
-	for blob in BtoData.BLOBS:
-		var bytes: Array = blob[1]
-		for i in bytes.size():
-			mem[blob[0] + i] = bytes[i]
+	mem = Marshalls.base64_to_raw(BtoData.IMAGE)
+	mem.resize(FAR_LINEAR + FAR_SIZE)
+	var offset := 0
+	for entry in TRAKDATA:
+		_far[entry[0]] = FAR_LINEAR + offset
+		_w16(_sym(entry[0]), offset)
+		_w16(_sym(entry[0]) + 2, FAR_SEGMENT)
+		offset += entry[1]
+	_w16(_sym("wallptr"), WALLS_OFFSET)
+	_w16(_sym("wallptr") + 2, FAR_SEGMENT)
+	_w16(_sym("planptr") + 2, FAR_SEGMENT)
+	# restunts.c init_row_tables
+	for i in 30:
+		_w16(_sym("trackrows") + i * 2, 30 * (29 - i))
+		_w16(_sym("terrainrows") + i * 2, 30 * i)
+		_w16(_sym("trackpos") + i * 2, (29 - i) << 10)
+		_w16(_sym("trackpos2") + i * 2, i << 10)
+		_w16(_sym("trackcenterpos") + i * 2, ((29 - i) << 10) + 0x200)
+		_w16(_sym("terrainpos") + i * 2, i << 10)
+		_w16(_sym("terraincenterpos") + i * 2, (i << 10) + 0x200)
+		_w16(_sym("trackcenterpos2") + i * 2, (i << 10) + 0x200)
 
 
-## Fills the runtime tables the original builds at track load.
+## Copies a track in, as the original's maps: `items` in file order, `terrain`
+## reversed row by row (TrackMap's order), put back in file order here.
 func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[Vector3i]) -> void:
+	var item_map: int = _far["td14_elem_map_main"]
+	var terrain_map: int = _far["td15_terr_map_main"]
 	for i in items.size():
-		mem[_sym("elemMapBlock") + i] = items[i]
-	for i in terrain.size():
-		mem[_sym("terrMapBlock") + i] = terrain[i]
+		mem[item_map + i] = items[i]
+	for row in 30:
+		for col in 30:
+			mem[terrain_map + row * 30 + col] = terrain[(29 - row) * 30 + col]
 	for i in walls.size():
-		var a := _sym("wallDataBlock") + i * 6
+		var a := FAR_LINEAR + WALLS_OFFSET + i * 6
 		_w16(a, walls[i].x)
 		_w16(a + 2, walls[i].y)
 		_w16(a + 4, walls[i].z)
-	_w16(_sym("td14_elem_map_main"), _sym("elemMapBlock"))
-	_w16(_sym("td15_terr_map_main"), _sym("terrMapBlock"))
-	_w16(_sym("wallptr"), _sym("wallDataBlock"))
-	_w16(_sym("planptr"), 0xA000)
-	for i in TrackObjects.TABLE.size():
-		var o: Array = TrackObjects.TABLE[i]
-		var a := _sym("trkObjectList") + i * 14
-		_w16(a + 2, o[1])
-		mem[a + 8] = o[2] & 0xFF
-		mem[a + 9] = o[3] & 0xFF
-		mem[a + 11] = o[4]
-		mem[a + 12] = o[5] & 0xFF
-	for k in 31:
-		if k < 30:
-			_w16(_sym("terraincenterpos") + k * 2, k * 1024 + 512)
-			_w16(_sym("trackcenterpos2") + k * 2, k * 1024 + 512)
-			_w16(_sym("trackcenterpos") + k * 2, k * 1024 + 512)
-			_w16(_sym("trackrows") + k * 2, k * 30)
-			_w16(_sym("terrainrows") + k * 2, k * 30)
-		_w16(_sym("trackpos") + k * 2, k * 1024)
-		_w16(_sym("trackpos2") + k * 2, k * 1024)
-		_w16(_sym("terrainpos") + k * 2, k * 1024)
+
+
+## Runs the original's track_setup; returns its error code (0 = valid track).
+func track_setup() -> int:
+	_start("track_setup", [])
+	return _to_signed(regs[0], 16)
+
+
+## bto_auxiliary1: the solid objects on tile (col, tile_south), as world positions.
+func auxiliary_objects(col: int, tile_south: int) -> Array[Vector3i]:
+	_start("bto_auxiliary1", [col, tile_south, OBJECT_BUFFER])
+	var result: Array[Vector3i] = []
+	for i in _to_signed(regs[0], 16):
+		var a := OBJECT_BUFFER + i * 6
+		result.append(Vector3i(_r16s(a), _r16s(a + 2), _r16s(a + 4)))
+	return result
+
+
+func far_byte(table: String, index: int) -> int:
+	return mem[_far[table] + index]
+
+
+func far_s16(table: String, byte_offset: int) -> int:
+	return _r16s(_far[table] + byte_offset)
 
 
 ## Runs build_track_object for a wheel at `pos` that came from `prev`.
 func build_track_object(pos: Vector3i, prev: Vector3i) -> void:
-	var args := _sym("argScratch")
+	var args := ARGS
 	for i in 3:
 		_w16(args + i * 2, pos[i])
 		_w16(args + 6 + i * 2, prev[i])
@@ -136,6 +186,9 @@ func _sym(name: String) -> int:
 
 func _start(entry: String, args: Array) -> void:
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
+	es = 0
+	ds = 0
+	ss = 0
 	regs[4] = STACK_TOP
 	# cdecl: last argument pushed first.
 	for i in range(args.size() - 1, -1, -1):
@@ -151,8 +204,8 @@ func _run() -> void:
 	var guard := 0
 	while pc != END:
 		guard += 1
-		if guard > 20000:
-			push_error("build_track_object did not finish")
+		if guard > 5000000:
+			push_error("original routine did not finish")
 			return
 		var ins: Array = program[pc]
 		if tracing:
@@ -265,6 +318,21 @@ func _run() -> void:
 			LES:
 				var addr := _ea(ins[3])
 				_wr(ins[2], 16, _r16(addr))
+				es = _r16(addr + 2)
+			LEA:
+				_wr(ins[2], 16, _ea(ins[3]))
+			MOVSW:
+				_w16(regs[7] + (es << 4), _r16(regs[6] + (ds << 4)))
+				regs[6] = (regs[6] + 2) & 0xFFFF
+				regs[7] = (regs[7] + 2) & 0xFFFF
+			IDIV:
+				var dividend := _to_signed(regs[0] | (regs[2] << 16), 32)
+				var divisor := _to_signed(_rd(ins[2], 16), 16)
+				var quotient := absi(dividend) / absi(divisor)
+				if (dividend < 0) != (divisor < 0):
+					quotient = -quotient
+				regs[0] = quotient & 0xFFFF
+				regs[2] = (dividend - quotient * divisor) & 0xFFFF
 			IMUL:
 				var a := _to_signed(regs[0], 16)
 				var b := _to_signed(_rd(ins[2], ins[1]), 16)
@@ -296,8 +364,7 @@ func _call(target: Array) -> void:
 		"cos_fast":
 			regs[0] = sin_fast(_r16(regs[4]) + 0x100) & 0xFFFF
 		"multiply_and_scale":
-			var mul := _r16s(regs[4]) * _r16s(regs[4] + 2) * 4
-			regs[0] = ((mul >> 16) + ((mul & 0x8000) >> 15)) & 0xFFFF
+			regs[0] = multiply_and_scale(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarAngle":
 			regs[0] = polar_angle(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarRadius2D":
@@ -321,8 +388,18 @@ func _call(target: Array) -> void:
 			regs[0] = q & 0xFFFF
 			regs[2] = (q >> 16) & 0xFFFF
 			regs[4] += 8
+		"mmgr_alloc_resbytes":
+			regs[0] = TCOMP_OFFSET
+			regs[2] = FAR_SEGMENT
+		"mmgr_release":
+			pass
 		_:
 			push_error("unknown native " + str(target[1]))
+
+
+static func multiply_and_scale(a: int, b: int) -> int:
+	var mul := a * b * 4
+	return (mul >> 16) + ((mul & 0x8000) >> 15)
 
 
 static func sin_fast(angle: int) -> int:
@@ -361,7 +438,10 @@ func _ea(o: Array) -> int:
 		a += regs[o[1]]
 	if o[2] >= 0:
 		a += regs[o[2]]
-	return a & 0xFFFF
+	a &= 0xFFFF
+	if o[4] == 1:
+		a += es << 4
+	return a
 
 
 func _rd(o: Array, bits: int) -> int:
@@ -374,6 +454,13 @@ func _rd(o: Array, bits: int) -> int:
 				return regs[r - 8] & 0xFF
 			if r < 16:
 				return (regs[r - 12] >> 8) & 0xFF
+			match r:
+				16:
+					return es
+				18:
+					return ds
+				19:
+					return ss
 			return 0
 		1:
 			return o[1] & ((1 << bits) - 1)
@@ -394,6 +481,12 @@ func _wr(o: Array, bits: int, value: int) -> void:
 				regs[r - 8] = (regs[r - 8] & 0xFF00) | (value & 0xFF)
 			elif r < 16:
 				regs[r - 12] = (regs[r - 12] & 0x00FF) | ((value & 0xFF) << 8)
+			elif r == 16:
+				es = value & 0xFFFF
+			elif r == 18:
+				ds = value & 0xFFFF
+			elif r == 19:
+				ss = value & 0xFFFF
 			return
 	var a := _ea(o)
 	if bits == 8:
@@ -403,8 +496,7 @@ func _wr(o: Array, bits: int, value: int) -> void:
 
 
 func _r16(a: int) -> int:
-	a &= 0xFFFF
-	return mem[a] | (mem[(a + 1) & 0xFFFF] << 8)
+	return mem[a] | (mem[a + 1] << 8)
 
 
 func _r16s(a: int) -> int:
@@ -416,9 +508,8 @@ func _r32s(a: int) -> int:
 
 
 func _w16(a: int, v: int) -> void:
-	a &= 0xFFFF
 	mem[a] = v & 0xFF
-	mem[(a + 1) & 0xFFFF] = (v >> 8) & 0xFF
+	mem[a + 1] = (v >> 8) & 0xFF
 
 
 func _push(v: int) -> void:

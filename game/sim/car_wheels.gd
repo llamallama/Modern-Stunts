@@ -37,6 +37,7 @@ var _speed_scaled := 0
 var _mat_unk := Basis.IDENTITY
 var _f0 := 0
 var _e4 := Vector3.ZERO
+var _saved_pose := []  # body, pitch, roll, heading at the start of the tick
 var _rot_y2 := 0  # minusRotate_y_2: minus the heading at the start of the tick
 var _rot_x2 := 0
 var _rot_z2 := 0
@@ -99,6 +100,7 @@ func move() -> void:
 	var map := s.track_map
 	hard_landing = false
 	_wall_pushed = false
+	_saved_pose = [body, rot_x, rot_z, s.heading_units]
 	_rot_y2 = -s.heading_units
 	_rot_x2 = rot_x
 	_rot_z2 = rot_z
@@ -175,6 +177,15 @@ func move() -> void:
 			_wp[i] += _mul(_mat_unk, Vector3(0, ee + 0x180, 0))
 	_update_pose()
 	_check_top_points()
+	_publish()
+
+
+## A solid object was hit: the original returns before storing the new pose.
+func undo_pose() -> void:
+	body = _saved_pose[0]
+	rot_x = _saved_pose[1]
+	rot_z = _saved_pose[2]
+	sim.heading_units = _saved_pose[3]
 	_publish()
 
 

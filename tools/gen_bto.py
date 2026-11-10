@@ -1,30 +1,56 @@
 #!/usr/bin/env python3
-"""Translates restunts' build_track_object and subst_hillroad_track (seg004.asm)
-into game/sim/bto_data.gd: a decoded instruction list plus the read-only data
-those procedures index (dseg.asm), for the interpreter in game/sim/bto_vm.gd.
+"""Translates original routines from restunts' seg004.asm into game/sim/bto_data.gd
+for the interpreter in game/sim/bto_vm.gd: build_track_object, subst_hillroad_track,
+bto_auxiliary1 and track_setup, plus the whole data segment (dseg.asm) at its
+real offsets, because the routines index it by real addresses.
 
 Usage: gen_bto.py <restunts>/src/restunts/asm
 """
+import base64
 import os
 import re
 import sys
 
 asm_dir = sys.argv[1]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-seg = open(os.path.join(asm_dir, 'seg004.asm'), errors='replace').read().split('\n')
-dseg = open(os.path.join(asm_dir, 'dseg.asm'), errors='replace').read().split('\n')
 
+
+def read(name):
+    return open(os.path.join(asm_dir, name), errors='replace').read().split('\n')
+
+
+seg = read('seg004.asm')
+dseg = read('dseg.asm')
+structs_inc = read('structs.inc')
+
+PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup']
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
-NAMES = REG16 + REG8 + ['es', 'cs']
-REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word regs, 8-15 byte regs, 16 es, 17 cs
+NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
+REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word, 8-15 byte, 16-19 segment registers
 
-# ---------------------------------------------------------------- dseg image
-CONSTS = {'grass': 4, 'water': 5}
+OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
+       'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
+       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv']
+OPID = {o: i for i, o in enumerate(OPS)}
+NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw')
+SIZES = {'db': 1, 'dw': 2, 'dd': 4}
+
+# Symbols the interpreter reads or fills at run time.
+EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_surf_type', 'byte_4392C',
+           'terrainHeight', 'elem_xCenter', 'elem_zCenter', 'wallStartX', 'wallStartZ', 'wallOrientation',
+           'trackrows', 'terrainrows', 'trackpos', 'trackpos2', 'trackcenterpos', 'terrainpos', 'terraincenterpos',
+           'trackcenterpos2', 'wallptr', 'planptr', 'startcol2', 'startrow2', 'track_angle', 'hillFlag',
+           'byte_45635', 'td01_track_file_cpy', 'td02_penalty_related', 'trackdata3', 'td04_aerotable_pl',
+           'td05_aerotable_op', 'trackdata6', 'trackdata7', 'td08_direction_related', 'trackdata9',
+           'td10_track_check_rel', 'td11_highscores', 'trackdata12', 'td13_rpl_header', 'td14_elem_map_main',
+           'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
+           'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23']
+
+# ---------------------------------------------------------------- data segment
 
 
 def parse_values(text):
-    """Values of a db/dw/dd directive operand list as ints."""
     out = []
     text = text.split(';')[0].strip()
     for part in re.split(r',(?![^()]*\))', text):
@@ -34,8 +60,7 @@ def parse_values(text):
         m = re.match(r'(\d+|[0-9A-Fa-f]+h)\s+dup\s*\((.*)\)$', part)
         if m:
             n = int(m.group(1)[:-1], 16) if m.group(1).endswith('h') else int(m.group(1))
-            inner = parse_values(m.group(2))
-            out.extend((inner or [0]) * n)
+            out.extend((parse_values(m.group(2)) or [0]) * n)
         elif part == '?':
             out.append(0)
         elif part.startswith("'"):
@@ -45,7 +70,7 @@ def parse_values(text):
         elif re.fullmatch(r'-?\d+', part):
             out.append(int(part))
         else:
-            out.append(0)  # symbolic (offsets): unused here
+            out.append(0)  # symbolic offsets; none of the translated routines read these
     return out
 
 
@@ -53,277 +78,149 @@ image = bytearray()
 labels = {}
 types = {}
 for line in dseg:
-    m = re.match(r'^(\w+)?\s+(db|dw|dd)\s+(.*)$', line.rstrip()) or re.match(r'^(\w+)\s+(db|dw|dd)\s*$', line)
+    m = re.match(r'^(\w+)?\s+(db|dw|dd)\b\s*(.*)$', line)
     if not m:
-        m2 = re.match(r'^\s+(db|dw|dd)\s+(.*)$', line)
-        if not m2:
-            continue
-        label, kind, rest = None, m2.group(1), m2.group(2)
-    else:
-        label, kind, rest = m.group(1), m.group(2), m.group(3) if m.lastindex >= 3 else ''
-    if label and not line.startswith(' '):
+        continue
+    label, kind, rest = m.groups()
+    if label:
         labels[label] = len(image)
         types[label] = kind
-    size = {'db': 1, 'dw': 2, 'dd': 4}[kind]
+    size = SIZES[kind]
     for v in parse_values(rest):
         image.extend((v & ((1 << (8 * size)) - 1)).to_bytes(size, 'little'))
 
-# ---------------------------------------------------------------- proc text
-procs = {}
+# ---------------------------------------------------------------- structs and equates
+
+structs = {}
+fields = {}  # field name -> (offset, size in bytes of one element)
+consts = {}
 current = None
-for line in seg:
-    m = re.match(r'^(build_track_object|subst_hillroad_track) proc', line)
+for line in structs_inc:
+    text = line.split(';')[0].strip()
+    m = re.match(r'^(\w+)\s+struc\b', text)
     if m:
         current = m.group(1)
-        procs[current] = []
+        structs[current] = 0
+        continue
+    if re.match(r'^\w+\s+ends\b', text):
+        current = None
+        continue
+    if current:
+        m = re.match(r'^(\w+)\s+(\w+)\s*(.*)$', text)
+        if m:
+            name, kind, rest = m.groups()
+            base = SIZES.get(kind) or structs[kind]
+            dup = re.match(r'(\d+|[0-9A-Fa-f]+h)\s+dup', rest)
+            count = 1
+            if dup:
+                count = int(dup.group(1)[:-1], 16) if dup.group(1).endswith('h') else int(dup.group(1))
+            fields[name] = (structs[current], base)
+            fields[current + '.' + name] = (structs[current], base)
+            structs[current] += base * count
+        continue
+    m = re.match(r'^(\w+)\s*=\s*(-?\d+|[0-9][0-9A-Fa-f]*h)$', text)
+    if m:
+        v = m.group(2)
+        consts[m.group(1)] = int(v[:-1], 16) if v.endswith('h') else int(v)
+
+# ---------------------------------------------------------------- procedures
+
+bodies = {}
+current = None
+for line in seg:
+    m = re.match(r'^(\w+) proc\b', line)
+    if m and m.group(1) in PROCS:
+        current = m.group(1)
+        bodies[current] = []
         continue
     if current and re.match(r'^%s endp' % current, line):
         current = None
         continue
     if current:
-        procs[current].append(line)
-# jump tables live after the proc body inside the text range
-tables_text = []
-grab = False
-for line in seg:
-    if re.match(r'^(bto_branches|off_1F87E)\s', line) or re.match(r'^\s+dw offset', line):
-        grab = True
-    if grab:
-        tables_text.append(line)
-    if grab and not re.match(r'^(\w+\s+)?\s*dw offset', line.strip() if line.strip().startswith('dw') else line):
-        pass
+        bodies[current].append(line)
 
-local_types = {}
-local_offsets = {}
-instrs = []  # (op, size, a, b)
+instrs = []
 label_pc = {}
-table_defs = {}  # name -> list of labels
-
-OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
-       'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
-       'retf', 'and', 'sbb', 'adc', 'xor', 'shr']
-OPID = {o: i for i, o in enumerate(OPS)}
-
-# scalar data and table symbols placed in the interpreter's memory
-placed = {}  # name -> address
-mem_blobs = []  # (address, bytes)
-next_addr = [0x0200]
-runtime_syms = {  # filled by the interpreter: name -> byte size
-    'trkObjectList': 216 * 14, 'terraincenterpos': 62, 'trackcenterpos2': 62, 'trackcenterpos': 62,
-    'trackrows': 62, 'terrainrows': 62, 'trackpos': 64, 'trackpos2': 64, 'terrainpos': 64,
-    'td14_elem_map_main': 4, 'td15_terr_map_main': 4, 'wallptr': 4, 'planptr': 4, 'current_planptr': 4,
-    'planindex': 2, 'wallindex': 2, 'wallHeight': 2, 'elRdWallRelated': 2, 'corkFlag': 1, 'current_surf_type': 1,
-    'byte_4392C': 1, 'terrainHeight': 2, 'elem_xCenter': 2, 'elem_zCenter': 2, 'wallStartX': 2, 'wallStartZ': 2,
-    'wallOrientation': 2, 'state.game_inputmode': 1,
-    'argScratch': 16, 'wallDataBlock': 191 * 6 + 12, 'elemMapBlock': 900, 'terrMapBlock': 900,
-}
-for name, size in runtime_syms.items():
-    placed[name] = next_addr[0]
-    next_addr[0] += (size + 3) & ~1
-placed_types = {}
+table_defs = {}
+local_offsets = {}
+local_types = {}
 
 
-def sym_addr(name, extra=0):
-    """Address of a data symbol; read-only tables are copied with their neighbourhood."""
-    if name in placed:
-        return placed[name] + extra
-    if name not in labels:
-        raise KeyError(name)
-    start = labels[name]
-    blob = bytes(image[start:start + 160])
-    addr = next_addr[0]
-    mem_blobs.append((addr, blob))
-    placed[name] = addr
-    placed_types[name] = types[name]
-    next_addr[0] += len(blob) + 2
-    return addr + extra
-
-
-def num(tok):
-    tok = tok.strip()
-    if tok.endswith('h'):
+def constant(tok):
+    if re.fullmatch(r'-?\d+', tok):
+        return int(tok)
+    if re.fullmatch(r'-?[0-9][0-9A-Fa-f]*h', tok):
         return int(tok[:-1], 16)
-    return int(tok)
-
-
-def parse_const(expr):
-    m = re.fullmatch(r"(-?\d+|[0-9A-Fa-f]+h)", expr)
-    if m:
-        return num(expr)
     return None
 
 
-def operand(tok, hint_size, proc):
-    """Returns (encoded operand, size or None). Encoding: [0, reg] | [1, imm] | [2, base1, base2, disp]."""
-    tok = tok.strip()
-    tok = re.sub(r'^(byte|word)\s+ptr\s+', lambda m: '@' + m.group(1)[0] + ' ', tok)
+def memory(inner, seg_flag):
+    bases = []
+    disp = 0
     size = None
-    if tok.startswith('@b '):
-        size, tok = 8, tok[3:]
-    elif tok.startswith('@w '):
-        size, tok = 16, tok[3:]
-    tok = re.sub(r'^(es|cs|ds):', '', tok)
+    for part in re.findall(r'[+-]?[^+-]+', inner):
+        sign = -1 if part[0] == '-' else 1
+        token = part.lstrip('+-').strip()
+        if token in ('bx', 'bp', 'si', 'di'):
+            bases.append(REGIDX[token])
+            continue
+        c = constant(token)
+        if c is not None:
+            disp += sign * c
+        elif token in local_offsets:
+            disp += sign * local_offsets[token]
+            size = local_types[token]
+        elif token in fields:
+            disp += sign * fields[token][0]
+            size = 8 if fields[token][1] == 1 else 16
+        else:
+            raise KeyError('memory operand: ' + inner)
+    while len(bases) < 2:
+        bases.append(-1)
+    return [2, bases[0], bases[1], disp, seg_flag], size
+
+
+def operand(tok):
+    """Returns (encoding, size in bits or None)."""
+    tok = tok.strip()
+    forced = None
+    m = re.match(r'^(byte|word|dword)\s+ptr\s+(.*)$', tok)
+    if m:
+        forced = 8 if m.group(1) == 'byte' else 16
+        tok = m.group(2)
+    seg_flag = 0
+    m = re.match(r'^(es|cs|ds|ss):(.*)$', tok)
+    if m:
+        seg_flag = 1 if m.group(1) == 'es' else 0
+        tok = m.group(2)
     if tok in REGIDX:
         r = REGIDX[tok]
         return [0, r], (8 if 8 <= r < 16 else 16)
-    c = parse_const(tok)
+    c = constant(tok)
     if c is not None:
         return [1, c], None
+    if tok in consts:
+        return [1, consts[tok]], None
     m = re.fullmatch(r'offset\s+(\w+)', tok)
     if m:
-        if m.group(1) in placed or (m.group(1) in labels and not m.group(1).startswith(('code_', 'loc_'))):
-            return [1, sym_addr(m.group(1))], None
         return [1, ('label', m.group(1))], None
-    if tok in CONSTS:
-        return [1, CONSTS[tok]], None
-    # memory operand forms
-    m = re.fullmatch(r'\[bp([+-][\w.]+(?:[+-]\d+h?)?)\]', tok)
+    m = re.fullmatch(r'\[(.*)\]', tok)
     if m:
-        expr = m.group(1)
-        sign = -1 if expr[0] == '-' else 1
-        body = expr[1:]
-        base = body
-        extra = 0
-        mm = re.fullmatch(r'([\w.]+)([+-]\d+h?)?', body)
-        # [bp+var_name+2] or [bp+var_name]
-        mm = re.fullmatch(r'([A-Za-z_][\w.]*)(?:([+-])(\d+h?))?', body)
-        if mm and mm.group(1) in local_offsets:
-            off = local_offsets[mm.group(1)]
-            if mm.group(2):
-                off += (1 if mm.group(2) == '+' else -1) * num(mm.group(3))
-            return [2, 5, -1, off], local_types.get(mm.group(1), 16)
-        if mm is None and re.fullmatch(r'\d+h?', body):
-            return [2, 5, -1, sign * num(body)], None
-        raise KeyError('bp ' + tok)
-    m = re.fullmatch(r'\[(b[xp]|si|di)(?:\+(b[xp]|si|di))?(?:([+-])([\w.]+))?\]', tok)
-    if m:
-        d = 0
-        if m.group(3):
-            if re.fullmatch(r'[\w.]+', m.group(4)) and not parse_const(m.group(4)):
-                d = struct_off(m.group(4))
-            else:
-                d = (1 if m.group(3) == '+' else -1) * num(m.group(4))
-        b2 = REGIDX[m.group(2)] if m.group(2) else -1
-        return [2, REGIDX[m.group(1)], b2, d], None
-    # name[bx], name+2[di], (name+2)[di], name
-    m = re.fullmatch(r'\(?([A-Za-z_][\w.]*)(?:\+(\d+))?\)?(?:\[(bx|si|di)\])?', tok)
-    if m:
-        name = m.group(1)
-        extra = int(m.group(2)) if m.group(2) else 0
-        if '.' in name and name.split('.')[0] == 'trkObjectList':
-            field = name.split('.')[1]
-            base = sym_addr('trkObjectList') + struct_off(field)
-            return [2, REGIDX[m.group(3)] if m.group(3) else -1, -1, base + extra], (16 if field in ('ss_rotY', 'ss_trkObjInfoPtr', 'ss_shapePtr', 'ss_loShapePtr') else 8)
-        if name == 'state.game_inputmode':
-            return [2, -1, -1, sym_addr(name)], 8
-        a = sym_addr(name, extra)
-        t = placed_types.get(name) or {'db': 'db', 'dw': 'dw', 'dd': 'dd'}.get(types.get(name, ''), None)
-        sz = None
-        if name in runtime_syms:
-            sz = {1: 8, 2: 16, 4: 16}.get(runtime_syms[name]) if runtime_syms[name] <= 4 else None
-            if name in ('planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'terrainHeight', 'elem_xCenter',
-                        'elem_zCenter', 'wallStartX', 'wallStartZ', 'wallOrientation'):
-                sz = 16
-        elif types.get(name) == 'db':
-            sz = 8
-        elif types.get(name) == 'dw':
-            sz = 16
-        return [2, REGIDX[m.group(3)] if m.group(3) else -1, -1, a], sz
-    raise KeyError(tok)
-
-
-STRUCT_FIELDS = {'ss_trkObjInfoPtr': 0, 'ss_rotY': 2, 'ss_shapePtr': 4, 'ss_loShapePtr': 6, 'ss_ssOvelay': 8,
-                 'ss_surfaceType': 9, 'ss_ignoreZBias': 10, 'ss_multiTileFlag': 11, 'ss_physicalModel': 12,
-                 'scene_unk5': 13}
-
-
-def struct_off(field):
-    field = field.replace('TRACKOBJECT.', '')
-    if field in STRUCT_FIELDS:
-        return STRUCT_FIELDS[field]
-    raise KeyError(field)
-
-
-def clean(line):
-    line = line.split(';')[0].rstrip()
-    return line
-
-
-def process(proc_name, body):
-    local_types.clear()
-    local_offsets.clear()
-    # equates
-    for line in body:
-        m = re.match(r'^\s+(\w[\w.]*)\s*=\s*(byte|word|dword)\s+ptr\s+(-?\d+)', clean(line))
-        if m:
-            name = m.group(1)
-            if name in ('s', 'r'):
-                continue
-            local_offsets[name] = int(m.group(3))
-            local_types[name] = 8 if m.group(2) == 'byte' else 16
-        m = re.match(r'^\s+(\w+)\s*=\s*(\w+) ptr (-?\d+)', clean(line))
-    # VECTOR typed locals (name = VECTOR ptr -N) occupy 3 words with fields
-    for line in body:
-        m = re.match(r'^\s+(\w+)\s*=\s*VECTOR ptr\s+(-?\d+)', clean(line))
-        if m:
-            name, off = m.group(1), int(m.group(2))
-            local_offsets[name] = off
-            local_offsets[name + '.vx'] = off
-            local_offsets[name + '.vy'] = off + 2
-            local_offsets[name + '.vz'] = off + 4
-            for f in ('.vx', '.vy', '.vz'):
-                local_types[name + f] = 16
-    start_pc = len(instrs)
-    label_pc[proc_name] = start_pc
-    for line in body:
-        raw = clean(line)
-        if not raw.strip():
-            continue
-        if re.match(r'^\s+(\w[\w.]*)\s*=', raw):
-            continue
-        if re.match(r'^\s+(db|dw)\s', raw) and 'offset' not in raw:
-            continue  # alignment padding
-        m = re.match(r'^(\w+):\s*(.*)$', raw)
-        if m:
-            label_pc[m.group(1)] = len(instrs)
-            raw = m.group(2)
-            if not raw.strip():
-                continue
-        m = re.match(r'^\s*(\w+)\s+(.*)$', raw) or re.match(r'^\s*(\w+)\s*$', raw)
-        if not m:
-            continue
-        op = m.group(1)
-        rest = m.group(2).strip() if m.lastindex and m.lastindex >= 2 else ''
-        if op in ('smart', 'nosmart', 'align'):
-            continue
-        if op == 'ret':
-            op = 'retf'
-        if op not in OPID:
-            raise ValueError('unsupported ' + raw)
-        if op in ('retf', 'cwd', 'cbw'):
-            instrs.append([OPID[op], 16, None, None])
-            continue
-        if op.startswith('j') or op == 'call':
-            tgt = rest.replace('short ', '').replace('near ptr ', '').strip()
-            mt = re.fullmatch(r'word ptr cs:(\w+)\[bx\]', tgt) or re.fullmatch(r'cs:(\w+)\[bx\]', tgt)
-            if mt:
-                instrs.append([OPID[op], 16, ['table', mt.group(1)], None])
-            else:
-                instrs.append([OPID[op], 16, ['label', tgt], None])
-            continue
-        parts = split_ops(rest)
-        encoded = []
-        size = None
-        sizes = []
-        for p in parts:
-            e, s = operand(p, None, proc_name)
-            encoded.append(e)
-            sizes.append(s)
-        known = [x for x in sizes if x is not None]
-        size = 8 if 8 in known else (known[0] if known else 16)
-        if op in ('shl', 'sar', 'shr'):
-            size = sizes[0] or 16
-        instrs.append([OPID[op], size] + encoded + [None] * (2 - len(encoded)))
+        e, s = memory(m.group(1), seg_flag)
+        return e, forced or s
+    m = re.fullmatch(r'\(?([A-Za-z_]\w*)((?:\.\w+)*)(?:\+(\w+))?\)?(?:\[(bx|si|di)\])?', tok)
+    if m and m.group(1) in labels:
+        name, field, extra, index = m.groups()
+        addr = labels[name]
+        size = {'db': 8, 'dw': 16}.get(types[name])
+        if field:
+            key = field.split('.')[-1]
+            addr += fields[key][0]
+            size = 8 if fields[key][1] == 1 else 16
+        if extra:
+            addr += constant(extra)
+        return [2, REGIDX[index] if index else -1, -1, addr, seg_flag], forced or size
+    raise KeyError('operand: ' + tok)
 
 
 def split_ops(text):
@@ -343,39 +240,87 @@ def split_ops(text):
     return out
 
 
-def parse_jump_tables():
-    cur = None
-    for line in tables_text:
-        raw = clean(line)
-        m = re.match(r'^(\w+)\s+dw offset (\w+)', raw)
+def process(proc):
+    local_offsets.clear()
+    local_types.clear()
+    body = bodies[proc]
+    table = None
+    code = []
+    for line in body:
+        text = line.split(';')[0].rstrip()
+        m = re.match(r'^\s+(\w[\w.]*)\s*=\s*(byte|word|dword)\s+ptr\s+(-?\d+)', text)
         if m:
-            cur = m.group(1)
-            table_defs[cur] = [m.group(2)]
+            if m.group(1) not in ('s', 'r'):
+                local_offsets[m.group(1)] = int(m.group(3))
+                local_types[m.group(1)] = 8 if m.group(2) == 'byte' else 16
             continue
-        m = re.match(r'^\s+dw offset (\w+)', raw)
-        if m and cur:
-            table_defs[cur].append(m.group(1))
+        m = re.match(r'^\s+(\w+)\s*=\s*VECTOR ptr\s+(-?\d+)', text)
+        if m:
+            base = int(m.group(2))
+            local_offsets[m.group(1)] = base
+            for offset, axis in enumerate(('vx', 'vy', 'vz')):
+                local_offsets[m.group(1) + '.' + axis] = base + offset * 2
+                local_types[m.group(1) + '.' + axis] = 16
+            continue
+        m = re.match(r'^(\w+)\s+dw offset (\w+)', text)
+        if m:
+            table = m.group(1)
+            table_defs[table] = [m.group(2)]
+            continue
+        m = re.match(r'^\s+dw offset (\w+)', text)
+        if m:
+            table_defs[table].append(m.group(1))
+            continue
+        code.append(text)
+    label_pc[proc] = len(instrs)
+    for raw in code:
+        if not raw.strip() or re.match(r'^\s+(db|dw)\s', raw):
+            continue
+        m = re.match(r'^(\w+):\s*(.*)$', raw)
+        if m:
+            label_pc[m.group(1)] = len(instrs)
+            raw = m.group(2)
+            if not raw.strip():
+                continue
+        m = re.match(r'^\s*(\w+)\s*(.*)$', raw)
+        op, rest = m.group(1), m.group(2).strip()
+        if op in ('smart', 'nosmart', 'align'):
+            continue
+        if op not in OPID:
+            raise ValueError('unsupported in %s: %s' % (proc, raw))
+        if op in NO_OPERANDS:
+            instrs.append([OPID[op], 16, None, None])
+            continue
+        if op.startswith('j') or op == 'call':
+            target = rest.replace('short ', '').replace('near ptr ', '').strip()
+            mt = re.fullmatch(r'(?:word ptr )?cs:(\w+)\[bx\]', target)
+            instrs.append([OPID[op], 16, ['tbl', mt.group(1)] if mt else ['label', target], None])
+            continue
+        encoded = []
+        sizes = []
+        for part in split_ops(rest):
+            e, s = operand(part)
+            encoded.append(e)
+            sizes.append(s)
+        known = [x for x in sizes if x is not None]
+        size = 8 if 8 in known else (known[0] if known else 16)
+        if op in ('shl', 'sar', 'shr'):
+            size = sizes[0] or 16
+        if op == 'lea':
+            size = 16
+        instrs.append([OPID[op], size] + encoded + [None] * (2 - len(encoded)))
 
 
-# bto_branches / off_1F87E are inside build_track_object's body; pull them out of it
-bto = procs['build_track_object']
-tables_text = bto
-parse_jump_tables()
-process('build_track_object', [l for l in bto if not re.match(r'^(bto_branches|off_1F87E)\b', l) and not re.match(r'^\s+dw offset', l)])
-process('subst_hillroad_track', procs['subst_hillroad_track'])
+for proc in PROCS:
+    process(proc)
 
-# resolve labels
 for ins in instrs:
     for k in (2, 3):
         o = ins[k]
-        if isinstance(o, list) and o and o[0] == 'label':
+        if isinstance(o, list) and o[0] == 'label':
             ins[k] = ['pc', label_pc[o[1]]] if o[1] in label_pc else ['native', o[1]]
-        elif isinstance(o, list) and o and o[0] == 'table':
-            ins[k] = ['tbl', o[1]]
-        elif isinstance(o, list) and o and o[0] == 1 and isinstance(o[1], tuple):
-            o[1] = label_pc[o[1][1]]
-    if ins[0] == OPID['call'] and ins[2] and ins[2][0] == 'pc':
-        pass
+        elif isinstance(o, list) and o[0] == 1 and isinstance(o[1], tuple):
+            o[1] = label_pc[o[1][1]] if o[1][1] in label_pc else labels[o[1][1]]
 
 
 def enc(o):
@@ -383,47 +328,26 @@ def enc(o):
         return 'null'
     if o[0] == 'pc':
         return '[3, %d]' % o[1]
-    if o[0] == 'native':
-        return '[5, "%s"]' % o[1]
     if o[0] == 'tbl':
         return '[4, "%s"]' % o[1]
+    if o[0] == 'native':
+        return '[5, "%s"]' % o[1]
     return '[' + ', '.join(str(x) for x in o) + ']'
 
 
-# natives: calls to names with no label
-native_names = set()
-for ins in instrs:
-    pass
-
 out = ['# Generated by tools/gen_bto.py from restunts seg004.asm and dseg.asm. Do not edit.',
-       'class_name BtoData', '']
-out.append('## Opcode names, index = opcode.')
-out.append('const OPS := %s' % ('[' + ', '.join('"%s"' % o for o in OPS) + ']'))
-out.append('')
-out.append('## [opcode, size in bits, destination, source]; operands: [0, reg] [1, imm] [2, base1, base2, disp] [3, pc] [4, table] [5, native].')
-out.append('const PROGRAM := [')
-unresolved = set()
+       'class_name BtoData', '', '## Opcode names, index = opcode.',
+       'const OPS := [' + ', '.join('"%s"' % o for o in OPS) + ']', '',
+       '## [opcode, size in bits, destination, source]; operands: [0, reg] [1, imm]',
+       '## [2, base1, base2, disp, 1 if ES] [3, pc] [4, table] [5, native].', 'const PROGRAM := [']
 for ins in instrs:
-    a, b = ins[2], ins[3]
-    if a and a[0] == 'pc' and a[1] is None:
-        pass
-    out.append('\t[%d, %d, %s, %s],' % (ins[0], ins[1], enc(a), enc(b)))
-out.append(']')
-out.append('')
-out.append('const ENTRY := {"build_track_object": %d, "subst_hillroad_track": %d}' % (label_pc['build_track_object'], label_pc['subst_hillroad_track']))
-out.append('')
+    out.append('\t[%d, %d, %s, %s],' % (ins[0], ins[1], enc(ins[2]), enc(ins[3])))
+out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).replace("'", '"'), '']
 tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items()}
-out.append('const TABLES := %s' % repr(tabs).replace("'", '"'))
-out.append('')
-out.append('## Read-only data blobs: [address, bytes].')
-out.append('const BLOBS := [')
-for addr, blob in mem_blobs:
-    out.append('\t[%d, [%s]],' % (addr, ', '.join(str(b) for b in blob)))
-out.append(']')
-out.append('')
-out.append('## Addresses of the scalars and runtime filled tables.')
-out.append('const LABELS := %s' % repr(label_pc).replace("'", '"'))
-out.append('')
-out.append('const SYMBOLS := %s' % repr({k: v for k, v in placed.items() if k in runtime_syms}).replace("'", '"'))
+out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
+out += ['## The data segment at its real offsets, base64.',
+        'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
+out += ['## Real data segment offsets of the symbols the interpreter uses.',
+        'const SYMBOLS := ' + repr({k: labels[k] for k in EXPORTS}).replace("'", '"')]
 open(os.path.join(root, 'game/sim/bto_data.gd'), 'w').write('\n'.join(out) + '\n')
-print('instructions:', len(instrs), 'blobs:', len(mem_blobs), 'tables:', list(tabs))
+print('instructions:', len(instrs), 'image bytes:', len(image), 'tables:', list(tabs))

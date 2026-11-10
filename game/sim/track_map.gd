@@ -1,14 +1,11 @@
 class_name TrackMap
 extends RefCounted
-## Collision view of a track: per-point surface type, the plane the point
-## stands over (hills, ramps, elevated roads) and the wall that blocks a
-## movement. A port of restunts' build_track_object (seg004.asm) for terrain,
-## flat roads, highways, ramps and elevated pieces; banks, loops, pipes, corks
-## and the highway entrance are not handled yet and count as open ground.
+## A track as the original game sees it. Runs the original's track_setup and
+## build_track_object through BtoVm: surface, plane and walls per point, solid
+## objects per tile, and the warning signs the original adds along the path.
 ##
-## Coordinates here are the original's: +X east, +Z south, the north-west
-## corner of the map at (0, 0), 1024 units per tile. Both grids are indexed by
-## memory row (0 = north): items as stored in the file, terrain reversed.
+## Coordinates are the original's: +X east, +Y up, +Z north, 1024 units per tile.
+## A tile's row here is Z >> 10: `items` in file order, `terrain` reversed.
 
 const SIZE := 30
 const TILE := 1024
@@ -27,20 +24,10 @@ const PLATEAU_HEIGHT := 450
 const ELEVATED_Y := 0x186
 const RAISED_WALL_HEIGHT := 0x2A
 
-## Half width, height, half length and bounding radius of the box around each
-## object (unk_3BD6A).
-const OBJECT_BOX := Vector4(1, 10, 1, 10)
-## Object offsets from the element centre per physical model (dseg.asm unk_3E640...).
-const OBJECT_OFFSETS := {
-	11: [Vector3(0, 0, 0)],
-	18: [Vector3(-120, 0, -281), Vector3(-120, 0, -231), Vector3(-120, 0, 281), Vector3(-120, 0, 231),
-		Vector3(120, 0, -281), Vector3(120, 0, -231), Vector3(120, 0, 281), Vector3(120, 0, 231)],
-	32: [Vector3(-392, 0, 0), Vector3(-632, 0, 0)],
-	33: [Vector3(392, 0, 0), Vector3(632, 0, 0)],
-	34: [Vector3(23, 0, -255), Vector3(97, 0, -255), Vector3(-97, 0, 255), Vector3(-23, 0, 255)],
-	35: [Vector3(-60, 0, -512), Vector3(60, 0, 512)],
-	71: [Vector3(0, 0, 0)], 72: [Vector3(0, 0, 0)], 73: [Vector3(0, 0, 0)], 74: [Vector3(0, 0, 0)],
-}
+## Collision boxes: half width, height, half length, bounding radius (dseg.asm).
+const OBJECT_BOX := Vector4(1, 10, 1, 10)  # unk_3BD6A
+const SIGN_BOX := Vector4(5, 40, 5, 10)  # unk_3BD5A
+const GATE_BOX := Vector4(6, 121, 6, 9)  # unk_3BD62
 
 var items := PackedByteArray()  # memory order, row 0 = north
 var terrain := PackedByteArray()
@@ -49,6 +36,12 @@ var walls: Array[Vector3i] = []
 ## Planes from GAME.PRE (4 per plane, one per element rotation).
 var planes: Array[TrackPlane] = []
 var vm := BtoVm.new()
+## track_setup's result: 0 for a valid track.
+var setup_error := 0
+## Warning signs: {"pos": Vector3i, "rotation": 1/1024 turns, "type": index after element 212}.
+var signs: Array[Dictionary] = []
+## Sign index per tile (row * SIZE + col), 0xFF for none (trackdata19).
+var sign_tiles := PackedByteArray()
 
 
 ## One of the 536 planes of GAME.PRE's `plan` chunk.
@@ -104,7 +97,21 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		p.rotation = Basis(Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5]), Vector3(c[6], c[7], c[8]))
 		m.planes.append(p)
 	m.vm.load_track(m.items, m.terrain, m.walls)
+	m._run_track_setup()
 	return m
+
+
+func _run_track_setup() -> void:
+	setup_error = vm.track_setup()
+	for i in vm.get_byte("byte_45635"):
+		signs.append({
+			"pos": Vector3i(vm.far_s16("td10_track_check_rel", i * 6), vm.far_s16("td10_track_check_rel", i * 6 + 2), vm.far_s16("td10_track_check_rel", i * 6 + 4)),
+			"rotation": vm.far_s16("td08_direction_related", i * 2),
+			"type": vm.far_byte("trackdata23", i),
+		})
+	sign_tiles.resize(SIZE * SIZE)
+	for i in SIZE * SIZE:
+		sign_tiles[i] = vm.far_byte("trackdata19", i)
 
 
 ## restunts plane_origin_op: height above the plane the probe found, measured
@@ -198,62 +205,29 @@ const START_ELEMENTS := {
 	0x93: 0, 0x94: 512, 0x95: 256, 0x96: 768,
 	0xB3: 512, 0xB4: 256, 0xB5: 768,
 }
-## Height, half width and bounding radius of the start gate posts (unk_3BD62).
-const GATE_BOX := Vector4(6, 121, 6, 9)
 
 
-## The start line's tile (column, memory row) and its heading, or null.
-func start_line() -> Variant:
-	for row in SIZE:
-		for col in SIZE:
-			var id := item_at(col, row)
-			if START_ELEMENTS.has(id):
-				return [Vector2i(col, row), START_ELEMENTS[id]]
-	return null
+## The start line's tile as (col, tile_south), as the original's checks use it.
+func gate_tile() -> Vector2i:
+	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
 
 
-## The two posts either side of the start line: world positions (x, base height, z).
-func gate_posts() -> Array[Vector3]:
-	var posts: Array[Vector3] = []
-	var line: Variant = start_line()
-	if line == null:
-		return posts
-	var tile: Vector2i = line[0]
-	var angle: int = line[1]
-	var base := float(PLATEAU_HEIGHT) if terrain_at(tile.x, tile.y) == 6 else 0.0
-	var cx := (tile.x + 0.5) * TILE
-	var cz := (tile.y + 0.5) * TILE
+## The two posts either side of the start line (update_player_state).
+func gate_posts() -> Array[Vector3i]:
+	var tile := gate_tile()
+	var angle := vm.get_var("track_angle")
+	var cx := (tile.x << 10) + 0x200
+	var cz := ((29 - tile.y) << 10) + 0x200
+	var y := PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	var posts: Array[Vector3i] = []
 	for side in [0x100, 0x300]:
-		var a: float = (angle + side) * TAU / 1024.0
-		posts.append(Vector3(cx + sin(a) * 0x7E, base, cz + cos(a) * 0x7E))
+		posts.append(Vector3i(
+			cx + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side), 0x7E),
+			y,
+			cz + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side + 0x100), 0x7E)))
 	return posts
 
 
-## Thin solid objects on the tile at `pos` (restunts bto_auxiliary1): elevated
-## road pillars, highway median posts, slalom poles, trees. Returns world
-## positions (x, base height, z) of boxes OBJECT_BOX in size.
-func objects_near(pos: Vector2) -> Array[Vector3]:
-	var result: Array[Vector3] = []
-	var col := floori(pos.x / TILE)
-	var row := floori(pos.y / TILE)
-	if col < 0 or col >= SIZE or row < 0 or row >= SIZE:
-		return result
-	var found := _element_at(col, row)
-	var id: int = found[0]
-	if id == 0:
-		return result
-	var obj: Array = TrackObjects.TABLE[id]
-	var offsets: Array = OBJECT_OFFSETS.get(int(obj[5]), [])
-	var base := float(PLATEAU_HEIGHT) if terrain_at(col, row) == 6 else 0.0
-	var center: Vector2 = found[1]
-	for o in offsets:
-		var p := Vector2(o.x, o.z)
-		match int(obj[1]):
-			0x100:
-				p = Vector2(o.z, -o.x)
-			0x200:
-				p = Vector2(-o.x, -o.z)
-			0x300:
-				p = Vector2(-o.z, o.x)
-		result.append(Vector3(center.x + p.x, base + o.y, center.y + p.y))
-	return result
+## Solid objects on a tile (the original's bto_auxiliary1).
+func objects_near(col: int, tile_south: int) -> Array[Vector3i]:
+	return vm.auxiliary_objects(col, tile_south)
