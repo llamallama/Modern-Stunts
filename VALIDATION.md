@@ -1,0 +1,282 @@
+# Validation checklist: original vs this version
+
+Everything to compare by hand. Tags: **(not built)** means this version does not have it yet, so there is nothing to compare; **(approx)** means it exists but is known not to follow the original exactly.
+
+Element ids are the track file bytes in hex. Rotations are as stored in the original table.
+
+Test tracks: `tracks/all_items_1..3.trk`, `tracks/terrain_all.trk`, `tracks/surfaces.trk`, `tracks/bridge.trk`, `tracks/ramp_s.trk`. The game runs at full monitor resolution, with no pixelated look and no graphics detail settings, so those are not compared. Everything is compared against the original at its highest detail setting. Useful flags: `--track=`, `--place=col,row,heading`, `--car=`, `--chase=back,up,right`, `--free`. The all_items tracks were not built to pass the original's track check, so confirm the original will load them.
+
+## 1. Whole picture
+
+- [ ] Field of view and horizontal stretch at the same camera position
+- [ ] Palette: every color against the original
+- [ ] Sky color and ground color on each scenery
+- [ ] Horizon backdrop, DESERT **(not built)**
+- [ ] Horizon backdrop, TROPICAL **(not built)**
+- [ ] Horizon backdrop, ALPINE **(not built)**
+- [ ] Horizon backdrop, CITY **(not built)**
+- [ ] Horizon backdrop, COUNTRY **(not built)**
+- [ ] Backdrop scrolls correctly when turning and pitching **(not built)**
+- [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
+- [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
+- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(approx)**
+- [ ] Dithered materials: how see-through each one looks **(approx)**
+- [ ] Line width near and far **(approx)**, measured from your screenshots
+- [ ] Lines hidden or shown by view angle (per-primitive view masks)
+- [ ] Sphere primitives (PMIN car0) **(not built)**
+- [ ] Single-pixel primitives **(not built)**
+
+## 2. Track elements you can place
+
+- [ ] `road` (v28 paints3 p4:7). Span 0. Elements: paint 0: 00 0°, 04 0°, 05 90°; paint 1: 0E 0°, 0F 90°; paint 2: 18 0°, 19 90°
+- [ ] `fini` (v30 paints3 p4:13). Span 0. Elements: paint 0: 01 0°, B3 180°, B4 90°, B5 270°; paint 1: 86 0°, 87 180°, 88 90°, 89 270°; paint 2: 93 0°, 94 180°, 95 90°, 96 270°
+- [ ] `turn` (v34 paints3 p4:9). Span 0. Elements: paint 0: 06 270°, 07 0°, 08 180°, 09 90°; paint 1: 10 270°, 11 0°, 12 180°, 13 90°; paint 2: 1A 270°, 1B 0°, 1C 180°, 1D 90°
+- [ ] `stur` (v100 paints3 p3:2 p4:32). Span 3. Elements: paint 0: 0A 270°, 0B 0°, 0C 180°, 0D 90°; paint 1: 14 270°, 15 0°, 16 180°, 17 90°; paint 2: 1E 270°, 1F 0°, 20 180°, 21 90°
+- [ ] `elrd` (v52 paints1 p4:13). Span 0. Elements: paint 0: 22 0°, 23 270°
+- [ ] `ramp` (v40 paints1 p3:2 p4:11). Span 0. Elements: paint 0: 24 90°, 25 270°, 26 0°, 27 180°
+- [ ] `rban` (v46 paints1 p3:9 p4:12). Span 0. Elements: paint 0: 28 0°, 29 90°, 2A 180°, 2B 270°
+- [ ] `lban` (v46 paints1 p3:9 p4:12). Span 0. Elements: paint 0: 2C 0°, 2D 90°, 2E 180°, 2F 270°
+- [ ] `bank` (v42 paints1 p4:13). Span 0. Elements: paint 0: 30 180°, 31 0°, 32 270°, 33 90°
+- [ ] `btur` (v134 paints1 p4:54). Span 3. Elements: paint 0: 34 270°, 35 0°, 36 180°, 37 90°
+- [ ] `brid` (v44 paints1 line:4 p3:2 p4:11). Span 0. Elements: paint 0: 38 90°, 39 270°, 3A 0°, 3B 180°
+- [ ] `chi2` (v112 paints1 p4:36). Span 3. Elements: paint 0: 3C 0°, 3F 90°
+- [ ] `chi1` (v112 paints1 p4:36). Span 3. Elements: paint 0: 3D 90°, 3E 0°
+- [ ] `loop` (v81 paints1 p4:24). Span 1,2. Elements: paint 0: 40 0°, 41 90°
+- [ ] `tunn` (v40 paints1 line:15 p4:11). Span 0. Elements: paint 0: 42 0°, 43 270°
+- [ ] `pipe` (v48 paints1 p4:17). Span 0. Elements: paint 0: 44 0°, 45 90°
+- [ ] `spip` (v50 paints1 p3:12 p4:9). Span 0. Elements: paint 0: 46 0°, 47 180°, 48 270°, 49 90°
+- [ ] `inte` (v64 paints3 p4:19). Span 0. Elements: paint 0: 4A 0°; paint 1: 7D 0°; paint 2: 8A 0°
+- [ ] `offl` (v47 paints3 p3:1 p4:15). Span 0. Elements: paint 0: 4B 0°, 4C 270°, 4D 180°, 4E 90°; paint 1: 7E 0°, 7F 270°, 80 180°, 81 90°; paint 2: 8B 0°, 8C 270°, 8D 180°, 8E 90°
+- [ ] `offr` (v47 paints3 p3:1 p4:15). Span 0. Elements: paint 0: 4F 0°, 50 270°, 51 180°, 52 90°; paint 1: 82 0°, 83 270°, 84 180°, 85 90°; paint 2: 8F 0°, 90 270°, 91 180°, 92 90°
+- [ ] `hpip` (v48 paints1 p4:21). Span 0. Elements: paint 0: 53 0°, 54 90°
+- [ ] `vcor` (v92 paints1 p4:29). Span 1,2. Elements: paint 0: 55 0°, 56 90°
+- [ ] `sofl` (v128 paints3 p3:2 p4:37 p5:1). Span 3. Elements: paint 0: 57 0°, 58 270°, 59 180°, 5A 90°
+- [ ] `sofr` (v128 paints3 p3:2 p4:37 p5:1). Span 3. Elements: paint 0: 5B 0°, 5C 270°, 5D 180°, 5E 90°
+- [ ] `sram` (v38 paints1 p3:2 p4:11). Span 0. Elements: paint 0: 5F 90°, 60 270°, 61 0°, 62 180°
+- [ ] `selr` (v36 paints1 p4:13). Span 0. Elements: paint 0: 63 0°, 64 270°
+- [ ] `elsp` (v32 paints1 p4:9). Span 0. Elements: paint 0: 65 0°, 66 270°, 67 0°, 68 270°, C2 0°, C3 270°, C4 180°, C5 90°
+- [ ] `sest` (v152 paints1 p4:72). Span 3. Elements: paint 0: 69 270°, 6A 0°, 6B 180°, 6C 90°
+- [ ] `wroa` (v82 paints1 p3:2 p4:25). Span 0. Elements: paint 0: 6D 0°, 6E 270°
+- [ ] `gwro` (v63 paints4 p4:22 p5:1 p8:1). Span 0. Elements: animated: 6F 0°, 70 90°, 71 180°, 72 270°
+- [ ] `barr` (v26 paints1 p4:8 p5:4). Span 0. Elements: paint 0: 73 0°, 74 270°
+- [ ] `lco0` (v249 paints1 p4:105). Span 3. Elements: paint 0: 75 0°, 76 270°, 77 180°, 78 90°
+- [ ] `rco0` (v249 paints1 p4:105). Span 3. Elements: paint 0: 79 0°, 7A 270°, 7B 180°, 7C 90°
+- [ ] `palm` (v44 paints1 p3:6 p4:18). Span 0. Elements: paint 0: 97 0°
+- [ ] `cact` (v60 paints1 p3:17 p4:39). Span 0. Elements: paint 0: 98 0°
+- [ ] `tree` (v22 paints1 p3:2 p4:6). Span 0. Elements: paint 0: 99 0°
+- [ ] `tenn` (v22 paints1 line:9 p4:2). Span 0. Elements: paint 0: 9A 0°
+- [ ] `gass` (v96 paints1 line:4 p3:1 p4:46 p5:1). Span 0. Elements: paint 0: 9B 0°, 9C 180°, 9D 270°, 9E 90°
+- [ ] `barn` (v36 paints1 line:11 p4:6 p7:2). Span 0. Elements: paint 0: 9F 0°, A0 180°, A1 270°, A2 90°
+- [ ] `offi` (v44 paints1 p4:14). Span 0. Elements: paint 0: A3 0°, A4 180°, A5 270°, A6 90°
+- [ ] `wind` (v110 paints4 p3:32 p4:65). Span 0. Elements: animated: A7 0°, A8 180°, A9 270°, AA 90°
+- [ ] `boat` (v87 paints1 line:7 p3:11 p4:26 p8:2). Span 0. Elements: paint 0: AB 0°, AC 180°, AD 270°, AE 90°
+- [ ] `rest` (v80 paints4 line:26 p3:2 p4:31). Span 0. Elements: animated: AF 0°, B0 180°, B1 270°, B2 90°
+
+## 3. Elements the game substitutes internally
+
+Not placeable. Hill-road pieces replace roads on slopes, the others are overlays and second parts of multi-tile pieces. Our hill-road mapping is inferred, not the original routine **(approx)**.
+
+- [ ] `rdup` (v54 paints3 p4:19). Span 0. Elements: paint 0: B6 0°, B7 270°, B8 180°, B9 90°; paint 1: BA 0°, BB 270°, BC 180°, BD 90°; paint 2: BE 0°, BF 270°, C0 180°, C1 90°
+- [ ] `lco1` (v28 paints1 p4:7). Span 3. Elements: paint 0: C6 0°, C7 270°, C8 180°, C9 90°
+- [ ] `rco1` (v28 paints1 p4:7). Span 3. Elements: paint 0: CA 0°, CB 270°, CC 180°, CD 90°
+- [ ] `loo1` (v79 paints1 p4:24). Span 1,2. Elements: paint 0: CE 0°, CF 90°
+- [ ] `tun2` (v28 paints1 p4:7). Span 0. Elements: paint 0: D0 0°, D1 90°
+- [ ] `pip2` (v16 paints1 p4:5). Span 0. Elements: paint 0: D2 0°, D3 90°
+- [ ] `sigl` (v31 paints1 p3:1 p4:8 p5:2). Span 0. Elements: paint 0: D4 0°
+- [ ] `sigr` (v31 paints1 p3:1 p4:8 p5:2). Span 0. Elements: paint 0: D5 0°
+- [ ] `fenc` (v22 paints1 line:8 p4:2). Span 0. Elements: paint 0: D6 0°
+
+## 4. Terrain
+
+- [ ] `lake`, terrain 1: water
+- [ ] `lakc`, terrain 2-5: four coast rotations
+- [ ] `high`, terrain 6: plateau, element sitting on it
+- [ ] `goup`, terrain 7-10: four slopes
+- [ ] `gouo`, terrain 11-14: four outer corners
+- [ ] `goui`, terrain 15-18: four inner corners
+- [ ] Road on each slope direction
+- [ ] Elements on plateau tiles, one `high` block per tile covered
+- [ ] Elevated corners over terrain
+- [ ] Seams between neighbouring terrain tiles
+- [ ] Plain ground to map edge
+
+## 5. Other world objects
+
+- [ ] Border fence `fenc`/`zfen` along map edges **(not built)**
+- [ ] Border fence corner `cfen`/`zcfe` **(not built)**
+- [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning **(not built)**
+- [ ] Warning sign left `sigl` and right `sigr`: placement on every track
+- [ ] Sign knocked over when hit, flying away **(approx)**, ours just disappears
+- [ ] Start flag `flag`: shape, wave, position, colors by countdown **(not built)**
+- [ ] Debris shapes `exp0`-`exp3` in GAME files **(not built)**
+- [ ] `hig1`, `hig2`, `hig3`, `temp`, `truk`: find where the original shows them **(not built)**
+
+## 6. Cars
+
+For each car check: body against the original, all 7 paint jobs, wheels (tread, ring, hub), body lines, debris pieces. Ours uses `car1` only and paint 0.
+
+- [ ] ANSX
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] AUDI
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] COUN
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] FGTO
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] JAGU: `car1` has only 2 wheel primitives
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] LANC
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] LM02: 5 wheels, spare included; has lines
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] P962
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] PC04
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] PMIN: axle lines use wheel vertices; `car0` has a sphere
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+- [ ] VETT
+  - [ ] `car1` chase shape
+  - [ ] paint jobs 1-7 **(not built)**, ours is paint 1 only
+  - [ ] `car0` model on the car selection screen **(not built)**
+  - [ ] `exp0`-`exp3` debris **(not built)**
+
+## 7. Animations
+
+- [ ] Windmill blades
+- [ ] Highway entrance lights
+- [ ] Joe's neon, blink timing
+- [ ] Front wheels steer **(user reported: not right)**
+- [ ] Wheels follow suspension
+- [ ] Brake lights **(not built)**
+- [ ] Crash explosion sprites **(not built)**
+- [ ] Flying debris **(not built)**
+- [ ] Start flag **(not built)**
+- [ ] Windscreen crack **(not built)**
+- [ ] Sinking screen in water **(not built)**
+- [ ] Steering wheel in cockpit **(not built)**
+- [ ] Gauges **(not built)**
+- [ ] Car hidden once in water, ours still sinks it (invented, to remove) **(approx)**
+
+## 8. Cameras and display
+
+- [ ] Cockpit view and dashboard art per car (`STDA*`, `STDB*`) **(not built)**
+- [ ] Chase camera: position, lag, height **(approx)**, ours is our own
+- [ ] Every other camera view in the original **(not built)**
+- [ ] Replay cameras and controls **(not built)**
+- [ ] Race timer **(not built)**
+- [ ] Penalty display **(not built)**
+- [ ] Speedometer, tachometer **(not built)**
+- [ ] Messages during the race **(not built)**
+
+## 9. Driving, each car
+
+- [ ] 0-60 and top speed
+- [ ] Gear shifts: automatic and manual **(manual not built)**
+- [ ] Braking distance
+- [ ] Steering rate at low and high speed
+- [ ] Grip on road, dirt, ice, grass
+- [ ] Slide and spin start speeds
+- [ ] Recovery from a spin
+- [ ] Suspension bounce over bumps and landings
+- [ ] Jump height, distance and landing attitude
+- [ ] Wall contact at low and high speed
+- [ ] Hitting buildings on grass (ours keeps a wall push the original may not) **(approx)**
+- [ ] Hitting trees, poles, gate posts, signs
+- [ ] Each crash type and when it triggers
+- [ ] Water: all wheels in, partly in
+- [ ] Map edge
+- [ ] Reversing
+- [ ] Restart after a crash
+
+## 10. Driving every element, both directions
+
+- [ ] Straights: road, dirt, ice
+- [ ] Tight corners: road, dirt, ice
+- [ ] Wide 4-tile corners: road, dirt, ice
+- [ ] Elevated road, spans and pillars: on top and underneath
+- [ ] Ramps: up, off the top, into the side, underneath
+- [ ] Solid ramps
+- [ ] Banked corners: left and right, each entry
+- [ ] Bank straights and transitions
+- [ ] Bridges
+- [ ] Chicanes
+- [ ] Loops: without steering and with **(never compared)**
+- [ ] Corkscrews, up and down **(never compared)**
+- [ ] Tunnels
+- [ ] Pipes and pipe entrances **(never compared)**
+- [ ] Half pipe **(never compared)**
+- [ ] Highway, median, entrances and exits
+- [ ] Forks left and right, each branch
+- [ ] Slalom road
+- [ ] Crossroads
+- [ ] Elevated corners
+- [ ] Start and finish in each rotation, gate posts
+- [ ] Hill roads, each direction, crest jumps
+- [ ] Lake and coast edges
+
+## 11. Race rules and game flow
+
+- [ ] Track check refuses a bad track, ours still runs it **(approx)**
+- [ ] Start countdown **(not built)**
+- [ ] Lap and finish detection **(not built)**
+- [ ] Missed-piece and shortcut penalties **(not built)**
+- [ ] Opponents 1-6: driving **(not built)**
+- [ ] Opponent collisions **(not built)**
+- [ ] Win and lose screens per opponent **(not built)**
+- [ ] High scores **(not built)**
+- [ ] Saving and loading replays **(not built)**
+- [ ] `DEFAULT.RPL` plays back identically **(not built)**
+
+## 12. Screens
+
+- [ ] Title **(not built)**
+- [ ] Main menu **(not built)**
+- [ ] Car selection **(not built)**
+- [ ] Opponent selection **(not built)**
+- [ ] Track selection **(not built)**
+- [ ] Track editor **(not built)**
+- [ ] Options **(not built)**
+- [ ] Pause **(not built)**
+- [ ] Evaluation after a race **(not built)**
+- [ ] Credits **(not built)**
+- [ ] Fonts: `FONTDEF`, `FONTLED`, `FONTN` **(not built)**
+
+## 13. Sound
+
+- [ ] Engine pitch against revs **(not built)**
+- [ ] Skids **(not built)**
+- [ ] Crash and landing sounds **(not built)**
+- [ ] Menu and race music **(not built)**
+- [ ] MT-32 output (user-supplied ROMs) **(not built)**
+- [ ] PC speaker, Tandy, AdLib options **(not built)**

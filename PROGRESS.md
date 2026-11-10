@@ -74,6 +74,8 @@ Next milestone (agreed with the user): hills, bridges, ramps and jumps, i.e. mak
 
 - Wheel drawing (user compared with a real replay screenshot: ours were plain grey blobs): `ShapeMesh._add_wheel` now follows `preRender_wheel` and its helpers (`asmorig/seg022, seg023, seg019, seg014`): 16-point rings with the original's coefficients, tread in the wheel's material, a ring in material + 1, hub in material + 2, hub size 0x2500/16384 (an immediate IDA shows as `offset trkObjectList.ss_ssOvelay+460h`). DEVIATION: the original builds the rings in integer screen space from the nearer cap only; here both caps are built in shape space and the depth buffer picks the nearer. Checked: screenshots straight, full left and full right from the front-side camera; steering reaches 240 at tick 40 at a standstill. Lesson: the first shot of a `--drive-shots` run can miss a mesh change made just before it (a single shot at tick 40 showed the straight wheel), so take several shots.
 
+- `VALIDATION.md`: the user's manual comparison checklist (every shape from the game data, cars, animations, driving, game flow), with not-built and approximate items tagged. Tick it off as things are confirmed.
+
 ## Rules from the user to keep following
 - Change nothing outside this folder without asking (the podman image pull was the one exception).
 - Do not kill processes I did not start (the user's open game window); a `pkill` was rejected once.

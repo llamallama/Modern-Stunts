@@ -9,6 +9,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Keep the simulation free of scene-tree dependencies and stepped at a fixed rate, so split-screen and new obstacles are cheap later.
 - Original game files are loaded at runtime from a user-supplied directory, never bundled in exports.
 - This needs to be a fully faithful reproduction for this initial version, so don't deviate from the reference source code.
+- Exceptions to faithfulness: the game renders at the monitor's full resolution, with no pixelated look, and has no graphics detail settings. It is compared against the original at its highest detail setting.
 
 ## Layout
 - `game/` Godot project. `game/sim/` holds parsing and (later) simulation code; `game/track_view.gd` is the 3D viewer.
