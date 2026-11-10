@@ -62,6 +62,8 @@ var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## Signs the car has knocked over (state.field_3FA).
 var signs_hit: Array[bool] = []
+## Pieces of knocked-over signs in flight (state_op_unk, sub_19BA0).
+var debris := Debris.new()
 ## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
 ## per tick, positive = falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -118,6 +120,7 @@ func reset(pos: Vector3, heading: float) -> void:
 	roll = 0.0
 	wheel_fall = [0, 0, 0, 0]
 	signs_hit.clear()
+	debris.clear()
 	if track_map != null:
 		signs_hit.resize(track_map.signs.size())
 	_reset_wheels()
@@ -137,7 +140,15 @@ func mph() -> float:
 	return speed2 / 256.0
 
 
+## One game tick: player_op, then the debris (restunts.c runs sub_19BA0 after
+## the cars while any piece is flying).
 func step(input: int) -> void:
+	_player_op(input)
+	if debris.active:
+		debris.update(int(wheels.body.y))
+
+
+func _player_op(input: int) -> void:
 	if crash_state != 0:
 		input = INPUT_BRAKE
 		# player_op: a crashed car that has come to rest is no longer simulated
@@ -272,6 +283,8 @@ func _hit_objects() -> void:
 	if index != 0xFF and not signs_hit[index]:
 		if _collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos):
 			signs_hit[index] = true
+			# state_op_unk(sign + 2, -car_rotate.x, speed2 * 0x580 / 0x3C00); our heading is -car_rotate.x
+			debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
 			if _collides(p, TrackMap.GATE_BOX, post):

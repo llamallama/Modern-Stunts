@@ -132,7 +132,7 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 - [ ] Border fence corner `cfen`/`zcfe` **(not built)**
 - [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning **(not built)**
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
-- [ ] Sign knocked over when hit, flying away **(approx)**, ours just disappears
+- [ ] Sign knocked over when hit: 8 pieces (`exp0`-`exp3`) fan out ahead of the car and tumble until they fall below the car's height
 - [ ] Start flag `flag`: shape, wave, position, colors by countdown **(not built)**
 - [ ] Debris shapes `exp0`-`exp3` in GAME files **(not built)**
 - [ ] Transporter truck `truk` at the start line before the race: position, paint, ramp lowering, car rolling off its deck (the deck and ramp are drivable planes 0x83/0x84 while the race has not started) **(not built)**

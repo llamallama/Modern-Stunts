@@ -41,6 +41,8 @@ var _prev_pos := Vector3.ZERO
 var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
 var _sign_nodes: Array[MeshInstance3D] = []
+## One node per debris slot (Debris.SLOTS).
+var _debris_nodes: Array[MeshInstance3D] = []
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): [node, shape name].
@@ -349,6 +351,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
+	_update_debris()
 	_update_wheels()
 	_update_animated()
 	_update_line_visibility()
@@ -434,6 +437,29 @@ func _build_signs() -> void:
 		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
 		add_child(node)
 		_sign_nodes.append(node)
+	for i in Debris.SLOTS:
+		var piece := MeshInstance3D.new()
+		piece.visible = false
+		add_child(piece)
+		_debris_nodes.append(piece)
+
+
+## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
+## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
+## with the heading negated, in shapes exp0-exp3. Car crash pieces are not drawn yet.
+func _update_debris() -> void:
+	var d := _sim.debris
+	for i in _debris_nodes.size():
+		var node := _debris_nodes[i]
+		if d.speed[i] == 0 or d.owner[i] < 2:
+			node.visible = false
+			continue
+		var sign_pos: Vector3i = _sim.track_map.signs[d.owner[i] - 2].pos
+		var p := sign_pos + Vector3i(d.offset[i].x >> 6, d.offset[i].y >> 6, d.offset[i].z >> 6)
+		node.mesh = meshes.get_mesh("exp%d" % d.shape[i], 0)
+		node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
+		node.basis = Basis(Vector3.UP, d.heading[i] * CarWheels.UNIT) * Basis(Vector3.RIGHT, d.pitch[i] * CarWheels.UNIT) * Basis(Vector3.BACK, -d.roll[i] * CarWheels.UNIT)
+		node.visible = true
 
 
 ## Elevated land under an element, one block per tile it covers.
