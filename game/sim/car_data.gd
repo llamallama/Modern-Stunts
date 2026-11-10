@@ -1,0 +1,61 @@
+class_name CarData
+extends RefCounted
+## Car definition from the `simd` chunk of a CAR*.RES file (restunts SIMD struct).
+
+var num_gears := 0
+var mass := 0
+var braking_eff := 0
+var idle_rpm := 0
+var downshift_rpm := 0
+var upshift_rpm := 0
+var max_rpm := 0
+var gear_ratios := PackedInt32Array()
+var knob_points: Array[Vector2i] = []
+var aero_resistance := 0
+var idle_torque := 0
+var torque_curve := PackedByteArray()
+var grip := 0
+## Grip per wheel surface type: index 0 is air, 1 road, 2 dirt, 3 ice, 4 grass.
+var surface_grip := PackedInt32Array()
+var car_height := 0
+## Wheel positions in physical units, front wheels first; divide by 64 for world units.
+var wheel_coords: Array[Vector3] = []
+## Collision box: half width, height, half length, bounding radius (world units).
+var collide_box := Vector4.ZERO
+## Air resistance per speed >> 10, built like restunts' setup_aero_trackdata.
+var aero_table := PackedInt32Array()
+
+
+static func parse(simd: PackedByteArray) -> CarData:
+	var c := CarData.new()
+	c.num_gears = simd[0]
+	c.mass = simd.decode_s16(2)
+	c.braking_eff = simd.decode_s16(4)
+	c.idle_rpm = simd.decode_s16(6)
+	c.downshift_rpm = simd.decode_s16(8)
+	c.upshift_rpm = simd.decode_s16(10)
+	c.max_rpm = simd.decode_s16(12)
+	for i in 7:
+		c.gear_ratios.append(simd.decode_u16(14 + i * 2))
+		c.knob_points.append(Vector2i(simd.decode_s16(28 + i * 4), simd.decode_s16(30 + i * 4)))
+	c.aero_resistance = simd.decode_s16(56)
+	c.idle_torque = simd[58]
+	c.torque_curve = simd.slice(59, 59 + 104)
+	c.grip = simd.decode_s16(164)
+	for i in 5:
+		c.surface_grip.append(simd.decode_u16(180 + i * 2))
+	c.collide_box = Vector4(simd.decode_s16(200), simd.decode_s16(202), simd.decode_s16(204), simd.decode_s16(206))
+	c.car_height = simd.decode_s16(208)
+	for i in 4:
+		var o := 210 + i * 6
+		c.wheel_coords.append(Vector3(simd.decode_s16(o), simd.decode_s16(o + 2), simd.decode_s16(o + 4)))
+	for i in 64:
+		c.aero_table.append((c.aero_resistance * i * i) >> 9)
+	return c
+
+
+static func load_car(dir: String, id: String) -> CarData:
+	var res := ResFile.load_file(dir.path_join("CAR%s.RES" % id.to_upper()))
+	if res == null or not res.chunks.has("simd"):
+		return null
+	return parse(res.chunks["simd"])

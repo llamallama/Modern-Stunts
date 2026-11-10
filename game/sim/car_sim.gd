@@ -1,0 +1,423 @@
+class_name CarSim
+extends RefCounted
+## Car simulation, fixed step (TICKS_PER_SECOND), no scene-tree dependencies.
+##
+## Engine, gearbox and speed are a port of restunts' update_car_speed
+## (statecar.c). Steering and motion are a simple bicycle model standing in
+## for update_player_state's wheel and surface physics, which is not ported yet.
+
+const TICKS_PER_SECOND := 20
+const INPUT_ACCELERATE := 1
+const INPUT_BRAKE := 2
+const INPUT_STEER_LEFT := 4
+const INPUT_STEER_RIGHT := 8
+
+const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
+const WORLD_MIN := 60.0
+const WORLD_MAX := 30660.0
+## The original puts the map's north-west corner at z = 0; ours puts the south edge there.
+const Z_OFFSET := 30720.0
+const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
+
+var car: CarData
+var automatic := true
+
+# Engine state (names follow restunts' CARSTATE).
+var speed := 0  # unsigned 16 bit, 256 per mph
+var speed2 := 0
+var last_speed := 0
+var currpm := 0
+var last_rpm := 0
+var current_gear := 1
+var changing_gear := false
+var gear_ratio := 0
+var gear_ratio_shr8 := 0
+var knob := Vector2i.ZERO
+var knob_target := Vector2i.ZERO
+var gear_timer := 0
+var engine_limiter_timer := 0
+var pseudo_gravity := 0
+var on_ground := true  # some wheel touches the ground (car_sumSurfAllWheels != 0)
+
+# Steering and grip state (names follow restunts' CARSTATE).
+var steering_angle := 0  # steering wheel, +-240; positive turns left
+var front_wheel_angle := 0  # car_40MfrontWhlAngle, a quarter of it is the wheel angle in 1/1024 turns
+var wheel_angle36 := 0  # car_36MwhlAngle: direction of travel relative to the body while sliding
+var angle_z := 0  # body rotation relative to the wheels during a large slide
+var sliding := false
+
+## Collision data; null means open, level ground.
+var track_map: TrackMap
+## Per wheel surface type (TrackMap.ROAD ...), front left, front right, rear right, rear left.
+var surface_whl: Array[int] = [1, 1, 1, 1]
+## 0 = running, 1 = crashed into something, 2 = fell in water.
+var crash_state := 0
+var crash_why := ""  # which check fired, for debugging
+## Ticks since the car fell in water (it sinks while this counts up).
+var sink_ticks := 0
+var wheels := CarWheels.new(self)
+## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
+## per tick, positive = falling).
+var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var wheel_fall: Array[int] = [0, 0, 0, 0]
+## Body tilt in radians: pitch is positive nose up, roll is the original's minusRotate z
+## (negative when the left side is higher).
+var pitch := 0.0
+var roll := 0.0
+## Wheel contact positions after the last tick, original coordinates (x east, z south).
+var wheel_xz: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+
+# Pose: world units, +X east, +Z south. The heading is in 1/1024 turns, the
+# model's Godot Y rotation; 512 faces north (-Z), and positive turns left.
+var position := Vector3.ZERO
+var heading_units := 512
+
+## Heading in radians for rendering.
+var yaw: float:
+	get:
+		return heading_units * TAU / TWO_PI_UNITS
+
+
+func _init(car_data: CarData) -> void:
+	car = car_data
+	reset(Vector3.ZERO, 0.0)
+
+
+func reset(pos: Vector3, heading: float) -> void:
+	position = pos
+	heading_units = roundi(heading * TWO_PI_UNITS / TAU) & 0x3FF
+	steering_angle = 0
+	front_wheel_angle = 0
+	wheel_angle36 = 0
+	angle_z = 0
+	sliding = false
+	crash_state = 0
+	sink_ticks = 0
+	surface_whl = [1, 1, 1, 1]
+	speed = 0
+	speed2 = 0
+	last_speed = 0
+	currpm = car.idle_rpm
+	last_rpm = currpm
+	current_gear = 1
+	changing_gear = false
+	gear_ratio = car.gear_ratios[1]
+	gear_ratio_shr8 = gear_ratio >> 8
+	knob = car.knob_points[1]
+	knob_target = knob
+	gear_timer = 0
+	engine_limiter_timer = 0
+	pseudo_gravity = 0
+	pitch = 0.0
+	roll = 0.0
+	wheel_fall = [0, 0, 0, 0]
+	_reset_wheels()
+
+
+func _reset_wheels() -> void:
+	wheels.reset(position.x, position.z + Z_OFFSET, heading_units, position.y)
+
+
+## Orientation of the car body for rendering, the original's Y(heading) X(-pitch) Z(-roll).
+func body_basis() -> Basis:
+	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.BACK, -roll)
+
+
+func mph() -> float:
+	return speed2 / 256.0
+
+
+func step(input: int) -> void:
+	if crash_state != 0:
+		input = INPUT_BRAKE
+	_update_speed(input)
+	_update_steering((input >> 2) & 3)
+	_update_grip()
+	wheels.move()
+	if crash_state == 2:
+		sink_ticks += 1
+	if crash_state == 0:
+		_hit_objects()
+	on_ground = false
+	for surface in surface_whl:
+		if surface != 0:
+			on_ground = true
+
+
+## restunts upd_statef20_from_steer_input: the steering wheel moves a speed
+## dependent amount per tick towards the pressed side and back to center.
+func _update_steering(steer_input: int) -> void:
+	var di := steering_angle
+	var base := (speed2 >> 10) & 0xFC
+	var response: int = SteerTable.TABLE[base + steer_input]
+	var si := response
+	if si > 0:
+		if di < -1:
+			si <<= 2
+	elif si < 0:
+		if di > 1:
+			si <<= 2
+	if si == 0 and speed2 != 0 and di != 0:
+		si = SteerTable.TABLE[base + 1] << 1
+		if absi(di) > si:
+			if di > 0:
+				si = -si
+		else:
+			si = -di
+	si = clampi(si, -0x50, 0x50)
+	di = clampi(di + si, -0xF0, 0xF0)
+	if response == 0 and absi(di) < 8:
+		di = 0
+	steering_angle = di
+
+
+## restunts update_grip (player path, road surface on every wheel): turns the
+## steering wheel into a front wheel angle, limited by tire grip.
+func _update_grip() -> void:
+	if not on_ground:
+		front_wheel_angle = 0
+		sliding = false
+		return
+	var grass := 0
+	var grip_sum := 0
+	for surface in surface_whl:
+		if surface == TrackMap.GRASS:
+			grass += 1
+		grip_sum += car.surface_grip[surface] if surface < car.surface_grip.size() else 0
+	if grass > 0:
+		speed2 -= speed2 / GRASS_DECEL_DIV[grass]
+		speed = speed2
+	var initial := steering_angle + wheel_angle36
+	var wheel := initial
+	var speed8 := speed >> 8
+	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (absi(wheel) >> 3)) & 0xFFFF
+	var combined := ((car.grip * 2) * grip_sum) >> 10
+
+	# With no steering the heading eases onto the nearest quarter turn.
+	if steering_angle == 0:
+		var off := heading_units & 0xFF
+		if off > 0x7F:
+			off -= 0x100
+		if off != 0 and absi(off) < 8:
+			heading_units = (heading_units - signi(off)) & 0x3FF
+
+	var slip := 0
+	if demanded > combined:
+		sliding = true
+		wheel = (speed8 * speed8) / (combined << 8)
+		if initial < 0:
+			wheel = -wheel
+		wheel = (3 * wheel + initial) >> 2
+		slip = initial - wheel
+	else:
+		sliding = false
+	front_wheel_angle = wheel if angle_z == 0 and crash_state != 1 else 0
+
+	if combined + 1000 < demanded:
+		angle_z += int((wheel - initial) / 14)
+		angle_z = int(angle_z / 2)
+	elif angle_z != 0:
+		angle_z += int((wheel - initial) / 14)
+		angle_z = int(angle_z / 2)
+		if angle_z == 0:
+			var c := _cos_units(wheel_angle36)
+			speed2 = (c * speed2) >> 14
+			if c < 0:
+				speed2 = 0
+			wheel_angle36 = 0
+	if wheel_angle36 != 0 and angle_z == 0:
+		wheel_angle36 = (wheel_angle36 * 15) >> 4
+	if angle_z != 0:
+		wheel_angle36 -= angle_z
+
+	if sliding:
+		var loss := absi(slip) * 2
+		if speed > loss:
+			if speed2 > loss:
+				speed -= loss
+				speed2 -= loss
+			else:
+				speed = 0
+				speed2 = 0
+		else:
+			speed = 0
+			speed2 = 0
+
+
+## Crash into thin solid objects (pillars, poles, trees, the start gate posts):
+## the car's box against the object's, which overlap when their heights and
+## footprints do.
+func _hit_objects() -> void:
+	var ground := Vector2(position.x, position.z + Z_OFFSET)
+	var tile_objects := track_map.objects_near(ground)
+	for o in tile_objects:
+		if _overlaps(o, TrackMap.OBJECT_BOX, ground):
+			return
+	var line: Variant = track_map.start_line()
+	if line != null and Vector2i(floori(ground.x / TrackMap.TILE), floori(ground.y / TrackMap.TILE)) == line[0]:
+		for o in track_map.gate_posts():
+			if _overlaps(o, TrackMap.GATE_BOX, ground):
+				return
+
+
+func _overlaps(o: Vector3, obj: Vector4, ground: Vector2) -> bool:
+	var box := car.collide_box
+	var car_base := wheels.body.y / 64.0
+	if o.y > car_base + box.y or o.y + obj.y < car_base:
+		return false
+	var local := _rotate(Vector2(o.x, o.z) - ground, -_units_to_rad(heading_units))
+	if absf(local.x) <= box.x + obj.x and absf(local.y) <= box.z + obj.z:
+		wheel_angle36 -= 0x200
+		crash(1, "object")
+		return true
+	return false
+
+
+## The original's update_crash_state: 1 hit something, 2 fell in water, 5 a
+## hard hit that also stops the car.
+func crash(kind: int, why := "") -> void:
+	if crash_state != 0:
+		return
+	crash_why = why
+	crash_state = 2 if kind == 2 else 1
+	if kind == 2 or kind == 5:
+		speed = 0
+		speed2 = 0
+
+
+## Rotates a ground vector like the original's rot_y: positive angles turn the
+## forward direction (0, 1) towards +X.
+func _rotate(v: Vector2, angle: float) -> Vector2:
+	var c := cos(angle)
+	var s := sin(angle)
+	return Vector2(c * v.x + s * v.y, -s * v.x + c * v.y)
+
+
+func _units_to_rad(units: float) -> float:
+	return units * TAU / TWO_PI_UNITS
+
+
+## cos_fast: 14 bit fixed point cosine of an angle in 1/1024 turns.
+func _cos_units(units: int) -> int:
+	return roundi(cos(_units_to_rad(units)) * 16384.0)
+
+
+func _update_speed(input: int) -> void:
+	var knob_step := 6  # knob animation speed at 20 ticks per second
+	if engine_limiter_timer != 0:
+		engine_limiter_timer -= 1
+	last_speed = speed2
+	last_rpm = currpm
+
+	# Gear selection.
+	var shift := 0
+	if not automatic and not changing_gear:
+		if input & 0x10:
+			shift = 1
+		elif input & 0x20:
+			shift = -1
+	elif automatic and current_gear != 0 and not changing_gear and on_ground:
+		if currpm > car.upshift_rpm:
+			shift = 1
+		elif currpm < car.downshift_rpm:
+			shift = -1
+	if shift > 0 and current_gear != car.num_gears:
+		current_gear += 1
+		_begin_gear_change()
+	elif shift < 0 and current_gear > 1:
+		current_gear -= 1
+		_begin_gear_change()
+
+	# Gear knob animation; the gear takes effect when it arrives.
+	if changing_gear:
+		if knob.x != knob_target.x:
+			if car.knob_points[0].y != knob.y:
+				knob.y = _approach(knob.y, car.knob_points[0].y, knob_step)
+			else:
+				knob.x = _approach(knob.x, knob_target.x, knob_step)
+		else:
+			if knob_target.y - knob.y == 0:
+				changing_gear = false
+				gear_ratio = car.gear_ratios[current_gear]
+				gear_ratio_shr8 = gear_ratio >> 8
+			else:
+				knob.y = _approach(knob.y, knob_target.y, knob_step)
+	elif gear_timer != 0:
+		gear_timer -= 1
+
+	var updated := speed
+	var delta := pseudo_gravity - car.aero_table[updated >> 10]
+	if currpm > car.max_rpm:
+		currpm = car.max_rpm - 1
+		delta -= car.braking_eff
+	elif (input & 3) == INPUT_ACCELERATE:
+		if changing_gear:
+			engine_limiter_timer = 0
+			currpm -= 0x28
+		elif not on_ground:
+			if currpm < car.max_rpm and updated < 0xFA00:
+				delta += 0x300
+		else:
+			var torque: int
+			if current_gear <= 1 and currpm < 0xA28:
+				torque = car.idle_torque
+			else:
+				torque = car.torque_curve[currpm >> 7]
+			if engine_limiter_timer != 0 and currpm < 0x1388:
+				torque = (car.idle_torque + torque) >> 1
+			delta += (gear_ratio_shr8 * torque) >> 4
+			delta = ((delta * 0x19) / car.mass) >> 1
+			if delta > 0x128:
+				engine_limiter_timer = 5
+	elif (input & 3) == INPUT_BRAKE:
+		engine_limiter_timer = 0
+		delta -= car.braking_eff
+
+	# Apply the speed change with 16 bit unsigned semantics.
+	if delta < 0:
+		if -delta > updated:
+			updated = 0
+		else:
+			updated += delta
+	elif updated < 0x8000:
+		updated = (updated + delta) & 0xFFFF
+	else:
+		updated = (updated + delta) & 0xFFFF
+		if updated < 0x8000 or updated > 0xF500:
+			updated = 0xF500
+
+	if on_ground:
+		var diff := absi(speed2 - updated)
+		if diff > 0x1400:
+			speed = (speed + speed2) >> 1
+			speed2 = speed
+			engine_limiter_timer = 5
+		else:
+			speed = updated
+			speed2 = updated
+	else:
+		speed = updated
+
+	# RPM follows speed unless shifting; never below idle.
+	if not changing_gear:
+		currpm = (speed * gear_ratio) >> 16
+	currpm = maxi(currpm, car.idle_rpm)
+	if on_ground and last_rpm > currpm:
+		if last_rpm - currpm > 0x7D0:
+			if car.idle_torque * gear_ratio_shr8 > 0x2EE0:
+				engine_limiter_timer = 0x1E
+		elif currpm - last_rpm > 0x7D0:
+			engine_limiter_timer = 0xA
+			speed2 -= 0x500
+
+
+func _begin_gear_change() -> void:
+	changing_gear = true
+	gear_timer = (TICKS_PER_SECOND >> 1) + TICKS_PER_SECOND
+	knob_target = car.knob_points[current_gear]
+
+
+func _approach(value: int, target: int, step: int) -> int:
+	if absi(target - value) <= step:
+		return target
+	return value + step if target > value else value - step

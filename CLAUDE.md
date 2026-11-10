@@ -1,0 +1,56 @@
+# Stunts Improved
+
+Start by reading `PROGRESS.md` (running log and the exact next step).
+
+Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
+
+## Rules from the user
+- Change nothing outside this project folder without asking first (the one exception so far: the podman image pull).
+- Keep the simulation free of scene-tree dependencies and stepped at a fixed rate, so split-screen and new obstacles are cheap later.
+- Original game files are loaded at runtime from a user-supplied directory, never bundled in exports.
+
+## Layout
+- `game/` Godot project. `game/sim/` holds parsing and (later) simulation code; `game/track_view.gd` is the 3D viewer.
+- `build.sh [Linux|Windows|macOS ...]` exports from podman image `docker.io/barichello/godot-ci:4.4` into `build/`. No local Godot install exists or is needed.
+- `reference/restunts/` is a clone of github.com/4d-stunts/restunts. Its `stunts/` folder holds the game data files we load. Source of truth for formats: `src/resfile/`, `src/restunts/c/fileio.c` (decompression), `src/restunts/asm/dseg.asm` (data tables), `docs/`.
+- `tools/gen_track_objects.py <dseg.asm>` regenerates `game/sim/track_objects.gd`.
+
+## Run and test
+- Run: `./build/linux/stunts` (drive mode; `--free` or `F` for the free camera, arrows only). Data dir: env `STUNTS_DIR`, default `reference/restunts/stunts`.
+- Command line flags go after `--` as `--name=value`: `--track=PATH` (default `DEFAULT.TRK` in the data dir), `--labels` (hex id and shape name floating over every element, `T..` labels for terrain), `--sequence=DIR` (16 frames orbiting the default track's hill plus `sheet.png`), `--cams="tile_x,height,tile_row,yaw,pitch;..." --out=DIR` (one `cam_NN.png` per camera; tile_row counts north; pitch -1.5708 looks straight down). The window starts maximized.
+- Test tracks: `python3 tools/gen_test_tracks.py` writes `tracks/all_items_1..3.trk` (every element id, one per 3x3-tile cell, reading order from the north-west) and `tracks/terrain_all.trk` (terrain ids 1-18 in cells). View with `--track=tracks/all_items_1.trk --labels`. `tracks/surfaces.trk` is a straight road north from the start line that changes surface every few tiles (road, dirt, ice, road, dirt, ice, road); drive it with `./build/linux/stunts -- --track=tracks/surfaces.trk`.
+- Look at the output after any placement or shape change; I only learn what is wrong by reading screenshots.
+- `game/tools/probe.gd` is a scratch headless script (currently dumps shape primitives); `game/tools/item_descriptions.json` holds the wiki's description per element id, extracted from `reference/restunts/docs/format.html`.
+- Headless scripts: `podman run --rm -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.4 godot --headless --script res://path.gd`.
+
+## Format findings (verified)
+- Packed files (`.P3S`, `.PVS`, `.PRE`): first byte bit 7 set means multi-pass (low bits = pass count, 4-byte header, then passes); each pass starts with type 1 (RLE) or 2 (variable-length codes) plus a 3-byte size. `Pack.unpack` in `game/sim/pack.gd`. Some `.RES` files are not packed; `ResFile.load_file` falls back to raw.
+- Resource archive: u32 size, u16 count, count 4-char ids, count u32 offsets, data after `6 + count*8`.
+- Shape chunk: 4-byte header (verts, prims, paints, reserved), s16 vertices, two culling tables of 4 bytes per primitive, then primitives (type, flags, per-paint material bytes, vertex indices). Material = index into the VGA palette.
+- Palette: chunk `!pal` in `SDMAIN.PVS`, 16 header bytes then 256 x 6-bit RGB (the game loads exactly this for play).
+- Z-fighting: `game/sim/coplanar.gd` layers coplanar overlapping polygons per shape and `ShapeMesh` gives them a per-vertex depth bias in a shader (UV.x = layer; no geometry is moved, lifting polygons opened cracks); `tools/probe.gd` lists affected shapes. Do not reintroduce unlifted coplanar geometry (ground plane sits at y=-0.1, overlays 3 units below their element).
+- Shape material bytes are NOT palette indices: they go through `material_color_list` (129 words in `dseg.asm`, generated into `game/sim/material_colors.gd`; `ShapeMesh.material_color`). E.g. road paints 19/25/28 -> palette 28/200/112 = dark gray / brown dirt / pale ice. Materials 16 and 17 are the ground and sky colors (palette 108 and 116). `material_pattern_list` marks dithered materials (1) with a 4x4 pixel mask in `material_pattern2_list`; they are drawn alpha-blended by their fill fraction (mask 0 = invisible), see `ShapeMesh`.
+- Track `.TRK`: 900 item bytes, 1 skybox byte, 900 terrain bytes. **The item grid is stored north to south and the terrain grid south to north** (as the wiki says). Verified by checking that terrain slope corner heights agree between neighbours (`game/tools/probe.gd`) and that roads meet hill slopes sensibly. Multi-tile items (flag in table) are anchored on their south-west tile and cover the tiles east and north; the 0xFD/FE/FF filler bytes cover the other tiles. An earlier version of this file claimed both grids ran south to north; that was wrong.
+- Overlay indexes at or past the end of `TrackObjects.TABLE` (215) address `TrackObjects.TERRAIN[index - 215]` (the original stores terrain objects right after the element table); e.g. `elsp` elements carry a `goup` slope overlay.
+- Item byte indexes `TrackObjects.TABLE` (shape name, rotation where 1024 = full turn, overlay element, paint job, tile span, physical model). One tile is 1024 shape units.
+- Shapes use the same axes as Godot (+X east, +Y up, +Z south), unmirrored. Rotation is `+TAU * rot / 1024` about Y. Tile (col, row) with row counting north sits at Godot z = -(row + 0.5) * tile.
+- Terrain: byte indexes `TrackObjects.TERRAIN` (0 flat, 1 lake, 2-5 coast, 6 elevated plateau, 7-10 slopes, 11-14 outer corners, 15-18 inner corners). Plateau height is 450 units. Elements on terrain 6 sit at +450 on top of `high` blocks, one per tile covered. A straight road on slope terrain 7-10 is swapped for hill-road element `182 + 4*paint + (terrain-7)` (the original's `subst_hillroad_track` is not in the restunts source; this mapping is inferred and looks right).
+
+## Status
+Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.
+
+Not done yet:
+- Sky and ground now come from materials 17 and 16 of the color list for every skybox; the scenery files (`DESERT.PVS` etc.) may alter them per skybox, unchecked. No tropical `.PVS` exists.
+- Water and coast (terrain 1-5) are drawn but untested: the default track has none. Diagonal-corner terrain (bytes 11-18) renders but is unverified against the original.
+- Animated paint (`surface = -1`) uses paint 0; z-bias is replaced by a +5 unit lift on hills; low-detail "z" shapes ignored; dithered materials are blended, not pixel dithered, sphere/line primitives skipped; no fog or lighting.
+- Car shapes and `.RES` car data (`CAR*.RES`, `cinf`/`plan`/`wall` in `GAME.PRE`), physics port from restunts, lap timing, opponents, menus.
+- Sound (interface for named sound events first, MT-32 later).
+- Not a git repo yet.
+
+## Done: validate every element against the wiki (paused after road/corner script check and user review of all_items tracks)
+Goal set by the user: a track containing every element, flown around and checked visually, before moving on to the car. Done so far: test track generator, labels, camera tour flags, overlay fix, description extraction (61 of the ids have text in the wiki; many ids, such as 0x28-0x37, have none). `game/tools/validate_roads.gd` confirms road and corner orientation for the 38 elements whose wiki text names the edges they join. The wiki's "top/bottom" mean south/north (its pictures are in file order); "left/right" mean west/east.
+Plan: (1) done: `validate_roads.gd`; (2) a debug tile grid overlay (`--grid`); (3) visual passes over `all_items_1..3` and `terrain_all` for everything else (bridges, ramps, loops, pipes, scenery, elevated pieces); (4) fix, regenerate, rebuild, re-check; record findings above.
+
+## Car physics (ported from restunts' update_player_state; see PROGRESS.md for the history)
+Default launch is drive mode: Up accelerate, Down brake, Left/Right steer, Backspace restart, F free camera. `game/sim/car_data.gd`, `car_sim.gd` (engine, steering, grip, crash state), `car_wheels.gd` (4 wheels in 3D: move along the body, wall pushes, planes, gravity, suspension, pose from wheels, top-of-car check), `track_map.gd` (planes from GAME.PRE `plan`, objects, start gate), `bto_vm.gd` + `bto_data.gd` (an interpreter running the original `build_track_object` and `subst_hillroad_track`, translated from the asm by `tools/gen_bto.py <restunts>/src/restunts/asm`; it gives surface, plane index, ground height, walls for EVERY element). Wheel positions are whole numbers in 1/64 world units like the original; matrices are `Y(heading) X(-pitch) Z(-roll)` (mat_multiply is l*r). Test tools in `game/tools/`: `test_car.gd` (surfaces, walls), `test_course.gd` (drive `tracks/*.trk` headless, env TRACK HEADING MAXMPH TICKS FROM TO STEER STEER_FROM), `test_elements.gd` (drives every special element in both directions, prints height/tilt/crash). Test tracks `tracks/bridge.trk`, `ramp_s.trk`, `surfaces.trk` start on a north-facing start line (0xB3).
+Known gaps: loops need steering to follow their helix (checked only with the VM and plane data, never against the real game), opponents, lap timing, sound, car-car collisions; the original's 14-bit fixed point maths is floating point here.

@@ -1,0 +1,42 @@
+class_name StuntsData
+extends RefCounted
+## Loads the original game's files from a user-supplied directory.
+
+var shapes := {}  # four-character name -> StuntsShape
+var palette := PackedColorArray()
+
+
+static func load_dir(dir: String) -> StuntsData:
+	var data := StuntsData.new()
+	for file in ["GAME1.P3S", "GAME2.P3S"]:
+		var res := ResFile.load_file(dir.path_join(file))
+		if res == null:
+			return null
+		for id in res.chunks:
+			if not data.shapes.has(id):
+				data.shapes[id] = StuntsShape.parse(res.chunks[id])
+	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
+	if pvs != null and pvs.chunks.has("!pal"):
+		data.palette = _parse_palette(pvs.chunks["!pal"])
+	return data
+
+
+## 16 header bytes, then a VGA palette: 256 entries of 6-bit RGB.
+static func _parse_palette(bytes: PackedByteArray) -> PackedColorArray:
+	const HEADER := 16
+	var pal := PackedColorArray()
+	for i in 256:
+		var o := HEADER + i * 3
+		if o + 2 >= bytes.size():
+			pal.append(Color.MAGENTA)
+			continue
+		pal.append(Color(bytes[o] / 63.0, bytes[o + 1] / 63.0, bytes[o + 2] / 63.0))
+	return pal
+
+
+## The world-scale car body shape ("car1") from the car's ST*.P3S file.
+static func load_car_shape(dir: String, id: String) -> StuntsShape:
+	var res := ResFile.load_file(dir.path_join("ST%s.P3S" % id.to_upper()))
+	if res == null or not res.chunks.has("car1"):
+		return null
+	return StuntsShape.parse(res.chunks["car1"])

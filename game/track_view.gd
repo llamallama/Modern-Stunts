@@ -1,0 +1,481 @@
+extends Node3D
+## 3D view of a track with a free-fly camera (WASD, Q/E, hold right mouse to look).
+
+const TILE := 10.24
+## Height of elevated terrain (terrain byte 6), in original units.
+const HILL_HEIGHT := 450.0
+## Item bytes 0xFD-0xFF only reserve the tiles of a multi-tile element.
+const FILLER_MIN := 0xFD
+## First of the hill-road elements: 4 rotations per paint job, in terrain slope order.
+const HILL_ROAD_BASE := 182
+
+var data: StuntsData
+var track: Track
+var meshes: ShapeMesh
+var camera: Camera3D
+var _yaw := 0.0
+var _pitch := -0.6
+var _help: Label
+var _speed := MOVE_SPEED
+
+# Drive mode: a fixed-step CarSim drawn with interpolation and a chase camera.
+const CHASE_BACK := 260.0
+const CHASE_UP := 110.0
+const CHASE_LOOK_UP := 40.0
+const RIDE_HEIGHT := 1.0
+## A car in water sinks this many units per tick, until it is out of sight.
+const SINK_PER_TICK := 12.0
+const SINK_MAX := 300.0
+var _drive := false
+var _free := false
+var _sim: CarSim
+var _car_node: MeshInstance3D
+var _accum := 0.0
+var _prev_pos := Vector3.ZERO
+var _prev_yaw := 0.0
+var _prev_basis := Basis.IDENTITY
+var _status: Label
+var _start_place := PackedFloat64Array()
+
+const MOVE_SPEED := 60.0
+const LOOK_KEY_SPEED := 1.6
+const WHEEL_STEP := 8.0
+
+
+func _ready() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	if dir.is_empty():
+		dir = OS.get_executable_path().get_base_dir().path_join("../../reference/restunts/stunts")
+		if OS.has_feature("editor"):
+			dir = ProjectSettings.globalize_path("res://../reference/restunts/stunts")
+	var flags := _flags()
+	data = StuntsData.load_dir(dir)
+	track = Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
+	meshes = ShapeMesh.new(data)
+
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = meshes.material_color(17)
+	add_child(env)
+
+	_build_ground()
+	_build_terrain()
+	_build_items()
+	if flags.has("labels"):
+		_build_labels()
+
+	camera = Camera3D.new()
+	camera.near = 0.5
+	camera.far = 1500.0
+	add_child(camera)
+	_build_help()
+	_set_camera(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
+	if flags.has("labels"):
+		_set_camera(Vector3(14 * TILE, 200, -14 * TILE), 0.0, -PI / 2)
+	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence")):
+		_setup_drive(dir, flags.get("car", "COUN"))
+	if _drive and flags.has("drive-shots"):
+		# --drive-shots=100,200 --input=1 --out=DIR: run the sim with a fixed input, save a chase view at each tick count
+		DirAccess.make_dir_recursive_absolute(flags["out"])
+		var done := 0
+		var input := int(flags.get("input", "1"))
+		var shots: PackedStringArray = flags["drive-shots"].split(",")
+		for i in shots.size():
+			while done < int(shots[i]):
+				_prev_pos = _sim.position
+				_prev_yaw = _sim.yaw
+				_sim.step(input)
+				done += 1
+			_accum = 0.0
+			_update_drive_view(1.0, 1.0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_png("%s/drive_%02d.png" % [flags["out"], i])
+		get_tree().quit()
+		return
+
+	if flags.has("sequence"):
+		await _capture_sequence(flags["sequence"])
+		get_tree().quit()
+	elif flags.has("cams"):
+		# --cams="tile_x,height,tile_row,yaw,pitch;..." --out=DIR saves cam_NN.png per camera
+		DirAccess.make_dir_recursive_absolute(flags["out"])
+		var list: PackedStringArray = flags["cams"].split(";")
+		for i in list.size():
+			var v := list[i].split_floats(",")
+			_set_camera(Vector3(v[0] * TILE, v[1], -v[2] * TILE), v[3], v[4])
+			await get_tree().process_frame
+			await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_png("%s/cam_%02d.png" % [flags["out"], i])
+		get_tree().quit()
+
+
+## Command line flags after `--`: `--name=value` or `--name`.
+func _flags() -> Dictionary:
+	var flags := {}
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--"):
+			continue
+		var parts := arg.substr(2).split("=", true, 1)
+		flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	return flags
+
+
+func _build_labels() -> void:
+	for row in Track.SIZE:
+		for col in Track.SIZE:
+			var t := _terrain_at(col, row)
+			if t != 0 and t < TrackObjects.TERRAIN.size():
+				var tl := Label3D.new()
+				tl.text = "T%02X %s" % [t, TrackObjects.TERRAIN[t][0]]
+				tl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				tl.no_depth_test = true
+				tl.pixel_size = 0.03
+				tl.font_size = 48
+				tl.outline_size = 12
+				tl.modulate = Color(1, 1, 0.4)
+				tl.position = Vector3((col + 0.5) * TILE, 10.0, -(row + 0.5) * TILE)
+				add_child(tl)
+			var id := _item_at(col, row)
+			if id == 0 or id >= FILLER_MIN or id >= TrackObjects.TABLE.size():
+				continue
+			var obj: Array = TrackObjects.TABLE[id]
+			var label := Label3D.new()
+			label.text = "%02X %s" % [id, obj[0]]
+			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			label.no_depth_test = true
+			label.fixed_size = false
+			label.pixel_size = 0.03
+			label.font_size = 48
+			label.outline_size = 12
+			var x := col + 0.5 + (0.5 if obj[4] & 2 else 0.0)
+			var z := row + 0.5 + (0.5 if obj[4] & 1 else 0.0)
+			label.position = Vector3(x * TILE, 14.0, -z * TILE)
+			add_child(label)
+
+
+## Flies the camera around the map's hill in steps, saving a numbered frame at
+## each step plus a contact sheet, to check the scene from many angles.
+func _capture_sequence(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var center := Vector3(9.5 * TILE, 4.0, -15.0 * TILE)
+	var frames := 16
+	var images: Array[Image] = []
+	for i in frames:
+		var t := float(i) / frames
+		var angle := t * TAU
+		var radius := (22.0 - 14.0 * absf(sin(t * PI))) * TILE
+		var height := 6.0 + 30.0 * absf(sin(t * PI * 2.0))
+		var pos := center + Vector3(sin(angle) * radius, height, cos(angle) * radius)
+		camera.position = pos
+		camera.look_at(center)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/frame_%02d.png" % [dir, i])
+		images.append(img)
+	var cols := 4
+	var cell := Vector2i(480, 270)
+	var sheet := Image.create(cols * cell.x, ((frames + cols - 1) / cols) * cell.y, false, Image.FORMAT_RGB8)
+	for i in frames:
+		var small: Image = images[i].duplicate()
+		small.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
+		small.convert(Image.FORMAT_RGB8)
+		sheet.blit_rect(small, Rect2i(Vector2i.ZERO, cell), Vector2i((i % cols) * cell.x, (i / cols) * cell.y))
+	sheet.save_png("%s/sheet.png" % dir)
+
+
+func _set_camera(pos: Vector3, yaw: float, pitch: float) -> void:
+	camera.position = pos
+	_yaw = yaw
+	_pitch = pitch
+	camera.rotation = Vector3(_pitch, _yaw, 0)
+
+
+func _build_ground() -> void:
+	var ground := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE * TILE * Track.SIZE
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = meshes.material_color(16)
+	quad.material = mat
+	ground.mesh = quad
+	ground.position = Vector3(Track.SIZE * TILE / 2, -0.1, -Track.SIZE * TILE / 2)
+	add_child(ground)
+
+
+## Tiles are addressed by column (east) and row (north), both from 0. The
+## terrain grid is stored south to north, the item grid north to south.
+func _setup_drive(dir: String, car_id: String) -> void:
+	var car := CarData.load_car(dir, car_id)
+	var shape := StuntsData.load_car_shape(dir, car_id)
+	if car == null or shape == null:
+		push_error("Cannot load car %s" % car_id)
+		return
+	_sim = CarSim.new(car)
+	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
+	if pre != null and pre.chunks.has("wall"):
+		_sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	_car_node = MeshInstance3D.new()
+	_car_node.mesh = meshes.build(shape, 0)
+	add_child(_car_node)
+	var flags := _flags()
+	if flags.has("place"):
+		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
+		_start_place = flags["place"].split_floats(",")
+	_status = Label.new()
+	_status.position = Vector2(12, 56)
+	_status.add_theme_font_size_override("font_size", 28)
+	_status.add_theme_color_override("font_color", Color.WHITE)
+	_status.add_theme_color_override("font_outline_color", Color.BLACK)
+	_status.add_theme_constant_override("outline_size", 8)
+	_help.get_parent().add_child(_status)
+	_drive = true
+	_reset_car()
+	_update_drive_view(1.0, 1.0)
+	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   Backspace: restart   F: free camera   H: hide this"
+
+
+## Puts the car where the original does: 210 units behind the start/finish tile's
+## centre along its heading, and 36 units to the left of the car's line.
+func _reset_car() -> void:
+	var col := 15
+	var row := 15
+	var angle := 512
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var id := _item_at(c, r)
+			if TrackMap.START_ELEMENTS.has(id):
+				col = c
+				row = r
+				angle = TrackMap.START_ELEMENTS[id]
+	var heading := angle * TAU / 1024.0
+	var fwd := Vector3(sin(heading), 0.0, cos(heading))
+	var left := Vector3(cos(heading), 0.0, -sin(heading))
+	var center := Vector3((col + 0.5) * 1024.0, 0.0, -(row + 0.5) * 1024.0)
+	if _start_place.size() == 3:
+		_sim.reset(Vector3(_start_place[0] * 1024.0, 0.0, -_start_place[1] * 1024.0), PI + deg_to_rad(_start_place[2]))
+	else:
+		_sim.reset(center - fwd * 210.0 + left * 36.0, heading)
+	_prev_pos = _sim.position
+	_prev_yaw = _sim.yaw
+	_prev_basis = _sim.body_basis()
+	_accum = 0.0
+	_chase_snap = true
+
+
+var _chase_snap := true
+
+
+func _process_drive(delta: float) -> void:
+	var input := 0
+	if Input.is_key_pressed(KEY_UP):
+		input |= CarSim.INPUT_ACCELERATE
+	elif Input.is_key_pressed(KEY_DOWN):
+		input |= CarSim.INPUT_BRAKE
+	if Input.is_key_pressed(KEY_LEFT):
+		input |= CarSim.INPUT_STEER_LEFT
+	elif Input.is_key_pressed(KEY_RIGHT):
+		input |= CarSim.INPUT_STEER_RIGHT
+	var tick := 1.0 / CarSim.TICKS_PER_SECOND
+	_accum += delta
+	while _accum >= tick:
+		_prev_pos = _sim.position
+		_prev_yaw = _sim.yaw
+		_prev_basis = _sim.body_basis()
+		_sim.step(input)
+		_accum -= tick
+	_update_drive_view(_accum / tick, 1.0 - exp(-delta * 6.0))
+
+
+## Draws the car interpolated between the last two ticks and moves the chase camera.
+func _update_drive_view(alpha: float, follow: float) -> void:
+	var pos := _prev_pos.lerp(_sim.position, alpha)
+	var yaw := lerp_angle(_prev_yaw, _sim.yaw, alpha)
+	var sink := minf(_sim.sink_ticks * SINK_PER_TICK, SINK_MAX)
+	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, (RIDE_HEIGHT - sink) * ShapeMesh.SCALE, 0)
+	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
+	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+	var wanted := (pos - fwd * CHASE_BACK + Vector3.UP * CHASE_UP) * ShapeMesh.SCALE
+	if _chase_snap:
+		camera.position = wanted
+		_chase_snap = false
+	else:
+		camera.position = camera.position.lerp(wanted, follow)
+	camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
+	var text := "%3d mph   tile col %d row %d (row 0 = north edge of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori((pos.z + 30720.0) / 1024.0)]
+	if _sim.crash_state == 1:
+		text += "   CRASHED - Backspace to restart"
+	elif _sim.crash_state == 2:
+		text += "   IN THE WATER - Backspace to restart"
+	_status.text = text
+	_yaw = camera.rotation.y
+	_pitch = camera.rotation.x
+
+
+func _build_help() -> void:
+	var layer := CanvasLayer.new()
+	_help = Label.new()
+	_help.text = "Up/Down: forward/back   Left/Right: turn   Shift+Left/Right: strafe   Shift+Up/Down: height   Ctrl+Up/Down: look up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   1 top view   2 south view   3 north view   4 ground level   H hide this"
+	_help.position = Vector2(12, 8)
+	_help.add_theme_color_override("font_color", Color.WHITE)
+	_help.add_theme_color_override("font_outline_color", Color.BLACK)
+	_help.add_theme_constant_override("outline_size", 6)
+	layer.add_child(_help)
+	add_child(layer)
+
+
+func _terrain_at(col: int, row: int) -> int:
+	return track.terrain[row * Track.SIZE + col]
+
+
+func _item_at(col: int, row: int) -> int:
+	return track.items[(Track.SIZE - 1 - row) * Track.SIZE + col]
+
+
+func _build_terrain() -> void:
+	for row in Track.SIZE:
+		for col in Track.SIZE:
+			var t := _terrain_at(col, row)
+			if t == 0 or t >= TrackObjects.TERRAIN.size():
+				continue
+			# Elements sit on elevated land and slopes, and bring their own base.
+			if _item_at(col, row) != 0 and (t == 6 or (t >= 7 and t <= 10)):
+				continue
+			var entry: Array = TrackObjects.TERRAIN[t]
+			_place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0)
+
+
+func _build_items() -> void:
+	for row in Track.SIZE:
+		for col in Track.SIZE:
+			var id := _item_at(col, row)
+			if id == 0 or id >= FILLER_MIN or id >= TrackObjects.TABLE.size():
+				continue
+			var terrain := _terrain_at(col, row)
+			if terrain >= 7 and terrain <= 10 and TrackObjects.TABLE[id][5] == 1:
+				id = HILL_ROAD_BASE + 4 * maxi(TrackObjects.TABLE[id][3], 0) + (terrain - 7)
+			var obj: Array = TrackObjects.TABLE[id]
+			var height := HILL_HEIGHT if terrain == 6 else 0.0
+			if terrain == 6:
+				_build_hill_base(obj[4], col, row)
+			_add_object(obj, col, row, height)
+			var overlay: int = obj[2]
+			if overlay != 0:
+				# the overlay (a road under the finish line or a span, a slope under a span)
+				# must sit at the same height as its neighbours or seams show at tile joins
+				_add_object(_overlay_object(overlay), col, row, height)
+
+
+## Overlay indexes at or past the end of the element table address the terrain
+## objects, which follow it in the original's memory.
+func _overlay_object(index: int) -> Array:
+	if index < TrackObjects.TABLE.size():
+		return TrackObjects.TABLE[index]
+	var terrain: Array = TrackObjects.TERRAIN[index - TrackObjects.TABLE.size()]
+	return [terrain[0], terrain[1], 0, 0, 0, 0]
+
+
+## Elevated land under an element, one block per tile it covers.
+func _build_hill_base(span: int, col: int, row: int) -> void:
+	for dc in (2 if span & 2 else 1):
+		for dr in (2 if span & 1 else 1):
+			_place("high", 0, 0, col + dc + 0.5, row + dr + 0.5, HILL_HEIGHT)
+
+
+func _add_object(obj: Array, col: int, row: int, height: float) -> void:
+	# Multi-tile elements are anchored on their south-west tile and cover the
+	# tiles east and north, so they are centered on the shared tile corner.
+	var span: int = obj[4]
+	var x := col + 0.5
+	var z := row + 0.5
+	if span & 2:
+		x += 0.5
+	if span & 1:
+		z += 0.5
+	_place(obj[0], maxi(obj[3], 0), obj[1], x, z, height)
+
+
+## Places a shape at tile coordinates (tile units; +row is north) and a height
+## in original units.
+func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float) -> void:
+	var mesh := meshes.get_mesh(shape_name, paint)
+	if mesh == null:
+		return
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
+	node.rotation.y = TAU * float(rotation) / 1024.0
+	add_child(node)
+
+
+## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
+## switches to strafing (Left/Right) and height (Up/Down); Ctrl+Up/Down looks up
+## and down. Page Up/Down double or halve the speed.
+func _process(delta: float) -> void:
+	if _drive and not _free:
+		_process_drive(delta)
+	else:
+		_process_free(delta)
+
+
+func _process_free(delta: float) -> void:
+	var x := _key_axis(KEY_LEFT, KEY_RIGHT)
+	var y := _key_axis(KEY_UP, KEY_DOWN)
+	if x == 0.0 and y == 0.0:
+		return
+	if Input.is_key_pressed(KEY_CTRL):
+		_yaw -= x * LOOK_KEY_SPEED * delta
+		_pitch = clampf(_pitch - y * LOOK_KEY_SPEED * delta, -PI / 2, PI / 2)
+		camera.rotation = Vector3(_pitch, _yaw, 0)
+		return
+	if Input.is_key_pressed(KEY_SHIFT):
+		var strafe := Basis(Vector3.UP, _yaw) * Vector3(x, 0, 0)
+		camera.position += (strafe + Vector3(0, -y, 0)) * _speed * delta
+		return
+	_yaw -= x * LOOK_KEY_SPEED * delta
+	camera.rotation = Vector3(_pitch, _yaw, 0)
+	var forward := Basis(Vector3.UP, _yaw) * Vector3(0, 0, y)
+	camera.position += forward * _speed * delta
+
+
+func _key_axis(neg: Key, pos: Key) -> float:
+	return float(Input.is_key_pressed(pos)) - float(Input.is_key_pressed(neg))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.button_mask != 0:
+		_yaw -= event.relative.x * 0.004
+		_pitch = clampf(_pitch - event.relative.y * 0.004, -PI / 2, PI / 2)
+		camera.rotation = Vector3(_pitch, _yaw, 0)
+	elif event is InputEventMouseButton and event.pressed:
+		var forward := -camera.global_transform.basis.z
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera.position += forward * WHEEL_STEP
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera.position -= forward * WHEEL_STEP
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1:  # straight down over the middle of the map
+				_set_camera(Vector3(15 * TILE, 330, -15 * TILE), 0.0, -PI / 2)
+			KEY_2:  # oblique from the south
+				_set_camera(Vector3(15 * TILE, 90, 12 * TILE), 0.0, -0.7)
+			KEY_3:  # oblique from the north, facing south
+				_set_camera(Vector3(15 * TILE, 90, -42 * TILE), PI, -0.7)
+			KEY_4:  # low, ground level
+				_set_camera(Vector3(15 * TILE, 8, 4 * TILE), 0.0, -0.1)
+			KEY_F:
+				if _drive:
+					_free = not _free
+					_chase_snap = true
+			KEY_BACKSPACE:
+				if _drive:
+					_reset_car()
+			KEY_PAGEUP:
+				_speed *= 2.0
+			KEY_PAGEDOWN:
+				_speed /= 2.0
+			KEY_H:
+				_help.visible = not _help.visible
