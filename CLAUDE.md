@@ -52,6 +52,8 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Crash explosion and car debris: `track_view._update_explosion` / `StuntsSprite.blit` draw SDGAME2 ex01-ex03 over the crashed car exactly as `shape_op_explosion` does, `CarSim.crash` spawns the pieces (see PROGRESS.md); `--crash-at=TICK` (debug, `--crash-kind=2` for water) forces a crash in `--drive-shots`.
 
+- Cockpit: `game/sim/dashboard.gd` composes the dashboard (see PROGRESS.md 2026-11-11); `track_view._apply_view` sets the 3D frustum for the 138-row view. The 2D routines are in `asmorig/seg012.asm`; use `grep -a` there (plain grep skips it).
+
 ## Status
 Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.
 

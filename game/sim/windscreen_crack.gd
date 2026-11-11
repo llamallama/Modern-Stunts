@@ -108,5 +108,5 @@ static func _slope(minor: int, major: int) -> int:
 
 
 static func _plot(img: Image, x: int, y: int, color: Color) -> void:
-	if x >= 0 and y >= 0 and x < WIDTH and y < HEIGHT:
+	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
 		img.set_pixel(x, y, color)

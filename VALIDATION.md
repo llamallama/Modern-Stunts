@@ -212,14 +212,14 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Truck ramp lowering at the start (built, not compared: 8 angle units per tick to 0x1C2, car drives off at stage 2, sequence ends at tick 149 on DEFAULT.TRK; Space/Enter skip it; the race starts on the first arrow key press)
 - [x] Windscreen crack (accepted by the user; built; the user's footage of the full crack: 2289 of our 2315 white pixels are white at the same place in the video frame, 98.9%, the video's extra white pixels are clouds and the timer; stage timing looks the same by eye, not measured): stage timing (4 stages), line positions, black outline, picture size and position without the dashboard; needs the real view height once the dashboard exists
 - [x] Sinking screen in water (accepted by the user; built; measured against the user's footage: rise rate 50 rows/s = full in 4 s, start at the crash, colour (0,127,210) vs ours (0,129,210), all match): water colour, how fast it rises (full after 4 seconds), that it covers the whole view
-- [ ] Steering wheel in cockpit **(not built)**
-- [ ] Gauges **(not built)**
+- [x] Steering wheel in cockpit (accepted by the user after playing every car; built: whl1-3 by `|steering| >> 3`, the mark on the rim; not compared numerically with real-game frames)
+- [x] Gauges (accepted by the user after playing every car; built: speed and rev needles or digits, gear box and knob; not compared numerically with real-game frames)
 - [x] Car disappears in one frame when it lands in water (compared with the original by the user)
 
 ## 8. Cameras and display
 
-- [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car **(approx: no dashboard)**
-- [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(not built)**
+- [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car (dashboard built; the camera mode itself unchanged)
+- [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(art built and accepted by the user for every car; the D toggle is not built)**
 - [ ] F2 chase camera (mode 1): position, lag, height **(approx)**, ours is our own
 - [ ] F3 adjustable camera (mode 2): arrows turn it around the car, + and - change the distance (120-1500) **(not built)**
 - [ ] F4 trackside cameras (mode 3) **(not built)**

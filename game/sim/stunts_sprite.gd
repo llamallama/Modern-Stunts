@@ -11,6 +11,9 @@ var height := 0
 ## s2d_unk1 / s2d_unk2: where the sprite's anchor lies in the picture; the blit puts it at the given point.
 var anchor_x := 0
 var anchor_y := 0
+## s2d_pos_x / s2d_pos_y: where the shape sits on the screen (or in its window).
+var pos_x := 0
+var pos_y := 0
 var pixels := PackedByteArray()
 
 
@@ -20,8 +23,36 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 	s.height = data.decode_u16(2)
 	s.anchor_x = data.decode_s16(4)
 	s.anchor_y = data.decode_s16(6)
+	s.pos_x = data.decode_u16(8)
+	s.pos_y = data.decode_u16(10)
 	s.pixels = data.slice(16, 16 + s.width * s.height)
+	s.pixels = _unflip(s.pixels, s.width, s.height, data[14], data[15])
 	return s
+
+
+## file_unflip_shape2d (seg012.asm, c/shape2d.c): a shape whose s2d_unk6 has no
+## high nibble and whose s2d_unk5 high nibble is 1 is stored column by column
+## (2: two interlaced halves) and is turned into rows when the file is loaded.
+static func _unflip(src: PackedByteArray, width: int, height: int, unk5: int, unk6: int) -> PackedByteArray:
+	if (unk6 & 0xF0) != 0:
+		return src
+	var flag := unk5 >> 4
+	if flag == 0 or flag >= 4:
+		return src
+	assert(flag != 3, "unhandled flip type 2 (loc_32BDE)")
+	var out := src.duplicate()
+	if flag == 1:
+		for j in height:
+			for i in width:
+				out[i + j * width] = src[j + i * height]
+	elif flag == 2:
+		for j in range(0, height, 2):
+			for i in width:
+				out[i + j * width] = src[(j >> 1) + i * height]
+		for j in range(0, height, 2):
+			for i in width:
+				out[width + i + j * width] = src[((height + j + 1) >> 1) + i * height]
+	return out
 
 
 ## shape_op_explosion (asmorig/seg012.asm): the sprite scaled by `scale` / 256

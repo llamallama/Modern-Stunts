@@ -10,6 +10,11 @@ const SCALE := 0.01
 ## perspective by cot(99) * (4 / 3) / cot(93).
 const CAMERA_FOV := 65.39
 const HORIZONTAL_STRETCH := 1.2316
+## The same stretch as a shader expression that follows the projection: it is
+## cot(99 units) * (4 / 3) times the camera's half-height in tangents, so it is
+## 1.2316 for the 200 row view (fov 65.39) and smaller for the cockpit, whose
+## 138 row view has a narrower vertical angle (see `cockpit_frustum`).
+const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
 ## preRender_wheel's constants, 14-bit fractions in the original: the ring point
 ## coefficients and the hub's size relative to the wheel.
 const WHEEL_SIDE := 0x393E / 16384.0
@@ -136,13 +141,13 @@ var _ordered_blend_material := ShaderMaterial.new()
 func _init(data: StuntsData) -> void:
 	_data = data
 	var opaque := Shader.new()
-	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH), ""]
+	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
 	_material.shader = opaque
 	var blend := Shader.new()
-	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH), "\tALPHA = COLOR.a;\n"]
+	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, "\tALPHA = COLOR.a;\n"]
 	_blend_material.shader = blend
 	var line := Shader.new()
-	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH)]
+	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
 	_line_material.shader = line
 	# the car's lines are one 320x200 pixel thick (height / 200, 4:3 width / 320), measured on the user's real-game screenshot
 	_car_line_material.shader = line
@@ -152,14 +157,14 @@ func _init(data: StuntsData) -> void:
 	_car_line_material.set_shader_parameter("push", Vector2(ORDER_PUSH, 0.0))
 	_car_line_material.set_shader_parameter("pull", ORDER_PULL)
 	var ordered := Shader.new()
-	var ordered_code := WHEEL_SHADER_CODE.replace("c -= normalize(c) * UV.x * %s;", "c -= normalize(c) * (UV.x * %s + min(" + str(ORDER_PULL) + ", length(c) * 0.6));") % [str(HORIZONTAL_STRETCH), str(ORDER_PUSH), "0.0"]
+	var ordered_code := WHEEL_SHADER_CODE.replace("c -= normalize(c) * UV.x * %s;", "c -= normalize(c) * (UV.x * %s + min(" + str(ORDER_PULL) + ", length(c) * 0.6));") % [H_STRETCH, str(ORDER_PUSH), "0.0"]
 	ordered.code = ordered_code
 	_ordered_material.shader = ordered
 	var ordered_blend := Shader.new()
 	ordered_blend.code = ordered_code.replace("ALBEDO = COLOR.rgb;", "ALBEDO = COLOR.rgb;\n\tALPHA = COLOR.a;")
 	_ordered_blend_material.shader = ordered_blend
 	var wheel := Shader.new()
-	wheel.code = WHEEL_SHADER_CODE % [str(HORIZONTAL_STRETCH), str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS)]
+	wheel.code = WHEEL_SHADER_CODE % [H_STRETCH, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS)]
 	_wheel_material.shader = wheel
 
 

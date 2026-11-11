@@ -48,6 +48,8 @@ var _debris_nodes: Array[MeshInstance3D] = []
 var _explosion_sprite: TextureRect
 ## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
 var _crack: WindscreenCrack
+var _dashboard: Dashboard
+var _dash_sprite: TextureRect
 var _crack_sprite: TextureRect
 var _crack_shown := -1
 ## The water rising over the cockpit view when the car sinks (do_sinking).
@@ -293,7 +295,9 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		var piece_shape := StuntsData.load_car_chunk(dir, car_id, "exp%d" % k)
 		if piece_shape != null:
 			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
+	_dashboard = Dashboard.load_for(dir, car_id, car)
 	_build_explosion()
+	_apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
 		_crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
@@ -439,7 +443,6 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	if _cockpit:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car. The own car is not drawn.
-		# There is no dashboard yet.
 		_car_node.visible = false
 		var eye := pos + _car_node.basis * Vector3(0, _sim.car.car_height - 6, 0)
 		camera.global_transform = Transform3D(_car_node.basis, eye * ShapeMesh.SCALE)
@@ -458,6 +461,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_update_explosion()
 	_update_crack()
 	_update_sinking()
+	_update_dashboard()
 	_update_animated()
 	_update_truck()
 	_update_line_visibility()
@@ -572,6 +576,32 @@ func _build_explosion() -> void:
 	_sink_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sink_rect.visible = false
 	layer.add_child(_sink_rect)
+	if _dashboard != null:
+		# the dashboard's palette indices go through a palette lookup, drawn nearest-neighbour
+		var shader := Shader.new()
+		shader.code = """
+shader_type canvas_item;
+uniform sampler2D palette : filter_nearest;
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float index = floor(t.r * 255.0 + 0.5);
+	COLOR = vec4(texture(palette, vec2((index + 0.5) / 256.0, 0.5)).rgb, t.a);
+}
+"""
+		var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
+		for i in 256:
+			palette.set_pixel(i, 0, data.palette[i])
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
+		_dash_sprite = TextureRect.new()
+		_dash_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_dash_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+		_dash_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_dash_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dash_sprite.material = material
+		_dash_sprite.visible = false
+		layer.add_child(_dash_sprite)
 	add_child(layer)
 
 
@@ -644,7 +674,8 @@ func _update_crack() -> void:
 	var count := _crack.line_count(_sim.game_frame - _sim.crash_frame, CarSim.TICKS_PER_SECOND)
 	if count != _crack_shown:
 		_crack_shown = count
-		_crack_sprite.texture = ImageTexture.create_from_image(_crack.render(count, 0, WindscreenCrack.HEIGHT, data.palette[15], data.palette[0]))
+		var rows := _view_rows()
+		_crack_sprite.texture = ImageTexture.create_from_image(_crack.render(count, rows.x, rows.y, data.palette[15], data.palette[0]))
 	var view := get_viewport().get_visible_rect().size
 	var px := _original_pixel()
 	_crack_sprite.size = Vector2(WindscreenCrack.WIDTH * px.x, WindscreenCrack.HEIGHT * px.y)
@@ -664,12 +695,13 @@ func _update_sinking() -> void:
 		return
 	var limit := CarSim.TICKS_PER_SECOND * 4
 	var frames := mini(_sim.game_frame - _sim.crash_frame, limit)
-	var rows := WindscreenCrack.HEIGHT * frames / limit
+	var view_rows := _view_rows()
+	var rows := view_rows.y * frames / limit
 	if rows <= 0:
 		return
 	var view := get_viewport().get_visible_rect().size
 	var px := _original_pixel()
-	_sink_rect.position = Vector2(0.0, (WindscreenCrack.HEIGHT - rows) * px.y)
+	_sink_rect.position = Vector2(0.0, (view_rows.x + view_rows.y - rows) * px.y)
 	_sink_rect.size = Vector2(view.x, rows * px.y)
 	_sink_rect.visible = true
 
@@ -794,12 +826,60 @@ func _update_animated() -> void:
 				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
 
 
-## Switches between the cockpit position (camera mode 0, no dashboard yet) and the chase camera.
+## Switches between the cockpit position (camera mode 0, with the dashboard) and the chase camera.
 func _set_cockpit(on: bool) -> void:
 	_cockpit = on
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	camera.near = 0.02 if on else 0.5
 	_chase_snap = true
+	_apply_view()
+
+
+## The 3D view's rows in the 320x200 picture as (top, height): rect_windshield, from
+## the roof bitmap's height to the dashboard's top, or all 200 rows without a dashboard.
+func _view_rows() -> Vector2i:
+	if _cockpit and _dashboard != null:
+		return Vector2i(_dashboard.roof_height, _dashboard.view_bottom - _dashboard.roof_height)
+	return Vector2i(0, WindscreenCrack.HEIGHT)
+
+
+## restunts.c: set_projection(0x23, dashbmp_y / 6, 320, dashbmp_y) with the dashboard
+## up (200 rows, 200 / 6 without). The picture's centre row is dashbmp_y / 2 and the
+## vertical half-angle comes from the second argument as in set_projection
+## (angle = (arg << 11) / 360 >> 1 in 1/1024 turns); the focal length in rows is
+## centre * cot(angle). The window shows all 200 rows, so the camera is a frustum
+## from row 0 to row 200 about that centre; the dashboard hides what lies below the
+## view in the middle 4:3 (DEVIATION: left and right of it the 3D picture continues).
+func _apply_view() -> void:
+	if camera == null:
+		return
+	if _cockpit and _dashboard != null:
+		var bottom := _dashboard.view_bottom
+		var angle := ((bottom / 6) << 11) / 360 >> 1
+		var centre := bottom / 2.0
+		var focal := centre / tan(angle * TAU / 1024.0)
+		var top_tan := centre / focal
+		var bottom_tan := (centre - WindscreenCrack.HEIGHT) / focal
+		camera.projection = Camera3D.PROJECTION_FRUSTUM
+		camera.set_frustum((top_tan - bottom_tan) * camera.near, Vector2(0.0, (top_tan + bottom_tan) * 0.5 * camera.near), camera.near, camera.far)
+	else:
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		camera.fov = ShapeMesh.CAMERA_FOV
+
+
+## The dashboard overlay for the first-person view, in the middle 4:3 of the window.
+func _update_dashboard() -> void:
+	if _dash_sprite == null:
+		return
+	_dash_sprite.visible = _cockpit
+	if not _cockpit:
+		return
+	if _dashboard.update(_sim.steering_angle, _sim.speed, _sim.currpm, _sim.knob, _sim.changing_gear, _sim.gear_timer) or _dash_sprite.texture == null:
+		_dash_sprite.texture = ImageTexture.create_from_image(_dashboard.image)
+	var view := get_viewport().get_visible_rect().size
+	var px := _original_pixel()
+	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)
+	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
 
 
 ## Redraws the car for the current view: the wheels' steering and travel, then the

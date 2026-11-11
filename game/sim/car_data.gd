@@ -24,6 +24,17 @@ var wheel_coords: Array[Vector3] = []
 var collide_box := Vector4.ZERO
 ## Air resistance per speed >> 10, built like restunts' setup_aero_trackdata.
 var aero_table := PackedInt32Array()
+## Dashboard data (SIMD steeringdots ... revpoints): positions in the 320x200 picture.
+## steeringdots: byte pairs (x, y), index 0 is the straight-ahead mark.
+var steering_dots := PackedByteArray()
+## Speedometer: centre.y == -1 means none, 0 digital (spd_points are the three digit
+## positions), else an analog needle from the centre to spd_points[2 * i], [2 * i + 1].
+var spd_center := Vector2i.ZERO
+var spd_num_points := 0
+var spd_points := PackedByteArray()
+var rev_center := Vector2i.ZERO
+var rev_num_points := 0
+var rev_points := PackedByteArray()
 
 
 static func parse(simd: PackedByteArray) -> CarData:
@@ -49,6 +60,13 @@ static func parse(simd: PackedByteArray) -> CarData:
 	for i in 4:
 		var o := 210 + i * 6
 		c.wheel_coords.append(Vector3(simd.decode_s16(o), simd.decode_s16(o + 2), simd.decode_s16(o + 4)))
+	c.steering_dots = simd.slice(234, 296)
+	c.spd_center = Vector2i(simd.decode_s16(296), simd.decode_s16(298))
+	c.spd_num_points = simd.decode_s16(300)
+	c.spd_points = simd.slice(302, 510)
+	c.rev_center = Vector2i(simd.decode_s16(510), simd.decode_s16(512))
+	c.rev_num_points = simd.decode_s16(514)
+	c.rev_points = simd.slice(516, 772)
 	for i in 64:
 		c.aero_table.append((c.aero_resistance * i * i) >> 9)
 	return c
