@@ -54,6 +54,8 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Cockpit: `game/sim/dashboard.gd` composes the dashboard (see PROGRESS.md 2026-11-11); `track_view._apply_view` sets the 3D frustum for the 138-row view. The 2D routines are in `asmorig/seg012.asm`; use `grep -a` there (plain grep skips it).
 
+- Horizon and clouds: `game/sim/horizon.gd` + `track_view._update_sky` (see PROGRESS.md 2026-11-11, "Horizon and clouds"); the class is `Horizon` because `Sky` is a Godot class. Debug flag `--cloud-random=N`. `game/tools/test_sky.gd` checks the camera angle signs.
+
 - Recording (debug): `--record=FILE` writes the keys of a play session per game tick (`i TICK VALUE` on change, `e TICK c|r` for the C and Backspace keys, `flag` lines for the session's flags, `end N`) when the window closes and every 200 ticks; `--replay=FILE` plays it back with those flags. A capture the agent can read: `./build/linux/stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt` (Godot Movie Maker, fixed time per frame, 60 frames per 20 ticks = 3 per tick; the file is large, delete it after cutting frames with ffmpeg).
 
 ## Status
