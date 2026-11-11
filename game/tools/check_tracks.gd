@@ -6,7 +6,7 @@ const ERRORS := ["ok", "no_sf", "int_err", "many_sf", "elem_mism", "wrong_way", 
 
 
 func _init() -> void:
-	var data_dir := ProjectSettings.globalize_path("res://../reference/restunts/stunts")
+	var data_dir := OS.get_environment("STUNTS_DIR")
 	var folder := ProjectSettings.globalize_path("res://../tracks/validation")
 	var pre := ResFile.load_file(data_dir.path_join("GAME.PRE"))
 	var names := Array(DirAccess.get_files_at(folder))

@@ -36,7 +36,7 @@ static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboar
 	var d := Dashboard.new()
 	d.car = car_data
 	for prefix in ["STDA", "STDB"]:
-		var res := ResFile.load_file(dir.path_join("%s%s.PVS" % [prefix, car_id.to_upper()]))
+		var res := ResFile.load_file(StuntsData.car_file(dir, "%s%s" % [prefix, car_id.to_upper()], ".PVS", ".VSH"))
 		if res == null:
 			return null
 		for id in res.chunks:

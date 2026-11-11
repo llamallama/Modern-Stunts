@@ -2,7 +2,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var dir := ProjectSettings.globalize_path("res://../reference/restunts/stunts/")
+	var dir := OS.get_environment("STUNTS_DIR")
 	var d := StuntsData.load_dir(dir)
 	for name in ["rdup"]:
 		var s: StuntsShape = d.shapes[name]

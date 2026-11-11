@@ -83,12 +83,13 @@ const WHEEL_STEP := 8.0
 
 
 func _ready() -> void:
-	var dir := OS.get_environment("STUNTS_DIR")
-	if dir.is_empty():
-		dir = OS.get_executable_path().get_base_dir().path_join("../../reference/restunts/stunts")
-		if OS.has_feature("editor"):
-			dir = ProjectSettings.globalize_path("res://../reference/restunts/stunts")
 	var flags := _flags()
+	# The original game folder is always given: --data-dir=PATH, or env STUNTS_DIR.
+	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
+		push_error("Give the original Stunts game folder: --data-dir=PATH (or env STUNTS_DIR).")
+		get_tree().quit(1)
+		return
 	data_dir = dir
 	if Debug.ENABLED and flags.has("window"):
 		# --window=WIDTHxHEIGHT: a normal window of that size instead of the maximized one
@@ -109,6 +110,7 @@ func _ready() -> void:
 
 	_build_ground()
 	_build_terrain()
+	_build_fences()
 	_build_items()
 	if flags.has("labels"):
 		_build_labels()
@@ -367,8 +369,9 @@ func _build_ground() -> void:
 ## Tiles are addressed by column (east) and row (north), both from 0. The
 ## item grid is stored with row 0 first, the terrain grid with row 29 first.
 func _setup_drive(dir: String, car_id: String) -> void:
-	var car := CarData.load_car(dir, car_id)
-	var shape := StuntsData.load_car_shape(dir, car_id)
+	var car_dir := StuntsData.car_dir(dir, car_id)
+	var car := CarData.load_car(car_dir, car_id)
+	var shape := StuntsData.load_car_shape(car_dir, car_id)
 	if car == null or shape == null:
 		push_error("Cannot load car %s" % car_id)
 		return
@@ -404,10 +407,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_status.add_theme_constant_override("outline_size", 8)
 	_help.get_parent().add_child(_status)
 	for k in 4:
-		var piece_shape := StuntsData.load_car_chunk(dir, car_id, "exp%d" % k)
+		var piece_shape := StuntsData.load_car_chunk(car_dir, car_id, "exp%d" % k)
 		if piece_shape != null:
 			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
-	_dashboard = Dashboard.load_for(dir, car_id, car)
+	_dashboard = Dashboard.load_for(car_dir, car_id, car)
 	_build_explosion()
 	_apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
@@ -647,6 +650,33 @@ func _build_terrain() -> void:
 				continue
 			var entry: Array = TrackObjects.TERRAIN[t]
 			_place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0)
+
+
+## Border fences, seg003.asm (frame drawing, "Draw the fence"; the C port has the
+## east 29 / south 29 corner wrong). At the highest detail level (detail_level 0)
+## every tile on the map edge gets a shape: di picks fence_TrkObjCodes[di] (even
+## = element 214 fenc, odd = 215 cfen, the corner) and word_3C0D6[di] (0, 0, 256,
+## 256, 512, 512, 768, 768) as rotation, both at ground height.
+const FENCE_ROTATION := [0, 0, 256, 256, 512, 512, 768, 768]
+
+
+func _build_fences() -> void:
+	var last := Track.SIZE - 1
+	for row in Track.SIZE:
+		for col in Track.SIZE:
+			var di := -1
+			if col == 0:
+				di = 7 if row == 0 else (5 if row == last else 6)
+			elif col == last:
+				di = 1 if row == 0 else (3 if row == last else 2)
+			elif row == 0:
+				di = 0
+			elif row == last:
+				di = 4
+			if di < 0:
+				continue
+			var entry: Array = TrackObjects.TABLE[214] if di % 2 == 0 else TrackObjects.TERRAIN[0]
+			_place(entry[0], 0, FENCE_ROTATION[di], col + 0.5, row + 0.5, 0.0)
 
 
 func _build_items() -> void:

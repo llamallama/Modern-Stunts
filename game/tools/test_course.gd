@@ -3,7 +3,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var dir := ProjectSettings.globalize_path("res://../reference/restunts/stunts/")
+	var dir := OS.get_environment("STUNTS_DIR")
 	var car := CarData.load_car(dir, "COUN")
 	var track := Track.load_file(ProjectSettings.globalize_path("res://../tracks/") + OS.get_environment("TRACK"))
 	var pre := ResFile.load_file(dir + "GAME.PRE")

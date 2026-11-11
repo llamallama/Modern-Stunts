@@ -5,7 +5,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var dir := ProjectSettings.globalize_path("res://../reference/restunts/stunts/")
+	var dir := OS.get_environment("STUNTS_DIR")
 	var car := CarData.load_car(dir, "COUN")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var ids: Array = []

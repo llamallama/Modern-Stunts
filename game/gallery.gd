@@ -113,17 +113,13 @@ func _shapes(only: String) -> void:
 
 
 func _cars(only: String) -> void:
-	var ids := []
-	for f in DirAccess.get_files_at(view.data_dir):
-		if f.begins_with("ST") and f.ends_with(".P3S") and f.length() == 10:
-			ids.append(f.substr(2, 4))
-	ids.sort()
+	var ids := StuntsData.car_ids(view.data_dir)
 	view.camera.near = 0.1  # the car's line depth is pulled towards the camera; keep it from being clipped at close range
 	for id in ids:
 		if only != "" and only != id:
 			continue
-		var shape := StuntsData.load_car_shape(view.data_dir, id)
-		var car := CarData.load_car(view.data_dir, id)
+		var shape := StuntsData.load_car_shape(StuntsData.car_dir(view.data_dir, id), id)
+		var car := CarData.load_car(StuntsData.car_dir(view.data_dir, id), id)
 		if shape == null or car == null:
 			continue
 		view._sim = CarSim.new(car)

@@ -128,8 +128,8 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 
 ## 5. Other world objects
 
-- [ ] Border fence `fenc`/`zfen` along map edges **(not built)**
-- [ ] Border fence corner `cfen`/`zcfe` **(not built)**
+- [x] Border fence `fenc`/`zfen` along map edges **(built: `track_view._build_fences`, seg003.asm fence draw; checked by screenshot only)**
+- [x] Border fence corner `cfen`/`zcfe` **(built, same routine; corner rotation checked by screenshot only)**
 - [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning (built, `Horizon.clouds`; positions random per run unless `--cloud-random=N`; not compared)
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
 - [ ] Sign knocked over when hit: 8 pieces (`exp0`-`exp3`) fan out ahead of the car and tumble until they fall below the car's height

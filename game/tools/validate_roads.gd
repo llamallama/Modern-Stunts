@@ -5,7 +5,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var dir := ProjectSettings.globalize_path("res://../reference/restunts/stunts/")
+	var dir := OS.get_environment("STUNTS_DIR")
 	var d := StuntsData.load_dir(dir)
 	var desc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/item_descriptions.json"))
 	var ok := 0
