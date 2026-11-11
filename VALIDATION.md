@@ -45,11 +45,14 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] Backdrop scrolls correctly when turning and pitching (built; roll != 0 never looked at; not compared)
 - [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
 - [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
-- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(approx)**
-- [ ] Dithered materials: how see-through each one looks **(approx)**
+- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(approx; car bodies layer panels within 2 units and 2 degrees by list order, checked by eye on TERR and all stock cars; decals are clipped to their parent polygon, Chocolate Stunts does it per pixel)**
+- [ ] Dithered materials: drawn as a full resolution pixel hatch as Chocolate Stunts does (the original uses 320x200 pixels) **(built; FETR grille and COUN tail lights compared by eye with Chocolate frames, bridges and fences not compared)**
 - [ ] Line width near and far **(approx)**, measured from your screenshots
 - [ ] Lines hidden or shown by view angle (per-primitive view masks)
-- [ ] Sphere primitives (PMIN car0) **(not built)**
+- [ ] Sphere primitives: camera-facing disc of radius |v0 - v1| **(built; only FW12 car1 has one; not compared)**
+- [ ] Back faces: culled by projected winding unless flag 1, as Chocolate does for nearby shapes; the view-sector masks for far objects are not ported **(built, car bodies checked by eye)**
+- [ ] Car lines at their own depth, not the shape origin's (hood and pillar lines no longer show through the body) **(built; TERR compared with a Chocolate frame by eye)**
+- [ ] Car shadow: plan-view silhouette at 96/255 on the contact plane, shifted along the sun (Chocolate Stunts addition, not in the original) **(built; looks fainter and smaller than Chocolate's in a side-by-side the user judged; follows the car on hills and in the air; steered wheels not in the mask)**
 - [ ] Single-pixel primitives **(not built)**
 
 ## 2. Track elements you can place
@@ -140,7 +143,7 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 
 ## 6. Cars
 
-For each car check: body against the original, all 7 paint jobs, wheels (tread, ring, hub), body lines, debris pieces. Ours uses `car1` only and paint 0.
+For each car check: body against the original, all 7 paint jobs, wheels (tread, ring, hub), body lines, debris pieces. Ours uses `car1` only and paint 0. The extra cars from Chocolate Stunts (TERR the Tesla Roadster Rocket, MCMU) load from `cars/`; TERR's chase view was judged by the user to look much better after the line, decal and glass fixes (2026-11-11), the other cars were compared against Chocolate frames by eye only.
 
 - [ ] ANSX
   - [ ] `car1` chase shape

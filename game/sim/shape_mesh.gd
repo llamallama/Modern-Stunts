@@ -48,6 +48,13 @@ const MARKING_SNAP_RANGE := 12.0
 ## a hilltop lies exactly on the hill block), so they are pushed back one layer.
 const BACK_SHAPES := ["high", "lake", "lakc", "goup", "gouo", "goui"]
 
+## Dithered materials: the 16 bit mask is two bytes, the high one for even rows and the low one for
+## odd rows, and a pixel is painted when bit (7 - (x & 7)) of its row's byte is set. Chocolate Stunts
+## (hires_raster.c, `pattern_row`) indexes it with full resolution pixels, the original with 320x200
+## ones (draw_patterned_lines, seg012.asm); this follows Chocolate. The unpainted pixels show what is
+## behind. UV.y carries the mask.
+const HATCH_CODE := "\tint m = int(round(UV.y));\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
+
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -108,6 +115,28 @@ void fragment() {
 }
 """
 
+## Spheres (primitive type 11) are a filled disc whose screen radius is the distance
+## between the primitive's two vertices projected at the first one's depth
+## (`_primtype_sphere`, shape3d.c): a camera-facing disc of that world radius. UV is the
+## corner (-1..1), CUSTOM0.x the radius. The depth is the centre pulled towards the
+## camera by the radius so it wins over the surface it sits on.
+const SPHERE_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() {
+	vec3 c = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float r = CUSTOM0.x;
+	c.xy += UV * r;
+	c.z += r;
+	POSITION = PROJECTION_MATRIX * vec4(c, 1.0);
+	POSITION.x *= %s;
+}
+void fragment() {
+	if (dot(UV, UV) > 1.0) discard;
+	ALBEDO = COLOR.rgb;
+}
+"""
+
 ## Wheels are placed on screen normally but take their depth from one point
 ## (CUSTOM0, the nearer cap's center), layered by UV.x in painting order.
 const WHEEL_SHADER_CODE := """
@@ -133,6 +162,9 @@ var _line_material := ShaderMaterial.new()
 var _wheel_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _blend_material := ShaderMaterial.new()
+var _sphere_material := ShaderMaterial.new()
+var _material_cull := ShaderMaterial.new()
+var _blend_material_cull := ShaderMaterial.new()
 var _car_line_material := ShaderMaterial.new()
 
 
@@ -142,18 +174,27 @@ func _init(data: StuntsData) -> void:
 	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
 	_material.shader = opaque
 	var blend := Shader.new()
-	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, "\tALPHA = COLOR.a;\n"]
+	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
 	_blend_material.shader = blend
+	# one-sided polygons: transformed_shape_op skips a primitive whose projected
+	# points are not facing the camera unless flag 1 (two-sided) is set
+	var opaque_cull := Shader.new()
+	opaque_cull.code = opaque.code.replace("cull_disabled", "cull_back")
+	_material_cull.shader = opaque_cull
+	var blend_cull := Shader.new()
+	blend_cull.code = blend.code.replace("cull_disabled", "cull_back")
+	_blend_material_cull.shader = blend_cull
 	var line := Shader.new()
 	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
 	_line_material.shader = line
 	# the car's lines are one 320x200 pixel thick (height / 200, 4:3 width / 320), measured on the user's real-game screenshot
 	_car_line_material.shader = line
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	# a car line is sorted by the average depth of its ends, like a wheel by its cap centre (shape3d.c var_18), so it takes that one depth
-	_car_line_material.set_shader_parameter("ordered", 1.0)
-	_car_line_material.set_shader_parameter("push", Vector2(ORDER_PUSH, 0.0))
-	_car_line_material.set_shader_parameter("pull", ORDER_PULL)
+	# a car line keeps its own per-pixel depth, as Chocolate Stunts' HyperVision draws it; the earlier
+	# shape-origin depth pulled towards the camera drew far-side lines over the hood (Tesla)
+	var sphere := Shader.new()
+	sphere.code = SPHERE_SHADER_CODE % [H_STRETCH]
+	_sphere_material.shader = sphere
 	var wheel := Shader.new()
 	wheel.code = WHEEL_SHADER_CODE % [H_STRETCH, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS)]
 	_wheel_material.shader = wheel
@@ -310,7 +351,7 @@ func material_color(material: int) -> Color:
 ## Material 0x2D is the brake lights; frame.c draws it as 0x2F while the car
 ## brakes and 0x2E otherwise (backlights_paint_override).
 func build(shape: StuntsShape, paint: int, braking := false) -> ArrayMesh:
-	return _build(shape, paint, 0, 0x2F if braking else 0x2E)
+	return _build(shape, paint, 0, 0x2F if braking else 0x2E, true)
 
 
 ## is_facing_camera for each wheel primitive, as a bit mask: a set bit means the
@@ -358,14 +399,28 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	mesh.surface_set_material(0, _wheel_material)
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) -> ArrayMesh:
+func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E, car := false) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var blend_verts := PackedVector3Array()
 	var blend_colors := PackedColorArray()
 	var blend_uvs := PackedVector2Array()
-	var layers: PackedInt32Array = Coplanar.analyze(shape).layers
+	var sph_verts := PackedVector3Array()
+	var sph_colors := PackedColorArray()
+	var sph_uvs := PackedVector2Array()
+	var sph_radius := PackedFloat32Array()
+	var one_verts := PackedVector3Array()
+	var one_colors := PackedColorArray()
+	var one_uvs := PackedVector2Array()
+	var oneblend_verts := PackedVector3Array()
+	var oneblend_colors := PackedColorArray()
+	var oneblend_uvs := PackedVector2Array()
+	# a car body is built from integer vertices: windows, pillars and panels overlap within a unit or two
+	# and a few degrees, which the original resolves by list order, so they are layered like coplanar ones
+	var layers: PackedInt32Array = (Coplanar.analyze(shape, 0.03, 2.0) if car else Coplanar.analyze(shape)).layers
+	var parent := PackedVector3Array()
+	var decal_rank := 0
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
 		var indices: PackedByteArray = prim.indices
@@ -377,36 +432,133 @@ func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) 
 		# Dithered materials only fill part of their pixels in the original, so the
 		# background shows through; they are drawn blended by their fill fraction.
 		var blended := false
+		var mask := 0
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
-			color.a = _fill_fraction(MaterialColors.PATTERN_MASK[mat])
-			if color.a <= 0.0:
+			mask = MaterialColors.PATTERN_MASK[mat]
+			if mask == 0:
 				continue
 			blended = true
+		if prim.type == StuntsShape.PRIM_SPHERE:
+			var c := _to_godot(shape.verts[indices[0]])
+			var rad := (shape.verts[indices[0]] - shape.verts[indices[1]]).length() * SCALE
+			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				sph_verts.append(c)
+				sph_colors.append(color)
+				sph_uvs.append(corner)
+				sph_radius.append_array([rad, 0.0, 0.0])
+			continue
 		if prim.type < 3 or prim.type > 10:
 			continue
 		# z-biased polygons (road markings) always sit on top of their surface
-		var layer := Vector2(base_layer + maxi(layers[prim_index], 1 if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0), 0.0)
+		var layer := Vector2(base_layer + maxi(layers[prim_index], 1 if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0), float(mask))
 		var poly := PackedVector3Array()
 		for idx in indices:
 			poly.append(shape.verts[idx])
 		if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 			poly = _snap_marking(shape, poly)
+			# an attached decal is only drawn where its parent (the last primitive
+			# without the z-bias flag) is, as HyperVision's decal family does
+			if parent.size() >= 3:
+				var before := poly
+				poly = _clip_to_parent(poly, parent)
+				if poly != before:
+					# clipped decals now share the parent's plane: later ones in file order win
+					decal_rank += 1
+					layer.x += decal_rank
+			if poly.size() < 3:
+				continue
+		else:
+			parent = poly
+			decal_rank = 0
+		var one_sided: bool = (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED) == 0
 		for k in range(1, poly.size() - 1):
 			for v in [poly[0], poly[k], poly[k + 1]]:
 				if blended:
-					blend_verts.append(_to_godot(v))
-					blend_colors.append(color)
-					blend_uvs.append(layer)
+					if one_sided:
+						oneblend_verts.append(_to_godot(v))
+						oneblend_colors.append(color)
+						oneblend_uvs.append(layer)
+					else:
+						blend_verts.append(_to_godot(v))
+						blend_colors.append(color)
+						blend_uvs.append(layer)
+				elif one_sided:
+					one_verts.append(_to_godot(v))
+					one_colors.append(color)
+					one_uvs.append(layer)
 				else:
 					verts.append(_to_godot(v))
 					colors.append(color)
 					uvs.append(layer)
-	if verts.is_empty() and blend_verts.is_empty():
+	if verts.is_empty() and blend_verts.is_empty() and one_verts.is_empty() and oneblend_verts.is_empty() and sph_verts.is_empty():
 		return null
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, verts, colors, uvs, _material)
+	_add_surface(mesh, one_verts, one_colors, one_uvs, _material_cull)
 	_add_surface(mesh, blend_verts, blend_colors, blend_uvs, _blend_material)
+	_add_surface(mesh, oneblend_verts, oneblend_colors, oneblend_uvs, _blend_material_cull)
+	if not sph_verts.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = sph_verts
+		arrays[Mesh.ARRAY_COLOR] = sph_colors
+		arrays[Mesh.ARRAY_TEX_UV] = sph_uvs
+		arrays[Mesh.ARRAY_CUSTOM0] = sph_radius
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _sphere_material)
 	return mesh
+
+
+## The part of a decal that lies over its parent polygon (shape units). The decal is
+## projected onto the parent's plane along the parent's normal and cut by the planes
+## through the parent's edges. A decal that is already inside its parent is returned
+## unchanged. DEVIATION: HyperVision decides this per pixel along the view ray; the
+## projection along the normal is the view independent stand-in.
+func _clip_to_parent(decal: PackedVector3Array, parent: PackedVector3Array) -> PackedVector3Array:
+	var n := _poly_normal(parent)
+	if n == Vector3.ZERO:
+		return decal
+	var center := Vector3.ZERO
+	for v in parent:
+		center += v
+	center /= parent.size()
+	var planes: Array = []
+	for i in parent.size():
+		var a := parent[i]
+		var b := parent[(i + 1) % parent.size()]
+		var e := n.cross(b - a)
+		if e.length() < 1e-6:
+			continue
+		e = e.normalized()
+		if e.dot(center - a) < 0.0:
+			e = -e
+		planes.append([a, e])
+	var inside := true
+	for v in decal:
+		var q := v - n * n.dot(v - parent[0])
+		for pl in planes:
+			if pl[1].dot(q - pl[0]) < -0.01:
+				inside = false
+	if inside:
+		return decal
+	var out := PackedVector3Array()
+	for v in decal:
+		out.append(v - n * n.dot(v - parent[0]))
+	for pl in planes:
+		var clipped := PackedVector3Array()
+		for i in out.size():
+			var cur := out[i]
+			var nxt := out[(i + 1) % out.size()]
+			var dc: float = pl[1].dot(cur - pl[0])
+			var dn: float = pl[1].dot(nxt - pl[0])
+			if dc >= 0.0:
+				clipped.append(cur)
+			if (dc >= 0.0) != (dn >= 0.0):
+				clipped.append(cur + (nxt - cur) * (dc / (dc - dn)))
+		out = clipped
+		if out.size() < 3:
+			return PackedVector3Array()
+	return out
 
 
 func _add_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, material: ShaderMaterial) -> void:

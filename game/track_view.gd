@@ -27,6 +27,7 @@ var _sim: CarSim
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
 var _wheel_shape: CarWheelShape
+var _car_shadow: CarShadow
 ## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
 ## interpolated like the car (the original draws once per tick).
 var _cam_prev := {}
@@ -579,6 +580,8 @@ func _update_drive_view(alpha: float) -> void:
 	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
 	_car_node.visible = _sim.crash_state != 2
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
+	if _car_shadow != null:
+		_car_shadow.update(_car_node.basis)
 	if _sim.camera.mode == 0:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car. The own car is not drawn.
@@ -1171,6 +1174,8 @@ func _make_car_visuals(node: MeshInstance3D, shape: StuntsShape) -> void:
 	_depth_lines = MeshInstance3D.new()
 	node.add_child(_depth_lines)
 	_depth_wheel_facing = -1
+	_car_shadow = CarShadow.create(shape)
+	node.add_child(_car_shadow.node)
 
 
 ## Applies the steering and suspension to the car's wheels (vertices 8-31) and redraws what follows them.

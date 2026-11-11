@@ -12,7 +12,7 @@ const OVERLAP_EPS := 0.5  # shared extent needed on every axis to count as overl
 
 ## Returns {layers: PackedInt32Array per primitive, normals: Array[Vector3] per
 ## primitive, pairs: number of overlapping coplanar pairs}.
-static func analyze(shape: StuntsShape) -> Dictionary:
+static func analyze(shape: StuntsShape, normal_eps := NORMAL_EPS, plane_eps := PLANE_EPS) -> Dictionary:
 	var count := shape.prims.size()
 	var normals: Array[Vector3] = []
 	var offsets := PackedFloat32Array()
@@ -50,9 +50,9 @@ static func analyze(shape: StuntsShape) -> Dictionary:
 			if normals[i] == Vector3.ZERO:
 				continue
 			var dot := normals[i].dot(normals[j])
-			if absf(absf(dot) - 1.0) > NORMAL_EPS:
+			if absf(absf(dot) - 1.0) > normal_eps:
 				continue
-			if absf(offsets[i] - signf(dot) * offsets[j]) > PLANE_EPS:
+			if absf(offsets[i] - signf(dot) * offsets[j]) > plane_eps:
 				continue
 			if _overlap(polys[i], polys[j], normals[j]):
 				pairs += 1

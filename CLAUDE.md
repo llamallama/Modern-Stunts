@@ -91,3 +91,7 @@ Known gaps: loops need steering to follow their helix (checked only with the VM 
 
 - Camera differential test: `game/tools/test_camera_diff.gd` runs the original `sub_2298C` and the camera part of `update_frame` (translated by `tools/gen_bto.py`, run in `BtoVm`) against `CameraRig` tick by tick; keep it at 0 differences when the camera code changes. Headless tools take `STUNTS_DIR` with a trailing slash (`-e STUNTS_DIR=/data/`).
 
+
+- Chocolate Stunts reference clone: `scratch/chocolate/repo` (github.com/CommonLoon102/restunts-bb11, git-ignored scratch). The user's comparison frames are Chocolate Stunts (HyperVision) output; the Tesla Roadster Rocket is its extra car TERR (`cars/`). Car render rules taken from it: per-pixel depth for lines, z-bias polygons are decals clipped to their parent (`ShapeMesh._clip_to_parent`), back faces culled by projected winding unless flag 1 (see PROGRESS.md 2026-11-11 "Car lines and decals").
+
+- Car shadow and dither (see PROGRESS.md 2026-11-11 "Car shadow and dither hatch"): `game/sim/car_shadow.gd` (Chocolate's plan-view silhouette shadow, one quad in the car's ground plane) and `ShapeMesh.HATCH_CODE` (dithered materials drawn as a full-resolution pixel hatch, no longer blended). Both follow Chocolate Stunts, not the original game.
