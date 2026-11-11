@@ -336,10 +336,13 @@ func _reset_car() -> void:
 	_prev_basis = _sim.body_basis()
 	_accum = 0.0
 	_game_frame = 0
+	_plan_frame = -1
 	_chase_snap = true
 
 
 var _chase_snap := true
+var _plan: Array[Dictionary] = []
+var _plan_frame := -1
 ## The start truck (shape 111 `truk`) and its meshes by ramp angle.
 var _truck_node: MeshInstance3D
 var _truck_shape: StuntsShape
@@ -832,6 +835,7 @@ func _set_cockpit(on: bool) -> void:
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	camera.near = 0.02 if on else 0.5
 	_chase_snap = true
+	_plan_frame = -1
 	_apply_view()
 
 
@@ -888,6 +892,18 @@ func _update_wheels() -> void:
 	if _wheel_shape == null:
 		return
 	_wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
+	# The original culls and orders the car once per game frame, from one whole-number
+	# pose. Here the camera and the car move every rendered frame, and a polygon seen
+	# almost edge-on (the headlight covers) flipped between drawn and culled; the plan
+	# is therefore made once per game frame.
+	if _plan_frame != _game_frame:
+		_plan = _car_plan()
+		_plan_frame = _game_frame
+	meshes.build_ordered(_car_mesh, _car_shape, 0, _plan, 0x2F if _sim.is_braking else 0x2E)
+
+
+## The primitives of the car that the original draws from the current view, in its order.
+func _car_plan() -> Array[Dictionary]:
 	var to_view := camera.global_transform.affine_inverse() * _car_node.global_transform
 	var view := PackedVector3Array()
 	for v in _car_shape.verts:
@@ -907,8 +923,7 @@ func _update_wheels() -> void:
 	if (in_object.y <= 0.0 or relative.y >= 0.0) and (0x12C * 2 <= absf(relative.dot(right)) or 0x12C * 2 <= absf(relative.dot(forward))):
 		mask1 = 0x80000000 >> _view_sector(in_object)
 		mask2 = mask1
-	var plan := ShapeOrder.plan(_car_shape, view, mask1, mask2)
-	meshes.build_ordered(_car_mesh, _car_shape, 0, plan, 0x2F if _sim.is_braking else 0x2E)
+	return ShapeOrder.plan(_car_shape, view, mask1, mask2)
 
 
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
