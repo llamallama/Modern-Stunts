@@ -664,14 +664,16 @@ func _build_fences() -> void:
 	var last := Track.SIZE - 1
 	for row in Track.SIZE:
 		for col in Track.SIZE:
+			# the original's tile_south counts from the north edge (trackcenterpos[i] = (29 - i) * 1024 + 512), our row from the south
+			var south := last - row
 			var di := -1
 			if col == 0:
-				di = 7 if row == 0 else (5 if row == last else 6)
+				di = 7 if south == 0 else (5 if south == last else 6)
 			elif col == last:
-				di = 1 if row == 0 else (3 if row == last else 2)
-			elif row == 0:
+				di = 1 if south == 0 else (3 if south == last else 2)
+			elif south == 0:
 				di = 0
-			elif row == last:
+			elif south == last:
 				di = 4
 			if di < 0:
 				continue
