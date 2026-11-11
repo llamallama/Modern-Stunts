@@ -12,6 +12,7 @@ const STACK_TOP := 0xFE00
 ## Free space above the data segment for the vectors passed to the routines.
 const ARGS := 0xF000
 const OBJECT_BUFFER := 0xF100
+const MATRIX_SCRATCH := 0xF400
 const FAR_SEGMENT := 0x1000
 const FAR_LINEAR := FAR_SEGMENT << 4
 ## restunts.c: the "trakdata" allocation, in order, with each table's size.
@@ -69,6 +70,8 @@ const SHR := 35
 const LEA := 36
 const MOVSW := 37
 const IDIV := 38
+const RCR := 39
+const DIV := 40
 
 const SINTAB := [
 	0, 101, 201, 302, 402, 503, 603, 704, 804, 904, 1005, 1105, 1205, 1306, 1406, 1506, 1606, 1706, 1806, 1906, 2006, 2105, 2205, 2305, 2404, 2503, 2603, 2702, 2801, 2900, 2999, 3098, 3196, 3295, 3393, 3492, 3590, 3688, 3786, 3883, 3981, 4078, 4176, 4273, 4370, 4467, 4563, 4660, 4756, 4852, 4948, 5044, 5139, 5235, 5330, 5425, 5520, 5614, 5708, 5803, 5897, 5990, 6084, 6177, 6270, 6363, 6455, 6547, 6639, 6731, 6823, 6914, 7005, 7096, 7186, 7276, 7366, 7456, 7545, 7635, 7723, 7812, 7900, 7988, 8076, 8163, 8250, 8337, 8423, 8509, 8595, 8680, 8765, 8850, 8935, 9019, 9102, 9186, 9269, 9352, 9434, 9516, 9598, 9679, 9760, 9841, 9921, 10001, 10080, 10159, 10238, 10316, 10394, 10471, 10549, 10625, 10702, 10778, 10853, 10928, 11003, 11077, 11151, 11224, 11297, 11370, 11442, 11514, 11585, 11656, 11727, 11797, 11866, 11935, 12004, 12072, 12140, 12207, 12274, 12340, 12406, 12472, 12537, 12601, 12665, 12729, 12792, 12854, 12916, 12978, 13039, 13100, 13160, 13219, 13279, 13337, 13395, 13453, 13510, 13567, 13623, 13678, 13733, 13788, 13842, 13896, 13949, 14001, 14053, 14104, 14155, 14206, 14256, 14305, 14354, 14402, 14449, 14497, 14543, 14589, 14635, 14680, 14724, 14768, 14811, 14854, 14896, 14937, 14978, 15019, 15059, 15098, 15137, 15175, 15213, 15250, 15286, 15322, 15357, 15392, 15426, 15460, 15493, 15525, 15557, 15588, 15619, 15649, 15679, 15707, 15736, 15763, 15791, 15817, 15843, 15868, 15893, 15917, 15941, 15964, 15986, 16008, 16029, 16049, 16069, 16088, 16107, 16125, 16143, 16160, 16176, 16192, 16207, 16221, 16235, 16248, 16261, 16273, 16284, 16295, 16305, 16315, 16324, 16332, 16340, 16347, 16353, 16359, 16364, 16369, 16373, 16376, 16379, 16381, 16383, 16384, 16384
@@ -86,6 +89,8 @@ var ds := 0
 var ss := 0
 var _far := {}  # trakdata table name -> linear address
 var trace: Array[int] = []
+var camera_bp := 0
+var trace_sp: Array[int] = []
 var tracing := false
 
 
@@ -134,6 +139,35 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 func track_setup() -> int:
 	_start("track_setup", [])
 	return _to_signed(regs[0], 16)
+
+
+## detect_penalty (seg001.asm): which piece of the track path the car is on, from its position
+## (car_posWorld1 lx, lz as whole 1/64 units) and the piece it was on. Returns
+## {"found": ax, "piece": the piece, "counter": the penalty counter / -2 off the map}. It also
+## updates state.game_startcol/2 and game_startrow/2 in the data segment.
+func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
+	var at := _sym("state.playerstate.car_posWorld1.lx")
+	_w16(at, lx & 0xFFFF)
+	_w16(at + 2, (lx >> 16) & 0xFFFF)
+	at = _sym("state.playerstate.car_posWorld1.lz")
+	_w16(at, lz & 0xFFFF)
+	_w16(at + 2, (lz >> 16) & 0xFFFF)
+	_w16(ARGS + 0x40, piece)
+	_w16(ARGS + 0x42, 0)
+	_start("detect_penalty", [ARGS + 0x40, ARGS + 0x42])
+	return {"found": regs[0] & 0xFF, "piece": _r16s(ARGS + 0x40), "counter": _r16s(ARGS + 0x42)}
+
+
+## sub_18D60: the next guide point of path piece `piece` after `step` points (the original's
+## car_vec_unk3 for the player). Returns {"done": al, "point": Vector3i}.
+func guide_point(piece: int, step: int) -> Dictionary:
+	_start("sub_18D60", [piece, ARGS + 0x50, step & 0xFF, 0])
+	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54))}
+
+
+## td01_track_file_cpy / td02_penalty_related entry `piece` (word tables of the path).
+func path_link(table: String, piece: int) -> int:
+	return far_s16(table, piece * 2)
 
 
 ## bto_auxiliary1: the solid objects on tile (col, tile_south), as world positions.
@@ -186,8 +220,31 @@ func get_byte(name: String) -> int:
 	return mem[_sym(name)]
 
 
+## Byte `index` of the data segment table `name` (e.g. atantable).
+func table_byte(name: String, index: int) -> int:
+	return mem[_sym(name) + index]
+
+
+## Signed word `index` of the data segment table `name` (e.g. trackpos).
+func table_s16(name: String, index: int) -> int:
+	return _r16s(_sym(name) + index * 2)
+
+
 func set_var(name: String, value: int) -> void:
 	_w16(_sym(name), value)
+
+
+func set_dword(name: String, value: int) -> void:
+	_w16(_sym(name), value & 0xFFFF)
+	_w16(_sym(name) + 2, (value >> 16) & 0xFFFF)
+
+
+func get_var_at(name: String, offset: int) -> int:
+	return _r16s(_sym(name) + offset)
+
+
+func set_var_at(name: String, offset: int, value: int) -> void:
+	_w16(_sym(name) + offset, value)
 
 
 func set_byte(name: String, value: int) -> void:
@@ -224,6 +281,7 @@ func _run() -> void:
 		var ins: Array = program[pc]
 		if tracing:
 			trace.append(pc)
+			trace_sp.append(regs[4] | (regs[5] << 16))
 		pc += 1
 		var op: int = ins[0]
 		match op:
@@ -270,6 +328,30 @@ func _run() -> void:
 				var r := a + b
 				_add_flags(a, b, r, bits)
 				_wr(ins[2], bits, r)
+			SBB:
+				var bits: int = ins[1]
+				var a := _rd(ins[2], bits)
+				var b := _rd(ins[3], bits)
+				var mask := (1 << bits) - 1
+				var borrow := 1 if cf else 0
+				var sign := 1 << (bits - 1)
+				var r := ((a & mask) - (b & mask) - borrow) & mask
+				cf = (a & mask) < (b & mask) + borrow
+				of = ((a ^ b) & (a ^ r) & sign) != 0
+				_flags_zs(r, bits)
+				_wr(ins[2], bits, r)
+			ADC:
+				var bits: int = ins[1]
+				var a := _rd(ins[2], bits)
+				var b := _rd(ins[3], bits)
+				var mask := (1 << bits) - 1
+				var carry := 1 if cf else 0
+				var r := (a & mask) + (b & mask) + carry
+				var sign := 1 << (bits - 1)
+				cf = r > mask
+				of = ((a ^ r) & (b ^ r) & sign) != 0
+				_flags_zs(r & mask, bits)
+				_wr(ins[2], bits, r)
 			SUB:
 				var bits: int = ins[1]
 				var a := _rd(ins[2], bits)
@@ -287,6 +369,20 @@ func _run() -> void:
 				_pop()
 			SHL, SAR, SHR:
 				_shift(op, ins)
+			RCR:  # by 1 (the only count the translated routines use)
+				var bits: int = ins[1]
+				var a := _rd(ins[2], bits)
+				var carry_in := (1 << (bits - 1)) if cf else 0
+				cf = (a & 1) != 0
+				_wr(ins[2], bits, ((a & ((1 << bits) - 1)) >> 1) | carry_in)
+			DIV:  # unsigned dx:ax / 16 bit operand
+				var dividend := regs[0] | (regs[2] << 16)
+				var divisor := _rd(ins[2], 16)
+				if divisor == 0:
+					push_error("division by zero in original routine")
+					return
+				regs[0] = (dividend / divisor) & 0xFFFF
+				regs[2] = (dividend % divisor) & 0xFFFF
 			NEG:
 				var bits: int = ins[1]
 				var a := _rd(ins[2], bits)
@@ -407,8 +503,61 @@ func _call(target: Array) -> void:
 			regs[2] = FAR_SEGMENT
 		"mmgr_release":
 			pass
+		"mat_rot_zxy":
+			# arguments z, x, y, flag; the matrix is returned in a scratch block
+			var m := Mat14.rot_zxy(_r16s(regs[4]), _r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16s(regs[4] + 6))
+			for i in 9:
+				_w16(MATRIX_SCRATCH + i * 2, m[i])
+			regs[0] = MATRIX_SCRATCH
+		"mat_mul_vector":
+			var m := PackedInt32Array()
+			for i in 9:
+				m.append(_r16s(_r16(regs[4] + 2) + i * 2))
+			var v_at := _r16(regs[4])
+			var out := Mat14.mul_vector(Vector3i(_r16s(v_at), _r16s(v_at + 2), _r16s(v_at + 4)), m)
+			var out_at := _r16(regs[4] + 4)
+			_w16(out_at, out.x)
+			_w16(out_at + 2, out.y)
+			_w16(out_at + 4, out.z)
+		"plane_origin_op":
+			regs[0] = _plane_origin(_r16s(regs[4]), _r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16s(regs[4] + 6)) & 0xFFFF
+		"plane_rotate_op":
+			_plane_rotate()
+		"camera_done":
+			camera_bp = regs[5]  # the frame of update_frame_camera, kept for reading its locals
 		_:
 			push_error("unknown native " + str(target[1]))
+
+
+## Planes of GAME.PRE for the plane routines (set by TrackMap).
+var planes: Array = []
+
+
+## plane_origin_op (seg001.asm): height above plane `index` at (x, y, z), along its normal.
+func _plane_origin(index: int, x: int, y: int, z: int) -> int:
+	var p = planes[index]
+	var oy: int = p.origin.y + get_var("terrainHeight")
+	if index < 4:
+		return y - oy
+	var dx: int = x - (p.origin.x + get_var("elem_xCenter"))
+	var dz: int = z - (p.origin.z + get_var("elem_zCenter"))
+	var sum: int = p.normal.x * dx + p.normal.z * dz + p.normal.y * (y - oy)
+	return int(sum / 0x2000)
+
+
+## plane_rotate_op for a vector on the Y axis with no extra rotation (all the camera needs): the
+## plane's matrix times vec_unk2 into vec_planerotopresult.
+func _plane_rotate() -> void:
+	var at := _sym("vec_unk2")
+	var v := Vector3i(_r16s(at), _r16s(at + 2), _r16s(at + 4))
+	var index := get_var("planindex_copy")
+	var out := v
+	if index >= 0 and index < planes.size():
+		out = Mat14.mul_vector(v, planes[index].matrix)
+	var result := _sym("vec_planerotopresult")
+	_w16(result, out.x)
+	_w16(result + 2, out.y)
+	_w16(result + 4, out.z)
 
 
 static func multiply_and_scale(a: int, b: int) -> int:
@@ -433,18 +582,54 @@ static func sin_fast(angle: int) -> int:
 	return -SINTAB[0x100 - c]
 
 
+static var _atan_table := PackedByteArray()
+
+
+## polarAngle (seg012.asm): the original's table lookup (atantable) with its octant
+## fix-ups. Arguments in the original's order (first = x or z, second = the other axis).
 static func polar_angle(z: int, y: int) -> int:
-	if z == 0 and y == 0:
-		return 0
-	return roundi(atan2(float(z), float(y)) * 1024.0 / TAU)
+	if _atan_table.is_empty():
+		var at: int = BtoData.SYMBOLS["atantable"]
+		_atan_table = Marshalls.base64_to_raw(BtoData.IMAGE).slice(at, at + 257)
+	var flags := 0
+	var a := z
+	var b := y
+	if a < 0:
+		flags |= 8
+		a = -a
+	if b < 0:
+		flags |= 4
+		b = -b
+	var result := 0x80
+	if a == b:
+		if a == 0:
+			return 0
+	else:
+		if a > b:
+			var t := a
+			a = b
+			b = t
+			flags |= 2
+		var q := (a << 16) / b
+		result = _atan_table[(q >> 8) + (1 if (q & 0xFF) >= 0x80 else 0)]
+	match flags:
+		0: return result
+		2: return -result + 0x100
+		4: return -result + 0x200
+		6: return result + 0x100
+		8: return -result
+		10: return result - 0x100
+		12: return result - 0x200
+	return -(result + 0x100)
 
 
+## polarRadius2D (seg012.asm).
 static func polar_radius(z: int, y: int) -> int:
 	var r := absi(polar_angle(z, y))
 	if r >= 0x100:
-		r = -(r - 0x200)
+		r = 0x200 - r
 	if r <= 0x80:
-		return (absi(y) << 14) / sin_fast(r + 0x100)
+		return (absi(y) << 14) / cos_fast(r)
 	return (absi(z) << 14) / sin_fast(r)
 
 
@@ -595,3 +780,18 @@ func _shift(op: int, ins: Array) -> void:
 		cf = ((a >> (count - 1)) & 1) != 0
 	_flags_zs(r, bits)
 	_wr(ins[2], bits, r)
+
+
+## The original's sub_2298C (seg005.asm): moves state.game_vec1 and picks field_3F7.
+func run_camera_follow() -> void:
+	_start("sub_2298C", [])
+
+
+## The camera part of update_frame (seg003.asm, `cmp followOpponentFlag, 0` to loc_1A4D6) for
+## camera mode `mode`; returns the camera position and the heading and pitch angles it works out.
+func run_camera_pose(mode: int) -> Dictionary:
+	mem[_sym("cameramode")] = mode
+	_start("update_frame_camera", [])
+	# the prologue pushed bp (sp - 2 at entry) and set bp = sp: locals are at bp + offset
+	var bp := camera_bp
+	return {"pos": Vector3i(_r16s(bp - 88), _r16s(bp - 86), _r16s(bp - 84)), "heading": _r16s(bp - 92), "pitch": _r16s(bp - 250)}

@@ -52,6 +52,7 @@ class TrackPlane:
 	var origin := Vector3i.ZERO
 	var normal := Vector3i.ZERO  # 8192 = unit length
 	var rotation := Basis.IDENTITY  # maps plane axes to world axes
+	var matrix := PackedInt32Array()  # the same as the original's 9 words (Mat14)
 
 
 class Hit:
@@ -92,10 +93,12 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		p.normal = Vector3i(plane_chunk.decode_s16(o + 10), plane_chunk.decode_s16(o + 12), plane_chunk.decode_s16(o + 14))
 		var c := PackedFloat32Array()
 		for k in 9:
+			p.matrix.append(plane_chunk.decode_s16(o + 16 + k * 2))
 			c.append(plane_chunk.decode_s16(o + 16 + k * 2) / 16384.0)
 		# stored column by column
 		p.rotation = Basis(Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5]), Vector3(c[6], c[7], c[8]))
 		m.planes.append(p)
+	m.vm.planes = m.planes
 	m.vm.load_track(m.items, m.terrain, m.walls)
 	m._run_track_setup()
 	# state.game_inputmode: 0 before the start, when build_track_object raises the

@@ -128,7 +128,7 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 
 ## 5. Other world objects
 
-- [x] Border fence `fenc`/`zfen` along map edges **(built: `track_view._build_fences`, seg003.asm fence draw; checked by screenshot only)**
+- [x] Border fence `fenc`/`zfen` along map edges **(built: `track_view._build_fences`, seg003.asm fence draw; north/south order fixed 2026-11-11; checked by screenshot and the shape's extents, not driven into)**
 - [x] Border fence corner `cfen`/`zcfe` **(built, same routine; corner rotation checked by screenshot only)**
 - [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning (built, `Horizon.clouds`; positions random per run unless `--cloud-random=N`; not compared)
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
@@ -220,10 +220,10 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 - [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car (dashboard built; the eye starts from the body, `car_posWorld1.ly >> 6`, and the waiting car's body is 8 units above its wheels as `init_carstate_from_simd` sets it; at the start line the road marks, pillars and text matched a Chocolate Stunts frame by eye, not measured after the last fix)
 - [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(art built and accepted by the user for every car; the D toggle is not built)**
-- [ ] F2 chase camera (mode 1): position, lag, height **(approx)**, ours is our own
-- [ ] F3 adjustable camera (mode 2): arrows turn it around the car, + and - change the distance (120-1500) **(not built)**
-- [ ] F4 trackside cameras (mode 3) **(not built)**
-- [ ] C cycles the four cameras, not before the start; ours toggles cockpit and chase for now **(approx)**
+- [ ] F2 trackside camera (mode 1, `game_vec1` follows the car: 0x10E above it, towards it when more than 0x1C2 away) **(built, aims at the guide point like the original; camera position at the start matched a real-game frame within the 20 unit solve; not compared while driving)**
+- [ ] F3 camera (mode 2): 210 away, azimuth 464, elevation 80 from the car, aimed at 0x32 above it **(built; matches the original camera code run in the VM on a 770 tick drive; arrows and +/- only exist on the replay screen, not built)**
+- [ ] F4 camera (mode 3): the track camera nearest the car (`trackdata9`, re-picked twice a second) **(built; matches the original camera code run in the VM on a 770 tick drive)**
+- [ ] C cycles the four cameras, not before the start; F1-F4 pick one; D toggles the dashboard (shown in every mode); crack and sinking only in mode 0; mode and dashboard reset at a race start **(built, from the asm; not compared with the real game)**
 - [ ] T follows the opponent's car instead of yours **(not built)**
 - [ ] R shows and hides the replay bar **(not built)**
 - [ ] H toggles HKeyFlag (find what it does); ours uses H to hide the help text **(not built)**
@@ -270,7 +270,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Bridges
 - [ ] Chicanes
 - [ ] Loops: without steering and with **(never compared)**
-- [ ] Corkscrews, up and down **(never compared)**
+- [ ] Corkscrews, up and down **(never compared; a report of the road vanishing at an angle is open, the ground-plane fix may cover it)**
 - [ ] Tunnels
 - [ ] Pipes and pipe entrances **(never compared)**
 - [ ] Half pipe **(never compared)**

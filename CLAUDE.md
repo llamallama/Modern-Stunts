@@ -82,3 +82,12 @@ Known gaps: loops need steering to follow their helix (checked only with the VM 
 - Border fences: `track_view._build_fences` (see PROGRESS.md 2026-11-11, "Border fences").
 
 - Extra cars: drop a car's four files (`CAR<id>.RES`, `ST<id>.P3S` or `.3SH`, `STDA<id>.PVS` or `.VSH`, `STDB<id>.PVS` or `.VSH`) into `cars/` beside the executable or in the project root (git-ignored; holds Chocolate Stunts' MCMU and TERR), or into the game folder; `--car=ID` picks one. `StuntsData.car_dir`/`car_ids`/`custom_car_dirs`; the original cars in the game folder win over a custom one with the same id.
+
+- Camera modes: `game/sim/camera_rig.gd` (`CarSim.camera`) ports the original's four modes (see PROGRESS.md 2026-11-11, "Original camera modes"); `track_view._set_camera_mode/_camera_key/_dash_visible`. C cycles, F1-F4 pick, D toggles the dashboard (shown in every mode). Debug flags `--camera=N`, `--dash=0` replace `--chase`/`--cockpit`, which are gone.
+
+- Track guide: `game/sim/track_guide.gd` is player_op's tail (path piece, next guide point `car_vec_unk3`, penalty, wrong-way state); `detect_penalty` and `sub_18D60` run in `BtoVm` (generated from `asmorig/seg001.asm` by `tools/gen_bto.py`). The trackside camera follows its point. See PROGRESS.md 2026-11-11, "Camera mode 1 corrected".
+
+- Fixed point matrices: `game/sim/mat14.gd` (mat_rot_zxy, mat_multiply, mat_mul_vector as the asm does them) for the camera and `TrackGuide`; the car physics still uses float matrices. `game/tools/test_mat14.gd` checks them (headless tools need `godot --headless --import` once in a fresh container for new class names).
+
+- Camera differential test: `game/tools/test_camera_diff.gd` runs the original `sub_2298C` and the camera part of `update_frame` (translated by `tools/gen_bto.py`, run in `BtoVm`) against `CameraRig` tick by tick; keep it at 0 differences when the camera code changes. Headless tools take `STUNTS_DIR` with a trailing slash (`-e STUNTS_DIR=/data/`).
+

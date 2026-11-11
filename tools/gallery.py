@@ -76,7 +76,7 @@ def main():
                 os.replace(src, os.path.join(tmp, cname + ".png"))
         # the chase view at the start line
         if "validation" in t:
-            run([f"--track={t}", "--no-intro", "--chase=260,110,0", "--drive-shots=3", f"--out={tmp}/drive"])
+            run([f"--track={t}", "--no-intro", "--camera=2", "--drive-shots=3", f"--out={tmp}/drive"])
             src = os.path.join(tmp, "drive", "drive_00.png")
             if os.path.exists(src):
                 os.replace(src, os.path.join(tmp, "start_line_chase.png"))
@@ -87,11 +87,11 @@ def main():
     drop_sparse()
     # 3. start sequence (truck ramp lowers, car drives off) and crash frames on the default track, Indy car
     seq = os.path.join(OUT, "sequences", "start_truck")
-    run(["--car=PMIN", "--chase=500,200,300", "--drive-shots=1,15,30,45,56,70,90,120,149,170", f"--out={seq}"])
+    run(["--car=PMIN", "--camera=2", "--drive-shots=1,15,30,45,56,70,90,120,149,170", f"--out={seq}"])
     crash = os.path.join(OUT, "sequences", "crash_explosion")
-    run(["--car=PMIN", "--place=7,8,0", "--input=1", "--crash-at=20", "--chase=300,120,0", "--drive-shots=20,22,24,26,28,30,34,40,50,60", f"--out={crash}"])
+    run(["--car=PMIN", "--place=7,8,0", "--input=1", "--crash-at=20", "--camera=2", "--drive-shots=20,22,24,26,28,30,34,40,50,60", f"--out={crash}"])
     water = os.path.join(OUT, "sequences", "crash_water")
-    run(["--car=PMIN", "--place=7,8,0", "--input=1", "--crash-at=20", "--crash-kind=2", "--chase=300,120,0", "--drive-shots=20,24,30,40,60", f"--out={water}"])
+    run(["--car=PMIN", "--place=7,8,0", "--input=1", "--crash-at=20", "--crash-kind=2", "--camera=2", "--drive-shots=20,24,30,40,60", f"--out={water}"])
     index()
 
 

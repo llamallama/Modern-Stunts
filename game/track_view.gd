@@ -20,22 +20,18 @@ var _roll := 0.0
 var _help: Label
 var _speed := MOVE_SPEED
 
-# Drive mode: a fixed-step CarSim drawn with interpolation and a chase camera.
-const CHASE_BACK := 260.0
-const CHASE_UP := 110.0
-const CHASE_LOOK_UP := 40.0
-const RIDE_HEIGHT := 1.0
+# Drive mode: a fixed-step CarSim drawn with interpolation, seen through the original's camera modes (CameraRig).
 var _drive := false
 var _free := false
 var _sim: CarSim
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
 var _wheel_shape: CarWheelShape
-var _chase_back := CHASE_BACK
-var _chase_up := CHASE_UP
-var _chase_right := 0.0
-## --cockpit: the original's camera mode 0 position, without the dashboard (debug only for now).
-var _cockpit := false
+## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
+## interpolated like the car (the original draws once per tick).
+var _cam_prev := {}
+var _cam_cur := {}
+var _cam_index := -1  # the track camera (CameraRig.path_index) the current pose belongs to
 ## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips, the 8 clouds.
 var _horizon: Horizon
 var _world_env: WorldEnvironment
@@ -45,6 +41,8 @@ var _cloud_nodes: Array[MeshInstance3D] = []
 var _cloud_random := 0
 var _accum := 0.0
 var _prev_pos := Vector3.ZERO
+## The car shape's position after the tick before: frame.c draws it at car_posWorld1 >> 6 (the body).
+var _prev_body := Vector3.ZERO
 var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
 var _sign_nodes: Array[MeshInstance3D] = []
@@ -144,6 +142,7 @@ func _ready() -> void:
 		for i in shots.size():
 			while done < int(shots[i]):
 				_prev_pos = _sim.position
+				_prev_body = _car_body()
 				_prev_yaw = _sim.yaw
 				_prev_basis = _sim.body_basis()
 				_sim.step(input)
@@ -153,7 +152,7 @@ func _ready() -> void:
 				_game_frame += 1
 				done += 1
 			_accum = 0.0
-			_update_drive_view(1.0, 1.0)
+			_update_drive_view(1.0)
 			await get_tree().process_frame
 			await get_tree().process_frame
 			get_viewport().get_texture().get_image().save_png("%s/drive_%02d.png" % [flags["out"], i])
@@ -377,15 +376,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_wheel_shape = CarWheelShape.new(shape)
 	_make_car_visuals(_car_node, shape)
 	var flags := _flags()
-	# restunts.c sets cameramode 0 (first person) at every race start; --chase picks the stand-in chase view
-	_set_cockpit(not flags.has("chase"))
-	if flags.has("chase"):
-		# --chase=back,up[,right]: chase camera offset in world units; a negative back looks at the car's front
-		var offset: PackedFloat64Array = flags["chase"].split_floats(",")
-		_chase_back = offset[0]
-		_chase_up = offset[1]
-		if offset.size() > 2:
-			_chase_right = offset[2]
+	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
+	_set_camera_mode(0)
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
@@ -407,8 +399,9 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
 	_reset_car()
-	_update_drive_view(1.0, 1.0)
-	_help.text = "Up: accelerate   Down: brake   Left/Right: steer   C: camera   Backspace: restart" + ("   F: free camera" if Debug.ENABLED else "") + "   H: hide this"
+	_update_drive_view(1.0)
+	_help.visible = false  # the game shows no text at the top of the screen
+	_status.visible = false
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -437,14 +430,19 @@ func _reset_car() -> void:
 	else:
 		_sim.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
 	_prev_pos = _sim.position
+	_prev_body = _car_body()
 	_prev_yaw = _sim.yaw
 	_prev_basis = _sim.body_basis()
 	_accum = 0.0
 	_game_frame = 0
-	_chase_snap = true
+	_sim.camera.start_game()
+	if Debug.ENABLED:
+		# --camera=N starts in camera mode N (0-3), --dash=0 without the dashboard
+		_sim.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
+		_sim.camera.dashboard_on = _flags().get("dash", "1") != "0"
+	_set_camera_mode(_sim.camera.mode)
 
 
-var _chase_snap := true
 var _car_depth_meshes: Array[ArrayMesh] = []
 var _depth_wheel_mesh := ArrayMesh.new()
 var _depth_lines: MeshInstance3D
@@ -459,13 +457,21 @@ var _truck_angle := -1
 
 
 ## Called after every sim tick: the end of the start sequence moves the car.
+## car_posWorld1 >> 6: the body's position in whole world units (original axes).
+func _car_body() -> Vector3:
+	return (_sim.wheels.body / 64.0).floor()
+
+
 func _after_step() -> void:
 	if _sim.teleported:
 		_sim.teleported = false
 		_prev_pos = _sim.position
+		_prev_body = _car_body()
 		_prev_yaw = _sim.yaw
 		_prev_basis = _sim.body_basis()
-		_chase_snap = true
+		_refresh_camera_pose(true)
+	else:
+		_refresh_camera_pose(false)
 
 
 ## frame.c draws `truk` on the start tile while game_inputmode is 0. Its position
@@ -541,37 +547,39 @@ func _process_drive(delta: float) -> void:
 				break
 			input = _replay_inputs[_rec_tick]
 			for code in _replay_events.get(_rec_tick, ""):
-				if code == "c" and not _free:
-					_set_cockpit(not _cockpit)
-				elif code == "r":
+				if _free:
+					continue
+				if code == "r":
 					_reset_car()
+				else:
+					_camera_key(code)
 		elif Debug.ENABLED and _flags().has("record"):
 			_rec_inputs.append(input)
 			if _rec_tick % 20 == 19:
 				_rec_save()
 		_rec_tick += 1
 		_prev_pos = _sim.position
+		_prev_body = _car_body()
 		_prev_yaw = _sim.yaw
 		_prev_basis = _sim.body_basis()
 		_sim.step(input)
 		_game_frame += 1
 		_accum -= tick
 		_after_step()
-	_update_drive_view(_accum / tick, 1.0 - exp(-delta * 6.0))
+	_update_drive_view(_accum / tick)
 
 
-## Draws the car interpolated between the last two ticks and moves the chase camera.
-func _update_drive_view(alpha: float, follow: float) -> void:
+## Draws the car interpolated between the last two ticks and puts the camera of the current mode.
+func _update_drive_view(alpha: float) -> void:
 	var sim_pos := _prev_pos.lerp(_sim.position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
-	var yaw := lerp_angle(_prev_yaw, _sim.yaw, alpha)
-	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, RIDE_HEIGHT * ShapeMesh.SCALE, 0)
+	# frame.c: the car shape is at (car_posWorld1 >> 6) minus the camera, the body, not the wheels' ground contact
+	var body := _prev_body.lerp(_car_body(), alpha)
+	_car_node.position = Vector3(body.x, body.y, -body.z) * ShapeMesh.SCALE
 	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
 	_car_node.visible = _sim.crash_state != 2
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
-	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
-	var right := Vector3(cos(yaw), 0.0, sin(yaw))
-	if _cockpit:
+	if _sim.camera.mode == 0:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car. The own car is not drawn.
 		_car_node.visible = false
@@ -580,13 +588,17 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 		var eye := pos + Vector3(0, body_y, 0) + _car_node.basis * Vector3(0, _sim.car.car_height - 6, 0)
 		camera.global_transform = Transform3D(_car_node.basis, eye * ShapeMesh.SCALE)
 	else:
-		var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
-		# frame.c camera mode 2 puts the camera at a fixed offset turned with the car's heading, with no
-		# smoothing; a lagging camera changed the view sector (transformed_shape_op) nearly every tick
-		# and made the car's sector-limited polygons pop in and out
-		camera.position = wanted
-		_chase_snap = false
-		camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
+		# modes 1-3 (frame.c): a camera position from CameraRig, aimed at the car
+		if _cam_cur.is_empty():
+			_refresh_camera_pose(true)
+		if not _cam_cur.is_empty():  # empty for a track the original's track_setup rejects (nothing to follow)
+			var from: Dictionary = _cam_prev
+			var to: Dictionary = _cam_cur
+			var at := Vector3(from.pos).lerp(Vector3(to.pos), alpha)
+			var heading := lerp_angle(from.heading * CarWheels.UNIT, to.heading * CarWheels.UNIT, alpha)
+			var tilt := lerpf(from.pitch * CarWheels.UNIT, to.pitch * CarWheels.UNIT, alpha)
+			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
+			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
 	_update_debris()
@@ -898,7 +910,7 @@ func _update_crack() -> void:
 	if _crack_sprite == null:
 		return
 	_crack_sprite.visible = false
-	if not _cockpit or _crack == null or _sim.crash_state != 1:
+	if _sim.camera.mode != 0 or _crack == null or _sim.crash_state != 1:
 		return
 	var count := _crack.line_count(_sim.game_frame - _sim.crash_frame, CarSim.TICKS_PER_SECOND)
 	if count != _crack_shown:
@@ -920,7 +932,7 @@ func _update_sinking() -> void:
 	if _sink_rect == null:
 		return
 	_sink_rect.visible = false
-	if not _cockpit or _sim.crash_state != 2:
+	if _sim.camera.mode != 0 or _sim.crash_state != 2:
 		return
 	var limit := CarSim.TICKS_PER_SECOND * 4
 	var frames := mini(_sim.game_frame - _sim.crash_frame, limit)
@@ -944,7 +956,7 @@ func _update_explosion() -> void:
 	if _explosion_sprite == null:
 		return
 	_explosion_sprite.visible = false
-	if _sim.crash_state != 1 or _cockpit or not data.sprites.has("ex01"):
+	if _sim.crash_state != 1 or _sim.camera.mode == 0 or not data.sprites.has("ex01"):
 		return
 	var rect := _car_screen_rect()
 	if rect.size.x <= 0 or rect.size.y <= 0:
@@ -976,7 +988,7 @@ func _update_debris() -> void:
 		var offset := Vector3(d.offset[i]) / 64.0
 		var base: Vector3
 		if d.owner[i] == 0:
-			if _cockpit:
+			if _sim.camera.mode == 0:
 				# frame.c finds the player's tile only for camera modes other than 0, so the
 				# car and its pieces are drawn in the same block and never from inside
 				node.visible = false
@@ -1055,19 +1067,54 @@ func _update_animated() -> void:
 				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
 
 
-## Switches between the cockpit position (camera mode 0, with the dashboard) and the chase camera.
-func _set_cockpit(on: bool) -> void:
-	_cockpit = on
+## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
+func _set_camera_mode(mode: int) -> void:
+	_sim.camera.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
-	camera.near = 0.02 if on else 0.5
-	_chase_snap = true
+	camera.near = 0.02 if mode == 0 else 0.5
+	_refresh_camera_pose(true)
 	_apply_view()
+
+
+## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows).
+func _dash_visible() -> bool:
+	return _sim != null and _sim.camera.dashboard_on and _dashboard != null
+
+
+## Remembers the camera of modes 1-3 for the tick just run; `snap` drops the previous one.
+func _refresh_camera_pose(snap: bool) -> void:
+	if _sim == null or _sim.track_map == null or _sim.track_map.setup_error != 0 or _sim.camera.mode == 0:
+		_cam_cur = {}
+		_cam_prev = {}
+		return
+	# a change of track camera (mode 3) is a cut in the original, not a movement: no interpolation over it
+	var cut := _sim.camera.mode == 3 and _sim.camera.path_index != _cam_index
+	_cam_index = _sim.camera.path_index
+	_cam_prev = _cam_cur if (not snap and not cut and not _cam_cur.is_empty()) else {}
+	_cam_cur = _sim.camera.pose(_sim)
+	if _cam_prev.is_empty():
+		_cam_prev = _cam_cur
+
+
+## `handle_ingame_kb_shortcuts`: C next mode (not while the race waits to start: game_replay_mode 1),
+## F1-F4 modes 0-3, D the dashboard. Recorded codes: "c", "1"-"4", "d".
+func _camera_key(code: String) -> void:
+	var waiting := _sim.intro_active or _sim.input_mode == 0
+	match code:
+		"c":
+			if not waiting:
+				_set_camera_mode((_sim.camera.mode + 1) % CameraRig.MODES)
+		"1", "2", "3", "4":
+			_set_camera_mode(int(code) - 1)
+		"d":
+			_sim.camera.dashboard_on = not _sim.camera.dashboard_on
+			_apply_view()
 
 
 ## The 3D view's rows in the 320x200 picture as (top, height): rect_windshield, from
 ## the roof bitmap's height to the dashboard's top, or all 200 rows without a dashboard.
 func _view_rows() -> Vector2i:
-	if _cockpit and _dashboard != null:
+	if _dash_visible():
 		return Vector2i(_dashboard.roof_height, _dashboard.view_bottom - _dashboard.roof_height)
 	return Vector2i(0, WindscreenCrack.HEIGHT)
 
@@ -1082,7 +1129,7 @@ func _view_rows() -> Vector2i:
 func _apply_view() -> void:
 	if camera == null:
 		return
-	if _cockpit and _dashboard != null:
+	if _dash_visible():
 		var bottom := _dashboard.view_bottom
 		var angle := ((bottom / 6) << 11) / 360 >> 1
 		var centre := bottom / 2.0
@@ -1100,8 +1147,8 @@ func _apply_view() -> void:
 func _update_dashboard() -> void:
 	if _dash_sprite == null:
 		return
-	_dash_sprite.visible = _cockpit
-	if not _cockpit:
+	_dash_sprite.visible = _dash_visible()
+	if not _dash_visible():
 		return
 	if _dashboard.update(_sim.steering_angle, _sim.speed, _sim.currpm, _sim.knob, _sim.changing_gear, _sim.gear_timer) or _dash_sprite.texture == null:
 		_dash_sprite.texture = ImageTexture.create_from_image(_dashboard.image)
@@ -1245,11 +1292,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				if _drive and Debug.ENABLED:
 					_free = not _free
-					_chase_snap = true
-			KEY_C:  # stand-in for the original's camera keys (C cycles F1-F4 there)
+					_refresh_camera_pose(true)
+			KEY_C, KEY_D, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
 				if _drive and not _free and not _replaying:
-					_rec_event("c")
-					_set_cockpit(not _cockpit)
+					var code: String = {KEY_C: "c", KEY_D: "d", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
+					_rec_event(code)
+					_camera_key(code)
 			KEY_BACKSPACE:
 				if _drive and not _replaying:
 					_rec_event("r")
@@ -1259,7 +1307,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_PAGEDOWN:
 				_speed /= 2.0
 			KEY_H:
-				_help.visible = not _help.visible
+				if not _drive:  # the game itself has no help text; H only toggles the debug views' key list
+					_help.visible = not _help.visible
 
 
 ## The shader of the horizon: `Horizon.plan` says which part of the 3D view is sky and ground and how the
@@ -1382,7 +1431,7 @@ func _update_sky() -> void:
 		roll = 0
 	var cam_y := floori(camera.global_position.y / ShapeMesh.SCALE)
 	var view := _view_rows()
-	var rows: int = _dashboard.view_bottom if _cockpit and _dashboard != null else WindscreenCrack.HEIGHT
+	var rows: int = _dashboard.view_bottom if _dash_visible() else WindscreenCrack.HEIGHT
 	var plan := Horizon.plan(cam_y, pitch, roll, view.x, view.x + view.y, rows)
 	var size := get_viewport().get_visible_rect().size
 	_sky_material.set_shader_parameter("view_size", size)

@@ -20,10 +20,15 @@ def read(name):
 
 
 seg = read('seg004.asm')
+# detect_penalty and sub_18D60 (seg001) exist only in the original listing: asmorig, beside asm
+orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
+for extra in ('seg001.asm', 'seg005.asm'):
+    seg += open(os.path.join(orig_dir, extra), errors='replace').read().split('\n')
+seg3 = open(os.path.join(orig_dir, 'seg003.asm'), errors='replace').read().split('\n')
 dseg = read('dseg.asm')
 structs_inc = read('structs.inc')
 
-PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup']
+PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup', 'detect_penalty', 'sub_18D60', 'sub_2298C', 'update_frame_camera']
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -31,7 +36,7 @@ REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word, 8-15 byte, 16-19 segme
 
 OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
        'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
-       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv']
+       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div']
 OPID = {o: i for i, o in enumerate(OPS)}
 NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw')
 SIZES = {'db': 1, 'dw': 2, 'dd': 4}
@@ -46,7 +51,7 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td10_track_check_rel', 'td11_highscores', 'trackdata12', 'td13_rpl_header', 'td14_elem_map_main',
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
            'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
-           'lookahead_tiles_tables']
+           'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C']
 
 # ---------------------------------------------------------------- data segment
 
@@ -97,6 +102,8 @@ for line in dseg:
 # ---------------------------------------------------------------- structs and equates
 
 structs = {}
+sdefs = {}  # struct -> {field: (offset, type)}
+ROOT_TYPES = {'state': 'GAMESTATE', 'simd_player': 'SIMD', 'gameconfig': 'GAMEINFO'}
 fields = {}  # field name -> (offset, size in bytes of one element)
 consts = {}
 current = None
@@ -119,6 +126,7 @@ for line in structs_inc:
             count = 1
             if dup:
                 count = int(dup.group(1)[:-1], 16) if dup.group(1).endswith('h') else int(dup.group(1))
+            sdefs.setdefault(current, {})[name] = (structs[current], kind)
             fields[name] = (structs[current], base)
             fields[current + '.' + name] = (structs[current], base)
             structs[current] += base * count
@@ -149,6 +157,15 @@ for line in seg:
     if current:
         bodies[current].append(line)
 
+# update_frame_camera: the camera part of update_frame (seg003.asm, from `cmp followOpponentFlag, 0`
+# to loc_1A4D6): its local variable names, a prologue, that code, and a return in place of the rest.
+start = next(i for i, l in enumerate(seg3) if l.startswith('update_frame proc'))
+first = next(i for i in range(start, len(seg3)) if seg3[i].startswith('loc_1A167:'))
+last = next(i for i in range(first, len(seg3)) if seg3[i].startswith('loc_1A4D6:'))
+header = [l for l in seg3[start + 1:first] if re.match(r'^\s+\w+ = ', l)]
+bodies['update_frame_camera'] = header + ['    push    bp', '    mov     bp, sp', '    sub     sp, 154h', '    push    di', '    push    si'] \
+    + seg3[first:last] + ['loc_1A4D6:', '    call camera_done', '    pop si', '    pop di', '    mov sp, bp', '    pop bp', '    retf']
+
 instrs = []
 label_pc = {}
 table_defs = {}
@@ -168,6 +185,7 @@ def memory(inner, seg_flag):
     bases = []
     disp = 0
     size = None
+    inner = inner.replace('(', '').replace(')', '')
     for part in re.findall(r'[+-]?[^+-]+', inner):
         sign = -1 if part[0] == '-' else 1
         token = part.lstrip('+-').strip()
@@ -183,11 +201,26 @@ def memory(inner, seg_flag):
         elif token in fields:
             disp += sign * fields[token][0]
             size = 8 if fields[token][1] == 1 else 16
+        elif '.' in token and token.split('.')[0] in sdefs:
+            offset, size = nested(token.split('.')[0], token.split('.')[1:])
+            disp += sign * offset
         else:
             raise KeyError('memory operand: ' + inner)
     while len(bases) < 2:
         bases.append(-1)
     return [2, bases[0], bases[1], disp, seg_flag], size
+
+
+def nested(struct, path):
+    """Offset and size in bits of a dotted field path such as playerstate.car_posWorld1.lx."""
+    offset = 0
+    for i, name in enumerate(path):
+        off, kind = sdefs[struct][name]
+        offset += off
+        if i == len(path) - 1:
+            return offset, 8 if SIZES.get(kind) == 1 else 16
+        struct = kind
+    raise KeyError(path)
 
 
 def operand(tok):
@@ -211,6 +244,9 @@ def operand(tok):
         return [1, c], None
     if tok in consts:
         return [1, consts[tok]], None
+    m = re.fullmatch(r'offset\s+(\w+)((?:\.\w+)+)', tok)
+    if m and m.group(1) in ROOT_TYPES:
+        return [1, labels[m.group(1)] + nested(ROOT_TYPES[m.group(1)], m.group(2).strip('.').split('.'))[0]], None
     m = re.fullmatch(r'offset\s+(\w+)', tok)
     if m:
         return [1, ('label', m.group(1))], None
@@ -218,18 +254,21 @@ def operand(tok):
     if m:
         e, s = memory(m.group(1), seg_flag)
         return e, forced or s
-    m = re.fullmatch(r'\(?([A-Za-z_]\w*)((?:\.\w+)*)(?:\+(\w+))?\)?(?:\[(bx|si|di)\])?', tok)
+    m = re.fullmatch(r'\(?([A-Za-z_]\w*)((?:\.\w+)*)(?:\+(\w+))?\)?(?:\[(bx|si|di)(?:\+(bx|si|di))?\])?', tok)
     if m and m.group(1) in labels:
-        name, field, extra, index = m.groups()
+        name, field, extra, index, index2 = m.groups()
         addr = labels[name]
         size = {'db': 8, 'dw': 16}.get(types[name])
-        if field:
+        if field and name in ROOT_TYPES:
+            offset, size = nested(ROOT_TYPES[name], field.strip('.').split('.'))
+            addr += offset
+        elif field:
             key = field.split('.')[-1]
             addr += fields[key][0]
             size = 8 if fields[key][1] == 1 else 16
         if extra:
             addr += constant(extra)
-        return [2, REGIDX[index] if index else -1, -1, addr, seg_flag], forced or size
+        return [2, REGIDX[index] if index else -1, REGIDX[index2] if index2 else -1, addr, seg_flag], forced or size
     raise KeyError('operand: ' + tok)
 
 
@@ -268,9 +307,15 @@ def process(proc):
         if m:
             base = int(m.group(2))
             local_offsets[m.group(1)] = base
+            local_types[m.group(1)] = 16
             for offset, axis in enumerate(('vx', 'vy', 'vz')):
                 local_offsets[m.group(1) + '.' + axis] = base + offset * 2
                 local_types[m.group(1) + '.' + axis] = 16
+            continue
+        m = re.match(r'^\s+(\w+)\s*=\s*[A-Z]\w*\s+ptr\s+(-?\d+)', text)
+        if m:  # other struct typed locals (MATRIX, RECTANGLE): only their address is used
+            local_offsets[m.group(1)] = int(m.group(2))
+            local_types[m.group(1)] = 16
             continue
         m = re.match(r'^(\w+)\s+dw offset (\w+)', text)
         if m:
@@ -303,6 +348,9 @@ def process(proc):
             continue
         if op.startswith('j') or op == 'call':
             target = rest.replace('short ', '').replace('near ptr ', '').strip()
+            if op == 'call' and 'near ptr' not in rest and target in PROCS:
+                # a far call from another segment: the CPU pushes cs itself, the routine's retf pops it
+                instrs.append([OPID['push'], 16, [0, REGIDX['cs']], None])
             mt = re.fullmatch(r'(?:word ptr )?cs:(\w+)\[bx\]', target)
             instrs.append([OPID[op], 16, ['tbl', mt.group(1)] if mt else ['label', target], None])
             continue
@@ -314,7 +362,7 @@ def process(proc):
             sizes.append(s)
         known = [x for x in sizes if x is not None]
         size = 8 if 8 in known else (known[0] if known else 16)
-        if op in ('shl', 'sar', 'shr'):
+        if op in ('shl', 'sar', 'shr', 'rcr'):
             size = sizes[0] or 16
         if op == 'lea':
             size = 16
@@ -360,6 +408,10 @@ out += ['## The data segment at its real offsets, base64.',
 symbols = {k: labels[k] for k in EXPORTS}
 # struct fields the interpreter sets: build_track_object reads state.game_inputmode
 symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
+for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz'):
+    symbols['state.' + path] = labels['state'] + nested('GAMESTATE', path.split('.'))[0]
+symbols['simd_player.car_height'] = labels['simd_player'] + nested('SIMD', ['car_height'])[0]
+symbols['gameconfig.game_opponenttype'] = labels['gameconfig'] + nested('GAMEINFO', ['game_opponenttype'])[0]
 out += ['## Real data segment offsets of the symbols the interpreter uses.',
         'const SYMBOLS := ' + repr(symbols).replace("'", '"')]
 open(os.path.join(root, 'game/sim/bto_data.gd'), 'w').write('\n'.join(out) + '\n')

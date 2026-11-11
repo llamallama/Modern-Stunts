@@ -64,6 +64,10 @@ var wheels := CarWheels.new(self)
 var signs_hit: Array[bool] = []
 ## Pieces of knocked-over signs in flight (state_op_unk, sub_19BA0).
 var debris := Debris.new()
+## The camera modes and what they follow (frame.c / seg005.asm).
+var camera := CameraRig.new()
+## The path piece, guide point and penalty bookkeeping of player_op.
+var guide := TrackGuide.new()
 ## state.game_frame (counted from the first step) and game_pEndFrame (the frame of the crash).
 var game_frame := 0
 var crash_frame := 0
@@ -146,6 +150,8 @@ func reset(pos: Vector3, heading: float) -> void:
 	ramp_angle = 0
 	if track_map != null:
 		signs_hit.resize(track_map.signs.size())
+	guide.reset(track_map)
+	camera.reset(track_map)
 	_reset_wheels()
 
 
@@ -259,12 +265,15 @@ func step(input: int) -> void:
 		set_input_mode(1)
 	game_frame += 1  # update_gamestate counts the frame before player_op
 	_player_op(input)
+	camera.step(self)  # sub_2298C, after player_op while game_inputmode is not 0
 	if debris.active:
 		debris.update(int(wheels.body.y))
 
 
 func _player_op(input: int) -> void:
+	guide.begin_tick()
 	if crash_state != 0:
+		guide.crashed_tick()
 		input = INPUT_BRAKE
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
@@ -278,6 +287,7 @@ func _player_op(input: int) -> void:
 	for surface in surface_whl:
 		if surface != 0:
 			on_ground = true
+	guide.tail(self)
 
 
 ## restunts upd_statef20_from_steer_input: the steering wheel moves a speed
@@ -441,7 +451,7 @@ func crash(kind: int, why := "") -> void:
 		return
 	crash_why = why
 	crash_frame = game_frame  # state.game_pEndFrame
-	crash_state = 2 if kind == 2 else 1
+	crash_state = 2 if kind == 2 else (3 if kind == 3 else 1)  # 3: the race is over (update_crash_state 3)
 	if crash_state == 1:
 		# update_crash_state: state_op_unk(player, car_rotate.x, 0); our heading is -car_rotate.x
 		debris.spawn(0, -heading_units, 0)
