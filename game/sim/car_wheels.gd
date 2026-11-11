@@ -488,7 +488,8 @@ func _check_top_points() -> void:
 			var plane := hit.plane
 			var before_pos := Vector3i(whl2[i])
 			var hit2 := map.probe3(before_pos, pos)
-			if hit2.plane == plane:
+			# update_player_state skips this check while game_replay_mode is 1 (the start sequence)
+			if hit2.plane == plane and not s.intro_active:
 				var was := map.height_above(hit2, before_pos.x, before_pos.y, before_pos.z)
 				if (here < 0 and was > 0) or (here > 0 and was < 0):
 					s.crash(5, "top point crossed plane")

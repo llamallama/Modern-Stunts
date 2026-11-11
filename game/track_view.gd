@@ -28,11 +28,9 @@ var _free := false
 var _sim: CarSim
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
-## The car body with its brake lights off and on.
-var _car_meshes: Array[ArrayMesh] = []
+## The car as drawn from the current view: primitives in the original's order (ShapeOrder).
+var _car_mesh := ArrayMesh.new()
 var _wheel_shape: CarWheelShape
-var _wheel_mesh := ArrayMesh.new()
-var _wheel_facing := -1
 var _chase_back := CHASE_BACK
 var _chase_up := CHASE_UP
 var _chase_right := 0.0
@@ -118,6 +116,7 @@ func _ready() -> void:
 				_prev_yaw = _sim.yaw
 				_prev_basis = _sim.body_basis()
 				_sim.step(input)
+				_after_step()
 				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
 					_sim.crash(int(flags.get("crash-kind", "1")), "debug")  # --crash-at=TICK [--crash-kind=2 for water]: force a crash
 				_game_frame += 1
@@ -255,17 +254,15 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if pre != null and pre.chunks.has("wall"):
 		_sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		_build_signs()
+		_build_truck()
 	_car_node = MeshInstance3D.new()
-	_car_meshes = [meshes.build(shape, 0, false), meshes.build(shape, 0, true)]
-	_car_node.mesh = _car_meshes[0]
+	_car_node.mesh = _car_mesh
 	add_child(_car_node)
 	_car_shape = shape
 	_wheel_shape = CarWheelShape.new(shape)
-	var wheels := MeshInstance3D.new()
-	wheels.mesh = _wheel_mesh
-	_car_node.add_child(wheels)
 	var flags := _flags()
-	_set_cockpit(flags.has("cockpit"))
+	# restunts.c sets cameramode 0 (first person) at every race start; --chase picks the stand-in chase view
+	_set_cockpit(not flags.has("chase"))
 	if flags.has("chase"):
 		# --chase=back,up[,right]: chase camera offset in world units; a negative back looks at the car's front
 		var offset: PackedFloat64Array = flags["chase"].split_floats(",")
@@ -314,9 +311,13 @@ func _reset_car() -> void:
 	var left := Vector3(cos(heading), 0.0, -sin(heading))
 	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
 	if _start_place.size() == 3:
+		# --place starts racing there at once (no truck, no waiting)
+		_sim.set_input_mode(1)
 		_sim.reset(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
+	elif _sim.track_map != null and not (Debug.ENABLED and _flags().has("no-intro")):
+		_sim.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
-		_sim.reset(center - fwd * 210.0 + left * 36.0, heading)
+		_sim.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
 	_prev_pos = _sim.position
 	_prev_yaw = _sim.yaw
 	_prev_basis = _sim.body_basis()
@@ -326,6 +327,63 @@ func _reset_car() -> void:
 
 
 var _chase_snap := true
+## The start truck (shape 111 `truk`) and its meshes by ramp angle.
+var _truck_node: MeshInstance3D
+var _truck_shape: StuntsShape
+var _truck_meshes := {}
+var _truck_angle := -1
+
+
+## Called after every sim tick: the end of the start sequence moves the car.
+func _after_step() -> void:
+	if _sim.teleported:
+		_sim.teleported = false
+		_prev_pos = _sim.position
+		_prev_yaw = _sim.yaw
+		_prev_basis = _sim.body_basis()
+		_chase_snap = true
+
+
+## frame.c draws `truk` on the start tile while game_inputmode is 0. Its position
+## is 36 units to the side and 0x1B6 behind the tile centre; the ramp's four
+## vertices (8-11) are rewritten from word_44DCA each frame.
+func _build_truck() -> void:
+	_truck_shape = data.shapes.get("truk")
+	if _truck_shape == null or _sim.track_map == null:
+		return
+	_truck_node = MeshInstance3D.new()
+	add_child(_truck_node)
+	var vm := _sim.track_map.vm
+	var angle: int = vm.get_var("track_angle")
+	var tile := _sim.track_map.gate_tile()
+	var x := ((tile.x << 10) + 0x200
+			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x100), 0x24)
+			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1B6))
+	var z := (((29 - tile.y) << 10) + 0x200
+			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x100), 0x24)
+			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1B6))
+	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	_truck_node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
+	_truck_node.rotation.y = -TAU * float(angle) / 1024.0
+
+
+func _update_truck() -> void:
+	if _truck_node == null:
+		return
+	_truck_node.visible = _sim.input_mode == 0
+	if not _truck_node.visible or _truck_angle == _sim.ramp_angle:
+		return
+	_truck_angle = _sim.ramp_angle
+	if not _truck_meshes.has(_truck_angle):
+		var c := BtoVm.multiply_and_scale(BtoVm.cos_fast(_truck_angle), 0x24)
+		var z := BtoVm.multiply_and_scale(BtoVm.sin_fast(_truck_angle), 0x24) + 0x38
+		for i in 4:
+			var v := _truck_shape.verts[8 + i]
+			v.x = (c - 0x24) if i < 2 else (0x24 - c)
+			v.z = z
+			_truck_shape.verts[8 + i] = v
+		_truck_meshes[_truck_angle] = meshes.build(_truck_shape, mini(_truck_angle >> 6, 3))
+	_truck_node.mesh = _truck_meshes[_truck_angle]
 ## --drive-shots is running the sim itself (debug only).
 var _scripted := false
 
@@ -340,6 +398,11 @@ func _process_drive(delta: float) -> void:
 		input |= CarSim.INPUT_STEER_LEFT
 	elif Input.is_key_pressed(KEY_RIGHT):
 		input |= CarSim.INPUT_STEER_RIGHT
+	# get_kb_or_joy_flags: Space is 0x10, Enter 0x20 (they also skip the start sequence)
+	if Input.is_key_pressed(KEY_SPACE):
+		input |= 0x10
+	if Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER):
+		input |= 0x20
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
 	while _accum >= tick:
@@ -349,6 +412,7 @@ func _process_drive(delta: float) -> void:
 		_sim.step(input)
 		_game_frame += 1
 		_accum -= tick
+		_after_step()
 	_update_drive_view(_accum / tick, 1.0 - exp(-delta * 6.0))
 
 
@@ -360,7 +424,6 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_car_node.position = pos * ShapeMesh.SCALE + Vector3(0, RIDE_HEIGHT * ShapeMesh.SCALE, 0)
 	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
 	_car_node.visible = _sim.crash_state != 2
-	_car_node.mesh = _car_meshes[1 if _sim.is_braking else 0]
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
 	var fwd := Vector3(sin(yaw), 0.0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0.0, sin(yaw))
@@ -387,6 +450,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_update_crack()
 	_update_sinking()
 	_update_animated()
+	_update_truck()
 	_update_line_visibility()
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(_sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
 	if _sim.crash_state == 1:
@@ -729,15 +793,33 @@ func _set_cockpit(on: bool) -> void:
 	_chase_snap = true
 
 
-## Rebuilds the wheels when they moved or the view changed which cap is nearer.
+## Redraws the car for the current view: the wheels' steering and travel, then the
+## primitives the original would draw (culling, back faces) in its painter's order.
 func _update_wheels() -> void:
 	if _wheel_shape == null:
 		return
-	var moved := _wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
-	var facing := meshes.wheel_facing(_car_shape, _car_node.global_transform, camera)
-	if moved or facing != _wheel_facing:
-		_wheel_facing = facing
-		meshes.update_wheels(_wheel_mesh, _car_shape, 0, facing)
+	_wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
+	var to_view := camera.global_transform.affine_inverse() * _car_node.global_transform
+	var view := PackedVector3Array()
+	for v in _car_shape.verts:
+		var p := to_view * (Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE)
+		view.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
+	# the view sector masks of transformed_shape_op (var_45C, var_A); the car's unk is 0x12C
+	var cam := camera.global_transform
+	var eye := Vector3(cam.origin.x, cam.origin.y, -cam.origin.z) / ShapeMesh.SCALE
+	var right := Vector3(cam.basis.x.x, cam.basis.x.y, -cam.basis.x.z)
+	var forward := Vector3(-cam.basis.z.x, -cam.basis.z.y, cam.basis.z.z)
+	var p := _car_node.position
+	var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
+	var local := _car_node.basis.inverse() * (-cam.basis.z)
+	var in_object := (Vector3(local.x, local.y, -local.z) * 4096.0).floor()
+	var mask1 := 0xFFFFFFFF
+	var mask2 := 0
+	if (in_object.y <= 0.0 or relative.y >= 0.0) and (0x12C * 2 <= absf(relative.dot(right)) or 0x12C * 2 <= absf(relative.dot(forward))):
+		mask1 = 0x80000000 >> _view_sector(in_object)
+		mask2 = mask1
+	var plan := ShapeOrder.plan(_car_shape, view, mask1, mask2)
+	meshes.build_ordered(_car_mesh, _car_shape, 0, plan, 0x2F if _sim.is_braking else 0x2E)
 
 
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the

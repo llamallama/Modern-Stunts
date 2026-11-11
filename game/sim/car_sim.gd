@@ -89,6 +89,21 @@ var yaw: float:
 		return heading_units * TAU / TWO_PI_UNITS
 
 
+## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a
+## car directly keep the default 1.
+var input_mode := 1
+## byte_4393C: 1 while the truck's ramp lowers, 2 while the car drives itself off, 0 when done.
+var intro_stage := 0
+## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
+var intro_active := false
+## word_44DCA: the truck ramp's angle, 0 raised up to 0x1C2 lowered.
+var ramp_angle := 0
+## Set when the car was moved by the end of the start sequence; the view clears it.
+var teleported := false
+var _start_pos := Vector3.ZERO
+var _start_heading := 0.0
+
+
 func _init(car_data: CarData) -> void:
 	car = car_data
 	reset(Vector3.ZERO, 0.0)
@@ -126,9 +141,84 @@ func reset(pos: Vector3, heading: float) -> void:
 	debris.clear()
 	game_frame = 0
 	crash_frame = 0
+	intro_active = false
+	intro_stage = 0
+	ramp_angle = 0
 	if track_map != null:
 		signs_hit.resize(track_map.signs.size())
 	_reset_wheels()
+
+
+func set_input_mode(mode: int) -> void:
+	input_mode = mode
+	if track_map != null:
+		track_map.vm.set_byte("state.game_inputmode", mode)
+
+
+## init_game_state(-1) after the start sequence, or a start with no sequence:
+## the car stands at the start line and the race waits for the first input.
+func start_waiting(pos: Vector3, heading: float) -> void:
+	_start_pos = pos
+	_start_heading = heading
+	set_input_mode(0)
+	reset(pos, heading)
+
+
+## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car
+## starts 240 units further back and 0x580 (1/64 units) higher, on the truck's
+## deck, and the ramp lowers.
+func begin_intro(pos: Vector3, heading: float) -> void:
+	start_waiting(pos, heading)
+	var angle: int = track_map.vm.get_var("track_angle")
+	var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
+	var x := pos.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), -240)
+	var z := pos.z + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), -240)
+	reset(Vector3(x, 0.0, z), heading)
+	# init_carstate_from_simd: wheels at the hill height, body 512 (1/64 units) above; then +0x580.
+	for i in 4:
+		wheels.whl1[i].y = hill
+		wheels.whl2[i].y = hill
+	wheels.body.y = hill * 64.0 + 512.0 + 0x580
+	wheels._publish()
+	# frame.c draws the car at its body position (world1), 30 units up here; the
+	# view takes `position` (the wheels' average, 0 until the first tick), so
+	# show the body's height minus the usual 6 units between body and wheels.
+	position.y = wheels.body.y / 64.0 - 6.0
+	intro_active = true
+	intro_stage = 1
+	ramp_angle = 0
+
+
+## update_gamestate's branch for game_inputmode 0 with game_replay_mode 1, then
+## the main loop's checks: the sequence ends when the car has stopped, or at
+## Space or Enter (get_kb_or_joy_flags & 0x30).
+func _step_intro(input: int) -> void:
+	game_frame += 1
+	if intro_stage != 0:
+		if ramp_angle < 0x1C2:
+			ramp_angle += 8
+		if intro_stage == 1 and ramp_angle > 0x180:
+			intro_stage = 2
+		if intro_stage == 2:
+			var angle: int = track_map.vm.get_var("track_angle")
+			var tile := track_map.gate_tile()
+			var cx := (tile.x << 10) + 0x200
+			var cz := ((29 - tile.y) << 10) + 0x200
+			var lx := floori(wheels.body.x) >> 6
+			var lz := floori(wheels.body.z) >> 6
+			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
+			if ahead <= 0xE4:
+				if speed != 0:
+					_player_op(INPUT_BRAKE)
+				else:
+					intro_stage = 0
+			elif speed < 0x500:
+				_player_op(INPUT_ACCELERATE)
+			else:
+				_player_op(0)
+	if intro_stage == 0 or (input & 0x30) != 0:
+		teleported = true
+		start_waiting(_start_pos, _start_heading)
 
 
 func _reset_wheels() -> void:
@@ -148,6 +238,15 @@ func mph() -> float:
 ## One game tick: player_op, then the debris (restunts.c runs sub_19BA0 after
 ## the cars while any piece is flying).
 func step(input: int) -> void:
+	if intro_active:
+		_step_intro(input)
+		return
+	if input_mode == 0:
+		# Nothing runs while the race waits (the main loop keeps game_frame at 0);
+		# update_gamestate starts the race on the first non-zero input.
+		if input == 0:
+			return
+		set_input_mode(1)
 	game_frame += 1  # update_gamestate counts the frame before player_op
 	_player_op(input)
 	if debris.active:

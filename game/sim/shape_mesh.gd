@@ -25,6 +25,13 @@ const LAYER_DEPTH_BIAS := 0.00015
 ## the surface they lie on (more on slopes), so each layer also gets a fixed
 ## push towards the camera, in world units.
 const LAYER_DEPTH_PUSH := 0.03
+## A shape drawn in the original's painter's order (the car): each step of that order moves the
+## shape this far towards the camera, in world units, so a later primitive always wins.
+const ORDER_PUSH := 0.0005
+## The original sorts the car with the tile it stands on, so ground and that tile's
+## objects lie behind all of it. Here the whole car is moved this far towards the
+## camera for the depth test (world units, about 350 shape units, the car's half length and more).
+const ORDER_PULL := 3.5
 ## Markings are snapped onto their surface and then lifted this much, in shape units.
 const MARKING_LIFT := 0.5
 ## Only a surface this close to a marking can be the one it lies on. Across every
@@ -59,6 +66,11 @@ void fragment() {
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+uniform vec2 line_div = vec2(864.0, 864.0);
+uniform float mid_depth = 0.0;
+uniform float ordered = 0.0;
+uniform vec2 push = vec2(LINE_PUSH, LINE_BIAS);
+uniform float pull = 0.0;
 void vertex() {
 	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 b = (MODELVIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
@@ -71,13 +83,19 @@ void vertex() {
 	cp.x *= %s;
 	cq.x *= %s;
 	vec2 dir = normalize((cq.xy / cq.w - cp.xy / cp.w) * VIEWPORT_SIZE);
-	a -= normalize(a) * UV.x * %s;
-	a *= 1.0 - UV.x * %s;
+	vec3 d = mix(a, (a + b) * 0.5, mid_depth);
+	d = mix(d, (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, ordered);
+	d -= normalize(d) * (UV.x * push.x + min(pull, length(d) * 0.6));
+	d *= 1.0 - UV.x * push.y;
+	a -= normalize(a) * UV.x * push.x;
+	a *= 1.0 - UV.x * push.y;
 	POSITION = PROJECTION_MATRIX * vec4(a, 1.0);
 	POSITION.x *= %s;
+	vec4 pd = PROJECTION_MATRIX * vec4(d, 1.0);
+	POSITION.z = pd.z / pd.w * POSITION.w;
 	vec2 offset = abs(dir.x) >= abs(dir.y)
-		? vec2(0.0, sign(dir.x) / 864.0)
-		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / 864.0, 0.0);
+		? vec2(0.0, sign(dir.x) / line_div.y)
+		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / line_div.x, 0.0);
 	POSITION.xy += offset * UV.y * POSITION.w;
 }
 void fragment() {
@@ -110,6 +128,9 @@ var _line_material := ShaderMaterial.new()
 var _wheel_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _blend_material := ShaderMaterial.new()
+var _car_line_material := ShaderMaterial.new()
+var _ordered_material := ShaderMaterial.new()
+var _ordered_blend_material := ShaderMaterial.new()
 
 
 func _init(data: StuntsData) -> void:
@@ -121,8 +142,22 @@ func _init(data: StuntsData) -> void:
 	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH), "\tALPHA = COLOR.a;\n"]
 	_blend_material.shader = blend
 	var line := Shader.new()
-	line.code = LINE_SHADER_CODE % [str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH), str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), str(HORIZONTAL_STRETCH)]
+	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH), str(HORIZONTAL_STRETCH)]
 	_line_material.shader = line
+	# the car's lines are one 320x200 pixel thick (height / 200, 4:3 width / 320), measured on the user's real-game screenshot
+	_car_line_material.shader = line
+	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
+	# a car line is sorted by the average depth of its ends, like a wheel by its cap centre (shape3d.c var_18), so it takes that one depth
+	_car_line_material.set_shader_parameter("ordered", 1.0)
+	_car_line_material.set_shader_parameter("push", Vector2(ORDER_PUSH, 0.0))
+	_car_line_material.set_shader_parameter("pull", ORDER_PULL)
+	var ordered := Shader.new()
+	var ordered_code := WHEEL_SHADER_CODE.replace("c -= normalize(c) * UV.x * %s;", "c -= normalize(c) * (UV.x * %s + min(" + str(ORDER_PULL) + ", length(c) * 0.6));") % [str(HORIZONTAL_STRETCH), str(ORDER_PUSH), "0.0"]
+	ordered.code = ordered_code
+	_ordered_material.shader = ordered
+	var ordered_blend := Shader.new()
+	ordered_blend.code = ordered_code.replace("ALBEDO = COLOR.rgb;", "ALBEDO = COLOR.rgb;\n\tALPHA = COLOR.a;")
+	_ordered_blend_material.shader = ordered_blend
 	var wheel := Shader.new()
 	wheel.code = WHEEL_SHADER_CODE % [str(HORIZONTAL_STRETCH), str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS)]
 	_wheel_material.shader = wheel
@@ -157,7 +192,14 @@ func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 	var key := "%s/%d/lines/%d" % [shape_name, paint, mask]
 	if _cache.has(key):
 		return _cache[key]
-	var shape: StuntsShape = _data.shapes[shape_name]
+	var mesh := build_lines(_data.shapes[shape_name], paint, mask)
+	_cache[key] = mesh
+	return mesh
+
+
+## Every line of a shape (mask -1) or those with one view sector mask, not cached:
+## the car's lines follow its moving wheel vertices (suspension arms, axles).
+func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
 	var top_layer := 1
 	for layer in Coplanar.analyze(shape).layers:
 		top_layer = maxi(top_layer, layer)
@@ -166,7 +208,7 @@ func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 	var uvs := PackedVector2Array()
 	var others := PackedFloat32Array()
 	for prim in shape.prims:
-		if prim.type != StuntsShape.PRIM_LINE or prim.cull1 != mask:
+		if prim.type != StuntsShape.PRIM_LINE or (mask >= 0 and prim.cull1 != mask):
 			continue
 		var materials: PackedByteArray = prim.materials
 		var color := material_color(materials[mini(paint, materials.size() - 1)])
@@ -176,8 +218,10 @@ func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
 			verts.append(corner[0])
 			colors.append(color)
-			uvs.append(Vector2(top_layer + 1, corner[2]))
+			uvs.append(Vector2(top_layer + 1 if mask >= 0 else 1, corner[2]))
 			others.append_array([corner[1].x, corner[1].y, corner[1].z])
+	if verts.is_empty():
+		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -186,8 +230,7 @@ func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM0] = others
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	mesh.surface_set_material(0, _line_material)
-	_cache[key] = mesh
+	mesh.surface_set_material(0, _car_line_material if mask < 0 else _line_material)
 	return mesh
 
 
@@ -317,6 +360,101 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	arrays[Mesh.ARRAY_CUSTOM0] = centers
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	mesh.surface_set_material(0, _wheel_material)
+
+
+## The shape as the original draws it from the current view: only the primitives
+## `plan` (ShapeOrder.plan) lists, in its order. Everything lies at the depth of
+## the shape's origin, pushed towards the camera by its step in the order, so a
+## depth buffer reproduces the painter's order inside the shape while the shape as
+## a whole is still placed among the scene by one depth, as the original does.
+func build_ordered(mesh: ArrayMesh, shape: StuntsShape, paint: int, plan: Array[Dictionary], backlight := 0x2E) -> void:
+	mesh.clear_surfaces()
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var centers := PackedFloat32Array()
+	var bverts := PackedVector3Array()
+	var bcolors := PackedColorArray()
+	var buvs := PackedVector2Array()
+	var bcenters := PackedFloat32Array()
+	var lverts := PackedVector3Array()
+	var lcolors := PackedColorArray()
+	var luvs := PackedVector2Array()
+	var lothers := PackedFloat32Array()
+	for rank in plan.size():
+		var prim: Dictionary = shape.prims[plan[rank].prim]
+		var materials: PackedByteArray = prim.materials
+		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
+		if mat == 0x2D:
+			mat = backlight
+		var layer := float(rank * 4)
+		if prim.type == StuntsShape.PRIM_WHEEL:
+			var wheel_uvs := PackedVector2Array()
+			var wheel_centers := PackedFloat32Array()
+			_add_wheel(shape, prim.indices, mat, plan[rank].near_first, verts, colors, uvs, wheel_centers)
+			# the wheel's own layers 1-3 (tread, ring, hub) go on top of its step; its depth point is the origin
+			for n in range(uvs.size() - wheel_centers.size() / 3, uvs.size()):
+				uvs[n] = Vector2(layer + uvs[n].x, 0.0)
+			for n in wheel_centers.size() / 3:
+				centers.append_array([0.0, 0.0, 0.0])
+			continue
+		var color := material_color(mat)
+		if prim.type == StuntsShape.PRIM_LINE:
+			var a := _to_godot(shape.verts[prim.indices[0]])
+			var b := _to_godot(shape.verts[prim.indices[1]])
+			for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
+				lverts.append(corner[0])
+				lcolors.append(color)
+				luvs.append(Vector2(layer, corner[2]))
+				lothers.append_array([corner[1].x, corner[1].y, corner[1].z])
+			continue
+		if prim.type < 3 or prim.type > 10:
+			continue  # spheres and particles are not built yet
+		var blended := false
+		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
+			color.a = _fill_fraction(MaterialColors.PATTERN_MASK[mat])
+			if color.a <= 0.0:
+				continue
+			blended = true
+		var poly := PackedVector3Array()
+		for idx in prim.indices:
+			poly.append(shape.verts[idx])
+		for k in range(1, poly.size() - 1):
+			for v in [poly[0], poly[k], poly[k + 1]]:
+				if blended:
+					bverts.append(_to_godot(v))
+					bcolors.append(color)
+					buvs.append(Vector2(layer, 0.0))
+					bcenters.append_array([0.0, 0.0, 0.0])
+				else:
+					verts.append(_to_godot(v))
+					colors.append(color)
+					uvs.append(Vector2(layer, 0.0))
+					centers.append_array([0.0, 0.0, 0.0])
+	_add_centered_surface(mesh, verts, colors, uvs, centers, _ordered_material)
+	_add_centered_surface(mesh, bverts, bcolors, buvs, bcenters, _ordered_blend_material)
+	if not lverts.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = lverts
+		arrays[Mesh.ARRAY_COLOR] = lcolors
+		arrays[Mesh.ARRAY_TEX_UV] = luvs
+		arrays[Mesh.ARRAY_CUSTOM0] = lothers
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _car_line_material)
+
+
+func _add_centered_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, centers: PackedFloat32Array, material: ShaderMaterial) -> void:
+	if verts.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_CUSTOM0] = centers
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
 func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) -> ArrayMesh:

@@ -99,8 +99,8 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 	m.vm.load_track(m.items, m.terrain, m.walls)
 	m._run_track_setup()
 	# state.game_inputmode: 0 before the start, when build_track_object raises the
-	# start line's east half (planes 0x83/0x84); 1 while racing. There is no
-	# pre-race state yet, so the race is always running.
+	# start line's east half (planes 0x83/0x84); 1 while racing. Tools keep 1;
+	# CarSim.set_input_mode changes it for the pre-race state.
 	m.vm.set_byte("state.game_inputmode", 1)
 	return m
 

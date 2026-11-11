@@ -133,9 +133,9 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 - [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning **(not built)**
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
 - [ ] Sign knocked over when hit: 8 pieces (`exp0`-`exp3`) fan out ahead of the car and tumble until they fall below the car's height
-- [ ] Start flag `flag`: shape, wave, position, colors by countdown **(not built)**
+- [ ] Start flag `flag`: the original never draws it (shape 110 is referenced by no code; found by searching asmorig and frame.c); nothing built
 - [ ] Debris shapes `exp0`-`exp3` in GAME files (built, not compared)
-- [ ] Transporter truck `truk` at the start line before the race: position, paint, ramp lowering, car rolling off its deck (the deck and ramp are drivable planes 0x83/0x84 while the race has not started) **(not built)**
+- [ ] Transporter truck `truk` at the start line before the race: position, paint, ramp lowering, car rolling off its deck (the deck and ramp are drivable planes 0x83/0x84 while the race has not started) (built, not compared: measured only by headless trace and screenshots; box side colour at paint 0 unverified)
 - [ ] `hig1`, `hig2`, `hig3`, `temp`: find where the original shows them **(not built)**
 
 ## 6. Cars
@@ -208,8 +208,8 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Brake lights (built, not compared: off 0x2E, on 0x2F)
 - [x] Crash explosion sprites (accepted by the user after watching it; built; compared by measurement against one frame of the user's footage only: size ratio and centre close, not frame exact; camera is a stand-in, so size can differ until the original camera is ported): ex01-ex03 cycle every 4 frames, size, position, clipping to the car's rectangle
 - [x] Flying debris (accepted by the user after watching it; built; compared by eye against the user's footage: ring of pieces from the car, speed, height, how long they fly, colours; not measured): sign pieces and the car's own pieces; hidden in the cockpit view as in the original
-- [ ] Start flag **(not built)**
-- [ ] Truck ramp lowering at the start **(not built)**
+- [ ] Start flag: the original has no code that draws it; nothing built
+- [ ] Truck ramp lowering at the start (built, not compared: 8 angle units per tick to 0x1C2, car drives off at stage 2, sequence ends at tick 149 on DEFAULT.TRK; Space/Enter skip it; the race starts on the first arrow key press)
 - [x] Windscreen crack (accepted by the user; built; the user's footage of the full crack: 2289 of our 2315 white pixels are white at the same place in the video frame, 98.9%, the video's extra white pixels are clouds and the timer; stage timing looks the same by eye, not measured): stage timing (4 stages), line positions, black outline, picture size and position without the dashboard; needs the real view height once the dashboard exists
 - [x] Sinking screen in water (accepted by the user; built; measured against the user's footage: rise rate 50 rows/s = full in 4 s, start at the crash, colour (0,127,210) vs ours (0,129,210), all match): water colour, how fast it rises (full after 4 seconds), that it covers the whole view
 - [ ] Steering wheel in cockpit **(not built)**

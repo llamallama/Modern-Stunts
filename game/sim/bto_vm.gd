@@ -416,6 +416,10 @@ static func multiply_and_scale(a: int, b: int) -> int:
 	return (mul >> 16) + ((mul & 0x8000) >> 15)
 
 
+static func cos_fast(angle: int) -> int:
+	return sin_fast(angle + 0x100)
+
+
 static func sin_fast(angle: int) -> int:
 	var s := angle & 0xFFFF
 	var c := s & 0xFF

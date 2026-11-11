@@ -12,7 +12,7 @@ const PRIM_FLAG_ZBIAS := 2
 
 var verts := PackedVector3Array()
 var num_paints := 0
-## Each primitive: {type, flags, materials: PackedByteArray, indices: PackedByteArray, cull1: view sector mask}
+## Each primitive: {type, flags, materials: PackedByteArray, indices: PackedByteArray, cull1, cull2: view sector masks}
 var prims: Array[Dictionary] = []
 
 
@@ -46,5 +46,5 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 		var count := vertex_count(type)
 		var indices := data.slice(pos, pos + count)
 		pos += count
-		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4)})
+		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4), "cull2": data.decode_u32(cull1_start + num_prims * 4 + i * 4)})
 	return s
