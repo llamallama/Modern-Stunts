@@ -1,0 +1,153 @@
+class_name Gallery
+extends RefCounted
+## Review gallery (debug only, Debug.ENABLED): `--gallery=DIR --track=tracks/gallery_empty.trk`
+## writes DIR/shapes/NAME/VIEW.png (the shapes of GAME1/GAME2) and DIR/cars/ID/VIEW.png (every car, steering
+## and brake lights) with the same camera set for every asset, relative to the asset's bounding sphere, so two
+## runs can be compared. tools/gallery.py runs it and the track and sequence shots, and writes index.html.
+## Windowed 1280x720 so the pictures do not depend on the monitor.
+
+const SIZE := Vector2i(1280, 720)
+## Stage: an empty tile in the middle of the map.
+const STAGE_TILE := 15.5
+
+## Shapes nobody can judge on their own (crash pieces, clouds, hill and water fragments, flat blocks and thin lines).
+const SKIP := ["exp0", "exp1", "exp2", "exp3", "cld1", "cld2", "cld3", "goup", "gouo", "goui", "lake", "lakc", "hig1", "hig2", "hig3", "high", "rdup", "zrdu", "zroa"]
+
+## Camera set: [name, azimuth degrees (0 = camera south of the asset looking north, 90 = camera east), elevation degrees, distance in bounding radii].
+const VIEWS := [
+	["near_south", 0.0, 15.0, 1.8],
+	["near_east", 90.0, 15.0, 1.8],
+	["near_north", 180.0, 15.0, 1.8],
+	["near_west", 270.0, 15.0, 1.8],
+	["near_3q_high_se", 45.0, 40.0, 1.8],
+	["near_3q_high_nw", 225.0, 40.0, 1.8],
+	["top", 0.0, 89.0, 2.4],
+	["under_3q_sw", 315.0, -30.0, 1.8],
+	["far_3q_se", 45.0, 25.0, 5.0],
+	["far_3q_nw", 225.0, 25.0, 5.0],
+]
+
+var view  # track_view.gd
+var out := ""
+
+
+func run(track_view: Node, dir: String) -> void:
+	view = track_view
+	out = dir
+	var window: Window = view.get_window()
+	window.mode = Window.MODE_WINDOWED
+	window.size = SIZE
+	view._scripted = true
+	view._help.visible = false
+	await view.get_tree().process_frame
+	await view.get_tree().process_frame
+	var only := OS.get_environment("GALLERY_ONLY")  # debug: a car id or shape name limits the run
+	await _shapes(only)
+	await _cars(only)
+	view.get_tree().quit()
+
+
+func _stage() -> Vector3:
+	return Vector3(STAGE_TILE * view.TILE, 0.0, -STAGE_TILE * view.TILE)
+
+
+## Bounding sphere of a shape in Godot units: [center, radius].
+func _bounds(shape: StuntsShape) -> Array:
+	var lo := Vector3(1e9, 1e9, 1e9)
+	var hi := Vector3(-1e9, -1e9, -1e9)
+	for v in shape.verts:
+		var p := Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
+		lo = lo.min(p)
+		hi = hi.max(p)
+	return [(lo + hi) * 0.5, maxf((hi - lo).length() * 0.5, 0.4)]
+
+
+## Camera on the sphere around `center` for a VIEWS entry (azimuth 0 = south of it, looking north = -z in Godot).
+func _aim(center: Vector3, radius: float, v: Array) -> void:
+	var az := deg_to_rad(v[1])
+	var el := deg_to_rad(v[2])
+	var d: float = v[3] * radius
+	var offset := Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el)) * d
+	var up := Vector3.UP if absf(v[2]) < 80.0 else Vector3(0, 0, -1)
+	view.camera.look_at_from_position(center + offset, center, up)
+
+
+func _shot(path: String) -> void:
+	await view.get_tree().process_frame
+	await view.get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	view.get_viewport().get_texture().get_image().save_png(path)
+
+
+func _shapes(only: String) -> void:
+	var names: Array = view.data.shapes.keys()
+	names.sort()
+	for shape_name in names:
+		if (only != "" and only != shape_name) or shape_name in SKIP:
+			continue
+		var shape: StuntsShape = view.data.shapes[shape_name]
+		var paints := maxi(shape.num_paints, 1)
+		view._line_objects.clear()
+		var node: MeshInstance3D = view._place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0)
+		if node == null:
+			continue
+		var b := _bounds(shape)
+		var center: Vector3 = _stage() + b[0]
+		for v in VIEWS:
+			if v[2] < 0.0:
+				continue  # a camera below the ground sees only sky; only the lifted cars get an under view
+			_aim(center, b[1], v)
+			view._update_line_visibility()
+			await _shot("%s/shapes/%s/%s.png" % [out, shape_name, v[0]])
+		# every other paint job from the near high three-quarter view
+		for paint in range(1, mini(paints, 8)):
+			node.mesh = view.meshes.get_mesh(shape_name, paint)
+			if not view._line_objects.is_empty():
+				for group in view._line_objects[0].groups:
+					group[1].mesh = view.meshes.line_mesh(shape_name, paint, group[0])
+			_aim(center, b[1], VIEWS[4])
+			view._update_line_visibility()
+			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
+		node.queue_free()
+		await view.get_tree().process_frame
+
+
+func _cars(only: String) -> void:
+	var ids := []
+	for f in DirAccess.get_files_at(view.data_dir):
+		if f.begins_with("ST") and f.ends_with(".P3S") and f.length() == 10:
+			ids.append(f.substr(2, 4))
+	ids.sort()
+	view.camera.near = 0.1  # the car's draw order pulls it towards the camera; keep it from being clipped at close range
+	for id in ids:
+		if only != "" and only != id:
+			continue
+		var shape := StuntsData.load_car_shape(view.data_dir, id)
+		var car := CarData.load_car(view.data_dir, id)
+		if shape == null or car == null:
+			continue
+		view._sim = CarSim.new(car)
+		view._car_shape = shape
+		view._wheel_shape = CarWheelShape.new(shape)
+		view._car_mesh = ArrayMesh.new()
+		var node := MeshInstance3D.new()
+		node.mesh = view._car_mesh
+		view._car_node = node
+		view.add_child(node)
+		var b := _bounds(shape)
+		b[1] = 0.55  # a car is about a unit across
+		for lock in [["straight", 0], ["lock_right", 240], ["lock_left", -240]]:
+			for brake in [false, true]:
+				if lock[1] != 0 and brake:
+					continue
+				view._sim.steering_angle = lock[1]
+				view._sim.is_braking = brake
+				for v in VIEWS:
+					if lock[1] != 0 and not v[0] in ["near_south", "near_north", "top", "near_3q_high_se"]:
+						continue
+					var lifted: bool = v[2] < 0.0
+					node.position = _stage() + Vector3(0, 1.5 if lifted else 0.0, 0)
+					_aim(node.position + b[0], b[1], v)
+					view._update_wheels()
+					await _shot("%s/cars/%s/%s%s_%s.png" % [out, id, lock[0], "_brake" if brake else "", v[0]])
+		node.queue_free()

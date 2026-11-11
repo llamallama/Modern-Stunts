@@ -8,4 +8,4 @@ extends RefCounted
 const ENABLED := true
 
 ## Command line flags that exist only for development and testing.
-const DEBUG_FLAGS := ["free", "labels", "sequence", "cams", "drive-shots", "input", "out", "place", "chase", "cockpit", "no-intro"]
+const DEBUG_FLAGS := ["free", "labels", "sequence", "cams", "drive-shots", "input", "out", "place", "chase", "cockpit", "no-intro", "gallery", "crash-at", "crash-kind"]

@@ -1,3 +1,7 @@
 build/
 .godot/
 reference/
+gallery/
+scratch/
+__pycache__/
+old_build/

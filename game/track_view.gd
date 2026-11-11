@@ -10,6 +10,7 @@ const FILLER_MIN := 0xFD
 const HILL_ROAD_BASE := 182
 
 var data: StuntsData
+var data_dir := ""
 var track: Track
 var meshes: ShapeMesh
 var camera: Camera3D
@@ -76,6 +77,7 @@ func _ready() -> void:
 		if OS.has_feature("editor"):
 			dir = ProjectSettings.globalize_path("res://../reference/restunts/stunts")
 	var flags := _flags()
+	data_dir = dir
 	data = StuntsData.load_dir(dir)
 	track = Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
 	meshes = ShapeMesh.new(data)
@@ -101,8 +103,15 @@ func _ready() -> void:
 	_set_camera(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
 		_set_camera(Vector3(14 * TILE, 200, -14 * TILE), 0.0, -PI / 2)
-	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence")):
+	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence") or flags.has("gallery")):
 		_setup_drive(dir, flags.get("car", "COUN"))
+	if Debug.ENABLED and flags.has("out"):
+		_help.visible = false  # captures for review show only the picture
+		if _status != null:
+			_status.visible = false
+	if Debug.ENABLED and flags.has("gallery"):
+		await Gallery.new().run(self, flags["gallery"])
+		return
 	if _drive and flags.has("drive-shots"):
 		# --drive-shots=100,200 --input=1 --out=DIR: run the sim with a fixed input, save a chase view at each tick count
 		_scripted = true  # the frame loop must not step the sim with live keys meanwhile
