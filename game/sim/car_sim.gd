@@ -162,6 +162,16 @@ func start_waiting(pos: Vector3, heading: float) -> void:
 	_start_heading = heading
 	set_input_mode(0)
 	reset(pos, heading)
+	# init_carstate_from_simd (restunts.c): the wheels are set to posY = hillHeightConsts[hillFlag]
+	# without looking at the ground (our reset probes it and found 1 on the start tile), and
+	# car_posWorld1.ly = posY + 512. Nothing runs while waiting, so frame.c's camera starts from these.
+	if track_map != null:
+		var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
+		for i in 4:
+			wheels.whl1[i].y = hill
+			wheels.whl2[i].y = hill
+		wheels.body.y = hill * 64.0 + 512.0
+		wheels._publish()
 
 
 ## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car

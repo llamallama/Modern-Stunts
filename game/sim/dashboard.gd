@@ -123,10 +123,10 @@ func _draw_edge(img: Image, dast: StuntsSprite, dasm: StuntsSprite) -> void:
 			if di >= 0 and dj >= 0 and di < dast.width and dj < dast.height:
 				d = dast.pixels[di + dj * dast.width]
 			if m == 0:
-				_set(img, i + dasm.pos_x, j + dasm.pos_y, d)
+				_put(img, i + dasm.pos_x, j + dasm.pos_y, d)
 			elif m != 255 or d != 0:
 				mixed += 1
-				_set(img, i + dasm.pos_x, j + dasm.pos_y, d)
+				_put(img, i + dasm.pos_x, j + dasm.pos_y, d)
 	if mixed > 0:
 		push_warning("dashboard: %d edge pixels mix the 3D view's colour in (dasm/dast)" % mixed)
 
@@ -234,7 +234,7 @@ func _combine(img: Image, s: StuntsSprite, x: int, y: int, use_and: bool) -> voi
 				continue
 			var dest := roundi(img.get_pixel(dx, dy).r * 255.0)
 			var src := s.pixels[i + j * s.width]
-			_set(img, dx, dy, (dest & src) if use_and else (dest | src))
+			_put(img, dx, dy, (dest & src) if use_and else (dest | src))
 
 
 func _image_of(s: StuntsSprite) -> Image:
@@ -255,6 +255,6 @@ static func _index_color(index: int) -> Color:
 	return Color((index + 0.5) / 255.0, 0.0, 0.0, 1.0)
 
 
-static func _set(img: Image, x: int, y: int, index: int) -> void:
+static func _put(img: Image, x: int, y: int, index: int) -> void:
 	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
 		img.set_pixel(x, y, _index_color(index))

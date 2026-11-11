@@ -37,12 +37,12 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] Field of view and horizontal stretch at the same camera position
 - [ ] Palette: every color against the original
 - [ ] Sky color and ground color on each scenery
-- [ ] Horizon backdrop, DESERT **(not built)**
-- [ ] Horizon backdrop, TROPICAL **(not built)**
-- [ ] Horizon backdrop, ALPINE **(not built)**
-- [ ] Horizon backdrop, CITY **(not built)**
-- [ ] Horizon backdrop, COUNTRY **(not built)**
-- [ ] Backdrop scrolls correctly when turning and pitching **(not built)**
+- [ ] Horizon backdrop, DESERT (built from skybox_op; not compared with the real game)
+- [ ] Horizon backdrop, TROPICAL (built from skybox_op; not compared with the real game; no tropical .PVS exists)
+- [ ] Horizon backdrop, ALPINE (built from skybox_op; not compared with the real game)
+- [ ] Horizon backdrop, CITY (built from skybox_op; not compared with the real game)
+- [ ] Horizon backdrop, COUNTRY (built from skybox_op; not compared with the real game)
+- [ ] Backdrop scrolls correctly when turning and pitching (built; roll != 0 never looked at; not compared)
 - [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
 - [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
 - [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(approx)**
@@ -130,7 +130,7 @@ Not placeable. Hill-road pieces replace roads on slopes, the others are overlays
 
 - [ ] Border fence `fenc`/`zfen` along map edges **(not built)**
 - [ ] Border fence corner `cfen`/`zcfe` **(not built)**
-- [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning **(not built)**
+- [ ] Clouds `cld1`, `cld2`, `cld3`: shape, position, drift with turning (built, `Horizon.clouds`; positions random per run unless `--cloud-random=N`; not compared)
 - [ ] Warning sign left `sigl` and right `sigr`: placement on every track
 - [ ] Sign knocked over when hit: 8 pieces (`exp0`-`exp3`) fan out ahead of the car and tumble until they fall below the car's height
 - [ ] Start flag `flag`: the original never draws it (shape 110 is referenced by no code; found by searching asmorig and frame.c); nothing built
@@ -218,7 +218,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 ## 8. Cameras and display
 
-- [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car (dashboard built; the camera mode itself unchanged)
+- [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car (dashboard built; the eye starts from the body, `car_posWorld1.ly >> 6`, and the waiting car's body is 8 units above its wheels as `init_carstate_from_simd` sets it; at the start line the road marks, pillars and text matched a Chocolate Stunts frame by eye, not measured after the last fix)
 - [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(art built and accepted by the user for every car; the D toggle is not built)**
 - [ ] F2 chase camera (mode 1): position, lag, height **(approx)**, ours is our own
 - [ ] F3 adjustable camera (mode 2): arrows turn it around the car, + and - change the distance (120-1500) **(not built)**
@@ -231,7 +231,8 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Esc ends the race **(not built)**
 - [ ] Any other key starts the race from the start line **(not built)**
 - [ ] Replay controls: play, pause, rewind, fast forward, camera choice **(not built)**
-- [ ] Race timer **(not built)**
+- [ ] Race timer (built: FONTLED "mm:ss" at (0x8C, roofbmpheight + 2) with a colour 0 shadow, from game_frame; only the rate was compared: 6 s per 6 s in both games over 48 s; digits and position not compared pixel by pixel; finish and pause states not built)
+- [ ] "Fasten your Seatbelt!" while waiting at the start line (built: GAME.PRE `epre`, FONTDEF, centred at y 0x5A; lined up with a Chocolate Stunts frame by eye)
 - [ ] Penalty display **(not built)**
 - [ ] Speedometer, tachometer **(not built)**
 - [ ] Messages during the race **(not built)**

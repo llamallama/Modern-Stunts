@@ -56,6 +56,11 @@ var _crack: WindscreenCrack
 var _dashboard: Dashboard
 var _dash_sprite: TextureRect
 var _crack_sprite: TextureRect
+var _timer_sprite: TextureRect
+var _timer_font: GameFont
+var _seatbelt_sprite: TextureRect
+var _seatbelt_font: GameFont
+var _seatbelt_text := ""
 var _crack_shown := -1
 ## The water rising over the cockpit view when the car sinks (do_sinking).
 var _sink_rect: ColorRect
@@ -85,6 +90,12 @@ func _ready() -> void:
 			dir = ProjectSettings.globalize_path("res://../reference/restunts/stunts")
 	var flags := _flags()
 	data_dir = dir
+	if Debug.ENABLED and flags.has("window"):
+		# --window=WIDTHxHEIGHT: a normal window of that size instead of the maximized one
+		var size: PackedStringArray = str(flags["window"]).split("x")
+		if size.size() == 2:
+			get_window().mode = Window.MODE_WINDOWED
+			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	data = StuntsData.load_dir(dir)
 	track = Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
 	meshes = ShapeMesh.new(data)
@@ -571,7 +582,9 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car. The own car is not drawn.
 		_car_node.visible = false
-		var eye := pos + _car_node.basis * Vector3(0, _sim.car.car_height - 6, 0)
+		# frame.c starts from car_posWorld1.ly >> 6, the body, not from the wheels' average
+		var body_y := floorf(_sim.wheels.body.y / 64.0) - _sim.position.y
+		var eye := pos + Vector3(0, body_y, 0) + _car_node.basis * Vector3(0, _sim.car.car_height - 6, 0)
 		camera.global_transform = Transform3D(_car_node.basis, eye * ShapeMesh.SCALE)
 	else:
 		var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
@@ -589,6 +602,7 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_update_crack()
 	_update_sinking()
 	_update_dashboard()
+	_update_timer()
 	_update_animated()
 	_update_truck()
 	_update_line_visibility()
@@ -703,6 +717,25 @@ func _build_explosion() -> void:
 	_sink_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sink_rect.visible = false
 	layer.add_child(_sink_rect)
+	_timer_font = GameFont.load_file(data_dir.path_join("FONTLED.FNT"))
+	_timer_sprite = TextureRect.new()
+	_timer_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_timer_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	_timer_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_timer_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_sprite.visible = false
+	layer.add_child(_timer_sprite)
+	_seatbelt_sprite = TextureRect.new()
+	_seatbelt_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_seatbelt_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	_seatbelt_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_seatbelt_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seatbelt_sprite.visible = false
+	layer.add_child(_seatbelt_sprite)
+	_seatbelt_font = GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))
+	var game_pre := ResFile.load_file(data_dir.path_join("GAME.PRE"))
+	if game_pre != null and game_pre.chunks.has("epre"):
+		_seatbelt_text = game_pre.chunks["epre"].get_string_from_ascii()
 	if _dashboard != null:
 		# the dashboard's palette indices go through a palette lookup, drawn nearest-neighbour
 		var shader := Shader.new()
@@ -730,6 +763,52 @@ void fragment() {
 		_dash_sprite.visible = false
 		layer.add_child(_dash_sprite)
 	add_child(layer)
+
+
+## The race timer (frame.c, seg003.asm): while racing (game_inputmode not 0), in every camera
+## mode, intro_draw_text puts "mm:ss" of the elapsed frames in FONTLED at (0x8C, roofbmpheight + 2),
+## first in colour 0 one pixel right and down, then in dialog_fnt_colour (15). Drawn into a small
+## picture whose top left is that spot, nearest-neighbour in original pixels.
+func _update_timer() -> void:
+	if _timer_sprite == null or _timer_font == null:
+		return
+	_timer_sprite.visible = false
+	_seatbelt_sprite.visible = false
+	if _sim.input_mode == 0:
+		# draw_ingame_text: while waiting at the start line (not during the start sequence, which
+		# is replay mode 1) the "epre" text of GAME.PRE, centred by font_op2_alt, at y 0x5A in FONTDEF
+		if not _sim.intro_active and _seatbelt_font != null and _seatbelt_text != "":
+			var width := _seatbelt_font.text_width(_seatbelt_text)
+			var x := (320 - width) >> 1  # sar of (320 - width) rounded towards zero
+			_show_text(_seatbelt_sprite, _seatbelt_font, _seatbelt_text, x, 0x5A)
+		return
+	var text := GameFont.format_time(_sim.game_frame, CarSim.TICKS_PER_SECOND)
+	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_dashboard.roof_height if _dashboard != null else 0) + 2)
+
+
+## intro_draw_text: `text` at (x, y) of the 320x200 picture, colour 0 one pixel right and down
+## first, then dialog_fnt_colour (15). Drawn into a small picture, nearest-neighbour.
+func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: int) -> void:
+	var w := font.text_width(text) + 2
+	var h := font.height() + 2
+	var key := "%s|%d|%d" % [text, x, y]
+	if sprite.get_meta("key", "") != key:
+		sprite.set_meta("key", key)
+		var idx := Image.create(w, h, false, Image.FORMAT_LA8)
+		font.draw_text(idx, text, 1, 1, 0)
+		font.draw_text(idx, text, 0, 0, 15)
+		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		for py in h:
+			for px in w:
+				var t := idx.get_pixel(px, py)
+				if t.a > 0.5:
+					img.set_pixel(px, py, data.palette[roundi(t.r * 255.0)])
+		sprite.texture = ImageTexture.create_from_image(img)
+	var view := get_viewport().get_visible_rect().size
+	var px := _original_pixel()
+	sprite.size = Vector2(w * px.x, h * px.y)
+	sprite.position = Vector2((view.x - 320.0 * px.x) / 2.0 + x * px.x, y * px.y)
+	sprite.visible = true
 
 
 ## The original draws in 320x200 pixels that the monitor stretches to 4:3, so
