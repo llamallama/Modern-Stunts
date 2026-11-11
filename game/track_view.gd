@@ -29,8 +29,6 @@ var _free := false
 var _sim: CarSim
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
-## The car as drawn from the current view: primitives in the original's order (ShapeOrder).
-var _car_mesh := ArrayMesh.new()
 var _wheel_shape: CarWheelShape
 var _chase_back := CHASE_BACK
 var _chase_up := CHASE_UP
@@ -158,6 +156,8 @@ func _ready() -> void:
 
 ## Command line flags after `--`: `--name=value` or `--name`.
 func _flags() -> Dictionary:
+	if not _flag_cache.is_empty():
+		return _flag_cache
 	var flags := {}
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--"):
@@ -165,7 +165,99 @@ func _flags() -> Dictionary:
 		var parts := arg.substr(2).split("=", true, 1)
 		if Debug.ENABLED or not parts[0] in Debug.DEBUG_FLAGS:
 			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	if Debug.ENABLED and flags.has("replay"):
+		# the recording remembers the flags of the session (car, track, chase ...); those not given now are taken from it
+		_load_replay(flags["replay"])
+		for name in _replay_flags:
+			if not flags.has(name):
+				flags[name] = _replay_flags[name]
+	_flag_cache = flags
 	return flags
+
+
+var _flag_cache := {}
+
+
+## Recording and replay of a drive (debug only). `--record=FILE` writes the keys of a
+## normal play session per game tick, with the camera and restart keys as events, when
+## the window closes (and every 200 ticks); `--replay=FILE` plays it back with the
+## session's flags. For a capture: `stunts --write-movie out.avi --fixed-fps 60 -- --replay=FILE`
+## (Godot's Movie Maker steps a fixed time per frame, so the replay is repeatable).
+var _rec_tick := 0
+var _rec_inputs: Array[int] = []
+var _rec_events: Array[String] = []
+var _replay_flags := {}
+var _replay_inputs := PackedInt32Array()
+var _replay_events := {}
+var _replaying := false
+var _replay_end_frames := 0
+
+
+func _load_replay(path: String) -> void:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("Cannot read the recording %s" % path)
+		return
+	var changes: Array[Vector2i] = []
+	var end := 0
+	for line in text.split("\n", false):
+		var f := line.split(" ", false)
+		if f.size() == 0:
+			continue
+		match f[0]:
+			"flag":
+				var parts := line.substr(5).split("=", true, 1)
+				_replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
+			"i":
+				changes.append(Vector2i(int(f[1]), int(f[2])))
+			"e":
+				_replay_events[int(f[1])] = _replay_events.get(int(f[1]), "") + f[2]
+			"end":
+				end = int(f[1])
+	_replay_inputs.resize(end)
+	var value := 0
+	var at := 0
+	for t in end:
+		while at < changes.size() and changes[at].x <= t:
+			value = changes[at].y
+			at += 1
+		_replay_inputs[t] = value
+	_replaying = true
+
+
+func _rec_event(code: String) -> void:
+	if Debug.ENABLED and _flags().has("record"):
+		_rec_events.append("e %d %s" % [_rec_tick, code])
+
+
+## The text of the recording: the session's flags, input changes, events and the length.
+func _rec_save() -> void:
+	var flags := _flags()
+	if not (Debug.ENABLED and flags.has("record")) or _replaying:
+		return
+	var lines: PackedStringArray = ["# stunts recording v1, 20 ticks per second"]
+	for name in flags:
+		if name != "record" and name != "replay":
+			lines.append("flag %s" % name if flags[name] is bool else "flag %s=%s" % [name, flags[name]])
+	var last := -1
+	for t in _rec_inputs.size():
+		if _rec_inputs[t] != last:
+			last = _rec_inputs[t]
+			lines.append("i %d %d" % [t, last])
+	lines.append_array(_rec_events)
+	lines.append("end %d" % _rec_inputs.size())
+	var file := FileAccess.open(flags["record"], FileAccess.WRITE)
+	if file != null:
+		file.store_string("\n".join(lines) + "\n")
+
+
+func _exit_tree() -> void:
+	_rec_save()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		_rec_save()
 
 
 func _build_labels() -> void:
@@ -267,10 +359,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_build_signs()
 		_build_truck()
 	_car_node = MeshInstance3D.new()
-	_car_node.mesh = _car_mesh
 	add_child(_car_node)
 	_car_shape = shape
 	_wheel_shape = CarWheelShape.new(shape)
+	_make_car_visuals(_car_node, shape)
 	var flags := _flags()
 	# restunts.c sets cameramode 0 (first person) at every race start; --chase picks the stand-in chase view
 	_set_cockpit(not flags.has("chase"))
@@ -336,13 +428,16 @@ func _reset_car() -> void:
 	_prev_basis = _sim.body_basis()
 	_accum = 0.0
 	_game_frame = 0
-	_plan_frame = -1
 	_chase_snap = true
 
 
 var _chase_snap := true
-var _plan: Array[Dictionary] = []
-var _plan_frame := -1
+var _car_depth_meshes: Array[ArrayMesh] = []
+var _depth_wheel_mesh := ArrayMesh.new()
+var _depth_lines: MeshInstance3D
+var _depth_wheel_facing := -1
+
+
 ## The start truck (shape 111 `truk`) and its meshes by ramp angle.
 var _truck_node: MeshInstance3D
 var _truck_shape: StuntsShape
@@ -421,7 +516,27 @@ func _process_drive(delta: float) -> void:
 		input |= 0x20
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
+	if _replaying and _rec_tick >= _replay_inputs.size():
+		_replay_end_frames += 1
+		if _replay_end_frames > 20:  # a moment of the last picture, then the recording is over
+			get_tree().quit()
+		_accum = 0.0
 	while _accum >= tick:
+		if _replaying:
+			if _rec_tick >= _replay_inputs.size():
+				_accum = 0.0
+				break
+			input = _replay_inputs[_rec_tick]
+			for code in _replay_events.get(_rec_tick, ""):
+				if code == "c" and not _free:
+					_set_cockpit(not _cockpit)
+				elif code == "r":
+					_reset_car()
+		elif Debug.ENABLED and _flags().has("record"):
+			_rec_inputs.append(input)
+			if _rec_tick % 20 == 19:
+				_rec_save()
+		_rec_tick += 1
 		_prev_pos = _sim.position
 		_prev_yaw = _sim.yaw
 		_prev_basis = _sim.body_basis()
@@ -451,11 +566,11 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 		camera.global_transform = Transform3D(_car_node.basis, eye * ShapeMesh.SCALE)
 	else:
 		var wanted := (pos - fwd * _chase_back + right * _chase_right + Vector3.UP * _chase_up) * ShapeMesh.SCALE
-		if _chase_snap:
-			camera.position = wanted
-			_chase_snap = false
-		else:
-			camera.position = camera.position.lerp(wanted, follow)
+		# frame.c camera mode 2 puts the camera at a fixed offset turned with the car's heading, with no
+		# smoothing; a lagging camera changed the view sector (transformed_shape_op) nearly every tick
+		# and made the car's sector-limited polygons pop in and out
+		camera.position = wanted
+		_chase_snap = false
 		camera.look_at((pos + Vector3.UP * CHASE_LOOK_UP) * ShapeMesh.SCALE)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not _sim.signs_hit[i]
@@ -835,7 +950,6 @@ func _set_cockpit(on: bool) -> void:
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	camera.near = 0.02 if on else 0.5
 	_chase_snap = true
-	_plan_frame = -1
 	_apply_view()
 
 
@@ -886,44 +1000,32 @@ func _update_dashboard() -> void:
 	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
 
 
-## Redraws the car for the current view: the wheels' steering and travel, then the
-## primitives the original would draw (culling, back faces) in its painter's order.
+## The car goes through the depth buffer like every other shape, as the HyperVision
+## renderer of Chocolate Stunts draws it: a static body mesh (braking swaps the
+## backlight colour), the wheels and the lines that follow them rebuilt when they move.
+func _make_car_visuals(node: MeshInstance3D, shape: StuntsShape) -> void:
+	_car_depth_meshes = [meshes.build(shape, 0, false), meshes.build(shape, 0, true)]
+	node.mesh = _car_depth_meshes[0]
+	_depth_wheel_mesh = ArrayMesh.new()
+	var wheels := MeshInstance3D.new()
+	wheels.mesh = _depth_wheel_mesh
+	node.add_child(wheels)
+	_depth_lines = MeshInstance3D.new()
+	node.add_child(_depth_lines)
+	_depth_wheel_facing = -1
+
+
+## Applies the steering and suspension to the car's wheels (vertices 8-31) and redraws what follows them.
 func _update_wheels() -> void:
 	if _wheel_shape == null:
 		return
-	_wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
-	# The original culls and orders the car once per game frame, from one whole-number
-	# pose. Here the camera and the car move every rendered frame, and a polygon seen
-	# almost edge-on (the headlight covers) flipped between drawn and culled; the plan
-	# is therefore made once per game frame.
-	if _plan_frame != _game_frame:
-		_plan = _car_plan()
-		_plan_frame = _game_frame
-	meshes.build_ordered(_car_mesh, _car_shape, 0, _plan, 0x2F if _sim.is_braking else 0x2E)
-
-
-## The primitives of the car that the original draws from the current view, in its order.
-func _car_plan() -> Array[Dictionary]:
-	var to_view := camera.global_transform.affine_inverse() * _car_node.global_transform
-	var view := PackedVector3Array()
-	for v in _car_shape.verts:
-		var p := to_view * (Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE)
-		view.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
-	# the view sector masks of transformed_shape_op (var_45C, var_A); the car's unk is 0x12C
-	var cam := camera.global_transform
-	var eye := Vector3(cam.origin.x, cam.origin.y, -cam.origin.z) / ShapeMesh.SCALE
-	var right := Vector3(cam.basis.x.x, cam.basis.x.y, -cam.basis.x.z)
-	var forward := Vector3(-cam.basis.z.x, -cam.basis.z.y, cam.basis.z.z)
-	var p := _car_node.position
-	var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
-	var local := _car_node.basis.inverse() * (-cam.basis.z)
-	var in_object := (Vector3(local.x, local.y, -local.z) * 4096.0).floor()
-	var mask1 := 0xFFFFFFFF
-	var mask2 := 0
-	if (in_object.y <= 0.0 or relative.y >= 0.0) and (0x12C * 2 <= absf(relative.dot(right)) or 0x12C * 2 <= absf(relative.dot(forward))):
-		mask1 = 0x80000000 >> _view_sector(in_object)
-		mask2 = mask1
-	return ShapeOrder.plan(_car_shape, view, mask1, mask2)
+	var moved := _wheel_shape.update(_sim.steering_angle, _sim.wheels.rc2)
+	_car_node.mesh = _car_depth_meshes[1 if _sim.is_braking else 0]
+	var facing := meshes.wheel_facing(_car_shape, _car_node.global_transform, camera)
+	if moved or facing != _depth_wheel_facing:
+		_depth_wheel_facing = facing
+		meshes.update_wheels(_depth_wheel_mesh, _car_shape, 0, facing)
+		_depth_lines.mesh = meshes.build_lines(_car_shape, 0)
 
 
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
@@ -1034,10 +1136,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_free = not _free
 					_chase_snap = true
 			KEY_C:  # stand-in for the original's camera keys (C cycles F1-F4 there)
-				if _drive and not _free:
+				if _drive and not _free and not _replaying:
+					_rec_event("c")
 					_set_cockpit(not _cockpit)
 			KEY_BACKSPACE:
-				if _drive:
+				if _drive and not _replaying:
+					_rec_event("r")
 					_reset_car()
 			KEY_PAGEUP:
 				_speed *= 2.0

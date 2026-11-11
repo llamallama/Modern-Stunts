@@ -48,11 +48,13 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 - Wheels: `ShapeMesh._add_wheel` follows `preRender_wheel` (tread, ring and hub colors are materials m, m+1, m+2; only the nearer cap is drawn, all at that cap's centre depth). `CarWheelShape` (`sub_204AE`) rewrites car shape vertices 8-31 for steering and suspension. Follow `asmorig/seg004.asm`; the C port of that routine is wrong. `--chase=back,up[,right]` moves the chase camera (negative back shows the car's front).
 
-- The player car is drawn through `ShapeOrder.plan` + `ShapeMesh.build_ordered` (the original's per-shape primitive culling and painter's order, rebuilt every frame); other shapes still use the depth buffer. Sphere primitives are not drawn yet. See PROGRESS.md.
+- The player car is drawn through the depth buffer like every other shape, as Chocolate Stunts' HyperVision renderer does (`track_view._make_car_visuals` / `_update_wheels`: a static `ShapeMesh.build` body, `update_wheels` and `build_lines` rebuilt when the wheels move). The earlier port of the original's painter's order (`ShapeOrder`, `build_ordered`) was removed because it drew some cars wrong (VETT). Sphere primitives are not drawn yet. See PROGRESS.md.
 
 - Crash explosion and car debris: `track_view._update_explosion` / `StuntsSprite.blit` draw SDGAME2 ex01-ex03 over the crashed car exactly as `shape_op_explosion` does, `CarSim.crash` spawns the pieces (see PROGRESS.md); `--crash-at=TICK` (debug, `--crash-kind=2` for water) forces a crash in `--drive-shots`.
 
 - Cockpit: `game/sim/dashboard.gd` composes the dashboard (see PROGRESS.md 2026-11-11); `track_view._apply_view` sets the 3D frustum for the 138-row view. The 2D routines are in `asmorig/seg012.asm`; use `grep -a` there (plain grep skips it).
+
+- Recording (debug): `--record=FILE` writes the keys of a play session per game tick (`i TICK VALUE` on change, `e TICK c|r` for the C and Backspace keys, `flag` lines for the session's flags, `end N`) when the window closes and every 200 ticks; `--replay=FILE` plays it back with those flags. A capture the agent can read: `./build/linux/stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt` (Godot Movie Maker, fixed time per frame, 60 frames per 20 ticks = 3 per tick; the file is large, delete it after cutting frames with ffmpeg).
 
 ## Status
 Milestones 1 and 2 reached; plain plateau tiles were once drawn at ground level, which showed as dark rectangles shifting through the hill top (fixed) (terrain was first built with mirrored axes and looked broken up close; fixed after a corner-height consistency check): default track renders in 3D (roads, scenery, hills with roads on them) with a free camera and the road network connects. Nothing has been compared side by side with the real game yet.

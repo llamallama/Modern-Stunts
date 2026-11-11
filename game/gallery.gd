@@ -118,7 +118,7 @@ func _cars(only: String) -> void:
 		if f.begins_with("ST") and f.ends_with(".P3S") and f.length() == 10:
 			ids.append(f.substr(2, 4))
 	ids.sort()
-	view.camera.near = 0.1  # the car's draw order pulls it towards the camera; keep it from being clipped at close range
+	view.camera.near = 0.1  # the car's line depth is pulled towards the camera; keep it from being clipped at close range
 	for id in ids:
 		if only != "" and only != id:
 			continue
@@ -129,11 +129,10 @@ func _cars(only: String) -> void:
 		view._sim = CarSim.new(car)
 		view._car_shape = shape
 		view._wheel_shape = CarWheelShape.new(shape)
-		view._car_mesh = ArrayMesh.new()
 		var node := MeshInstance3D.new()
-		node.mesh = view._car_mesh
 		view._car_node = node
 		view.add_child(node)
+		view._make_car_visuals(node, shape)
 		var b := _bounds(shape)
 		b[1] = 0.55  # a car is about a unit across
 		for lock in [["straight", 0], ["lock_right", 240], ["lock_left", -240]]:
