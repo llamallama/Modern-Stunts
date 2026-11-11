@@ -16,6 +16,7 @@ var meshes: ShapeMesh
 var camera: Camera3D
 var _yaw := 0.0
 var _pitch := -0.6
+var _roll := 0.0
 var _help: Label
 var _speed := MOVE_SPEED
 
@@ -77,7 +78,7 @@ var _line_objects: Array[Dictionary] = []
 var _status: Label
 var _start_place := PackedFloat64Array()
 
-const MOVE_SPEED := 60.0
+const MOVE_SPEED := 15.0
 const LOOK_KEY_SPEED := 1.6
 const WHEEL_STEP := 8.0
 
@@ -108,7 +109,6 @@ func _ready() -> void:
 	env.environment.background_color = meshes.material_color(17)
 	add_child(env)
 
-	_build_ground()
 	_build_terrain()
 	_build_fences()
 	_build_items()
@@ -117,7 +117,7 @@ func _ready() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = ShapeMesh.CAMERA_FOV
-	camera.near = 0.5
+	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # --near=N: debug, the cockpit's 0.02 shows depth problems
 	camera.far = 1500.0
 	add_child(camera)
 	_build_sky(flags)
@@ -164,12 +164,14 @@ func _ready() -> void:
 		await _capture_sequence(flags["sequence"])
 		get_tree().quit()
 	elif flags.has("cams"):
-		# --cams="tile_x,height,tile_row,yaw,pitch;..." --out=DIR saves cam_NN.png per camera
+		# --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR saves cam_NN.png per camera
 		DirAccess.make_dir_recursive_absolute(flags["out"])
 		var list: PackedStringArray = flags["cams"].split(";")
 		for i in list.size():
 			var v := list[i].split_floats(",")
 			_set_camera(Vector3(v[0] * TILE, v[1], -v[2] * TILE), v[3], v[4])
+			if v.size() > 5:
+				camera.rotation.z = v[5]  # optional roll
 			await get_tree().process_frame
 			await get_tree().process_frame
 			get_viewport().get_texture().get_image().save_png("%s/cam_%02d.png" % [flags["out"], i])
@@ -350,20 +352,8 @@ func _set_camera(pos: Vector3, yaw: float, pitch: float) -> void:
 	camera.position = pos
 	_yaw = yaw
 	_pitch = pitch
-	camera.rotation = Vector3(_pitch, _yaw, 0)
-
-
-func _build_ground() -> void:
-	var ground := MeshInstance3D.new()
-	var quad := PlaneMesh.new()
-	quad.size = Vector2.ONE * TILE * Track.SIZE
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = meshes.material_color(16)
-	quad.material = mat
-	ground.mesh = quad
-	ground.position = Vector3(Track.SIZE * TILE / 2, -0.1, -Track.SIZE * TILE / 2)
-	add_child(ground)
+	_roll = 0.0
+	camera.rotation = Vector3(_pitch, _yaw, _roll)
 
 
 ## Tiles are addressed by column (east) and row (north), both from 0. The
@@ -617,12 +607,13 @@ func _update_drive_view(alpha: float, follow: float) -> void:
 	_status.text = text
 	_yaw = camera.rotation.y
 	_pitch = camera.rotation.x
+	_roll = camera.rotation.z
 
 
 func _build_help() -> void:
 	var layer := CanvasLayer.new()
 	_help = Label.new()
-	_help.text = "Up/Down: forward/back   Left/Right: turn   Shift+Left/Right: strafe   Shift+Up/Down: height   Ctrl+Up/Down: look up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   1 top view   2 south view   3 north view   4 ground level   H hide this"
+	_help.text = "Up/Down: forward/back   Left/Right: turn (Shift: strafe)   A/S: roll   W/R: tilt up/down   Z/C: up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   1 top view   2 south view   3 north view   4 ground level   H hide this"
 	_help.position = Vector2(12, 8)
 	_help.add_theme_color_override("font_color", Color.WHITE)
 	_help.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1205,23 +1196,23 @@ func _process_free(delta: float) -> void:
 	_update_animated()
 	_update_line_visibility()
 	_update_wheels()
-	var x := _key_axis(KEY_LEFT, KEY_RIGHT)
-	var y := _key_axis(KEY_UP, KEY_DOWN)
-	if x == 0.0 and y == 0.0:
+	# Up/Down fly forward and back along the view, Left/Right yaw (strafe with Shift held),
+	# A/S roll left and right, W/R tilt up and down, Z/C elevate up and down
+	var side := _key_axis(KEY_LEFT, KEY_RIGHT)
+	var strafing := Input.is_key_pressed(KEY_SHIFT)
+	var move := Vector3(side if strafing else 0.0, _key_axis(KEY_C, KEY_Z), _key_axis(KEY_UP, KEY_DOWN))
+	var turn := 0.0 if strafing else side
+	var roll := _key_axis(KEY_S, KEY_A)  # A banks left (positive Z rotation)
+	var tilt := _key_axis(KEY_R, KEY_W)
+	if roll != 0.0 or tilt != 0.0 or turn != 0.0:
+		_yaw -= turn * LOOK_KEY_SPEED * delta
+		_roll += roll * LOOK_KEY_SPEED * delta
+		_pitch = clampf(_pitch + tilt * LOOK_KEY_SPEED * delta, -PI / 2, PI / 2)
+		camera.rotation = Vector3(_pitch, _yaw, _roll)
+	if move == Vector3.ZERO:
 		return
-	if Input.is_key_pressed(KEY_CTRL):
-		_yaw -= x * LOOK_KEY_SPEED * delta
-		_pitch = clampf(_pitch - y * LOOK_KEY_SPEED * delta, -PI / 2, PI / 2)
-		camera.rotation = Vector3(_pitch, _yaw, 0)
-		return
-	if Input.is_key_pressed(KEY_SHIFT):
-		var strafe := Basis(Vector3.UP, _yaw) * Vector3(x, 0, 0)
-		camera.position += (strafe + Vector3(0, -y, 0)) * _speed * delta
-		return
-	_yaw -= x * LOOK_KEY_SPEED * delta
-	camera.rotation = Vector3(_pitch, _yaw, 0)
-	var forward := Basis(Vector3.UP, _yaw) * Vector3(0, 0, y)
-	camera.position += forward * _speed * delta
+	var basis := camera.global_transform.basis
+	camera.position += (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z) * _speed * delta
 
 
 func _key_axis(neg: Key, pos: Key) -> float:
@@ -1234,7 +1225,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask != 0:
 		_yaw -= event.relative.x * 0.004
 		_pitch = clampf(_pitch - event.relative.y * 0.004, -PI / 2, PI / 2)
-		camera.rotation = Vector3(_pitch, _yaw, 0)
+		camera.rotation = Vector3(_pitch, _yaw, _roll)
 	elif event is InputEventMouseButton and event.pressed:
 		var forward := -camera.global_transform.basis.z
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
