@@ -329,5 +329,6 @@ Routine names from the original's code in brackets.
 - [ ] MT-32 output (user-supplied ROMs) **(not built)**
 - [ ] PC speaker, Tandy, AdLib options **(not built)**
 
-- [ ] H3D car meshes (Chocolate Stunts' `ST<id>.H3D`, car1 only): MCMU front and sides compared with Chocolate frames by eye and matching; rear not compared; car0 and car2 not used **(built, partly compared)**
-- [x] All cars at eight angles against Chocolate Stunts frames by eye (`tools/inspection.sh`, 2026-11-11): the user judged every car good after the plain depth change; the McMurtry's rear, the shadow strength and the Tesla's headlight size are still not compared against matching Chocolate frames
+- [x] H3D car meshes (Chocolate Stunts' `ST<id>.H3D`, car1 only; MCMU): validated by the user with the other cars (2026-11-11); car0 and car2 not used
+- [x] All cars at eight angles against Chocolate Stunts (`tools/inspection.sh`, 2026-11-11): the original game's 16, TERR, MCMU and the 149 imported zakstunts cars; the user validated them all ("All cars work. Validated."), compared by eye with Chocolate frames for the cars he sent pairs for, McMurtry rear included. Still open: the car shadow strength and the Tesla's headlight size against matching Chocolate frames
+- [ ] Car ground offset (Chocolate's `shape3d_car_ground.c`): every car drawn with its lowest point on the tire contact plane, then lowered by the surface bias **(built 2026-11-11; FLAG and COUN checked by eye only; the all-cars validation above predates it and needs "inspection time" again)**

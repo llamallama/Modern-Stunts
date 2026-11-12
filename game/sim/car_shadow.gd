@@ -59,11 +59,13 @@ var height := 0.0
 var node: MeshInstance3D
 var _material := ShaderMaterial.new()
 var _image: Image
+var _ground_offset := 0  # CarGround.offset: the car is drawn that far below its origin, the contact plane with it
 
 
 ## The shadow for a car shape (vertices as they are when the car stands still).
-static func create(shape: StuntsShape) -> CarShadow:
+static func create(shape: StuntsShape, ground_offset := 0) -> CarShadow:
 	var s := CarShadow.new()
+	s._ground_offset = ground_offset
 	s._build(shape)
 	return s
 
@@ -168,7 +170,7 @@ func _quad() -> ArrayMesh:
 	var x1 := max_x + reach
 	var z0 := min_z - reach
 	var z1 := max_z + reach
-	var y := (GROUND + LIFT) * ShapeMesh.SCALE
+	var y := (GROUND + _ground_offset + LIFT) * ShapeMesh.SCALE
 	var a := Vector3(x0 * ShapeMesh.SCALE, y, -z0 * ShapeMesh.SCALE)
 	var b := Vector3(x1 * ShapeMesh.SCALE, y, -z0 * ShapeMesh.SCALE)
 	var c := Vector3(x1 * ShapeMesh.SCALE, y, -z1 * ShapeMesh.SCALE)

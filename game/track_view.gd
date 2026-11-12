@@ -28,6 +28,7 @@ var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
 var _wheel_shape: CarWheelShape
 var _car_shadow: CarShadow
+var _car_ground_offset := 0  # CarGround.offset of the neutral model
 ## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
 ## interpolated like the car (the original draws once per tick).
 var _cam_prev := {}
@@ -374,6 +375,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_car_node = MeshInstance3D.new()
 	add_child(_car_node)
 	_car_shape = shape
+	_car_ground_offset = CarGround.offset(shape)
 	_wheel_shape = CarWheelShape.new(shape)
 	_make_car_visuals(_car_node, shape)
 	var flags := _flags()
@@ -580,6 +582,9 @@ func _update_drive_view(alpha: float) -> void:
 	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
 	_car_node.visible = _sim.crash_state != 2
 	_car_node.basis = _prev_basis.slerp(_sim.body_basis(), alpha)
+	# frame_hires_car_render_offset: the model's lowest point goes to the tire contact plane, then the road bias lower
+	var bias := CarGround.surface_bias(_sim.surface_whl, _sim.wheels.whl1, TrackMap.GRASS)
+	_car_node.position += (_car_node.basis * Vector3(0, -_car_ground_offset, 0) - Vector3(0, bias, 0)) * ShapeMesh.SCALE
 	if _car_shadow != null:
 		_car_shadow.update(_car_node.basis)
 	if _sim.camera.mode == 0:
@@ -1174,7 +1179,7 @@ func _make_car_visuals(node: MeshInstance3D, shape: StuntsShape) -> void:
 	_depth_lines = MeshInstance3D.new()
 	node.add_child(_depth_lines)
 	_depth_wheel_facing = -1
-	_car_shadow = CarShadow.create(shape)
+	_car_shadow = CarShadow.create(shape, _car_ground_offset)
 	node.add_child(_car_shadow.node)
 
 
