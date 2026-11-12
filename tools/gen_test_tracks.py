@@ -91,3 +91,14 @@ put_item(items, 15, 10, 0x26, 0)
 for n in range(11, 15):
     put_item(items, 15, n, ROAD, 0)
 write('bridge.trk', items, terrain)
+
+# Corkscrew (vcor 0x55, two tiles north) on a plain road, placed near the free camera's start
+# (column 15, just south of the grid): start line, 3 road, vcor, 2 road.
+items, terrain = blank()
+put_item(items, 15, 22, FINISH, 0)
+for n in range(23, 26):
+    put_item(items, 15, n, ROAD, 0)
+put_item(items, 15, 26, 0x55, 1)
+for n in range(28, 30):
+    put_item(items, 15, n, ROAD, 0)
+write('corkscrew.trk', items, terrain)

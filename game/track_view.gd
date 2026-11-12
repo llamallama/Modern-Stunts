@@ -12,7 +12,8 @@ const HILL_ROAD_BASE := 182
 var data: StuntsData
 var data_dir := ""
 var track: Track
-var meshes: ShapeMesh
+var meshes: ShapeMesh  # cars, crash pieces, colors
+var track_meshes: TrackMesh  # every track shape: roads, scenery, signs (see track_mesh.gd)
 var camera: Camera3D
 var _yaw := 0.0
 var _pitch := -0.6
@@ -79,6 +80,7 @@ var _status: Label
 var _start_place := PackedFloat64Array()
 
 const MOVE_SPEED := 5.0
+const FAST_FACTOR := 5.0  # holding Ctrl multiplies the free camera speed
 const LOOK_KEY_SPEED := 0.8
 const WHEEL_STEP := 8.0
 
@@ -101,6 +103,7 @@ func _ready() -> void:
 	data = StuntsData.load_dir(dir)
 	track = Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
 	meshes = ShapeMesh.new(data)
+	track_meshes = TrackMesh.new(data)
 
 	var env := WorldEnvironment.new()
 	_world_env = env
@@ -633,7 +636,7 @@ func _update_drive_view(alpha: float) -> void:
 func _build_help() -> void:
 	var layer := CanvasLayer.new()
 	_help = Label.new()
-	_help.text = "Up/Down: forward/back   Left/Right: turn (Shift: strafe)   A/S: roll   W/R: tilt up/down   Z/C: up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   1 top view   2 south view   3 north view   4 ground level   H hide this"
+	_help.text = "Up/Down: forward/back   Left/Right: turn (Shift: strafe)   A/S: roll   W/R: tilt up/down   Z/C: up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   Ctrl: faster   1 top view   2 south view   3 north view   4 ground level   H hide this"
 	_help.position = Vector2(12, 8)
 	_help.add_theme_color_override("font_color", Color.WHITE)
 	_help.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -726,7 +729,7 @@ func _overlay_object(index: int) -> Array:
 func _build_signs() -> void:
 	for sign_data in _sim.track_map.signs:
 		var node := MeshInstance3D.new()
-		node.mesh = meshes.get_mesh(TrackObjects.TABLE[212 + sign_data.type][0], 0)
+		node.mesh = track_meshes.get_mesh(TrackObjects.TABLE[212 + sign_data.type][0], 0)
 		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
 		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
 		add_child(node)
@@ -1008,7 +1011,7 @@ func _update_debris() -> void:
 			node.mesh = _car_debris_meshes[d.shape[i] - 4]
 			base = _car_node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
 		else:
-			node.mesh = meshes.get_mesh("exp%d" % d.shape[i], 0)
+			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
 			base = Vector3(_sim.track_map.signs[d.owner[i] - 2].pos)
 		var p := base + offset
 		node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
@@ -1041,7 +1044,7 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 ## Places a shape at tile coordinates (tile units; +row is north) and a height
 ## in original units.
 func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false) -> MeshInstance3D:
-	var mesh := meshes.get_mesh(shape_name, paint)
+	var mesh := track_meshes.get_mesh(shape_name, paint)
 	if mesh == null:
 		return null
 	var node := MeshInstance3D.new()
@@ -1049,12 +1052,12 @@ func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_r
 	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
 	node.rotation.y = -TAU * float(rotation) / 1024.0
 	add_child(node)
-	var masks := meshes.line_masks(shape_name)
+	var masks := track_meshes.line_masks(shape_name)
 	if not masks.is_empty():
 		var groups := []
 		for mask in masks:
 			var lines := MeshInstance3D.new()
-			lines.mesh = meshes.line_mesh(shape_name, paint, mask)
+			lines.mesh = track_meshes.line_mesh(shape_name, paint, mask)
 			node.add_child(lines)
 			groups.append([mask, lines])
 		_line_objects.append({"node": node, "name": shape_name, "rotation": rotation, "unk": 0x400 if multi_tile else 0x800, "groups": groups})
@@ -1068,11 +1071,11 @@ func _update_animated() -> void:
 		return
 	_shown_paint = paint
 	for entry in _animated:
-		entry[0].mesh = meshes.get_mesh(entry[1], paint)
+		entry[0].mesh = track_meshes.get_mesh(entry[1], paint)
 	for object in _line_objects:
 		if _animated.any(func(entry): return entry[0] == object.node):
 			for group in object.groups:
-				group[1].mesh = meshes.line_mesh(object.name, paint, group[0])
+				group[1].mesh = track_meshes.line_mesh(object.name, paint, group[0])
 
 
 ## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
@@ -1232,8 +1235,8 @@ func _view_sector(v: Vector3) -> int:
 
 
 ## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
-## switches to strafing (Left/Right) and height (Up/Down); Ctrl+Up/Down looks up
-## and down. Page Up/Down double or halve the speed.
+## switches to strafing (Left/Right) and height (Up/Down); Ctrl held flies FAST_FACTOR
+## times faster. Page Up/Down double or halve the speed.
 func _process(delta: float) -> void:
 	if _scripted:
 		return
@@ -1269,7 +1272,8 @@ func _process_free(delta: float) -> void:
 	if move == Vector3.ZERO:
 		return
 	var basis := camera.global_transform.basis
-	camera.position += (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z) * _speed * delta
+	var boost := FAST_FACTOR if Input.is_key_pressed(KEY_CTRL) else 1.0  # holding Ctrl flies faster
+	camera.position += (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z) * _speed * boost * delta
 
 
 func _key_axis(neg: Key, pos: Key) -> float:
@@ -1465,7 +1469,7 @@ func _update_sky() -> void:
 	var clouds := Horizon.clouds(cam_y, heading, pitch, roll, _cloud_random)
 	for i in clouds.size():
 		var node := _cloud_nodes[i]
-		node.mesh = meshes.get_mesh(clouds[i].shape, 0)
+		node.mesh = track_meshes.get_mesh(clouds[i].shape, 0)
 		# the shape is turned by the same matrix as its position (heading cancels), original axes -> Godot's (x, y, -z).
 		# It is placed CLOUD_SCALE times as far and as big, which looks the same, so that the camera's far plane does not cut it.
 		var bx := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.RIGHT), pitch, roll))

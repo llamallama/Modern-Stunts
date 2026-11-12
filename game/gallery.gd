@@ -109,10 +109,10 @@ func _shapes(only: String) -> void:
 			await _shot("%s/shapes/%s/%s.png" % [out, shape_name, v[0]])
 		# every other paint job from the near high three-quarter view
 		for paint in range(1, mini(paints, 8)):
-			node.mesh = view.meshes.get_mesh(shape_name, paint)
+			node.mesh = view.track_meshes.get_mesh(shape_name, paint)
 			if not view._line_objects.is_empty():
 				for group in view._line_objects[0].groups:
-					group[1].mesh = view.meshes.line_mesh(shape_name, paint, group[0])
+					group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
 			_aim(center, b[1], VIEWS[4])
 			view._update_line_visibility()
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])

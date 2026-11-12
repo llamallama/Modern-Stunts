@@ -4,7 +4,7 @@ Everything to compare by hand. Tags: **(not built)** means this version does not
 
 Element ids are the track file bytes in hex. Rotations are as stored in the original table.
 
-Test tracks: `tracks/all_items_1..3.trk`, `tracks/terrain_all.trk`, `tracks/surfaces.trk`, `tracks/bridge.trk`, `tracks/ramp_s.trk`. The game runs at full monitor resolution, with no pixelated look and no graphics detail settings, so those are not compared. Everything is compared against the original at its highest detail setting. Useful flags: `--track=`, `--place=col,row,heading`, `--car=`, `--chase=back,up,right`, `--free`. The all_items tracks were not built to pass the original's track check, so confirm the original will load them.
+Test tracks: `tracks/corkscrew.trk` (one corkscrew on a plain road, just ahead of the free camera's start), `tracks/all_items_1..3.trk`, `tracks/terrain_all.trk`, `tracks/surfaces.trk`, `tracks/bridge.trk`, `tracks/ramp_s.trk`. The game runs at full monitor resolution, with no pixelated look and no graphics detail settings, so those are not compared. Everything is compared against the original at its highest detail setting. Useful flags: `--track=`, `--place=col,row,heading`, `--car=`, `--chase=back,up,right`, `--free`. The all_items tracks were not built to pass the original's track check, so confirm the original will load them.
 
 ## Test tracks, in order
 
@@ -45,7 +45,7 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] Backdrop scrolls correctly when turning and pitching (built; roll != 0 never looked at; not compared)
 - [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
 - [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
-- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(plain depth test like Chocolate Stunts, attached decals by its family rule in two parts, see PROGRESS.md 2026-11-11 "Visibility made plain depth"; checked by eye on the Tesla and the McMurtry, the stock cars and two fixed track views)**
+- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(cars: plain depth test like Chocolate Stunts, attached decals by its family rule in two parts, see PROGRESS.md 2026-11-11 "Visibility made plain depth"; checked by eye on the Tesla and the McMurtry, the stock cars and two fixed track views. Track shapes: `TrackMesh`, c5be5e4's layer bias/push path, see PROGRESS.md 2026-11-12; only the corkscrew checked so far)**
 - [ ] Dithered materials: drawn as a full resolution pixel hatch as Chocolate Stunts does (the original uses 320x200 pixels) **(built; FETR grille and COUN tail lights compared by eye with Chocolate frames, bridges and fences not compared)**
 - [ ] Line width near and far **(approx)**, measured from your screenshots
 - [ ] Lines hidden or shown by view angle (per-primitive view masks)
@@ -78,7 +78,7 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] `offl` (v47 paints3 p3:1 p4:15). Span 0. Elements: paint 0: 4B 0°, 4C 270°, 4D 180°, 4E 90°; paint 1: 7E 0°, 7F 270°, 80 180°, 81 90°; paint 2: 8B 0°, 8C 270°, 8D 180°, 8E 90°
 - [ ] `offr` (v47 paints3 p3:1 p4:15). Span 0. Elements: paint 0: 4F 0°, 50 270°, 51 180°, 52 90°; paint 1: 82 0°, 83 270°, 84 180°, 85 90°; paint 2: 8F 0°, 90 270°, 91 180°, 92 90°
 - [ ] `hpip` (v48 paints1 p4:21). Span 0. Elements: paint 0: 53 0°, 54 90°
-- [ ] `vcor` (v92 paints1 p4:29). Span 1,2. Elements: paint 0: 55 0°, 56 90°
+- [x] `vcor` (v92 paints1 p4:29) **(looks right to the user, who knows the original by memory, 2026-11-12, free camera on `tracks/corkscrew.trk`; not compared frame by frame)**. Span 1,2. Elements: paint 0: 55 0°, 56 90°
 - [ ] `sofl` (v128 paints3 p3:2 p4:37 p5:1). Span 3. Elements: paint 0: 57 0°, 58 270°, 59 180°, 5A 90°
 - [ ] `sofr` (v128 paints3 p3:2 p4:37 p5:1). Span 3. Elements: paint 0: 5B 0°, 5C 270°, 5D 180°, 5E 90°
 - [ ] `sram` (v38 paints1 p3:2 p4:11). Span 0. Elements: paint 0: 5F 90°, 60 270°, 61 0°, 62 180°
@@ -273,7 +273,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Bridges
 - [ ] Chicanes
 - [ ] Loops: without steering and with **(never compared)**
-- [ ] Corkscrews, up and down **(never compared; a report of the road vanishing at an angle is open, the ground-plane fix may cover it)**
+- [ ] Corkscrews, up and down **(the look is judged right by the user from memory, 2026-11-12; driving through them up and down is still not checked, and the old report of the road vanishing at an angle is not confirmed fixed)**
 - [ ] Tunnels
 - [ ] Pipes and pipe entrances **(never compared)**
 - [ ] Half pipe **(never compared)**
@@ -332,3 +332,5 @@ Routine names from the original's code in brackets.
 - [x] H3D car meshes (Chocolate Stunts' `ST<id>.H3D`, car1 only; MCMU): validated by the user with the other cars (2026-11-11); car0 and car2 not used
 - [x] All cars at eight angles against Chocolate Stunts (`tools/inspection.sh`, 2026-11-11): the original game's 16, TERR, MCMU and the 149 imported zakstunts cars; the user validated them all ("All cars work. Validated."), compared by eye with Chocolate frames for the cars he sent pairs for, McMurtry rear included. Still open: the car shadow strength and the Tesla's headlight size against matching Chocolate frames
 - [ ] Car ground offset (Chocolate's `shape3d_car_ground.c`): every car drawn with its lowest point on the tire contact plane, then lowered by the surface bias **(built 2026-11-11; FLAG and COUN checked by eye only; the all-cars validation above predates it and needs "inspection time" again)**
+
+- Corkscrew regression (2026-11-12, fixed by the renderer split): `tracks/corkscrew.trk`, free-fly around the `vcor`; the wall stays solid red, nothing red on the road, the same at every camera height. After the split also look at road markings, the gas station, loops and the other track shapes (they should look as in c5be5e4) and run inspection time (cars unchanged).
