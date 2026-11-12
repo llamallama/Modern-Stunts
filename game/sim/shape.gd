@@ -32,23 +32,31 @@ static func vertex_count(type: int) -> int:
 
 
 static func parse(data: PackedByteArray) -> StuntsShape:
+	if data.size() < 4:
+		return null
 	var s := StuntsShape.new()
 	var num_verts := data[0]
 	var num_prims := data[1]
 	s.num_paints = data[2]
 	var pos := 4
+	if pos + num_verts * 6 + num_prims * 8 > data.size():
+		return null
 	for i in num_verts:
 		s.verts.append(Vector3(data.decode_s16(pos), data.decode_s16(pos + 2), data.decode_s16(pos + 4)))
 		pos += 6
 	var cull1_start := pos
 	pos += num_prims * 8  # two culling tables, 4 bytes per primitive each
 	for i in num_prims:
+		if pos + 2 + s.num_paints > data.size():
+			return null
 		var type := data[pos]
 		var flags := data[pos + 1]
 		pos += 2
 		var materials := data.slice(pos, pos + s.num_paints)
 		pos += s.num_paints
 		var count := vertex_count(type)
+		if pos + count > data.size():
+			return null
 		var indices := PackedInt32Array()
 		for k in count:
 			indices.append(data[pos + k])

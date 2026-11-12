@@ -123,6 +123,7 @@ func _shapes(only: String) -> void:
 func _cars(only: String) -> void:
 	var ids := StuntsData.car_ids(view.data_dir)
 	view.camera.near = 0.1  # the car's line depth is pulled towards the camera; keep it from being clipped at close range
+	var only_views := OS.get_environment("GALLERY_VIEWS")  # debug: a comma list of view names; only those, straight, no brake
 	for id in ids:
 		if only != "" and only != id:
 			continue
@@ -146,6 +147,8 @@ func _cars(only: String) -> void:
 				view._sim.steering_angle = lock[1]
 				view._sim.is_braking = brake
 				for v in VIEWS:
+					if only_views != "" and (lock[1] != 0 or brake or not v[0] in only_views.split(",")):
+						continue
 					if lock[1] != 0 and not v[0] in ["near_south", "near_north", "top", "near_3q_high_se"]:
 						continue
 					var lifted: bool = v[2] < 0.0

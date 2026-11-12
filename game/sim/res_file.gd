@@ -11,6 +11,10 @@ static func load_file(path: String) -> ResFile:
 	if raw.is_empty():
 		push_error("Cannot read %s" % path)
 		return null
+	# a plain archive starts with its own size; its first byte can look like a packed file's type byte
+	# (a size whose low byte is 1 or 2), so a file that states its own length is never unpacked
+	if raw.size() >= 6 and raw.decode_u32(0) == raw.size():
+		return parse(raw)
 	var data := Pack.unpack(raw)
 	return parse(data if not data.is_empty() else raw)
 
