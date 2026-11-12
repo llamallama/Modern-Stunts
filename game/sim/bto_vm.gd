@@ -28,7 +28,8 @@ const TRAKDATA := [
 ]
 const TCOMP_OFFSET := 0x6C00  # track_setup's "tcomp" work block, 0x380 bytes
 const WALLS_OFFSET := 0x7000
-const FAR_SIZE := 0x7600
+const PLANES_OFFSET := 0x7600  # GAME.PRE's `plan` chunk, 0x22 bytes per plane (planptr)
+const FAR_SIZE := 0xC000
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -72,6 +73,11 @@ const MOVSW := 37
 const IDIV := 38
 const RCR := 39
 const DIV := 40
+const REPMOVSW := 41
+const MUL := 42
+const RCL := 43
+const LOOP := 44
+const NOP := 45
 
 const SINTAB := [
 	0, 101, 201, 302, 402, 503, 603, 704, 804, 904, 1005, 1105, 1205, 1306, 1406, 1506, 1606, 1706, 1806, 1906, 2006, 2105, 2205, 2305, 2404, 2503, 2603, 2702, 2801, 2900, 2999, 3098, 3196, 3295, 3393, 3492, 3590, 3688, 3786, 3883, 3981, 4078, 4176, 4273, 4370, 4467, 4563, 4660, 4756, 4852, 4948, 5044, 5139, 5235, 5330, 5425, 5520, 5614, 5708, 5803, 5897, 5990, 6084, 6177, 6270, 6363, 6455, 6547, 6639, 6731, 6823, 6914, 7005, 7096, 7186, 7276, 7366, 7456, 7545, 7635, 7723, 7812, 7900, 7988, 8076, 8163, 8250, 8337, 8423, 8509, 8595, 8680, 8765, 8850, 8935, 9019, 9102, 9186, 9269, 9352, 9434, 9516, 9598, 9679, 9760, 9841, 9921, 10001, 10080, 10159, 10238, 10316, 10394, 10471, 10549, 10625, 10702, 10778, 10853, 10928, 11003, 11077, 11151, 11224, 11297, 11370, 11442, 11514, 11585, 11656, 11727, 11797, 11866, 11935, 12004, 12072, 12140, 12207, 12274, 12340, 12406, 12472, 12537, 12601, 12665, 12729, 12792, 12854, 12916, 12978, 13039, 13100, 13160, 13219, 13279, 13337, 13395, 13453, 13510, 13567, 13623, 13678, 13733, 13788, 13842, 13896, 13949, 14001, 14053, 14104, 14155, 14206, 14256, 14305, 14354, 14402, 14449, 14497, 14543, 14589, 14635, 14680, 14724, 14768, 14811, 14854, 14896, 14937, 14978, 15019, 15059, 15098, 15137, 15175, 15213, 15250, 15286, 15322, 15357, 15392, 15426, 15460, 15493, 15525, 15557, 15588, 15619, 15649, 15679, 15707, 15736, 15763, 15791, 15817, 15843, 15868, 15893, 15917, 15941, 15964, 15986, 16008, 16029, 16049, 16069, 16088, 16107, 16125, 16143, 16160, 16176, 16192, 16207, 16221, 16235, 16248, 16261, 16273, 16284, 16295, 16305, 16315, 16324, 16332, 16340, 16347, 16353, 16359, 16364, 16369, 16373, 16376, 16379, 16381, 16383, 16384, 16384
@@ -92,6 +98,11 @@ var trace: Array[int] = []
 var camera_bp := 0
 var trace_sp: Array[int] = []
 var tracing := false
+## The instructions being run: the translated routines, or a few instructions set by game/tools/test_vm.gd.
+var program: Array = BtoData.PROGRAM
+## Debugging: pc -> bp offsets of local words to record in watch_log when tracing passes that pc.
+var watches := {}
+var watch_log: Array = []
 
 
 func _init() -> void:
@@ -105,6 +116,7 @@ func _init() -> void:
 		offset += entry[1]
 	_w16(_sym("wallptr"), WALLS_OFFSET)
 	_w16(_sym("wallptr") + 2, FAR_SEGMENT)
+	_w16(_sym("planptr"), PLANES_OFFSET)
 	_w16(_sym("planptr") + 2, FAR_SEGMENT)
 	# restunts.c init_row_tables
 	for i in 30:
@@ -133,6 +145,12 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 		_w16(a, walls[i].x)
 		_w16(a + 2, walls[i].y)
 		_w16(a + 4, walls[i].z)
+
+
+## Copies GAME.PRE's plane records where planptr points, for the translated plane routines.
+func load_planes(chunk: PackedByteArray) -> void:
+	for i in mini(chunk.size(), FAR_SIZE - PLANES_OFFSET):
+		mem[FAR_LINEAR + PLANES_OFFSET + i] = chunk[i]
 
 
 ## Runs the original's track_setup; returns its error code (0 = valid track).
@@ -255,6 +273,11 @@ func _sym(name: String) -> int:
 	return BtoData.SYMBOLS[name]
 
 
+## Runs any translated routine with cdecl word arguments (tests); the result is in `regs`.
+func call_proc(entry: String, args: Array) -> void:
+	_start(entry, args)
+
+
 func _start(entry: String, args: Array) -> void:
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
 	es = 0
@@ -271,7 +294,6 @@ func _start(entry: String, args: Array) -> void:
 
 
 func _run() -> void:
-	var program: Array = BtoData.PROGRAM
 	var guard := 0
 	while pc != END:
 		guard += 1
@@ -282,6 +304,11 @@ func _run() -> void:
 		if tracing:
 			trace.append(pc)
 			trace_sp.append(regs[4] | (regs[5] << 16))
+			if watches.has(pc):
+				var seen := [pc]
+				for off in watches[pc]:
+					seen.append(_r16s((regs[5] + off) & 0xFFFF))
+				watch_log.append(seen)
 		pc += 1
 		var op: int = ins[0]
 		match op:
@@ -435,6 +462,35 @@ func _run() -> void:
 				_w16(regs[7] + (es << 4), _r16(regs[6] + (ds << 4)))
 				regs[6] = (regs[6] + 2) & 0xFFFF
 				regs[7] = (regs[7] + 2) & 0xFFFF
+			MUL:  # unsigned: ax * operand -> dx:ax, or al * operand -> ax
+				if ins[1] == 8:
+					var product8 := (regs[0] & 0xFF) * (_rd(ins[2], 8) & 0xFF)
+					regs[0] = product8 & 0xFFFF
+					cf = (product8 >> 8) != 0
+				else:
+					var product := regs[0] * _rd(ins[2], 16)
+					regs[0] = product & 0xFFFF
+					regs[2] = (product >> 16) & 0xFFFF
+					cf = regs[2] != 0
+				of = cf
+			RCL:  # by 1
+				var rcl_bits: int = ins[1]
+				var rcl_a := _rd(ins[2], rcl_bits)
+				var rcl_in := 1 if cf else 0
+				cf = (rcl_a & (1 << (rcl_bits - 1))) != 0
+				_wr(ins[2], rcl_bits, ((rcl_a << 1) | rcl_in) & ((1 << rcl_bits) - 1))
+			LOOP:
+				regs[1] = (regs[1] - 1) & 0xFFFF
+				if regs[1] != 0:
+					pc = ins[2][1]
+			NOP:
+				pass
+			REPMOVSW:  # repne movsw: cx words
+				while regs[1] != 0:
+					_w16(regs[7] + (es << 4), _r16(regs[6] + (ds << 4)))
+					regs[6] = (regs[6] + 2) & 0xFFFF
+					regs[7] = (regs[7] + 2) & 0xFFFF
+					regs[1] = (regs[1] - 1) & 0xFFFF
 			IDIV:
 				var dividend := _to_signed(regs[0] | (regs[2] << 16), 32)
 				var divisor := _to_signed(_rd(ins[2], 16), 16)
@@ -459,8 +515,8 @@ func _run() -> void:
 func _jump(target: Array) -> void:
 	if target[0] == 3:
 		pc = target[1]
-	else:  # table
-		pc = BtoData.TABLES[target[1]][regs[3] >> 1]
+	else:  # table, indexed by bx unless another register is given
+		pc = BtoData.TABLES[target[1]][regs[target[2] if target.size() > 2 else 3] >> 1]
 
 
 func _call(target: Array) -> void:
@@ -498,6 +554,25 @@ func _call(target: Array) -> void:
 			regs[0] = q & 0xFFFF
 			regs[2] = (q >> 16) & 0xFFFF
 			regs[4] += 8
+		"__aFuldiv":
+			var unum := _r16(regs[4]) | (_r16(regs[4] + 2) << 16)
+			var uden := _r16(regs[4] + 4) | (_r16(regs[4] + 6) << 16)
+			var uq := (unum / uden) if uden != 0 else 0
+			regs[0] = uq & 0xFFFF
+			regs[2] = (uq >> 16) & 0xFFFF
+			regs[4] += 8
+		"mat_rot_x", "mat_rot_y":
+			# arguments: matrix to fill, angle
+			var rot := Mat14.rot_x(_r16s(regs[4] + 2)) if target[1] == "mat_rot_x" else Mat14.rot_y(_r16s(regs[4] + 2))
+			var rot_at := _r16(regs[4])
+			for i in 9:
+				_w16(rot_at + i * 2, rot[i])
+		"update_crash_state":
+			crash_calls.append(_r16s(regs[4]))  # the kind; the routine itself is not run
+		"state_op_unk":
+			debris_calls.append([_r16s(regs[4]), _r16s(regs[4] + 2), _r16(regs[4] + 4)])
+		"audio_unk3", "car_car_speed_adjust_maybe":
+			pass
 		"mmgr_alloc_resbytes":
 			regs[0] = TCOMP_OFFSET
 			regs[2] = FAR_SEGMENT
@@ -527,6 +602,18 @@ func _call(target: Array) -> void:
 			camera_bp = regs[5]  # the frame of update_frame_camera, kept for reading its locals
 		_:
 			push_error("unknown native " + str(target[1]))
+
+
+## update_crash_state and state_op_unk calls of the last update_player_state run.
+var crash_calls: Array[int] = []
+var debris_calls: Array = []
+
+
+## The original's update_player_state for the player (state.playerstate, simd_player), no opponent.
+func run_player_tick() -> void:
+	crash_calls.clear()
+	debris_calls.clear()
+	_start("update_player_state", [_sym("state.playerstate"), _sym("simd_player"), _sym("state.opponentstate"), _sym("simd_player"), 0])
 
 
 ## Planes of GAME.PRE for the plane routines (set by TrackMap).

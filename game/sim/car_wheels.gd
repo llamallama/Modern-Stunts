@@ -26,7 +26,11 @@ var rc5: Array[int] = [0, 0, 0, 0]
 var whl1: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var whl2: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var hard_landing := false
-var _wall_pushed := false  # a wall moved the wheels this tick: later resets must keep that move
+var passes := 0  # wheel passes the last tick took (5: gave up, the "5 passes" crash)
+## Set when this tick used a wheel's stored angle (var_140someWhlData) although the car had no speed: the
+## original only stores that angle while moving and otherwise reads what an earlier call left on the stack.
+var stale_angle_used := false
+var debug := false  # test_physics_diff.gd: print the wheel passes of this tick
 
 # Per tick working state.
 var _wp: Array[Vector3] = []  # vecl_1C0, wheel positions in 1/64 units
@@ -34,7 +38,7 @@ var _wprev: Array[Vector3] = []  # vecl_176, positions at the start of the tick
 var _wheel_ang: Array[int] = [0, 0, 0, 0]  # var_140someWhlData
 var _ip: Array[int] = [0, 0, 0, 0]  # var_16, height above the plane
 var _speed_scaled := 0
-var _mat_unk := Basis.IDENTITY
+var _mat_unk := Mat14.identity()
 var _f0 := 0
 var _e4 := Vector3.ZERO
 var _saved_pose := []  # body, pitch, roll, heading at the start of the tick
@@ -55,10 +59,10 @@ func reset(x: float, z: float, heading_units: int, y: float) -> void:
 	rc4 = [0, 0, 0, 0]
 	rc5 = [0, 0, 0, 0]
 	sim.wheel_fall = [0, 0, 0, 0]
-	var m := _rot_zxy(0, 0, heading_units)
+	var m := _mat(0, 0, heading_units)
 	var sum := 0.0
 	for i in 4:
-		var w := _mul(m, _wheel_local(i, 0)) / 64.0
+		var w := _imul(m, _wheel_local(i, 0)) / 64.0
 		var at := Vector3(x + w.x, y, z + w.z).floor()
 		if sim.track_map != null:
 			var hit := sim.track_map.probe3(Vector3i(at), Vector3i(at))
@@ -84,14 +88,46 @@ static func _mul(m: Basis, v: Vector3) -> Vector3:
 	return (m * v).floor()
 
 
+## The 14 bit fixed point versions the physics uses, as the original does (Mat14).
+static func _mat(z: int, x: int, y: int) -> PackedInt32Array:
+	return Mat14.rot_zxy(z, x, y, 0)
+
+
+static func _imul(m: PackedInt32Array, v: Vector3) -> Vector3:
+	return Vector3(Mat14.mul_vector(Vector3i(v), m))
+
+
+## vector_op_unk(a, b, out, 0) of seg012.asm: where the segment b -> a crosses z = 0, 16 bit words,
+## `imul`/`idiv`, and a LOGICAL `shr` when a.z - b.z is negative. Returns (x, y, 0).
+static func _vector_op_unk(a: Vector3i, b: Vector3i) -> Vector3i:
+	var var4 := _s16(0 - b.z) & 0xFFFF
+	var var2 := _s16(a.z - b.z) & 0xFFFF
+	if var2 >= 0x8000:
+		var4 >>= 1
+		var2 >>= 1
+	return Vector3i(
+		_s16(_tdiv(_s16(a.x - b.x) * _s16(var4), _s16(var2)) + b.x),
+		_s16(_tdiv(_s16(a.y - b.y) * _s16(var4), _s16(var2)) + b.y),
+		0)
+
+
+## polarRadius3D of (a - cross) << 6, the length the wall and plane crossings travel.
+static func _crossing_length(a: Vector3i, cross: Vector3i) -> int:
+	var d := Vector3i(_s16((a.x - cross.x) << 6), _s16((a.y - cross.y) << 6), _s16((a.z - cross.z) << 6))
+	# the result is a 16 bit word that the callers go on to use as a signed number
+	return _s16(BtoVm.polar_radius(_s16(BtoVm.polar_radius(d.x, d.y)), d.z))
+
+
+## A 32 bit product as __aFlmul leaves it (wrapped), then divided like __aFldiv (truncating).
+static func _muldiv32(a: int, b: int, divisor: int) -> int:
+	var product := (a * b) & 0xFFFFFFFF
+	if product >= 0x80000000:
+		product -= 0x100000000
+	return _tdiv(product, divisor)
+
+
 static func _w(v: Vector3) -> Vector3i:
 	return Vector3i((v / 64.0).floor())
-
-
-static func _polar(z: float, y: float) -> int:
-	if z == 0.0 and y == 0.0:
-		return 0
-	return roundi(atan2(z, y) * 1024.0 / TAU)
 
 
 ## One tick of update_player_state.
@@ -99,30 +135,30 @@ func move() -> void:
 	var s := sim
 	var map := s.track_map
 	hard_landing = false
-	_wall_pushed = false
+	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
 	_rot_y2 = -s.heading_units
 	_rot_x2 = rot_x
 	_rot_z2 = rot_z
 	var f40 := (s.front_wheel_angle >> 2) if s.on_ground else 0
 	_speed_scaled = (s.speed2 * 0x580) / 0x3C00
-	_mat_unk = _rot_zxy(-rot_z, -rot_x, s.heading_units)
+	_mat_unk = _mat(-rot_z, -rot_x, s.heading_units)
 	if rot_x != 0 or rot_z != 0:
-		s.pseudo_gravity = int(-_mul(_mat_unk, Vector3(0, 0, 0x82)).y)
+		s.pseudo_gravity = int(-_imul(_mat_unk, Vector3(0, 0, 0x82)).y)
 	else:
 		s.pseudo_gravity = 0
-	var mat_z := Basis.IDENTITY
+	var mat_z := Mat14.identity()
 	var use_z := (s.angle_z & 0x3FF) != 0
 	if use_z:
-		mat_z = _rot_zxy(0, 0, -s.angle_z)
+		mat_z = _mat(0, 0, -s.angle_z)
 	# Upside down: stick to the surface above while fast enough.
-	var up_y := _mul(_mat_unk, Vector3(0, 0x7530, 0)).y
+	var up_y := _imul(_mat_unk, Vector3(0, 0x7530, 0)).y
 	_f0 = 0
 	_e4 = Vector3.ZERO
 	if s.on_ground and up_y < 0.0:
 		if s.speed2 > 0x1E00:
 			_f0 = 192
-			_e4 = _mul(_mat_unk, Vector3(0, -192, 0))
+			_e4 = _imul(_mat_unk, Vector3(0, -192, 0))
 		else:
 			_f0 = -192
 
@@ -134,8 +170,8 @@ func move() -> void:
 		if _f0 < 0:
 			local.y -= _f0
 		if use_z:
-			local = _mul(mat_z, local)
-		var p := _mul(_mat_unk, local) + body
+			local = _imul(mat_z, local)
+		var p := _imul(_mat_unk, local) + body
 		_wprev.append(p)
 		var ang := s.wheel_angle36
 		if f40 != 0 and i < 2:
@@ -149,6 +185,7 @@ func move() -> void:
 	var pass_no := 0
 	while true:
 		pass_no += 1
+		passes = pass_no
 		if pass_no == 5:
 			s.wheel_angle36 = 0x200
 			s.crash(1, "5 passes")
@@ -174,7 +211,7 @@ func move() -> void:
 		if rot_z == 0 and rot_x == 0:
 			_wp[i].y += ee + 0x180
 		else:
-			_wp[i] += _mul(_mat_unk, Vector3(0, ee + 0x180, 0))
+			_wp[i] += _imul(_mat_unk, Vector3(0, ee + 0x180, 0))
 	_update_pose()
 	_check_top_points()
 	_publish()
@@ -196,20 +233,20 @@ func _plane_move(plane: int, length: int, wheel_angle: int) -> Vector3:
 	var map := sim.track_map
 	if plane < 0:
 		if wheel_angle != 0:
-			v = Basis(Vector3.UP, -wheel_angle * UNIT) * v
-		return _mul(_mat_unk, v)
+			v = _imul(Mat14.rot_y(-wheel_angle), v)
+		return _imul(_mat_unk, v)
 	var p: TrackMap.TrackPlane = map.planes[plane]
 	var yaw: int
 	if p.xy == _rot_x2 and p.yz == _rot_z2:
 		yaw = _rot_y2
 	else:
-		var moved := _mul(_mat_unk, v)
-		var in_plane := p.rotation.transposed() * moved
-		yaw = _polar(-in_plane.x, in_plane.z)
+		var moved := _imul(_mat_unk, v)
+		var in_plane := _imul(Mat14.transpose(p.matrix), moved)
+		yaw = BtoVm.polar_angle(-int(in_plane.x), int(in_plane.z))
 	yaw += wheel_angle
 	if yaw != 0:
-		v = Basis(Vector3.UP, -yaw * UNIT) * v
-	return _mul(p.rotation, v)
+		v = _imul(Mat14.rot_y(-yaw), v)
+	return _imul(p.matrix, v)
 
 
 ## Tests wheel i; returns true when a wall changed the move and the pass must restart.
@@ -220,6 +257,8 @@ func _wheel_pass(i: int) -> bool:
 	var hit := map.probe3(pos, Vector3i(whl1[i]))
 	s.surface_whl[i] = hit.surface
 	var ip := map.height_above(hit, pos.x, pos.y, pos.z)
+	if debug:
+		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
 		if _wall(hit, i):
 			return true
@@ -244,9 +283,13 @@ func _wheel_pass(i: int) -> bool:
 		# Below the plane.
 		var p: TrackMap.TrackPlane = map.planes[hit.plane]
 		var origin := Vector3(p.origin.x + hit.center.x, p.origin.y + hit.terrain_height, p.origin.z + hit.center.y)
-		var inverse := p.rotation.transposed()
-		var old_rel := (inverse * (Vector3(_w(_wprev[i])) - origin)).floor()
-		var new_rel := (inverse * (Vector3(_w(_wp[i])) - origin)).floor()
+		var inverse := Mat14.transpose(p.matrix)
+		var old_rel := _imul(inverse, Vector3(_w(_wprev[i])) - origin)
+		var new_rel := _imul(inverse, Vector3(_w(_wp[i])) - origin)
+		if debug:
+			print("  port below: wheel %d old_rel %s new_rel %s wp %s wprev %s" % [i, old_rel, new_rel, _wp[i], _wprev[i]])
+		if _speed_scaled == 0:
+			stale_angle_used = true
 		var penalty := false
 		if not hit.low_flag and old_rel.y < -12.0 and new_rel.y < -12.0:
 			if new_rel.y <= -24.0:
@@ -260,13 +303,14 @@ func _wheel_pass(i: int) -> bool:
 		if floorf(new_rel.y) == 0.0:
 			_wp[i] -= _plane_move(hit.plane, 0x40, _wheel_ang[i])
 		elif old_rel.y > 0.0 and new_rel.y < 0.0:
-			if not _wall_pushed:
-				_cross_plane(i, hit, old_rel, new_rel)
+			_cross_plane(i, hit, old_rel, new_rel)
 			_push_out(i, hit, penalty)
 		else:
-			if not _wall_pushed:
-				_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
+			# asmorig `loc_159AD`: from the start-of-tick position again, also after a wall moved the wheels
+			_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
 			_push_out(i, hit, penalty)
+		if debug:
+			print("  port after: wheel %d wp %s" % [i, _wp[i]])
 		_land(i)
 		return false
 	return false
@@ -275,25 +319,16 @@ func _wheel_pass(i: int) -> bool:
 ## The wheel went from above the plane to below it during the move: advance it
 ## to the crossing point, then the rest of the way along the plane.
 func _cross_plane(i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3) -> void:
-	var a := Vector3(new_rel.x, new_rel.z, -new_rel.y)  # vec_1C after the y/z exchange
-	var b := Vector3(old_rel.x, old_rel.z, -old_rel.y)  # vec_C
-	# vector_op_unk: where the segment b -> a crosses z = 0.
-	var t := 0.0 - b.z
-	var u := a.z - b.z
-	if u < 0.0:
-		t /= 2.0
-		u /= 2.0
-	var cross := Vector3(0, 0, 0)
-	if u != 0.0:
-		cross.x = floorf((a.x - b.x) * t / u + b.x)
-		cross.y = floorf((a.y - b.y) * t / u + b.y)
-	var travelled := ((a - cross) * 64.0).length()
-	var f4 := float(sim.wheel_fall[i] + _speed_scaled)
-	var f2 := f4 - travelled
-	var part := Vector3.ZERO
-	if f4 != 0.0:
-		part = ((_wp[i] - _wprev[i]) * f2 / f4).floor()
-	_wp[i] = _wprev[i] + part + _plane_move(hit.plane, int(travelled), _wheel_ang[i])
+	# asmorig/seg001.asm `loc_15A30`: both points swap y and z (z = -y), vector_op_unk finds the crossing
+	var a := Vector3i(int(new_rel.x), int(new_rel.z), int(-new_rel.y))  # vec_1C
+	var b := Vector3i(int(old_rel.x), int(old_rel.z), int(-old_rel.y))  # vec_C
+	var cross := _vector_op_unk(a, b)
+	var travelled := _crossing_length(a, cross)  # var_EE
+	var f4 := _s16(sim.wheel_fall[i] + _speed_scaled)
+	var f2 := _s16(f4 - travelled)
+	var delta := Vector3i(_wp[i]) - Vector3i(_wprev[i])
+	var part := Vector3i(_s16(_muldiv32(delta.x, f2, f4)), _s16(_muldiv32(delta.y, f2, f4)), _s16(_muldiv32(delta.z, f2, f4)))
+	_wp[i] = _wprev[i] + Vector3(part) + _plane_move(hit.plane, travelled, _wheel_ang[i])
 
 
 ## Lifts a wheel that is still under the plane straight out along the normal.
@@ -305,7 +340,7 @@ func _push_out(i: int, hit: TrackMap.Hit, penalty: bool) -> void:
 	if penalty:
 		ip = -ip + 6
 	var p: TrackMap.TrackPlane = sim.track_map.planes[hit.plane]
-	_wp[i] += _mul(p.rotation, Vector3(0, -ip * 64.0, 0))
+	_wp[i] += _imul(p.matrix, Vector3(0, _s16(-ip << 6), 0))  # neg ax; shl ax, 6 on a word
 
 
 func _land(i: int) -> void:
@@ -319,72 +354,85 @@ func _land(i: int) -> void:
 
 ## A wheel crossed a wall line: stop it there, push every wheel off the wall
 ## and slide the remainder of the move along it. Returns true if it did.
+## Follows asmorig/seg001.asm (update_player_state, from `loc_1527C`) in 16 bit words and the
+## 14 bit matrices (Mat14), and seg012.asm vector_op_unk, whose `shr` is a LOGICAL shift: the
+## restunts C port (`>> 1` on a long) and the earlier float port here computed another crossing point.
 func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	var s := sim
-	var start := Vector3(hit.wall_start.x, 0, hit.wall_start.y)
-	var turn := Basis(Vector3.UP, (-hit.wall_orientation - 0x100) * UNIT)
-	var old_pos := whl1[i]
-	var new_pos := Vector3(_w(_wp[i]))
-	var c := turn * Vector3(old_pos.x - start.x, 0, old_pos.z - start.z)  # vec_C
-	var n := turn * Vector3(new_pos.x - start.x, 0, new_pos.z - start.z)  # vec_1C
-	c = c.floor()
-	n = n.floor()
+	var start_x := int(hit.wall_start.x)
+	var start_z := int(hit.wall_start.y)
+	var turn := Mat14.rot_y(-hit.wall_orientation - 0x100)
+	var old_pos := Vector3i(whl1[i])
+	var new_pos := _w(_wp[i])
+	var c := Mat14.mul_vector(Vector3i(_s16(old_pos.x - start_x), 0, _s16(old_pos.z - start_z)), turn)  # vec_C
+	var n := Mat14.mul_vector(Vector3i(_s16(new_pos.x - start_x), 0, _s16(new_pos.z - start_z)), turn)  # vec_1C
 	if n.z > 0 and c.z > 0:
 		return false
 	if n.z < 0 and c.z < 0:
 		return false
-	_wall_pushed = true
 	var swapped := false
 	if n.z > c.z:
 		swapped = true
 		var tmp := n
 		n = c
 		c = tmp
-	var f4: float
-	var f2: float
-	if n.z == 0.0:
-		f4 = _speed_scaled
-		f2 = 0.0
-	elif c.z == 0.0:
-		f4 = 0.0
-		f2 = _speed_scaled
+	var speed := _speed_scaled
+	var f4: int
+	var f2: int
+	if n.z == 0:
+		f4 = speed
+		f2 = 0
+	elif c.z == 0:
+		f4 = 0
+		f2 = speed
 	else:
-		var t := 0.0 - c.z
-		var u := n.z - c.z
-		if u < 0.0:
-			t /= 2.0
-			u /= 2.0
-		var cross := Vector3((n.x - c.x) * t / u + c.x, (n.y - c.y) * t / u + c.y, 0)
-		cross = cross.floor()
-		f2 = ((n - cross) * 64.0).length()
-		f4 = _speed_scaled - f2
+		var cross := _vector_op_unk(n, c)
+		f2 = _crossing_length(n, cross)
+		f4 = _s16(speed - f2)
 	var along := (s.heading_units - hit.wall_orientation) & 0x3FF
-	var slide := Vector3(0, 0, f2)
+	var slide := Vector3i(0, 0, f2)
 	var wall_dir := hit.wall_orientation
 	if along < 0x100 or along > 0x300:
-		slide.x = 768.0
+		slide.x = 768
 	else:
 		wall_dir = (hit.wall_orientation + 0x200) & 0x3FF
-		slide.x = -768.0
+		slide.x = -768  # 0xFD00
 	if swapped:
 		slide.x = -slide.x
-	var wall_mat := _rot_zxy(-rot_z, -rot_x, wall_dir)
-	var push := _mul(wall_mat, slide)
+	var wall_mat := Mat14.rot_zxy(-rot_z, -rot_x, wall_dir, 0)
+	var push := Mat14.mul_vector(slide, wall_mat)
+	if debug:
+		print("  port wall: wheel %d c %s n %s swapped %s f2 %d f4 %d speed %d slide %s dir %d push %s orient %d start %d,%d" % [i, c, n, swapped, f2, f4, speed, slide, wall_dir, push, hit.wall_orientation, start_x, start_z])
 	var angle := (s.heading_units - wall_dir) & 0x3FF
 	var negative := false
 	if angle > 0x100:
 		angle = 0x400 - angle
 		negative = true
-	var limit := (0x64 - ((angle * 0x46) >> 8)) << 8
+	var limit := ((0x64 - ((angle * 0x46) >> 8)) & 0xFF) << 8
 	if s.speed2 > limit:
 		s.wheel_angle36 = -angle * 2 if negative else angle * 2
 		s.crash(1, "wall")
 	for j in 4:
-		var part := Vector3.ZERO
-		if f4 != 0.0:
-			part = ((_wp[j] - _wprev[j]) * f4 / _speed_scaled).floor()
-		_wp[j] = part + push + _wprev[j]
+		var part := Vector3i.ZERO
+		if f4 != 0:
+			var delta := Vector3i(_wp[j]) - Vector3i(_wprev[j])
+			part = Vector3i(_s16(_muldiv32(delta.x, f4, speed)), _s16(_muldiv32(delta.y, f4, speed)), _s16(_muldiv32(delta.z, f4, speed)))
+		_wp[j] = Vector3(part + push + Vector3i(_wprev[j]))
 	return true
+
+
+## A 16 bit word as a signed number.
+static func _s16(v: int) -> int:
+	v &= 0xFFFF
+	return v - 0x10000 if v >= 0x8000 else v
+
+
+## Integer division truncating towards zero, as idiv and __aFldiv do.
+static func _tdiv(a: int, b: int) -> int:
+	if b == 0:
+		return 0
+	var q := absi(a) / absi(b)
+	return -q if (a < 0) != (b < 0) else q
 
 
 ## carState_rc_op: suspension travel of wheel w given its height above the plane.
@@ -428,56 +476,67 @@ func _suspension(ip: int, w: int) -> int:
 	return old + delta
 
 
-## Body position, heading, pitch and roll from the four wheel positions.
+## Body position, heading, pitch and roll from the four wheel positions
+## (asmorig/seg001.asm from `code_update_globalPos`): 16 bit words, polarAngle's table, Mat14.
 func _update_pose() -> void:
 	var s := sim
-	body = (_wp[0] + _wp[1] + _wp[2] + _wp[3]) / 4.0
-	body = body.floor()
-	var v: Array[Vector3] = []
+	body = ((_wp[0] + _wp[1] + _wp[2] + _wp[3]) / 4.0).floor()  # the sum >> 2
+	var v: Array[Vector3i] = []
 	for i in 4:
-		v.append(_wp[i] - body)
+		var d := _wp[i] - body
+		v.append(Vector3i(_s16(int(d.x)), _s16(int(d.y)), _s16(int(d.z))))
 	if body.y < 0.0:
 		body.y = 0.0
-	body.x = clampf(body.x, 0xF00, 0x1DF0FF)
-	body.z = clampf(body.z, 0xF00, 0x1DF0FF)
-	var ee := v[3].x + v[2].x - v[0].x - v[1].x
-	var f2 := v[3].z + v[2].z - v[0].z - v[1].z
-	var minus_y := _polar(ee, -f2) & 0x3FF
+	body.x = _clamp_position(body.x)
+	body.z = _clamp_position(body.z)
+	var ee := _s16(v[3].x + v[2].x - v[0].x - v[1].x)
+	var f2 := _s16(v[3].z + v[2].z - v[0].z - v[1].z)
+	var minus_y := BtoVm.polar_angle(ee, _s16(-f2)) & 0x3FF
 	s.heading_units = (-minus_y) & 0x3FF
-	var unyaw := Basis(Vector3.UP, minus_y * UNIT)
+	var unyaw := Mat14.rot_y(minus_y)
 	for i in 4:
-		v[i] = _mul(unyaw, v[i])
-	f2 = v[3].z + v[2].z - v[0].z - v[1].z
-	var f4 := v[3].y + v[2].y - v[0].y - v[1].y
-	if f4 == 0.0 and f2 < 0.0:
+		v[i] = Mat14.mul_vector(v[i], unyaw)
+	f2 = _s16(v[3].z + v[2].z - v[0].z - v[1].z)
+	var f4 := _s16(v[3].y + v[2].y - v[0].y - v[1].y)
+	if f4 == 0 and f2 < 0:
 		rot_x = 0
 	else:
-		rot_x = _polar(-f2, f4) - 0x100
+		rot_x = _s16(BtoVm.polar_angle(_s16(-f2), f4) - 0x100)
 		if absi(rot_x) < 2:
 			rot_x = 0
 	if rot_x != 0:
-		var unpitch := Basis(Vector3.RIGHT, rot_x * UNIT)
+		var unpitch := Mat14.rot_x(rot_x)
 		for i in 4:
-			v[i] = _mul(unpitch, v[i])
-	f2 = v[1].x + v[2].x - v[0].x - v[3].x
-	f4 = v[1].y + v[2].y - v[0].y - v[3].y
-	if f4 == 0.0 and f2 > 0.0:
+			v[i] = Mat14.mul_vector(v[i], unpitch)
+	f2 = _s16(v[1].x + v[2].x - v[0].x - v[3].x)
+	f4 = _s16(v[1].y + v[2].y - v[0].y - v[3].y)
+	if f4 == 0 and f2 > 0:
 		rot_z = 0
 	else:
-		rot_z = _polar(f2, f4) - 0x100
+		rot_z = _s16(BtoVm.polar_angle(f2, f4) - 0x100)
 		if absi(rot_z) < 2:
 			rot_z = 0
+
+
+## The position clamp of the asm: past 0x1DF100 it becomes 0x1DF0FF, below 0xF00 it becomes 0xF00.
+static func _clamp_position(v: float) -> float:
+	if v > 0x1DF100:
+		return 0x1DF0FF
+	if v < 0xF00:
+		return 0xF00
+	return v
 
 
 ## The points on top of the car must not go through a plane: that is a crash.
 func _check_top_points() -> void:
 	var s := sim
 	var map := s.track_map
-	var m := _rot_zxy(-rot_z, -rot_x, s.heading_units)
-	var top := s.car.collide_box.y * 64.0
+	# asmorig/seg001.asm `loc_16336`: mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0) on (wheel x, collide_points.y2 << 6, wheel z)
+	var m := Mat14.rot_zxy(-rot_z, -rot_x, s.heading_units, 0)
+	var top := int(s.car.collide_box.y) * 64
 	for i in 4:
 		var raw := s.car.wheel_coords[i]
-		var p := _mul(m, Vector3(raw.x, top, raw.z)) + body
+		var p := Vector3(Mat14.mul_vector(Vector3i(int(raw.x), top, int(raw.z)), m)) + body
 		var pos := _w(p)
 		var hit := map.probe3(pos, Vector3i(whl2[i]))
 		var here := map.height_above(hit, pos.x, pos.y, pos.z)

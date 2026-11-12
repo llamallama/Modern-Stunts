@@ -50,24 +50,30 @@ static func multiply(left: PackedInt32Array, right: PackedInt32Array) -> PackedI
 	return out
 
 
-## mat_rot_zxy(z, x, y, flag): flag 0 is Y*X*Z (Z applied first), flag 1 is Z*X*Y; an
-## angle that is a whole turn is left out.
+## mat_rot_zxy(z, x, y, flag) of seg006.asm: flag 0 is Y*X*Z (Z applied first), flag 1 is Z*X*Y; an
+## angle that is a whole turn is left out. With all three angles the original multiplies the inner pair
+## first, Y * (X * Z) and Z * (X * Y); every product is floored, so the grouping changes the last bit.
 static func rot_zxy(z: int, x: int, y: int, flag := 0) -> PackedInt32Array:
-	var parts := {}
-	if z & 0x3FF != 0:
-		parts["z"] = rot_z(z)
-	if x & 0x3FF != 0:
-		parts["x"] = rot_x(x)
-	if y & 0x3FF != 0:
-		parts["y"] = rot_y(y & 0x3FF)
-	if parts.is_empty():
-		return identity()
-	var order := ["z", "x", "y"] if flag & 1 else ["y", "x", "z"]
-	var result := PackedInt32Array()
-	for key in order:
-		if parts.has(key):
-			result = parts[key] if result.is_empty() else multiply(result, parts[key])
-	return result
+	var has_z := z & 0x3FF != 0
+	var has_x := x & 0x3FF != 0
+	var has_y := y & 0x3FF != 0
+	var mz := rot_z(z) if has_z else identity()
+	var mx := rot_x(x) if has_x else identity()
+	var my := rot_y(y & 0x3FF) if has_y else identity()
+	var order1 := (flag & 1) != 0
+	if has_z and has_x and has_y:
+		return multiply(mz, multiply(mx, my)) if order1 else multiply(my, multiply(mx, mz))
+	if has_x and has_y:
+		return multiply(mx, my) if order1 else multiply(my, mx)
+	if has_z and has_y:
+		return multiply(mz, my) if order1 else multiply(my, mz)
+	if has_z and has_x:
+		return multiply(mz, mx) if order1 else multiply(mx, mz)
+	if has_z:
+		return mz
+	if has_x:
+		return mx
+	return my
 
 
 ## mat_mul_vector: out.x = _11 x + _12 y + _13 z, each product floored.
@@ -76,3 +82,8 @@ static func mul_vector(v: Vector3i, m: PackedInt32Array) -> Vector3i:
 		_term(m[0], v.x) + _term(m[3], v.y) + _term(m[6], v.z),
 		_term(m[1], v.x) + _term(m[4], v.y) + _term(m[7], v.z),
 		_term(m[2], v.x) + _term(m[5], v.y) + _term(m[8], v.z))
+
+
+## mat_invert (seg012.asm): the transpose, a rotation's inverse.
+static func transpose(m: PackedInt32Array) -> PackedInt32Array:
+	return PackedInt32Array([m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]])

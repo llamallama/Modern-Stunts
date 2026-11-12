@@ -58,6 +58,9 @@ var surface_whl: Array[int] = [1, 1, 1, 1]
 var crash_state := 0
 ## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
 var is_braking := false
+## Test hook: called with 0 just before and 1 just after the part of the tick that is the original's
+## update_player_state (game/tools/test_physics_diff.gd).
+var tick_hook := Callable()
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## Signs the car has knocked over (state.field_3FA).
@@ -281,8 +284,12 @@ func _player_op(input: int) -> void:
 	_update_speed(input)
 	_update_steering((input >> 2) & 3)
 	_update_grip()
+	if tick_hook.is_valid():
+		tick_hook.call(0)
 	wheels.move()
 	_hit_objects()
+	if tick_hook.is_valid():
+		tick_hook.call(1)
 	on_ground = false
 	for surface in surface_whl:
 		if surface != 0:
@@ -418,28 +425,37 @@ func _hit_objects() -> void:
 				return
 
 
-## car_car_coll_detect: the car at `p` against an unrotated box at `o`. Boxes are
-## half width, height, half length, bounding radius.
+## car_car_coll_detect_maybe (asmorig/seg001.asm): the car at `p` against an unrotated box at `o`, in 16 bit
+## words and the 14 bit matrices (Mat14), as the asm does. Boxes are half width, height, half length,
+## bounding radius. First the car's four corners against the box (the box's own rotation is zero, so its
+## matrices are the identity), then the box's four corners against the car's box.
 func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var own := car.collide_box
-	var reach := int(own.w + box.w)
+	var reach := int(own.w) + int(box.w)
 	var d := p - o
 	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
 		return false
 	if BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) > reach:
 		return false
-	var unit := TAU / TWO_PI_UNITS
-	var to_world := CarWheels._rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units)
+	var own_x := int(own.x)
+	var own_z := int(own.z)
+	var box_x := int(box.x)
+	var box_z := int(box.z)
+	var box_y := int(box.y)
+	var car_matrix := Mat14.rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units, 0)  # mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0)
 	for i in 4:
-		var corner := CarWheels._mul(to_world, Vector3(CORNER_X[i] * own.x, 0, CORNER_Z[i] * own.z)) + Vector3(p)
-		var v := Vector3(o) - corner
-		if v.y >= 0.0 and box.y >= v.y and v.x >= -box.x and v.x <= box.x and -box.z <= v.z and box.z >= v.z:
+		var corner := Mat14.mul_vector(Vector3i(int(CORNER_X[i]) * own_x, 0, int(CORNER_Z[i]) * own_z), car_matrix) + p
+		var v := o - corner
+		if v.y >= 0 and box_y >= v.y and v.x >= -box_x and v.x <= box_x and -box_z <= v.z and box_z >= v.z:
 			return true
-	var to_car := Basis(Vector3.BACK, wheels.rot_z * unit) * Basis(Vector3.RIGHT, wheels.rot_x * unit) * Basis(Vector3.UP, -heading_units * unit)
+	var object_corners: Array[Vector3i] = []
 	for i in 4:
-		var corner := Vector3(o) + Vector3(CORNER_X[i] * box.x, 0, CORNER_Z[i] * box.z)
-		var v := CarWheels._mul(to_car, Vector3(p) - corner)
-		if v.y >= 0.0 and own.y >= v.y and v.x >= -own.x and v.x <= own.x and -own.z <= v.z and own.z >= v.z:
+		object_corners.append(o + Vector3i(int(CORNER_X[i]) * box_x, 0, int(CORNER_Z[i]) * box_z))
+	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)  # mat_rot_zxy(rot.z, rot.x, rot.y, 1)
+	var own_y := int(own.y)
+	for i in 4:
+		var v := Mat14.mul_vector(p - object_corners[i], to_car)
+		if v.y >= 0 and own_y >= v.y and v.x >= -own_x and v.x <= own_x and -own_z <= v.z and own_z >= v.z:
 			return true
 	return false
 

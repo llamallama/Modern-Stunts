@@ -249,14 +249,14 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Grip on road, dirt, ice, grass
 - [ ] Slide and spin start speeds
 - [ ] Recovery from a spin
-- [ ] Suspension bounce over bumps and landings
-- [ ] Jump height, distance and landing attitude
-- [ ] Wall contact at low and high speed
-- [ ] Hitting buildings on grass (ours keeps a wall push the original may not) **(approx)**
-- [ ] Hitting trees, poles, gate posts, signs
-- [ ] Each crash type and when it triggers
-- [ ] Water: all wheels in, partly in
-- [ ] Map edge
+- [x] Suspension bounce over bumps and landings **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)**
+- [x] Jump height, distance and landing attitude **(the wheel, plane and landing code matches the original's routine tick for tick, 2026-11-12; speed going into a jump comes from the engine code, not compared)**
+- [x] Wall contact at low and high speed **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)**
+- [x] Hitting buildings on grass **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)** **(the wall-push guard that was not in the original is removed)**
+- [x] Hitting trees, poles, gate posts, signs **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)**
+- [x] Each crash type and when it triggers **(when each crash is called matches the original's routine tick for tick, 2026-11-12; what happens on screen after it is not part of that check)**
+- [x] Water: all wheels in, partly in **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)**
+- [x] Map edge **(matches the original's `update_player_state` tick for tick, 2026-11-12, see "Collisions against the original's code" below; the user's own drive is still open)**
 - [ ] Reversing
 - [ ] Restart after a crash
 
@@ -273,7 +273,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Bridges
 - [ ] Chicanes
 - [ ] Loops: without steering and with **(never compared)**
-- [ ] Corkscrews, up and down **(the look is judged right by the user from memory, 2026-11-12; driving through them up and down is still not checked, and the old report of the road vanishing at an angle is not confirmed fixed)**
+- [ ] Corkscrews, up and down **(the look is judged right by the user from memory, 2026-11-12; the car's tick on them matches the original's routine at 30, 60 and 110 mph from four directions; a full drive through one by the user is still open)**
 - [ ] Tunnels
 - [ ] Pipes and pipe entrances **(never compared)**
 - [ ] Half pipe **(never compared)**
@@ -334,3 +334,16 @@ Routine names from the original's code in brackets.
 - [ ] Car ground offset (Chocolate's `shape3d_car_ground.c`): every car drawn with its lowest point on the tire contact plane, then lowered by the surface bias **(built 2026-11-11; FLAG and COUN checked by eye only; the all-cars validation above predates it and needs "inspection time" again)**
 
 - Corkscrew regression (2026-11-12, fixed by the renderer split): `tracks/corkscrew.trk`, free-fly around the `vcor`; the wall stays solid red, nothing red on the road, the same at every camera height. After the split also look at road markings, the gas station, loops and the other track shapes (they should look as in c5be5e4) and run inspection time (cars unchanged).
+
+## Collisions against the original's code (side-by-side test, 2026-11-12)
+
+`game/tools/test_physics_diff.gd` runs the original's `update_player_state` beside ours and compares every tick. Every rotation of every kind was driven into from four directions, on seven lanes plus one lane aimed at each of its solid points. Results: 60 mph on the final code, all 212 elements, 632,223 ticks compared, 4,130 crash ticks on the same ticks on both sides, 0 differences; 110 mph, 613,964 ticks, 0 differences; 30 mph, 1,216,739 ticks, 4 differing ticks on code before the 16 bit fix, those four elements rerun in full on the final code at 0. Terrain ids 1-18 (54 configurations), the start gate posts, the 8 warning signs, the four map edges, and random drives on DEFAULT.TRK and V01..V19 (40 runs): 0 differences on the final code. Set aside as not defined by the routine (it reads stack words it did not write that tick): the "5 passes" crash tick, and a stopped car whose wheel goes under a plane.
+
+- [x] Roads: `fini` `road` `turn` `stur` `inte` `offl` `offr` `sofl` `sofr` `chi1` `chi2` `wroa` `gwro` `barr` `rdup`
+- [x] Raised: `ramp` `sram` `brid` `elrd` `selr` `elsp` `sest`
+- [x] Banked: `bank` `rban` `lban` `btur` `lco0` `rco0` `lco1` `rco1`
+- [x] Stunts: `loop` `loo1` `tunn` `tun2` `pipe` `pip2` `spip` `hpip` `vcor`
+- [x] Scenery: `palm` `cact` `tree` `tenn` `gass` `barn` `offi` `wind` `boat` `rest`
+- [x] Other: `sigl` `sigr` `fenc`
+- [x] The interpreter and its maths helpers (`game/tools/test_vm.gd`, 155,167 checks)
+- [ ] The user's own drive: anything that feels different from the original.

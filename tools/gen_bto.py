@@ -22,13 +22,22 @@ def read(name):
 seg = read('seg004.asm')
 # detect_penalty and sub_18D60 (seg001) exist only in the original listing: asmorig, beside asm
 orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
-for extra in ('seg001.asm', 'seg005.asm'):
+for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm'):
     seg += open(os.path.join(orig_dir, extra), errors='replace').read().split('\n')
 seg3 = open(os.path.join(orig_dir, 'seg003.asm'), errors='replace').read().split('\n')
 dseg = read('dseg.asm')
 structs_inc = read('structs.inc')
 
-PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup', 'detect_penalty', 'sub_18D60', 'sub_2298C', 'update_frame_camera']
+PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup', 'detect_penalty', 'sub_18D60', 'sub_2298C', 'update_frame_camera',
+         # the car's tick and what it calls (seg001, seg011, seg012), for game/tools/test_physics_diff.gd
+         'update_player_state', 'plane_rotate_op', 'plane_origin_op', 'vec_normalInnerProduct', 'car_car_coll_detect_maybe',
+         'mat_mul_vector2', 'carState_rc_op', 'vector_op_unk', 'polarRadius3D', 'mat_invert']
+# The maths helpers BtoVm implements natively (seg006, seg010, seg012, seg024). They are translated too, so
+# game/tools/test_vm.gd can run the original's code against the native versions; calls from the routines
+# above still go to the natives (speed), calls between helpers run the translated code.
+HELPERS = ['sin_fast', 'cos_fast', 'polarAngle', 'polarRadius2D', 'multiply_and_scale', 'mat_mul_vector', 'mat_rot_x',
+           'mat_rot_y', 'mat_rot_z', 'mat_rot_zxy', 'mat_multiply', '__aFlmul', '__aFldiv', '__aFuldiv']
+PROCS += HELPERS
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -36,9 +45,9 @@ REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word, 8-15 byte, 16-19 segme
 
 OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
        'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
-       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div']
+       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop']
 OPID = {o: i for i, o in enumerate(OPS)}
-NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw')
+NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop')
 SIZES = {'db': 1, 'dw': 2, 'dd': 4}
 
 # Symbols the interpreter reads or fills at run time.
@@ -171,6 +180,7 @@ label_pc = {}
 table_defs = {}
 local_offsets = {}
 local_types = {}
+local_structs = {}
 
 
 def constant(tok):
@@ -198,6 +208,9 @@ def memory(inner, seg_flag):
         elif token in local_offsets:
             disp += sign * local_offsets[token]
             size = local_types[token]
+        elif '.' in token and token.split('.')[0] in local_structs:
+            offset, size = nested(local_structs[token.split('.')[0]], token.split('.')[1:])
+            disp += sign * (local_offsets[token.split('.')[0]] + offset)
         elif token in fields:
             disp += sign * fields[token][0]
             size = 8 if fields[token][1] == 1 else 16
@@ -244,6 +257,9 @@ def operand(tok):
         return [1, c], None
     if tok in consts:
         return [1, consts[tok]], None
+    m = re.fullmatch(r'(\w+)((?:\.\w+)+)(?:\+(\w+))?', tok)
+    if m and m.group(1) in sdefs:  # a struct field offset used as a number (CARSTATE.car_whlWorldCrds2)
+        return [1, nested(m.group(1), m.group(2).strip('.').split('.'))[0] + (constant(m.group(3)) if m.group(3) else 0)], None
     m = re.fullmatch(r'offset\s+(\w+)((?:\.\w+)+)', tok)
     if m and m.group(1) in ROOT_TYPES:
         return [1, labels[m.group(1)] + nested(ROOT_TYPES[m.group(1)], m.group(2).strip('.').split('.'))[0]], None
@@ -292,6 +308,7 @@ def split_ops(text):
 def process(proc):
     local_offsets.clear()
     local_types.clear()
+    local_structs.clear()
     body = bodies[proc]
     table = None
     code = []
@@ -312,10 +329,11 @@ def process(proc):
                 local_offsets[m.group(1) + '.' + axis] = base + offset * 2
                 local_types[m.group(1) + '.' + axis] = 16
             continue
-        m = re.match(r'^\s+(\w+)\s*=\s*[A-Z]\w*\s+ptr\s+(-?\d+)', text)
-        if m:  # other struct typed locals (MATRIX, RECTANGLE): only their address is used
-            local_offsets[m.group(1)] = int(m.group(2))
+        m = re.match(r'^\s+(\w+)\s*=\s*([A-Z]\w*)\s+ptr\s+(-?\d+)', text)
+        if m:  # other struct typed locals (MATRIX, VECTORLONG, RECTANGLE)
+            local_offsets[m.group(1)] = int(m.group(3))
             local_types[m.group(1)] = 16
+            local_structs[m.group(1)] = m.group(2)
             continue
         m = re.match(r'^(\w+)\s+dw offset (\w+)', text)
         if m:
@@ -341,18 +359,23 @@ def process(proc):
         op, rest = m.group(1), m.group(2).strip()
         if op in ('smart', 'nosmart', 'align'):
             continue
+        if op == 'repne' and rest == 'movsw':
+            op, rest = 'repmovsw', ''
         if op not in OPID:
             raise ValueError('unsupported in %s: %s' % (proc, raw))
         if op in NO_OPERANDS:
             instrs.append([OPID[op], 16, None, None])
             continue
-        if op.startswith('j') or op == 'call':
+        if op.startswith('j') or op in ('call', 'loop'):
             target = rest.replace('short ', '').replace('near ptr ', '').strip()
+            if op == 'call' and target in HELPERS and proc not in HELPERS:
+                instrs.append([OPID[op], 16, ['native', target], None])
+                continue
             if op == 'call' and 'near ptr' not in rest and target in PROCS:
                 # a far call from another segment: the CPU pushes cs itself, the routine's retf pops it
                 instrs.append([OPID['push'], 16, [0, REGIDX['cs']], None])
-            mt = re.fullmatch(r'(?:word ptr )?cs:(\w+)\[bx\]', target)
-            instrs.append([OPID[op], 16, ['tbl', mt.group(1)] if mt else ['label', target], None])
+            mt = re.fullmatch(r'(?:word ptr )?cs:(\w+)\[(bx|di|si)\]', target)
+            instrs.append([OPID[op], 16, ['tbl', mt.group(1), REGIDX[mt.group(2)]] if mt else ['label', target], None])
             continue
         encoded = []
         sizes = []
@@ -362,7 +385,7 @@ def process(proc):
             sizes.append(s)
         known = [x for x in sizes if x is not None]
         size = 8 if 8 in known else (known[0] if known else 16)
-        if op in ('shl', 'sar', 'shr', 'rcr'):
+        if op in ('shl', 'sar', 'shr', 'rcr', 'rcl'):
             size = sizes[0] or 16
         if op == 'lea':
             size = 16
@@ -387,7 +410,7 @@ def enc(o):
     if o[0] == 'pc':
         return '[3, %d]' % o[1]
     if o[0] == 'tbl':
-        return '[4, "%s"]' % o[1]
+        return '[4, "%s", %d]' % (o[1], o[2])
     if o[0] == 'native':
         return '[5, "%s"]' % o[1]
     return '[' + ', '.join(str(x) for x in o) + ']'
@@ -401,7 +424,8 @@ out = ['# Generated by tools/gen_bto.py from restunts seg004.asm and dseg.asm. D
 for ins in instrs:
     out.append('\t[%d, %d, %s, %s],' % (ins[0], ins[1], enc(ins[2]), enc(ins[3])))
 out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).replace("'", '"'), '']
-tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items()}
+# a table whose targets were not translated (fliphandlers inside mat_invert's listing) is left out
+tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items() if all(l in label_pc for l in lbls)}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
@@ -410,9 +434,19 @@ symbols = {k: labels[k] for k in EXPORTS}
 symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
 for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz'):
     symbols['state.' + path] = labels['state'] + nested('GAMESTATE', path.split('.'))[0]
+symbols['state.playerstate'] = labels['state'] + nested('GAMESTATE', ['playerstate'])[0]
+symbols['state.opponentstate'] = labels['state'] + nested('GAMESTATE', ['opponentstate'])[0]
+symbols['simd_player'] = labels['simd_player']
+for name in ('game_replay_mode', 'is_in_replay', 'mat_unk', 'mat_y0', 'mat_y100', 'mat_y200', 'mat_y300'):
+    symbols[name] = labels[name]
 symbols['simd_player.car_height'] = labels['simd_player'] + nested('SIMD', ['car_height'])[0]
 symbols['gameconfig.game_opponenttype'] = labels['gameconfig'] + nested('GAMEINFO', ['game_opponenttype'])[0]
 out += ['## Real data segment offsets of the symbols the interpreter uses.',
-        'const SYMBOLS := ' + repr(symbols).replace("'", '"')]
+        'const SYMBOLS := ' + repr(symbols).replace("'", '"'), '']
+ups, upe = label_pc['update_player_state'], label_pc['plane_rotate_op']
+out += ['## Labels inside update_player_state, pc -> name, for the physics test to print the path taken.',
+        'const UPS_LABELS := ' + repr({pc: name for name, pc in label_pc.items() if ups <= pc < upe}).replace("'", '"'), '']
+out += ['## Field offsets of the structs the physics test fills and reads.',
+        'const STRUCTS := ' + repr({name: {f: v[0] for f, v in sdefs[name].items()} for name in ('CARSTATE', 'SIMD')}).replace("'", '"')]
 open(os.path.join(root, 'game/sim/bto_data.gd'), 'w').write('\n'.join(out) + '\n')
 print('instructions:', len(instrs), 'image bytes:', len(image), 'tables:', list(tabs))

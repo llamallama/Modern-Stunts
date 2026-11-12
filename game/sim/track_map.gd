@@ -99,6 +99,7 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		p.rotation = Basis(Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5]), Vector3(c[6], c[7], c[8]))
 		m.planes.append(p)
 	m.vm.planes = m.planes
+	m.vm.load_planes(plane_chunk)
 	m.vm.load_track(m.items, m.terrain, m.walls)
 	m._run_track_setup()
 	# state.game_inputmode: 0 before the start, when build_track_object raises the

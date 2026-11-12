@@ -1,0 +1,309 @@
+extends SceneTree
+## Checks the interpreter the physics and track data rest on (BtoVm), independently of the routines it runs:
+##  1. every instruction type against hand-written results and flags (8086 rules);
+##  2. every conditional jump against its flag rule for all 16 flag combinations;
+##  3. the maths helpers BtoVm implements natively against the original's own code for them
+##     (translated from asmorig seg006/010/012/024 by tools/gen_bto.py), over many inputs;
+##  4. a scan of the translated program for jumps that read a flag the interpreter does not model after
+##     the instruction before them (overflow after shifts, zero/sign after multiply and divide).
+## Exit code 1 on any failure.
+
+const MATRIX_A := 0xE000
+const MATRIX_B := 0xE020
+const MATRIX_OUT := 0xE040
+const VEC_IN := 0xE060
+const VEC_OUT := 0xE070
+
+var _vm := BtoVm.new()
+var _fail := 0
+var _checks := 0
+
+
+func _init() -> void:
+	_instructions()
+	_jumps()
+	_helpers()
+	_scan()
+	print("%d checks, %d failed" % [_checks, _fail])
+	quit(0 if _fail == 0 else 1)
+
+
+func _expect(what: String, got, want) -> void:
+	_checks += 1
+	if got != want:
+		_fail += 1
+		if _fail <= 40:
+			print("FAIL %s: got %s want %s" % [what, str(got), str(want)])
+
+
+## Runs one instruction with the given registers and carry; operands are register ax (0) and cx (1)
+## unless the instruction array says otherwise.
+func _exec(ins: Array, ax: int, cx: int, carry := false, dx := 0) -> void:
+	_vm.program = [ins, [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [ax, cx, dx, 0, BtoVm.STACK_TOP, 0, 0, 0]
+	_vm.cf = carry
+	_vm.zf = false
+	_vm.sf = false
+	_vm.of = false
+	_vm.es = 0
+	_vm.ds = 0
+	_vm.pc = 0
+	_vm._run()
+	_vm.program = BtoData.PROGRAM
+
+
+func _flags() -> String:
+	return "c%d z%d s%d o%d" % [int(_vm.cf), int(_vm.zf), int(_vm.sf), int(_vm.of)]
+
+
+func _instructions() -> void:
+	var ax := [0, 0]
+	var cx := [0, 1]
+	var al := [0, 8]
+	var cl := [0, 9]
+	# [name, instruction, ax, cx, carry in, expected ax, expected flags or "" to skip]
+	var cases := [
+		["add 7FFF+1", [BtoVm.ADD, 16, ax, cx], 0x7FFF, 1, false, 0x8000, "c0 z0 s1 o1"],
+		["add FFFF+1", [BtoVm.ADD, 16, ax, cx], 0xFFFF, 1, false, 0, "c1 z1 s0 o0"],
+		["add 8000+8000", [BtoVm.ADD, 16, ax, cx], 0x8000, 0x8000, false, 0, "c1 z1 s0 o1"],
+		["add al 7F+1", [BtoVm.ADD, 8, al, cl], 0x127F, 1, false, 0x1280, "c0 z0 s1 o1"],
+		["sub 0-1", [BtoVm.SUB, 16, ax, cx], 0, 1, false, 0xFFFF, "c1 z0 s1 o0"],
+		["sub 8000-1", [BtoVm.SUB, 16, ax, cx], 0x8000, 1, false, 0x7FFF, "c0 z0 s0 o1"],
+		["sub 5-5", [BtoVm.SUB, 16, ax, cx], 5, 5, false, 0, "c0 z1 s0 o0"],
+		["cmp 3-5 keeps ax", [BtoVm.CMP, 16, ax, cx], 3, 5, false, 3, "c1 z0 s1 o0"],
+		["cmp 7FFF-FFFF", [BtoVm.CMP, 16, ax, cx], 0x7FFF, 0xFFFF, false, 0x7FFF, "c1 z0 s1 o1"],
+		["adc FFFF+0+c", [BtoVm.ADC, 16, ax, cx], 0xFFFF, 0, true, 0, "c1 z1 s0 o0"],
+		["adc 7FFF+0+c", [BtoVm.ADC, 16, ax, cx], 0x7FFF, 0, true, 0x8000, "c0 z0 s1 o1"],
+		["sbb 0-0-c", [BtoVm.SBB, 16, ax, cx], 0, 0, true, 0xFFFF, "c1 z0 s1 o0"],
+		["sbb 8000-0-c", [BtoVm.SBB, 16, ax, cx], 0x8000, 0, true, 0x7FFF, "c0 z0 s0 o1"],
+		["inc FFFF keeps carry set", [BtoVm.INC, 16, ax, null], 0xFFFF, 0, true, 0, "c1 z1 s0 o0"],
+		["inc 7FFF keeps carry clear", [BtoVm.INC, 16, ax, null], 0x7FFF, 0, false, 0x8000, "c0 z0 s1 o1"],
+		["dec 0 keeps carry clear", [BtoVm.DEC, 16, ax, null], 0, 0, false, 0xFFFF, "c0 z0 s1 o0"],
+		["dec 8000 keeps carry set", [BtoVm.DEC, 16, ax, null], 0x8000, 0, true, 0x7FFF, "c1 z0 s0 o1"],
+		["neg 1", [BtoVm.NEG, 16, ax, null], 1, 0, false, 0xFFFF, "c1 z0 s1 o0"],
+		["neg 0", [BtoVm.NEG, 16, ax, null], 0, 0, true, 0, "c0 z1 s0 o0"],
+		["neg 8000", [BtoVm.NEG, 16, ax, null], 0x8000, 0, false, 0x8000, "c1 z0 s1 o1"],
+		["and", [BtoVm.AND, 16, ax, cx], 0xF0F0, 0x8F00, true, 0x8000, "c0 z0 s1 o0"],
+		["or", [BtoVm.OR, 16, ax, cx], 0, 0, true, 0, "c0 z1 s0 o0"],
+		["xor", [BtoVm.XOR, 16, ax, cx], 0xFFFF, 0x7FFF, true, 0x8000, "c0 z0 s1 o0"],
+		["test keeps ax", [BtoVm.TEST, 16, ax, cx], 0x00FF, 0xFF00, true, 0x00FF, "c0 z1 s0 o0"],
+		["shl 8001,1", [BtoVm.SHL, 16, ax, [1, 1]], 0x8001, 0, false, 0x0002, ""],
+		["shl 1234,cl=4", [BtoVm.SHL, 16, ax, cl], 0x1234, 4, false, 0x2340, ""],
+		["shr 8001,1", [BtoVm.SHR, 16, ax, [1, 1]], 0x8001, 0, false, 0x4000, ""],
+		["sar 8001,1", [BtoVm.SAR, 16, ax, [1, 1]], 0x8001, 0, false, 0xC000, ""],
+		["sar FFF0,cl=4", [BtoVm.SAR, 16, ax, cl], 0xFFF0, 4, false, 0xFFFF, ""],
+		["sar 7FF0,cl=6", [BtoVm.SAR, 16, ax, cl], 0x7FF0, 6, false, 0x01FF, ""],
+		["rcr 0001 c0", [BtoVm.RCR, 16, ax, [1, 1]], 0x0001, 0, false, 0x0000, ""],
+		["rcr 0002 c1", [BtoVm.RCR, 16, ax, [1, 1]], 0x0002, 0, true, 0x8001, ""],
+		["rcl 8000 c0", [BtoVm.RCL, 16, ax, [1, 1]], 0x8000, 0, false, 0x0000, ""],
+		["rcl 0001 c1", [BtoVm.RCL, 16, ax, [1, 1]], 0x0001, 0, true, 0x0003, ""],
+		["cbw 80", [BtoVm.CBW, 16, null, null], 0x1280, 0, false, 0xFF80, ""],
+		["cbw 7F", [BtoVm.CBW, 16, null, null], 0x127F, 0, false, 0x007F, ""],
+		["mov", [BtoVm.MOV, 16, ax, cx], 1, 0xBEEF, false, 0xBEEF, ""],
+		["mov al keeps ah", [BtoVm.MOV, 8, al, cl], 0x1200, 0x34, false, 0x1234, ""],
+	]
+	for c in cases:
+		_exec(c[1], c[2], c[3], c[4])
+		_expect(c[0], _vm.regs[0], c[5])
+		if c[6] != "":
+			_expect(c[0] + " flags", _flags(), c[6])
+	# carries out of shifts and rotates
+	for c in [["shl 8001,1", BtoVm.SHL, 0x8001, 1, false, true], ["shl 1234,4", BtoVm.SHL, 0x1234, 4, false, true], ["shr 8001,1", BtoVm.SHR, 0x8001, 1, false, true],
+			["sar 8001,1", BtoVm.SAR, 0x8001, 1, false, true], ["sar FFF0,4", BtoVm.SAR, 0xFFF0, 4, true, false], ["rcr 0001", BtoVm.RCR, 1, 1, false, true],
+			["rcr 0002 c1", BtoVm.RCR, 2, 1, true, false], ["rcl 8000", BtoVm.RCL, 0x8000, 1, false, true], ["rcl 0001 c1", BtoVm.RCL, 1, 1, true, false]]:
+		_exec([c[1], 16, ax, [1, c[3]]], c[2], 0, c[4])
+		_expect(c[0] + " carry", _vm.cf, c[5])
+	# multiply and divide: [name, op, ax, cx, dx in, ax out, dx out]
+	for c in [["imul -1*2", BtoVm.IMUL, 0xFFFF, 2, 0, 0xFFFE, 0xFFFF], ["imul 4000*4", BtoVm.IMUL, 0x4000, 4, 0, 0, 1], ["imul -300*-300", BtoVm.IMUL, 0xFED4, 0xFED4, 0, 0x5F90, 1],
+			["mul FFFF*2", BtoVm.MUL, 0xFFFF, 2, 0, 0xFFFE, 1], ["mul 1234*10", BtoVm.MUL, 0x1234, 0x10, 0, 0x2340, 1],
+			["idiv -7/2", BtoVm.IDIV, 0xFFF9, 2, 0xFFFF, 0xFFFD, 0xFFFF], ["idiv 7/-2", BtoVm.IDIV, 7, 0xFFFE, 0, 0xFFFD, 1], ["idiv 100000/7", BtoVm.IDIV, 0x86A0, 7, 1, 14285, 5],
+			["div 10000h/2", BtoVm.DIV, 0, 2, 1, 0x8000, 0], ["div FFFFh/10h", BtoVm.DIV, 0xFFFF, 0x10, 0, 0x0FFF, 0xF]]:
+		_exec([c[1], 16, cx, null], c[2], c[3], false, c[4])
+		_expect(c[0] + " ax", _vm.regs[0], c[5])
+		_expect(c[0] + " dx", _vm.regs[2], c[6])
+	_exec([BtoVm.IMUL, 16, cx, null], 0x4000, 4)
+	_expect("imul overflow carry", _vm.cf, true)
+	_exec([BtoVm.IMUL, 16, cx, null], 0xFFFF, 2)
+	_expect("imul no overflow carry", _vm.cf, false)
+	_exec([BtoVm.CWD, 16, null, null], 0x8000, 0)
+	_expect("cwd negative", _vm.regs[2], 0xFFFF)
+	_exec([BtoVm.CWD, 16, null, null], 0x7FFF, 0, false, 0xFFFF)
+	_expect("cwd positive", _vm.regs[2], 0)
+	_exec([BtoVm.XCHG, 16, ax, cx], 0x1111, 0x2222)
+	_expect("xchg", [_vm.regs[0], _vm.regs[1]], [0x2222, 0x1111])
+	# memory: mov to [bx+si+5], lea, les, push/pop, movsw, rep movsw, loop
+	_vm._w16(0xE100, 0xABCD)
+	_vm._w16(0xE102, 0x1000)
+	_vm.program = [[BtoVm.LES, 16, [0, 3], [2, -1, -1, 0xE100, 0]], [BtoVm.LEA, 16, ax, [2, 3, 7, 5, 0]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0, 0, 0, 0, BtoVm.STACK_TOP, 0, 0, 0x0100]
+	_vm.pc = 0
+	_vm._run()
+	_expect("les bx", _vm.regs[3], 0xABCD)
+	_expect("les es", _vm.es, 0x1000)
+	_expect("lea bx+di+5", _vm.regs[0], (0xABCD + 0x0100 + 5) & 0xFFFF)
+	_vm.es = 0
+	_vm.program = [[BtoVm.PUSH, 16, ax, null], [BtoVm.PUSH, 16, cx, null], [BtoVm.POP, 16, ax, null], [BtoVm.POP, 16, cx, null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0x1111, 0x2222, 0, 0, BtoVm.STACK_TOP, 0, 0, 0]
+	_vm.pc = 0
+	_vm._run()
+	_expect("push/pop order", [_vm.regs[0], _vm.regs[1], _vm.regs[4]], [0x2222, 0x1111, BtoVm.STACK_TOP])
+	for i in 4:
+		_vm._w16(0xE200 + i * 2, 0x1000 + i)
+		_vm._w16(0xE300 + i * 2, 0)
+	_vm.program = [[BtoVm.MOVSW, 16, null, null], [BtoVm.REPMOVSW, 16, null, null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0, 3, 0, 0, BtoVm.STACK_TOP, 0, 0xE200, 0xE300]
+	_vm.pc = 0
+	_vm._run()
+	_expect("movsw + rep movsw", [_vm._r16(0xE300), _vm._r16(0xE302), _vm._r16(0xE304), _vm._r16(0xE306), _vm.regs[1], _vm.regs[6], _vm.regs[7]], [0x1000, 0x1001, 0x1002, 0x1003, 0, 0xE208, 0xE308])
+	_vm.program = [[BtoVm.INC, 16, ax, null], [BtoVm.LOOP, 16, [3, 0], null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0, 5, 0, 0, BtoVm.STACK_TOP, 0, 0, 0]
+	_vm.pc = 0
+	_vm._run()
+	_expect("loop runs cx times", [_vm.regs[0], _vm.regs[1]], [5, 0])
+	_vm.program = BtoData.PROGRAM
+
+
+func _jumps() -> void:
+	var rules := {
+		BtoVm.JZ: func(c, z, s, o): return z, BtoVm.JNZ: func(c, z, s, o): return not z,
+		BtoVm.JL: func(c, z, s, o): return s != o, BtoVm.JLE: func(c, z, s, o): return z or s != o,
+		BtoVm.JG: func(c, z, s, o): return not z and s == o, BtoVm.JGE: func(c, z, s, o): return s == o,
+		BtoVm.JB: func(c, z, s, o): return c, BtoVm.JBE: func(c, z, s, o): return c or z,
+		BtoVm.JA: func(c, z, s, o): return not c and not z, BtoVm.JNB: func(c, z, s, o): return not c,
+	}
+	for op in rules:
+		for bits in 16:
+			var c := (bits & 1) != 0
+			var z := (bits & 2) != 0
+			var s := (bits & 4) != 0
+			var o := (bits & 8) != 0
+			# taken: skips the instruction that sets ax to 1
+			_vm.program = [[op, 16, [3, 2], null], [BtoVm.MOV, 16, [0, 0], [1, 1]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+			_vm.regs = [0, 0, 0, 0, BtoVm.STACK_TOP, 0, 0, 0]
+			_vm.cf = c
+			_vm.zf = z
+			_vm.sf = s
+			_vm.of = o
+			_vm.pc = 0
+			_vm._run()
+			_expect("%s with %d%d%d%d" % [BtoData.OPS[op], int(c), int(z), int(s), int(o)], _vm.regs[0] == 0, rules[op].call(c, z, s, o))
+	_vm.program = BtoData.PROGRAM
+
+
+func _s16(v: int) -> int:
+	v &= 0xFFFF
+	return v - 0x10000 if v >= 0x8000 else v
+
+
+func _read_matrix(at: int) -> PackedInt32Array:
+	var m := PackedInt32Array()
+	for i in 9:
+		m.append(_vm._r16s(at + i * 2))
+	return m
+
+
+func _write_matrix(at: int, m: PackedInt32Array) -> void:
+	for i in 9:
+		_vm._w16(at + i * 2, m[i])
+
+
+## The native helpers against the original's code for them.
+func _helpers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	for a in range(-2100, 2101):
+		_vm.call_proc("sin_fast", [a & 0xFFFF])
+		_expect("sin_fast %d" % a, _s16(_vm.regs[0]), BtoVm.sin_fast(a))
+		_vm.call_proc("cos_fast", [a & 0xFFFF])
+		_expect("cos_fast %d" % a, _s16(_vm.regs[0]), BtoVm.sin_fast(a + 0x100))
+	var pairs := []
+	for z in range(-40, 41, 4):
+		for y in range(-40, 41, 4):
+			pairs.append([z, y])
+	for edge in [0, 1, -1, 255, 256, 257, 1000, -1000, 16383, 16384, 32767, -32767]:
+		for other in [0, 1, -1, 3, 256, 1000, -1000, 32767]:
+			pairs.append([edge, other])
+			pairs.append([other, edge])
+	for i in 20000:
+		var scale := [20, 300, 5000, 32767][i % 4] as int
+		pairs.append([rng.randi_range(-scale, scale), rng.randi_range(-scale, scale)])
+	for p in pairs:
+		_vm.call_proc("polarAngle", [p[0] & 0xFFFF, p[1] & 0xFFFF])
+		_expect("polarAngle %d %d" % [p[0], p[1]], _s16(_vm.regs[0]), _s16(BtoVm.polar_angle(p[0], p[1])))
+		_vm.call_proc("polarRadius2D", [p[0] & 0xFFFF, p[1] & 0xFFFF])
+		_expect("polarRadius2D %d %d" % [p[0], p[1]], _vm.regs[0] & 0xFFFF, BtoVm.polar_radius(p[0], p[1]) & 0xFFFF)
+		_vm.call_proc("multiply_and_scale", [p[0] & 0xFFFF, p[1] & 0xFFFF])
+		_expect("multiply_and_scale %d %d" % [p[0], p[1]], _s16(_vm.regs[0]), _s16(BtoVm.multiply_and_scale(p[0], p[1])))
+	for a in range(-1100, 1101):
+		for name in ["mat_rot_x", "mat_rot_y", "mat_rot_z"]:
+			_vm.call_proc(name, [MATRIX_OUT, a & 0xFFFF])
+			var want := Mat14.rot_x(a) if name == "mat_rot_x" else (Mat14.rot_y(a) if name == "mat_rot_y" else Mat14.rot_z(a))
+			_expect("%s %d" % [name, a], _read_matrix(MATRIX_OUT), want)
+	# the constant Y matrices the original's init fills in (shape3d.c: mat_rot_y(&mat_y0, 0) ...)
+	for entry in [["mat_y0", 0], ["mat_y100", 0x100], ["mat_y200", 0x200], ["mat_y300", 0x300]]:
+		_vm.call_proc("mat_rot_y", [BtoData.SYMBOLS[entry[0]], entry[1]])
+	for i in 6000:
+		var z := rng.randi_range(-1100, 1100) if i % 5 != 0 else 0
+		var x := rng.randi_range(-1100, 1100) if i % 7 != 0 else 0
+		var y := rng.randi_range(-1100, 1100) if i % 11 != 0 else 0
+		var flag := i & 1
+		_vm.call_proc("mat_rot_zxy", [z & 0xFFFF, x & 0xFFFF, y & 0xFFFF, flag])
+		var got := _read_matrix(_vm.regs[0])
+		var want := Mat14.rot_zxy(z, x, y, flag)
+		_expect("mat_rot_zxy %d %d %d %d" % [z, x, y, flag], got, want)
+		# the same matrix times a vector, and times another rotation
+		var v := Vector3i(rng.randi_range(-9000, 9000), rng.randi_range(-9000, 9000), rng.randi_range(-9000, 9000))
+		_write_matrix(MATRIX_A, want)
+		_vm._w16(VEC_IN, v.x)
+		_vm._w16(VEC_IN + 2, v.y)
+		_vm._w16(VEC_IN + 4, v.z)
+		_vm.call_proc("mat_mul_vector", [VEC_IN, MATRIX_A, VEC_OUT])
+		var out := Mat14.mul_vector(v, want)
+		_expect("mat_mul_vector %s" % str(v), Vector3i(_vm._r16s(VEC_OUT), _vm._r16s(VEC_OUT + 2), _vm._r16s(VEC_OUT + 4)), Vector3i(_s16(out.x), _s16(out.y), _s16(out.z)))
+		var other := Mat14.rot_zxy(rng.randi_range(-1100, 1100), rng.randi_range(-1100, 1100), rng.randi_range(-1100, 1100), 0)
+		_write_matrix(MATRIX_B, other)
+		_vm.call_proc("mat_multiply", [MATRIX_A, MATRIX_B, MATRIX_OUT])  # right, left, out
+		_expect("mat_multiply", _read_matrix(MATRIX_OUT), Mat14.multiply(other, want))
+	# the C runtime's long multiply and divide against their definitions
+	for i in 20000:
+		var a := rng.randi_range(-0x7FFFFFFF, 0x7FFFFFFF) if i % 3 != 0 else rng.randi_range(-70000, 70000)
+		var b := rng.randi_range(-0x7FFFFFFF, 0x7FFFFFFF) if i % 4 != 0 else rng.randi_range(-70000, 70000)
+		if b == 0:
+			b = 7
+		var args := [a & 0xFFFF, (a >> 16) & 0xFFFF, b & 0xFFFF, (b >> 16) & 0xFFFF]
+		_vm.call_proc("__aFlmul", args)
+		_expect("__aFlmul %d %d" % [a, b], _vm.regs[0] | (_vm.regs[2] << 16), (a * b) & 0xFFFFFFFF)
+		_vm.call_proc("__aFldiv", args)
+		var q := absi(a) / absi(b)
+		if (a < 0) != (b < 0):
+			q = -q
+		_expect("__aFldiv %d %d" % [a, b], _vm.regs[0] | (_vm.regs[2] << 16), q & 0xFFFFFFFF)
+		_vm.call_proc("__aFuldiv", args)
+		_expect("__aFuldiv %d %d" % [a, b], _vm.regs[0] | (_vm.regs[2] << 16), ((a & 0xFFFFFFFF) / (b & 0xFFFFFFFF)) & 0xFFFFFFFF)
+
+
+## Jumps whose flag the interpreter does not model after the instruction that last set flags.
+func _scan() -> void:
+	var setters := [BtoVm.ADD, BtoVm.SUB, BtoVm.CMP, BtoVm.TEST, BtoVm.OR, BtoVm.AND, BtoVm.XOR, BtoVm.NEG, BtoVm.INC, BtoVm.DEC,
+		BtoVm.SHL, BtoVm.SAR, BtoVm.SHR, BtoVm.ADC, BtoVm.SBB, BtoVm.IMUL, BtoVm.MUL, BtoVm.IDIV, BtoVm.DIV, BtoVm.RCR, BtoVm.RCL, BtoVm.CALL]
+	var uses_overflow := [BtoVm.JL, BtoVm.JLE, BtoVm.JG, BtoVm.JGE]
+	var uses_zero_sign := [BtoVm.JZ, BtoVm.JNZ, BtoVm.JL, BtoVm.JLE, BtoVm.JG, BtoVm.JGE, BtoVm.JBE, BtoVm.JA]
+	var hazards := 0
+	var last := -1
+	for i in BtoData.PROGRAM.size():
+		var op: int = BtoData.PROGRAM[i][0]
+		if op >= BtoVm.JZ and op <= BtoVm.JNB and last >= 0:
+			var bad := false
+			if last in [BtoVm.SHL, BtoVm.SAR, BtoVm.SHR] and op in uses_overflow:
+				bad = true
+			if last in [BtoVm.IMUL, BtoVm.MUL, BtoVm.IDIV, BtoVm.DIV, BtoVm.CALL] and op in uses_zero_sign:
+				bad = true
+			if last in [BtoVm.RCR, BtoVm.RCL] and op in uses_overflow:
+				bad = true
+			if bad:
+				hazards += 1
+				if hazards <= 20:
+					print("flag hazard at instruction %d: %s after %s" % [i, BtoData.OPS[op], BtoData.OPS[last]])
+		if op in setters:
+			last = op
+	_expect("jumps reading an unmodelled flag", hazards, 0)
