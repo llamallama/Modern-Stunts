@@ -13,7 +13,8 @@ const VERTS_PER_WHEEL := 6
 const FRONT_VERTS := 12
 const TOTAL_VERTS := WHEELS * VERTS_PER_WHEEL
 
-var _shape: StuntsShape
+var _shape: StuntsShape  # the classic (3SH) shape steering and suspension move
+var _target: StuntsShape = null  # the H3D shape drawn instead, given the same wheels scaled
 var _pivots: Array[Vector3i] = []  # carshapevec, carshapevec2
 var _base: Array[Vector3i] = []  # carshapevecs to carshapevecs4
 ## word_443E8: the drawn travel of each wheel, then the drawn steering angle.
@@ -21,6 +22,9 @@ var _shown: Array[int] = [0, 0, 0, 0, 0]
 
 
 func _init(shape: StuntsShape) -> void:
+	if shape.classic != null:
+		_target = shape
+		shape = shape.classic
 	_shape = shape
 	var v: Array[Vector3i] = []
 	for i in TOTAL_VERTS:
@@ -62,4 +66,6 @@ func update(steering: int, travel: Array[int]) -> bool:
 			_shape.verts[FIRST_VERT + i] = Vector3(old.x, _base[i].y - drawn, old.z)
 		_shown[j] = drawn
 		changed = true
+	if changed and _target != null:
+		_target.sync_wheels_from_classic()
 	return changed

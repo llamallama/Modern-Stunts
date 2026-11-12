@@ -22,6 +22,8 @@ const GAP := 6.0
 const GROUND := -6.0
 const ROUND_POINTS := 12
 const LIFT := 0.05
+## Towards the camera, in world units, so the shadow beats the road it lies on.
+const PUSH := 0.003
 
 const SHADER_CODE := """
 shader_type spatial;
@@ -69,7 +71,7 @@ static func create(shape: StuntsShape) -> CarShadow:
 func _polygons(shape: StuntsShape) -> Array:
 	var polys: Array = []
 	for prim in shape.prims:
-		var idx: PackedByteArray = prim.indices
+		var idx: PackedInt32Array = prim.indices
 		if prim.type >= 3 and prim.type <= 10:
 			var p := PackedVector2Array()
 			for i in idx:
@@ -123,7 +125,7 @@ func _build(shape: StuntsShape) -> void:
 	for p in polys:
 		_fill(p, sx, sz)
 	var shader := Shader.new()
-	shader.code = SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH + LIFT), ShapeMesh.H_STRETCH]
+	shader.code = SHADER_CODE % [str(PUSH), ShapeMesh.H_STRETCH]
 	_material.shader = shader
 	_material.set_shader_parameter("mask", ImageTexture.create_from_image(_image))
 	_material.set_shader_parameter("bounds", Vector4(min_x, min_z, max_x, max_z))

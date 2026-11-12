@@ -20,25 +20,18 @@ const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
 const WHEEL_SIDE := 0x393E / 16384.0
 const WHEEL_DIAGONAL := 0x2D41 / 16384.0
 const WHEEL_HUB := 0x2500 / 16384.0
-## Coplanar overlapping polygons (road markings, windows, kerbs) are drawn in
-## list order by the original, with z-bias flagged ones last. A depth buffer
-## would flicker, so each layer is pulled towards the camera along its view ray
-## by this fraction of its distance in the vertex shader: the geometry and its
-## screen position do not change, only the depth value does.
-const LAYER_DEPTH_BIAS := 0.00015
-## The original's integer vertices leave markings up to a couple of units off
-## the surface they lie on (more on slopes), so each layer also gets a fixed
-## push towards the camera, in world units.
-const LAYER_DEPTH_PUSH := 0.03
-const WHEEL_LAYER_PUSH := 0.0004
-const WHEEL_LAYER_BIAS := 0.0000015
-## A shape drawn in the original's painter's order (the car): each step of that order moves the
-## shape this far towards the camera, in world units, so a later primitive always wins.
-const ORDER_PUSH := 0.0005
-## The original sorts the car with the tile it stands on, so ground and that tile's
-## objects lie behind all of it. Here the whole car is moved this far towards the
-## camera for the depth test (world units, about 350 shape units, the car's half length and more).
-const ORDER_PULL := 3.5
+## Chocolate Stunts' HyperVision (docs/hypervision.md, hypervision.c) is an analytic visibility
+## renderer: submission order does not decide which opaque surface is visible, the nearer one at
+## each pixel is, which is what the GPU depth test does, so polygons carry no rank. The exceptions
+## are the attached decals (family rule, `DECAL_SHADER_CODE`: 1.0001 nearer, DECAL_RANKS below) and
+## the parts of a wheel that share a plane (tread, rim, hub, drawn in that order, one rank apart);
+## a rank pulls a primitive towards the camera along its view ray by RANK_EPSILON of its distance,
+## four times FLT_EPSILON, the precision of the GPU's depth. Terrain shapes that lie under roads
+## start further back (`BACK_SHAPES`), the one place two shapes share a plane.
+const RANK_EPSILON := 2.0e-6
+const DECAL_RANKS := 50.0
+const LAYER_DEPTH_BIAS := RANK_EPSILON
+const LAYER_DEPTH_PUSH := 0.0
 ## Terrain shapes sit under roads and buildings that share their plane (a road on
 ## a hilltop lies exactly on the hill block), so they are pushed back one layer.
 const BACK_SHAPES := ["high", "lake", "lakc", "goup", "gouo", "goui"]
@@ -50,37 +43,39 @@ const BACK_SHAPES := ["high", "lake", "lakc", "goup", "gouo", "goui"]
 ## behind. COLOR.a carries the material index, the masks are a uniform table (a mask in UV.y lost its low bits to half precision).
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
-## Attached decals (z-bias primitives), HyperVision's `family` rule: drawn only where their parent (the
-## last primitive without the z-bias flag) is, at the parent's depth, and only while the parent is
-## drawn. Each decal vertex is moved along its view ray onto the parent's plane (CUSTOM0 = plane
-## normal facing the viewer and distance, CUSTOM1 = parent row, parent two-sided flag), which keeps its
-## screen position and gives it the parent's depth; the fragment is dropped outside the parent's edge
-## planes (`parent_tex`: row = count, then one inward plane per edge). `DECAL_PUSH` per rank only
-## lets the later decal of a parent win a tie, as ties go to the later primitive in hypervision.c.
-const DECAL_PUSH := 0.0003
-const DECAL_BIAS := 0.000002
+## Attached decals (z-bias primitives), HyperVision's `family` rule (hypervision.c): where the surface
+## already there is the decal's parent (the last primitive without the z-bias flag) the decal wins and
+## takes that surface's depth; elsewhere it goes through the ordinary depth test, 1.0001 nearer. Both
+## parts are drawn, from the same triangles: `project` 1 moves each vertex along its view ray onto the
+## parent's plane (CUSTOM0 = plane normal facing the viewer and distance), which keeps its screen
+## position and gives it the parent's depth, and drops the fragment outside the parent's edge planes
+## (`parent_tex`: row = count, then one inward plane per edge); `project` 0 leaves the geometry. A decal
+## is drawn only while its parent and itself face the camera (CUSTOM1 = parent row, parent two-sided,
+## own two-sided; CUSTOM2 = own plane), as `parent_visible` and the polygon test do.
 const DECAL_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform int hatch_masks[129];
 uniform sampler2D parent_tex : filter_nearest;
+uniform float project = 1.0;
 varying vec3 on_plane;
 varying flat float parent_row;
 void vertex() {
 	vec3 cam = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
-	vec3 pn = CUSTOM0.xyz;
-	float pd = CUSTOM0.w;
-	bool front = dot(pn, cam) - pd > 0.0 || CUSTOM1.y > 0.5;
-	vec3 dir = VERTEX - cam;
-	float den = dot(pn, dir);
+	vec4 pp = CUSTOM0;
+	vec4 op = CUSTOM2;
+	bool front = (dot(pp.xyz, cam) - pp.w > 0.0 || CUSTOM1.y > 0.5) && (dot(op.xyz, cam) - op.w > 0.0 || CUSTOM1.z > 0.5);
 	vec3 v = VERTEX;
-	if (abs(den) > 1e-9) {
-		v = cam + dir * ((pd - dot(pn, cam)) / den);
+	if (project > 0.5) {
+		vec3 dir = VERTEX - cam;
+		float den = dot(pp.xyz, dir);
+		if (abs(den) > 1e-9) {
+			v = cam + dir * ((pp.w - dot(pp.xyz, cam)) / den);
+		}
 	}
 	on_plane = v;
 	parent_row = CUSTOM1.x;
 	vec3 w = (MODELVIEW_MATRIX * vec4(v, 1.0)).xyz;
-	w -= normalize(w) * UV.x * %s;
 	w *= 1.0 - UV.x * %s;
 	POSITION = PROJECTION_MATRIX * vec4(w, 1.0);
 	POSITION.x *= %s;
@@ -89,15 +84,17 @@ void vertex() {
 	}
 }
 void fragment() {
-	int row = int(round(parent_row));
-	int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
-	for (int i = 0; i < 12; i++) {
-		if (i >= count) {
-			break;
-		}
-		vec4 e = texelFetch(parent_tex, ivec2(i + 1, row), 0);
-		if (dot(e.xyz, on_plane) + e.w < -0.0002) {
-			discard;
+	if (project > 0.5) {
+		int row = int(round(parent_row));
+		int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
+		for (int i = 0; i < 12; i++) {
+			if (i >= count) {
+				break;
+			}
+			vec4 e = texelFetch(parent_tex, ivec2(i + 1, row), 0);
+			if (dot(e.xyz, on_plane) + e.w < -0.0002) {
+				discard;
+			}
 		}
 	}
 	if (COLOR.a < 0.9) {
@@ -137,10 +134,6 @@ const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform vec2 line_div = vec2(864.0, 864.0);
-uniform float mid_depth = 0.0;
-uniform float ordered = 0.0;
-uniform vec2 push = vec2(LINE_PUSH, LINE_BIAS);
-uniform float pull = 0.0;
 void vertex() {
 	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 b = (MODELVIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
@@ -153,12 +146,8 @@ void vertex() {
 	cp.x *= %s;
 	cq.x *= %s;
 	vec2 dir = normalize((cq.xy / cq.w - cp.xy / cp.w) * VIEWPORT_SIZE);
-	vec3 d = mix(a, (a + b) * 0.5, mid_depth);
-	d = mix(d, (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, ordered);
-	d -= normalize(d) * (UV.x * push.x + min(pull, length(d) * 0.6));
-	d *= 1.0 - UV.x * push.y;
-	a -= normalize(a) * UV.x * push.x;
-	a *= 1.0 - UV.x * push.y;
+	vec3 d = a * (1.0 - UV.x * LINE_BIAS);
+	a = d;
 	POSITION = PROJECTION_MATRIX * vec4(a, 1.0);
 	POSITION.x *= %s;
 	vec4 pd = PROJECTION_MATRIX * vec4(d, 1.0);
@@ -173,19 +162,17 @@ void fragment() {
 }
 """
 
-## Spheres (primitive type 11) are a filled disc whose screen radius is the distance
-## between the primitive's two vertices projected at the first one's depth
-## (`_primtype_sphere`, shape3d.c): a camera-facing disc of that world radius. UV is the
-## corner (-1..1), CUSTOM0.x the radius. The depth is the centre pulled towards the
-## camera by the radius so it wins over the surface it sits on.
+## Spheres (primitive type 11) are a filled disc whose screen radius is the distance between the
+## primitive's two vertices projected at the first one's depth (`_primtype_sphere`, shape3d.c;
+## hires_draw_sphere builds the perimeter at the centre's inverse depth): a camera-facing disc of that
+## world radius at the centre's depth. UV is the corner (-1..1), CUSTOM0 = (radius, rank).
 const SPHERE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 void vertex() {
 	vec3 c = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float r = CUSTOM0.x;
-	c.xy += UV * r;
-	c.z += r;
+	c.xy += UV * CUSTOM0.x;
+	c *= 1.0 - CUSTOM0.y * %s;
 	POSITION = PROJECTION_MATRIX * vec4(c, 1.0);
 	POSITION.x *= %s;
 }
@@ -195,32 +182,11 @@ void fragment() {
 }
 """
 
-## Wheels are placed on screen normally but take their depth from one point
-## (CUSTOM0, the nearer cap's center), layered by UV.x in painting order.
-const WHEEL_SHADER_CODE := """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-void vertex() {
-	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	POSITION.x *= %s;
-	vec3 c = (MODELVIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
-	c -= normalize(c) * UV.x * %s;
-	c *= 1.0 - UV.x * %s;
-	vec4 depth = PROJECTION_MATRIX * vec4(c, 1.0);
-	POSITION.z = depth.z / depth.w * POSITION.w;
-}
-void fragment() {
-	ALBEDO = COLOR.rgb;
-}
-"""
-
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
-var _wheel_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _decal_shader := Shader.new()
-var _wheel_depth_material := ShaderMaterial.new()
 var _blend_material := ShaderMaterial.new()
 var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
@@ -248,25 +214,15 @@ func _init(data: StuntsData) -> void:
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
 	var line := Shader.new()
-	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
+	line.code = LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
 	_line_material.shader = line
 	# the car's lines are one 320x200 pixel thick (height / 200, 4:3 width / 320), measured on the user's real-game screenshot
 	_car_line_material.shader = line
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	# a car line keeps its own per-pixel depth, as Chocolate Stunts' HyperVision draws it; the earlier
-	# shape-origin depth pulled towards the camera drew far-side lines over the hood (Tesla)
-	# wheels: the layers only keep rim and hub over the tread, so their push is tiny (the body's 0.03 per layer
-	# pulled a tire up to 9 shape units through the nose of a thin car such as JAGU)
-	var wheel_depth := Shader.new()
-	wheel_depth.code = SHADER_CODE % [str(WHEEL_LAYER_PUSH), str(WHEEL_LAYER_BIAS), H_STRETCH, ""]
-	_wheel_depth_material.shader = wheel_depth
-	_decal_shader.code = DECAL_SHADER_CODE % [str(DECAL_PUSH), str(DECAL_BIAS), H_STRETCH]
+	_decal_shader.code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
 	var sphere := Shader.new()
-	sphere.code = SPHERE_SHADER_CODE % [H_STRETCH]
+	sphere.code = SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
 	_sphere_material.shader = sphere
-	var wheel := Shader.new()
-	wheel.code = WHEEL_SHADER_CODE % [H_STRETCH, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS)]
-	_wheel_material.shader = wheel
 
 
 ## Mesh for a shape with the given paint job index, or null if it has no polygons.
@@ -277,7 +233,7 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var shape: StuntsShape = _data.shapes.get(shape_name)
 	var mesh: ArrayMesh = null
 	if shape != null:
-		mesh = _build(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
+		mesh = _build(shape, paint, -2.0 * DECAL_RANKS if shape_name in BACK_SHAPES else 0.0)
 	_cache[key] = mesh
 	return mesh
 
@@ -306,16 +262,15 @@ func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 ## Every line of a shape (mask -1) or those with one view sector mask, not cached:
 ## the car's lines follow its moving wheel vertices (suspension arms, axles).
 func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
-	var top_layer := 1
-	for layer in Coplanar.analyze(shape).layers:
-		top_layer = maxi(top_layer, layer)
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var others := PackedFloat32Array()
-	for prim in shape.prims:
+	for prim_index in shape.prims.size():
+		var prim: Dictionary = shape.prims[prim_index]
 		if prim.type != StuntsShape.PRIM_LINE or (mask >= 0 and prim.cull1 != mask):
 			continue
+		var rank := DECAL_RANKS if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0.0
 		var materials: PackedByteArray = prim.materials
 		var color := material_color(materials[mini(paint, materials.size() - 1)])
 		var a := _to_godot(shape.verts[prim.indices[0]])
@@ -324,7 +279,7 @@ func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
 		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
 			verts.append(corner[0])
 			colors.append(color)
-			uvs.append(Vector2(top_layer + 1 if mask >= 0 else 1, corner[2]))
+			uvs.append(Vector2(rank, corner[2]))
 			others.append_array([corner[1].x, corner[1].y, corner[1].z])
 	if verts.is_empty():
 		return null
@@ -422,13 +377,13 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
-	var centers := PackedFloat32Array()
 	var wheel := 0
-	for prim in shape.prims:
+	for prim_index in shape.prims.size():
+		var prim: Dictionary = shape.prims[prim_index]
 		if prim.type != StuntsShape.PRIM_WHEEL:
 			continue
 		var materials: PackedByteArray = prim.materials
-		_add_wheel(shape, prim.indices, materials[mini(paint, materials.size() - 1)], (facing >> wheel) & 1 == 1, verts, colors, uvs, centers)
+		_add_wheel(shape, prim.indices, materials[mini(paint, materials.size() - 1)], (facing >> wheel) & 1 == 1, verts, colors, uvs, 0.0)
 		wheel += 1
 	mesh.clear_surfaces()
 	if verts.is_empty():
@@ -438,13 +393,14 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_CUSTOM0] = centers
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	# real per-pixel depth like HyperVision (hires_draw_wheel); the layers keep rim and hub over the tread
-	mesh.surface_set_material(0, _wheel_depth_material)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	# hires_draw_wheel: per-vertex depth, tread then rim then hub, the later one winning a tie
+	mesh.surface_set_material(0, _material)
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) -> ArrayMesh:
+func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E) -> ArrayMesh:
+	var parent_layer := 0.0
+	var decals_of_parent := 0.0
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
@@ -461,22 +417,22 @@ func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) 
 	var oneblend_verts := PackedVector3Array()
 	var oneblend_colors := PackedColorArray()
 	var oneblend_uvs := PackedVector2Array()
-	var layers: PackedInt32Array = Coplanar.analyze(shape).layers
 	var parent := PackedVector3Array()  # the last primitive without the z-bias flag, in Godot object space
 	var parent_valid := false  # it is a drawn polygon
 	var parent_two_sided := 0.0
 	var parent_rows := 0
 	var parent_edges: Array = []  # per parent row: Array of Vector4 inward edge planes
 	var parent_row := -1
-	var decal_rank := 0
 	var d_verts := PackedVector3Array()
 	var d_colors := PackedColorArray()
-	var d_uvs := PackedVector2Array()
+	var d_uvs := PackedVector2Array()  # rank of the part on the parent's plane
+	var d_uvs_own := PackedVector2Array()  # rank of the part on the decal's own geometry, DECAL_RANKS nearer
 	var d_plane := PackedFloat32Array()
+	var d_own := PackedFloat32Array()
 	var d_info := PackedFloat32Array()
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
-		var indices: PackedByteArray = prim.indices
+		var indices: PackedInt32Array = prim.indices
 		var materials: PackedByteArray = prim.materials
 		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
 		if mat == 0x2D:
@@ -504,33 +460,42 @@ func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) 
 				sph_verts.append(c)
 				sph_colors.append(color)
 				sph_uvs.append(corner)
-				sph_radius.append_array([rad, 0.0, 0.0])
+				sph_radius.append_array([rad, base_layer + (DECAL_RANKS if attached else 0.0), 0.0])
 			continue
 		if prim.type < 3 or prim.type > 10:
 			continue
-		var layer := Vector2(base_layer + (layers[prim_index] if not attached else 0), 0.0)
+		var layer := Vector2(base_layer + (0.0 if not attached else parent_layer + 1.0 + decals_of_parent), 0.0)
 		var poly := PackedVector3Array()
 		for idx in indices:
 			poly.append(_to_godot(shape.verts[idx]))
-		if attached:
-			if not parent_valid:
-				continue
-			decal_rank += 1
+		if attached and parent_valid:
+			decals_of_parent += 1.0
+			layer.x += 1.0
 			var plane := _plane_facing_viewer(parent)
+			var own := _plane_facing_viewer(poly)
+			var own_two_sided := 1.0 if (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED) != 0 else 0.0
 			for k in range(1, poly.size() - 1):
 				for v in [poly[0], poly[k], poly[k + 1]]:
 					d_verts.append(v)
 					d_colors.append(color)
-					d_uvs.append(Vector2(decal_rank, 0.0))
+					d_uvs.append(layer)
+					d_uvs_own.append(layer + Vector2(DECAL_RANKS, 0.0))
 					d_plane.append_array([plane.x, plane.y, plane.z, plane.w])
-					d_info.append_array([float(parent_row), parent_two_sided, 0.0, 0.0])
+					d_own.append_array([own.x, own.y, own.z, own.w])
+					d_info.append_array([float(parent_row), parent_two_sided, own_two_sided, 0.0])
 			continue
-		parent = poly
-		parent_valid = true
-		parent_two_sided = 1.0 if (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED) != 0 else 0.0
-		parent_edges.append(_inward_edges(poly))
-		parent_row = parent_edges.size() - 1
-		decal_rank = 0
+		if attached:
+			# the family before it is no drawn polygon (a line, sphere, wheel or an empty dither): the decal
+			# is drawn through the ordinary depth test, 1.0001 nearer
+			layer.x = base_layer + DECAL_RANKS
+		else:
+			parent = poly
+			parent_layer = layer.x
+			decals_of_parent = 0.0
+			parent_valid = true
+			parent_two_sided = 1.0 if (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED) != 0 else 0.0
+			parent_edges.append(_inward_edges(poly))
+			parent_row = parent_edges.size() - 1
 		var one_sided: bool = (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED) == 0
 		for k in range(1, poly.size() - 1):
 			for v in [poly[0], poly[k], poly[k + 1]]:
@@ -566,19 +531,26 @@ func _build(shape: StuntsShape, paint: int, base_layer: int, backlight := 0x2E) 
 			for i in mini(edges.size(), 12):
 				var e: Vector4 = edges[i]
 				tex_image.set_pixel(i + 1, row, Color(e.x, e.y, e.z, e.w))
-		var material := ShaderMaterial.new()
-		material.shader = _decal_shader
-		material.set_shader_parameter("parent_tex", ImageTexture.create_from_image(tex_image))
-		material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = d_verts
-		arrays[Mesh.ARRAY_COLOR] = d_colors
-		arrays[Mesh.ARRAY_TEX_UV] = d_uvs
-		arrays[Mesh.ARRAY_CUSTOM0] = d_plane
-		arrays[Mesh.ARRAY_CUSTOM1] = d_info
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+		var tex := ImageTexture.create_from_image(tex_image)
+		var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
+		var format := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
+		# the part on the parent's plane (project 1) and the part on the decal's own geometry (project 0)
+		for part in 2:
+			var material := ShaderMaterial.new()
+			material.shader = _decal_shader
+			material.set_shader_parameter("parent_tex", tex)
+			material.set_shader_parameter("hatch_masks", masks)
+			material.set_shader_parameter("project", 1.0 - part)
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = d_verts
+			arrays[Mesh.ARRAY_COLOR] = d_colors
+			arrays[Mesh.ARRAY_TEX_UV] = d_uvs if part == 0 else d_uvs_own
+			arrays[Mesh.ARRAY_CUSTOM0] = d_plane
+			arrays[Mesh.ARRAY_CUSTOM1] = d_info
+			arrays[Mesh.ARRAY_CUSTOM2] = d_own
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 	if not sph_verts.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -617,7 +589,7 @@ func _fill_fraction(mask: int) -> float:
 ## not drawn. All of it goes in at the depth of the nearer cap's center, as the
 ## original sorts a wheel by that one point, so the parts can only cover each other
 ## in painting order.
-func _add_wheel(shape: StuntsShape, idx: PackedByteArray, material: int, first_near: bool, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, centers: PackedFloat32Array) -> void:
+func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_near: bool, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, rank: float) -> void:
 	const POINTS := 16
 	var near := 0 if first_near else 3
 	var center := shape.verts[idx[near]]
@@ -626,20 +598,18 @@ func _add_wheel(shape: StuntsShape, idx: PackedByteArray, material: int, first_n
 	var to_far := shape.verts[idx[3 - near]] - center
 	var outer := _wheel_ring(center, a, b)
 	var inner := _wheel_ring(center, a * WHEEL_HUB, b * WHEEL_HUB)
-	var depth_point := _to_godot(center)
 	var quads := []
 	for i in POINTS:
 		var j := (i + 1) % POINTS
-		quads.append([[outer[i], outer[j], outer[j] + to_far, outer[i] + to_far], material, 1.0])
-		quads.append([[outer[i], outer[j], inner[j], inner[i]], material + 1, 2.0])
-		quads.append([[center, inner[i], inner[j], inner[j]], material + 2, 3.0])
+		quads.append([[outer[i], outer[j], outer[j] + to_far, outer[i] + to_far], material, rank])
+		quads.append([[outer[i], outer[j], inner[j], inner[i]], material + 1, rank + 1.0])
+		quads.append([[center, inner[i], inner[j], inner[j]], material + 2, rank + 2.0])
 	for quad in quads:
 		var color := material_color(quad[1])
 		for n in [0, 1, 2, 0, 2, 3]:
 			verts.append(_to_godot(quad[0][n]))
 			colors.append(color)
 			uvs.append(Vector2(quad[2], 0.0))
-			centers.append_array([depth_point.x, depth_point.y, depth_point.z])
 
 
 ## preRender_wheel_helper3: 16 points around `center`, not quite a true circle.

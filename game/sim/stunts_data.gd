@@ -81,9 +81,12 @@ static func car_file(dir: String, stem: String, packed_ext: String, plain_ext: S
 	return path if FileAccess.file_exists(path) else dir.path_join(stem + plain_ext)
 
 
-## The world-scale car body shape ("car1") from the car's ST*.P3S file.
+## The world-scale car body shape ("car1"): the ST*.H3D model when the car ships one (Chocolate Stunts'
+## high resolution mesh), else the ST*.P3S one.
 static func load_car_shape(dir: String, id: String) -> StuntsShape:
-	return load_car_chunk(dir, id, "car1")
+	var classic := load_car_chunk(dir, id, "car1")
+	var h3d := load_h3d_shape(dir, id, "car1", classic)
+	return h3d if h3d != null else classic
 
 
 ## Any shape chunk of the car's ST*.P3S file: car0-car2 and exp0-exp3 (the
@@ -93,3 +96,38 @@ static func load_car_chunk(dir: String, id: String, chunk: String) -> StuntsShap
 	if res == null or not res.chunks.has(chunk):
 		return null
 	return StuntsShape.parse(res.chunks[chunk])
+
+
+## One shape (car0-car2) of the car's ST<id>.H3D file, or null when there is none or it does not decode
+## (shape3d_mesh.c: the classic shape stays in use). Container: "H3D\0", version u16 (2 or 3), count u16, in
+## version 3 a scale numerator and denominator u16, then count entries of name[4], offset u32, length u32.
+static func load_h3d_shape(dir: String, id: String, name: String, classic: StuntsShape) -> StuntsShape:
+	var path := dir.path_join("ST%s.H3D" % id.to_upper())
+	if classic == null or not FileAccess.file_exists(path):
+		return null
+	var data := FileAccess.get_file_as_bytes(path)
+	if data.size() < 12 or data.slice(0, 3).get_string_from_ascii() != "H3D":
+		return null
+	var version := data.decode_u16(4)
+	var count := data.decode_u16(6)
+	var header := 8
+	var scale := 1.0
+	if version == 3:
+		header = 12
+		var den := data.decode_u16(10)
+		if den == 0 or data.decode_u16(8) == 0:
+			return null
+		scale = float(data.decode_u16(8)) / den
+	elif version != 2:
+		return null
+	for i in count:
+		var rec := header + i * 12
+		if rec + 12 > data.size():
+			return null
+		if data.slice(rec, rec + 4).get_string_from_ascii() == name:
+			var offset := data.decode_u32(rec + 4)
+			var length := data.decode_u32(rec + 8)
+			if offset + length > data.size():
+				return null
+			return StuntsShape.parse_h3d(data.slice(offset, offset + length), classic, scale, 0.0 if name == "car0" else -6.0)
+	return null

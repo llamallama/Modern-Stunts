@@ -45,7 +45,7 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] Backdrop scrolls correctly when turning and pitching (built; roll != 0 never looked at; not compared)
 - [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
 - [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
-- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(approx; car bodies layer panels within 2 units and 2 degrees by list order, checked by eye on TERR and all stock cars; decals are clipped to their parent polygon, Chocolate Stunts does it per pixel)**
+- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(plain depth test like Chocolate Stunts, attached decals by its family rule in two parts, see PROGRESS.md 2026-11-11 "Visibility made plain depth"; checked by eye on the Tesla and the McMurtry, the stock cars and two fixed track views)**
 - [ ] Dithered materials: drawn as a full resolution pixel hatch as Chocolate Stunts does (the original uses 320x200 pixels) **(built; FETR grille and COUN tail lights compared by eye with Chocolate frames, bridges and fences not compared)**
 - [ ] Line width near and far **(approx)**, measured from your screenshots
 - [ ] Lines hidden or shown by view angle (per-primitive view masks)
@@ -328,3 +328,6 @@ Routine names from the original's code in brackets.
 - [ ] Menu and race music **(not built)**
 - [ ] MT-32 output (user-supplied ROMs) **(not built)**
 - [ ] PC speaker, Tandy, AdLib options **(not built)**
+
+- [ ] H3D car meshes (Chocolate Stunts' `ST<id>.H3D`, car1 only): MCMU front and sides compared with Chocolate frames by eye and matching; rear not compared; car0 and car2 not used **(built, partly compared)**
+- [x] All cars at eight angles against Chocolate Stunts frames by eye (`tools/inspection.sh`, 2026-11-11): the user judged every car good after the plain depth change; the McMurtry's rear, the shadow strength and the Tesla's headlight size are still not compared against matching Chocolate frames
