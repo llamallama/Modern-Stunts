@@ -77,8 +77,8 @@ var _line_objects: Array[Dictionary] = []
 var _status: Label
 var _start_place := PackedFloat64Array()
 
-const MOVE_SPEED := 15.0
-const LOOK_KEY_SPEED := 1.6
+const MOVE_SPEED := 5.0
+const LOOK_KEY_SPEED := 0.8
 const WHEEL_STEP := 8.0
 
 

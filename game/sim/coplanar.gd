@@ -5,8 +5,8 @@ extends RefCounted
 ## cannot tell apart. Each primitive gets a layer: 0 for the lowest, higher for
 ## polygons that must be drawn on top of an overlapping coplanar one.
 
-const PLANE_EPS := 1.5  # distance tolerance in shape units
-const NORMAL_EPS := 0.0005
+const PLANE_EPS := 2.0  # distance tolerance in shape units (integer vertices)
+const NORMAL_EPS := 0.03  # 1 - |dot| of the normals: about 14 degrees
 const OVERLAP_EPS := 0.5  # shared extent needed on every axis to count as overlap
 
 
