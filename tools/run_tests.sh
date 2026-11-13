@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the headless checks against the original's code. Usage: tools/run_tests.sh [full]
-#   default: track check, interpreter test, camera test, physics test on the default track,
+#   default: track check, interpreter test, camera test, player_op tail test (default track and
+#            V01ROAD), physics test on the default track,
 #            the gate/sign/map-edge drives and four elements (a few minutes);
 #   full:    also every element, every terrain id and random drives on all tracks (hours).
 # Runs JOBS tests at once (default three quarters of the threads), fewer while the system load is high.
@@ -41,6 +42,8 @@ podman run --rm -v "$PWD":/work:Z -w /work/game "$IMAGE" godot --headless --impo
 job check_tracks check_tracks.gd
 job vm test_vm.gd
 job camera test_camera_diff.gd
+job guide_default test_guide_diff.gd
+job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK
 job physics_default test_physics_diff.gd
 job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150

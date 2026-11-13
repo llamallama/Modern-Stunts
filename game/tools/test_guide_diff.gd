@@ -7,7 +7,8 @@ extends SceneTree
 ## the tail (CarSim.tick_hook stage 2), so a difference does not carry over.
 ## Drives: the scripted drive of test_camera_diff, an autopilot that steers at the guide point for
 ## laps (finishes), the same from the start heading reversed (wrong way), and random inputs from
-## random headings near the start (shortcuts, penalties, arrows).
+## random headings near the start (shortcuts, penalties, arrows). A case that never came up fails the
+## run on DEFAULT.TRK (where all of them come up) and is only reported on other tracks.
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), RANDOM=N random
 ## drives (default 40), SHOW=N differences printed (default 10). Exit code 1 on any difference.
 
@@ -80,7 +81,9 @@ func _init() -> void:
 	var missing := _seen.keys().filter(func(k): return _seen[k] == 0)
 	if not missing.is_empty():
 		print("NOT COVERED: %s" % str(missing))
-	quit(0 if _bad == 0 and missing.is_empty() else 1)
+	# every case comes up on DEFAULT.TRK, so there a missing one fails the run; other tracks only report it
+	var covered := missing.is_empty() or track_name != ""
+	quit(0 if _bad == 0 and covered else 1)
 
 
 func _step(input: int) -> void:

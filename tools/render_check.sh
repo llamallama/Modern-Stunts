@@ -5,7 +5,7 @@
 # custom car), a scripted replay through the Movie Maker (camera keys, dashboard key, restart) and a few shapes
 # of the review gallery.
 # Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs of the same build give identical pictures.
-# Usage: tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
+# Usage: [ONLY=regex] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
 # Runs JOBS game windows at once (default half the threads), fewer while the load is high; a picture whose size
 # is not the window size (many windows at once sometimes ignore it) is rendered again; Godot's own --windowed
 # --resolution start the window at its size, which --window alone did not do with many windows at once. STUNTS_DIR as for the game.
@@ -39,6 +39,12 @@ RUNS+=("crash_cam3|$W|--input=1 --camera=3 --crash-at=200 --drive-shots=205,230,
 RUNS+=("sink_cam0|$W|--input=1 --camera=0 --crash-at=200 --crash-kind=2 --drive-shots=205,230,260,300")
 RUNS+=("sink_cam2|$W|--input=1 --camera=2 --crash-at=200 --crash-kind=2 --drive-shots=205,260")
 RUNS+=("place|$W|--input=1 --camera=2 --place=15,10,0 --drive-shots=20,80")
+# draw_ingame_text on the default track (start tile col 7, row 5, facing north): turn arrows, Wrong Way,
+# the penalty text after a shortcut; and the finish with the final time (placed just before the gate)
+RUNS+=("msg_arrows|$W|--input=5 --camera=0 --place=7.5,5.5,0 --drive-shots=60,90")
+RUNS+=("msg_wrongway|$W|--input=1 --camera=0 --place=7.5,5.5,180 --drive-shots=90")
+RUNS+=("msg_penalty|$W|--input=1 --camera=0 --place=7.5,9.5,0 --drive-shots=160")
+RUNS+=("finish|$W|--input=1 --camera=0 --place=7.5,4.2,0 --drive-shots=100,140")
 RUNS+=("terr|$W|--input=5 --camera=2 --car=TERR $SHOTS")
 RUNS+=("ramps|$W|--input=1 --camera=1 --track=tracks/ramp_s.trk $SHOTS")
 RUNS+=("replay|960x720|@replay")
@@ -109,7 +115,9 @@ size_ok() {  # every picture of an entry has the expected size and there is at l
   done
   [ $n -gt 0 ]
 }
-TODO=("${RUNS[@]}")
+# ONLY=<regex>: just the runs whose name matches, for a change that cannot affect the others
+TODO=()
+for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
