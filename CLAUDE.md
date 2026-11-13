@@ -10,6 +10,11 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Original game files are loaded at runtime from a user-supplied directory, never bundled in exports.
 - This needs to be a fully faithful reproduction for this initial version, so don't deviate from the reference source code.
 - Exceptions to faithfulness: the game renders at the monitor's full resolution, with no pixelated look, and has no graphics detail settings. It is compared against the original at its highest detail setting.
+- Game first, checks second, tooling only as far as a check needs (2026-11-13: tasks were taking longer and longer because of tooling and testing). At the start of a task, say in one line which checks it will use and why.
+- Every check gets one fix round; anything past that (test tuning, coverage chasing, bugs in test tooling) goes to the user first.
+- Run only the tests and render runs the change can affect (`tools/render_check.sh` takes `ONLY=<regex>`); `tools/run_tests.sh full` and full render sets only before a merge.
+- Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), reusing the existing harnesses. Drawing code is checked against the user's real-game screenshots.
+- Before building a new tool or test harness, state its cost and what it would catch that existing checks do not, and wait for the user's yes.
 
 ## Layout
 - `game/` Godot project. `game/sim/` holds parsing and (later) simulation code; `game/track_view.gd` is the game scene (drive loop, flags, input dispatch); each part of the picture has its own helper in `game/view/`: `track_scenery.gd` (terrain, fences, elements, signs, labels, animated paints, line visibility), `car_view.gd`, `drive_camera.gd` (camera modes, frustum), `free_camera.gd` (debug), `hud.gd` (dashboard, timer, texts, cracks, water, explosion), `sky_view.gd`, `start_truck.gd`, `debris_view.gd`, `drive_recorder.gd`, `launch_flags.gd`, `debug_captures.gd` (`--cams`, `--sequence`).
