@@ -575,14 +575,6 @@ func _add_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColo
 	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
-## Fraction of the pixels a 4x4 dither mask paints.
-func _fill_fraction(mask: int) -> float:
-	var bits := 0
-	for i in 16:
-		bits += (mask >> i) & 1
-	return bits / 16.0
-
-
 ## A wheel primitive holds two cap centers, each followed by two radius points.
 ## preRender_wheel paints in order: the tread in the material's color, then on the
 ## nearer cap a ring in the next color and the hub in the one after. The far cap is
