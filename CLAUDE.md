@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Start by reading `PROGRESS.md` (recent log and the exact next step; older history in `PROGRESS_ARCHIVE.md`, grep it only when needed). `VALIDATION.md` lists what has and has not been checked against the original.
+Start by reading `PROGRESS.md` (finished features and the next task; old history in `PROGRESS_ARCHIVE.md`, grep it only when needed). `VALIDATION.md` lists what has and has not been checked against the original.
 
 Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 
@@ -15,8 +15,12 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Run only the tests and render runs the change can affect (`tools/render_check.sh` takes `ONLY=<regex>`); `tools/run_tests.sh full` and full render sets only before a merge.
 - Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), reusing the existing harnesses. Drawing code is checked against the user's real-game screenshots.
 - Before building a new tool or test harness, state its cost and what it would catch that existing checks do not, and wait for the user's yes.
-- Look at the output after any placement or shape change; what is wrong only shows in screenshots.
-- Keep the docs small: a PROGRESS.md entry is at most about 120 words; "Current step" is one line, replaced; past 20 KB, entries of finished, merged work move unchanged to `PROGRESS_ARCHIVE.md`. This file holds current facts, rules and commands only, no history.
+- Look at the output after any placement or shape change; what is wrong only shows in screenshots. Look at screenshots, never assume what they show.
+- Do not kill processes I did not start (the user's open game window).
+- Do not stop mid-milestone; define the milestone first and say what it is before starting.
+- Controls must work with arrow keys only (Colemak layout; no WASD).
+- Keep PROGRESS.md, VALIDATION.md and this file current in the same step as each change.
+- Keep the docs small: PROGRESS.md is a list of finished features (one line each) and the next task's details, nothing else; this file holds current facts, rules and commands only, no history.
 
 ## Sources
 - `reference/restunts/` is a clone of github.com/4d-stunts/restunts (read-only, never a data dir). The reference for game logic is the assembly in `src/restunts/asmorig/`, not the restunts C (it has errors, e.g. `vector_op_unk`'s shift, `CarWheelShape`, `mat_multiply`) and never Chocolate Stunts. Formats: `src/resfile/`, `src/restunts/c/fileio.c` (decompression), `src/restunts/asm/dseg.asm` (data tables), `docs/`. Some asm files hold binary bytes: use `grep -a` (seg012.asm has the 2D routines).
