@@ -26,6 +26,8 @@ var free_camera := FreeCamera.new()
 ## The drive view's camera in the original's modes.
 var drive_camera := DriveCamera.new(self)
 var car_view := CarView.new()
+## The opponent's car (with an opponent in the race).
+var opponent_view: CarView
 ## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
 var hud := Hud.new(self)
 var _truck := StartTruck.new()
@@ -40,11 +42,11 @@ var _drive := false
 var _free := false
 ## Time not stepped yet, in seconds.
 var _accum := 0.0
-## The car's pose after the tick before, for the pictures between ticks.
-var _prev_pos := Vector3.ZERO
-## The car shape's position after the tick before: frame.c draws it at car_posWorld1 >> 6 (the body).
-var _prev_body := Vector3.ZERO
-var _prev_basis := Basis.IDENTITY
+## Each car's pose after the tick before, for the pictures between ticks: its position, its shape's
+## position (frame.c draws it at car_posWorld1 >> 6, the body) and its turn.
+var _prev_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _prev_body: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _prev_basis: Array[Basis] = [Basis.IDENTITY, Basis.IDENTITY]
 ## --place=tile_x,tile_row_north,heading_degrees (debug): where the car starts instead of the start line.
 var _start_place := PackedFloat64Array()
 ## --drive-shots is running the sim itself (debug only).
@@ -180,20 +182,39 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var map: TrackMap = null
 	if pre != null and pre.chunks.has("wall"):
 		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-	race = Race.new(map, car)
+	var flags := _flags()
+	# --opponent=N (debug, until the menus exist): driver N of the game folder's OPPn files races too, in
+	# --opp-car=ID or by default the player's car, in the other paint (the original menu's default)
+	var driver: OpponentData = null
+	var opp_id := str(flags.get("opp-car", car_id))
+	var opp_dir := StuntsData.car_dir(dir, opp_id)
+	var opp_car: CarData = null
+	var opp_shape: StuntsShape = null
+	if Debug.ENABLED and flags.has("opponent") and int(flags["opponent"]) > 0:
+		driver = OpponentData.load_driver(dir, int(flags["opponent"]))
+		opp_car = CarData.load_car(opp_dir, opp_id)
+		opp_shape = StuntsData.load_car_shape(opp_dir, opp_id)  # its own copy: the wheels rewrite its vertices
+		if driver == null or opp_car == null or opp_shape == null:
+			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
+			driver = null
+	race = Race.new(map, car, driver, opp_car)
 	sim = race.player
 	if map != null:
 		scenery.build_signs(map.signs)
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
 	car_view.setup(self, shape, meshes)
-	var flags := _flags()
+	if race.opponent != null:
+		opponent_view = CarView.new()
+		var paint := 1 if opp_shape.num_paints > 1 else 0  # game_playermaterial (0) xor 1
+		opponent_view.setup(self, opp_shape, meshes, paint)
+		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, paint)
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
 	drive_camera.set_mode(0)
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
-	_debris.load_car_pieces(car_dir, car_id, meshes)
+	_debris.load_car_pieces(0, car_dir, car_id, meshes)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
 	drive_camera.apply_view()
@@ -240,16 +261,23 @@ func _reset_car() -> void:
 	drive_camera.set_mode(race.camera.mode)
 
 
-## car_posWorld1 >> 6: the body's position in whole world units (original axes).
-func _car_body() -> Vector3:
-	return (sim.wheels.body / 64.0).floor()
+## car_posWorld1 >> 6: a car's body position in whole world units (original axes).
+static func _car_body(car: CarSim) -> Vector3:
+	return (car.wheels.body / 64.0).floor()
 
 
-## Remembers the car's pose before a tick (or after a jump), so that pictures between ticks interpolate from it.
+## The car the cameras follow: the opponent with followOpponentFlag (key T), else the player.
+func followed() -> CarSim:
+	return race.opponent if race != null and race.state.follow_opponent and race.opponent != null else sim
+
+
+## Remembers the cars' poses before a tick (or after a jump), so that pictures between ticks interpolate from them.
 func _remember_pose() -> void:
-	_prev_pos = sim.position
-	_prev_body = _car_body()
-	_prev_basis = sim.body_basis()
+	for i in race.cars.size():
+		var car := race.cars[i]
+		_prev_pos[i] = car.position
+		_prev_body[i] = _car_body(car)
+		_prev_basis[i] = car.body_basis()
 
 
 ## Called after every sim tick: the end of the start sequence moves the car.
@@ -317,17 +345,30 @@ func _process_drive(delta: float) -> void:
 	_update_drive_view(_accum / tick)
 
 
-## Draws the car interpolated between the last two ticks and puts the camera of the current mode.
+## Draws the cars interpolated between the last two ticks and puts the camera of the current mode.
 func _update_drive_view(alpha: float) -> void:
-	var sim_pos := _prev_pos.lerp(sim.position, alpha)
+	var views: Array[CarView] = [car_view]
+	if opponent_view != null:
+		views.append(opponent_view)
+	var follow := 1 if followed() != sim else 0
+	var nodes: Array[MeshInstance3D] = []
+	var found: Array[bool] = []
+	for i in views.size():
+		var car := race.cars[i]
+		views[i].place(_prev_body[i].lerp(_car_body(car), alpha), _prev_basis[i].slerp(car.body_basis(), alpha), car)
+		# frame.c, camera mode 0: the car the camera sits in is not drawn (nor its tile looked up)
+		var inside := race.camera.mode == 0 and i == follow
+		if inside:
+			views[i].node.visible = false
+		nodes.append(views[i].node)
+		found.append(not inside)
+	var sim_pos := _prev_pos[follow].lerp(race.cars[follow].position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
-	car_view.place(_prev_body.lerp(_car_body(), alpha), _prev_basis.slerp(sim.body_basis(), alpha), sim)
-	if race.camera.mode == 0:
-		car_view.node.visible = false  # frame.c camera mode 0: the own car is not drawn
-	drive_camera.place(alpha, pos, car_view.node.basis)
+	drive_camera.place(alpha, pos, views[follow].node.basis)
 	scenery.update_signs(race.state.signs_hit)
-	_debris.update(race, car_view.node, track_meshes)
-	car_view.update_wheels(sim, camera)
+	_debris.update(race, nodes, found, track_meshes)
+	for i in views.size():
+		views[i].update_wheels(race.cars[i], camera)
 	hud.update()
 	scenery.update_animated(game_frame)
 	_truck.update(race)
@@ -367,9 +408,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _drive and Debug.ENABLED:
 					_free = not _free
 					drive_camera.refresh_pose(true)
-			KEY_C, KEY_D, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
+			KEY_C, KEY_D, KEY_T, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
 				if _drive and not _free and not _recorder.replaying:
-					var code: String = {KEY_C: "c", KEY_D: "d", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
+					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
 					drive_camera.key(code)
 			KEY_BACKSPACE:

@@ -18,6 +18,7 @@ void fragment() {
 var _view: TrackView
 ## The crash explosion (frame.c, shape_op_explosion).
 var _explosion_sprite: TextureRect
+var _opponent_explosion_sprite: TextureRect
 ## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
 var crack: WindscreenCrack
 var _crack_sprite: TextureRect
@@ -34,6 +35,10 @@ var _wrong_way_sprite: TextureRect
 var _penalty_sprite: TextureRect
 var _wrong_way_text := ""
 var _penalty_text := ""
+## "Opponent Near" (text resource "opp") and its arrow.
+var _near_text := ""
+var _near_arrow_sprite: TextureRect
+var _near_sprite: TextureRect
 ## The water rising over the cockpit view when the car sinks (do_sinking).
 var _sink_rect: ColorRect
 
@@ -57,6 +62,7 @@ func build() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 0
 	_explosion_sprite = _sprite(layer)
+	_opponent_explosion_sprite = _sprite(layer)
 	_crack_sprite = _sprite(layer)
 	_sink_rect = ColorRect.new()
 	_sink_rect.color = _view.meshes.material_color(100)  # skybox_wat_color: word 0xC8 of the material color list
@@ -75,8 +81,12 @@ func build() -> void:
 		_wrong_way_text = game_pre.chunks["ewww"].get_string_from_ascii()
 	if game_pre != null and game_pre.chunks.has("epen"):
 		_penalty_text = game_pre.chunks["epen"].get_string_from_ascii()
+	if game_pre != null and game_pre.chunks.has("eopp"):
+		_near_text = game_pre.chunks["eopp"].get_string_from_ascii()
 	_arrow_sprite = _sprite(layer)
 	_wrong_way_sprite = _sprite(layer)
+	_near_arrow_sprite = _sprite(layer)
+	_near_sprite = _sprite(layer)
 	_penalty_sprite = _sprite(layer)
 	if _view.dashboard != null:
 		var shader := Shader.new()
@@ -134,16 +144,20 @@ func update_timer() -> void:
 ## (car_crashBmpFlag 0). field_45D 1 / 2: SDGAME2's "left" / "righ" sprite at (0x94, 0x5D)
 ## (sprite_putimage_transparent, index 0xFF transparent); 3: "Wrong Way" centred at y 0x5D. Then,
 ## while show_penalty_counter is not 0, the "pen" text followed by format_frame_as_string(penalty_time)
-## centred at y 0x66. Left out: "Opponent Near" and its arrows (field_45E; no opponents yet) and the
-## copy protection text (passed_security is taken as passed).
+## centred at y 0x66. Between them, field_45E 1 / 2 (opponent_op: the opponent is close): the "left"
+## sprite at (0x44, 0x71) / the "righ" sprite at (0xE4, 0x71), and the "opp" text ("Opponent Near")
+## centred at y 0x74. Left out: the copy protection text (passed_security is taken as passed).
 func update_messages() -> void:
 	if _arrow_sprite == null:
 		return
 	_arrow_sprite.visible = false
 	_wrong_way_sprite.visible = false
+	_near_arrow_sprite.visible = false
+	_near_sprite.visible = false
 	_penalty_sprite.visible = false
 	var sim := _view.sim
-	if _view.race.state.input_mode == 0 or _view.race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
+	var race := _view.race
+	if race.state.input_mode == 0 or race.state.follow_opponent or race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
 		return
 	var guide := sim.guide
 	if guide.state45d == 1 or guide.state45d == 2:
@@ -152,6 +166,13 @@ func update_messages() -> void:
 			_show_sprite(_arrow_sprite, id, 0x94, 0x5D)
 	elif guide.state45d == 3 and _wrong_way_text != "":
 		_show_centred(_wrong_way_sprite, _wrong_way_text, 0x5D)
+	var near := race.state.opponent_near
+	if near == 1 or near == 2:
+		var id := "left" if near == 1 else "righ"
+		if _view.data.sprites.has(id):
+			_show_sprite(_near_arrow_sprite, id, 0x44 if near == 1 else 0xE4, 0x71)
+		if _near_text != "":
+			_show_centred(_near_sprite, _near_text, 0x74)
 	if guide.show_penalty != 0 and _penalty_text != "":
 		_show_centred(_penalty_sprite, _penalty_text + GameFont.format_time(guide.penalty_time, CarSim.TICKS_PER_SECOND), 0x66)
 
@@ -219,20 +240,20 @@ func _original_pixel() -> Vector2:
 ## vertices of every drawn polygon (two-sided or facing the camera,
 ## is_facing_camera), +1 on the right and bottom, and for each wheel to both cap
 ## centres plus or minus the nearer cap's larger radius + 1. Clipped to the view.
-func _car_screen_rect() -> Rect2i:
+func _car_screen_rect(car_view: CarView) -> Rect2i:
 	var px := _original_pixel()
 	var view := _view.get_viewport().get_visible_rect().size
-	var to_world := _view.car_view.node.global_transform
+	var to_world := car_view.node.global_transform
 	var lo := Vector2i(9999, 9999)
 	var hi := Vector2i(-1, -1)
-	for prim in _view.car_view.shape.prims:
+	for prim in car_view.shape.prims:
 		var is_wheel: bool = prim.type == StuntsShape.PRIM_WHEEL
 		if not is_wheel and (prim.type < 3 or prim.type > 10):
 			continue
 		var pts: Array[Vector2i] = []
 		var behind := false
 		for index in prim.indices:
-			var w: Vector3 = to_world * ShapeMesh._to_godot(_view.car_view.shape.verts[index])
+			var w: Vector3 = to_world * ShapeMesh._to_godot(car_view.shape.verts[index])
 			if _view.camera.is_position_behind(w):
 				behind = true
 				break
@@ -271,9 +292,10 @@ func update_crack() -> void:
 	if _crack_sprite == null:
 		return
 	_crack_sprite.visible = false
-	if _view.race.camera.mode != 0 or crack == null or _view.sim.crash_state != 1:
+	var car := _view.followed()  # frame.c: game_oEndFrame and the opponent's state while following it
+	if _view.race.camera.mode != 0 or crack == null or car.crash_state != 1:
 		return
-	var count := crack.line_count(_view.race.state.game_frame - _view.sim.crash_frame, CarSim.TICKS_PER_SECOND)
+	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, CarSim.TICKS_PER_SECOND)
 	if count != _crack_shown:
 		_crack_shown = count
 		var rows := _view.drive_camera.view_rows()
@@ -293,10 +315,11 @@ func update_sinking() -> void:
 	if _sink_rect == null:
 		return
 	_sink_rect.visible = false
-	if _view.race.camera.mode != 0 or _view.sim.crash_state != 2:
+	var car := _view.followed()
+	if _view.race.camera.mode != 0 or car.crash_state != 2:
 		return
 	var limit := CarSim.TICKS_PER_SECOND * 4
-	var frames := mini(_view.race.state.game_frame - _view.sim.crash_frame, limit)
+	var frames := mini(_view.race.state.game_frame - car.crash_frame, limit)
 	var view_rows := _view.drive_camera.view_rows()
 	var rows := view_rows.y * frames / limit
 	if rows <= 0:
@@ -308,32 +331,37 @@ func update_sinking() -> void:
 	_sink_rect.visible = true
 
 
-## frame.c: while the player car is crashed (flag 1) and drawn, ex01-ex03 cycle
-## every 4 game frames (`(game_frame >> 2) % 3`) over the car. The scale is the
-## larger side of the car's rectangle * 256 / the sprite's width, the anchor
-## the rectangle's centre, and the sprite is clipped to the rectangle
-## (shape_op_explosion, StuntsSprite.blit).
+## frame.c: while a car is crashed (flag 1) and drawn, ex01-ex03 cycle every 4 game frames
+## (`(game_frame >> 2) % 3`) over it, the player's first, then the opponent's. The scale is the larger
+## side of the car's rectangle * 256 / the sprite's width, the anchor the rectangle's centre, and the
+## sprite is clipped to the rectangle (shape_op_explosion, StuntsSprite.blit).
 func update_explosion() -> void:
 	if _explosion_sprite == null:
 		return
-	_explosion_sprite.visible = false
-	if _view.sim.crash_state != 1 or _view.race.camera.mode == 0 or not _view.data.sprites.has("ex01"):
-		return
-	var rect := _car_screen_rect()
-	if rect.size.x <= 0 or rect.size.y <= 0:
-		return
-	var sprite: StuntsSprite = _view.data.sprites["ex0%d" % ((_view.game_frame >> 2) % 3 + 1)]
-	var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
-	var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
-	var drawn := sprite.blit(scale, center.x, center.y, rect, _view.data.palette)
-	if drawn.is_empty():
-		return
-	var px := _original_pixel()
-	var image: Image = drawn.image
-	_explosion_sprite.texture = ImageTexture.create_from_image(image)
-	_explosion_sprite.position = Vector2(drawn.x * px.x, drawn.y * px.y)
-	_explosion_sprite.size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
-	_explosion_sprite.visible = true
+	var views: Array[CarView] = [_view.car_view, _view.opponent_view]
+	var sprites: Array[TextureRect] = [_explosion_sprite, _opponent_explosion_sprite]
+	for i in 2:
+		sprites[i].visible = false
+		var view := views[i]
+		if view == null or i >= _view.race.cars.size() or not _view.data.sprites.has("ex01"):
+			continue
+		if _view.race.cars[i].crash_state != 1 or not view.node.visible:
+			continue
+		var rect := _car_screen_rect(view)
+		if rect.size.x <= 0 or rect.size.y <= 0:
+			continue
+		var sprite: StuntsSprite = _view.data.sprites["ex0%d" % ((_view.game_frame >> 2) % 3 + 1)]
+		var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
+		var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
+		var drawn := sprite.blit(scale, center.x, center.y, rect, _view.data.palette)
+		if drawn.is_empty():
+			continue
+		var px := _original_pixel()
+		var image: Image = drawn.image
+		sprites[i].texture = ImageTexture.create_from_image(image)
+		sprites[i].position = Vector2(drawn.x * px.x, drawn.y * px.y)
+		sprites[i].size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
+		sprites[i].visible = true
 
 
 ## The dashboard overlay for the first-person view, in the middle 4:3 of the window.

@@ -24,6 +24,10 @@
 - Cockpit
   - Dashboard and gauges, steering wheel
   - Windscreen cracks, sinking water
+- Opponents
+  - Drivers from OPPn files, their route (load_opponent_data)
+  - Computer driving (opponent_op), car-car collisions, opponent finish
+  - Second car drawn, "Opponent Near" and its arrows, follow-opponent camera (T)
 - Race
   - Timer
   - Path tracking, penalties

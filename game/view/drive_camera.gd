@@ -24,9 +24,10 @@ func set_mode(mode: int) -> void:
 	apply_view()
 
 
-## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows).
+## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows;
+## not while following the opponent, whose dashboard the original does not draw).
 func dash_visible() -> bool:
-	return _view.race != null and _view.race.camera.dashboard_on and _view.dashboard != null
+	return _view.race != null and _view.race.camera.dashboard_on and not _view.race.state.follow_opponent and _view.dashboard != null
 
 
 ## Remembers the camera of modes 1-3 for the tick just run; `snap` drops the previous one.
@@ -47,7 +48,8 @@ func refresh_pose(snap: bool) -> void:
 
 
 ## `handle_ingame_kb_shortcuts`: C next mode (not while the race waits to start: game_replay_mode 1),
-## F1-F4 modes 0-3, D the dashboard. Recorded codes: "c", "1"-"4", "d".
+## F1-F4 modes 0-3, D the dashboard, T follows the opponent and back (followOpponentFlag, only with an
+## opponent). Recorded codes: "c", "1"-"4", "d", "t".
 func key(code: String) -> void:
 	var race := _view.race
 	var waiting := race.state.intro_active or race.state.input_mode == 0
@@ -60,6 +62,11 @@ func key(code: String) -> void:
 		"d":
 			race.camera.dashboard_on = not race.camera.dashboard_on
 			apply_view()
+		"t":
+			if race.opponent != null:
+				race.state.follow_opponent = not race.state.follow_opponent
+				refresh_pose(true)
+				apply_view()
 
 
 ## The 3D view's rows in the 320x200 picture as (top, height): rect_windshield, from
@@ -98,7 +105,7 @@ func apply_view() -> void:
 ## Puts the camera of the current mode for a picture `alpha` of the way from the last tick to the
 ## current one. `pos` is the car's interpolated position (Godot axes, original units), `car_basis` its turn.
 func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
-	var sim := _view.sim
+	var sim := _view.followed()
 	var camera := _view.camera
 	if _view.race.camera.mode == 0:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)

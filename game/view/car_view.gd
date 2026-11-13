@@ -1,6 +1,6 @@
 class_name CarView
 extends RefCounted
-## The player's car. It goes through the depth buffer like every other shape, as the HyperVision
+## A car of the race (the player's, the opponent's). It goes through the depth buffer like every other shape, as the HyperVision
 ## renderer of Chocolate Stunts draws it: a static body mesh (braking swaps the backlight colour),
 ## the wheels and the lines that follow them rebuilt when they move, and the shadow.
 
@@ -9,6 +9,7 @@ var shape: StuntsShape
 var wheel_shape: CarWheelShape
 var shadow: CarShadow
 var ground_offset := 0  # CarGround.offset of the neutral model
+var paint := 0  # the paint job (game_playermaterial / game_opponentmaterial)
 var _meshes: ShapeMesh
 var _depth_meshes: Array[ArrayMesh] = []
 var _wheel_mesh := ArrayMesh.new()
@@ -17,14 +18,15 @@ var _wheel_facing := -1
 
 
 ## A new car node under `parent` for `car_shape`, with its wheels, lines and shadow.
-func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh) -> void:
+func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job := 0) -> void:
 	_meshes = meshes
+	paint = paint_job
 	node = MeshInstance3D.new()
 	parent.add_child(node)
 	shape = car_shape
 	ground_offset = CarGround.offset(car_shape)
 	wheel_shape = CarWheelShape.new(car_shape)
-	_depth_meshes = [meshes.build(car_shape, 0, false), meshes.build(car_shape, 0, true)]
+	_depth_meshes = [meshes.build(car_shape, paint, false), meshes.build(car_shape, paint, true)]
 	node.mesh = _depth_meshes[0]
 	_wheel_mesh = ArrayMesh.new()
 	var wheels := MeshInstance3D.new()
@@ -60,5 +62,5 @@ func update_wheels(sim: CarSim, camera: Camera3D) -> void:
 	var facing := _meshes.wheel_facing(shape, node.global_transform, camera)
 	if moved or facing != _wheel_facing:
 		_wheel_facing = facing
-		_meshes.update_wheels(_wheel_mesh, shape, 0, facing)
-		_lines.mesh = _meshes.build_lines(shape, 0)
+		_meshes.update_wheels(_wheel_mesh, shape, paint, facing)
+		_lines.mesh = _meshes.build_lines(shape, paint)
