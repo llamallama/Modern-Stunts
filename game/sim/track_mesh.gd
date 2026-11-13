@@ -242,7 +242,7 @@ static func _to_godot(v: Vector3) -> Vector3:
 	return Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
 
 
-func _poly_normal(poly: PackedVector3Array) -> Vector3:
+static func _poly_normal(poly: PackedVector3Array) -> Vector3:
 	var n := Vector3.ZERO
 	for i in poly.size():
 		var a := poly[i]
@@ -254,17 +254,17 @@ func _poly_normal(poly: PackedVector3Array) -> Vector3:
 
 
 ## Point in a convex polygon seen from above, with a little slack.
-func _inside_xz(poly: PackedVector3Array, p: Vector2) -> bool:
-	var sign := 0.0
+static func _inside_xz(poly: PackedVector3Array, p: Vector2) -> bool:
+	var side := 0.0
 	for i in poly.size():
 		var a := Vector2(poly[i].x, poly[i].z)
 		var b := Vector2(poly[(i + 1) % poly.size()].x, poly[(i + 1) % poly.size()].z)
 		var cross := (b - a).cross(p - a)
 		if absf(cross) < 1.0:
 			continue
-		if sign == 0.0:
-			sign = signf(cross)
-		elif signf(cross) != sign:
+		if side == 0.0:
+			side = signf(cross)
+		elif signf(cross) != side:
 			return false
 	return true
 
@@ -279,9 +279,9 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
-	var blend_verts := PackedVector3Array()
-	var blend_colors := PackedColorArray()
-	var blend_uvs := PackedVector2Array()
+	var hatch_verts := PackedVector3Array()
+	var hatch_colors := PackedColorArray()
+	var hatch_uvs := PackedVector2Array()
 	var layers: PackedInt32Array = _analyze(shape)
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
@@ -311,18 +311,18 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		for k in range(1, poly.size() - 1):
 			for v in [poly[0], poly[k], poly[k + 1]]:
 				if dithered:
-					blend_verts.append(_to_godot(v))
-					blend_colors.append(color)
-					blend_uvs.append(layer)
+					hatch_verts.append(_to_godot(v))
+					hatch_colors.append(color)
+					hatch_uvs.append(layer)
 				else:
 					verts.append(_to_godot(v))
 					colors.append(color)
 					uvs.append(layer)
-	if verts.is_empty() and blend_verts.is_empty():
+	if verts.is_empty() and hatch_verts.is_empty():
 		return null
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, verts, colors, uvs, _material)
-	_add_surface(mesh, blend_verts, blend_colors, blend_uvs, _hatch_material)
+	_add_surface(mesh, hatch_verts, hatch_colors, hatch_uvs, _hatch_material)
 	return mesh
 
 
