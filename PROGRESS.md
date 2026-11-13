@@ -1,6 +1,6 @@
 # Progress log
 
-Append to this as work happens, newest entry last; keep it short. Read `CLAUDE.md` first for layout, commands and verified format findings. Older log entries (2026-11-10 to the 2026-11-12 collision check) are in `PROGRESS_ARCHIVE.md`: read it only when a topic needs its history (grep it).
+Append to this as work happens, newest entry last; an entry is at most about 120 words, and past 20 KB entries of finished, merged work move to the archive. Read `CLAUDE.md` first for layout, commands and verified format findings. Older log entries (2026-11-10 to the 2026-11-12 collision check) are in `PROGRESS_ARCHIVE.md`: read it only when a topic needs its history (grep it).
 
 ## Current step (update this line every time it changes)
 Done 2026-11-12 (branch `ingame-messages`, not merged): draw_ingame_text's turn arrows, Wrong Way and penalty text; the post-finish state (final time with the penalty after one second, a deviation until the evaluation screen exists); `game/tools/test_guide_diff.gd` checks TrackGuide against the original's player_op tail. field_B6 fixed afterwards (see Log). Next: the user's review and drive, then the merge. Earlier:

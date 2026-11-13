@@ -16,6 +16,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), reusing the existing harnesses. Drawing code is checked against the user's real-game screenshots.
 - Before building a new tool or test harness, state its cost and what it would catch that existing checks do not, and wait for the user's yes.
 - Look at the output after any placement or shape change; what is wrong only shows in screenshots.
+- Keep the docs small: a PROGRESS.md entry is at most about 120 words; "Current step" is one line, replaced; past 20 KB, entries of finished, merged work move unchanged to `PROGRESS_ARCHIVE.md`. This file holds current facts, rules and commands only, no history.
 
 ## Sources
 - `reference/restunts/` is a clone of github.com/4d-stunts/restunts (read-only, never a data dir). The reference for game logic is the assembly in `src/restunts/asmorig/`, not the restunts C (it has errors, e.g. `vector_op_unk`'s shift, `CarWheelShape`, `mat_multiply`) and never Chocolate Stunts. Formats: `src/resfile/`, `src/restunts/c/fileio.c` (decompression), `src/restunts/asm/dseg.asm` (data tables), `docs/`. Some asm files hold binary bytes: use `grep -a` (seg012.asm has the 2D routines).
