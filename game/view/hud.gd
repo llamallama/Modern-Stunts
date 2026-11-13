@@ -244,6 +244,7 @@ func _car_screen_rect(car_view: CarView) -> Rect2i:
 	var px := _original_pixel()
 	var view := _view.get_viewport().get_visible_rect().size
 	var to_world := car_view.node.global_transform
+	var stretch := ShapeMesh.horizontal_stretch(_view.camera)
 	var lo := Vector2i(9999, 9999)
 	var hi := Vector2i(-1, -1)
 	for prim in car_view.shape.prims:
@@ -258,6 +259,7 @@ func _car_screen_rect(car_view: CarView) -> Rect2i:
 				behind = true
 				break
 			var p := _view.camera.unproject_position(w)
+			p.x = view.x / 2.0 + (p.x - view.x / 2.0) * stretch  # as the shaders draw it (ShapeMesh.H_STRETCH)
 			pts.append(Vector2i(floori(p.x / px.x), floori(p.y / px.y)))
 		if behind:
 			continue

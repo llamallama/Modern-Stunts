@@ -15,6 +15,12 @@ const HORIZONTAL_STRETCH := 1.2316
 ## 1.2316 for the 200 row view (fov 65.39) and smaller for the cockpit, whose
 ## 138 row view has a narrower vertical angle (see `cockpit_frustum`).
 const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
+
+
+## H_STRETCH for `camera`'s projection: how much wider than the camera's own projection the shaders
+## draw everything about the picture's centre (Camera3D.unproject_position does not know it).
+static func horizontal_stretch(camera: Camera3D) -> float:
+	return 1.91878 / absf(camera.get_camera_projection()[1][1])
 ## preRender_wheel's constants, 14-bit fractions in the original: the ring point
 ## coefficients and the hub's size relative to the wheel.
 const WHEEL_SIDE := 0x393E / 16384.0
