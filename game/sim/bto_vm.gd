@@ -29,7 +29,8 @@ const TRAKDATA := [
 const TCOMP_OFFSET := 0x6C00  # track_setup's "tcomp" work block, 0x380 bytes
 const WALLS_OFFSET := 0x7000
 const PLANES_OFFSET := 0x7600  # GAME.PRE's `plan` chunk, 0x22 bytes per plane (planptr)
-## An opponent's OPPn.PRE chunks for load_opponent_data: `sped` here, `path` at +0x100, `nam` at +0x200.
+## An opponent's OPPn.PRE chunks for load_opponent_data: `sped` here, `path` at +0x100, `nam` at +0x200;
+## a car's `simd` at +0x300 for setup_aero_trackdata.
 const OPPONENT_OFFSET := 0xB000
 const FAR_SIZE := 0xC000
 
@@ -616,8 +617,11 @@ func _call(target: Array) -> void:
 			regs[0] = OPPONENT_OFFSET + 0x200
 			regs[2] = FAR_SEGMENT
 		"locate_shape_alt":
+			# a chunk of the resource set up at OPPONENT_OFFSET: "sped" +0, "path" +100h, "simd" +300h,
+			# anything else (the car names "gnam", "gsna") an empty string at +700h
 			var name_at := _r16(regs[4] + 4)
-			regs[0] = OPPONENT_OFFSET + (0x100 if mem[name_at] == 0x70 else 0)  # "path", else "sped"
+			var chunk := PackedByteArray([mem[name_at], mem[name_at + 1], mem[name_at + 2], mem[name_at + 3]]).get_string_from_ascii()
+			regs[0] = OPPONENT_OFFSET + {"sped": 0, "path": 0x100, "simd": 0x300}.get(chunk, 0x700)
 			regs[2] = FAR_SEGMENT
 		"copy_string":
 			var to := _r16(regs[4])
@@ -668,6 +672,23 @@ func run_opponent_op() -> void:
 	crash_flags.clear()
 	debris_calls.clear()
 	_start("opponent_op", [])
+
+
+## setup_aero_trackdata (seg001.asm) on a car's `simd` chunk: copies it to simd_player (simd_opponent
+## for `opponent`) and returns the air resistance table it builds in td04_aerotable_pl (td05_aerotable_op),
+## 64 words.
+func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
+	var at := FAR_LINEAR + OPPONENT_OFFSET
+	for i in 0x800:
+		mem[at + i] = 0
+	for i in mini(simd.size(), 0x400):
+		mem[at + 0x300 + i] = simd[i]
+	_start("setup_aero_trackdata", [OPPONENT_OFFSET, FAR_SEGMENT, 1 if opponent else 0])
+	var table: int = _far["td05_aerotable_op" if opponent else "td04_aerotable_pl"]
+	var out := PackedInt32Array()
+	for i in 64:
+		out.append(_r16s(table + i * 2))
+	return out
 
 
 ## load_opponent_data (seg004.asm) for driver `type` (game_opponenttype, 1 for OPP1.PRE) with its

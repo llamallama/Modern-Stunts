@@ -43,6 +43,8 @@ PROCS.append('player_op_tail')  # after the others, so they keep their program c
 PROCS.append('load_opponent_data')
 # opponent_op and what it calls besides update_player_state, for game/tools/test_opponent_diff.gd
 PROCS += ['opponent_op', 'update_car_speed', 'update_grip', 'car_car_speed_adjust_maybe', 'update_rpm_from_speed', '_abs']
+# the air resistance tables of the cars' SIMD (seg001), for game/tools/test_aero.gd
+PROCS.append('setup_aero_trackdata')
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
