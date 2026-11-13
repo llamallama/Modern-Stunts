@@ -178,5 +178,13 @@ func _step_intro(input: int) -> void:
 			else:
 				player.player_op(0)
 	if intro_stage == 0 or (input & 0x30) != 0:
-		teleported = true
-		start_waiting(_start_pos, _start_heading)
+		skip_intro()
+
+
+## Ends the start sequence (run_game: game_replay_mode 0, byte_4393C 0, init_game_state): the car
+## waits at the start line.
+func skip_intro() -> void:
+	if not state.intro_active:
+		return
+	teleported = true
+	start_waiting(_start_pos, _start_heading)

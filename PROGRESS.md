@@ -16,7 +16,8 @@
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
 - Race start
-  - Truck ramp sequence
+  - Truck ramp sequence, ended by any non-shortcut key or mouse button
+  - Restart (Backspace) at the start line without the truck
   - Waiting at the start line, "Fasten your Seatbelt!"
 - Cameras
   - Four camera modes

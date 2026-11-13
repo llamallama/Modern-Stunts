@@ -221,14 +221,15 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
 		hud.crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
-	_reset_car()
+	_reset_car(true)
 	_update_drive_view(1.0)
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
-## centre along its heading, and 36 units to the left of the car's line.
-func _reset_car() -> void:
+## centre along its heading, and 36 units to the left of the car's line. Without `intro` it
+## waits at the start line (the pause menu's Restart: init_game_state, no truck).
+func _reset_car(intro := false) -> void:
 	var col := 15
 	var row := 15
 	var angle := 512
@@ -246,7 +247,7 @@ func _reset_car() -> void:
 	if _start_place.size() == 3:
 		# --place starts racing there at once (no truck, no waiting)
 		race.place(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
-	elif race.map != null and not (Debug.ENABLED and _flags().has("no-intro")):
+	elif intro and race.map != null and not (Debug.ENABLED and _flags().has("no-intro")):
 		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
 		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
@@ -330,6 +331,9 @@ func _process_drive(delta: float) -> void:
 					continue
 				if code == "r":
 					_reset_car()
+				elif code == "s":
+					race.skip_intro()
+					_after_step()
 				else:
 					drive_camera.key(code)
 		elif Debug.ENABLED and _flags().has("record"):
@@ -400,7 +404,11 @@ func _process_free(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _drive and not _free and event is InputEventMouse:
-		return  # the mouse only flies the free camera, never the car's view
+		# the mouse only flies the free camera, never the car's view; run_game's left or right
+		# button (mouse_butstate & 3) ends the start sequence
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_skip_intro_key(KEY_NONE)
+		return
 	free_camera.input(event, _drive)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -408,6 +416,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _drive and Debug.ENABLED:
 					_free = not _free
 					drive_camera.refresh_pose(true)
+				else:
+					_skip_intro_key(event.keycode)
 			KEY_C, KEY_D, KEY_T, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
 				if _drive and not _free and not _recorder.replaying:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
@@ -417,3 +427,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")
 					_reset_car()
+			_:
+				_skip_intro_key(event.keycode)
+
+
+## handle_ingame_kb_shortcuts: during the start sequence every key that is not a shortcut
+## (d, Esc, c, h, m, r, t, F1-F4) ends it; the held steering or accelerator then starts the race.
+func _skip_intro_key(keycode: Key) -> void:
+	if not _drive or _free or _recorder.replaying or not race.state.intro_active:
+		return
+	if keycode in [KEY_ESCAPE, KEY_H, KEY_M, KEY_R, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK]:
+		return  # other shortcuts, and keys that give the keyboard buffer no character
+	_rec_event("s")
+	race.skip_intro()
+	_after_step()

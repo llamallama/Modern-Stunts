@@ -14,7 +14,7 @@ var _events: Array[String] = []
 var replay_flags := {}
 ## The input of every recorded tick.
 var replay_inputs := PackedInt32Array()
-## Tick -> the event codes of that tick ("c", "1"-"4", "d", "r").
+## Tick -> the event codes of that tick ("c", "1"-"4", "d", "t", "r", "s" for a key that ended the start sequence).
 var replay_events := {}
 var replaying := false
 ## Frames drawn after the last recorded tick.
