@@ -95,8 +95,8 @@ func _shapes(only: String) -> void:
 			continue
 		var shape: StuntsShape = view.data.shapes[shape_name]
 		var paints := maxi(shape.num_paints, 1)
-		view._line_objects.clear()
-		var node: MeshInstance3D = view._place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0)
+		view.scenery.line_objects.clear()
+		var node: MeshInstance3D = view.scenery.place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0)
 		if node == null:
 			continue
 		var b := _bounds(shape)
@@ -105,16 +105,16 @@ func _shapes(only: String) -> void:
 			if v[2] < 0.0:
 				continue  # a camera below the ground sees only sky; only the lifted cars get an under view
 			_aim(center, b[1], v)
-			view._update_line_visibility()
+			view.scenery.update_line_visibility(view.camera)
 			await _shot("%s/shapes/%s/%s.png" % [out, shape_name, v[0]])
 		# every other paint job from the near high three-quarter view
 		for paint in range(1, mini(paints, 8)):
 			node.mesh = view.track_meshes.get_mesh(shape_name, paint)
-			if not view._line_objects.is_empty():
-				for group in view._line_objects[0].groups:
+			if not view.scenery.line_objects.is_empty():
+				for group in view.scenery.line_objects[0].groups:
 					group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
 			_aim(center, b[1], VIEWS[4])
-			view._update_line_visibility()
+			view.scenery.update_line_visibility(view.camera)
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
 		node.queue_free()
 		await view.get_tree().process_frame
