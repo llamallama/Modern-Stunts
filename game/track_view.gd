@@ -1,6 +1,9 @@
 class_name TrackView
 extends Node3D
-## 3D view of a track with a free-fly camera (WASD, Q/E, hold right mouse to look).
+## The game scene: a track drawn in 3D and, in drive mode, the player's car stepped at the original's
+## 20 ticks per second, drawn between ticks by interpolation and seen through the original's camera
+## modes. The debug views (--free, --labels, --cams, --sequence, --gallery) use a free camera instead.
+## Each part of the picture has its own helper in game/view/.
 
 const TILE := TrackScenery.TILE
 
@@ -9,36 +12,44 @@ var data_dir := ""
 var track: Track
 var meshes: ShapeMesh  # cars, crash pieces, colors
 var track_meshes: TrackMesh  # every track shape: roads, scenery, signs (see track_mesh.gd)
+var camera: Camera3D
+var sim: CarSim
+var dashboard: Dashboard
+var game_frame := 0  # state.game_frame
+
 ## The track's shapes placed in the scene.
 var scenery := TrackScenery.new(self)
-var camera: Camera3D
 ## The debug views' camera (and their key list).
 var free_camera := FreeCamera.new()
-
-# Drive mode: a fixed-step CarSim drawn with interpolation, seen through the original's camera modes (CameraRig).
-var _drive := false
-var _free := false
-var sim: CarSim
+## The drive view's camera in the original's modes.
 var drive_camera := DriveCamera.new(self)
 var car_view := CarView.new()
+## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
+var hud := Hud.new(self)
 var _truck := StartTruck.new()
-var _world_env: WorldEnvironment
+## The pieces of a crashed car or a hit sign.
+var _debris := DebrisView.new()
 ## The horizon and clouds (skybox_op).
 var _sky: SkyView
+var _world_env: WorldEnvironment
+
+## Drive mode (otherwise a debug view), and the free camera switched on in it (F, debug).
+var _drive := false
+var _free := false
+## Time not stepped yet, in seconds.
 var _accum := 0.0
+## The car's pose after the tick before, for the pictures between ticks.
 var _prev_pos := Vector3.ZERO
 ## The car shape's position after the tick before: frame.c draws it at car_posWorld1 >> 6 (the body).
 var _prev_body := Vector3.ZERO
-var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
-## The pieces of a crashed car or a hit sign.
-var _debris := DebrisView.new()
-var dashboard: Dashboard
-## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
-var hud := Hud.new(self)
-var game_frame := 0  # state.game_frame
-var _status: Label
+## --place=tile_x,tile_row_north,heading_degrees (debug): where the car starts instead of the start line.
 var _start_place := PackedFloat64Array()
+## --drive-shots is running the sim itself (debug only).
+var _scripted := false
+## Recording and replay of a drive (debug only).
+var _recorder := DriveRecorder.new()
+var _flag_cache := {}
 
 
 func _ready() -> void:
@@ -89,8 +100,6 @@ func _ready() -> void:
 		_setup_drive(dir, flags.get("car", "COUN"))
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false  # captures for review show only the picture
-		if _status != null:
-			_status.visible = false
 	if Debug.ENABLED and flags.has("gallery"):
 		await Gallery.new().run(self, flags["gallery"])
 		return
@@ -135,13 +144,6 @@ func _flags() -> Dictionary:
 	return _flag_cache
 
 
-var _flag_cache := {}
-
-
-## Recording and replay of a drive (debug only).
-var _recorder := DriveRecorder.new()
-
-
 func _rec_event(code: String) -> void:
 	if Debug.ENABLED and _flags().has("record"):
 		_recorder.add_event(code)
@@ -163,8 +165,8 @@ func _notification(what: int) -> void:
 		_rec_save()
 
 
-## Tiles are addressed by column (east) and row (north), both from 0. The
-## item grid is stored with row 0 first, the terrain grid with row 29 first.
+## Drive mode: the car, its track map (walls, planes, signs), the start truck, the dashboard and the
+## overlays, then the car at the start line.
 func _setup_drive(dir: String, car_id: String) -> void:
 	var car_dir := StuntsData.car_dir(dir, car_id)
 	var car := CarData.load_car(car_dir, car_id)
@@ -186,13 +188,6 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
-	_status = Label.new()
-	_status.position = Vector2(12, 56)
-	_status.add_theme_font_size_override("font_size", 28)
-	_status.add_theme_color_override("font_color", Color.WHITE)
-	_status.add_theme_color_override("font_outline_color", Color.BLACK)
-	_status.add_theme_constant_override("outline_size", 8)
-	free_camera.help.get_parent().add_child(_status)
 	_debris.load_car_pieces(car_dir, car_id, meshes)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
@@ -203,7 +198,6 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_reset_car()
 	_update_drive_view(1.0)
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
-	_status.visible = false
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -251,7 +245,6 @@ func _car_body() -> Vector3:
 func _remember_pose() -> void:
 	_prev_pos = sim.position
 	_prev_body = _car_body()
-	_prev_yaw = sim.yaw
 	_prev_basis = sim.body_basis()
 
 
@@ -263,10 +256,6 @@ func _after_step() -> void:
 		drive_camera.refresh_pose(true)
 	else:
 		drive_camera.refresh_pose(false)
-
-
-## --drive-shots is running the sim itself (debug only).
-var _scripted := false
 
 
 func _process_drive(delta: float) -> void:
@@ -332,12 +321,6 @@ func _update_drive_view(alpha: float) -> void:
 	scenery.update_animated(game_frame)
 	_truck.update(sim)
 	scenery.update_line_visibility(camera)
-	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
-	if sim.crash_state == 1:
-		text += "   CRASHED - Backspace to restart"
-	elif sim.crash_state == 2:
-		text += "   IN THE WATER - Backspace to restart"
-	_status.text = text
 	free_camera.sync_from_camera()
 
 
