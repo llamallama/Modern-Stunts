@@ -75,6 +75,15 @@ var guide := TrackGuide.new()
 ## state.game_frame (counted from the first step) and game_pEndFrame (the frame of the crash).
 var game_frame := 0
 var crash_frame := 0
+## The end of the race (update_crash_state, update_gamestate): state.game_3F6autoLoadEvalFlag (the
+## first crash kind, 3 for the finish), game_frame_in_sec / game_frames_per_sec (the ticks run since,
+## and how many to run before the race ends), byte_449DA (the race is over: the original leaves for
+## the evaluation screen there) and game_total_finish (the finish time with the penalty).
+var end_kind := 0
+var end_ticks := 0
+var end_ticks_needed := 1
+var race_over := false
+var total_finish := 0
 ## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
 ## per tick, positive = falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -149,6 +158,11 @@ func reset(pos: Vector3, heading: float) -> void:
 	debris.clear()
 	game_frame = 0
 	crash_frame = 0
+	end_kind = 0
+	end_ticks = 0
+	end_ticks_needed = 1  # init_game_state
+	race_over = false
+	total_finish = 0
 	intro_active = false
 	intro_stage = 0
 	ramp_angle = 0
@@ -268,10 +282,25 @@ func step(input: int) -> void:
 			return
 		set_input_mode(1)
 	game_frame += 1  # update_gamestate counts the frame before player_op
+	_count_to_race_end()
 	_player_op(input)
 	camera.step(self)  # sub_2298C, after player_op while game_inputmode is not 0
 	if debris.active:
 		debris.update(int(wheels.body.y))
+
+
+## update_gamestate after counting the frame: once a crash or the finish has set end_kind, the ticks
+## since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick more
+## each time, otherwise the race is over (byte_449DA; game_replay_mode is 0 here).
+func _count_to_race_end() -> void:
+	if end_kind == 0 or end_ticks >= end_ticks_needed:
+		return
+	end_ticks += 1
+	if end_ticks == end_ticks_needed and not race_over:
+		if crash_state == 1 and speed2 != 0:
+			end_ticks_needed += 1
+		else:
+			race_over = true
 
 
 func _player_op(input: int) -> void:
@@ -463,17 +492,27 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	return false
 
 
-## The original's update_crash_state: 1 hit something, 2 fell in water, 5 a
-## hard hit that also stops the car.
+## The original's update_crash_state (seg001.asm) for the player: 1 hit something, 2 fell in water,
+## 3 crossed the finish line, 5 a hard hit that also stops the car. Kind 4 (the time limit, from the
+## main loop) is not called yet.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
 	crash_why = why
 	crash_frame = game_frame  # state.game_pEndFrame
-	crash_state = 2 if kind == 2 else (3 if kind == 3 else 1)  # 3: the race is over (update_crash_state 3)
+	crash_state = 2 if kind == 2 else (3 if kind == 3 else 1)
 	if crash_state == 1:
 		# update_crash_state: state_op_unk(player, car_rotate.x, 0); our heading is -car_rotate.x
 		debris.spawn(0, -heading_units, 0)
+	if crash_state == 3:
+		# game_frame + game_penalty + elapsed_time1 (0 until the replay buffer moves on after 12000
+		# frames, which is not ported); the race runs one more second (framespersec ticks)
+		total_finish = game_frame + guide.penalty
+		end_ticks_needed = TICKS_PER_SECOND
+	else:
+		end_ticks_needed = TICKS_PER_SECOND << 2  # game_impactSpeed is not kept
+	if end_kind == 0:
+		end_kind = crash_state  # game_3F6autoLoadEvalFlag: the kind, with 5 already turned into 1
 	if kind == 2 or kind == 5:
 		speed = 0
 		speed2 = 0

@@ -121,7 +121,11 @@ func update_timer() -> void:
 			var x := (320 - width) >> 1  # sar of (320 - width) rounded towards zero
 			_show_text(_seatbelt_sprite, _seatbelt_font, _seatbelt_text, x, 0x5A)
 		return
-	var text := GameFont.format_time(_view.sim.game_frame, CarSim.TICKS_PER_SECOND)
+	# elapsed_time1 + elapsed_time2, which is game_frame here. DEVIATION (user's decision, until the
+	# evaluation screen exists): once the race is over after the finish, where the original leaves
+	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays.
+	var frames := _view.sim.total_finish if _view.sim.race_over and _view.sim.crash_state == 3 else _view.sim.game_frame
+	var text := GameFont.format_time(frames, CarSim.TICKS_PER_SECOND)
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
 
 
