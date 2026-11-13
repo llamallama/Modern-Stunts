@@ -38,6 +38,7 @@ PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_
 HELPERS = ['sin_fast', 'cos_fast', 'polarAngle', 'polarRadius2D', 'multiply_and_scale', 'mat_mul_vector', 'mat_rot_x',
            'mat_rot_y', 'mat_rot_z', 'mat_rot_zxy', 'mat_multiply', '__aFlmul', '__aFldiv', '__aFuldiv']
 PROCS += HELPERS
+PROCS.append('player_op_tail')  # last, so the other routines keep their program counters
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -45,7 +46,7 @@ REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word, 8-15 byte, 16-19 segme
 
 OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
        'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
-       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop']
+       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop', 'jns']
 OPID = {o: i for i, o in enumerate(OPS)}
 NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop')
 SIZES = {'db': 1, 'dw': 2, 'dd': 4}
@@ -174,6 +175,17 @@ last = next(i for i in range(first, len(seg3)) if seg3[i].startswith('loc_1A4D6:
 header = [l for l in seg3[start + 1:first] if re.match(r'^\s+\w+ = ', l)]
 bodies['update_frame_camera'] = header + ['    push    bp', '    mov     bp, sp', '    sub     sp, 154h', '    push    di', '    push    si'] \
     + seg3[first:last] + ['loc_1A4D6:', '    call camera_done', '    pop si', '    pop di', '    mov sp, bp', '    pop bp', '    retf']
+
+# player_op_tail: player_op (seg001.asm) from after update_player_state (`mov al, state.field_45B`) to
+# its end, with player_op's local variable names and prologue; game/tools/test_guide_diff.gd runs it
+# against TrackGuide.tail.
+seg1 = open(os.path.join(orig_dir, 'seg001.asm'), errors='replace').read().split('\n')
+start = next(i for i, l in enumerate(seg1) if l.startswith('player_op proc'))
+end = next(i for i in range(start, len(seg1)) if seg1[i].startswith('player_op endp'))
+first = next(i for i in range(start, end) if seg1[i].strip() == 'mov     al, state.field_45B')
+header = [l for l in seg1[start + 1:first] if re.match(r'^\s+\w+ = ', l)]
+bodies['player_op_tail'] = header + ['    push    bp', '    mov     bp, sp', '    sub     sp, 52h', '    push    di', '    push    si'] \
+    + seg1[first:end]
 
 instrs = []
 label_pc = {}
@@ -432,12 +444,14 @@ out += ['## The data segment at its real offsets, base64.',
 symbols = {k: labels[k] for k in EXPORTS}
 # struct fields the interpreter sets: build_track_object reads state.game_inputmode
 symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
-for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz'):
+for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz',
+             # player_op_tail (game/tools/test_guide_diff.gd)
+             'field_45D', 'field_2F2', 'field_2F4', 'game_penalty', 'playerstate.field_CD', 'playerstate.field_CE'):
     symbols['state.' + path] = labels['state'] + nested('GAMESTATE', path.split('.'))[0]
 symbols['state.playerstate'] = labels['state'] + nested('GAMESTATE', ['playerstate'])[0]
 symbols['state.opponentstate'] = labels['state'] + nested('GAMESTATE', ['opponentstate'])[0]
 symbols['simd_player'] = labels['simd_player']
-for name in ('game_replay_mode', 'is_in_replay', 'mat_unk', 'mat_y0', 'mat_y100', 'mat_y200', 'mat_y300'):
+for name in ('game_replay_mode', 'is_in_replay', 'penalty_time', 'show_penalty_counter', 'mat_unk', 'mat_y0', 'mat_y100', 'mat_y200', 'mat_y300'):
     symbols[name] = labels[name]
 symbols['simd_player.car_height'] = labels['simd_player'] + nested('SIMD', ['car_height'])[0]
 symbols['gameconfig.game_opponenttype'] = labels['gameconfig'] + nested('GAMEINFO', ['game_opponenttype'])[0]

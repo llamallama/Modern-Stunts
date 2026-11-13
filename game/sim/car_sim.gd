@@ -59,7 +59,8 @@ var crash_state := 0
 ## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
 var is_braking := false
 ## Test hook: called with 0 just before and 1 just after the part of the tick that is the original's
-## update_player_state (game/tools/test_physics_diff.gd).
+## update_player_state (game/tools/test_physics_diff.gd), and with 2 just before the rest of
+## player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
 var tick_hook := Callable()
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
@@ -294,6 +295,8 @@ func _player_op(input: int) -> void:
 	for surface in surface_whl:
 		if surface != 0:
 			on_ground = true
+	if tick_hook.is_valid():
+		tick_hook.call(2)
 	guide.tail(self)
 
 

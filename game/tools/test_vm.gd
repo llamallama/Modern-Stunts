@@ -170,6 +170,7 @@ func _jumps() -> void:
 		BtoVm.JG: func(c, z, s, o): return not z and s == o, BtoVm.JGE: func(c, z, s, o): return s == o,
 		BtoVm.JB: func(c, z, s, o): return c, BtoVm.JBE: func(c, z, s, o): return c or z,
 		BtoVm.JA: func(c, z, s, o): return not c and not z, BtoVm.JNB: func(c, z, s, o): return not c,
+		BtoVm.JNS: func(c, z, s, o): return not s,
 	}
 	for op in rules:
 		for bits in 16:
@@ -287,12 +288,12 @@ func _scan() -> void:
 	var setters := [BtoVm.ADD, BtoVm.SUB, BtoVm.CMP, BtoVm.TEST, BtoVm.OR, BtoVm.AND, BtoVm.XOR, BtoVm.NEG, BtoVm.INC, BtoVm.DEC,
 		BtoVm.SHL, BtoVm.SAR, BtoVm.SHR, BtoVm.ADC, BtoVm.SBB, BtoVm.IMUL, BtoVm.MUL, BtoVm.IDIV, BtoVm.DIV, BtoVm.RCR, BtoVm.RCL, BtoVm.CALL]
 	var uses_overflow := [BtoVm.JL, BtoVm.JLE, BtoVm.JG, BtoVm.JGE]
-	var uses_zero_sign := [BtoVm.JZ, BtoVm.JNZ, BtoVm.JL, BtoVm.JLE, BtoVm.JG, BtoVm.JGE, BtoVm.JBE, BtoVm.JA]
+	var uses_zero_sign := [BtoVm.JZ, BtoVm.JNZ, BtoVm.JL, BtoVm.JLE, BtoVm.JG, BtoVm.JGE, BtoVm.JBE, BtoVm.JA, BtoVm.JNS]
 	var hazards := 0
 	var last := -1
 	for i in BtoData.PROGRAM.size():
 		var op: int = BtoData.PROGRAM[i][0]
-		if op >= BtoVm.JZ and op <= BtoVm.JNB and last >= 0:
+		if ((op >= BtoVm.JZ and op <= BtoVm.JNB) or op == BtoVm.JNS) and last >= 0:
 			var bad := false
 			if last in [BtoVm.SHL, BtoVm.SAR, BtoVm.SHR] and op in uses_overflow:
 				bad = true

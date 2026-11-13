@@ -307,6 +307,8 @@ func _snapshot() -> Dictionary:
 
 
 func _hook(stage: int) -> void:
+	if stage == 2:
+		return  # TrackGuide.tail, checked by test_guide_diff.gd
 	if stage == 0:
 		_pre = _snapshot()
 		_pre["on_ground"] = _sim.on_ground
