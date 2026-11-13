@@ -3,6 +3,17 @@ extends RefCounted
 ## The 2D picture drawn over the 3D view, in the original's 320x200 pixels: the dashboard, the race
 ## timer, "Fasten your Seatbelt!", the windscreen cracks, the water of a sinking car and the explosion.
 
+## The dashboard's palette indices go through a palette lookup, drawn nearest-neighbour.
+const DASH_SHADER := """
+shader_type canvas_item;
+uniform sampler2D palette : filter_nearest;
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float index = floor(t.r * 255.0 + 0.5);
+	COLOR = vec4(texture(palette, vec2((index + 0.5) / 256.0, 0.5)).rgb, t.a);
+}
+"""
+
 var _view: TrackView
 ## The crash explosion (frame.c, shape_op_explosion).
 var _explosion_sprite: TextureRect
@@ -37,71 +48,44 @@ func update() -> void:
 func build() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 0
-	_explosion_sprite = TextureRect.new()
-	_explosion_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_explosion_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_explosion_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_explosion_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_explosion_sprite.visible = false
-	layer.add_child(_explosion_sprite)
-	_crack_sprite = TextureRect.new()
-	_crack_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_crack_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_crack_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_crack_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crack_sprite.visible = false
-	layer.add_child(_crack_sprite)
+	_explosion_sprite = _sprite(layer)
+	_crack_sprite = _sprite(layer)
 	_sink_rect = ColorRect.new()
 	_sink_rect.color = _view.meshes.material_color(100)  # skybox_wat_color: word 0xC8 of the material color list
 	_sink_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sink_rect.visible = false
 	layer.add_child(_sink_rect)
 	_timer_font = GameFont.load_file(_view.data_dir.path_join("FONTLED.FNT"))
-	_timer_sprite = TextureRect.new()
-	_timer_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_timer_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_timer_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_timer_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_timer_sprite.visible = false
-	layer.add_child(_timer_sprite)
-	_seatbelt_sprite = TextureRect.new()
-	_seatbelt_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_seatbelt_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_seatbelt_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_seatbelt_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_seatbelt_sprite.visible = false
-	layer.add_child(_seatbelt_sprite)
+	_timer_sprite = _sprite(layer)
+	_seatbelt_sprite = _sprite(layer)
 	_seatbelt_font = GameFont.load_file(_view.data_dir.path_join("FONTDEF.FNT"))
 	var game_pre := ResFile.load_file(_view.data_dir.path_join("GAME.PRE"))
 	if game_pre != null and game_pre.chunks.has("epre"):
 		_seatbelt_text = game_pre.chunks["epre"].get_string_from_ascii()
 	if _view.dashboard != null:
-		# the dashboard's palette indices go through a palette lookup, drawn nearest-neighbour
 		var shader := Shader.new()
-		shader.code = """
-shader_type canvas_item;
-uniform sampler2D palette : filter_nearest;
-void fragment() {
-	vec4 t = texture(TEXTURE, UV);
-	float index = floor(t.r * 255.0 + 0.5);
-	COLOR = vec4(texture(palette, vec2((index + 0.5) / 256.0, 0.5)).rgb, t.a);
-}
-"""
+		shader.code = DASH_SHADER
 		var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 		for i in 256:
 			palette.set_pixel(i, 0, _view.data.palette[i])
 		var material := ShaderMaterial.new()
 		material.shader = shader
 		material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
-		_dash_sprite = TextureRect.new()
-		_dash_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_dash_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-		_dash_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_dash_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dash_sprite = _sprite(layer)
 		_dash_sprite.material = material
-		_dash_sprite.visible = false
-		layer.add_child(_dash_sprite)
 	_view.add_child(layer)
+
+
+## A hidden picture in original pixels (scaled, nearest-neighbour) on `layer`.
+func _sprite(layer: CanvasLayer) -> TextureRect:
+	var sprite := TextureRect.new()
+	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sprite.visible = false
+	layer.add_child(sprite)
+	return sprite
 
 
 ## The race timer (frame.c, seg003.asm): while racing (game_inputmode not 0), in every camera
