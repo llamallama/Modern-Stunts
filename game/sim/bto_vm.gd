@@ -29,6 +29,8 @@ const TRAKDATA := [
 const TCOMP_OFFSET := 0x6C00  # track_setup's "tcomp" work block, 0x380 bytes
 const WALLS_OFFSET := 0x7000
 const PLANES_OFFSET := 0x7600  # GAME.PRE's `plan` chunk, 0x22 bytes per plane (planptr)
+## An opponent's OPPn.PRE chunks for load_opponent_data: `sped` here, `path` at +0x100, `nam` at +0x200.
+const OPPONENT_OFFSET := 0xB000
 const FAR_SIZE := 0xC000
 
 # Opcode numbers, same order as BtoData.OPS.
@@ -605,6 +607,28 @@ func _call(target: Array) -> void:
 			regs[0] = _plane_origin(_r16s(regs[4]), _r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16s(regs[4] + 6)) & 0xFFFF
 		"plane_rotate_op":
 			_plane_rotate()
+		# load_opponent_data's resource calls (far calls: arguments at sp); the chunks are at OPPONENT_OFFSET
+		"file_load_resfile":
+			regs[0] = OPPONENT_OFFSET
+			regs[2] = FAR_SEGMENT
+		"locate_text_res":
+			regs[0] = OPPONENT_OFFSET + 0x200
+			regs[2] = FAR_SEGMENT
+		"locate_shape_alt":
+			var name_at := _r16(regs[4] + 4)
+			regs[0] = OPPONENT_OFFSET + (0x100 if mem[name_at] == 0x70 else 0)  # "path", else "sped"
+			regs[2] = FAR_SEGMENT
+		"copy_string":
+			var to := _r16(regs[4])
+			var from := _r16(regs[4] + 2) + (_r16(regs[4] + 4) << 4)
+			while true:
+				mem[to] = mem[from]
+				if mem[from] == 0:
+					break
+				to += 1
+				from += 1
+		"unload_resource":
+			pass
 		"camera_done":
 			camera_bp = regs[5]  # the frame of update_frame_camera, kept for reading its locals
 		_:
@@ -614,6 +638,24 @@ func _call(target: Array) -> void:
 ## update_crash_state and state_op_unk calls of the last update_player_state run.
 var crash_calls: Array[int] = []
 var debris_calls: Array = []
+
+
+## load_opponent_data (seg004.asm) for driver `type` (game_opponenttype, 1 for OPP1.PRE) with its
+## chunks `sped`, `path` and the `nam` text: copies the speeds to oppnentSped and the name to
+## unk_46464, and writes the opponent's route (the path pieces where it branches, ending in 0, 1)
+## to trackdata3. Needs track_setup to have run.
+func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray) -> void:
+	var at := FAR_LINEAR + OPPONENT_OFFSET
+	for i in 0x300:
+		mem[at + i] = 0
+	for i in mini(sped.size(), 0x100):
+		mem[at + i] = sped[i]
+	for i in mini(path.size(), 0x100):
+		mem[at + 0x100 + i] = path[i]
+	for i in mini(nam.size(), 0xFF):
+		mem[at + 0x200 + i] = nam[i]
+	mem[_sym("gameconfig.game_opponenttype")] = type
+	_start("load_opponent_data", [])
 
 
 ## The original's update_player_state for the player (state.playerstate, simd_player), no opponent.

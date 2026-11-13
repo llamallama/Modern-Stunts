@@ -38,7 +38,9 @@ PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_
 HELPERS = ['sin_fast', 'cos_fast', 'polarAngle', 'polarRadius2D', 'multiply_and_scale', 'mat_mul_vector', 'mat_rot_x',
            'mat_rot_y', 'mat_rot_z', 'mat_rot_zxy', 'mat_multiply', '__aFlmul', '__aFldiv', '__aFuldiv']
 PROCS += HELPERS
-PROCS.append('player_op_tail')  # last, so the other routines keep their program counters
+PROCS.append('player_op_tail')  # after the others, so they keep their program counters
+# the opponent's route through the track's path (seg004), run by OpponentData.route
+PROCS.append('load_opponent_data')
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -61,7 +63,8 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td10_track_check_rel', 'td11_highscores', 'trackdata12', 'td13_rpl_header', 'td14_elem_map_main',
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
            'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
-           'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C']
+           'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C',
+           'oppnentSped', 'unk_46464']
 
 # ---------------------------------------------------------------- data segment
 
