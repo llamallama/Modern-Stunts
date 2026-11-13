@@ -57,9 +57,9 @@ size_ok() {  # every view of car $1 is there and 1280x720 (game/gallery.gd SIZE;
   done
 }
 TODO=$IDS
-for attempt in 1 2 3 4; do  # each retry with half as many windows at once, the last one alone
+for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
-  [ $attempt -eq 4 ] && JOBS=1
+  [ $attempt -ge 4 ] && JOBS=1
   for id in $TODO; do wait_slot; render "$id" & done
   wait
   RETRY=""

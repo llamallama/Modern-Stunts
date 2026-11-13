@@ -2,7 +2,8 @@
 # Renders a fixed set of pictures with one build, for before/after comparisons of a change that must not alter
 # the output: --cams views of tracks/all_items_1..3, terrain_all and corkscrew (and the labels), the hill
 # sequence, --drive-shots in every camera mode (intro, dashboard, crash cracks, explosion, debris, sinking, a
-# custom car) and a scripted replay through the Movie Maker (camera keys, dashboard key, restart).
+# custom car), a scripted replay through the Movie Maker (camera keys, dashboard key, restart) and a few shapes
+# of the review gallery.
 # Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs of the same build give identical pictures.
 # Usage: tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
 # Runs JOBS game windows at once (default half the threads), fewer while the load is high; a picture whose size
@@ -41,6 +42,8 @@ RUNS+=("place|$W|--input=1 --camera=2 --place=15,10,0 --drive-shots=20,80")
 RUNS+=("terr|$W|--input=5 --camera=2 --car=TERR $SHOTS")
 RUNS+=("ramps|$W|--input=1 --camera=1 --track=tracks/ramp_s.trk $SHOTS")
 RUNS+=("replay|960x720|@replay")
+# the review gallery's shape views (game/gallery.gd), a few shapes with lines, paints and animation
+for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|1280x720|@gallery $shape"); done
 
 # The replay: accelerate, steer, brake, every camera key, the dashboard key and a restart.
 REPLAY="$OUT/replay.txt"
@@ -84,7 +87,9 @@ run() {  # one entry of RUNS
   IFS='|' read -r name size flags <<< "$1"
   dir="$OUT/$name"
   rm -rf "$dir"; mkdir -p "$dir"
-  if [ "$flags" = "@replay" ]; then
+  if [ "${flags%% *}" = "@gallery" ]; then
+    GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
+  elif [ "$flags" = "@replay" ]; then
     timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$dir"/*.wav
   else
@@ -96,7 +101,7 @@ run() {  # one entry of RUNS
 size_ok() {  # every picture of an entry has the expected size and there is at least one
   local name size f n=0
   IFS='|' read -r name size _ <<< "$1"
-  for f in "$OUT/$name"/*.png; do
+  for f in $(find "$OUT/$name" -name '*.png'); do
     [ -f "$f" ] || return 1
     [ "${f##*/}" = sheet.png ] && continue  # the sequence's contact sheet has its own size
     file "$f" | grep -q "${size/x/ x }," || return 1
@@ -105,9 +110,9 @@ size_ok() {  # every picture of an entry has the expected size and there is at l
   [ $n -gt 0 ]
 }
 TODO=("${RUNS[@]}")
-for attempt in 1 2 3 4; do  # each retry with half as many windows at once, the last one alone
+for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
-  [ $attempt -eq 4 ] && JOBS=1
+  [ $attempt -ge 4 ] && JOBS=1
   for r in "${TODO[@]}"; do wait_slot; run "$r" & done
   wait
   RETRY=()
