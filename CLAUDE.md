@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Start by reading `PROGRESS.md` (finished features and the next task).
+`PROGRESS.md` is the feature list.
 
 Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 
@@ -20,7 +20,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Do not stop mid-milestone; define the milestone first and say what it is before starting.
 - Controls must work with arrow keys only (Colemak layout; no WASD).
 - Keep PROGRESS.md and this file current in the same step as each change.
-- Keep the docs small: PROGRESS.md is a list of finished features (one line each) and the next task's details, nothing else; this file holds current facts, rules and commands only, no history.
+- Keep the docs small: PROGRESS.md is only the feature list (features with short entries under each); this file holds current facts, rules and commands only, no history.
 
 ## Sources
 - `reference/restunts/` is a clone of github.com/4d-stunts/restunts (read-only, never a data dir). The reference for game logic is the assembly in `src/restunts/asmorig/`, not the restunts C (it has errors, e.g. `vector_op_unk`'s shift, `CarWheelShape`, `mat_multiply`) and never Chocolate Stunts. Formats: `src/resfile/`, `src/restunts/c/fileio.c` (decompression), `src/restunts/asm/dseg.asm` (data tables), `docs/`. Some asm files hold binary bytes: use `grep -a` (seg012.asm has the 2D routines).
