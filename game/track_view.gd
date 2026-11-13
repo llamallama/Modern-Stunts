@@ -258,7 +258,8 @@ func _after_step() -> void:
 		drive_camera.refresh_pose(false)
 
 
-func _process_drive(delta: float) -> void:
+## The car's controls held now, as CarSim input bits.
+func _keyboard_input() -> int:
 	var input := 0
 	if Input.is_key_pressed(KEY_UP):
 		input |= CarSim.INPUT_ACCELERATE
@@ -273,6 +274,12 @@ func _process_drive(delta: float) -> void:
 		input |= 0x10
 	if Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER):
 		input |= 0x20
+	return input
+
+
+## Steps the sim for the time gone by (the keys, or the replay's input and keys) and draws the drive view.
+func _process_drive(delta: float) -> void:
+	var input := _keyboard_input()
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
 	if _recorder.replaying and _recorder.tick >= _recorder.replay_inputs.size():
@@ -333,8 +340,8 @@ func _process(delta: float) -> void:
 		_process_free(delta)
 
 
+## The debug views: the animations keep their game rate, the free camera flies.
 func _process_free(delta: float) -> void:
-	# debug only (Debug.ENABLED): the animations keep their game rate here
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
 	while _accum >= tick:
