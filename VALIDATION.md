@@ -222,7 +222,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 ## 8. Cameras and display
 
 - [ ] F1 cockpit view (camera mode 0): eye at `car_height - 6`, turns with the car (dashboard built; the eye starts from the body, `car_posWorld1.ly >> 6`, and the waiting car's body is 8 units above its wheels as `init_carstate_from_simd` sets it; at the start line the road marks, pillars and text matched a Chocolate Stunts frame by eye, not measured after the last fix)
-- [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(art built and accepted by the user for every car; the D toggle is not built)**
+- [ ] Dashboard art per car (`STDA*`, `STDB*`) and D toggling it **(art built and accepted by the user for every car; the D toggle is built (`DriveCamera.key`), not compared)**
 - [ ] F2 trackside camera (mode 1, `game_vec1` follows the car: 0x10E above it, towards it when more than 0x1C2 away) **(built, aims at the guide point like the original; camera position at the start matched a real-game frame within the 20 unit solve; not compared while driving)**
 - [ ] F3 camera (mode 2): 210 away, azimuth 464, elevation 80 from the car, aimed at 0x32 above it **(built; matches the original camera code run in the VM on a 770 tick drive; arrows and +/- only exist on the replay screen, not built)**
 - [ ] F4 camera (mode 3): the track camera nearest the car (`trackdata9`, re-picked twice a second) **(built; matches the original camera code run in the VM on a 770 tick drive)**
