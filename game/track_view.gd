@@ -183,25 +183,11 @@ func _ready() -> void:
 		get_tree().quit()
 
 
-## Command line flags after `--`: `--name=value` or `--name`.
+## Command line flags (LaunchFlags), parsed once.
 func _flags() -> Dictionary:
-	if not _flag_cache.is_empty():
-		return _flag_cache
-	var flags := {}
-	for arg in OS.get_cmdline_user_args():
-		if not arg.begins_with("--"):
-			continue
-		var parts := arg.substr(2).split("=", true, 1)
-		if Debug.ENABLED or not parts[0] in Debug.DEBUG_FLAGS:
-			flags[parts[0]] = parts[1] if parts.size() > 1 else true
-	if Debug.ENABLED and flags.has("replay"):
-		# the recording remembers the flags of the session (car, track, chase ...); those not given now are taken from it
-		_recorder.load_replay(flags["replay"])
-		for name in _recorder.replay_flags:
-			if not flags.has(name):
-				flags[name] = _recorder.replay_flags[name]
-	_flag_cache = flags
-	return flags
+	if _flag_cache.is_empty():
+		_flag_cache = LaunchFlags.parse(_recorder)
+	return _flag_cache
 
 
 var _flag_cache := {}
