@@ -35,11 +35,11 @@ const VIEWS := [
 	["far_3q_nw", 225.0, 25.0, 5.0],
 ]
 
-var view  # track_view.gd
+var view: TrackView
 var out := ""
 
 
-func run(track_view: Node, dir: String) -> void:
+func run(track_view: TrackView, dir: String) -> void:
 	view = track_view
 	out = dir
 	var window: Window = view.get_window()
@@ -131,7 +131,7 @@ func _cars(only: String) -> void:
 		var car := CarData.load_car(StuntsData.car_dir(view.data_dir, id), id)
 		if shape == null or car == null:
 			continue
-		view._sim = CarSim.new(car)
+		view.sim = CarSim.new(car)
 		view._car_shape = shape
 		view._car_ground_offset = CarGround.offset(shape)
 		view._wheel_shape = CarWheelShape.new(shape)
@@ -145,8 +145,8 @@ func _cars(only: String) -> void:
 			for brake in [false, true]:
 				if lock[1] != 0 and brake:
 					continue
-				view._sim.steering_angle = lock[1]
-				view._sim.is_braking = brake
+				view.sim.steering_angle = lock[1]
+				view.sim.is_braking = brake
 				for v in VIEWS:
 					if only_views != "" and (lock[1] != 0 or brake or not v[0] in only_views.split(",")):
 						continue
