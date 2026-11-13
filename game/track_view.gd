@@ -1,3 +1,4 @@
+class_name TrackView
 extends Node3D
 ## 3D view of a track with a free-fly camera (WASD, Q/E, hold right mouse to look).
 
@@ -195,10 +196,10 @@ func _flags() -> Dictionary:
 			flags[parts[0]] = parts[1] if parts.size() > 1 else true
 	if Debug.ENABLED and flags.has("replay"):
 		# the recording remembers the flags of the session (car, track, chase ...); those not given now are taken from it
-		_load_replay(flags["replay"])
-		for name in _replay_flags:
+		_recorder.load_replay(flags["replay"])
+		for name in _recorder.replay_flags:
 			if not flags.has(name):
-				flags[name] = _replay_flags[name]
+				flags[name] = _recorder.replay_flags[name]
 	_flag_cache = flags
 	return flags
 
@@ -206,77 +207,20 @@ func _flags() -> Dictionary:
 var _flag_cache := {}
 
 
-## Recording and replay of a drive (debug only). `--record=FILE` writes the keys of a
-## normal play session per game tick, with the camera and restart keys as events, when
-## the window closes (and every 200 ticks); `--replay=FILE` plays it back with the
-## session's flags. For a capture: `stunts --write-movie out.avi --fixed-fps 60 -- --replay=FILE`
-## (Godot's Movie Maker steps a fixed time per frame, so the replay is repeatable).
-var _rec_tick := 0
-var _rec_inputs: Array[int] = []
-var _rec_events: Array[String] = []
-var _replay_flags := {}
-var _replay_inputs := PackedInt32Array()
-var _replay_events := {}
-var _replaying := false
-var _replay_end_frames := 0
-
-
-func _load_replay(path: String) -> void:
-	var text := FileAccess.get_file_as_string(path)
-	if text.is_empty():
-		push_error("Cannot read the recording %s" % path)
-		return
-	var changes: Array[Vector2i] = []
-	var end := 0
-	for line in text.split("\n", false):
-		var f := line.split(" ", false)
-		if f.size() == 0:
-			continue
-		match f[0]:
-			"flag":
-				var parts := line.substr(5).split("=", true, 1)
-				_replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
-			"i":
-				changes.append(Vector2i(int(f[1]), int(f[2])))
-			"e":
-				_replay_events[int(f[1])] = _replay_events.get(int(f[1]), "") + f[2]
-			"end":
-				end = int(f[1])
-	_replay_inputs.resize(end)
-	var value := 0
-	var at := 0
-	for t in end:
-		while at < changes.size() and changes[at].x <= t:
-			value = changes[at].y
-			at += 1
-		_replay_inputs[t] = value
-	_replaying = true
+## Recording and replay of a drive (debug only).
+var _recorder := DriveRecorder.new()
 
 
 func _rec_event(code: String) -> void:
 	if Debug.ENABLED and _flags().has("record"):
-		_rec_events.append("e %d %s" % [_rec_tick, code])
+		_recorder.add_event(code)
 
 
-## The text of the recording: the session's flags, input changes, events and the length.
 func _rec_save() -> void:
 	var flags := _flags()
-	if not (Debug.ENABLED and flags.has("record")) or _replaying:
+	if not (Debug.ENABLED and flags.has("record")) or _recorder.replaying:
 		return
-	var lines: PackedStringArray = ["# stunts recording v1, 20 ticks per second"]
-	for name in flags:
-		if name != "record" and name != "replay":
-			lines.append("flag %s" % name if flags[name] is bool else "flag %s=%s" % [name, flags[name]])
-	var last := -1
-	for t in _rec_inputs.size():
-		if _rec_inputs[t] != last:
-			last = _rec_inputs[t]
-			lines.append("i %d %d" % [t, last])
-	lines.append_array(_rec_events)
-	lines.append("end %d" % _rec_inputs.size())
-	var file := FileAccess.open(flags["record"], FileAccess.WRITE)
-	if file != null:
-		file.store_string("\n".join(lines) + "\n")
+	_recorder.save(flags)
 
 
 func _exit_tree() -> void:
@@ -541,18 +485,18 @@ func _process_drive(delta: float) -> void:
 		input |= 0x20
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
-	if _replaying and _rec_tick >= _replay_inputs.size():
-		_replay_end_frames += 1
-		if _replay_end_frames > 20:  # a moment of the last picture, then the recording is over
+	if _recorder.replaying and _recorder.tick >= _recorder.replay_inputs.size():
+		_recorder.replay_end_frames += 1
+		if _recorder.replay_end_frames > 20:  # a moment of the last picture, then the recording is over
 			get_tree().quit()
 		_accum = 0.0
 	while _accum >= tick:
-		if _replaying:
-			if _rec_tick >= _replay_inputs.size():
+		if _recorder.replaying:
+			if _recorder.tick >= _recorder.replay_inputs.size():
 				_accum = 0.0
 				break
-			input = _replay_inputs[_rec_tick]
-			for code in _replay_events.get(_rec_tick, ""):
+			input = _recorder.replay_inputs[_recorder.tick]
+			for code in _recorder.replay_events.get(_recorder.tick, ""):
 				if _free:
 					continue
 				if code == "r":
@@ -560,10 +504,10 @@ func _process_drive(delta: float) -> void:
 				else:
 					_camera_key(code)
 		elif Debug.ENABLED and _flags().has("record"):
-			_rec_inputs.append(input)
-			if _rec_tick % 20 == 19:
+			_recorder.add_input(input)
+			if _recorder.tick % 20 == 19:
 				_rec_save()
-		_rec_tick += 1
+		_recorder.tick += 1
 		_prev_pos = _sim.position
 		_prev_body = _car_body()
 		_prev_yaw = _sim.yaw
@@ -1308,12 +1252,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_free = not _free
 					_refresh_camera_pose(true)
 			KEY_C, KEY_D, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
-				if _drive and not _free and not _replaying:
+				if _drive and not _free and not _recorder.replaying:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
 					_camera_key(code)
 			KEY_BACKSPACE:
-				if _drive and not _replaying:
+				if _drive and not _recorder.replaying:
 					_rec_event("r")
 					_reset_car()
 			KEY_PAGEUP:
