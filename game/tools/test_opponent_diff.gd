@@ -8,7 +8,9 @@ extends SceneTree
 ## port's state just before opponent_op (Race.opponent_hook), so a difference does not carry over.
 ## Drives, for every driver: the player chasing the opponent (contacts, "Opponent Near") and the
 ## player standing at the start while the opponent races its laps (finish).
-## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), OPP=1,2 drivers
+## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), MODE=chase or alone
+## (default both), FROM=N (compare from tick N of each drive on; before it only the port runs, much
+## faster), OPP=1,2 drivers
 ## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10),
 ## DEBUG_AT="opp 1 alone t1338": for that tick, the original's path through update_player_state, its
 ## wheel positions and plane data at each height check (loc_15257), and the port's wheel debug lines.
@@ -25,6 +27,10 @@ var _show := 10
 var _fields_bad := {}
 var _seen := {"near 1": 0, "near 2": 0, "contact": 0, "car crash": 0, "finish": 0, "new piece": 0, "lap": 0, "braking": 0, "shift": 0}
 var _context := ""
+## Ticks ending in the "5 passes" crash: the original then runs carState_rc_op with wheel words it did
+## not set this tick (stack leftovers), so suspension and pose after it are not defined by the routine
+## alone; not compared, as in test_physics_diff.gd.
+var _undefined := 0
 var _tick := 0
 
 
@@ -46,7 +52,7 @@ func _init() -> void:
 			drivers.append(int(t))
 	for n in drivers:
 		var driver := OpponentData.load_driver(dir, n)
-		for mode in ["chase", "alone"]:
+		for mode in (["chase", "alone"] if OS.get_environment("MODE") == "" else [OS.get_environment("MODE")]):
 			_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 			_vm = _map.vm
 			_race = Race.new(_map, car, driver, car)
@@ -69,7 +75,7 @@ func _init() -> void:
 				if _race.opponent.crash_state != 0 and _race.opponent.speed2 == 0 and _race.opponent.crash_state != 3:
 					_start()
 			print("driver %d (%s) %s: %d ticks differ, opponent %s, laps %d" % [n, driver.initials, mode, _bad - before, ["racing", "crashed", "sunk", "finished"][_race.opponent.crash_state], _race.opponent.guide.crossings])
-	print("%d ticks compared, %d differ; fields %s; cases %s" % [_compared, _bad, str(_fields_bad), str(_seen)])
+	print("%d ticks compared, %d differ, not comparable: %d five-pass crash ticks; fields %s; cases %s" % [_compared, _bad, _undefined, str(_fields_bad), str(_seen)])
 	var missing := []
 	for k in _seen:
 		if _seen[k] == 0:
@@ -298,6 +304,8 @@ func _hook(stage: int) -> void:
 	var opp := _race.opponent
 	var player := _race.player
 	var debug := OS.get_environment("DEBUG_AT") == _context
+	if _tick < int(OS.get_environment("FROM")):  # an empty FROM is 0
+		return
 	if stage == 0:
 		opp.wheels.debug = debug
 		_pre = {"opp": _snap(opp), "player": _snap(player), "speed": opp.guide.target_speed, "crash_p": player.crash_state}
@@ -366,6 +374,9 @@ func _hook(stage: int) -> void:
 	if _vm.get_byte("state.field_45E") != _race.state.opponent_near:
 		diffs.append("field_45E: asm %d port %d" % [_vm.get_byte("state.field_45E"), _race.state.opponent_near])
 	_count_cases(port)
+	if not diffs.is_empty() and opp.wheels.passes == 5 and calls.has([1, 1]):
+		_undefined += 1
+		diffs.clear()
 	if not diffs.is_empty():
 		_bad += 1
 		for d in diffs:
