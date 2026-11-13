@@ -1,5 +1,27 @@
 #!/usr/bin/env python3
-"""Writes the validation tracks into tracks/validation/ (see VALIDATION.md).
+"""Writes the validation tracks into tracks/validation/.
+
+Together they place every element the editor can place; each runs clockwise, so
+every rotation appears. Copy them into the original game's folder to compare.
+  V01ROAD  desert    road: straights, 4 tight and 4 wide corners
+  V02DIRT  tropical  the same in dirt
+  V03ICE   alpine    the same in ice
+  V04RAMPS city      ramps, solid ramps and bridges, up and down, both axes
+  V05ELEV  country   elevated straights and corners, elevated spans over road
+  V06SPIRL tropical  large spirals, left and right, up and down
+  V07BANK  tropical  banked straights and corners, every way on and off
+  V08PIPE  tropical  pipes, pipe entrances, half pipes
+  V09HIWAY tropical  highway and its entrances (animated lights)
+  V10SPEC  tropical  tunnels, loops, corkscrews, slalom, chicanes
+  V11JUNC  tropical  T junctions, all three surfaces
+  V12FORK  tropical  crossroads (all surfaces) and forks
+  V13HILL  tropical  plus-shaped hill: every slope and corner; road over it
+  V14HILL2 tropical  ramps off the hill heading north and west, onto elevated road
+  V15HILL3 tropical  ramps off the hill heading south and east
+  V16HILL4 tropical  dirt road over the hill
+  V17HILL5 tropical  ice road over the hill
+  V18LAKE  tropical  lake and the four coast pieces
+  V19SCENE tropical  every building, tree and plant in all rotations
 
 Every track is a closed circuit from a start line, laid out with the connection
 data the original's track_setup uses (TRKOBJINFO in dseg.asm), so it can be

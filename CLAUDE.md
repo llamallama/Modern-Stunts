@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Start by reading `PROGRESS.md` (finished features and the next task). `VALIDATION.md` lists what has and has not been checked against the original.
+Start by reading `PROGRESS.md` (finished features and the next task).
 
 Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 
@@ -19,7 +19,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - Do not kill processes I did not start (the user's open game window).
 - Do not stop mid-milestone; define the milestone first and say what it is before starting.
 - Controls must work with arrow keys only (Colemak layout; no WASD).
-- Keep PROGRESS.md, VALIDATION.md and this file current in the same step as each change.
+- Keep PROGRESS.md and this file current in the same step as each change.
 - Keep the docs small: PROGRESS.md is a list of finished features (one line each) and the next task's details, nothing else; this file holds current facts, rules and commands only, no history.
 
 ## Sources
@@ -37,7 +37,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 - `./build/linux/stunts -- --data-dir=PATH` (or env `STUNTS_DIR`; no default, the game quits with a message without it). Drive mode: Up accelerate, Down brake, Left/Right steer, Backspace restart, C cycles cameras, F1-F4 pick one, D toggles the dashboard (shown in every mode), F free camera (debug: arrows fly and turn, Shift strafe, Ctrl five times faster, A/S roll, W/R tilt, Z/C up/down, mouse looks).
 - Flags go after `--` as `--name=value`: `--track=PATH` (default `DEFAULT.TRK` in the data dir), `--window=WxH` (otherwise maximized), `--car=ID`. Debug: `--free`, `--labels` (hex id and shape name over every element, `T..` for terrain), `--camera=N`, `--dash=0`, `--place=tile_x,tile_row,heading_degrees` (start there at once; 0 = north, positive turns left), `--no-intro`, `--input=BITS --drive-shots=T1,T2,... --out=DIR` (run the sim with a fixed input and save pictures at those ticks), `--crash-at=TICK` (`--crash-kind=2` for water), `--cloud-random=N`, `--near=N`, `--sequence=DIR` (16 frames orbiting the default track's hill plus `sheet.png`), `--cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR` (one `cam_NN.png` per camera; height in world units, a tile is 10.24, use 1-4 near the ground; tile_row is the item file row; pitch -1.5708 looks straight down).
 - Recording (debug): `--record=FILE` writes the keys of a session per game tick (`i TICK VALUE` on change, `e TICK c|r` for the C and Backspace keys, `flag` lines, `end N`), saved every 20 ticks and on close; `--replay=FILE` plays it back with those flags. A capture to read: `./build/linux/stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt` (3 frames per tick; large, delete it after cutting frames with ffmpeg).
-- Test tracks: `python3 tools/gen_test_tracks.py` writes `tracks/all_items_1..3.trk` (every element id, one per 3x3-tile cell, reading order from the north-west), `tracks/terrain_all.trk` (terrain ids 1-18) and `tracks/corkscrew.trk` (start line facing north, road, one `vcor`, road; view with `--free`, the free camera starts south of the grid at column 15). `tracks/surfaces.trk` (road, dirt, ice in turn), `bridge.trk`, `ramp_s.trk` start on a north-facing start line. `python3 tools/gen_validation_tracks.py` writes `tracks/validation/V01ROAD.TRK` ... `V19SCENE.TRK` (contents in `VALIDATION.md`).
+- Test tracks: `python3 tools/gen_test_tracks.py` writes `tracks/all_items_1..3.trk` (every element id, one per 3x3-tile cell, reading order from the north-west), `tracks/terrain_all.trk` (terrain ids 1-18) and `tracks/corkscrew.trk` (start line facing north, road, one `vcor`, road; view with `--free`, the free camera starts south of the grid at column 15). `tracks/surfaces.trk` (road, dirt, ice in turn), `bridge.trk`, `ramp_s.trk` start on a north-facing start line. `python3 tools/gen_validation_tracks.py` writes `tracks/validation/V01ROAD.TRK` ... `V19SCENE.TRK` (contents in the script's docstring; copy them into the original's folder to compare).
 - DEFAULT.TRK: start line at item col 7, row 5, facing north, with a straight road north along col 7.
 
 ## Tests and tools
