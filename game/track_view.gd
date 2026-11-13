@@ -34,13 +34,11 @@ var _prev_pos := Vector3.ZERO
 var _prev_body := Vector3.ZERO
 var _prev_yaw := 0.0
 var _prev_basis := Basis.IDENTITY
-## One node per debris slot (Debris.SLOTS).
-var _debris_nodes: Array[MeshInstance3D] = []
+## The pieces of a crashed car or a hit sign.
+var _debris := DebrisView.new()
 var dashboard: Dashboard
 ## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
 var hud := Hud.new(self)
-## The car file's exp0-exp3 meshes: the player's crash pieces (sceneshapes3 4-7).
-var _car_debris_meshes: Array[ArrayMesh] = []
 var game_frame := 0  # state.game_frame
 var _status: Label
 var _start_place := PackedFloat64Array()
@@ -235,7 +233,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
 	if pre != null and pre.chunks.has("wall"):
 		sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		_build_signs()
+		scenery.build_signs(sim.track_map.signs)
+		_debris.build(self)
 		_truck.build(self, data, sim, meshes)
 	car_view.setup(self, shape, meshes)
 	var flags := _flags()
@@ -251,10 +250,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 8)
 	_help.get_parent().add_child(_status)
-	for k in 4:
-		var piece_shape := StuntsData.load_car_chunk(car_dir, car_id, "exp%d" % k)
-		if piece_shape != null:
-			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
+	_debris.load_car_pieces(car_dir, car_id, meshes)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
 	drive_camera.apply_view()
@@ -388,7 +384,7 @@ func _update_drive_view(alpha: float) -> void:
 		car_view.node.visible = false  # frame.c camera mode 0: the own car is not drawn
 	drive_camera.place(alpha, pos, car_view.node.basis)
 	scenery.update_signs(sim.signs_hit)
-	_update_debris()
+	_debris.update(sim, car_view.node, track_meshes)
 	car_view.update_wheels(sim, camera)
 	hud.update()
 	scenery.update_animated(game_frame)
@@ -415,49 +411,6 @@ func _build_help() -> void:
 	_help.add_theme_constant_override("outline_size", 6)
 	layer.add_child(_help)
 	add_child(layer)
-
-
-## The warning signs track_setup placed, then the debris nodes.
-func _build_signs() -> void:
-	scenery.build_signs(sim.track_map.signs)
-	for i in Debris.SLOTS:
-		var piece := MeshInstance3D.new()
-		piece.visible = false
-		add_child(piece)
-		_debris_nodes.append(piece)
-
-
-## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
-## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
-## with the heading negated, in shapes exp0-exp3 (a crashed car's: the car file's).
-func _update_debris() -> void:
-	var d := sim.debris
-	for i in _debris_nodes.size():
-		var node := _debris_nodes[i]
-		if d.speed[i] == 0 or d.owner[i] == 1:  # owner 1 is the opponent, who is not here yet
-			node.visible = false
-			continue
-		var offset := Vector3(d.offset[i]) / 64.0
-		var base: Vector3
-		if d.owner[i] == 0:
-			if sim.camera.mode == 0:
-				# frame.c finds the player's tile only for camera modes other than 0, so the
-				# car and its pieces are drawn in the same block and never from inside
-				node.visible = false
-				continue
-			# frame.c: a crashed car's pieces fly relative to the car, in the car file's exp0-exp3
-			if d.shape[i] - 4 >= _car_debris_meshes.size():
-				node.visible = false
-				continue
-			node.mesh = _car_debris_meshes[d.shape[i] - 4]
-			base = car_view.node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
-		else:
-			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
-			base = Vector3(sim.track_map.signs[d.owner[i] - 2].pos)
-		var p := base + offset
-		node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
-		node.basis = Basis(Vector3.UP, d.heading[i] * CarWheels.UNIT) * Basis(Vector3.RIGHT, d.pitch[i] * CarWheels.UNIT) * Basis(Vector3.BACK, -d.roll[i] * CarWheels.UNIT)
-		node.visible = true
 
 
 ## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
