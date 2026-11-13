@@ -347,6 +347,7 @@ func _land(i: int) -> void:
 	var s := sim
 	if s.wheel_fall[i] > 0xFA:
 		hard_landing = true
+		s.skid |= 0x20  # field_CF, for the sound
 	if s.wheel_fall[i] > 0x5AEB:
 		s.crash(1, "fall too fast")
 	s.wheel_fall[i] = 0
@@ -412,6 +413,7 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	if s.speed2 > limit:
 		s.wheel_angle36 = -angle * 2 if negative else angle * 2
 		s.crash(1, "wall")
+	s.skid |= 0x10  # field_CF, for the sound
 	for j in 4:
 		var part := Vector3i.ZERO
 		if f4 != 0:

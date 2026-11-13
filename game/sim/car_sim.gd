@@ -64,8 +64,11 @@ var crash_state := 0
 var is_braking := false
 ## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
 ## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
-## update_grip) and field_CF (bit 0 the opponent is being steered this tick, 2 and 4 tyre marks).
+## update_grip) and field_CF (sound: bit 0 the opponent is being steered this tick, 2 and 4 tyre marks,
+## 0x10 a wall, 0x20 a hard landing).
 var is_accelerating := false
+## field_C8: the car touched the other one and has not moved freely since.
+var touching := false
 var speed_diff := 0
 var demanded_grip := 0
 var grip_sum := 0
@@ -146,7 +149,17 @@ func reset(pos: Vector3, heading: float) -> void:
 	wheel_fall = [0, 0, 0, 0]
 	crash_frame = 0
 	finish_frame = 0
-	guide.reset(track_map)
+	touching = false
+	is_accelerating = false
+	speed_diff = 0
+	demanded_grip = 0
+	grip_sum = 0x3E8
+	slip = 0
+	skid = 1
+	if is_opponent:
+		guide.reset_opponent(track_map)
+	else:
+		guide.reset(track_map)
 	_reset_wheels()
 
 
@@ -192,17 +205,150 @@ func player_op(input: int, other: CarSim = null) -> void:
 	_update_grip()
 	if tick_hook.is_valid():
 		tick_hook.call(0)
+	_update_player_state(other)
+	if tick_hook.is_valid():
+		tick_hook.call(2)
+	guide.tail(self)
+
+
+## update_player_state: the wheels and the collisions with the other car and the track's objects.
+func _update_player_state(other: CarSim) -> void:
 	wheels.move()
-	_hit_objects()
+	_hit_objects(other)
 	if tick_hook.is_valid():
 		tick_hook.call(1)
 	on_ground = false
 	for surface in surface_whl:
 		if surface != 0:
 			on_ground = true
+
+
+## opponent_op (seg001.asm): the computer driver. It steers at its guide point (car_vec_unk3, moved
+## on along its route when it is near or far off to the side), or between that point and one beside
+## it (car_vec_unk4 / 5) when the player is close ahead, which also sets "Opponent Near"
+## (state.field_45E); it accelerates up to the route piece's target speed and brakes above it, when
+## sliding or when its grip is short; then the car moves as the player's does (update_car_speed,
+## update_grip, update_player_state) and it finishes when it is past the start line after a lap.
+func opponent_op(player: CarSim) -> void:
+	var max_turn := 8 if TICKS_PER_SECOND == 20 else 0x10  # var_14
+	var slow_step := 1 if TICKS_PER_SECOND == 20 else 2  # var_10
+	var retried := wheel_angle36 != 0 or state.input_mode == 2  # var_20
+	var me := _pos64()
+	var pl := player._pos64()
+	skid = 0
+	state.opponent_near = 0
+	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)
+	skid = 1
+	if crash_state != 0:
+		if speed2 == 0:
+			skid = 0
+	else:
+		var target := guide.point
+		var dist: int
+		if target.y != -1:
+			dist = BtoVm.polar_radius(BtoVm.polar_radius(_s16(target.x - me.x), _s16(target.y - me.y)), _s16(target.z - me.z))
+		else:
+			dist = BtoVm.polar_radius(_s16(target.x - me.x), _s16(target.z - me.z))
+		var advance := dist < 0xC8
+		while true:
+			if advance:  # loc_14866
+				guide.opponent_advance()
+			advance = false
+			var aim := _opponent_aim(player, me, pl, to_car)
+			var v := Vector3i(_s16(aim.x - me.x), 0 if aim.y == -1 else _s16(aim.y - me.y), _s16(aim.z - me.z))
+			var r := Mat14.mul_vector(v, to_car)
+			var angle := BtoVm.polar_angle(r.x, r.z)  # var_2C
+			if not sliding and absi(angle) > 0x100:
+				guide.opponent_advance()
+			if angle > 0x41:
+				if not retried:
+					retried = true
+					advance = true
+					continue
+				angle = 0x41
+			elif angle < -0x41:
+				if not retried:
+					retried = true
+					advance = true
+					continue
+				angle = -0x41
+			if surface_whl[0] + surface_whl[1] == 0:  # car_sumSurfFrontWheels
+				angle = 0
+			var d := angle - steering_angle
+			if absi(d) > max_turn:
+				steering_angle += -max_turn if angle < steering_angle else max_turn
+			else:
+				steering_angle = angle
+			break
+	# loc_14B72: the pedals
+	var input := 0
+	if surface_whl[2] + surface_whl[3] != 0:
+		if crash_state != 0:
+			input = INPUT_BRAKE
+		elif wheel_angle36 != 0:
+			var cut := slow_step << 9
+			if cut > speed2:
+				speed2 = 0
+				wheel_angle36 = 0
+			else:
+				speed2 -= cut
+		elif demanded_grip > grip_sum:
+			input = INPUT_BRAKE
+		else:
+			var want := 0x4000 if state.input_mode == 2 else guide.target_speed << 8
+			if ((want - 0x100) & 0xFFFF) > speed:
+				input = INPUT_ACCELERATE
+			elif ((want + 0x300) & 0xFFFF) < speed:
+				input = INPUT_BRAKE
+	_update_speed(input)
+	_update_grip()
 	if tick_hook.is_valid():
-		tick_hook.call(2)
-	guide.tail(self)
+		tick_hook.call(0)
+	_update_player_state(player)
+	if crash_state == 0:
+		var now := _pos64()
+		var v := Vector3i(_s16(guide.point.x - now.x), _s16(guide.point.y - now.y), _s16(guide.point.z - now.z))
+		var r := Mat14.mul_vector(v, Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1))
+		guide.direction = BtoVm.polar_angle(-r.x, r.z) & 0x3FF  # field_48
+	if guide.crossings != 0 and track_map != null:
+		# past the start line: in front of the start tile's centre along the track's direction
+		var vm := track_map.vm
+		var now := _pos64()
+		var angle: int = vm.get_var("track_angle")
+		var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), _s16(vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - now.z))
+		ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), _s16(vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - now.x))
+		if _s16(ahead) < 0:
+			crash(3, "finish")
+
+
+## opponent_op from loc_148B3 to loc_148C7: what the opponent steers at. Its guide point, unless the
+## player is close (within 0x5A up, 0xB4 to the side, 0x258 ahead and 0xB4 behind, in the opponent's
+## axes): then halfway to the point beside it on the side away from the player, and "Opponent Near"
+## (1 or 2 by that side) while the player is no more than 0x4E behind and not crashed.
+func _opponent_aim(player: CarSim, me: Vector3i, pl: Vector3i, to_car: PackedInt32Array) -> Vector3i:
+	var target := guide.point
+	if state.input_mode == 2:
+		return target
+	var rel := Mat14.mul_vector(Vector3i(_s16(pl.x - me.x), _s16(pl.y - me.y), _s16(pl.z - me.z)), to_car)
+	if rel.y > 0x5A or absi(rel.x) > 0xB4 or rel.z > 0x258 or rel.z < -0xB4:
+		return target
+	var d := Vector3i(_s16(pl.x - target.x), 0 if target.y == -1 else _s16(pl.y - target.y), _s16(pl.z - target.z))
+	var side := Mat14.mul_vector(d, to_car)
+	var beside := guide.right if side.x < 0 else guide.left
+	var aim := Vector3i(_half(beside.x + target.x), -1 if target.y == -1 else _half(beside.y + target.y), _half(beside.z + target.z))
+	if rel.z > -0x4E and player.crash_state == 0:
+		state.opponent_near = 2 if side.x < 0 else 1
+	return aim
+
+
+## (a + b) >> 1 on the sign-extended sum, as a word.
+static func _half(sum: int) -> int:
+	return _s16(sum >> 1)
+
+
+## car_posWorld1 >> 6: the body's position in whole world units, as the original's words.
+func _pos64() -> Vector3i:
+	return Vector3i(_s16(floori(wheels.body.x) >> 6), _s16(floori(wheels.body.y) >> 6), _s16(floori(wheels.body.z) >> 6))
 
 
 ## restunts upd_statef20_from_steer_input: the steering wheel moves a speed
@@ -337,13 +483,24 @@ static func _s16(v: int) -> int:
 	return v - 0x10000 if v >= 0x8000 else v
 
 
-## The end of update_player_state: solid objects on the car's tile, the
-## warning sign there, and the start gate posts.
-func _hit_objects() -> void:
+## The end of update_player_state: the other car (when there is an opponent), the solid objects on
+## the car's tile, the warning sign there and the start gate posts. A hit returns before the new pose
+## is stored (and before field_C8 is cleared).
+func _hit_objects(other: CarSim = null) -> void:
+	if other != null and _touches(other):
+		# car_car_coll_detect_maybe: the first tick of a touch (field_C8 still clear) trades speed and
+		# direction (car_car_speed_adjust_maybe, on the stored pose: car_rotate is not updated yet), and a
+		# hard one wrecks both cars
+		wheels.undo_pose()
+		if not touching and _car_car_speed_adjust(other):
+			crash(1, "car")
+			other.crash(1, "car")
+		return
 	var p := Vector3i((wheels.body / 64.0).floor())
 	var col := p.x >> 10
 	var tile_south := 29 - (p.z >> 10)
 	if col < 0 or col >= TrackMap.SIZE or tile_south < 0 or tile_south >= TrackMap.SIZE:
+		touching = false
 		return
 	for o in track_map.objects_near(col, tile_south):
 		if _collides(p, TrackMap.OBJECT_BOX, o):
@@ -363,6 +520,78 @@ func _hit_objects() -> void:
 				crash(1, "gate")
 				wheels.undo_pose()
 				return
+	touching = false  # field_C8, cleared with the new pose
+
+
+## car_car_coll_detect_maybe for this car at its new pose against `other` where it stands: the two
+## collision boxes, each turned by its car's rotation.
+func _touches(other: CarSim) -> bool:
+	var p := _pos64()
+	var o := other._pos64()
+	var own := car.collide_box
+	var box := other.car.collide_box
+	var reach := int(own.w) + int(box.w)
+	var d := Vector3i(_s16(p.x - o.x), _s16(p.y - o.y), _s16(p.z - o.z))
+	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
+		return false
+	if BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) > reach:
+		return false
+	var own_rot := Vector3i(wheels.rot_z, wheels.rot_x, -heading_units)
+	var other_rot := Vector3i(other.wheels.rot_z, other.wheels.rot_x, -other.heading_units)
+	return _corners_in(p, own_rot, own, o, other_rot, box) or _corners_in(o, other_rot, box, p, own_rot, own)
+
+
+## The four corners of box `a` (at `pa`, turned by `ra` = rotation z, x, y) in box `b`'s axes, each
+## tested against `b`'s extent: up to its height above, within its half width and half length.
+static func _corners_in(pa: Vector3i, ra: Vector3i, a: Vector4, pb: Vector3i, rb: Vector3i, b: Vector4) -> bool:
+	var out := Mat14.rot_zxy(-ra.x, -ra.y, -ra.z, 0)
+	var into := Mat14.rot_zxy(rb.x, rb.y, rb.z, 1)
+	var bx := int(b.x)
+	var by := int(b.y)
+	var bz := int(b.z)
+	for i in 4:
+		var corner := Mat14.mul_vector(Vector3i(int(CORNER_X[i]) * int(a.x), 0, int(CORNER_Z[i]) * int(a.z)), out) + pa
+		var v := Mat14.mul_vector(pb - corner, into)
+		if v.y >= 0 and by >= v.y and v.x >= -bx and v.x <= bx and -bz <= v.z and bz >= v.z:
+			return true
+	return false
+
+
+## car_car_speed_adjust_maybe (seg001.asm), called by the car that ran into `other`: both get field_C8;
+## this car loses speed by the two cars' speed difference (at least 10), each car's sliding direction
+## becomes the angle between them, and the impact counts as a crash above 30.
+func _car_car_speed_adjust(other: CarSim) -> bool:
+	touching = true
+	other.touching = true
+	var a_rot := -heading_units  # car_rotate.vx
+	var b_rot := -other.heading_units
+	var ax := BtoVm.multiply_and_scale(speed2 >> 8, BtoVm.sin_fast(a_rot))
+	var bx := BtoVm.multiply_and_scale(other.speed2 >> 8, BtoVm.sin_fast(b_rot))
+	var az := BtoVm.multiply_and_scale(speed2 >> 8, BtoVm.cos_fast(a_rot))
+	var bz := BtoVm.multiply_and_scale(other.speed2 >> 8, BtoVm.cos_fast(b_rot))
+	var impact := BtoVm.polar_radius(_s16(bx - ax), _s16(bz - az))
+	if impact < 10:
+		impact = 10
+	var loss := _s16(0x300 * impact) >> 2
+	if speed2 < (loss & 0xFFFF):
+		speed2 = 0
+	else:
+		speed2 = (speed2 - loss) & 0xFFFF
+	wheel_angle36 = _turn_between(b_rot - a_rot)
+	other.wheel_angle36 = _turn_between(a_rot - b_rot)
+	speed = speed2
+	other.speed = other.speed2
+	return impact > 0x1E
+
+
+## A difference of two headings brought once towards -0x200..0x200, as car_car_speed_adjust_maybe does.
+static func _turn_between(diff: int) -> int:
+	var t := _s16(diff)
+	if t >= 0x200:
+		t -= 0x400
+	if t <= -0x200:
+		t = _s16(t + 0x400)
+	return t
 
 
 ## car_car_coll_detect_maybe (asmorig/seg001.asm): the car at `p` against an unrotated box at `o`, in 16 bit

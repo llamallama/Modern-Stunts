@@ -29,6 +29,11 @@ var point_step := 0
 var crossings := 0
 var direction := 0
 var field_b6 := 0  # written by sub_18D60 at +12h of car_vec_unk3; stops the right arrow
+## The opponent's: car_vec_unk4 / car_vec_unk5 (the points beside its guide point, which it aims
+## between when the player is close) and state.field_3F9 (its target speed, mph).
+var left := Vector3i.ZERO
+var right := Vector3i.ZERO
+var target_speed := 0
 ## state.game_penalty, penalty_time, show_penalty_counter.
 var penalty := 0
 var penalty_time := 0
@@ -65,6 +70,42 @@ func reset(map: TrackMap) -> void:
 	point = first.point
 	field_b6 = first.word12  # sub_18D60 writes field_B6 when its output is car_vec_unk3
 	point_step += 1
+
+
+## init_game_state for the opponent: its route index (car_trackdata3_index) and step start at 0, and
+## sub_18D60 gives the first guide point of trackdata3[0] with its target speed.
+func reset_opponent(map: TrackMap) -> void:
+	reset(map)
+	point = Vector3i.ZERO
+	point_step = 0
+	field_b6 = 0
+	if _map == null:
+		return
+	opponent_point()
+
+
+## sub_18D60(trackdata3[car_trackdata3_index], &car_vec_unk3, field_CE++, &field_3F9) as opponent_op
+## calls it; returns al (the route piece is done).
+func opponent_point() -> bool:
+	var got := _map.vm.opponent_point(path_index, point_step)
+	point_step = (point_step + 1) & 0xFF
+	point = got.point
+	left = got.left
+	right = got.right
+	field_b6 = got.b6
+	target_speed = got.speed
+	return got.done != 0
+
+
+## opponent_op's step to the next guide point: on to the next route piece when this one is done, and
+## past the last piece (0 in trackdata3) back to the first with a lap counted (field_CD).
+func opponent_advance() -> void:
+	if opponent_point():
+		path_index += 1
+		if _map.vm.route_piece(path_index) == 0:
+			crossings += 1
+			path_index = 0
+		point_step = 0
 
 
 ## The first thing player_op does.

@@ -20,10 +20,17 @@ const ELEVATION := 80
 var mode := 0
 ## `dashb_toggle`: the dashboard is shown (the original shows it in every camera mode).
 var dashboard_on := true
-## state.game_vec1[0]: the trackside camera's position (mode 1).
-var vec1 := Vector3i.ZERO
-## state.field_3F7[0]: the track camera in use (mode 3).
-var path_index := 0
+## state.game_vec1[i]: the trackside camera's position (mode 1) for car i (0 the player, 1 the opponent).
+var vecs: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
+## state.field_3F7[i]: the track camera in use (mode 3) for car i.
+var paths: Array[int] = [0, 0]
+## The player's (game_vec1[0], field_3F7[0]).
+var vec1: Vector3i:
+	get:
+		return vecs[0]
+var path_index: int:
+	get:
+		return paths[0]
 ## word_44D20: height added to the track cameras; only the replay screen changes it.
 var path_height := 0
 var distance := DISTANCE
@@ -48,7 +55,7 @@ func cycle() -> void:
 ## corner, 0x3C0 above the ground level of the start.
 func reset(map: TrackMap) -> void:
 	_map = map if map != null and map.setup_error == 0 else null
-	path_index = 0
+	paths = [0, 0]
 	if _map == null:
 		return
 	var vm := map.vm
@@ -60,28 +67,35 @@ func reset(map: TrackMap) -> void:
 	var behind_x := BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1000)
 	var beside_z := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x300), 0x200)
 	var behind_z := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1000)
-	vec1 = Vector3i((col << 10) + behind_x + beside_x, hill + 0x3C0, vm.table_s16("trackpos", row) + behind_z + beside_z)
+	var start := Vector3i((col << 10) + behind_x + beside_x, hill + 0x3C0, vm.table_s16("trackpos", row) + behind_z + beside_z)
+	vecs = [start, start]  # game_vec2 (the opponent's) is a copy
 
 
-## `sub_2298C`, once per game tick while racing (update_gamestate, after player_op):
-## the trackside camera drops or rises towards 0x10E above the car at most 30 a tick,
-## and when the car is more than 0x1C2 away it moves towards the car by the excess
-## (at most 0x78 at 20 frames a second, else 0xF0). Twice a second the track camera
+## `sub_2298C`, once per game tick while racing (update_gamestate, after player_op and opponent_op), for
+## each car (`cars[i]` moves game_vec1[i] and field_3F7[i]): the trackside camera drops or rises towards
+## 0x10E above the car at most 30 a tick, and when the car is more than 0x1C2 away it moves towards the
+## car by the excess (at most 0x78 at 20 frames a second, else 0xF0). Twice a second the track camera
 ## nearest the car (within 10000 on both axes) is picked for mode 3.
 ##
-## The movement is aimed at the player's next guide point (`TrackGuide.point`) unless the
-## car is off the path, crashed, going back, or the point lies behind it, when it is
-## aimed at the car.
-func step(sim: CarSim) -> void:
+## The movement is aimed at the car's next guide point (`TrackGuide.point`) unless the car is off the
+## path, crashed, the point lies behind it, or (the player only) it is going back, when it is aimed at
+## the car.
+func step(cars: Array[CarSim]) -> void:
 	if _map == null:
 		return
+	for i in mini(cars.size(), 2):
+		_step_car(cars[i], i)
+
+
+func _step_car(sim: CarSim, i: int) -> void:
 	var car := car_position(sim)
 	var guide := sim.guide
 	var target := car
-	var on_path := not (guide.state45b != 0 or guide.state45c != 0 or guide.field_b6 != 0 or sim.crash_state != 0 \
+	var on_path := not ((i == 0 and (guide.state45b != 0 or guide.state45c != 0)) or guide.field_b6 != 0 or sim.crash_state != 0 \
 			or guide.path_index == TrackGuide.NONE or (guide.direction > 0x80 and guide.direction < 0x380))
 	if on_path:
 		target = guide.point
+	var vec1 := vecs[i]
 	var dy := vec1.y - (car.y + 0x10E)
 	if dy != 0:
 		vec1.y -= clampi(dy, -30, 30)
@@ -91,18 +105,19 @@ func step(sim: CarSim) -> void:
 		var move := mini(far - 0x1C2, 0x78 if CarSim.TICKS_PER_SECOND == 20 else 0xF0)
 		vec1.x += BtoVm.multiply_and_scale(move, BtoVm.sin_fast(angle))
 		vec1.z += BtoVm.multiply_and_scale(move, BtoVm.cos_fast(angle))
+	vecs[i] = vec1
 	if sim.state.game_frame % (CarSim.TICKS_PER_SECOND >> 1) == 0:
 		var best := 10000
 		var vm := _map.vm
-		for i in vm.get_byte("byte_4616E"):
-			var px := vm.far_s16("trackdata9", i * 6)
-			var pz := vm.far_s16("trackdata9", i * 6 + 4)
+		for k in vm.get_byte("byte_4616E"):
+			var px := vm.far_s16("trackdata9", k * 6)
+			var pz := vm.far_s16("trackdata9", k * 6 + 4)
 			var dx := px - car.x
 			var dz := pz - car.z
 			if absi(dx) < best and absi(dz) < best:
 				var r := BtoVm.polar_radius(dx, dz)
 				if r < best:
-					path_index = i
+					paths[i] = k
 					best = r
 
 
@@ -112,12 +127,13 @@ static func car_position(sim: CarSim) -> Vector3i:
 	return Vector3i(floori(b.x) >> 6, floori(b.y) >> 6, floori(b.z) >> 6)
 
 
-## The camera for modes 1-3 (frame.c, update_frame): {"pos": Vector3i, "heading", "pitch"}
-## with the angles in 1/1024 turns as the original's view uses them (heading counted
-## to the left, pitch up positive) and no roll. The camera looks at 0x32 above the car.
-func pose(sim: CarSim) -> Dictionary:
+## The camera for modes 1-3 (frame.c, update_frame) on car `sim` (index `i`: 1 the opponent, followed
+## with followOpponentFlag): {"pos": Vector3i, "heading", "pitch"} with the angles in 1/1024 turns as
+## the original's view uses them (heading counted to the left, pitch up positive) and no roll. The
+## camera looks at 0x32 above the car.
+func pose(sim: CarSim, i := 0) -> Dictionary:
 	var car := car_position(sim)
-	var cam := vec1
+	var cam := vecs[i]
 	if mode == 2:
 		# mat_rot_zxy(-car_rotate.z, -car_rotate.y, -car_rotate.x, 0) with car_rotate = (-heading, pitch, roll)
 		var w := sim.wheels
@@ -126,7 +142,8 @@ func pose(sim: CarSim) -> Dictionary:
 		cam = car + Mat14.mul_vector(Vector3i(0, 0, distance), Mat14.rot_zxy(0, -elevation, turn))
 	elif mode == 3:
 		var vm := _map.vm
-		cam = Vector3i(vm.far_s16("trackdata9", path_index * 6), vm.far_s16("trackdata9", path_index * 6 + 2) + path_height + 0x5A, vm.far_s16("trackdata9", path_index * 6 + 4))
+		var k := paths[i]
+		cam = Vector3i(vm.far_s16("trackdata9", k * 6), vm.far_s16("trackdata9", k * 6 + 2) + path_height + 0x5A, vm.far_s16("trackdata9", k * 6 + 4))
 	# the camera is kept above the terrain and 12 above the plane under it
 	var hit := _map.probe3(cam, cam)
 	if cam.y < hit.terrain_height:

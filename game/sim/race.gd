@@ -9,6 +9,11 @@ var map: TrackMap
 var state: RaceState
 var cars: Array[CarSim] = []
 var player: CarSim
+## The computer's car (null: racing alone) and its driver (OPPn file).
+var opponent: CarSim
+var driver: OpponentData
+## Test hook (game/tools/test_opponent_diff.gd): called with 0 just before and 1 just after opponent_op.
+var opponent_hook := Callable()
 ## The camera modes and what they follow (frame.c / seg005.asm).
 var camera := CameraRig.new()
 ## byte_4393C: 1 while the truck's ramp lowers, 2 while the car drives itself off, 0 when done.
@@ -21,11 +26,18 @@ var _start_pos := Vector3.ZERO
 var _start_heading := 0.0
 
 
-## `map` may be null (open, level ground; tools).
-func _init(track_map: TrackMap, player_car: CarData) -> void:
+## `map` may be null (open, level ground; tools). With a `driver` the opponent races in
+## `opponent_car` (setup_player_cars, load_opponent_data); a track the original's track_setup
+## rejects has no route for it, so it stays out.
+func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentData = null, opponent_car: CarData = null) -> void:
 	map = track_map
 	state = RaceState.new(map.vm if map != null else null)
 	player = _add_car(player_car, false)
+	if opponent_driver != null and opponent_car != null and map != null and map.setup_error == 0:
+		driver = opponent_driver
+		map.vm.load_opponent(driver.number, driver.sped, driver.path, driver.nam)
+		opponent = _add_car(opponent_car, true)
+		opponent.opponent_sped0 = driver.sped[0] if driver.sped.size() > 0 else 0
 
 
 func _add_car(data: CarData, opponent: bool) -> CarSim:
@@ -51,6 +63,8 @@ func start_waiting(pos: Vector3, heading: float) -> void:
 	_reset(pos, heading)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
+	if opponent != null:
+		opponent.stand_at_start()
 
 
 ## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car starts 240 units further
@@ -80,7 +94,22 @@ func _reset(pos: Vector3, heading: float) -> void:
 	intro_stage = 0
 	ramp_angle = 0
 	player.reset(pos, heading)
+	if opponent != null:
+		_place_opponent()
 	camera.reset(map)
+
+
+## init_game_state: the opponent stands 0xD2 behind the start tile's centre and 0x24 to the side
+## across from the player's place, facing along the track (track_angle).
+func _place_opponent() -> void:
+	var vm := map.vm
+	var angle := vm.get_var("track_angle")
+	var x := vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) \
+			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0xD2) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x300), 0x24)
+	var z := vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) \
+			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0xD2) + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x300), 0x24)
+	opponent.reset(Vector3(x, 0.0, z - CarSim.Z_OFFSET), angle * TAU / 1024.0)
+	opponent.stand_at_start()
 
 
 ## One game tick (update_gamestate).
@@ -96,8 +125,14 @@ func step(input: int) -> void:
 		set_input_mode(1)
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
-	player.player_op(input)
-	camera.step(player)  # sub_2298C, after player_op while game_inputmode is not 0
+	player.player_op(input, opponent)
+	if opponent != null:
+		if opponent_hook.is_valid():
+			opponent_hook.call(0)
+		opponent.opponent_op(player)
+		if opponent_hook.is_valid():
+			opponent_hook.call(1)
+	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
 	if state.debris.active:
 		state.debris.update(int(player.wheels.body.y))
 

@@ -578,9 +578,10 @@ func _call(target: Array) -> void:
 		# both are called as `push cs; call near ptr`, so their arguments start one word up
 		"update_crash_state":
 			crash_calls.append(_r16s(regs[4] + 2))  # the kind; the routine itself is not run
+			crash_flags.append(_r16s(regs[4] + 4))  # MplayerFlag: 0 the player, 1 the opponent
 		"state_op_unk":
 			debris_calls.append([_r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16(regs[4] + 6)])
-		"audio_unk3", "car_car_speed_adjust_maybe":
+		"audio_unk3":
 			pass
 		"mmgr_alloc_resbytes":
 			regs[0] = TCOMP_OFFSET
@@ -637,7 +638,36 @@ func _call(target: Array) -> void:
 
 ## update_crash_state and state_op_unk calls of the last update_player_state run.
 var crash_calls: Array[int] = []
+var crash_flags: Array[int] = []
 var debris_calls: Array = []
+
+
+## sub_18D60 for the opponent (opponent_op, init_game_state): the guide point `step` of path piece
+## trackdata3[index] (the opponent's route) with the points beside it (car_vec_unk4 and 5, at +6 and
+## +0Ch of its output) and field_B6 (+12h), and the target speed it writes to state.field_3F9 from
+## oppnentSped. Returns {"done": al, "point", "left", "right", "b6", "speed"}.
+func opponent_point(index: int, step: int) -> Dictionary:
+	var out := ARGS + 0x60
+	_start("sub_18D60", [_r16(_far["trackdata3"] + index * 2), out, step & 0xFF, _sym("state.field_3F9")])
+	return {"done": regs[0] & 0xFF, "point": _vec(out), "left": _vec(out + 6), "right": _vec(out + 0xC),
+			"b6": _r16s(out + 0x12), "speed": mem[_sym("state.field_3F9")]}
+
+
+## trackdata3 entry `index` (the opponent's route: path pieces, 0 after the last).
+func route_piece(index: int) -> int:
+	return far_s16("trackdata3", index * 2)
+
+
+func _vec(at: int) -> Vector3i:
+	return Vector3i(_r16s(at), _r16s(at + 2), _r16s(at + 4))
+
+
+## The original's opponent_op (seg001.asm) on the state in the data segment (test_opponent_diff.gd).
+func run_opponent_op() -> void:
+	crash_calls.clear()
+	crash_flags.clear()
+	debris_calls.clear()
+	_start("opponent_op", [])
 
 
 ## load_opponent_data (seg004.asm) for driver `type` (game_opponenttype, 1 for OPP1.PRE) with its
@@ -658,11 +688,13 @@ func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam:
 	_start("load_opponent_data", [])
 
 
-## The original's update_player_state for the player (state.playerstate, simd_player), no opponent.
+## The original's update_player_state for the player (state.playerstate, simd_player), with the
+## opponent (state.opponentstate, simd_opponent) when gameconfig.game_opponenttype is set.
 func run_player_tick() -> void:
 	crash_calls.clear()
+	crash_flags.clear()
 	debris_calls.clear()
-	_start("update_player_state", [_sym("state.playerstate"), _sym("simd_player"), _sym("state.opponentstate"), _sym("simd_player"), 0])
+	_start("update_player_state", [_sym("state.playerstate"), _sym("simd_player"), _sym("state.opponentstate"), _sym("simd_opponent"), 0])
 
 
 ## Planes of GAME.PRE for the plane routines (set by TrackMap).

@@ -7,9 +7,15 @@ extends SceneTree
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default the game's DEFAULT.TRK),
 ## SCRIPT="ticks:input,ticks:input,..." (input bits: 1 accelerate, 2 brake, 4 right, 8 left),
 ## SHOW=N differences printed in full (default 10). Exit code 1 on any difference.
+## OPP=N: an opponent (driver N, in the same car) races too and its state is loaded into the original's
+## opponentstate, so the car-car collision (car_car_coll_detect_maybe, car_car_speed_adjust_maybe) is
+## compared: the player's and the opponent's speed, sliding angle and field_C8 after the tick. With
+## OPP, the drive from the start line chases the opponent instead of following SCRIPT.
 
 var _vm: BtoVm
 var _race: Race
+var _driver: OpponentData
+var _contacts := 0
 var _sim: CarSim
 var _car: CarData
 var _state := 0
@@ -37,6 +43,8 @@ var _stale := 0
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	_car = CarData.load_car(dir, "COUN")
+	if OS.get_environment("OPP") != "":
+		_driver = OpponentData.load_driver(dir, int(OS.get_environment("OPP")))
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	_state = BtoData.SYMBOLS["state.playerstate"]
 	_simd = BtoData.SYMBOLS["simd_player"]
@@ -51,6 +59,8 @@ func _init() -> void:
 		_run_extra(dir, pre)
 	else:
 		_run_track(dir, pre)
+	if _driver != null:
+		print("opponent %d: %d ticks with the cars touching" % [_driver.number, _contacts])
 	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
 	quit(0 if _bad == 0 else 1)
 
@@ -74,10 +84,17 @@ func _run_track(dir: String, pre: ResFile) -> void:
 		script = []
 		for part in OS.get_environment("SCRIPT").split(","):
 			script.append([int(part.split(":")[0]), int(part.split(":")[1])])
+	if _driver != null:
+		script = [[int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 3000, -1]]
+		# the player's place at the start line (210 back, 36 to the side), beside the opponent
+		start += Vector3(-sin(heading) * 210.0 + cos(heading) * 36.0, 0.0, -cos(heading) * 210.0 - sin(heading) * 36.0)
+		_begin(map, start, heading)
 	for part in script:
 		for t in part[0]:
 			_tick += 1
-			_race.step(part[1])
+			_race.step(part[1] if part[1] >= 0 else _chase())
+			if _driver != null and _sim.crash_state != 0 and _sim.speed2 == 0:
+				_begin(map, start, heading)
 	print("end: pos %s mph %.0f crash %d %s" % [str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why])
 
 
@@ -252,14 +269,26 @@ func _run_elements(pre: ResFile) -> void:
 		print("%3d %s%s: %d ticks differ, crashes in the original's routine %d" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else "", _bad - before, _crashes - crashes_before])
 
 
+## The player steers at the opponent at full throttle.
+func _chase() -> int:
+	var d := (_race.opponent.wheels.body - _sim.wheels.body) / 64.0
+	var off := wrapf(atan2(d.x, d.z) - _sim.heading_units * TAU / 1024.0, -PI, PI)
+	var input := CarSim.INPUT_ACCELERATE
+	if off > 0.08:
+		input |= CarSim.INPUT_STEER_RIGHT
+	elif off < -0.08:
+		input |= CarSim.INPUT_STEER_LEFT
+	return input
+
+
 func _begin(map: TrackMap, start: Vector3, heading: float) -> void:
 	_vm = map.vm
-	_race = Race.new(map, _car)
+	_race = Race.new(map, _car, _driver, _car)
 	_sim = _race.player
 	_race.place(start, heading)
 	_load_simd()
 	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
-	_vm.set_var("gameconfig.game_opponenttype", 0)
+	_vm.set_byte("gameconfig.game_opponenttype", _driver.number if _driver != null else 0)
 	_vm.set_byte("is_in_replay", 1)  # skips the sound call
 	_sim.tick_hook = _hook
 
@@ -293,6 +322,9 @@ func _load_simd() -> void:
 	for i in 4:
 		_vm._w16(_simd + s["collide_points"] + i * 2, int(box[i]))
 	_vm._w16(_simd + s["car_height"], _car.car_height)
+	var opp_simd: int = BtoData.SYMBOLS["simd_opponent"]
+	for i in 4:
+		_vm._w16(opp_simd + s["collide_points"] + i * 2, int(box[i]))
 
 
 func _snapshot() -> Dictionary:
@@ -302,8 +334,18 @@ func _snapshot() -> Dictionary:
 		"speed2": _sim.speed2, "angle36": _sim.wheel_angle36, "angle40": _sim.front_wheel_angle, "angle_z": _sim.angle_z,
 		"rc1": _sim.wheel_fall.duplicate(), "rc2": w.rc2.duplicate(), "rc4": w.rc4.duplicate(), "rc5": w.rc5.duplicate(),
 		"whl1": w.whl1.duplicate(), "whl2": w.whl2.duplicate(), "surf": _sim.surface_whl.duplicate(),
-		"crash": _sim.crash_state, "gravity": _sim.pseudo_gravity,
+		"crash": _sim.crash_state, "gravity": _sim.pseudo_gravity, "speed": _sim.speed, "c8": _sim.touching,
+		"opp": _opponent_snapshot(),
 	}
+
+
+## The opponent's part that car_car_coll_detect_maybe and car_car_speed_adjust_maybe read and write.
+func _opponent_snapshot() -> Dictionary:
+	var o := _race.opponent
+	if o == null:
+		return {}
+	return {"pos": Vector3i(o.wheels.body), "rot": Vector3i(-o.heading_units, o.wheels.rot_x, o.wheels.rot_z), "speed": o.speed,
+			"speed2": o.speed2, "angle36": o.wheel_angle36, "c8": o.touching, "crash": o.crash_state}
 
 
 func _hook(stage: int) -> void:
@@ -346,6 +388,19 @@ func _hook(stage: int) -> void:
 	_vm.mem[_state + _f["car_sumSurfAllWheels"]] = (front + rear) if p.on_ground else 0
 	_vm.mem[_state + _f["field_CF"]] = 0
 	_vm.mem[_state + _f["car_crashBmpFlag"]] = p.crash
+	_w16(_f["car_speed"], p.speed)
+	_vm.mem[_state + _f["field_C8"]] = 1 if p.c8 else 0
+	var opp_state: int = BtoData.SYMBOLS["state.opponentstate"]
+	if not p.opp.is_empty():
+		for i in 3:
+			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4, p.opp.pos[i] & 0xFFFF)
+			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4 + 2, (p.opp.pos[i] >> 16) & 0xFFFF)
+			_vm._w16(opp_state + _f["car_rotate"] + i * 2, p.opp.rot[i])
+		_vm._w16(opp_state + _f["car_speed"], p.opp.speed)
+		_vm._w16(opp_state + _f["car_speed2"], p.opp.speed2)
+		_vm._w16(opp_state + _f["car_36MwhlAngle"], p.opp.angle36)
+		_vm.mem[opp_state + _f["field_C8"]] = 1 if p.opp.c8 else 0
+		_vm.mem[opp_state + _f["car_crashBmpFlag"]] = p.opp.crash
 	_vm.set_var("state.game_inputmode", _sim.state.input_mode)
 	_vm.set_byte("game_replay_mode", 1 if _sim.state.intro_active else 0)
 	_vm.tracing = OS.get_environment("TRACE") != "" and not _traced
@@ -382,7 +437,24 @@ func _hook(stage: int) -> void:
 		_check(diffs, "whl1[%d]" % i, Vector3i(_r16(_f["car_whlWorldCrds1"] + i * 6), _r16(_f["car_whlWorldCrds1"] + i * 6 + 2), _r16(_f["car_whlWorldCrds1"] + i * 6 + 4)), Vector3i(port.whl1[i]))
 		_check(diffs, "whl2[%d]" % i, Vector3i(_r16(_f["car_whlWorldCrds2"] + i * 6), _r16(_f["car_whlWorldCrds2"] + i * 6 + 2), _r16(_f["car_whlWorldCrds2"] + i * 6 + 4)), Vector3i(port.whl2[i]))
 		_check(diffs, "surf[%d]" % i, _vm.mem[_state + _f["car_surfaceWhl"] + i], port.surf[i])
-	var asm_crash := not _vm.crash_calls.is_empty()
+	if not p.opp.is_empty():
+		_check(diffs, "speed2", _r16(_f["car_speed2"]) & 0xFFFF, port.speed2)
+		_check(diffs, "speed", _r16(_f["car_speed"]) & 0xFFFF, port.speed)
+		_check(diffs, "c8", _vm.mem[_state + _f["field_C8"]] != 0, port.c8)
+		var o := _race.opponent
+		var asm_opp_crash := false
+		for i in _vm.crash_calls.size():
+			if _vm.crash_flags[i] == 1:
+				asm_opp_crash = true
+		if p.opp.crash == 0 and asm_opp_crash != (o.crash_state != 0):
+			diffs.append("opp crash: asm %s port %d" % [str(_vm.crash_calls), o.crash_state])
+		if port.c8:
+			_contacts += 1  # the car-car branch ran (field_C8 stays set until a free move)
+		_check(diffs, "opp speed2", _vm._r16(opp_state + _f["car_speed2"]), o.speed2)
+		_check(diffs, "opp speed", _vm._r16(opp_state + _f["car_speed"]), o.speed)
+		_check(diffs, "opp angle36", _vm._r16s(opp_state + _f["car_36MwhlAngle"]), o.wheel_angle36)
+		_check(diffs, "opp c8", _vm.mem[opp_state + _f["field_C8"]] != 0, o.touching)
+	var asm_crash := _vm.crash_flags.has(0)
 	var port_crash: bool = p.crash == 0 and port.crash != 0
 	if p.crash == 0 and asm_crash != port_crash:
 		diffs.append("crash: asm %s port %s (%s)" % [str(_vm.crash_calls), str(port.crash), _sim.crash_why])

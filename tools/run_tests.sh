@@ -47,6 +47,9 @@ job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK
 job physics_default test_physics_diff.gd
 job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
+job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
+job opponent test_opponent_diff.gd TICKS=1500
+job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000
 if [ "${1:-}" = full ]; then
   # every element, in JOBS parts
   IDS=$(PARTS=$JOBS python3 -c '

@@ -22,7 +22,7 @@ def read(name):
 seg = read('seg004.asm')
 # detect_penalty and sub_18D60 (seg001) exist only in the original listing: asmorig, beside asm
 orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
-for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm'):
+for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm', 'seg002.asm'):
     seg += open(os.path.join(orig_dir, extra), errors='replace').read().split('\n')
 seg3 = open(os.path.join(orig_dir, 'seg003.asm'), errors='replace').read().split('\n')
 dseg = read('dseg.asm')
@@ -41,6 +41,8 @@ PROCS += HELPERS
 PROCS.append('player_op_tail')  # after the others, so they keep their program counters
 # the opponent's route through the track's path (seg004), run by OpponentData.route
 PROCS.append('load_opponent_data')
+# opponent_op and what it calls besides update_player_state, for game/tools/test_opponent_diff.gd
+PROCS += ['opponent_op', 'update_car_speed', 'update_grip', 'car_car_speed_adjust_maybe', 'update_rpm_from_speed', '_abs']
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -449,11 +451,14 @@ symbols = {k: labels[k] for k in EXPORTS}
 symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
 for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz',
              # player_op_tail (game/tools/test_guide_diff.gd)
-             'field_45D', 'field_2F2', 'field_2F4', 'game_penalty', 'playerstate.field_CD', 'playerstate.field_CE'):
+             'field_45D', 'field_2F2', 'field_2F4', 'game_penalty', 'playerstate.field_CD', 'playerstate.field_CE',
+             # opponent_op (game/tools/test_opponent_diff.gd)
+             'field_3F9', 'field_45E', 'field_3FA'):
     symbols['state.' + path] = labels['state'] + nested('GAMESTATE', path.split('.'))[0]
 symbols['state.playerstate'] = labels['state'] + nested('GAMESTATE', ['playerstate'])[0]
 symbols['state.opponentstate'] = labels['state'] + nested('GAMESTATE', ['opponentstate'])[0]
 symbols['simd_player'] = labels['simd_player']
+symbols['simd_opponent'] = labels['simd_opponent']
 for name in ('game_replay_mode', 'is_in_replay', 'penalty_time', 'show_penalty_counter', 'mat_unk', 'mat_y0', 'mat_y100', 'mat_y200', 'mat_y300'):
     symbols[name] = labels[name]
 symbols['simd_player.car_height'] = labels['simd_player'] + nested('SIMD', ['car_height'])[0]

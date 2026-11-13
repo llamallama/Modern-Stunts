@@ -37,10 +37,11 @@ func refresh_pose(snap: bool) -> void:
 		_cam_prev = {}
 		return
 	# a change of track camera (mode 3) is a cut in the original, not a movement: no interpolation over it
-	var cut := race.camera.mode == 3 and race.camera.path_index != _cam_index
-	_cam_index = race.camera.path_index
+	var i := 1 if race.state.follow_opponent and race.opponent != null else 0
+	var cut := race.camera.mode == 3 and race.camera.paths[i] != _cam_index
+	_cam_index = race.camera.paths[i]
 	_cam_prev = _cam_cur if (not snap and not cut and not _cam_cur.is_empty()) else {}
-	_cam_cur = race.camera.pose(race.player)
+	_cam_cur = race.camera.pose(race.cars[i], i)
 	if _cam_prev.is_empty():
 		_cam_prev = _cam_cur
 
