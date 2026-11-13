@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Start by reading `PROGRESS.md` (finished features and the next task; old history in `PROGRESS_ARCHIVE.md`, grep it only when needed). `VALIDATION.md` lists what has and has not been checked against the original.
+Start by reading `PROGRESS.md` (finished features and the next task). `VALIDATION.md` lists what has and has not been checked against the original.
 
 Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 

@@ -1,6 +1,6 @@
 # Progress
 
-What is finished and what comes next. Finishing a feature adds one line under "Done" and rewrites "Next"; how it was built goes in commits and code comments, what is verified against the original in `VALIDATION.md`, deviations in `CLAUDE.md`. Old log entries: `PROGRESS_ARCHIVE.md` (grep it only when a topic needs its history).
+What is finished and what comes next. Finishing a feature adds one line under "Done" and rewrites "Next"; how it was built goes in commits and code comments, what is verified against the original in `VALIDATION.md`, deviations in `CLAUDE.md`.
 
 ## Done
 - Data: packed files, resource archives, shapes, palette, fonts, 2D sprites, tracks; original cars and custom cars from `cars/` (3SH, H3D).
