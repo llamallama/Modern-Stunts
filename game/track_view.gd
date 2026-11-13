@@ -40,28 +40,16 @@ var _prev_basis := Basis.IDENTITY
 var _sign_nodes: Array[MeshInstance3D] = []
 ## One node per debris slot (Debris.SLOTS).
 var _debris_nodes: Array[MeshInstance3D] = []
-## The crash explosion (frame.c, shape_op_explosion).
-var _explosion_sprite: TextureRect
-## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
-var _crack: WindscreenCrack
 var dashboard: Dashboard
-var _dash_sprite: TextureRect
-var _crack_sprite: TextureRect
-var _timer_sprite: TextureRect
-var _timer_font: GameFont
-var _seatbelt_sprite: TextureRect
-var _seatbelt_font: GameFont
-var _seatbelt_text := ""
-var _crack_shown := -1
-## The water rising over the cockpit view when the car sinks (do_sinking).
-var _sink_rect: ColorRect
+## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
+var hud := Hud.new(self)
 ## The car file's exp0-exp3 meshes: the player's crash pieces (sceneshapes3 4-7).
 var _car_debris_meshes: Array[ArrayMesh] = []
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): [node, shape name].
 var _animated: Array = []
-var _game_frame := 0  # state.game_frame
+var game_frame := 0  # state.game_frame
 var _shown_paint := 0
 ## Placed shapes with lines: {node, name, rotation, unk, groups: [[mask, node]]}.
 var _line_objects: Array[Dictionary] = []
@@ -144,7 +132,7 @@ func _ready() -> void:
 				_after_step()
 				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
 					sim.crash(int(flags.get("crash-kind", "1")), "debug")  # --crash-at=TICK [--crash-kind=2 for water]: force a crash
-				_game_frame += 1
+				game_frame += 1
 				done += 1
 			_accum = 0.0
 			_update_drive_view(1.0)
@@ -313,10 +301,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if piece_shape != null:
 			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
-	_build_explosion()
+	hud.build()
 	drive_camera.apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
-		_crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
+		hud.crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0)
@@ -354,7 +342,7 @@ func _reset_car() -> void:
 	_prev_yaw = sim.yaw
 	_prev_basis = sim.body_basis()
 	_accum = 0.0
-	_game_frame = 0
+	game_frame = 0
 	sim.camera.start_game()
 	if Debug.ENABLED:
 		# --camera=N starts in camera mode N (0-3), --dash=0 without the dashboard
@@ -477,7 +465,7 @@ func _process_drive(delta: float) -> void:
 		_prev_yaw = sim.yaw
 		_prev_basis = sim.body_basis()
 		sim.step(input)
-		_game_frame += 1
+		game_frame += 1
 		_accum -= tick
 		_after_step()
 	_update_drive_view(_accum / tick)
@@ -495,11 +483,7 @@ func _update_drive_view(alpha: float) -> void:
 		_sign_nodes[i].visible = not sim.signs_hit[i]
 	_update_debris()
 	car_view.update_wheels(sim, camera)
-	_update_explosion()
-	_update_crack()
-	_update_sinking()
-	_update_dashboard()
-	_update_timer()
+	hud.update()
 	_update_animated()
 	_update_truck()
 	_update_line_visibility()
@@ -622,251 +606,6 @@ func _build_signs() -> void:
 		_debris_nodes.append(piece)
 
 
-func _build_explosion() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 0
-	_explosion_sprite = TextureRect.new()
-	_explosion_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_explosion_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_explosion_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_explosion_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_explosion_sprite.visible = false
-	layer.add_child(_explosion_sprite)
-	_crack_sprite = TextureRect.new()
-	_crack_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_crack_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_crack_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_crack_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crack_sprite.visible = false
-	layer.add_child(_crack_sprite)
-	_sink_rect = ColorRect.new()
-	_sink_rect.color = meshes.material_color(100)  # skybox_wat_color: word 0xC8 of the material color list
-	_sink_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sink_rect.visible = false
-	layer.add_child(_sink_rect)
-	_timer_font = GameFont.load_file(data_dir.path_join("FONTLED.FNT"))
-	_timer_sprite = TextureRect.new()
-	_timer_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_timer_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_timer_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_timer_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_timer_sprite.visible = false
-	layer.add_child(_timer_sprite)
-	_seatbelt_sprite = TextureRect.new()
-	_seatbelt_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_seatbelt_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-	_seatbelt_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_seatbelt_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_seatbelt_sprite.visible = false
-	layer.add_child(_seatbelt_sprite)
-	_seatbelt_font = GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))
-	var game_pre := ResFile.load_file(data_dir.path_join("GAME.PRE"))
-	if game_pre != null and game_pre.chunks.has("epre"):
-		_seatbelt_text = game_pre.chunks["epre"].get_string_from_ascii()
-	if dashboard != null:
-		# the dashboard's palette indices go through a palette lookup, drawn nearest-neighbour
-		var shader := Shader.new()
-		shader.code = """
-shader_type canvas_item;
-uniform sampler2D palette : filter_nearest;
-void fragment() {
-	vec4 t = texture(TEXTURE, UV);
-	float index = floor(t.r * 255.0 + 0.5);
-	COLOR = vec4(texture(palette, vec2((index + 0.5) / 256.0, 0.5)).rgb, t.a);
-}
-"""
-		var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
-		for i in 256:
-			palette.set_pixel(i, 0, data.palette[i])
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
-		_dash_sprite = TextureRect.new()
-		_dash_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_dash_sprite.stretch_mode = TextureRect.STRETCH_SCALE
-		_dash_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_dash_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_dash_sprite.material = material
-		_dash_sprite.visible = false
-		layer.add_child(_dash_sprite)
-	add_child(layer)
-
-
-## The race timer (frame.c, seg003.asm): while racing (game_inputmode not 0), in every camera
-## mode, intro_draw_text puts "mm:ss" of the elapsed frames in FONTLED at (0x8C, roofbmpheight + 2),
-## first in colour 0 one pixel right and down, then in dialog_fnt_colour (15). Drawn into a small
-## picture whose top left is that spot, nearest-neighbour in original pixels.
-func _update_timer() -> void:
-	if _timer_sprite == null or _timer_font == null:
-		return
-	_timer_sprite.visible = false
-	_seatbelt_sprite.visible = false
-	if sim.input_mode == 0:
-		# draw_ingame_text: while waiting at the start line (not during the start sequence, which
-		# is replay mode 1) the "epre" text of GAME.PRE, centred by font_op2_alt, at y 0x5A in FONTDEF
-		if not sim.intro_active and _seatbelt_font != null and _seatbelt_text != "":
-			var width := _seatbelt_font.text_width(_seatbelt_text)
-			var x := (320 - width) >> 1  # sar of (320 - width) rounded towards zero
-			_show_text(_seatbelt_sprite, _seatbelt_font, _seatbelt_text, x, 0x5A)
-		return
-	var text := GameFont.format_time(sim.game_frame, CarSim.TICKS_PER_SECOND)
-	_show_text(_timer_sprite, _timer_font, text, 0x8C, (dashboard.roof_height if dashboard != null else 0) + 2)
-
-
-## intro_draw_text: `text` at (x, y) of the 320x200 picture, colour 0 one pixel right and down
-## first, then dialog_fnt_colour (15). Drawn into a small picture, nearest-neighbour.
-func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: int) -> void:
-	var w := font.text_width(text) + 2
-	var h := font.height() + 2
-	var key := "%s|%d|%d" % [text, x, y]
-	if sprite.get_meta("key", "") != key:
-		sprite.set_meta("key", key)
-		var idx := Image.create(w, h, false, Image.FORMAT_LA8)
-		font.draw_text(idx, text, 1, 1, 0)
-		font.draw_text(idx, text, 0, 0, 15)
-		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-		for py in h:
-			for px in w:
-				var t := idx.get_pixel(px, py)
-				if t.a > 0.5:
-					img.set_pixel(px, py, data.palette[roundi(t.r * 255.0)])
-		sprite.texture = ImageTexture.create_from_image(img)
-	var view := get_viewport().get_visible_rect().size
-	var px := _original_pixel()
-	sprite.size = Vector2(w * px.x, h * px.y)
-	sprite.position = Vector2((view.x - 320.0 * px.x) / 2.0 + x * px.x, y * px.y)
-	sprite.visible = true
-
-
-## The original draws in 320x200 pixels that the monitor stretches to 4:3, so
-## one of its pixels is vh / 240 wide and vh / 200 tall here.
-func _original_pixel() -> Vector2:
-	var vh := get_viewport().get_visible_rect().size.y
-	return Vector2(vh / 240.0, vh / 200.0)
-
-
-## The car's rectangle in original pixels as transformed_shape_op builds it
-## (seg006.asm): it starts inverted (cliprect_unk) and grows to the projected
-## vertices of every drawn polygon (two-sided or facing the camera,
-## is_facing_camera), +1 on the right and bottom, and for each wheel to both cap
-## centres plus or minus the nearer cap's larger radius + 1. Clipped to the view.
-func _car_screen_rect() -> Rect2i:
-	var px := _original_pixel()
-	var view := get_viewport().get_visible_rect().size
-	var to_world := car_view.node.global_transform
-	var lo := Vector2i(9999, 9999)
-	var hi := Vector2i(-1, -1)
-	for prim in car_view.shape.prims:
-		var is_wheel: bool = prim.type == StuntsShape.PRIM_WHEEL
-		if not is_wheel and (prim.type < 3 or prim.type > 10):
-			continue
-		var pts: Array[Vector2i] = []
-		var behind := false
-		for index in prim.indices:
-			var w: Vector3 = to_world * ShapeMesh._to_godot(car_view.shape.verts[index])
-			if camera.is_position_behind(w):
-				behind = true
-				break
-			var p := camera.unproject_position(w)
-			pts.append(Vector2i(floori(p.x / px.x), floori(p.y / px.y)))
-		if behind:
-			continue
-		if is_wheel:
-			var d0 := pts[2] - pts[1]
-			var d1 := pts[0] - pts[1]
-			var near := 0 if d0.x * d1.y - d1.x * d0.y > 0 else 3
-			var radius := maxi(roundi(Vector2(pts[near] - pts[near + 1]).length()), roundi(Vector2(pts[near] - pts[near + 2]).length())) + 1
-			for c in [pts[0], pts[3]]:
-				lo = lo.min(c - Vector2i(radius, radius))
-				hi = hi.max(c + Vector2i(radius, radius) + Vector2i.ONE)
-			continue
-		if not (prim.flags & StuntsShape.PRIM_FLAG_TWOSIDED):
-			var a := pts[0] - pts[1]
-			var b := pts[2] - pts[1]
-			if b.x * a.y - a.x * b.y <= 0:
-				continue
-		for p in pts:
-			lo = lo.min(p)
-			hi = hi.max(p + Vector2i.ONE)
-	if lo.x > hi.x:
-		return Rect2i()
-	var clip := Rect2i(0, 0, ceili(view.x / px.x), 200)
-	return Rect2i(lo, hi - lo).intersection(clip)
-
-
-## frame.c, camera mode 0: after a crash (flag 1) init_crak draws the cracks in
-## the windscreen, more of them as the frames since the crash (game_frame -
-## game_pEndFrame) go by. The 3D view is the whole 320x200 picture here (no
-## dashboard), drawn in the middle 4:3 of the window.
-func _update_crack() -> void:
-	if _crack_sprite == null:
-		return
-	_crack_sprite.visible = false
-	if sim.camera.mode != 0 or _crack == null or sim.crash_state != 1:
-		return
-	var count := _crack.line_count(sim.game_frame - sim.crash_frame, CarSim.TICKS_PER_SECOND)
-	if count != _crack_shown:
-		_crack_shown = count
-		var rows := drive_camera.view_rows()
-		_crack_sprite.texture = ImageTexture.create_from_image(_crack.render(count, rows.x, rows.y, data.palette[15], data.palette[0]))
-	var view := get_viewport().get_visible_rect().size
-	var px := _original_pixel()
-	_crack_sprite.size = Vector2(WindscreenCrack.WIDTH * px.x, WindscreenCrack.HEIGHT * px.y)
-	_crack_sprite.position = Vector2((view.x - _crack_sprite.size.x) / 2.0, 0.0)
-	_crack_sprite.visible = true
-
-
-## frame.c, camera mode 0: with the car in water (flag 2) do_sinking fills the
-## 3D view with the water colour from the bottom up, rows = height * frames / (4 *
-## framespersec) with the frames since the crash capped at 4 * framespersec, so
-## the screen is full after 4 seconds. The view is 200 original rows here (no dashboard).
-func _update_sinking() -> void:
-	if _sink_rect == null:
-		return
-	_sink_rect.visible = false
-	if sim.camera.mode != 0 or sim.crash_state != 2:
-		return
-	var limit := CarSim.TICKS_PER_SECOND * 4
-	var frames := mini(sim.game_frame - sim.crash_frame, limit)
-	var view_rows := drive_camera.view_rows()
-	var rows := view_rows.y * frames / limit
-	if rows <= 0:
-		return
-	var view := get_viewport().get_visible_rect().size
-	var px := _original_pixel()
-	_sink_rect.position = Vector2(0.0, (view_rows.x + view_rows.y - rows) * px.y)
-	_sink_rect.size = Vector2(view.x, rows * px.y)
-	_sink_rect.visible = true
-
-
-## frame.c: while the player car is crashed (flag 1) and drawn, ex01-ex03 cycle
-## every 4 game frames (`(game_frame >> 2) % 3`) over the car. The scale is the
-## larger side of the car's rectangle * 256 / the sprite's width, the anchor
-## the rectangle's centre, and the sprite is clipped to the rectangle
-## (shape_op_explosion, StuntsSprite.blit).
-func _update_explosion() -> void:
-	if _explosion_sprite == null:
-		return
-	_explosion_sprite.visible = false
-	if sim.crash_state != 1 or sim.camera.mode == 0 or not data.sprites.has("ex01"):
-		return
-	var rect := _car_screen_rect()
-	if rect.size.x <= 0 or rect.size.y <= 0:
-		return
-	var sprite: StuntsSprite = data.sprites["ex0%d" % ((_game_frame >> 2) % 3 + 1)]
-	var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
-	var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
-	var drawn := sprite.blit(scale, center.x, center.y, rect, data.palette)
-	if drawn.is_empty():
-		return
-	var px := _original_pixel()
-	var image: Image = drawn.image
-	_explosion_sprite.texture = ImageTexture.create_from_image(image)
-	_explosion_sprite.position = Vector2(drawn.x * px.x, drawn.y * px.y)
-	_explosion_sprite.size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
-	_explosion_sprite.visible = true
-
-
 ## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
 ## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
 ## with the heading negated, in shapes exp0-exp3 (a crashed car's: the car file's).
@@ -947,7 +686,7 @@ func _place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_r
 
 ## Sets every animated element to the paint for the current game frame.
 func _update_animated() -> void:
-	var paint: int = ANIMATED_PAINT[_game_frame & 0xF]
+	var paint: int = ANIMATED_PAINT[game_frame & 0xF]
 	if paint == _shown_paint:
 		return
 	_shown_paint = paint
@@ -957,21 +696,6 @@ func _update_animated() -> void:
 		if _animated.any(func(entry): return entry[0] == object.node):
 			for group in object.groups:
 				group[1].mesh = track_meshes.line_mesh(object.name, paint, group[0])
-
-
-## The dashboard overlay for the first-person view, in the middle 4:3 of the window.
-func _update_dashboard() -> void:
-	if _dash_sprite == null:
-		return
-	_dash_sprite.visible = drive_camera.dash_visible()
-	if not drive_camera.dash_visible():
-		return
-	if dashboard.update(sim.steering_angle, sim.speed, sim.currpm, sim.knob, sim.changing_gear, sim.gear_timer) or _dash_sprite.texture == null:
-		_dash_sprite.texture = ImageTexture.create_from_image(dashboard.image)
-	var view := get_viewport().get_visible_rect().size
-	var px := _original_pixel()
-	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)
-	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
 
 
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
@@ -1026,7 +750,7 @@ func _process_free(delta: float) -> void:
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
 	_accum += delta
 	while _accum >= tick:
-		_game_frame += 1
+		game_frame += 1
 		_accum -= tick
 	_update_animated()
 	_update_line_visibility()
