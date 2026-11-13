@@ -103,10 +103,7 @@ func _ready() -> void:
 		var shots: PackedStringArray = flags["drive-shots"].split(",")
 		for i in shots.size():
 			while done < int(shots[i]):
-				_prev_pos = sim.position
-				_prev_body = _car_body()
-				_prev_yaw = sim.yaw
-				_prev_basis = sim.body_basis()
+				_remember_pose()
 				sim.step(input)
 				_after_step()
 				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
@@ -273,10 +270,7 @@ func _reset_car() -> void:
 		sim.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
 		sim.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
-	_prev_pos = sim.position
-	_prev_body = _car_body()
-	_prev_yaw = sim.yaw
-	_prev_basis = sim.body_basis()
+	_remember_pose()
 	_accum = 0.0
 	game_frame = 0
 	sim.camera.start_game()
@@ -287,19 +281,24 @@ func _reset_car() -> void:
 	drive_camera.set_mode(sim.camera.mode)
 
 
-## Called after every sim tick: the end of the start sequence moves the car.
 ## car_posWorld1 >> 6: the body's position in whole world units (original axes).
 func _car_body() -> Vector3:
 	return (sim.wheels.body / 64.0).floor()
 
 
+## Remembers the car's pose before a tick (or after a jump), so that pictures between ticks interpolate from it.
+func _remember_pose() -> void:
+	_prev_pos = sim.position
+	_prev_body = _car_body()
+	_prev_yaw = sim.yaw
+	_prev_basis = sim.body_basis()
+
+
+## Called after every sim tick: the end of the start sequence moves the car.
 func _after_step() -> void:
 	if sim.teleported:
 		sim.teleported = false
-		_prev_pos = sim.position
-		_prev_body = _car_body()
-		_prev_yaw = sim.yaw
-		_prev_basis = sim.body_basis()
+		_remember_pose()
 		drive_camera.refresh_pose(true)
 	else:
 		drive_camera.refresh_pose(false)
@@ -349,10 +348,7 @@ func _process_drive(delta: float) -> void:
 			if _recorder.tick % 20 == 19:
 				_rec_save()
 		_recorder.tick += 1
-		_prev_pos = sim.position
-		_prev_body = _car_body()
-		_prev_yaw = sim.yaw
-		_prev_basis = sim.body_basis()
+		_remember_pose()
 		sim.step(input)
 		game_frame += 1
 		_accum -= tick
