@@ -30,9 +30,9 @@ const TCOMP_OFFSET := 0x6C00  # track_setup's "tcomp" work block, 0x380 bytes
 const WALLS_OFFSET := 0x7000
 const PLANES_OFFSET := 0x7600  # GAME.PRE's `plan` chunk, 0x22 bytes per plane (planptr)
 ## An opponent's OPPn.PRE chunks for load_opponent_data: `sped` here, `path` at +0x100, `nam` at +0x200;
-## a car's `simd` at +0x300 for setup_aero_trackdata.
-const OPPONENT_OFFSET := 0xB000
-const FAR_SIZE := 0xC000
+## a car's `simd` at +0x300 for setup_aero_trackdata. After the planes, which end at 0xBD30.
+const OPPONENT_OFFSET := 0xC000
+const FAR_SIZE := 0xC800
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -153,7 +153,7 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 
 ## Copies GAME.PRE's plane records where planptr points, for the translated plane routines.
 func load_planes(chunk: PackedByteArray) -> void:
-	for i in mini(chunk.size(), FAR_SIZE - PLANES_OFFSET):
+	for i in mini(chunk.size(), OPPONENT_OFFSET - PLANES_OFFSET):
 		mem[FAR_LINEAR + PLANES_OFFSET + i] = chunk[i]
 
 
@@ -313,7 +313,8 @@ func _run() -> void:
 			if watches.has(pc):
 				var seen := [pc]
 				for off in watches[pc]:
-					seen.append(_r16s((regs[5] + off) & 0xFFFF))
+					# an int is a bp offset of a local word, a String a data segment symbol
+					seen.append(_r16s(_sym(off)) if off is String else _r16s((regs[5] + off) & 0xFFFF))
 				watch_log.append(seen)
 		pc += 1
 		var op: int = ins[0]

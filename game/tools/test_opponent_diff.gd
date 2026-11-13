@@ -9,7 +9,9 @@ extends SceneTree
 ## Drives, for every driver: the player chasing the opponent (contacts, "Opponent Near") and the
 ## player standing at the start while the opponent races its laps (finish).
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), OPP=1,2 drivers
-## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10).
+## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10),
+## DEBUG_AT="opp 1 alone t1338": for that tick, the original's path through update_player_state, its
+## wheel positions and plane data at each height check (loc_15257), and the port's wheel debug lines.
 ## Exit code 1 on any difference.
 
 var _vm: BtoVm
@@ -295,7 +297,9 @@ func _read(base: int) -> Dictionary:
 func _hook(stage: int) -> void:
 	var opp := _race.opponent
 	var player := _race.player
+	var debug := OS.get_environment("DEBUG_AT") == _context
 	if stage == 0:
+		opp.wheels.debug = debug
 		_pre = {"opp": _snap(opp), "player": _snap(player), "speed": opp.guide.target_speed, "crash_p": player.crash_state}
 		return
 	var base_o: int = BtoData.SYMBOLS["state.opponentstate"]
@@ -309,7 +313,25 @@ func _hook(stage: int) -> void:
 	var signs: int = BtoData.SYMBOLS["state.field_3FA"]
 	for i in _race.state.signs_hit.size():
 		_vm.mem[signs + i] = 1 if _race.state.signs_hit[i] else 0
+	_vm.tracing = debug
+	_vm.trace.clear()
+	_vm.watch_log.clear()
+	if debug:
+		for pc in BtoData.UPS_LABELS:
+			if BtoData.UPS_LABELS[pc] == "loc_15257":
+				_vm.watches[pc] = [-454, -452, -450, "planindex", "terrainHeight", "elem_xCenter", "elem_zCenter", "byte_4392C"]
 	_vm.run_opponent_op()
+	_vm.tracing = false
+	opp.wheels.debug = false
+	if debug:
+		var names := PackedStringArray()
+		for pc in _vm.trace:
+			if BtoData.UPS_LABELS.has(pc):
+				names.append(str(BtoData.UPS_LABELS[pc]).replace("loc_", ""))
+		print("  asm path: " + " ".join(names))
+		print("  pre: %s" % str(_pre.opp))
+		for w in _vm.watch_log:
+			print("  watch 15257 (vec_1C6, plane, terrain, centre x z, low): %s" % str(w.slice(1)))
 	_compared += 1
 	var asm := _read(base_o)
 	var port := _snap(opp)
