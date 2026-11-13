@@ -45,7 +45,7 @@ Copy `tracks/validation/*.TRK` into the original game's folder. Each one passes 
 - [ ] Backdrop scrolls correctly when turning and pitching (built; roll != 0 never looked at; not compared)
 - [ ] Draw distance: the original source draws 23 tiles, ours the whole map **(approx)**. Your screenshots show more than 4 tiles, so establish what the game really does
 - [ ] Polygon sort order: what hides what, in every overlap (original has no depth buffer) **(approx)**
-- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(cars: plain depth test like Chocolate Stunts, attached decals by its family rule in two parts, see PROGRESS.md 2026-11-11 "Visibility made plain depth"; checked by eye on the Tesla and the McMurtry, the stock cars and two fixed track views. Track shapes: `TrackMesh`, c5be5e4's layer bias/push path, see PROGRESS.md 2026-11-12; only the corkscrew checked so far)**
+- [ ] Coplanar surfaces: road markings, kerbs, windows drawn in the right order **(cars: plain depth test like Chocolate Stunts, attached decals by its family rule in two parts, see PROGRESS_ARCHIVE.md 2026-11-11 "Visibility made plain depth"; checked by eye on the Tesla and the McMurtry, the stock cars and two fixed track views. Track shapes: `TrackMesh`, c5be5e4's layer bias/push path, see PROGRESS_ARCHIVE.md 2026-11-12; only the corkscrew checked so far)**
 - [ ] Dithered materials: drawn as a full resolution pixel hatch as Chocolate Stunts does (the original uses 320x200 pixels) **(built; FETR grille and COUN tail lights compared by eye with Chocolate frames, bridges and fences not compared)**
 - [ ] Line width near and far **(approx)**, measured from your screenshots
 - [ ] Lines hidden or shown by view angle (per-primitive view masks)
