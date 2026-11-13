@@ -1,7 +1,8 @@
 class_name Hud
 extends RefCounted
 ## The 2D picture drawn over the 3D view, in the original's 320x200 pixels: the dashboard, the race
-## timer, "Fasten your Seatbelt!", the windscreen cracks, the water of a sinking car and the explosion.
+## timer, the texts and arrows of draw_ingame_text, the windscreen cracks, the water of a sinking car and
+## the explosion.
 
 ## The dashboard's palette indices go through a palette lookup, drawn nearest-neighbour.
 const DASH_SHADER := """
@@ -27,6 +28,12 @@ var _timer_font: GameFont
 var _seatbelt_sprite: TextureRect
 var _seatbelt_font: GameFont
 var _seatbelt_text := ""
+## draw_ingame_text's racing messages: the turn arrow, "Wrong Way" and the penalty text.
+var _arrow_sprite: TextureRect
+var _wrong_way_sprite: TextureRect
+var _penalty_sprite: TextureRect
+var _wrong_way_text := ""
+var _penalty_text := ""
 ## The water rising over the cockpit view when the car sinks (do_sinking).
 var _sink_rect: ColorRect
 
@@ -42,6 +49,7 @@ func update() -> void:
 	update_sinking()
 	update_dashboard()
 	update_timer()
+	update_messages()
 
 
 ## The overlay layer and its sprites (all hidden until an update shows them).
@@ -62,6 +70,14 @@ func build() -> void:
 	var game_pre := ResFile.load_file(_view.data_dir.path_join("GAME.PRE"))
 	if game_pre != null and game_pre.chunks.has("epre"):
 		_seatbelt_text = game_pre.chunks["epre"].get_string_from_ascii()
+	# locate_text_res: textresprefix 'e' + "www" / "pen"
+	if game_pre != null and game_pre.chunks.has("ewww"):
+		_wrong_way_text = game_pre.chunks["ewww"].get_string_from_ascii()
+	if game_pre != null and game_pre.chunks.has("epen"):
+		_penalty_text = game_pre.chunks["epen"].get_string_from_ascii()
+	_arrow_sprite = _sprite(layer)
+	_wrong_way_sprite = _sprite(layer)
+	_penalty_sprite = _sprite(layer)
 	if _view.dashboard != null:
 		var shader := Shader.new()
 		shader.code = DASH_SHADER
@@ -107,6 +123,59 @@ func update_timer() -> void:
 		return
 	var text := GameFont.format_time(_view.sim.game_frame, CarSim.TICKS_PER_SECOND)
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
+
+
+## draw_ingame_text (seg003.asm, loc_1D2BE onwards) while racing (game_inputmode not 0): only with
+## the camera in the car (cameramode 0, not following the opponent) and the car not crashed
+## (car_crashBmpFlag 0). field_45D 1 / 2: SDGAME2's "left" / "righ" sprite at (0x94, 0x5D)
+## (sprite_putimage_transparent, index 0xFF transparent); 3: "Wrong Way" centred at y 0x5D. Then,
+## while show_penalty_counter is not 0, the "pen" text followed by format_frame_as_string(penalty_time)
+## centred at y 0x66. Left out: "Opponent Near" and its arrows (field_45E; no opponents yet) and the
+## copy protection text (passed_security is taken as passed).
+func update_messages() -> void:
+	if _arrow_sprite == null:
+		return
+	_arrow_sprite.visible = false
+	_wrong_way_sprite.visible = false
+	_penalty_sprite.visible = false
+	var sim := _view.sim
+	if sim.input_mode == 0 or sim.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
+		return
+	var guide := sim.guide
+	if guide.state45d == 1 or guide.state45d == 2:
+		var id := "left" if guide.state45d == 1 else "righ"
+		if _view.data.sprites.has(id):
+			_show_sprite(_arrow_sprite, id, 0x94, 0x5D)
+	elif guide.state45d == 3 and _wrong_way_text != "":
+		_show_centred(_wrong_way_sprite, _wrong_way_text, 0x5D)
+	if guide.show_penalty != 0 and _penalty_text != "":
+		_show_centred(_penalty_sprite, _penalty_text + GameFont.format_time(guide.penalty_time, CarSim.TICKS_PER_SECOND), 0x66)
+
+
+## font_op2_alt + intro_draw_text in the default font: `text` centred, x = (320 - width) / 2.
+func _show_centred(sprite: TextureRect, text: String, y: int) -> void:
+	var width := _seatbelt_font.text_width(text)
+	_show_text(sprite, _seatbelt_font, text, (320 - width) >> 1, y)
+
+
+## sprite_putimage_transparent: SDGAME2 sprite `id` with its top left at (x, y) of the 320x200
+## picture, index 0xFF left out. Nearest-neighbour in original pixels.
+func _show_sprite(sprite: TextureRect, id: String, x: int, y: int) -> void:
+	var shape: StuntsSprite = _view.data.sprites[id]
+	if sprite.get_meta("key", "") != id:
+		sprite.set_meta("key", id)
+		var img := Image.create(shape.width, shape.height, false, Image.FORMAT_RGBA8)
+		for py in shape.height:
+			for px in shape.width:
+				var index := shape.pixels[px + py * shape.width]
+				if index != StuntsSprite.TRANSPARENT:
+					img.set_pixel(px, py, _view.data.palette[index])
+		sprite.texture = ImageTexture.create_from_image(img)
+	var view := _view.get_viewport().get_visible_rect().size
+	var pixel := _original_pixel()
+	sprite.size = Vector2(shape.width * pixel.x, shape.height * pixel.y)
+	sprite.position = Vector2((view.x - 320.0 * pixel.x) / 2.0 + x * pixel.x, y * pixel.y)
+	sprite.visible = true
 
 
 ## intro_draw_text: `text` at (x, y) of the 320x200 picture, colour 0 one pixel right and down
