@@ -95,45 +95,37 @@ func _ready() -> void:
 		await Gallery.new().run(self, flags["gallery"])
 		return
 	if _drive and flags.has("drive-shots"):
-		# --drive-shots=100,200 --input=1 --out=DIR: run the sim with a fixed input, save a chase view at each tick count
-		_scripted = true  # the frame loop must not step the sim with live keys meanwhile
-		DirAccess.make_dir_recursive_absolute(flags["out"])
-		var done := 0
-		var input := int(flags.get("input", "1"))
-		var shots: PackedStringArray = flags["drive-shots"].split(",")
-		for i in shots.size():
-			while done < int(shots[i]):
-				_remember_pose()
-				sim.step(input)
-				_after_step()
-				if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
-					sim.crash(int(flags.get("crash-kind", "1")), "debug")  # --crash-at=TICK [--crash-kind=2 for water]: force a crash
-				game_frame += 1
-				done += 1
-			_accum = 0.0
-			_update_drive_view(1.0)
-			await get_tree().process_frame
-			await get_tree().process_frame
-			get_viewport().get_texture().get_image().save_png("%s/drive_%02d.png" % [flags["out"], i])
+		await _drive_shots(flags)
 		get_tree().quit()
 		return
-
 	if flags.has("sequence"):
-		await _capture_sequence(flags["sequence"])
+		await DebugCaptures.sequence(self, flags["sequence"])
 		get_tree().quit()
 	elif flags.has("cams"):
-		# --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR saves cam_NN.png per camera
-		DirAccess.make_dir_recursive_absolute(flags["out"])
-		var list: PackedStringArray = flags["cams"].split(";")
-		for i in list.size():
-			var v := list[i].split_floats(",")
-			free_camera.set_pose(Vector3(v[0] * TILE, v[1], -v[2] * TILE), v[3], v[4])
-			if v.size() > 5:
-				camera.rotation.z = v[5]  # optional roll
-			await get_tree().process_frame
-			await get_tree().process_frame
-			get_viewport().get_texture().get_image().save_png("%s/cam_%02d.png" % [flags["out"], i])
+		await DebugCaptures.cams(self, flags["cams"], flags["out"])
 		get_tree().quit()
+
+
+## --drive-shots=100,200 --input=1 --out=DIR (debug): runs the sim with a fixed input and saves the
+## drive view at each tick count as drive_NN.png. --crash-at=TICK [--crash-kind=2 for water] forces a crash.
+func _drive_shots(flags: Dictionary) -> void:
+	_scripted = true  # the frame loop must not step the sim with live keys meanwhile
+	DirAccess.make_dir_recursive_absolute(flags["out"])
+	var done := 0
+	var input := int(flags.get("input", "1"))
+	var shots: PackedStringArray = flags["drive-shots"].split(",")
+	for i in shots.size():
+		while done < int(shots[i]):
+			_remember_pose()
+			sim.step(input)
+			_after_step()
+			if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
+				sim.crash(int(flags.get("crash-kind", "1")), "debug")
+			game_frame += 1
+			done += 1
+		_accum = 0.0
+		_update_drive_view(1.0)
+		(await DebugCaptures.picture(self)).save_png("%s/drive_%02d.png" % [flags["out"], i])
 
 
 ## Command line flags (LaunchFlags), parsed once.
@@ -169,37 +161,6 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		_rec_save()
-
-
-## Flies the camera around the map's hill in steps, saving a numbered frame at
-## each step plus a contact sheet, to check the scene from many angles.
-func _capture_sequence(dir: String) -> void:
-	DirAccess.make_dir_recursive_absolute(dir)
-	var center := Vector3(9.5 * TILE, 4.0, -14.0 * TILE)
-	var frames := 16
-	var images: Array[Image] = []
-	for i in frames:
-		var t := float(i) / frames
-		var angle := t * TAU
-		var radius := (22.0 - 14.0 * absf(sin(t * PI))) * TILE
-		var height := 6.0 + 30.0 * absf(sin(t * PI * 2.0))
-		var pos := center + Vector3(sin(angle) * radius, height, cos(angle) * radius)
-		camera.position = pos
-		camera.look_at(center)
-		await get_tree().process_frame
-		await get_tree().process_frame
-		var img := get_viewport().get_texture().get_image()
-		img.save_png("%s/frame_%02d.png" % [dir, i])
-		images.append(img)
-	var cols := 4
-	var cell := Vector2i(480, 270)
-	var sheet := Image.create(cols * cell.x, ((frames + cols - 1) / cols) * cell.y, false, Image.FORMAT_RGB8)
-	for i in frames:
-		var small: Image = images[i].duplicate()
-		small.resize(cell.x, cell.y, Image.INTERPOLATE_BILINEAR)
-		small.convert(Image.FORMAT_RGB8)
-		sheet.blit_rect(small, Rect2i(Vector2i.ZERO, cell), Vector2i((i % cols) * cell.x, (i / cols) * cell.y))
-	sheet.save_png("%s/sheet.png" % dir)
 
 
 ## Tiles are addressed by column (east) and row (north), both from 0. The
