@@ -12,11 +12,8 @@ var track_meshes: TrackMesh  # every track shape: roads, scenery, signs (see tra
 ## The track's shapes placed in the scene.
 var scenery := TrackScenery.new(self)
 var camera: Camera3D
-var _yaw := 0.0
-var _pitch := -0.6
-var _roll := 0.0
-var _help: Label
-var _speed := MOVE_SPEED
+## The debug views' camera (and their key list).
+var free_camera := FreeCamera.new()
 
 # Drive mode: a fixed-step CarSim drawn with interpolation, seen through the original's camera modes (CameraRig).
 var _drive := false
@@ -42,11 +39,6 @@ var hud := Hud.new(self)
 var game_frame := 0  # state.game_frame
 var _status: Label
 var _start_place := PackedFloat64Array()
-
-const MOVE_SPEED := 5.0
-const FAST_FACTOR := 5.0  # holding Ctrl multiplies the free camera speed
-const LOOK_KEY_SPEED := 0.8
-const WHEEL_STEP := 8.0
 
 
 func _ready() -> void:
@@ -86,16 +78,17 @@ func _ready() -> void:
 	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # --near=N: debug, the cockpit's 0.02 shows depth problems
 	camera.far = 1500.0
 	add_child(camera)
+	free_camera.camera = camera
 	_sky = SkyView.new(self)
 	_sky.build(_world_env, flags)
-	_build_help()
-	_set_camera(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
+	free_camera.build_help(self)
+	free_camera.set_pose(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
-		_set_camera(Vector3(14 * TILE, 200, -14 * TILE), 0.0, -PI / 2)
+		free_camera.set_pose(Vector3(14 * TILE, 200, -14 * TILE), 0.0, -PI / 2)
 	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence") or flags.has("gallery")):
 		_setup_drive(dir, flags.get("car", "COUN"))
 	if Debug.ENABLED and flags.has("out"):
-		_help.visible = false  # captures for review show only the picture
+		free_camera.help.visible = false  # captures for review show only the picture
 		if _status != null:
 			_status.visible = false
 	if Debug.ENABLED and flags.has("gallery"):
@@ -137,7 +130,7 @@ func _ready() -> void:
 		var list: PackedStringArray = flags["cams"].split(";")
 		for i in list.size():
 			var v := list[i].split_floats(",")
-			_set_camera(Vector3(v[0] * TILE, v[1], -v[2] * TILE), v[3], v[4])
+			free_camera.set_pose(Vector3(v[0] * TILE, v[1], -v[2] * TILE), v[3], v[4])
 			if v.size() > 5:
 				camera.rotation.z = v[5]  # optional roll
 			await get_tree().process_frame
@@ -212,14 +205,6 @@ func _capture_sequence(dir: String) -> void:
 	sheet.save_png("%s/sheet.png" % dir)
 
 
-func _set_camera(pos: Vector3, yaw: float, pitch: float) -> void:
-	camera.position = pos
-	_yaw = yaw
-	_pitch = pitch
-	_roll = 0.0
-	camera.rotation = Vector3(_pitch, _yaw, _roll)
-
-
 ## Tiles are addressed by column (east) and row (north), both from 0. The
 ## item grid is stored with row 0 first, the terrain grid with row 29 first.
 func _setup_drive(dir: String, car_id: String) -> void:
@@ -249,7 +234,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_status.add_theme_color_override("font_color", Color.WHITE)
 	_status.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status.add_theme_constant_override("outline_size", 8)
-	_help.get_parent().add_child(_status)
+	free_camera.help.get_parent().add_child(_status)
 	_debris.load_car_pieces(car_dir, car_id, meshes)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
@@ -259,7 +244,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_drive = true
 	_reset_car()
 	_update_drive_view(1.0)
-	_help.visible = false  # the game shows no text at the top of the screen
+	free_camera.help.visible = false  # the game shows no text at the top of the screen
 	_status.visible = false
 
 
@@ -396,26 +381,9 @@ func _update_drive_view(alpha: float) -> void:
 	elif sim.crash_state == 2:
 		text += "   IN THE WATER - Backspace to restart"
 	_status.text = text
-	_yaw = camera.rotation.y
-	_pitch = camera.rotation.x
-	_roll = camera.rotation.z
+	free_camera.sync_from_camera()
 
 
-func _build_help() -> void:
-	var layer := CanvasLayer.new()
-	_help = Label.new()
-	_help.text = "Up/Down: forward/back   Left/Right: turn (Shift: strafe)   A/S: roll   W/R: tilt up/down   Z/C: up/down\nMouse drag: look   wheel: forward/back   PageUp/PageDown: speed   Ctrl: faster   1 top view   2 south view   3 north view   4 ground level   H hide this"
-	_help.position = Vector2(12, 8)
-	_help.add_theme_color_override("font_color", Color.WHITE)
-	_help.add_theme_color_override("font_outline_color", Color.BLACK)
-	_help.add_theme_constant_override("outline_size", 6)
-	layer.add_child(_help)
-	add_child(layer)
-
-
-## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
-## switches to strafing (Left/Right) and height (Up/Down); Ctrl held flies FAST_FACTOR
-## times faster. Page Up/Down double or halve the speed.
 func _process(delta: float) -> void:
 	if _scripted:
 		return
@@ -435,53 +403,15 @@ func _process_free(delta: float) -> void:
 	scenery.update_animated(game_frame)
 	scenery.update_line_visibility(camera)
 	car_view.update_wheels(sim, camera)
-	# Up/Down fly forward and back along the view, Left/Right yaw (strafe with Shift held),
-	# A/S roll left and right, W/R tilt up and down, Z/C elevate up and down
-	var side := _key_axis(KEY_LEFT, KEY_RIGHT)
-	var strafing := Input.is_key_pressed(KEY_SHIFT)
-	var move := Vector3(side if strafing else 0.0, _key_axis(KEY_C, KEY_Z), _key_axis(KEY_UP, KEY_DOWN))
-	var turn := 0.0 if strafing else side
-	var roll := _key_axis(KEY_S, KEY_A)  # A banks left (positive Z rotation)
-	var tilt := _key_axis(KEY_R, KEY_W)
-	if roll != 0.0 or tilt != 0.0 or turn != 0.0:
-		_yaw -= turn * LOOK_KEY_SPEED * delta
-		_roll += roll * LOOK_KEY_SPEED * delta
-		_pitch = clampf(_pitch + tilt * LOOK_KEY_SPEED * delta, -PI / 2, PI / 2)
-		camera.rotation = Vector3(_pitch, _yaw, _roll)
-	if move == Vector3.ZERO:
-		return
-	var basis := camera.global_transform.basis
-	var boost := FAST_FACTOR if Input.is_key_pressed(KEY_CTRL) else 1.0  # holding Ctrl flies faster
-	camera.position += (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z) * _speed * boost * delta
-
-
-func _key_axis(neg: Key, pos: Key) -> float:
-	return float(Input.is_key_pressed(pos)) - float(Input.is_key_pressed(neg))
+	free_camera.process(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _drive and not _free and event is InputEventMouse:
 		return  # the mouse only flies the free camera, never the car's view
-	if event is InputEventMouseMotion and event.button_mask != 0:
-		_yaw -= event.relative.x * 0.004
-		_pitch = clampf(_pitch - event.relative.y * 0.004, -PI / 2, PI / 2)
-		camera.rotation = Vector3(_pitch, _yaw, _roll)
-	elif event is InputEventMouseButton and event.pressed:
-		var forward := -camera.global_transform.basis.z
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera.position += forward * WHEEL_STEP
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera.position -= forward * WHEEL_STEP
-	elif event is InputEventKey and event.pressed and not event.echo:
+	free_camera.input(event, _drive)
+	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_1:  # straight down over the middle of the map
-				_set_camera(Vector3(15 * TILE, 330, -15 * TILE), 0.0, -PI / 2)
-			KEY_2:  # oblique from the south
-				_set_camera(Vector3(15 * TILE, 90, 12 * TILE), 0.0, -0.7)
-			KEY_3:  # oblique from the north, facing south
-				_set_camera(Vector3(15 * TILE, 90, -42 * TILE), PI, -0.7)
-			KEY_4:  # low, ground level
-				_set_camera(Vector3(15 * TILE, 8, 4 * TILE), 0.0, -0.1)
 			KEY_F:
 				if _drive and Debug.ENABLED:
 					_free = not _free
@@ -495,10 +425,3 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")
 					_reset_car()
-			KEY_PAGEUP:
-				_speed *= 2.0
-			KEY_PAGEDOWN:
-				_speed /= 2.0
-			KEY_H:
-				if not _drive:  # the game itself has no help text; H only toggles the debug views' key list
-					_help.visible = not _help.visible

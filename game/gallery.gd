@@ -46,7 +46,7 @@ func run(track_view: TrackView, dir: String) -> void:
 	window.mode = Window.MODE_WINDOWED
 	window.size = SIZE
 	view._scripted = true
-	view._help.visible = false
+	view.free_camera.help.visible = false
 	await view.get_tree().process_frame
 	await view.get_tree().process_frame
 	var only := OS.get_environment("GALLERY_ONLY")  # debug: a car id or shape name limits the run
