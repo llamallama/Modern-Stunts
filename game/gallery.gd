@@ -132,13 +132,8 @@ func _cars(only: String) -> void:
 		if shape == null or car == null:
 			continue
 		view.sim = CarSim.new(car)
-		view._car_shape = shape
-		view._car_ground_offset = CarGround.offset(shape)
-		view._wheel_shape = CarWheelShape.new(shape)
-		var node := MeshInstance3D.new()
-		view._car_node = node
-		view.add_child(node)
-		view._make_car_visuals(node, shape)
+		view.car_view.setup(view, shape, view.meshes)
+		var node := view.car_view.node
 		var b := _bounds(shape)
 		b[1] = 0.55  # a car is about a unit across
 		for lock in [["straight", 0], ["lock_right", 240], ["lock_left", -240]]:
@@ -154,8 +149,8 @@ func _cars(only: String) -> void:
 						continue
 					var lifted: bool = v[2] < 0.0
 					# the car stands on the stage: its contact plane (6 units below the origin, moved by the ground offset) at y 0
-					node.position = _stage() + Vector3(0, (6.0 - view._car_ground_offset) * ShapeMesh.SCALE + (1.5 if lifted else 0.0), 0)
+					node.position = _stage() + Vector3(0, (6.0 - view.car_view.ground_offset) * ShapeMesh.SCALE + (1.5 if lifted else 0.0), 0)
 					_aim(node.position + b[0], b[1], v)
-					view._update_wheels()
+					view.car_view.update_wheels(view.sim, view.camera)
 					await _shot("%s/cars/%s/%s%s_%s.png" % [out, id, lock[0], "_brake" if brake else "", v[0]])
 		node.queue_free()

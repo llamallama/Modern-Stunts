@@ -27,11 +27,7 @@ var _drive := false
 var _free := false
 var sim: CarSim
 var drive_camera := DriveCamera.new(self)
-var _car_node: MeshInstance3D
-var _car_shape: StuntsShape
-var _wheel_shape: CarWheelShape
-var _car_shadow: CarShadow
-var _car_ground_offset := 0  # CarGround.offset of the neutral model
+var car_view := CarView.new()
 var _world_env: WorldEnvironment
 ## The horizon and clouds (skybox_op).
 var _sky: SkyView
@@ -298,12 +294,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		_build_signs()
 		_build_truck()
-	_car_node = MeshInstance3D.new()
-	add_child(_car_node)
-	_car_shape = shape
-	_car_ground_offset = CarGround.offset(shape)
-	_wheel_shape = CarWheelShape.new(shape)
-	_make_car_visuals(_car_node, shape)
+	car_view.setup(self, shape, meshes)
 	var flags := _flags()
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
 	drive_camera.set_mode(0)
@@ -370,12 +361,6 @@ func _reset_car() -> void:
 		sim.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
 		sim.camera.dashboard_on = _flags().get("dash", "1") != "0"
 	drive_camera.set_mode(sim.camera.mode)
-
-
-var _car_depth_meshes: Array[ArrayMesh] = []
-var _depth_wheel_mesh := ArrayMesh.new()
-var _depth_lines: MeshInstance3D
-var _depth_wheel_facing := -1
 
 
 ## The start truck (shape 111 `truk`) and its meshes by ramp angle.
@@ -502,24 +487,14 @@ func _process_drive(delta: float) -> void:
 func _update_drive_view(alpha: float) -> void:
 	var sim_pos := _prev_pos.lerp(sim.position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
-	# frame.c: the car shape is at (car_posWorld1 >> 6) minus the camera, the body, not the wheels' ground contact
-	var body := _prev_body.lerp(_car_body(), alpha)
-	_car_node.position = Vector3(body.x, body.y, -body.z) * ShapeMesh.SCALE
-	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
-	_car_node.visible = sim.crash_state != 2
-	_car_node.basis = _prev_basis.slerp(sim.body_basis(), alpha)
-	# frame_hires_car_render_offset: the model's lowest point goes to the tire contact plane, then the road bias lower
-	var bias := CarGround.surface_bias(sim.surface_whl, sim.wheels.whl1, TrackMap.GRASS)
-	_car_node.position += (_car_node.basis * Vector3(0, -_car_ground_offset, 0) - Vector3(0, bias, 0)) * ShapeMesh.SCALE
-	if _car_shadow != null:
-		_car_shadow.update(_car_node.basis)
+	car_view.place(_prev_body.lerp(_car_body(), alpha), _prev_basis.slerp(sim.body_basis(), alpha), sim)
 	if sim.camera.mode == 0:
-		_car_node.visible = false  # frame.c camera mode 0: the own car is not drawn
-	drive_camera.place(alpha, pos, _car_node.basis)
+		car_view.node.visible = false  # frame.c camera mode 0: the own car is not drawn
+	drive_camera.place(alpha, pos, car_view.node.basis)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not sim.signs_hit[i]
 	_update_debris()
-	_update_wheels()
+	car_view.update_wheels(sim, camera)
 	_update_explosion()
 	_update_crack()
 	_update_sinking()
@@ -778,17 +753,17 @@ func _original_pixel() -> Vector2:
 func _car_screen_rect() -> Rect2i:
 	var px := _original_pixel()
 	var view := get_viewport().get_visible_rect().size
-	var to_world := _car_node.global_transform
+	var to_world := car_view.node.global_transform
 	var lo := Vector2i(9999, 9999)
 	var hi := Vector2i(-1, -1)
-	for prim in _car_shape.prims:
+	for prim in car_view.shape.prims:
 		var is_wheel: bool = prim.type == StuntsShape.PRIM_WHEEL
 		if not is_wheel and (prim.type < 3 or prim.type > 10):
 			continue
 		var pts: Array[Vector2i] = []
 		var behind := false
 		for index in prim.indices:
-			var w: Vector3 = to_world * ShapeMesh._to_godot(_car_shape.verts[index])
+			var w: Vector3 = to_world * ShapeMesh._to_godot(car_view.shape.verts[index])
 			if camera.is_position_behind(w):
 				behind = true
 				break
@@ -915,7 +890,7 @@ func _update_debris() -> void:
 				node.visible = false
 				continue
 			node.mesh = _car_debris_meshes[d.shape[i] - 4]
-			base = _car_node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
+			base = car_view.node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
 		else:
 			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
 			base = Vector3(sim.track_map.signs[d.owner[i] - 2].pos)
@@ -999,36 +974,6 @@ func _update_dashboard() -> void:
 	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
 
 
-## The car goes through the depth buffer like every other shape, as the HyperVision
-## renderer of Chocolate Stunts draws it: a static body mesh (braking swaps the
-## backlight colour), the wheels and the lines that follow them rebuilt when they move.
-func _make_car_visuals(node: MeshInstance3D, shape: StuntsShape) -> void:
-	_car_depth_meshes = [meshes.build(shape, 0, false), meshes.build(shape, 0, true)]
-	node.mesh = _car_depth_meshes[0]
-	_depth_wheel_mesh = ArrayMesh.new()
-	var wheels := MeshInstance3D.new()
-	wheels.mesh = _depth_wheel_mesh
-	node.add_child(wheels)
-	_depth_lines = MeshInstance3D.new()
-	node.add_child(_depth_lines)
-	_depth_wheel_facing = -1
-	_car_shadow = CarShadow.create(shape, _car_ground_offset)
-	node.add_child(_car_shadow.node)
-
-
-## Applies the steering and suspension to the car's wheels (vertices 8-31) and redraws what follows them.
-func _update_wheels() -> void:
-	if _wheel_shape == null:
-		return
-	var moved := _wheel_shape.update(sim.steering_angle, sim.wheels.rc2)
-	_car_node.mesh = _car_depth_meshes[1 if sim.is_braking else 0]
-	var facing := meshes.wheel_facing(_car_shape, _car_node.global_transform, camera)
-	if moved or facing != _depth_wheel_facing:
-		_depth_wheel_facing = facing
-		meshes.update_wheels(_depth_wheel_mesh, _car_shape, 0, facing)
-		_depth_lines.mesh = meshes.build_lines(_car_shape, 0)
-
-
 ## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
 ## camera only those whose cull mask has the bit of the view sector, closer all.
 func _update_line_visibility() -> void:
@@ -1085,7 +1030,7 @@ func _process_free(delta: float) -> void:
 		_accum -= tick
 	_update_animated()
 	_update_line_visibility()
-	_update_wheels()
+	car_view.update_wheels(sim, camera)
 	# Up/Down fly forward and back along the view, Left/Right yaw (strafe with Shift held),
 	# A/S roll left and right, W/R tilt up and down, Z/C elevate up and down
 	var side := _key_axis(KEY_LEFT, KEY_RIGHT)
