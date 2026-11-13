@@ -235,10 +235,10 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] Any other key starts the race from the start line **(not built)**
 - [ ] Replay controls: play, pause, rewind, fast forward, camera choice **(not built)**
 - [ ] Race timer (built: FONTLED "mm:ss" at (0x8C, roofbmpheight + 2) with a colour 0 shadow, from game_frame; only the rate was compared: 6 s per 6 s in both games over 48 s; digits and position not compared pixel by pixel; pause state not built; after the finish it keeps counting for one second as the original does, then shows the final time with the penalty and stays: DEVIATION, user's decision until the evaluation screen exists, where the original leaves the race)
-- [ ] "Fasten your Seatbelt!" while waiting at the start line (built: GAME.PRE `epre`, FONTDEF, centred at y 0x5A; lined up with a Chocolate Stunts frame by eye)
-- [ ] Penalty display (built from draw_ingame_text, seg003.asm: GAME.PRE `epen` + the penalty time, FONTDEF, centred at y 0x66, while show_penalty_counter runs (4 s), camera mode 0 and not crashed only; seen in our render after a shortcut, not compared with the original)
+- [ ] "Fasten your Seatbelt!" while waiting at the start line (built: GAME.PRE `epre`, FONTDEF, centred at y 0x5A; lined up with a Chocolate Stunts frame by eye) Compared with the user's DOSBox video of the original (2026-11-13, Indy car, DEFAULT.TRK), sampled to 320x200: same pixels, 0 differing.
+- [ ] Penalty display (built from draw_ingame_text, seg003.asm: GAME.PRE `epen` + the penalty time, FONTDEF, centred at y 0x66, while show_penalty_counter runs (4 s), camera mode 0 and not crashed only; seen in our render after a shortcut, not compared with the original) Compared with the user's DOSBox video of the original (2026-11-13, Indy car, DEFAULT.TRK), sampled to 320x200: "Penalty Time = 0:" same pixels, 0 differing (the digits were not compared: different shortcuts).
 - [ ] Speedometer, tachometer **(not built)**
-- [ ] Messages during the race (built from draw_ingame_text, camera mode 0 and not crashed only: turn arrows (SDGAME2 left/righ at (0x94, 0x5D)) and "Wrong Way" (GAME.PRE `ewww`, centred at y 0x5D); the state behind them (TrackGuide, field_45D) matches the original's player_op run in the VM tick by tick (DEFAULT.TRK and V01ROAD, 0 differences); seen in our renders, not compared with the original's picture. Not built: "Opponent Near" and its arrows (no opponents), the copy protection text (taken as passed))
+- [ ] Messages during the race (built from draw_ingame_text, camera mode 0 and not crashed only: turn arrows (SDGAME2 left/righ at (0x94, 0x5D)) and "Wrong Way" (GAME.PRE `ewww`, centred at y 0x5D); the state behind them (TrackGuide, field_45D) matches the original's player_op run in the VM tick by tick (DEFAULT.TRK and V01ROAD, 0 differences); seen in our renders, not compared with the original's picture. Not built: "Opponent Near" and its arrows (no opponents), the copy protection text (taken as passed)) Compared with the user's DOSBox video of the original (2026-11-13, Indy car, DEFAULT.TRK), sampled to 320x200: left arrow, right arrow and Wrong Way same pixels, 0 differing. Opponent Near not built.
 
 ## 9. Driving, each car
 
@@ -290,7 +290,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 
 - [ ] Track check refuses a bad track, ours still runs it **(approx)**
 - [ ] Start countdown **(not built)**
-- [ ] Lap and finish detection (built: start line crossings and update_crash_state(3) in TrackGuide, checked against the original's player_op in the VM, finishes included; game_total_finish = game_frame + penalty; the race end count (byte_449DA) after one second; no evaluation screen)
+- [ ] Lap and finish detection (built: start line crossings and update_crash_state(3) in TrackGuide, checked against the original's player_op in the VM, finishes included; game_total_finish = game_frame + penalty; the race end count (byte_449DA) after one second; no evaluation screen) The user's video: the timer counts to 2:10 after the line, then the evaluation screen shows 2:39.85 = 2:09.85 + 0:30 penalty, our total_finish rule.
 - [ ] Missed-piece and shortcut penalties (built: detect_penalty run in the VM, penalty_time = skipped pieces * 3 s, checked against the original's player_op tick by tick; not compared with a real-game run)
 - [ ] Opponents 1-6: driving **(not built)**
 - [ ] Opponent collisions **(not built)**
