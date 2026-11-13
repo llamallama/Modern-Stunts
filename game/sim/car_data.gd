@@ -15,7 +15,7 @@ var aero_resistance := 0
 var idle_torque := 0
 var torque_curve := PackedByteArray()
 var grip := 0
-## Grip per wheel surface type: index 0 is air, 1 road, 2 dirt, 3 ice, 4 grass.
+## Grip per wheel surface type: index 0 is air, 1 road, 2 dirt, 3 ice, 4 grass, 5 water.
 var surface_grip := PackedInt32Array()
 var car_height := 0
 ## Wheel positions in physical units, front wheels first; divide by 64 for world units.
@@ -53,7 +53,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 	c.idle_torque = simd[58]
 	c.torque_curve = simd.slice(59, 59 + 104)
 	c.grip = simd.decode_s16(164)
-	for i in 5:
+	for i in 6:  # update_grip indexes SIMD.sliding by the surface type, water (5) included
 		c.surface_grip.append(simd.decode_u16(180 + i * 2))
 	c.collide_box = Vector4(simd.decode_s16(200), simd.decode_s16(202), simd.decode_s16(204), simd.decode_s16(206))
 	c.car_height = simd.decode_s16(208)
