@@ -40,6 +40,8 @@ var _world_env: WorldEnvironment
 ## Drive mode (otherwise a debug view), and the free camera switched on in it (F, debug).
 var _drive := false
 var _free := false
+## P (debug, for captures; to be removed): the race stands still, the picture stays.
+var _paused := false
 ## Time not stepped yet, in seconds.
 var _accum := 0.0
 ## Each car's pose after the tick before, for the pictures between ticks: its position, its shape's
@@ -313,6 +315,9 @@ func _keyboard_input() -> int:
 func _process_drive(delta: float) -> void:
 	var input := _keyboard_input()
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
+	if _paused:
+		_update_drive_view(_accum / tick)
+		return
 	_accum += delta
 	if _recorder.replaying and _recorder.tick >= _recorder.replay_inputs.size():
 		_recorder.replay_end_frames += 1
@@ -413,6 +418,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
 					drive_camera.key(code)
+			KEY_P:
+				if _drive and Debug.ENABLED and not _recorder.replaying:
+					_paused = not _paused
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")
