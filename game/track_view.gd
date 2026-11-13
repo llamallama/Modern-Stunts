@@ -24,6 +24,7 @@ var _free := false
 var sim: CarSim
 var drive_camera := DriveCamera.new(self)
 var car_view := CarView.new()
+var _truck := StartTruck.new()
 var _world_env: WorldEnvironment
 ## The horizon and clouds (skybox_op).
 var _sky: SkyView
@@ -235,7 +236,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if pre != null and pre.chunks.has("wall"):
 		sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		_build_signs()
-		_build_truck()
+		_truck.build(self, data, sim, meshes)
 	car_view.setup(self, shape, meshes)
 	var flags := _flags()
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
@@ -305,13 +306,6 @@ func _reset_car() -> void:
 	drive_camera.set_mode(sim.camera.mode)
 
 
-## The start truck (shape 111 `truk`) and its meshes by ramp angle.
-var _truck_node: MeshInstance3D
-var _truck_shape: StuntsShape
-var _truck_meshes := {}
-var _truck_angle := -1
-
-
 ## Called after every sim tick: the end of the start sequence moves the car.
 ## car_posWorld1 >> 6: the body's position in whole world units (original axes).
 func _car_body() -> Vector3:
@@ -330,46 +324,6 @@ func _after_step() -> void:
 		drive_camera.refresh_pose(false)
 
 
-## frame.c draws `truk` on the start tile while game_inputmode is 0. Its position
-## is 36 units to the side and 0x1B6 behind the tile centre; the ramp's four
-## vertices (8-11) are rewritten from word_44DCA each frame.
-func _build_truck() -> void:
-	_truck_shape = data.shapes.get("truk")
-	if _truck_shape == null or sim.track_map == null:
-		return
-	_truck_node = MeshInstance3D.new()
-	add_child(_truck_node)
-	var vm := sim.track_map.vm
-	var angle: int = vm.get_var("track_angle")
-	var tile := sim.track_map.gate_tile()
-	var x := ((tile.x << 10) + 0x200
-			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x100), 0x24)
-			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1B6))
-	var z := (((29 - tile.y) << 10) + 0x200
-			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x100), 0x24)
-			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1B6))
-	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
-	_truck_node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
-	_truck_node.rotation.y = -TAU * float(angle) / 1024.0
-
-
-func _update_truck() -> void:
-	if _truck_node == null:
-		return
-	_truck_node.visible = sim.input_mode == 0
-	if not _truck_node.visible or _truck_angle == sim.ramp_angle:
-		return
-	_truck_angle = sim.ramp_angle
-	if not _truck_meshes.has(_truck_angle):
-		var c := BtoVm.multiply_and_scale(BtoVm.cos_fast(_truck_angle), 0x24)
-		var z := BtoVm.multiply_and_scale(BtoVm.sin_fast(_truck_angle), 0x24) + 0x38
-		for i in 4:
-			var v := _truck_shape.verts[8 + i]
-			v.x = (c - 0x24) if i < 2 else (0x24 - c)
-			v.z = z
-			_truck_shape.verts[8 + i] = v
-		_truck_meshes[_truck_angle] = meshes.build(_truck_shape, mini(_truck_angle >> 6, 3))
-	_truck_node.mesh = _truck_meshes[_truck_angle]
 ## --drive-shots is running the sim itself (debug only).
 var _scripted := false
 
@@ -438,7 +392,7 @@ func _update_drive_view(alpha: float) -> void:
 	car_view.update_wheels(sim, camera)
 	hud.update()
 	scenery.update_animated(game_frame)
-	_update_truck()
+	_truck.update(sim)
 	scenery.update_line_visibility(camera)
 	var text := "%3d mph   tile col %d row %d (row = line of the file's item grid)" % [roundi(sim.mph()), floori(pos.x / 1024.0), floori(-pos.z / 1024.0)]
 	if sim.crash_state == 1:
