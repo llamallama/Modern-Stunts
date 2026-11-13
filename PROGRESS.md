@@ -15,5 +15,3 @@ What is finished and what comes next. Finishing a feature adds one line under "D
 
 ## Next
 Not chosen yet; the user picks. Known gaps: opponents, menus, the evaluation screen, sound, the original's replays, speed/steering/grip checked against the original.
-
-Not yet compared with the original (worth doing when the area is next touched): speed, gears, steering and grip; loops and corkscrews driven; water and coast; the sky and ground colours per scenery; the tunnels' and highway's look; the screens, menus and sound once built.
