@@ -28,7 +28,7 @@ var point := Vector3i.ZERO
 var point_step := 0
 var crossings := 0
 var direction := 0
-var field_b6 := 0
+var field_b6 := 0  # written by sub_18D60 at +12h of car_vec_unk3; stops the right arrow
 ## state.game_penalty, penalty_time, show_penalty_counter.
 var penalty := 0
 var penalty_time := 0
@@ -52,6 +52,7 @@ func reset(map: TrackMap) -> void:
 	penalty = 0
 	penalty_time = 0
 	show_penalty = 0
+	field_b6 = 0
 	if map == null or map.setup_error != 0:
 		_map = null  # a track the original's track_setup rejects has no path to follow
 		return
@@ -60,7 +61,9 @@ func reset(map: TrackMap) -> void:
 	vm.set_var("state.game_startcol2", vm.get_byte("startcol2"))
 	vm.set_var("state.game_startrow", vm.get_byte("startrow2"))
 	vm.set_var("state.game_startrow2", vm.get_byte("startrow2"))
-	point = vm.guide_point(path_index, point_step).point
+	var first := vm.guide_point(path_index, point_step)
+	point = first.point
+	field_b6 = first.word12  # sub_18D60 writes field_B6 when its output is car_vec_unk3
 	point_step += 1
 
 
@@ -211,6 +214,7 @@ func tail(sim: CarSim) -> void:
 				var g := vm.guide_point(piece, step_i)
 				done = g.done
 				point = g.point
+				field_b6 = g.word12
 				v28 = point - car
 				v28.y = -car.y if point.y == NONE else point.y - car.y
 				var z := Mat14.mul_vector(v28, to_car).z
@@ -248,6 +252,7 @@ func tail(sim: CarSim) -> void:
 				var g2 := vm.guide_point(path_index, point_step)
 				point_step = (point_step + 1) & 0xFF
 				point = g2.point
+				field_b6 = g2.word12
 				if g2.done != 0:
 					if vm.path_link("td02_penalty_related", piece_now) != NONE:
 						path_index = NONE

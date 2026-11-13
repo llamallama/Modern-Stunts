@@ -178,10 +178,12 @@ func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
 
 
 ## sub_18D60: the next guide point of path piece `piece` after `step` points (the original's
-## car_vec_unk3 for the player). Returns {"done": al, "point": Vector3i}.
+## car_vec_unk3 for the player). Returns {"done": al, "point": Vector3i, "word12": the word it writes at
+## +12h of its output, which is field_B6 when the output is car_vec_unk3}. It also writes two vectors
+## at +6 and +0Ch (car_vec_unk4/5); only the opponent's are ever read, so they are not returned.
 func guide_point(piece: int, step: int) -> Dictionary:
 	_start("sub_18D60", [piece, ARGS + 0x50, step & 0xFF, 0])
-	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54))}
+	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54)), "word12": _r16s(ARGS + 0x50 + 0x12)}
 
 
 ## td01_track_file_cpy / td02_penalty_related entry `piece` (word tables of the path).

@@ -238,7 +238,7 @@ For each car check: body against the original, all 7 paint jobs, wheels (tread, 
 - [ ] "Fasten your Seatbelt!" while waiting at the start line (built: GAME.PRE `epre`, FONTDEF, centred at y 0x5A; lined up with a Chocolate Stunts frame by eye)
 - [ ] Penalty display (built from draw_ingame_text, seg003.asm: GAME.PRE `epen` + the penalty time, FONTDEF, centred at y 0x66, while show_penalty_counter runs (4 s), camera mode 0 and not crashed only; seen in our render after a shortcut, not compared with the original)
 - [ ] Speedometer, tachometer **(not built)**
-- [ ] Messages during the race (built from draw_ingame_text, camera mode 0 and not crashed only: turn arrows (SDGAME2 left/righ at (0x94, 0x5D)) and "Wrong Way" (GAME.PRE `ewww`, centred at y 0x5D); the state behind them (TrackGuide, field_45D) matches the original's player_op run in the VM tick by tick except field_B6 (see PROGRESS.md 2026-11-12); seen in our renders, not compared with the original's picture. Not built: "Opponent Near" and its arrows (no opponents), the copy protection text (taken as passed))
+- [ ] Messages during the race (built from draw_ingame_text, camera mode 0 and not crashed only: turn arrows (SDGAME2 left/righ at (0x94, 0x5D)) and "Wrong Way" (GAME.PRE `ewww`, centred at y 0x5D); the state behind them (TrackGuide, field_45D) matches the original's player_op run in the VM tick by tick (DEFAULT.TRK and V01ROAD, 0 differences); seen in our renders, not compared with the original's picture. Not built: "Opponent Near" and its arrows (no opponents), the copy protection text (taken as passed))
 
 ## 9. Driving, each car
 
