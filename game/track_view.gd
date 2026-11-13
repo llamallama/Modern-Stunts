@@ -26,19 +26,15 @@ var _speed := MOVE_SPEED
 var _drive := false
 var _free := false
 var sim: CarSim
-var _drive_camera := DriveCamera.new(self)
+var drive_camera := DriveCamera.new(self)
 var _car_node: MeshInstance3D
 var _car_shape: StuntsShape
 var _wheel_shape: CarWheelShape
 var _car_shadow: CarShadow
 var _car_ground_offset := 0  # CarGround.offset of the neutral model
-## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips, the 8 clouds.
-var _horizon: Horizon
 var _world_env: WorldEnvironment
-var _sky_material: ShaderMaterial
-var _cloud_nodes: Array[MeshInstance3D] = []
-## run_game_random: restunts.c sets get_kevinrandom() << 3 when a race starts; it turns the clouds around the horizon.
-var _cloud_random := 0
+## The horizon and clouds (skybox_op).
+var _sky: SkyView
 var _accum := 0.0
 var _prev_pos := Vector3.ZERO
 ## The car shape's position after the tick before: frame.c draws it at car_posWorld1 >> 6 (the body).
@@ -120,7 +116,8 @@ func _ready() -> void:
 	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # --near=N: debug, the cockpit's 0.02 shows depth problems
 	camera.far = 1500.0
 	add_child(camera)
-	_build_sky(flags)
+	_sky = SkyView.new(self)
+	_sky.build(_world_env, flags)
 	_build_help()
 	_set_camera(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
@@ -309,7 +306,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_make_car_visuals(_car_node, shape)
 	var flags := _flags()
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
-	_drive_camera.set_mode(0)
+	drive_camera.set_mode(0)
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
@@ -326,7 +323,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			_car_debris_meshes.append(meshes.build(piece_shape, 0, false))
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	_build_explosion()
-	_drive_camera.apply_view()
+	drive_camera.apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
 		_crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
@@ -372,7 +369,7 @@ func _reset_car() -> void:
 		# --camera=N starts in camera mode N (0-3), --dash=0 without the dashboard
 		sim.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
 		sim.camera.dashboard_on = _flags().get("dash", "1") != "0"
-	_drive_camera.set_mode(sim.camera.mode)
+	drive_camera.set_mode(sim.camera.mode)
 
 
 var _car_depth_meshes: Array[ArrayMesh] = []
@@ -401,9 +398,9 @@ func _after_step() -> void:
 		_prev_body = _car_body()
 		_prev_yaw = sim.yaw
 		_prev_basis = sim.body_basis()
-		_drive_camera.refresh_pose(true)
+		drive_camera.refresh_pose(true)
 	else:
-		_drive_camera.refresh_pose(false)
+		drive_camera.refresh_pose(false)
 
 
 ## frame.c draws `truk` on the start tile while game_inputmode is 0. Its position
@@ -484,7 +481,7 @@ func _process_drive(delta: float) -> void:
 				if code == "r":
 					_reset_car()
 				else:
-					_drive_camera.key(code)
+					drive_camera.key(code)
 		elif Debug.ENABLED and _flags().has("record"):
 			_recorder.add_input(input)
 			if _recorder.tick % 20 == 19:
@@ -518,7 +515,7 @@ func _update_drive_view(alpha: float) -> void:
 		_car_shadow.update(_car_node.basis)
 	if sim.camera.mode == 0:
 		_car_node.visible = false  # frame.c camera mode 0: the own car is not drawn
-	_drive_camera.place(alpha, pos, _car_node.basis)
+	drive_camera.place(alpha, pos, _car_node.basis)
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not sim.signs_hit[i]
 	_update_debris()
@@ -835,7 +832,7 @@ func _update_crack() -> void:
 	var count := _crack.line_count(sim.game_frame - sim.crash_frame, CarSim.TICKS_PER_SECOND)
 	if count != _crack_shown:
 		_crack_shown = count
-		var rows := _drive_camera.view_rows()
+		var rows := drive_camera.view_rows()
 		_crack_sprite.texture = ImageTexture.create_from_image(_crack.render(count, rows.x, rows.y, data.palette[15], data.palette[0]))
 	var view := get_viewport().get_visible_rect().size
 	var px := _original_pixel()
@@ -856,7 +853,7 @@ func _update_sinking() -> void:
 		return
 	var limit := CarSim.TICKS_PER_SECOND * 4
 	var frames := mini(sim.game_frame - sim.crash_frame, limit)
-	var view_rows := _drive_camera.view_rows()
+	var view_rows := drive_camera.view_rows()
 	var rows := view_rows.y * frames / limit
 	if rows <= 0:
 		return
@@ -991,8 +988,8 @@ func _update_animated() -> void:
 func _update_dashboard() -> void:
 	if _dash_sprite == null:
 		return
-	_dash_sprite.visible = _drive_camera.dash_visible()
-	if not _drive_camera.dash_visible():
+	_dash_sprite.visible = drive_camera.dash_visible()
+	if not drive_camera.dash_visible():
 		return
 	if dashboard.update(sim.steering_angle, sim.speed, sim.currpm, sim.knob, sim.changing_gear, sim.gear_timer) or _dash_sprite.texture == null:
 		_dash_sprite.texture = ImageTexture.create_from_image(dashboard.image)
@@ -1139,12 +1136,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				if _drive and Debug.ENABLED:
 					_free = not _free
-					_drive_camera.refresh_pose(true)
+					drive_camera.refresh_pose(true)
 			KEY_C, KEY_D, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
 				if _drive and not _free and not _recorder.replaying:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
-					_drive_camera.key(code)
+					drive_camera.key(code)
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")
@@ -1156,165 +1153,3 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H:
 				if not _drive:  # the game itself has no help text; H only toggles the debug views' key list
 					_help.visible = not _help.visible
-
-
-## The shader of the horizon: `Horizon.plan` says which part of the 3D view is sky and ground and how the
-## skyline strips sit on it; this draws it per pixel in the original's 320x200 picture (columns vh / 240
-## wide, rows vh / 200 tall, the 4:3 picture in the middle of the window, the panorama continuing to the sides).
-const SKY_SHADER := """
-shader_type canvas_item;
-uniform sampler2D pano : filter_nearest, repeat_disable;
-uniform vec4 sky_col;
-uniform vec4 grd_col;
-uniform vec2 view_size = vec2(1920.0, 1080.0);
-uniform float col_px = 1.0;
-uniform float row_px = 1.0;
-uniform int mode = 0;
-uniform int skyheight = 0;
-uniform int slices = 1;
-uniform int y0 = 0;
-uniform int dy = 0;
-uniform vec2 p1 = vec2(0.0);
-uniform vec2 p2 = vec2(0.0);
-uniform float param = 1.0;
-uniform int heading = 0;
-uniform int pano_h = 1;
-vec4 strips(int col, int row, int sh) {
-	int tr = row - sh + pano_h;
-	if (tr < 0) {
-		return sky_col;
-	}
-	float pc = mod(float(col - heading - 512), 1024.0);
-	vec4 t = texelFetch(pano, ivec2(int(pc), tr), 0);
-	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
-}
-void fragment() {
-	vec2 px = FRAGCOORD.xy;
-	float ox = 160.0 + (px.x - view_size.x * 0.5) / col_px;
-	float oy = px.y / row_px;
-	int col = int(floor(ox));
-	int row = int(floor(oy));
-	vec4 c = sky_col;
-	if (mode == 1) {
-		c = grd_col;
-	} else if (mode == 2) {
-		c = row >= skyheight ? grd_col : strips(col, row, skyheight);
-	} else if (mode == 3) {
-		int i = 0;
-		for (int k = 0; k < 32; k++) {
-			if (k >= slices - 1) {
-				i = slices - 1;
-				break;
-			}
-			if (col < (320 * (k + 1)) / slices) {
-				i = k;
-				break;
-			}
-		}
-		if (col < 0) {
-			i = 0;
-		}
-		float t = float(dy) * float(i) / float(slices);
-		int sh = y0 + int(trunc(t));
-		c = row >= sh ? grd_col : strips(col, row, sh);
-	} else if (mode == 4) {
-		c = row < skyheight ? grd_col : sky_col;
-	} else if (mode == 5) {
-		vec2 q = vec2(float(col) + 0.5, float(row) + 0.5);
-		float side = (p2.x - p1.x) * (q.y - p1.y) - (p2.y - p1.y) * (q.x - p1.x);
-		c = side * param < 0.0 ? grd_col : sky_col;
-	}
-	COLOR = vec4(c.rgb, 1.0);
-}
-"""
-
-
-func _build_sky(flags: Dictionary) -> void:
-	_horizon = Horizon.load_dir(data_dir, track.skybox, data.palette)
-	if _horizon == null:
-		push_error("Cannot load the scenery file of skybox %d" % track.skybox)
-		return
-	var shader := Shader.new()
-	shader.code = SKY_SHADER
-	_sky_material = ShaderMaterial.new()
-	_sky_material.shader = shader
-	_sky_material.set_shader_parameter("sky_col", meshes.material_color(17))
-	_sky_material.set_shader_parameter("grd_col", meshes.material_color(16))
-	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.panorama))
-	_sky_material.set_shader_parameter("pano_h", _horizon.max_height)
-	# drawn behind the 3D scene: the environment's canvas background (layers up to -1)
-	var layer := CanvasLayer.new()
-	layer.layer = -1
-	var rect := ColorRect.new()
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rect.material = _sky_material
-	layer.add_child(rect)
-	add_child(layer)
-	_world_env.environment.background_mode = Environment.BG_CANVAS
-	_world_env.environment.canvas_max_layer = -1
-	for i in 8:
-		var cloud := MeshInstance3D.new()
-		cloud.visible = false
-		add_child(cloud)
-		_cloud_nodes.append(cloud)
-	_cloud_random = (randi() & 0xFFFF) << 3
-	if Debug.ENABLED and flags.has("cloud-random"):
-		_cloud_random = int(flags["cloud-random"])  # --cloud-random=N: run_game_random, to see the same clouds again
-	RenderingServer.frame_pre_draw.connect(_update_sky)
-
-
-## skybox_op and the 8 cloud shapes of frame.c for this frame's camera. The camera's heading, pitch and roll
-## in the original's units and signs (checked by tools/test_sky.gd against the original's camera matrix).
-## The roll counts only between 2 and 0x3FE (car_rot_z_3); the angles are whole units as in the original.
-func _update_sky() -> void:
-	if _horizon == null or camera == null or not is_inside_tree():
-		return
-	var euler := camera.global_basis.get_euler(EULER_ORDER_YXZ)
-	var u := 1024.0 / TAU
-	var heading := roundi(euler.y * u) & 0x3FF
-	var pitch := roundi(euler.x * u)
-	var roll := roundi(-euler.z * u) & 0x3FF
-	if roll <= 1 or roll >= 0x3FF:
-		roll = 0
-	var cam_y := floori(camera.global_position.y / ShapeMesh.SCALE)
-	var view := _drive_camera.view_rows()
-	var rows: int = dashboard.view_bottom if _drive_camera.dash_visible() else WindscreenCrack.HEIGHT
-	var plan := Horizon.plan(cam_y, pitch, roll, view.x, view.x + view.y, rows)
-	var size := get_viewport().get_visible_rect().size
-	_sky_material.set_shader_parameter("view_size", size)
-	_sky_material.set_shader_parameter("col_px", size.y / 240.0)
-	_sky_material.set_shader_parameter("row_px", size.y / 200.0)
-	_sky_material.set_shader_parameter("heading", heading)
-	_sky_material.set_shader_parameter("param", float(plan.param))
-	var modes := {"sky": 0, "ground": 1, "flat": 2, "steps": 3, "ground_above": 4, "line": 5}
-	_sky_material.set_shader_parameter("mode", modes[plan.mode])
-	_sky_material.set_shader_parameter("skyheight", plan.skyheight)
-	if plan.mode == "steps":
-		_sky_material.set_shader_parameter("slices", plan.slices)
-		_sky_material.set_shader_parameter("y0", plan.y0)
-		_sky_material.set_shader_parameter("dy", plan.dy)
-	if plan.mode == "line":
-		_sky_material.set_shader_parameter("p1", plan.p1)
-		_sky_material.set_shader_parameter("p2", plan.p2)
-	# frame.c draws the clouds only at the highest detail level, which is the only one here
-	for node in _cloud_nodes:
-		node.visible = false
-	var clouds := Horizon.clouds(cam_y, heading, pitch, roll, _cloud_random)
-	for i in clouds.size():
-		var node := _cloud_nodes[i]
-		node.mesh = track_meshes.get_mesh(clouds[i].shape, 0)
-		# the shape is turned by the same matrix as its position (heading cancels), original axes -> Godot's (x, y, -z).
-		# It is placed CLOUD_SCALE times as far and as big, which looks the same, so that the camera's far plane does not cut it.
-		var bx := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.RIGHT), pitch, roll))
-		var by := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.UP), pitch, roll))
-		var bz := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.BACK), pitch, roll))
-		var local := Transform3D(Basis(bx, by, bz) * CLOUD_SCALE, _to_godot(clouds[i].pos) * ShapeMesh.SCALE * CLOUD_SCALE)
-		node.global_transform = camera.global_transform * local
-		node.visible = node.mesh != null
-
-
-const CLOUD_SCALE := 9.0
-
-
-func _to_godot(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.y, -v.z)
