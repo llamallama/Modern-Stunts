@@ -91,7 +91,7 @@ func step(sim: CarSim) -> void:
 		var move := mini(far - 0x1C2, 0x78 if CarSim.TICKS_PER_SECOND == 20 else 0xF0)
 		vec1.x += BtoVm.multiply_and_scale(move, BtoVm.sin_fast(angle))
 		vec1.z += BtoVm.multiply_and_scale(move, BtoVm.cos_fast(angle))
-	if sim.game_frame % (CarSim.TICKS_PER_SECOND >> 1) == 0:
+	if sim.state.game_frame % (CarSim.TICKS_PER_SECOND >> 1) == 0:
 		var best := 10000
 		var vm := _map.vm
 		for i in vm.get_byte("byte_4616E"):

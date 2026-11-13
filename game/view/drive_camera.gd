@@ -17,7 +17,7 @@ func _init(view: TrackView) -> void:
 
 ## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
 func set_mode(mode: int) -> void:
-	_view.sim.camera.mode = mode
+	_view.race.camera.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	_view.camera.near = 0.02 if mode == 0 else 0.5
 	refresh_pose(true)
@@ -26,21 +26,21 @@ func set_mode(mode: int) -> void:
 
 ## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows).
 func dash_visible() -> bool:
-	return _view.sim != null and _view.sim.camera.dashboard_on and _view.dashboard != null
+	return _view.race != null and _view.race.camera.dashboard_on and _view.dashboard != null
 
 
 ## Remembers the camera of modes 1-3 for the tick just run; `snap` drops the previous one.
 func refresh_pose(snap: bool) -> void:
-	var sim := _view.sim
-	if sim == null or sim.track_map == null or sim.track_map.setup_error != 0 or sim.camera.mode == 0:
+	var race := _view.race
+	if race == null or race.map == null or race.map.setup_error != 0 or race.camera.mode == 0:
 		_cam_cur = {}
 		_cam_prev = {}
 		return
 	# a change of track camera (mode 3) is a cut in the original, not a movement: no interpolation over it
-	var cut := sim.camera.mode == 3 and sim.camera.path_index != _cam_index
-	_cam_index = sim.camera.path_index
+	var cut := race.camera.mode == 3 and race.camera.path_index != _cam_index
+	_cam_index = race.camera.path_index
 	_cam_prev = _cam_cur if (not snap and not cut and not _cam_cur.is_empty()) else {}
-	_cam_cur = sim.camera.pose(sim)
+	_cam_cur = race.camera.pose(race.player)
 	if _cam_prev.is_empty():
 		_cam_prev = _cam_cur
 
@@ -48,16 +48,16 @@ func refresh_pose(snap: bool) -> void:
 ## `handle_ingame_kb_shortcuts`: C next mode (not while the race waits to start: game_replay_mode 1),
 ## F1-F4 modes 0-3, D the dashboard. Recorded codes: "c", "1"-"4", "d".
 func key(code: String) -> void:
-	var sim := _view.sim
-	var waiting := sim.intro_active or sim.input_mode == 0
+	var race := _view.race
+	var waiting := race.state.intro_active or race.state.input_mode == 0
 	match code:
 		"c":
 			if not waiting:
-				set_mode((sim.camera.mode + 1) % CameraRig.MODES)
+				set_mode((race.camera.mode + 1) % CameraRig.MODES)
 		"1", "2", "3", "4":
 			set_mode(int(code) - 1)
 		"d":
-			sim.camera.dashboard_on = not sim.camera.dashboard_on
+			race.camera.dashboard_on = not race.camera.dashboard_on
 			apply_view()
 
 
@@ -99,7 +99,7 @@ func apply_view() -> void:
 func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 	var sim := _view.sim
 	var camera := _view.camera
-	if sim.camera.mode == 0:
+	if _view.race.camera.mode == 0:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car.
 		# frame.c starts from car_posWorld1.ly >> 6, the body, not from the wheels' average

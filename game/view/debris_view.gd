@@ -27,8 +27,8 @@ func load_car_pieces(car_dir: String, car_id: String, meshes: ShapeMesh) -> void
 ## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
 ## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
 ## with the heading negated, in shapes exp0-exp3 (a crashed car's: the car file's).
-func update(sim: CarSim, car_node: MeshInstance3D, track_meshes: TrackMesh) -> void:
-	var d := sim.debris
+func update(race: Race, car_node: MeshInstance3D, track_meshes: TrackMesh) -> void:
+	var d := race.state.debris
 	for i in _nodes.size():
 		var node := _nodes[i]
 		if d.speed[i] == 0 or d.owner[i] == 1:  # owner 1 is the opponent, who is not here yet
@@ -37,7 +37,7 @@ func update(sim: CarSim, car_node: MeshInstance3D, track_meshes: TrackMesh) -> v
 		var offset := Vector3(d.offset[i]) / 64.0
 		var base: Vector3
 		if d.owner[i] == 0:
-			if sim.camera.mode == 0:
+			if race.camera.mode == 0:
 				# frame.c finds the player's tile only for camera modes other than 0, so the
 				# car and its pieces are drawn in the same block and never from inside
 				node.visible = false
@@ -50,7 +50,7 @@ func update(sim: CarSim, car_node: MeshInstance3D, track_meshes: TrackMesh) -> v
 			base = car_node.position / ShapeMesh.SCALE * Vector3(1, 1, -1)
 		else:
 			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
-			base = Vector3(sim.track_map.signs[d.owner[i] - 2].pos)
+			base = Vector3(race.map.signs[d.owner[i] - 2].pos)
 		var p := base + offset
 		node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
 		node.basis = Basis(Vector3.UP, d.heading[i] * CarWheels.UNIT) * Basis(Vector3.RIGHT, d.pitch[i] * CarWheels.UNIT) * Basis(Vector3.BACK, -d.roll[i] * CarWheels.UNIT)

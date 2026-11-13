@@ -1,10 +1,10 @@
 class_name CarSim
 extends RefCounted
-## Car simulation, fixed step (TICKS_PER_SECOND), no scene-tree dependencies.
-##
-## Engine, gearbox and speed are a port of restunts' update_car_speed
-## (statecar.c). Steering and motion are a simple bicycle model standing in
-## for update_player_state's wheel and surface physics, which is not ported yet.
+## One car of a race (the original's CARSTATE with its SIMD), fixed step (TICKS_PER_SECOND), no
+## scene-tree dependencies: engine, steering, grip (update_car_speed, upd_statef20_from_steer_input,
+## update_grip), the wheels and collisions of update_player_state (CarWheels), its path guide
+## (TrackGuide) and its crash and finish. What the cars share is in `state` (RaceState); Race steps
+## the cars in update_gamestate's order.
 
 const TICKS_PER_SECOND := 20
 const INPUT_ACCELERATE := 1
@@ -25,6 +25,10 @@ const CORNER_Z := [1.0, 1.0, -1.0, -1.0]
 
 var car: CarData
 var automatic := true
+## The race's shared state (the same object for every car of a race).
+var state: RaceState
+## update_crash_state's / update_player_state's MplayerFlag: 0 the player, 1 the opponent.
+var is_opponent := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -64,26 +68,12 @@ var is_braking := false
 var tick_hook := Callable()
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
-## Signs the car has knocked over (state.field_3FA).
-var signs_hit: Array[bool] = []
-## Pieces of knocked-over signs in flight (state_op_unk, sub_19BA0).
-var debris := Debris.new()
-## The camera modes and what they follow (frame.c / seg005.asm).
-var camera := CameraRig.new()
 ## The path piece, guide point and penalty bookkeeping of player_op.
 var guide := TrackGuide.new()
-## state.game_frame (counted from the first step) and game_pEndFrame (the frame of the crash).
-var game_frame := 0
+## state.game_pEndFrame / game_oEndFrame: the frame of the crash or finish.
 var crash_frame := 0
-## The end of the race (update_crash_state, update_gamestate): state.game_3F6autoLoadEvalFlag (the
-## first crash kind, 3 for the finish), game_frame_in_sec / game_frames_per_sec (the ticks run since,
-## and how many to run before the race ends), byte_449DA (the race is over: the original leaves for
-## the evaluation screen there) and game_total_finish (the finish time with the penalty).
-var end_kind := 0
-var end_ticks := 0
-var end_ticks_needed := 1
-var race_over := false
-var total_finish := 0
+## The finish time: game_total_finish for the player (with the penalty), field_144 for the opponent.
+var finish_frame := 0
 ## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
 ## per tick, positive = falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -106,23 +96,12 @@ var yaw: float:
 		return heading_units * TAU / TWO_PI_UNITS
 
 
-## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a
-## car directly keep the default 1.
-var input_mode := 1
-## byte_4393C: 1 while the truck's ramp lowers, 2 while the car drives itself off, 0 when done.
-var intro_stage := 0
-## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
-var intro_active := false
-## word_44DCA: the truck ramp's angle, 0 raised up to 0x1C2 lowered.
-var ramp_angle := 0
-## Set when the car was moved by the end of the start sequence; the view clears it.
-var teleported := false
-var _start_pos := Vector3.ZERO
-var _start_heading := 0.0
 
 
-func _init(car_data: CarData) -> void:
+## A car on its own gets its own RaceState (pictures, tools); Race gives every car the same one.
+func _init(car_data: CarData, race_state: RaceState = null) -> void:
 	car = car_data
+	state = race_state if race_state != null else RaceState.new()
 	reset(Vector3.ZERO, 0.0)
 
 
@@ -154,105 +133,24 @@ func reset(pos: Vector3, heading: float) -> void:
 	pitch = 0.0
 	roll = 0.0
 	wheel_fall = [0, 0, 0, 0]
-	signs_hit.clear()
-	debris.clear()
-	game_frame = 0
 	crash_frame = 0
-	end_kind = 0
-	end_ticks = 0
-	end_ticks_needed = 1  # init_game_state
-	race_over = false
-	total_finish = 0
-	intro_active = false
-	intro_stage = 0
-	ramp_angle = 0
-	if track_map != null:
-		signs_hit.resize(track_map.signs.size())
+	finish_frame = 0
 	guide.reset(track_map)
-	camera.reset(track_map)
 	_reset_wheels()
 
 
-func set_input_mode(mode: int) -> void:
-	input_mode = mode
-	if track_map != null:
-		track_map.vm.set_byte("state.game_inputmode", mode)
-
-
-## init_game_state(-1) after the start sequence, or a start with no sequence:
-## the car stands at the start line and the race waits for the first input.
-func start_waiting(pos: Vector3, heading: float) -> void:
-	_start_pos = pos
-	_start_heading = heading
-	set_input_mode(0)
-	reset(pos, heading)
-	# init_carstate_from_simd (restunts.c): the wheels are set to posY = hillHeightConsts[hillFlag]
-	# without looking at the ground (our reset probes it and found 1 on the start tile), and
-	# car_posWorld1.ly = posY + 512. Nothing runs while waiting, so frame.c's camera starts from these.
-	if track_map != null:
-		var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
-		for i in 4:
-			wheels.whl1[i].y = hill
-			wheels.whl2[i].y = hill
-		wheels.body.y = hill * 64.0 + 512.0
-		wheels._publish()
-
-
-## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car
-## starts 240 units further back and 0x580 (1/64 units) higher, on the truck's
-## deck, and the ramp lowers.
-func begin_intro(pos: Vector3, heading: float) -> void:
-	start_waiting(pos, heading)
-	var angle: int = track_map.vm.get_var("track_angle")
+## init_carstate_from_simd (restunts.c): the wheels at posY = hillHeightConsts[hillFlag] without
+## looking at the ground (reset probes it and finds 1 on the start tile), car_posWorld1.ly = posY + 512,
+## plus `lift` (1/64 units; the start sequence puts the car 0x580 up on the truck's deck).
+func stand_at_start(lift := 0) -> void:
+	if track_map == null:
+		return
 	var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
-	var x := pos.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), -240)
-	var z := pos.z + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), -240)
-	reset(Vector3(x, 0.0, z), heading)
-	# init_carstate_from_simd: wheels at the hill height, body 512 (1/64 units) above; then +0x580.
 	for i in 4:
 		wheels.whl1[i].y = hill
 		wheels.whl2[i].y = hill
-	wheels.body.y = hill * 64.0 + 512.0 + 0x580
+	wheels.body.y = hill * 64.0 + 512.0 + lift
 	wheels._publish()
-	# frame.c draws the car at its body position (world1), 30 units up here; the
-	# view takes `position` (the wheels' average, 0 until the first tick), so
-	# show the body's height minus the usual 6 units between body and wheels.
-	position.y = wheels.body.y / 64.0 - 6.0
-	intro_active = true
-	intro_stage = 1
-	ramp_angle = 0
-
-
-## update_gamestate's branch for game_inputmode 0 with game_replay_mode 1, then
-## the main loop's checks: the sequence ends when the car has stopped, or at
-## Space or Enter (get_kb_or_joy_flags & 0x30).
-func _step_intro(input: int) -> void:
-	game_frame += 1
-	if intro_stage != 0:
-		if ramp_angle < 0x1C2:
-			ramp_angle += 8
-		if intro_stage == 1 and ramp_angle > 0x180:
-			intro_stage = 2
-		if intro_stage == 2:
-			var angle: int = track_map.vm.get_var("track_angle")
-			var tile := track_map.gate_tile()
-			var cx := (tile.x << 10) + 0x200
-			var cz := ((29 - tile.y) << 10) + 0x200
-			var lx := floori(wheels.body.x) >> 6
-			var lz := floori(wheels.body.z) >> 6
-			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
-			if ahead <= 0xE4:
-				if speed != 0:
-					_player_op(INPUT_BRAKE)
-				else:
-					intro_stage = 0
-			elif speed < 0x500:
-				_player_op(INPUT_ACCELERATE)
-			else:
-				_player_op(0)
-	if intro_stage == 0 or (input & 0x30) != 0:
-		teleported = true
-		start_waiting(_start_pos, _start_heading)
 
 
 func _reset_wheels() -> void:
@@ -269,41 +167,8 @@ func mph() -> float:
 	return speed2 / 256.0
 
 
-## One game tick: player_op, then the debris (restunts.c runs sub_19BA0 after
-## the cars while any piece is flying).
-func step(input: int) -> void:
-	if intro_active:
-		_step_intro(input)
-		return
-	if input_mode == 0:
-		# Nothing runs while the race waits (the main loop keeps game_frame at 0);
-		# update_gamestate starts the race on the first non-zero input.
-		if input == 0:
-			return
-		set_input_mode(1)
-	game_frame += 1  # update_gamestate counts the frame before player_op
-	_count_to_race_end()
-	_player_op(input)
-	camera.step(self)  # sub_2298C, after player_op while game_inputmode is not 0
-	if debris.active:
-		debris.update(int(wheels.body.y))
-
-
-## update_gamestate after counting the frame: once a crash or the finish has set end_kind, the ticks
-## since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick more
-## each time, otherwise the race is over (byte_449DA; game_replay_mode is 0 here).
-func _count_to_race_end() -> void:
-	if end_kind == 0 or end_ticks >= end_ticks_needed:
-		return
-	end_ticks += 1
-	if end_ticks == end_ticks_needed and not race_over:
-		if crash_state == 1 and speed2 != 0:
-			end_ticks_needed += 1
-		else:
-			race_over = true
-
-
-func _player_op(input: int) -> void:
+## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
+func player_op(input: int, other: CarSim = null) -> void:
 	guide.begin_tick()
 	if crash_state != 0:
 		guide.crashed_tick()
@@ -444,11 +309,11 @@ func _hit_objects() -> void:
 			wheels.undo_pose()
 			return
 	var index := track_map.sign_tiles[(29 - tile_south) * TrackMap.SIZE + col]
-	if index != 0xFF and not signs_hit[index]:
+	if index != 0xFF and not state.signs_hit[index]:
 		if _collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos):
-			signs_hit[index] = true
+			state.signs_hit[index] = true
 			# state_op_unk(sign + 2, -car_rotate.x, speed2 * 0x580 / 0x3C00); our heading is -car_rotate.x
-			debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
+			state.debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
 			if _collides(p, TrackMap.GATE_BOX, post):
@@ -492,30 +357,45 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	return false
 
 
-## The original's update_crash_state (seg001.asm) for the player: 1 hit something, 2 fell in water,
-## 3 crossed the finish line, 5 a hard hit that also stops the car. Kind 4 (the time limit, from the
-## main loop) is not called yet.
+## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
+## something, 2 fell in water, 3 crossed the finish line, 4 the time limit (not called yet), 5 a hard
+## hit that also stops the car. Only the player's call counts towards the end of the race.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
 	crash_why = why
-	crash_frame = game_frame  # state.game_pEndFrame
-	crash_state = 2 if kind == 2 else (3 if kind == 3 else 1)
-	if crash_state == 1:
-		# update_crash_state: state_op_unk(player, car_rotate.x, 0); our heading is -car_rotate.x
-		debris.spawn(0, -heading_units, 0)
-	if crash_state == 3:
-		# game_frame + game_penalty + elapsed_time1 (0 until the replay buffer moves on after 12000
-		# frames, which is not ported); the race runs one more second (framespersec ticks)
-		total_finish = game_frame + guide.penalty
-		end_ticks_needed = TICKS_PER_SECOND
-	else:
-		end_ticks_needed = TICKS_PER_SECOND << 2  # game_impactSpeed is not kept
-	if end_kind == 0:
-		end_kind = crash_state  # game_3F6autoLoadEvalFlag: the kind, with 5 already turned into 1
-	if kind == 2 or kind == 5:
+	var stop := false
+	match kind:
+		1, 5:
+			stop = kind == 5
+			kind = 1
+			crash_state = 1
+			# state_op_unk(MplayerFlag, car_rotate.x, 0); our heading is -car_rotate.x
+			state.debris.spawn(1 if is_opponent else 0, -heading_units, 0)
+			if not is_opponent:
+				state.end_ticks_needed = TICKS_PER_SECOND << 2  # game_impactSpeed is not kept
+		2:
+			stop = true
+			crash_state = 2
+			if not is_opponent:
+				state.end_ticks_needed = TICKS_PER_SECOND << 2
+		3:
+			crash_state = 3
+			# game_frame (+ game_penalty for the player) + elapsed_time1 (0 until the replay buffer moves on
+			# after 12000 frames, which is not ported); the race runs one more second (framespersec ticks)
+			if is_opponent:
+				finish_frame = state.game_frame  # state.field_144
+			else:
+				finish_frame = state.game_frame + guide.penalty  # state.game_total_finish
+				state.end_ticks_needed = TICKS_PER_SECOND
+		4:
+			pass  # the time limit sets game_frame_in_sec = game_frames_per_sec = 1; not ported yet
+	if stop:
 		speed = 0
 		speed2 = 0
+	crash_frame = state.game_frame  # game_pEndFrame / game_oEndFrame
+	if state.end_kind == 0 and not is_opponent:
+		state.end_kind = kind  # game_3F6autoLoadEvalFlag
 
 
 func _units_to_rad(units: float) -> float:

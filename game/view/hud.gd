@@ -113,10 +113,10 @@ func update_timer() -> void:
 		return
 	_timer_sprite.visible = false
 	_seatbelt_sprite.visible = false
-	if _view.sim.input_mode == 0:
+	if _view.race.state.input_mode == 0:
 		# draw_ingame_text: while waiting at the start line (not during the start sequence, which
 		# is replay mode 1) the "epre" text of GAME.PRE, centred by font_op2_alt, at y 0x5A in FONTDEF
-		if not _view.sim.intro_active and _seatbelt_font != null and _seatbelt_text != "":
+		if not _view.race.state.intro_active and _seatbelt_font != null and _seatbelt_text != "":
 			var width := _seatbelt_font.text_width(_seatbelt_text)
 			var x := (320 - width) >> 1  # sar of (320 - width) rounded towards zero
 			_show_text(_seatbelt_sprite, _seatbelt_font, _seatbelt_text, x, 0x5A)
@@ -124,7 +124,7 @@ func update_timer() -> void:
 	# elapsed_time1 + elapsed_time2, which is game_frame here. DEVIATION (user's decision, until the
 	# evaluation screen exists): once the race is over after the finish, where the original leaves
 	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays.
-	var frames := _view.sim.total_finish if _view.sim.race_over and _view.sim.crash_state == 3 else _view.sim.game_frame
+	var frames := _view.sim.finish_frame if _view.race.state.race_over and _view.sim.crash_state == 3 else _view.race.state.game_frame
 	var text := GameFont.format_time(frames, CarSim.TICKS_PER_SECOND)
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
 
@@ -143,7 +143,7 @@ func update_messages() -> void:
 	_wrong_way_sprite.visible = false
 	_penalty_sprite.visible = false
 	var sim := _view.sim
-	if sim.input_mode == 0 or sim.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
+	if _view.race.state.input_mode == 0 or _view.race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
 		return
 	var guide := sim.guide
 	if guide.state45d == 1 or guide.state45d == 2:
@@ -271,9 +271,9 @@ func update_crack() -> void:
 	if _crack_sprite == null:
 		return
 	_crack_sprite.visible = false
-	if _view.sim.camera.mode != 0 or crack == null or _view.sim.crash_state != 1:
+	if _view.race.camera.mode != 0 or crack == null or _view.sim.crash_state != 1:
 		return
-	var count := crack.line_count(_view.sim.game_frame - _view.sim.crash_frame, CarSim.TICKS_PER_SECOND)
+	var count := crack.line_count(_view.race.state.game_frame - _view.sim.crash_frame, CarSim.TICKS_PER_SECOND)
 	if count != _crack_shown:
 		_crack_shown = count
 		var rows := _view.drive_camera.view_rows()
@@ -293,10 +293,10 @@ func update_sinking() -> void:
 	if _sink_rect == null:
 		return
 	_sink_rect.visible = false
-	if _view.sim.camera.mode != 0 or _view.sim.crash_state != 2:
+	if _view.race.camera.mode != 0 or _view.sim.crash_state != 2:
 		return
 	var limit := CarSim.TICKS_PER_SECOND * 4
-	var frames := mini(_view.sim.game_frame - _view.sim.crash_frame, limit)
+	var frames := mini(_view.race.state.game_frame - _view.sim.crash_frame, limit)
 	var view_rows := _view.drive_camera.view_rows()
 	var rows := view_rows.y * frames / limit
 	if rows <= 0:
@@ -317,7 +317,7 @@ func update_explosion() -> void:
 	if _explosion_sprite == null:
 		return
 	_explosion_sprite.visible = false
-	if _view.sim.crash_state != 1 or _view.sim.camera.mode == 0 or not _view.data.sprites.has("ex01"):
+	if _view.sim.crash_state != 1 or _view.race.camera.mode == 0 or not _view.data.sprites.has("ex01"):
 		return
 	var rect := _car_screen_rect()
 	if rect.size.x <= 0 or rect.size.y <= 0:

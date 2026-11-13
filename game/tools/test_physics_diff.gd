@@ -9,6 +9,7 @@ extends SceneTree
 ## SHOW=N differences printed in full (default 10). Exit code 1 on any difference.
 
 var _vm: BtoVm
+var _race: Race
 var _sim: CarSim
 var _car: CarData
 var _state := 0
@@ -76,7 +77,7 @@ func _run_track(dir: String, pre: ResFile) -> void:
 	for part in script:
 		for t in part[0]:
 			_tick += 1
-			_sim.step(part[1])
+			_race.step(part[1])
 	print("end: pos %s mph %.0f crash %d %s" % [str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why])
 
 
@@ -116,7 +117,7 @@ func _run_random(dir: String, pre: ResFile) -> void:
 		_context = "random t%d restart %d" % [t, restarts]
 		_local = t
 		_tick += 1
-		_sim.step(input)
+		_race.step(input)
 		if _sim.crash_state != 0 and _sim.speed2 == 0 and _sim.speed == 0:
 			restarts += 1
 			map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
@@ -165,7 +166,7 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 			_local = t
 			_tick += 1
 			_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
-			_sim.step(CarSim.INPUT_ACCELERATE)
+			_race.step(CarSim.INPUT_ACCELERATE)
 		if _bad != before or OS.get_environment("VERBOSE") != "":
 			print("%s: %d ticks differ, end pos %s crash %d %s" % [run[0], _bad - before, str(Vector3i(_sim.wheels.body / 64.0)), _sim.crash_state, _sim.crash_why])
 	print("extra: %d runs (gate, %d signs, edges)" % [runs.size(), map.signs.size()])
@@ -247,16 +248,15 @@ func _run_elements(pre: ResFile) -> void:
 						_sim.speed2 = _sim.speed
 					_tick += 1
 					_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
-					_sim.step(CarSim.INPUT_ACCELERATE)
+					_race.step(CarSim.INPUT_ACCELERATE)
 		print("%3d %s%s: %d ticks differ, crashes in the original's routine %d" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else "", _bad - before, _crashes - crashes_before])
 
 
 func _begin(map: TrackMap, start: Vector3, heading: float) -> void:
 	_vm = map.vm
-	_sim = CarSim.new(_car)
-	_sim.track_map = map
-	_sim.reset(start, heading)
-	_sim.set_input_mode(1)
+	_race = Race.new(map, _car)
+	_sim = _race.player
+	_race.place(start, heading)
 	_load_simd()
 	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
 	_vm.set_var("gameconfig.game_opponenttype", 0)
@@ -346,8 +346,8 @@ func _hook(stage: int) -> void:
 	_vm.mem[_state + _f["car_sumSurfAllWheels"]] = (front + rear) if p.on_ground else 0
 	_vm.mem[_state + _f["field_CF"]] = 0
 	_vm.mem[_state + _f["car_crashBmpFlag"]] = p.crash
-	_vm.set_var("state.game_inputmode", _sim.input_mode)
-	_vm.set_byte("game_replay_mode", 1 if _sim.intro_active else 0)
+	_vm.set_var("state.game_inputmode", _sim.state.input_mode)
+	_vm.set_byte("game_replay_mode", 1 if _sim.state.intro_active else 0)
 	_vm.tracing = OS.get_environment("TRACE") != "" and not _traced
 	_vm.trace.clear()
 	_vm.watch_log.clear()

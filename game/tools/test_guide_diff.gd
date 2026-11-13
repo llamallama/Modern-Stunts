@@ -13,6 +13,7 @@ extends SceneTree
 ## drives (default 40), SHOW=N differences printed (default 10). Exit code 1 on any difference.
 
 var _vm: BtoVm
+var _race: Race
 var _sim: CarSim
 var _pre := {}
 var _compared := 0
@@ -87,15 +88,14 @@ func _init() -> void:
 
 
 func _step(input: int) -> void:
-	_sim.step(input)
+	_race.step(input)
 	_process_compare()
 
 
 func _begin(car: CarData, map: TrackMap, pos: Vector3, heading: float) -> void:
-	_sim = CarSim.new(car)
-	_sim.track_map = map
-	_sim.reset(pos, heading)
-	_sim.set_input_mode(1)
+	_race = Race.new(map, car)
+	_sim = _race.player
+	_race.place(pos, heading)
 	_sim.tick_hook = _hook
 
 
@@ -215,7 +215,7 @@ func _process_compare() -> void:
 	if not diffs.is_empty():
 		_bad += 1
 		if _bad <= _show:
-			print("tick %d (frame %d): %s\n  before %s\n  asm    %s\n  port   %s" % [_compared, _sim.game_frame, str(diffs), str(_pre), str(asm), str(port)])
+			print("tick %d (frame %d): %s\n  before %s\n  asm    %s\n  port   %s" % [_compared, _sim.state.game_frame, str(diffs), str(_pre), str(asm), str(port)])
 	if port["45d"] == 1: _seen["arrow left"] += 1
 	if port["45d"] == 2: _seen["arrow right"] += 1
 	if port["45d"] == 3: _seen["wrong way"] += 1

@@ -11,16 +11,16 @@ var _angle := -1
 
 
 ## The truck's position is 36 units to the side and 0x1B6 behind the start tile's centre.
-func build(parent: Node3D, data: StuntsData, sim: CarSim, meshes: ShapeMesh) -> void:
+func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> void:
 	_meshes = meshes
 	_shape = data.shapes.get("truk")
-	if _shape == null or sim.track_map == null:
+	if _shape == null or race.map == null:
 		return
 	_node = MeshInstance3D.new()
 	parent.add_child(_node)
-	var vm := sim.track_map.vm
+	var vm := race.map.vm
 	var angle: int = vm.get_var("track_angle")
-	var tile := sim.track_map.gate_tile()
+	var tile := race.map.gate_tile()
 	var x := ((tile.x << 10) + 0x200
 			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x100), 0x24)
 			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1B6))
@@ -32,13 +32,13 @@ func build(parent: Node3D, data: StuntsData, sim: CarSim, meshes: ShapeMesh) -> 
 	_node.rotation.y = -TAU * float(angle) / 1024.0
 
 
-func update(sim: CarSim) -> void:
+func update(race: Race) -> void:
 	if _node == null:
 		return
-	_node.visible = sim.input_mode == 0
-	if not _node.visible or _angle == sim.ramp_angle:
+	_node.visible = race.state.input_mode == 0
+	if not _node.visible or _angle == race.ramp_angle:
 		return
-	_angle = sim.ramp_angle
+	_angle = race.ramp_angle
 	if not _meshes_by_angle.has(_angle):
 		var c := BtoVm.multiply_and_scale(BtoVm.cos_fast(_angle), 0x24)
 		var z := BtoVm.multiply_and_scale(BtoVm.sin_fast(_angle), 0x24) + 0x38

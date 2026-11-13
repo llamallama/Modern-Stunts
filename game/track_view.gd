@@ -13,6 +13,8 @@ var track: Track
 var meshes: ShapeMesh  # cars, crash pieces, colors
 var track_meshes: TrackMesh  # every track shape: roads, scenery, signs (see track_mesh.gd)
 var camera: Camera3D
+## The race in drive mode; `sim` is its player's car (for pictures without a race, a car on its own).
+var race: Race
 var sim: CarSim
 var dashboard: Dashboard
 var game_frame := 0  # state.game_frame
@@ -126,7 +128,7 @@ func _drive_shots(flags: Dictionary) -> void:
 	for i in shots.size():
 		while done < int(shots[i]):
 			_remember_pose()
-			sim.step(input)
+			race.step(input)
 			_after_step()
 			if Debug.ENABLED and flags.has("crash-at") and done == int(flags["crash-at"]):
 				sim.crash(int(flags.get("crash-kind", "1")), "debug")
@@ -174,13 +176,16 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if car == null or shape == null:
 		push_error("Cannot load car %s" % car_id)
 		return
-	sim = CarSim.new(car)
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
+	var map: TrackMap = null
 	if pre != null and pre.chunks.has("wall"):
-		sim.track_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		scenery.build_signs(sim.track_map.signs)
+		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	race = Race.new(map, car)
+	sim = race.player
+	if map != null:
+		scenery.build_signs(map.signs)
 		_debris.build(self)
-		_truck.build(self, data, sim, meshes)
+		_truck.build(self, data, race, meshes)
 	car_view.setup(self, shape, meshes)
 	var flags := _flags()
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
@@ -219,21 +224,20 @@ func _reset_car() -> void:
 	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
 	if _start_place.size() == 3:
 		# --place starts racing there at once (no truck, no waiting)
-		sim.set_input_mode(1)
-		sim.reset(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
-	elif sim.track_map != null and not (Debug.ENABLED and _flags().has("no-intro")):
-		sim.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
+		race.place(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
+	elif race.map != null and not (Debug.ENABLED and _flags().has("no-intro")):
+		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
-		sim.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
 	_remember_pose()
 	_accum = 0.0
 	game_frame = 0
-	sim.camera.start_game()
+	race.camera.start_game()
 	if Debug.ENABLED:
 		# --camera=N starts in camera mode N (0-3), --dash=0 without the dashboard
-		sim.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
-		sim.camera.dashboard_on = _flags().get("dash", "1") != "0"
-	drive_camera.set_mode(sim.camera.mode)
+		race.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
+		race.camera.dashboard_on = _flags().get("dash", "1") != "0"
+	drive_camera.set_mode(race.camera.mode)
 
 
 ## car_posWorld1 >> 6: the body's position in whole world units (original axes).
@@ -250,8 +254,8 @@ func _remember_pose() -> void:
 
 ## Called after every sim tick: the end of the start sequence moves the car.
 func _after_step() -> void:
-	if sim.teleported:
-		sim.teleported = false
+	if race.teleported:
+		race.teleported = false
 		_remember_pose()
 		drive_camera.refresh_pose(true)
 	else:
@@ -306,7 +310,7 @@ func _process_drive(delta: float) -> void:
 				_rec_save()
 		_recorder.tick += 1
 		_remember_pose()
-		sim.step(input)
+		race.step(input)
 		game_frame += 1
 		_accum -= tick
 		_after_step()
@@ -318,15 +322,15 @@ func _update_drive_view(alpha: float) -> void:
 	var sim_pos := _prev_pos.lerp(sim.position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
 	car_view.place(_prev_body.lerp(_car_body(), alpha), _prev_basis.slerp(sim.body_basis(), alpha), sim)
-	if sim.camera.mode == 0:
+	if race.camera.mode == 0:
 		car_view.node.visible = false  # frame.c camera mode 0: the own car is not drawn
 	drive_camera.place(alpha, pos, car_view.node.basis)
-	scenery.update_signs(sim.signs_hit)
-	_debris.update(sim, car_view.node, track_meshes)
+	scenery.update_signs(race.state.signs_hit)
+	_debris.update(race, car_view.node, track_meshes)
 	car_view.update_wheels(sim, camera)
 	hud.update()
 	scenery.update_animated(game_frame)
-	_truck.update(sim)
+	_truck.update(race)
 	scenery.update_line_visibility(camera)
 	free_camera.sync_from_camera()
 

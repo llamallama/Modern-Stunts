@@ -61,9 +61,9 @@ func _init() -> void:
 					best = absf(mid)
 					lane = mid
 			var start := center - fwd * 1800.0 + perp * lane
-			var sim := CarSim.new(car)
-			sim.track_map = map
-			sim.reset(Vector3(start.x, 0, start.y - CarSim.Z_OFFSET), h)
+			var race := Race.new(map, car)
+			var sim := race.player
+			race.place(Vector3(start.x, 0, start.y - CarSim.Z_OFFSET), h)
 			var min_y := 1e9
 			var max_y := -1e9
 			var max_pitch := 0.0
@@ -77,7 +77,7 @@ func _init() -> void:
 				var steer := 0
 				if OS.get_environment("STEER") != "" and t >= int(OS.get_environment("S_FROM")) and t < int(OS.get_environment("S_TO")):
 					steer = int(OS.get_environment("STEER"))
-				sim.step(CarSim.INPUT_ACCELERATE | steer)
+				race.step(CarSim.INPUT_ACCELERATE | steer)
 				if OS.get_environment("DETAIL") != "" and flip == int(OS.get_environment("DETAIL")) and t >= int(OS.get_environment("FROM")) and t < int(OS.get_environment("TO")):
 					var al := (Vector2(sim.position.x, sim.position.z + CarSim.Z_OFFSET) - center).dot(fwd)
 					var hit0 := map.probe3(Vector3i(sim.wheels.whl1[0]), Vector3i(sim.wheels.whl1[0]))

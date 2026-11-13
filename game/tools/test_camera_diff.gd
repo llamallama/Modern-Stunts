@@ -15,15 +15,14 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var vm := map.vm
-	var sim := CarSim.new(car)
-	sim.track_map = map
+	var race := Race.new(map, car)
+	var sim := race.player
 	var start := Vector3.ZERO
 	for r in Track.SIZE:
 		for c in Track.SIZE:
 			if TrackMap.START_ELEMENTS.has(map.item_at(c, r)):
 				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-	sim.reset(start + Vector3(36, 0, 210), PI)  # heading south is not the track's; the drive below goes where it goes
-	sim.set_input_mode(1)
+	race.place(start + Vector3(36, 0, 210), PI)  # heading south is not the track's; the drive below goes where it goes
 	vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
 	vm.set_byte("followOpponentFlag", 0)
 	vm.set_var("gameconfig.game_opponenttype", 0)
@@ -35,21 +34,21 @@ func _init() -> void:
 	var script := [[200, 1], [60, 1 | 4], [100, 1], [80, 1 | 8], [150, 1], [100, 2], [80, 0]]
 	for part in script:
 		for t in part[0]:
-			var before_vec := sim.camera.vec1
-			var before_index := sim.camera.path_index
-			sim.step(part[1])
+			var before_vec := race.camera.vec1
+			var before_index := race.camera.path_index
+			race.step(part[1])
 			ticks += 1
 			_load_state(vm, sim, before_vec, before_index)
 			vm.run_camera_follow()
 			var asm_vec := Vector3i(_word(vm, "state.game_vec1", 0), _word(vm, "state.game_vec1", 2), _word(vm, "state.game_vec1", 4))
 			var asm_index := vm.get_byte("state.field_3F7")
-			if asm_vec != sim.camera.vec1 or asm_index != sim.camera.path_index:
+			if asm_vec != race.camera.vec1 or asm_index != race.camera.path_index:
 				follow_bad += 1
 				if follow_bad <= 5:
-					print("tick %d: follow differs: asm %s/%d port %s/%d" % [ticks, asm_vec, asm_index, sim.camera.vec1, sim.camera.path_index])
+					print("tick %d: follow differs: asm %s/%d port %s/%d" % [ticks, asm_vec, asm_index, race.camera.vec1, race.camera.path_index])
 			for mode in range(1, 4):
-				sim.camera.mode = mode
-				var port := sim.camera.pose(sim)
+				race.camera.mode = mode
+				var port := race.camera.pose(sim)
 				var asm := vm.run_camera_pose(mode)
 				var d := (Vector3(port.pos) - Vector3(asm.pos)).length()
 				var dh := absi(posmod(port.heading - asm.heading + 512, 1024) - 512)
@@ -60,7 +59,7 @@ func _init() -> void:
 					pose_bad[mode] += 1
 					if pose_bad[mode] <= 3:
 						print("tick %d mode %d: asm pos %s h %d p %d, port pos %s h %d p %d" % [ticks, mode, asm.pos, asm.heading, asm.pitch, port.pos, port.heading, port.pitch])
-			sim.camera.mode = 0
+			race.camera.mode = 0
 	print("%d ticks: sub_2298C differs on %d; pose differs on modes 1/2/3: %d / %d / %d (worst %d / %d / %d)" % [ticks, follow_bad, pose_bad[1], pose_bad[2], pose_bad[3], pose_worst[1], pose_worst[2], pose_worst[3]])
 	quit(0 if follow_bad == 0 and pose_bad[1] + pose_bad[2] + pose_bad[3] == 0 else 1)
 
@@ -87,7 +86,7 @@ func _load_state(vm: BtoVm, sim: CarSim, vec1: Vector3i, index: int) -> void:
 	vm.set_var("state.playerstate.car_trackdata3_index", sim.guide.path_index)
 	vm.set_byte("state.field_45B", sim.guide.state45b)
 	vm.set_byte("state.field_45C", sim.guide.state45c)
-	vm.set_var("state.game_frame", sim.game_frame)
+	vm.set_var("state.game_frame", sim.state.game_frame)
 	vm.set_var_at("state.game_vec1", 0, vec1.x)
 	vm.set_var_at("state.game_vec1", 2, vec1.y)
 	vm.set_var_at("state.game_vec1", 4, vec1.z)
