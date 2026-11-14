@@ -1,7 +1,8 @@
 class_name CarMenu
 extends RefCounted
-## run_car_menu (asmorig/seg000.asm) for the player's car: the game folder's CAR*.RES (the first 32
-## found, sorted), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
+## run_car_menu (asmorig/seg000.asm) for the player's car: every car of the game folder and the custom
+## car folders, sorted (DEVIATION, the user's choice: the original lists the game folder's first 32
+## CAR*.RES), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
 ## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
 ## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
 ## Space and Esc all press the picked one. Not yet: the opponent's car (arg_opponenttype, its picture
@@ -34,16 +35,9 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-## The car ids as file_combine_and_find("car*", ".res") and file_find_next give them, at most 32,
-## sorted with strcmp.
+## The car ids (StuntsData.car_ids: the game folder and cars/, no limit), sorted as strcmp would.
 func car_ids() -> PackedStringArray:
-	var ids := PackedStringArray()
-	for f in DirAccess.get_files_at(screen.data_dir):
-		var u := f.to_upper()
-		if u.begins_with("CAR") and u.ends_with(".RES") and u.length() <= 11 and ids.size() < 32:
-			ids.append(u.substr(3, u.length() - 7))
-	ids.sort()
-	return ids
+	return StuntsData.car_ids(screen.data_dir)
 
 
 ## Runs the menu; config's car, paint and transmission change as the player picks them.
@@ -75,9 +69,10 @@ func run(config: Dictionary) -> void:
 	while true:
 		if index != prev_index:
 			var id := ids[index]
-			shape = StuntsData.load_car_chunk(screen.data_dir, id, "car0")
-			var car := CarData.load_car(screen.data_dir, id)
-			var res := ResFile.load_file(screen.data_dir.path_join("CAR%s.RES" % id))
+			var dir := StuntsData.car_dir(screen.data_dir, id)
+			shape = StuntsData.load_car_chunk(dir, id, "car0")
+			var car := CarData.load_car(dir, id)
+			var res := ResFile.load_file(dir.path_join("CAR%s.RES" % id))
 			paint_count = shape.num_paints if shape != null else 1
 			wnd.reset_clip()
 			wnd.clear(0)
