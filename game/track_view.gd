@@ -60,7 +60,7 @@ var launch_flags := {}
 var from_menu := false
 ## The race has been left (from_menu): nothing runs, the last picture stays.
 var halted := false
-## It was left with Esc (the replay menu's Return to Evaluation), not at its end.
+## It was left with Esc (the drive ended by update_crash_state(4), for the replay panel), not at its end.
 var escaped := false
 
 signal left_race
@@ -410,6 +410,30 @@ func _leave_race() -> void:
 	left_race.emit()
 
 
+## The replay menu's Continue Driving and Re-Start Driving (loc_2444C, loc_24416, then loc_244B0): the
+## race goes on from where it stopped (the end of the drive cleared: game_3F6autoLoadEvalFlag,
+## game_frame_in_sec), or from the start line (init_game_state); either way camera mode 0 with the
+## dashboard, not following the opponent, no penalty shown.
+func resume_drive(restart: bool) -> void:
+	if restart:
+		_rec_event("r")
+		_reset_car()
+	else:
+		race.state.end_kind = 0
+		race.state.end_ticks = 0
+		race.state.end_ticks_needed = 1
+		race.state.race_over = false
+	race.camera.mode = 0
+	race.camera.dashboard_on = true
+	race.state.follow_opponent = false
+	race.player.guide.show_penalty = 0
+	drive_camera.set_mode(0)
+	_accum = 0.0
+	escaped = false
+	halted = false
+	set_process_unhandled_input(true)
+
+
 func _process(delta: float) -> void:
 	if _scripted or halted:
 		return
@@ -454,8 +478,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_rec_event(code)
 					drive_camera.key(code)
 			KEY_ESCAPE:
-				# DEVIATION until the replay panel exists: Esc opens it and its menu in the original; here
-				# it is that menu's Return to Evaluation at once (update_crash_state(4, 0), the race over)
+				# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
+				# shows the replay panel (the menus' ReplayPanel)
 				if from_menu and not halted and race != null:
 					race.player.crash(4)
 					escaped = true

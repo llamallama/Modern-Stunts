@@ -25,7 +25,8 @@
   - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
   - Options menu: title and version, Music and Sound effects toggles (settings only until sound), Exit to DOS, Done; input device, Load replay and graphic level do nothing yet
-  - Let's Drive starts the race; its end (or Esc, until the replay panel) goes to the evaluation
+  - Let's Drive starts the race; its end goes to the evaluation
+  - Replay panel after Esc (drawn, stopped at the end; its playback buttons do nothing yet) and its Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving, Main Menu (Load/Save REPLAY, Display Options do nothing yet)
   - Calculating Opponent Time: the opponent races on to its finish after the player's
   - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu; View Replay does nothing yet
 - Race start

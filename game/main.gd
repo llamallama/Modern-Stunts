@@ -60,6 +60,7 @@ func _track_file(config: Dictionary) -> String:
 ## on screen (frozen) under the menus' see-through screen, as the original's screen still shows it,
 ## until free_race; returns it.
 func run_game(config: Dictionary) -> TrackView:
+	free_race()
 	_race = TRACK_VIEW.instantiate()
 	_race.launch_flags = {
 		"data-dir": _screen.data_dir,
@@ -74,6 +75,17 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
 	_race.from_menu = true
 	add_child(_race)
+	return await _until_left()
+
+
+## The race goes on (Continue or Re-Start Driving from the replay menu) until it is left again.
+func resume_race(restart: bool) -> TrackView:
+	_screen.set_see_through(false)
+	_race.resume_drive(restart)
+	return await _until_left()
+
+
+func _until_left() -> TrackView:
 	_show_menus(false)
 	await _race.left_race
 	_race.set_process_unhandled_input(false)

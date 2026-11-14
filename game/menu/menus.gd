@@ -3,7 +3,7 @@ extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
 ## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor,
-## the replay panel and the idle demo (DEFAULT.RPL).
+## the replay itself and the idle demo (DEFAULT.RPL).
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -37,6 +37,8 @@ var screens := {
 	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
 	"track": func() -> Object: return TrackMenu.new(self),
 	"options": func() -> Object: return OptionsMenu.new(self),
+	# after Esc in a race (menus.race_view); run returns "continue", "restart" or "main_menu"
+	"replay": func() -> Object: return ReplayPanel.new(self),
 	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
 	"evaluation": func() -> Object: return EvalScreen.new(self),
 	# "track_editor": the track menu opens it when it is here (not yet)
@@ -55,6 +57,8 @@ var race_view: TrackView
 var eval_picks := [0, 0, 0]
 ## byte_459E0: the last name given for a high score.
 var last_name := ""
+## byte_3E9DB: the replay panel's focused button (the menu button at first).
+var replay_focus := 6
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
 var _blink_time := 0
 var _blink_colour := 0
@@ -122,9 +126,22 @@ func drive() -> void:
 		show_waiting()
 		await screen.frame()
 		race_view = await game.run_game(config)
-		if not race_view.escaped:
-			# run_game's end: only a race that ended by itself (game_replay_mode 0)
-			await OpponentTime.run(screen, screen.data_dir, race_view)
+		# Esc ended the drive: the replay panel, until its menu goes on driving or to the main menu
+		var to_main_menu := false
+		while race_view.escaped:
+			var action: Variant = await open("replay", config) if screens.has("replay") else "main_menu"
+			if action == "main_menu":
+				to_main_menu = true
+				break
+			race_view = await game.resume_race(action == "restart")
+		if to_main_menu:
+			# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
+			race_view = null
+			waitflag = 0x64
+			await screen.check_input()
+			return
+		# run_game's end for a race that ended by itself (game_replay_mode 0)
+		await OpponentTime.run(screen, screen.data_dir, race_view)
 		waitflag = 0x64
 		await screen.check_input()
 		var choice: Variant = 2
@@ -203,6 +220,7 @@ func run_menu() -> int:
 			drawn = selected
 			await screen.blit_to_video(wnd, drawn_mode)
 			drawn_mode = -2
+			game.free_race()  # a race left from its replay menu was still shown under the screen
 			_blink_time = 0
 			_blink_colour = 0
 			idle_counter = 0
