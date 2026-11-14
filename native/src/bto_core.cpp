@@ -137,6 +137,9 @@ int64_t BtoCore::ea(const BtoOperand &o) {
 		case 2:
 			a += cs << 4;
 			break;
+		case 3:
+			a += ss << 4;
+			break;
 	}
 	return a;
 }

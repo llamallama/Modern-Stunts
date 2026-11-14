@@ -1064,6 +1064,8 @@ func _ea(o: Array) -> int:
 			a += es << 4
 		2:
 			a += cs << 4
+		3:
+			a += ss << 4
 	return a
 
 

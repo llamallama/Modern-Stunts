@@ -5,7 +5,7 @@ class_name BtoData
 const OPS := ["mov", "cmp", "add", "sub", "shl", "sar", "test", "or", "xchg", "call", "push", "pop", "les", "imul", "neg", "inc", "dec", "cwd", "cbw", "jmp", "jz", "jnz", "jl", "jle", "jg", "jge", "jb", "jbe", "ja", "jnb", "retf", "and", "sbb", "adc", "xor", "shr", "lea", "movsw", "idiv", "rcr", "div", "repmovsw", "mul", "rcl", "loop", "nop", "jns", "lds", "movsb", "repnescasb", "not", "in", "out", "stc", "clc", "retn", "callfar", "callnear"]
 
 ## [opcode, size in bits, destination, source]; operands: [0, reg] [1, imm]
-## [2, base1, base2, disp, 1 if ES] [3, pc] [4, table] [5, native].
+## [2, base1, base2, disp, segment: 0 ds (ss through bp), 1 es, 2 cs, 3 ss] [3, pc] [4, table] [5, native].
 const PROGRAM := [
 	[10, 16, [0, 5], null],
 	[0, 16, [0, 5], [0, 4]],
@@ -14561,7 +14561,7 @@ const PROGRAM := [
 	[0, 8, [0, 8], [2, 3, 6, 7, 0]],
 	[0, 16, [0, 3], [0, 1]],
 	[2, 16, [0, 3], [0, 5]],
-	[0, 8, [2, 3, -1, -10, 0], [0, 8]],
+	[0, 8, [2, 3, -1, -10, 3], [0, 8]],
 	[15, 16, [0, 1], null],
 	[1, 16, [0, 1], [1, 4]],
 	[22, 16, [3, 14549], null],
@@ -14695,7 +14695,7 @@ const PROGRAM := [
 	[0, 8, [0, 8], [2, 3, 6, 6, 0]],
 	[0, 16, [0, 3], [0, 1]],
 	[2, 16, [0, 3], [0, 5]],
-	[0, 8, [2, 3, -1, -10, 0], [0, 8]],
+	[0, 8, [2, 3, -1, -10, 3], [0, 8]],
 	[15, 16, [0, 1], null],
 	[1, 16, [0, 1], [1, 4]],
 	[22, 16, [3, 14683], null],

@@ -169,6 +169,16 @@ func _instructions() -> void:
 	_vm.pc = 0
 	_vm._run()
 	_expect("loop runs cx times", [_vm.regs[0], _vm.regs[1]], [5, 0])
+	# segments: an ss: override with bx as base (audio_map_song_instruments' name buffer) against plain ds
+	_vm.program = [[BtoVm.MOV, 8, [2, 3, -1, -10, 3], [0, 8]], [BtoVm.MOV, 8, [2, 3, -1, -10, 0], [0, 9]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0x55, 0x66, 0, 0xE110, BtoVm.STACK_TOP, 0, 0, 0]
+	_vm.ds = 0x100
+	_vm.ss = 0
+	_vm.pc = 0
+	_vm._run()
+	_expect("ss: override", _vm.mem[0xE106], 0x55)
+	_expect("ds without override", _vm.mem[0x1000 + 0xE106], 0x66)
+	_vm.ds = 0
 	_vm.program = BtoData.PROGRAM
 
 

@@ -14,7 +14,7 @@
 
 struct BtoOperand {
 	// kind: -1 none, 0 register, 1 immediate, 2 memory, 3 program counter, 4 jump table, 5 native;
-	// a, b, c, d: [0] reg; [1] value; [2] base1, base2, disp, segment (0 ds/ss, 1 es, 2 cs);
+	// a, b, c, d: [0] reg; [1] value; [2] base1, base2, disp, segment (0 ds, or ss through bp; 1 es, 2 cs, 3 ss);
 	// [3] pc; [4] table index, register; [5] native index
 	int32_t kind, a, b, c, d;
 };
