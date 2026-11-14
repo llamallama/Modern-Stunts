@@ -14,14 +14,20 @@ uniform sampler2D palette_tex : filter_nearest;
 uniform sampler2D layer_tex : filter_nearest;
 uniform sampler2D scene_tex : filter_linear;
 uniform bool has_layer = false;
+uniform bool see_through = false;
 void fragment() {
 	float i = texture(TEXTURE, UV).r;
 	vec3 c = texture(palette_tex, vec2((i * 255.0 + 0.5) / 256.0, 0.5)).rgb;
+	float a = 1.0;
 	if (has_layer && texture(layer_tex, UV).r > 0.0) {
-		vec4 s = texture(scene_tex, UV);
-		c = mix(c, s.rgb, s.a);
+		if (see_through) {
+			a = 0.0;
+		} else {
+			vec4 s = texture(scene_tex, UV);
+			c = mix(c, s.rgb, s.a);
+		}
 	}
-	COLOR = vec4(c, 1.0);
+	COLOR = vec4(c, a);
 }
 """
 
@@ -71,6 +77,10 @@ var _texture: ImageTexture
 var _layer_texture: ImageTexture
 ## The 3D picture shown where `video`'s layer is set (null: none).
 var _scene: Texture2D
+## Where `video`'s layer is set the screen is clear and what is under it shows (the race's last
+## picture, which the original's screen still holds when the menus come back).
+var _see_through := false
+var _back: ColorRect
 ## The mouse pointer: mmou's 0 pixels in smou's colours (its mask is 0 or 0xFF and smou 0 where the
 ## mask is 0xFF, so the and-then-or of mouse_draw_transparent is a transparent sprite), drawn above
 ## everything, the 3D car of the car menu too.
@@ -93,6 +103,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(back)
+	_back = back
 	_rect = TextureRect.new()
 	_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_rect.stretch_mode = TextureRect.STRETCH_SCALE
@@ -140,7 +151,7 @@ func refresh() -> void:
 	else:
 		_texture.update(_index_image)
 	var mat := _rect.material as ShaderMaterial
-	var show := _scene != null and not video.layer.is_empty()
+	var show := (_scene != null or _see_through) and not video.layer.is_empty()
 	mat.set_shader_parameter("has_layer", show)
 	if show:
 		var layer_image := Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.layer)
@@ -150,6 +161,13 @@ func refresh() -> void:
 		else:
 			_layer_texture.update(layer_image)
 	_layout()
+
+
+## The screen clear where `video`'s layer is set, so the race under it shows (no black around it).
+func set_see_through(on: bool) -> void:
+	_see_through = on
+	_back.visible = not on
+	(_rect.material as ShaderMaterial).set_shader_parameter("see_through", on)
 
 
 ## The 3D picture for the layer of `video` (Bitmap8.layer), or null.

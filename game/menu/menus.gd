@@ -2,7 +2,8 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor, the idle demo (DEFAULT.RPL) and the evaluation screen.
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor,
+## the replay panel and the idle demo (DEFAULT.RPL).
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -36,6 +37,8 @@ var screens := {
 	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
 	"track": func() -> Object: return TrackMenu.new(self),
 	"options": func() -> Object: return OptionsMenu.new(self),
+	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
+	"evaluation": func() -> Object: return EvalScreen.new(self),
 	# "track_editor": the track menu opens it when it is here (not yet)
 }
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
@@ -46,6 +49,12 @@ var waitflag := 0xB4
 var idle_counter := 0
 ## Set by exit_to_dos: run() returns and the program ends.
 var quitting := false
+## The race just over (its last picture still shown), for the evaluation screen.
+var race_view: TrackView
+## end_hiscore's last picks of the opponent's texts (word_40D40, end_hiscore_random, word_40D44).
+var eval_picks := [0, 0, 0]
+## byte_459E0: the last name given for a high score.
+var last_name := ""
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
 var _blink_time := 0
 var _blink_colour := 0
@@ -82,14 +91,7 @@ func run() -> void:
 					-1:
 						state = "intro"
 					0:
-						show_waiting()
-						await screen.frame()
-						await game.run_game(config)
-						waitflag = 0x64
-						await screen.check_input()
-						screen.video.reset_clip()
-						screen.video.clear(0)
-						show_waiting()
+						await drive()
 					_:
 						await screen.check_input()
 						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
@@ -106,14 +108,46 @@ func exit_to_dos() -> void:
 	quitting = true
 
 
-## Runs screen `id` from `screens` on `cfg`.
-func open(id: String, cfg: Dictionary) -> void:
-	await screens[id].call().run(cfg)
+## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
+func open(id: String, cfg: Dictionary) -> Variant:
+	return await screens[id].call().run(cfg)
+
+
+## stuntsmain from _do_game1: the race (run_game), the opponent's time when it was still racing
+## (OpponentTime), then the evaluation screen (end_hiscore) until it says the main menu; its Drive
+## starts the race again. The race's last picture stays under the screens until the evaluation's
+## first picture covers it.
+func drive() -> void:
+	while true:
+		show_waiting()
+		await screen.frame()
+		race_view = await game.run_game(config)
+		if not race_view.escaped:
+			# run_game's end: only a race that ended by itself (game_replay_mode 0)
+			await OpponentTime.run(screen, screen.data_dir, race_view)
+		waitflag = 0x64
+		await screen.check_input()
+		var choice: Variant = 2
+		if screens.has("evaluation"):
+			choice = await open("evaluation", config)
+		game.free_race()
+		race_view = null
+		if choice != 1:
+			return
 
 
 ## intro_draw_text: the text at (x + 1, y + 1) in `shadow`, then at (x, y) in `colour`.
 static func draw_shadowed(b: Bitmap8, font: GameFont, s: String, x: int, y: int, colour: int, shadow: int) -> void:
 	b.text(font, s, x + 1, y + 1, shadow)
+	b.text(font, s, x, y, colour)
+
+
+## hiscore_draw_text: the text at the four diagonal neighbours in `outline`, then at (x, y) in `colour`.
+static func draw_outlined(b: Bitmap8, font: GameFont, s: String, x: int, y: int, colour: int, outline: int) -> void:
+	b.text(font, s, x + 1, y + 1, outline)
+	b.text(font, s, x - 1, y + 1, outline)
+	b.text(font, s, x + 1, y - 1, outline)
+	b.text(font, s, x - 1, y - 1, outline)
 	b.text(font, s, x, y, colour)
 
 

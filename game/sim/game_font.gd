@@ -124,6 +124,17 @@ static func format_time(frames: int, framespersec: int, fraction := false) -> St
 	return text
 
 
+## print_int_as_string_maybe(value, zeros, width): itoa, then cut from the left or padded to `width`
+## with spaces, or zeros if asked.
+static func pad_int(value: int, width: int, zeros: bool) -> String:
+	var s := str(value)
+	if s.length() > width:
+		s = s.substr(s.length() - width)
+	while s.length() < width:
+		s = ("0" if zeros else " ") + s
+	return s
+
+
 ## print_int_as_string_maybe: itoa, then cut from the left or pad with spaces to width 2, zeros if asked.
 static func _pad(value: int, zeros: bool) -> String:
 	var s := str(value)

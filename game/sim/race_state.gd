@@ -28,6 +28,21 @@ var race_over := false
 var opponent_near := 0
 ## followOpponentFlag: the cameras follow the opponent (key T).
 var follow_opponent := false
+## The race's statistics (GAMESTATE game_travDist ... game_jumpCount): the player's speed2 added up
+## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
+## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
+## player's speed at its crash, the highest speed of either car and the player's jumps.
+var trav_dist := 0
+var total_finish := 0
+var field_144 := 0
+var p_end_frame := 0
+var o_end_frame := 0
+var penalty := 0
+var impact_speed := 0
+var top_speed := 0
+var jump_count := 0
+## gState_*: the statistics as update_crash_state last copied them (the evaluation screen reads these).
+var stats := {}
 var _vm: BtoVm
 
 
@@ -38,6 +53,16 @@ func _init(vm: BtoVm = null) -> void:
 ## init_game_state: everything back to the start of a race.
 func reset(sign_count: int) -> void:
 	game_frame = 0
+	trav_dist = 0
+	total_finish = 0
+	field_144 = 0
+	p_end_frame = 0
+	o_end_frame = 0
+	penalty = 0
+	impact_speed = 0
+	top_speed = 0
+	jump_count = 0
+	stats = {}
 	end_kind = 0
 	end_ticks = 0
 	end_ticks_needed = 1
@@ -47,6 +72,14 @@ func reset(sign_count: int) -> void:
 	signs_hit.clear()
 	signs_hit.resize(sign_count)
 	debris.clear()
+
+
+## update_crash_state's copy of the statistics into gState_* (not while a replay plays, byte_43966 & 4,
+## which the port does not have yet).
+func copy_stats() -> void:
+	stats = {"trav_dist": trav_dist, "frame": game_frame, "total_finish": total_finish, "field_144": field_144,
+		"p_end_frame": p_end_frame, "o_end_frame": o_end_frame, "penalty": penalty,
+		"impact_speed": impact_speed, "top_speed": top_speed, "jump_count": jump_count}
 
 
 func set_input_mode(mode: int) -> void:

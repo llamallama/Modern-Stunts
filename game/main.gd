@@ -56,8 +56,10 @@ func _track_file(config: Dictionary) -> String:
 	return path if path != "" else _screen.data_dir.path_join(str(config["track"]) + ".TRK")
 
 
-## run_game: the race with this gameconfig, until the player leaves it.
-func run_game(config: Dictionary) -> void:
+## run_game: the race with this gameconfig, until it is over or the player leaves it. The race stays
+## on screen (frozen) under the menus' see-through screen, as the original's screen still shows it,
+## until free_race; returns it.
+func run_game(config: Dictionary) -> TrackView:
 	_race = TRACK_VIEW.instantiate()
 	_race.launch_flags = {
 		"data-dir": _screen.data_dir,
@@ -74,6 +76,17 @@ func run_game(config: Dictionary) -> void:
 	add_child(_race)
 	_show_menus(false)
 	await _race.left_race
-	_race.queue_free()
-	_race = null
+	_race.set_process_unhandled_input(false)
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
 	_show_menus(true)
+	return _race
+
+
+## The race's picture taken away (once the evaluation screen covers it).
+func free_race() -> void:
+	if _race != null:
+		_race.queue_free()
+		_race = null
+	_screen.set_see_through(false)

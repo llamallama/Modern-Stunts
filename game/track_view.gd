@@ -58,6 +58,10 @@ var _flag_cache := {}
 ## line's), and Esc leaves the race (left_race).
 var launch_flags := {}
 var from_menu := false
+## The race has been left (from_menu): nothing runs, the last picture stays.
+var halted := false
+## It was left with Esc (the replay menu's Return to Evaluation), not at its end.
+var escaped := false
 
 signal left_race
 
@@ -360,6 +364,12 @@ func _process_drive(delta: float) -> void:
 		game_frame += 1
 		_accum -= tick
 		_after_step()
+		if from_menu and race.state.race_over:
+			# run_game: the race's end (a finish or crash; not the time limit, which opens the replay
+			# panel) leaves for the opponent's time and the evaluation screen
+			_update_drive_view(1.0)
+			_leave_race()
+			return
 	_update_drive_view(_accum / tick)
 
 
@@ -394,8 +404,14 @@ func _update_drive_view(alpha: float) -> void:
 	free_camera.sync_from_camera()
 
 
+## The race over or left: the menus take over (their evaluation screen), the picture stays.
+func _leave_race() -> void:
+	halted = true
+	left_race.emit()
+
+
 func _process(delta: float) -> void:
-	if _scripted:
+	if _scripted or halted:
 		return
 	if _drive and not _free:
 		_process_drive(delta)
@@ -438,9 +454,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_rec_event(code)
 					drive_camera.key(code)
 			KEY_ESCAPE:
-				# DEVIATION until the replay panel and the evaluation screen exist: Esc goes back to the menu
-				if from_menu:
-					left_race.emit()
+				# DEVIATION until the replay panel exists: Esc opens it and its menu in the original; here
+				# it is that menu's Return to Evaluation at once (update_crash_state(4, 0), the race over)
+				if from_menu and not halted and race != null:
+					race.player.crash(4)
+					escaped = true
+					_leave_race()
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")

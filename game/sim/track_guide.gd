@@ -199,6 +199,8 @@ func tail(sim: CarSim) -> void:
 					penalty_time = counter * fps * 3
 					show_penalty = (fps << 2) & 0xFF
 					penalty += penalty_time
+					if sim.state != null:
+						sim.state.penalty = penalty  # state.game_penalty
 				label = 0x173AD
 			0x173AD:
 				piece_prev = piece
