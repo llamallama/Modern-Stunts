@@ -7,7 +7,8 @@ extends RefCounted
 ## Kinds: 0 draws and returns 0 (show_waiting); 1 waits for a key, 0 for Esc, else 1; 2 lets the
 ## player pick a button (arrows, mouse, Enter/Space, a two-button dialog also by the buttons' first
 ## letters) and returns its index, -1 for Esc; 3 returns the number of fields and writes their
-## positions into `extra`. With `save` the screen under the box comes back afterwards.
+## positions into `extra`; 4 shows the box for 8 counts of the 20 Hz counter (40 ticks, sub_2EB1E)
+## and returns 1. With `save` the screen under the box comes back afterwards.
 ## For kind 2 a non-zero `extra[i]` greys button i out (performGraphColor) and skips it.
 
 const DIALOG_FNT_COLOUR := 15  # dialog_fnt_colour
@@ -126,6 +127,12 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 			result = await _pick(screen, chars, starts, lengths, bx1, bx2, by1, by2, extra, initial)
 		3:
 			return fields / 2
+		4:
+			var waited := 0
+			screen.timer_get_delta()
+			while waited < 40:
+				await screen.frame()
+				waited += screen.timer_get_delta()
 	if save:
 		_restore(video, saved)
 	return result

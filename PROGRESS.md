@@ -24,6 +24,7 @@
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
   - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
+  - Options menu: title and version, Music and Sound effects toggles (settings only until sound), Exit to DOS, Done; input device, Load replay and graphic level do nothing yet
   - Let's Drive starts the race; Esc in the race returns to the menu (until the replay panel)
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
