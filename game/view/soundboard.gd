@@ -22,7 +22,7 @@ var _engine: CheckButton
 var _road: CheckButton
 var _dirt: CheckButton
 var _opponent: CheckButton
-var _camera: OptionButton
+var _camera_mode := 0
 var _status: Label
 
 
@@ -132,12 +132,27 @@ func _build_ui(car_id: String) -> void:
 	_opponent.text = "Opponent (OPP1)"
 	_opponent.toggled.connect(func(_on: bool) -> void: _new_race())
 	race_row.add_child(_opponent)
-	_camera = OptionButton.new()
-	for name in ["Camera 0: cockpit", "Camera 1: trackside, following", "Camera 2: chase", "Camera 3: fixed track camera"]:
-		_camera.add_item(name)
-	race_row.add_child(_camera)
 	_add_button(race_row, "Restart race", _new_race)
 	box.add_child(race_row)
+
+	# buttons, not a dropdown: its popup window logs signal errors in Godot 4.4
+	var cameras := HBoxContainer.new()
+	cameras.add_theme_constant_override("separation", 12)
+	var camera_label := Label.new()
+	camera_label.text = "Camera"
+	camera_label.custom_minimum_size.x = 80
+	cameras.add_child(camera_label)
+	var group := ButtonGroup.new()
+	for mode in 4:
+		var b := Button.new()
+		b.text = ["Cockpit", "Trackside", "Chase", "Track fixed"][mode]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = mode == 0
+		b.custom_minimum_size = Vector2(120, 48)
+		b.pressed.connect(func() -> void: _camera_mode = mode)
+		cameras.add_child(b)
+	box.add_child(cameras)
 
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 20)
@@ -190,7 +205,7 @@ func _process(delta: float) -> void:
 
 ## One game tick with the board's settings, for the sound only: the sim keeps its own rpm and field_CF.
 func _tick() -> void:
-	_race.camera.mode = _camera.selected
+	_race.camera.mode = _camera_mode
 	_race.step(0)
 	var car := _race.player
 	var rpm := car.currpm
