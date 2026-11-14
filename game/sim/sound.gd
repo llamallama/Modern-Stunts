@@ -15,6 +15,8 @@ var sample_rate := 49716
 var _m: Object  # NativeSound or GdSoundMachine
 var _dir := ""
 var _heap_after_driver := 0
+var _heap_after_race := 0
+var _song := false
 var _racing := false
 var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
@@ -48,6 +50,8 @@ func begin_race(race: Race) -> void:
 	_m.lock()
 	if _racing:
 		_end_race()
+	if _song:
+		_stop_song()  # its files are released with the race's
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
 	var framespersec := CarSim.TICKS_PER_SECOND
 	_set_var("framespersec", framespersec)
@@ -81,6 +85,7 @@ func begin_race(race: Race) -> void:
 		_prev_pos[i] = _pos(race.cars[i])
 		_prev_cam[i] = race.camera.vecs[i]
 	_racing = true
+	_heap_after_race = _m.heap()
 	_m.unlock()
 
 
@@ -141,6 +146,46 @@ func tick(race: Race) -> void:
 			_call("audio_unk3", [e[2] & 0xFF, handle])  # it checks byte_459D8 itself
 	_call("audio_carstate", [])
 	_m.unlock()
+
+
+## file_load_audiores (seg008): the voice file `voice` (load_voice_file: e.g. "skidms", ADSKIDMS.VCE for
+## the AdLib), the song `song` (load_song_file: e.g. "skidtitl", SKIDTITL.KMS) and its part `part`
+## ("TITL", "SLCT", "VICT", "OVER"), started by load_audio_finalize. The menus play these; the
+## files go after the race's (begin_race releases them).
+func play_song(song: String, voice: String, part: String) -> void:
+	if not ok:
+		return
+	_m.lock()
+	if _song:
+		_stop_song()
+	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
+	var names := BtoVm.ARGS + 0x80  # free words of the data segment for the three names
+	_poke_string(names, voice)
+	_poke_string(names + 0x10, song)
+	_poke_string(names + 0x20, part)
+	_call("load_voice_file", [names])
+	var vce := [_m.reg(0), _m.reg(2)]
+	_call("load_song_file", [names + 0x10])
+	var kms := [_m.reg(0), _m.reg(2)]
+	_call("init_audio_resources", [kms[0], kms[1], vce[0], vce[1], names + 0x20])
+	_call("load_audio_finalize", [_m.reg(0), _m.reg(2)])
+	_song = true
+	_m.unlock()
+
+
+## audio_unload (seg008): the song stops (audio_driver_func3F(2)); its files are released.
+func stop_song() -> void:
+	if not ok:
+		return
+	_m.lock()
+	_stop_song()
+	_m.unlock()
+
+
+func _stop_song() -> void:
+	if _song:
+		_call("audio_driver_func3F", [2])
+		_song = false
 
 
 ## The race-end count and the start sequence flag, which frame_callback and audio_carstate read.
@@ -217,7 +262,10 @@ func _get_byte(name: String) -> int:
 
 
 func _set_string(name: String, text: String) -> void:
-	var at := _sym(name)
+	_poke_string(_sym(name), text)
+
+
+func _poke_string(at: int, text: String) -> void:
 	for i in text.length():
 		_m.poke(at + i, text.unicode_at(i))
 	_m.poke(at + text.length(), 0)

@@ -3,7 +3,8 @@ extends SceneTree
 ## writes what it plays to OUT (a WAV): the check of the sound engine and the AdLib driver. CRASH=TICK
 ## crashes the car at that tick; STEER=BITS adds those input bits from tick 60; HIT=TICK plays a wall
 ## hit then, and a hard landing 40 ticks later (audio_unk3). BACKEND=native (default) or gd: the machine
-## the sound runs in (the two must write the same WAV).
+## the sound runs in (the two must write the same WAV). SONG=TITL|SLCT|VICT|OVER also plays that song of the
+## menus from the start (file_load_audiores).
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
@@ -25,6 +26,9 @@ func _init() -> void:
 	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE)
 	print("driver ok: ", sound.ok, " in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
 	sound.begin_race(race)
+	var song := OS.get_environment("SONG")
+	if song != "":
+		sound.play_song("skid" + song.to_lower(), "skidms", song)
 	var frames := PackedVector2Array()
 	var per_tick := sound.sample_rate / CarSim.TICKS_PER_SECOND
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 200

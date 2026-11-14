@@ -40,6 +40,7 @@
   - Backends swappable at runtime (SoundBackend); the faithful one runs in a C++ interpreter on the audio thread (under 3% of a core)
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
+  - Menu songs (title, menu, victory, game over: file_load_audiores), playable from the soundboard; the game does not start them yet
   - Soundboard (debug, --soundboard): each sound on demand outside the game
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks

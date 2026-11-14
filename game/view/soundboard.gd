@@ -5,7 +5,8 @@ extends Control
 ## Sound plays it as in the game. The board sets, for the sound only, the engine's rpm and the bits
 ## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres), and adds the tick's sounds: a wall hit and a hard landing
 ## (update_player_state's audio_unk3 with field_CF | 0x10 / 0x20) and a crash (update_crash_state's
-## audio_function2_wrap). With the opponent (OPP1) its car drives its route as in a race.
+## audio_function2_wrap). With the opponent (OPP1) its car drives its route as in a race. The menus'
+## songs (Sound.play_song, file_load_audiores) play over it.
 
 var _dir := ""
 var _flags := {}
@@ -107,6 +108,18 @@ func _build_ui(car_id: String) -> void:
 	_add_button(shots, "Crash", func() -> void: _events.append([RaceState.SOUND_CRASH, 0]))
 	box.add_child(shots)
 
+	var music := HBoxContainer.new()
+	music.add_theme_constant_override("separation", 12)
+	var music_label := Label.new()
+	music_label.text = "Music"
+	music_label.custom_minimum_size.x = 80
+	music.add_child(music_label)
+	for song in [["Title", "TITL"], ["Menu", "SLCT"], ["Victory", "VICT"], ["Game over", "OVER"]]:
+		var part: String = song[1]
+		_add_button(music, song[0], func() -> void: _sound.play_song("skid" + part.to_lower(), "skidms", part), 120)
+	_add_button(music, "Stop", func() -> void: _sound.stop_song(), 120)
+	box.add_child(music)
+
 	var race_row := HBoxContainer.new()
 	race_row.add_theme_constant_override("separation", 12)
 	_opponent = CheckButton.new()
@@ -129,10 +142,10 @@ func _build_ui(car_id: String) -> void:
 	box.add_child(help)
 
 
-func _add_button(parent: Node, text: String, pressed: Callable) -> void:
+func _add_button(parent: Node, text: String, pressed: Callable, width := 180) -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(180, 48)
+	b.custom_minimum_size = Vector2(width, 48)
 	b.pressed.connect(pressed)
 	parent.add_child(b)
 
