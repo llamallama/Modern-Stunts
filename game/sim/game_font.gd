@@ -71,6 +71,39 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 		pen += width
 
 
+## font_draw_text into a Bitmap8 (bg -1), or sub_345BC (bg >= 0): every bit of each glyph row's
+## bytes drawn, set ones in fg and unset ones in bg, so the background covers whole bytes (the next
+## glyph draws over what passes its width). Outside the picture is dropped (the original never clips).
+func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
+	var proportional := bytes[0x14] != 0
+	var row_bytes := bytes[0x0C]
+	var rows := _word(0x0E)
+	var pen := x
+	for c in text.to_ascii_buffer():
+		var glyph := _word(0x16 + c * 2)
+		if glyph == 0:
+			continue
+		var width := _word(0x10)
+		var src := glyph
+		if proportional:
+			width = bytes[src]
+			src += 1
+			row_bytes = (width + 7) >> 3
+		for row in rows:
+			var py := y + row
+			for b in row_bytes:
+				var bits := bytes[src + row * row_bytes + b]
+				for bit in 8:
+					var px := pen + b * 8 + bit
+					if px < 0 or px >= bitmap.width or py < 0 or py >= bitmap.height:
+						continue
+					if bits & (0x80 >> bit):
+						bitmap.pixels[py * bitmap.width + px] = fg
+					elif bg >= 0:
+						bitmap.pixels[py * bitmap.width + px] = bg
+		pen += width
+
+
 ## format_frame_as_string (asmorig/seg008.asm) with its fraction flag 0: minutes (width 2,
 ## space padded), ':', seconds (width 2, zero padded), at 60 * framespersec frames a minute.
 static func format_time(frames: int, framespersec: int) -> String:

@@ -15,6 +15,11 @@
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
+- Menus
+  - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
+  - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
+  - Dialogs (show_dialog), "Please Wait..."
+  - Let's Drive starts the race; Esc in the race returns to the menu (until the replay panel)
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
   - Restart (Backspace) at the start line without the truck

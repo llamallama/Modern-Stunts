@@ -1,0 +1,155 @@
+class_name Bitmap8
+extends RefCounted
+## A picture in palette indices, like the original's SPRITE (the screen, sprite_make_wnd windows):
+## width x height bytes and a clip rectangle (sprite_set_1_size; left/top inclusive, right/bottom
+## exclusive) that the fills keep to. The routines are the 2D ones of asmorig/seg012.asm and seg013.asm.
+
+var width := 0
+var height := 0
+var pixels := PackedByteArray()
+var clip := Rect2i()
+
+
+func _init(w: int = 320, h: int = 200) -> void:
+	width = w
+	height = h
+	pixels.resize(w * h)
+	clip = Rect2i(0, 0, w, h)
+
+
+## sprite_set_1_size(left, right, top, bottom).
+func set_clip(left: int, right: int, top: int, bottom: int) -> void:
+	clip = Rect2i(left, top, right - left, bottom - top).intersection(Rect2i(0, 0, width, height))
+
+
+func reset_clip() -> void:
+	clip = Rect2i(0, 0, width, height)
+
+
+## sprite_clear_1_color: the clip rectangle in one colour.
+func clear(color: int) -> void:
+	fill(clip.position.x, clip.position.y, clip.size.x, clip.size.y, color)
+
+
+## sprite_1_unk2(x, y, w, h, colour): a filled rectangle, kept to the clip rectangle.
+func fill(x: int, y: int, w: int, h: int, color: int) -> void:
+	var r := Rect2i(x, y, w, h).intersection(clip)
+	for py in range(r.position.y, r.end.y):
+		var row := py * width
+		for px in range(r.position.x, r.end.x):
+			pixels[row + px] = color
+
+
+## sprite_1_unk4(x1, y1, x2, y2, colour): a rectangle's outline, x2 inclusive; the sides are
+## y2 - y1 tall from y1, the bottom edge at y2.
+func frame(x1: int, y1: int, x2: int, y2: int, color: int) -> void:
+	var w := x2 - x1 + 1
+	var h := y2 - y1
+	if w > 0:
+		fill(x1, y1, w, 1, color)
+		fill(x1, y2, w, 1, color)
+	if h > 0:
+		fill(x1, y1, 1, h, color)
+		fill(x2, y1, 1, h, color)
+
+
+## sprite_shape_to_1_alt: the shape copied as it is (every index, no transparency) with its top
+## left at its own position (s2d_pos_x, s2d_pos_y).
+func put_shape(shape: StuntsSprite) -> void:
+	for py in shape.height:
+		var y := shape.pos_y + py
+		if y < 0 or y >= height:
+			continue
+		for px in shape.width:
+			var x := shape.pos_x + px
+			if x >= 0 and x < width:
+				pixels[y * width + x] = shape.pixels[py * shape.width + px]
+
+
+## sprite_putimage_and / sprite_putimage_or: the shape's indices and-ed or or-ed into the picture
+## with its top left at (x, y) (the mouse pointer: mmou then smou).
+func and_shape(shape: StuntsSprite, x: int, y: int) -> void:
+	_combine(shape, x, y, false)
+
+
+func or_shape(shape: StuntsSprite, x: int, y: int) -> void:
+	_combine(shape, x, y, true)
+
+
+func _combine(shape: StuntsSprite, x: int, y: int, use_or: bool) -> void:
+	for py in shape.height:
+		var ty := y + py
+		if ty < 0 or ty >= height:
+			continue
+		for px in shape.width:
+			var tx := x + px
+			if tx < 0 or tx >= width:
+				continue
+			var i := ty * width + tx
+			var s := shape.pixels[py * shape.width + px]
+			pixels[i] = (pixels[i] | s) if use_or else (pixels[i] & s)
+
+
+## sprite_putimage: all of `src` copied over this picture (same size).
+func copy_from(src: Bitmap8) -> void:
+	pixels = src.pixels.duplicate()
+
+
+## The rows and pixel steps of sprite_1_unk3 (seg012.asm byte_33646, byte_33652, byte_33656).
+const _DISSOLVE_ROWS := [11, 5, 8, 2, 10, 4, 7, 1, 9, 3, 6, 0]
+const _DISSOLVE_SKIP := [1, 3, 0, 2]
+const _DISSOLVE_STEP := [3, 1, 4, 2]
+
+
+## sprite_1_unk3(src, pass): one of the four passes of the dissolve that sprite_blit_to_video draws
+## a window with: every 12th row in the order of _DISSOLVE_ROWS, a quarter of each row's pixels
+## copied from `src`; after passes 0 to 3 every pixel is copied once.
+func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
+	var start := pass_index
+	for e in range(11, -1, -1):
+		var y: int = _DISSOLVE_ROWS[e]
+		var row_phase := start
+		while y < src.height:
+			var left := src.width
+			var x := 0
+			var b := row_phase
+			while true:
+				b &= 3
+				var skip: int = _DISSOLVE_SKIP[b]
+				left -= skip
+				if left <= 0:
+					break
+				x += skip
+				pixels[y * width + x] = src.pixels[y * src.width + x]
+				var step: int = _DISSOLVE_STEP[b]
+				x += step
+				left -= step
+				b += 1
+			row_phase += 1
+			y += 12
+		start += 1
+
+
+## font_draw_text: `text` with its top left at (x, y), set bits in `fg`, the rest left alone.
+## sub_345BC: the same, but every bit of each glyph's rows (whole bytes) drawn, unset ones in `bg`.
+func text(font: GameFont, s: String, x: int, y: int, fg: int, bg: int = -1) -> void:
+	font.draw_indexed(self, s, x, y, fg, bg)
+
+
+## The picture as RGB in `palette` (the screen shown).
+func to_image(palette: PackedColorArray) -> Image:
+	var rgb := PackedByteArray()
+	rgb.resize(width * height * 3)
+	var lut := PackedByteArray()
+	lut.resize(256 * 3)
+	for i in 256:
+		var c: Color = palette[i] if i < palette.size() else Color.BLACK
+		lut[i * 3] = c.r8
+		lut[i * 3 + 1] = c.g8
+		lut[i * 3 + 2] = c.b8
+	for i in width * height:
+		var p := pixels[i] * 3
+		rgb[i * 3] = lut[p]
+		rgb[i * 3 + 1] = lut[p + 1]
+		rgb[i * 3 + 2] = lut[p + 2]
+	return Image.create_from_data(width, height, false, Image.FORMAT_RGB8, rgb)

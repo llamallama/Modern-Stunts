@@ -54,6 +54,12 @@ var _scripted := false
 ## Recording and replay of a drive (debug only).
 var _recorder := DriveRecorder.new()
 var _flag_cache := {}
+## Set by Game before the race starts from the menus: the flags it runs with (instead of the command
+## line's), and Esc leaves the race (left_race).
+var launch_flags := {}
+var from_menu := false
+
+signal left_race
 
 
 func _ready() -> void:
@@ -144,7 +150,7 @@ func _drive_shots(flags: Dictionary) -> void:
 ## Command line flags (LaunchFlags), parsed once.
 func _flags() -> Dictionary:
 	if _flag_cache.is_empty():
-		_flag_cache = LaunchFlags.parse(_recorder)
+		_flag_cache = launch_flags if not launch_flags.is_empty() else LaunchFlags.parse(_recorder)
 	return _flag_cache
 
 
@@ -423,6 +429,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
 					drive_camera.key(code)
+			KEY_ESCAPE:
+				# DEVIATION until the replay panel and the evaluation screen exist: Esc goes back to the menu
+				if from_menu:
+					left_race.emit()
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")

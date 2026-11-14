@@ -1,0 +1,166 @@
+class_name Menus
+extends RefCounted
+## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
+## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the car, opponent,
+## track and option menus, the idle demo (DEFAULT.RPL) and the evaluation screen.
+
+## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
+const BUTTONS_X1 := [105, 66, 5, 190, 255]
+const BUTTONS_X2 := [208, 107, 67, 253, 312]
+const BUTTONS_Y1 := [119, 77, 114, 76, 116]
+const BUTTONS_Y2 := [197, 120, 170, 122, 166]
+## The button left and right of each (dseg 280h and 286h).
+const BUTTON_LEFT := [1, 2, 4, 0, 3]
+const BUTTON_RIGHT := [3, 0, 1, 4, 2]
+## mouse_timer_sprite_unk's two colours of the picked button's frame (word_407CE, word_407D0).
+const FRAME_COLOUR_A := 5
+const FRAME_COLOUR_B := 14
+## run_menu's idle time-out in ticks (idle_counter > 1770h).
+const IDLE_TICKS := 6000
+
+var screen: MenuScreen
+var game: Game
+## MAIN.RES: the dialogs' texts.
+var main_res: ResFile
+## gameconfig as set_default_car sets it.
+var config := {"car": "COUN", "paint": 0, "opponent": 0, "opp_paint": 0, "transmission": 1, "track": "DEFAULT"}
+## show_waiting's y (waitflag).
+var waitflag := 0xB4
+var idle_counter := 0
+## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
+var _blink_time := 0
+var _blink_colour := 0
+
+
+func _init(menu_screen: MenuScreen, owner: Game) -> void:
+	screen = menu_screen
+	game = owner
+	main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+
+
+## locate_text_res: text resource "e" + id of `res`.
+static func text(res: ResFile, id: String) -> String:
+	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
+	return bytes.get_string_from_ascii()
+
+
+## ported_stuntsmain_'s loop from _do_intro on. Returns when the player quits.
+func run() -> void:
+	var state := "intro"
+	while true:
+		match state:
+			"intro":
+				var key := await run_intro_looped()
+				state = "ask_dos" if key == MenuScreen.KEY_ESC_CODE else "menu"
+			"ask_dos":
+				var r := await Dialog.show(screen, 2, true, text(main_res, "dos"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
+				if r >= 1:
+					return
+				state = "intro"
+			"menu":
+				var pick := await run_menu()
+				match pick:
+					-1:
+						state = "intro"
+					0:
+						show_waiting()
+						await screen.frame()
+						await game.run_game(config)
+						waitflag = 0x64
+						await screen.check_input()
+						screen.video.reset_clip()
+						screen.video.clear(0)
+						show_waiting()
+					_:
+						await screen.check_input()
+
+
+## show_waiting: "Please Wait..." at y = waitflag, nothing kept.
+func show_waiting() -> void:
+	Dialog.show(screen, 0, false, text(main_res, "wai"), -1, waitflag, Dialog.BORDER_COLOUR)
+
+
+## run_intro_looped: SDTITL's two pictures (run_intro). The 3D intro and the credits that follow
+## when no key was pressed are not there yet.
+func run_intro_looped() -> int:
+	var res := screen.load_pvs("sdtitl")
+	var wnd := Bitmap8.new()
+	return await run_intro(res, wnd)
+
+
+## run_intro: the screen cleared, then "prod" and "titl" each dissolved in and shown for 400 ticks;
+## a key ends it and is returned.
+func run_intro(res: ResFile, wnd: Bitmap8) -> int:
+	screen.video.reset_clip()
+	screen.video.clear(0)
+	wnd.clear(0)
+	var prod := StuntsSprite.parse(res.chunks["prod"])
+	waitflag = 0xA0 if prod.pos_y != 0 else 0xB4
+	wnd.put_shape(prod)
+	var key := await screen.blit_to_video(wnd, -1)
+	if key != 0:
+		return key
+	key = await screen.input_repeat_check(400)
+	if key != 0:
+		return key
+	wnd.clear(0)
+	waitflag = 0xB4
+	wnd.put_shape(StuntsSprite.parse(res.chunks["titl"]))
+	key = await screen.blit_to_video(wnd, -1)
+	if key != 0:
+		return key
+	return await screen.input_repeat_check(400)
+
+
+## run_menu: SDMSEL's "scrn" dissolved in, the picked button framed in a blinking colour; Left and
+## Right (BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
+func run_menu() -> int:
+	var drawn_mode := -1
+	var selected := 0
+	var drawn := 0xFF
+	show_waiting()
+	waitflag = 0xB4
+	var wnd := Bitmap8.new()
+	wnd.put_shape(StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	while true:
+		if drawn != selected:
+			drawn = selected
+			await screen.blit_to_video(wnd, drawn_mode)
+			drawn_mode = -2
+			_blink_time = 0
+			_blink_colour = 0
+			idle_counter = 0
+		var delta := _blink_frame(selected)
+		await screen.frame()
+		var key := screen.input_checking(delta)
+		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		if hit != -1:
+			selected = hit
+		idle_counter += delta
+		if idle_counter > IDLE_TICKS:
+			idle_counter = 0  # idle_expired: the demo replay is not there yet
+		match key:
+			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_SPACE_CODE:
+				return selected
+			MenuScreen.KEY_ESC_CODE:
+				return -1
+			MenuScreen.KEY_LEFT_CODE:
+				selected = BUTTON_LEFT[selected]
+			MenuScreen.KEY_RIGHT_CODE:
+				selected = BUTTON_RIGHT[selected]
+	return -1
+
+
+## mouse_timer_sprite_unk: the frame round the picked button, colour A for the second half of each
+## 60 ticks and B for the first, drawn when the colour changes. Returns the ticks gone by.
+func _blink_frame(selected: int) -> int:
+	var delta := screen.timer_get_delta()
+	_blink_time += delta
+	while _blink_time > 60:
+		_blink_time -= 60
+	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
+	if _blink_colour != colour:
+		_blink_colour = colour
+		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+	return delta

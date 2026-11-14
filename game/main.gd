@@ -1,0 +1,67 @@
+class_name Game
+extends Node
+## The program: the menus (Menus on a MenuScreen) and, between them, a race (TrackView). Launched
+## with any flag besides --data-dir and --window it goes straight to TrackView with those flags,
+## as the debug tools and the flags that choose a car, opponent or track need.
+
+const TRACK_VIEW := preload("res://track_view.tscn")
+## Flags that still show the menus.
+const MENU_FLAGS := ["data-dir", "window"]
+
+var _screen: MenuScreen
+var _race: TrackView
+
+
+func _ready() -> void:
+	var flags := {}
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--"):
+			var parts := arg.substr(2).split("=", true, 1)
+			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	var direct := false
+	for name in flags:
+		if not name in MENU_FLAGS:
+			direct = true
+	if direct:
+		add_child(TRACK_VIEW.instantiate())
+		return
+	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
+		push_error("Give the original Stunts game folder: --data-dir=PATH (or env STUNTS_DIR).")
+		get_tree().quit(1)
+		return
+	if Debug.ENABLED and flags.has("window"):
+		var size: PackedStringArray = str(flags["window"]).split("x")
+		if size.size() == 2:
+			get_window().mode = Window.MODE_WINDOWED
+			get_window().size = Vector2i(int(size[0]), int(size[1]))
+	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
+	_screen = MenuScreen.new()
+	add_child(_screen)
+	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
+	_show_menus(true)
+	await Menus.new(_screen, self).run()
+	get_tree().quit()
+
+
+func _show_menus(on: bool) -> void:
+	_screen.visible = on
+	_screen.set_process_input(on)
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+
+
+## run_game: the race with this gameconfig, until the player leaves it.
+func run_game(config: Dictionary) -> void:
+	_race = TRACK_VIEW.instantiate()
+	_race.launch_flags = {
+		"data-dir": _screen.data_dir,
+		"track": _screen.data_dir.path_join(str(config["track"]) + ".TRK"),
+		"car": config["car"],
+	}
+	_race.from_menu = true
+	add_child(_race)
+	_show_menus(false)
+	await _race.left_race
+	_race.queue_free()
+	_race = null
+	_show_menus(true)
