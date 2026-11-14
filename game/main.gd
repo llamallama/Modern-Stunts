@@ -52,7 +52,7 @@ func _show_menus(on: bool) -> void:
 
 ## The config's track file (FileSelect.file_path), else the name in the game folder.
 func _track_file(config: Dictionary) -> String:
-	var path := FileSelect.file_path(_screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
+	var path := Menus.track_file(_screen.data_dir, config)
 	return path if path != "" else _screen.data_dir.path_join(str(config["track"]) + ".TRK")
 
 

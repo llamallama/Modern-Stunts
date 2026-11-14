@@ -26,9 +26,10 @@ var main_res: ResFile
 ## gameconfig as set_default_car sets it.
 ## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
 ## is game_opponentcarid 0xFF (none chosen).
-## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder. music and
+## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder; track_file the
+## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
 ## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "music": 1, "sound_effects": 1}
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
@@ -151,6 +152,13 @@ func drive() -> void:
 		race_view = null
 		if choice != 1:
 			return
+
+
+## The file of the config's track: the one read when it was picked, else found by path and name.
+static func track_file(data_dir: String, cfg: Dictionary) -> String:
+	if str(cfg.get("track_file", "")) != "":
+		return str(cfg["track_file"])
+	return FileSelect.file_path(data_dir, str(cfg["track_dir"]), str(cfg["track"]), ".trk")
 
 
 ## intro_draw_text: the text at (x + 1, y + 1) in `shadow`, then at (x, y) in `colour`.

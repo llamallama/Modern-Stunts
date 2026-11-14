@@ -105,6 +105,7 @@ func run(config: Dictionary) -> void:
 				config["track_dir"] = picked["path"]
 				if picked["ok"]:
 					config["track"] = picked["name"]
+					config["track_file"] = FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk")
 					break
 				drawn = 0xFF
 			elif selected == 1:
@@ -122,9 +123,9 @@ func run(config: Dictionary) -> void:
 	preview.free_nodes()
 
 
-## td14/td15: the config's track (an empty one if it cannot be read).
+## td14/td15: the config's track, from the file it was picked from (an empty one if it cannot be read).
 func _load_track(config: Dictionary) -> Track:
-	var path := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
+	var path := Menus.track_file(screen.data_dir, config)
 	var track: Track = Track.load_file(path) if path != "" else null
 	if track == null:
 		track = Track.new()
