@@ -20,8 +20,9 @@ var camera := CameraRig.new()
 var intro_stage := 0
 ## word_44DCA: the truck ramp's angle, 0 raised up to 0x1C2 lowered.
 var ramp_angle := 0
-## The original's sound (null: silent, as in the tools): audio_carstate after each tick.
-var sound: Sound
+## The race's sound (Sound, the original's, or another SoundBackend; null: silent, as in the tools): tick()
+## after each tick.
+var sound: SoundBackend
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
 var _start_pos := Vector3.ZERO

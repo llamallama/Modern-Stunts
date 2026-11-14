@@ -24,6 +24,8 @@ public:
 	// Runs the chip for count clocks without making samples (time the driver spends between port accesses).
 	void advance(int clocks);
 	PackedVector2Array generate(int frames);
+	// the same samples as generate(), mono, into out (NativeSound)
+	void generate_into(float *out, int frames);
 	int sample_rate() const;
 
 	void ymfm_set_timer(uint32_t tnum, int32_t duration_in_clocks) override;

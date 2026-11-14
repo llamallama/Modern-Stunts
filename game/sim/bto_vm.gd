@@ -325,6 +325,11 @@ func call_proc(entry: String, args: Array) -> void:
 
 
 func _start(entry: String, args: Array) -> void:
+	call_at(BtoData.ENTRY[entry], args)
+
+
+## call_proc with the routine's program counter.
+func call_at(entry: int, args: Array) -> void:
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
 	es = 0
 	ds = 0
@@ -336,7 +341,7 @@ func _start(entry: String, args: Array) -> void:
 		_push(args[i])
 	_push(0)  # cs
 	_push(END)
-	pc = BtoData.ENTRY[entry]
+	pc = entry
 	_run()
 
 

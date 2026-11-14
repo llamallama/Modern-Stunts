@@ -2,6 +2,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include "native_sound.h"
 #include "opl2.h"
 
 using namespace godot;
@@ -9,6 +10,9 @@ using namespace godot;
 static void initialize(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		GDREGISTER_CLASS(Opl2);
+		GDREGISTER_CLASS(NativeSound);
+		GDREGISTER_CLASS(NativeSoundPlayback);
+		GDREGISTER_CLASS(NativeSoundStream);
 	}
 }
 

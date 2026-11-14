@@ -1,44 +1,26 @@
 class_name SoundPlayer
 extends RefCounted
-## Plays a Sound: an AudioStreamGenerator at the chip's rate, filled from a thread of its own (the
-## sound engine runs in the interpreter and takes a good part of a core).
+## Plays a SoundBackend's stream. To swap backends while the game runs: stop(), then build() with
+## the new one (after its begin_race).
 
-const LATENCY := 0.1  # seconds of samples queued ahead
-
-var _sound: Sound
+var _backend: SoundBackend
 var _player: AudioStreamPlayer
-var _playback: AudioStreamGeneratorPlayback
-var _thread: Thread
-var _running := false
 
 
-func build(parent: Node, sound: Sound) -> void:
-	_sound = sound
-	var stream := AudioStreamGenerator.new()
-	stream.mix_rate = sound.sample_rate
-	stream.buffer_length = LATENCY
+func build(parent: Node, backend: SoundBackend) -> void:
+	_backend = backend
 	_player = AudioStreamPlayer.new()
-	_player.stream = stream
+	_player.stream = backend.stream()
 	parent.add_child(_player)
 	_player.play()
-	_playback = _player.get_stream_playback()
-	_running = true
-	_thread = Thread.new()
-	_thread.start(_fill)
+	backend.started(_player.get_stream_playback())
 
 
 func stop() -> void:
-	if _thread == null:
+	if _player == null:
 		return
-	_running = false
-	_thread.wait_to_finish()
-	_thread = null
-
-
-func _fill() -> void:
-	while _running:
-		var n := _playback.get_frames_available()
-		if n > 0:
-			_playback.push_buffer(_sound.render(n))
-		else:
-			OS.delay_msec(4)
+	_player.stop()
+	_backend.stopped()
+	_player.queue_free()
+	_player = null
+	_backend = null

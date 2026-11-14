@@ -1,0 +1,334 @@
+#include "native_sound.h"
+
+#include <algorithm>
+
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+
+using namespace godot;
+
+namespace {
+// timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977
+constexpr double TIMER_HZ = 1193182.0 / 11977.0;
+
+std::vector<int64_t> to_args(const PackedInt32Array &args) {
+	std::vector<int64_t> out;
+	for (int64_t i = 0; i < args.size(); i++) {
+		out.push_back(args[i]);
+	}
+	return out;
+}
+}  // namespace
+
+NativeSound::NativeSound() {
+	opl.instantiate();
+	core.port_in = [this](int port) {
+		// each status read takes about a microsecond of the chip's time (the driver's detection counts on it)
+		if (port == OPL_PORT) {
+			opl->advance(4);
+			return opl->status();
+		}
+		return 0;
+	};
+	core.port_out = [this](int port, int value) {
+		if (port == OPL_PORT) {
+			latch = value;
+		} else if (port == OPL_PORT + 1) {
+			opl->write(latch, value);
+		}
+	};
+	core.report = [](const std::string &text) {
+		UtilityFunctions::push_error(String("NativeSound: ") + String(text.c_str()));
+	};
+	core.file_loader = [this](const std::string &name, bool packed) {
+		std::vector<uint8_t> out;
+		if (!file_loader.is_valid()) {
+			return out;
+		}
+		PackedByteArray bytes = file_loader.call(String(name.c_str()), packed);
+		out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
+		return out;
+	};
+}
+
+void NativeSound::set_memory(const PackedByteArray &bytes) {
+	core.mem.assign(bytes.ptr(), bytes.ptr() + bytes.size());
+}
+
+PackedByteArray NativeSound::get_memory() const {
+	PackedByteArray out;
+	out.resize(int64_t(core.mem.size()));
+	std::copy(core.mem.begin(), core.mem.end(), out.ptrw());
+	return out;
+}
+
+void NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
+	std::vector<std::string> names;
+	for (int64_t i = 0; i < natives.size(); i++) {
+		names.push_back(natives[i].utf8().get_data());
+	}
+	core.set_program(program.ptr(), program.size() / BtoCore::RECORD, names);
+}
+
+void NativeSound::set_tables(const Array &tables, const PackedInt32Array &driver_pairs) {
+	core.tables.clear();
+	for (int64_t i = 0; i < tables.size(); i++) {
+		PackedInt32Array t = tables[i];
+		core.tables.emplace_back(t.ptr(), t.ptr() + t.size());
+	}
+	std::fill(core.driver.begin(), core.driver.end(), -1);
+	for (int64_t i = 0; i + 1 < driver_pairs.size(); i += 2) {
+		core.driver[size_t(driver_pairs[i] & 0xFFFF)] = driver_pairs[i + 1];
+	}
+}
+
+void NativeSound::set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at) {
+	for (int64_t i = 0; i < 257 && i < sintab.size(); i++) {
+		core.sintab[i] = sintab[i];
+	}
+	for (int i = 0; i < 257; i++) {
+		core.atan_table[i] = core.peek(atantable_at + i);
+	}
+	core.filetemp_at = filetemp_at;
+}
+
+void NativeSound::set_file_loader(const Callable &loader) {
+	file_loader = loader;
+}
+
+void NativeSound::call_proc(int entry, const PackedInt32Array &args) {
+	core.call_proc(entry, to_args(args));
+}
+
+void NativeSound::call_far_proc(int offset, int segment, const PackedInt32Array &args) {
+	core.call_far_proc(offset, segment, to_args(args));
+}
+
+void NativeSound::run_from(int pc) {
+	core.pc = pc;
+	core.run();
+}
+
+int NativeSound::reg(int i) const {
+	return int(core.regs[i & 7]);
+}
+
+void NativeSound::set_reg(int i, int value) {
+	core.regs[i & 7] = value;
+}
+
+PackedInt32Array NativeSound::get_regs() const {
+	PackedInt32Array out;
+	for (int64_t r : core.regs) {
+		out.push_back(int32_t(r));
+	}
+	return out;
+}
+
+void NativeSound::set_regs(const PackedInt32Array &values) {
+	for (int64_t i = 0; i < 8 && i < values.size(); i++) {
+		core.regs[i] = values[i];
+	}
+}
+
+int NativeSound::get_flags() const {
+	return (core.cf ? 1 : 0) | (core.zf ? 2 : 0) | (core.sf ? 4 : 0) | (core.of ? 8 : 0);
+}
+
+void NativeSound::set_flags(int bits) {
+	core.cf = bits & 1;
+	core.zf = bits & 2;
+	core.sf = bits & 4;
+	core.of = bits & 8;
+}
+
+int NativeSound::seg(int i) const {
+	switch (i) {
+		case 0:
+			return int(core.es);
+		case 1:
+			return int(core.cs);
+		case 2:
+			return int(core.ds);
+	}
+	return int(core.ss);
+}
+
+void NativeSound::set_seg(int i, int value) {
+	switch (i) {
+		case 0:
+			core.es = value;
+			break;
+		case 1:
+			core.cs = value;
+			break;
+		case 2:
+			core.ds = value;
+			break;
+		default:
+			core.ss = value;
+	}
+}
+
+int NativeSound::peek(int at) {
+	return core.peek(at);
+}
+
+void NativeSound::poke(int at, int value) {
+	core.poke(at, value);
+}
+
+int NativeSound::r16(int at) {
+	return int(core.r16(at));
+}
+
+void NativeSound::w16(int at, int value) {
+	core.w16(at, value);
+}
+
+int NativeSound::heap() const {
+	return int(core.heap);
+}
+
+void NativeSound::set_heap(int value) {
+	core.heap = value;
+}
+
+void NativeSound::add_timer_callback(int offset, int segment) {
+	core.timer_callbacks.emplace_back(offset, segment);
+}
+
+void NativeSound::remove_timer_callback(int offset, int segment) {
+	auto &list = core.timer_callbacks;
+	auto it = std::find(list.begin(), list.end(), std::make_pair(int64_t(offset), int64_t(segment)));
+	if (it != list.end()) {
+		list.erase(it);
+	}
+}
+
+void NativeSound::lock() {
+	mutex.lock();
+}
+
+void NativeSound::unlock() {
+	mutex.unlock();
+}
+
+void NativeSound::produce(float *out, int frames) {
+	const double rate = opl->sample_rate();
+	int done = 0;
+	while (done < frames) {
+		// one timer tick's worth at a time, so the game's thread never waits long
+		std::lock_guard<std::mutex> guard(mutex);
+		if (owed < 1.0) {
+			auto callbacks = core.timer_callbacks;
+			for (const auto &cb : callbacks) {
+				core.call_far_proc(cb.first, cb.second, {});
+			}
+			owed += rate / TIMER_HZ;
+		}
+		int n = std::min(frames - done, int(owed));
+		opl->generate_into(out + done, n);
+		owed -= n;
+		done += n;
+	}
+}
+
+PackedVector2Array NativeSound::render(int frames) {
+	std::vector<float> mono(size_t(std::max(frames, 0)));
+	produce(mono.data(), frames);
+	PackedVector2Array out;
+	out.resize(frames);
+	Vector2 *w = out.ptrw();
+	for (int i = 0; i < frames; i++) {
+		w[i] = Vector2(mono[size_t(i)], mono[size_t(i)]);
+	}
+	return out;
+}
+
+int NativeSound::sample_rate() const {
+	return opl->sample_rate();
+}
+
+Ref<AudioStream> NativeSound::stream() {
+	Ref<NativeSoundStream> s;
+	s.instantiate();
+	s->sound = Ref<NativeSound>(this);
+	return s;
+}
+
+void NativeSound::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_memory", "bytes"), &NativeSound::set_memory);
+	ClassDB::bind_method(D_METHOD("get_memory"), &NativeSound::get_memory);
+	ClassDB::bind_method(D_METHOD("set_program", "program", "natives"), &NativeSound::set_program);
+	ClassDB::bind_method(D_METHOD("set_tables", "tables", "driver_pairs"), &NativeSound::set_tables);
+	ClassDB::bind_method(D_METHOD("set_helpers", "sintab", "atantable_at", "filetemp_at"), &NativeSound::set_helpers);
+	ClassDB::bind_method(D_METHOD("set_file_loader", "loader"), &NativeSound::set_file_loader);
+	ClassDB::bind_method(D_METHOD("call_proc", "entry", "args"), &NativeSound::call_proc);
+	ClassDB::bind_method(D_METHOD("call_far_proc", "offset", "segment", "args"), &NativeSound::call_far_proc);
+	ClassDB::bind_method(D_METHOD("run_from", "pc"), &NativeSound::run_from);
+	ClassDB::bind_method(D_METHOD("reg", "i"), &NativeSound::reg);
+	ClassDB::bind_method(D_METHOD("set_reg", "i", "value"), &NativeSound::set_reg);
+	ClassDB::bind_method(D_METHOD("get_regs"), &NativeSound::get_regs);
+	ClassDB::bind_method(D_METHOD("set_regs", "values"), &NativeSound::set_regs);
+	ClassDB::bind_method(D_METHOD("get_flags"), &NativeSound::get_flags);
+	ClassDB::bind_method(D_METHOD("set_flags", "bits"), &NativeSound::set_flags);
+	ClassDB::bind_method(D_METHOD("seg", "i"), &NativeSound::seg);
+	ClassDB::bind_method(D_METHOD("set_seg", "i", "value"), &NativeSound::set_seg);
+	ClassDB::bind_method(D_METHOD("peek", "at"), &NativeSound::peek);
+	ClassDB::bind_method(D_METHOD("poke", "at", "value"), &NativeSound::poke);
+	ClassDB::bind_method(D_METHOD("r16", "at"), &NativeSound::r16);
+	ClassDB::bind_method(D_METHOD("w16", "at", "value"), &NativeSound::w16);
+	ClassDB::bind_method(D_METHOD("heap"), &NativeSound::heap);
+	ClassDB::bind_method(D_METHOD("set_heap", "value"), &NativeSound::set_heap);
+	ClassDB::bind_method(D_METHOD("add_timer_callback", "offset", "segment"), &NativeSound::add_timer_callback);
+	ClassDB::bind_method(D_METHOD("remove_timer_callback", "offset", "segment"), &NativeSound::remove_timer_callback);
+	ClassDB::bind_method(D_METHOD("lock"), &NativeSound::lock);
+	ClassDB::bind_method(D_METHOD("unlock"), &NativeSound::unlock);
+	ClassDB::bind_method(D_METHOD("render", "frames"), &NativeSound::render);
+	ClassDB::bind_method(D_METHOD("sample_rate"), &NativeSound::sample_rate);
+	ClassDB::bind_method(D_METHOD("stream"), &NativeSound::stream);
+}
+
+// --- the stream Godot's audio thread pulls from ---
+
+void NativeSoundPlayback::_start(double) {
+	begin_resample();
+	active = true;
+}
+
+void NativeSoundPlayback::_stop() {
+	active = false;
+}
+
+bool NativeSoundPlayback::_is_playing() const {
+	return active;
+}
+
+int32_t NativeSoundPlayback::_mix_resampled(AudioFrame *dst, int32_t frames) {
+	if (!active || sound.is_null()) {
+		for (int32_t i = 0; i < frames; i++) {
+			dst[i] = {0.0f, 0.0f};
+		}
+		return frames;
+	}
+	if (buffer.size() < size_t(frames)) {
+		buffer.resize(size_t(frames));
+	}
+	sound->produce(buffer.data(), frames);
+	for (int32_t i = 0; i < frames; i++) {
+		dst[i] = {buffer[size_t(i)], buffer[size_t(i)]};
+	}
+	return frames;
+}
+
+float NativeSoundPlayback::_get_stream_sampling_rate() const {
+	return sound.is_valid() ? float(sound->sample_rate()) : 49716.0f;
+}
+
+Ref<AudioStreamPlayback> NativeSoundStream::_instantiate_playback() const {
+	Ref<NativeSoundPlayback> p;
+	p.instantiate();
+	p->sound = sound;
+	return p;
+}

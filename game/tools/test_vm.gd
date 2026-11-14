@@ -6,6 +6,8 @@ extends SceneTree
 ##     (translated from asmorig seg006/010/012/024 by tools/gen_bto.py), over many inputs;
 ##  4. a scan of the translated program for jumps that read a flag the interpreter does not model after
 ##     the instruction before them (overflow after shifts, zero/sign after multiply and divide).
+## VM=native runs 1 and 2 in the C++ interpreter (NativeSound, native/src/bto_core.cpp) instead, and
+## its natives against BtoVm's over the same inputs.
 ## Exit code 1 on any failure.
 
 const MATRIX_A := 0xE000
@@ -20,10 +22,17 @@ var _checks := 0
 
 
 func _init() -> void:
-	_instructions()
-	_jumps()
-	_helpers()
-	_scan()
+	if OS.get_environment("VM") == "native":
+		var shim := NativeShim.new()
+		_vm = shim
+		_instructions()
+		_jumps()
+		_native_helpers(shim.native)
+	else:
+		_instructions()
+		_jumps()
+		_helpers()
+		_scan()
 	print("%d checks, %d failed" % [_checks, _fail])
 	quit(0 if _fail == 0 else 1)
 
@@ -308,3 +317,74 @@ func _scan() -> void:
 		if op in setters:
 			last = op
 	_expect("jumps reading an unmodelled flag", hazards, 0)
+
+
+## A BtoVm whose _run() runs in the C++ interpreter: the program, registers, flags, segments and
+## memory are copied in, and back out afterwards.
+class NativeShim extends BtoVm:
+	var native: Object = ClassDB.instantiate("NativeSound")
+
+	func _init() -> void:
+		super()
+		NativeProgram.load_into(native)
+
+	func _run() -> void:
+		var natives := PackedStringArray()
+		native.set_program(NativeProgram.pack(program, natives), natives)
+		native.set_memory(mem)
+		native.set_regs(PackedInt32Array(regs))
+		native.set_flags(int(cf) | (int(zf) << 1) | (int(sf) << 2) | (int(of) << 3))
+		native.set_seg(0, es)
+		native.set_seg(2, ds)
+		native.set_seg(3, ss)
+		native.run_from(pc)
+		mem = native.get_memory()
+		regs.assign(Array(native.get_regs()))
+		var f: int = native.get_flags()
+		cf = f & 1 != 0
+		zf = f & 2 != 0
+		sf = f & 4 != 0
+		of = f & 8 != 0
+		es = native.seg(0)
+		ds = native.seg(2)
+		ss = native.seg(3)
+
+
+## The natives the C++ interpreter has (the sound code's maths) against BtoVm's: each called by a
+## one-instruction program in both, with the same words on the stack.
+func _native_helpers(native: Object) -> void:
+	var gd := BtoVm.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var inputs := []
+	for a in range(-2100, 2101, 7):
+		inputs.append([a & 0xFFFF, 0, 0, 0])
+	for edge in [0, 1, -1, 255, 256, 257, 1000, -1000, 16383, 16384, 32767, -32767]:
+		for other in [0, 1, -1, 3, 256, 1000, -1000, 32767]:
+			inputs.append([edge & 0xFFFF, other & 0xFFFF, 0, 0])
+			inputs.append([other & 0xFFFF, edge & 0xFFFF, 0, 0])
+	for i in 5000:
+		var scale := [20, 300, 5000, 32767][i % 4] as int
+		var w := []
+		for k in 4:
+			w.append(rng.randi_range(-scale, scale) & 0xFFFF)
+		if w[2] == 0 and w[3] == 0:
+			w[2] = 7  # the long divides' divisor
+		inputs.append(w)
+	var sp := BtoVm.STACK_TOP - 16
+	native.set_memory(gd.mem)
+	for name in ["sin_fast", "cos_fast", "polarAngle", "polarRadius2D", "__aFlmul", "__aFldiv", "__aFuldiv"]:
+		var prog := [[BtoVm.CALL, 16, [5, name], null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+		gd.program = prog
+		var natives := PackedStringArray()
+		native.set_program(NativeProgram.pack(prog, natives), natives)
+		for w in inputs:
+			for k in 4:
+				gd._w16(sp + k * 2, w[k])
+				native.w16(sp + k * 2, w[k])
+			gd.regs = [0, 0, 0, 0, sp, 0, 0, 0]
+			native.set_regs(PackedInt32Array([0, 0, 0, 0, sp, 0, 0, 0]))
+			gd.pc = 0
+			gd._run()
+			native.run_from(0)
+			_expect("%s %s" % [name, str(w)], [native.reg(0), native.reg(2), native.reg(4)], [gd.regs[0], gd.regs[2], gd.regs[4]])

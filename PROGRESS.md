@@ -37,6 +37,7 @@
   - Finish and final time
 - Sound
   - AdLib: the original's sound engine and driver (AD15.DRV) in the interpreter, the YM3812 emulated by ymfm (Linux)
+  - Backends swappable at runtime (SoundBackend); the faithful one runs in a C++ interpreter on the audio thread (under 3% of a core)
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
 - Debug

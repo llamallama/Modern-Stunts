@@ -44,6 +44,15 @@ void Opl2::run_timers(int64_t clocks) {
 	}
 }
 
+void Opl2::generate_into(float *out, int frames) {
+	ymfm::ym3812::output_data data;
+	for (int i = 0; i < frames; i++) {
+		chip.generate(&data, 1);
+		run_timers(72);
+		out[i] = float(data.data[0]) / 32768.0f;
+	}
+}
+
 PackedVector2Array Opl2::generate(int frames) {
 	PackedVector2Array out;
 	out.resize(frames);

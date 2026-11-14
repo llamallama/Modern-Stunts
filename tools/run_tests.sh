@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the headless checks against the original's code. Usage: tools/run_tests.sh [full]
-#   default: track check, interpreter test, camera test, player_op tail test (default track and
+#   default: track check, interpreter tests (BtoVm and the C++ one), camera test, player_op tail test (default track and
 #            V01ROAD), physics test on the default track,
 #            the gate/sign/map-edge drives and four elements (a few minutes);
 #   full:    also every element, every terrain id and random drives on all tracks (hours).
@@ -41,6 +41,7 @@ job() {  # godot_run in the background once a slot is free
 podman run --rm -v "$PWD":/work:Z -w /work/game "$IMAGE" godot --headless --import > /dev/null 2>&1
 job check_tracks check_tracks.gd
 job vm test_vm.gd
+job vm_native test_vm.gd VM=native
 job camera test_camera_diff.gd
 job guide_default test_guide_diff.gd
 job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK
