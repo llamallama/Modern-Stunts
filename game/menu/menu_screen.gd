@@ -184,11 +184,6 @@ func _input(event: InputEvent) -> void:
 			_mouse_old.y = mouse_y
 	elif event is InputEventMouseButton:
 		_update_mouse(event.position)
-		var bit := 1 if event.button_index == MOUSE_BUTTON_LEFT else (2 if event.button_index == MOUSE_BUTTON_RIGHT else 0)
-		if event.pressed:
-			mouse_buttons |= bit
-		else:
-			mouse_buttons &= ~bit
 
 
 func _update_mouse(pos: Vector2) -> void:
@@ -243,6 +238,8 @@ func input_checking(delta: int) -> int:
 	if not _keys.is_empty():
 		si = _keys.pop_front()
 		kbormouse = false
+	# mouse_get_state asks the driver for the buttons held now (no events, so a release during a race counts)
+	mouse_buttons = (1 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0) | (2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0)
 	if mouse_x != _mouse_old.x or mouse_y != _mouse_old.y or mouse_buttons != _mouse_old.z:
 		_mouse_old.x = mouse_x
 		_mouse_old.y = mouse_y
