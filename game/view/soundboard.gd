@@ -187,7 +187,7 @@ func _tick() -> void:
 		_race.state.sound_events.append(e)
 	_events.clear()
 	_sound.tick(_race)
-	_status.text = "tick %d   rpm %d   field_CF %02X%s" % [_race.state.game_frame, car.currpm, car.skid,
+	_status.text = "rpm %d   field_CF %02X%s" % [car.currpm, car.skid,
 			"   opponent rpm %d" % _race.opponent.currpm if _race.opponent != null else ""]
 	car.currpm = rpm
 	car.skid = skid
