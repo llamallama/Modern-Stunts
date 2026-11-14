@@ -64,7 +64,7 @@ var crash_state := 0
 var is_braking := false
 ## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
 ## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
-## update_grip) and field_CF (sound: bit 0 the opponent is being steered this tick, 2 and 4 tyre marks,
+## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and opponent_op, 2 and 4 tyre marks,
 ## 0x10 a wall, 0x20 a hard landing).
 var is_accelerating := false
 ## field_C8: the car touched the other one and has not moved freely since.
@@ -194,9 +194,12 @@ func mph() -> float:
 ## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
 func player_op(input: int, other: CarSim = null) -> void:
 	guide.begin_tick()
+	skid = 1  # field_CF: the engine runs, no tyre marks yet this tick
 	if crash_state != 0:
 		guide.crashed_tick()
 		input = INPUT_BRAKE
+		if speed2 == 0:
+			skid = 0
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
 			return
