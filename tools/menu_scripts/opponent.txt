@@ -1,0 +1,46 @@
+# Opponent menu: Last, Clock (Car skipped), Next to Bernie and Otto, Otto's car (Next, Done), Done,
+# a race against him, Esc to the replay panel and menu, Main Menu.
+80 key Return
+140 key Left
+146 key Left
+155 key Return
+215 shot opp_clock
+220 key Return
+240 shot opp_last
+245 key Right
+249 key Right
+255 key Return
+275 shot opp_clock_button
+280 key Right
+290 shot opp_car_skipped
+295 key Left
+299 key Left
+305 key Return
+325 shot opp_bernie
+330 key Return
+350 shot opp_otto
+355 key Right
+359 key Right
+365 key Return
+425 shot opp_car_menu
+430 key Down
+436 key Return
+460 shot opp_car_next
+465 key Up
+470 key Return
+520 shot opp_back
+525 key Right
+531 key Return
+580 shot main_after_opp
+585 key Return
+680 down Up
+780 up Up
+782 shot race_opponent
+785 key Escape
+810 shot replay_panel
+815 key Escape
+840 shot replay_menu
+845 key Up
+851 key Return
+910 shot main_after_race
+920 quit

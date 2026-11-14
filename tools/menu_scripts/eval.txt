@@ -1,0 +1,51 @@
+# Evaluation: you in LM02 (7 Next from COUN) crash on DEFAULT with the accelerator held while Bernie in
+# PMIN (3 Last from the first car) races on: Calculating Opponent Time, his win screen, View High,
+# View Eval, Race.
+80 key Return
+200 key Left
+212 key Return
+300 key Down
+312 key Return
+324 key Return
+336 key Return
+348 key Return
+360 key Return
+372 key Return
+384 key Return
+400 shot car_lm02
+420 key Up
+426 key Return
+550 key Left
+560 key Left
+572 key Return
+650 key Right
+656 key Return
+690 key Right
+696 key Right
+704 key Return
+790 key Down
+796 key Down
+812 key Return
+824 key Return
+836 key Return
+860 shot opp_car_pmin
+870 key Up
+876 key Up
+884 key Return
+960 key Right
+966 key Return
+1090 key Return
+1200 down Up
+1410 shot calculating
+1500 up Up
+1600 shot eval_opponent
+1605 key Left
+1611 key Return
+1650 shot eval_high
+1660 key Left
+1666 key Return
+1700 shot eval_back
+1710 key Right
+1716 key Return
+1800 shot race_again
+1810 quit

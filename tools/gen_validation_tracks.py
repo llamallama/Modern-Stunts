@@ -40,7 +40,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = 30
 
 src = open(os.path.join(ROOT, 'game/sim/track_objects.gd')).read().split('const TERRAIN')[0]
-TABLE = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)\]', src)
+TABLE = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]', src)
 assert len(TABLE) == 215
 
 

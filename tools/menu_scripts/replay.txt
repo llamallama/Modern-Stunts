@@ -1,0 +1,35 @@
+# Esc in a race: the replay panel (focus by arrows and mouse, menu button clicked), Return to REPLAY,
+# Continue Driving, Re-Start Driving, Main Menu.
+80 key Return
+140 key Return
+240 down Up
+300 up Up
+302 key Escape
+330 shot panel
+332 key Right
+336 key Down
+340 shot panel_focus_keys
+345 mouse 211 164
+350 shot panel_focus_mouse
+355 mouse 129 164
+360 click
+385 shot menu_by_click
+390 key Escape
+410 shot panel_again
+415 key Escape
+440 key Down
+444 key Down
+446 shot menu_continue
+450 key Return
+500 shot continued
+505 key Escape
+530 key Escape
+550 key Down
+556 key Return
+630 shot restarted
+635 key Escape
+660 key Escape
+680 key Up
+686 key Return
+750 shot main_after_replay
+760 quit
