@@ -32,12 +32,12 @@ func _init(data_dir: String, flags: Dictionary) -> void:
 
 
 func _ready() -> void:
-	# everything (text, switches, buttons) scaled with the window: 720 rows show it at twice its size
-	get_window().content_scale_factor = maxf(1.0, get_window().size.y / 720.0)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scale_to_window()
+	get_window().size_changed.connect(_scale_to_window)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color(0.12, 0.12, 0.14)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.3, 0.3, 0.3)  # Godot's default clear colour: the buttons stand out on it
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var car_id := str(_flags.get("car", "COUN"))
 	_car = CarData.load_car(StuntsData.car_dir(_dir, car_id), car_id)
@@ -54,6 +54,12 @@ func _ready() -> void:
 	_rpm.grab_focus()
 
 
+## Everything (text, switches, buttons) scaled with the window, which the window manager may resize
+## after the start: 720 rows show it at twice its size.
+func _scale_to_window() -> void:
+	get_window().content_scale_factor = maxf(1.0, get_window().size.y / 720.0)
+
+
 func _exit_tree() -> void:
 	_player.stop()
 	if _sound != null:
@@ -62,7 +68,7 @@ func _exit_tree() -> void:
 
 func _build_ui(car_id: String) -> void:
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 40)
 	add_child(margin)
@@ -77,7 +83,7 @@ func _build_ui(car_id: String) -> void:
 	var rpm_row := HBoxContainer.new()
 	_engine = CheckButton.new()
 	_engine.text = "Engine on (field_CF 1)"
-	_engine.button_pressed = true
+	_engine.button_pressed = false  # quiet until switched on
 	rpm_row.add_child(_engine)
 	_rpm_on = CheckButton.new()
 	_rpm_on.text = "Engine rpm"
