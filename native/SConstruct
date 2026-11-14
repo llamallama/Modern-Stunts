@@ -1,0 +1,6 @@
+# The native sound library: scons in native/build.sh's container.
+env = SConscript("third_party/godot-cpp/SConstruct")
+env.Append(CPPPATH=["src", "third_party/ymfm/src"])
+sources = Glob("src/*.cpp") + [File("third_party/ymfm/src/" + f) for f in ("ymfm_opl.cpp", "ymfm_adpcm.cpp", "ymfm_pcm.cpp")]
+library = env.SharedLibrary("../game/bin/libstunts_native.linux.x86_64.so", source=sources)
+Default(library)

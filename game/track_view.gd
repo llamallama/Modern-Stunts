@@ -53,6 +53,7 @@ var _start_place := PackedFloat64Array()
 var _scripted := false
 ## Recording and replay of a drive (debug only).
 var _recorder := DriveRecorder.new()
+var _sound_player := SoundPlayer.new()
 var _flag_cache := {}
 
 
@@ -162,6 +163,7 @@ func _rec_save() -> void:
 
 func _exit_tree() -> void:
 	_rec_save()
+	_sound_player.stop()
 
 
 func _notification(what: int) -> void:
@@ -199,6 +201,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			driver = null
 	race = Race.new(map, car, driver, opp_car)
 	sim = race.player
+	if not _flags().has("out"):  # captures (--out) stay silent
+		race.sound = Sound.new(dir)
+		if race.sound.ok:
+			_sound_player.build(self, race.sound)
 	if map != null:
 		scenery.build_signs(map.signs)
 		_debris.build(self)
@@ -260,6 +266,8 @@ func _reset_car(intro := false) -> void:
 		race.camera.mode = clampi(int(_flags().get("camera", "0")), 0, 3)
 		race.camera.dashboard_on = _flags().get("dash", "1") != "0"
 	drive_camera.set_mode(race.camera.mode)
+	if race.sound != null:
+		race.sound.begin_race(race)
 
 
 ## car_posWorld1 >> 6: a car's body position in whole world units (original axes).

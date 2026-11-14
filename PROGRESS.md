@@ -35,5 +35,8 @@
   - Path tracking, penalties
   - Turn arrows, Wrong Way, penalty text
   - Finish and final time
+- Sound
+  - AdLib: the original's sound engine and driver (AD15.DRV) in the interpreter, the YM3812 emulated by ymfm (Linux)
+  - Engine sound of the cars (audio_carstate, frame_callback)
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks

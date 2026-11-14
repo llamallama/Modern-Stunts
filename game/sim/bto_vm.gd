@@ -82,6 +82,26 @@ const RCL := 43
 const LOOP := 44
 const NOP := 45
 const JNS := 46
+# the sound engine and the sound driver
+const LDS := 47
+const MOVSB := 48
+const REPNESCASB := 49
+const NOT := 50
+const IN := 51
+const OUT := 52
+const STC := 53
+const CLC := 54
+const RETN := 55
+const CALLFAR := 56
+const CALLNEAR := 57
+
+## The segment of every translated routine of the game: a far pointer CODE_SEG:pc calls that routine.
+const CODE_SEG := 0xC0DE
+## Where the sound driver (.DRV) is loaded: a far pointer DRIVER_SEG:offset calls its code at that offset.
+const DRIVER_SEG := 0x2000
+## Files the sound engine loads (file_load_binary_nofatal) go here, each at a segment of its own.
+const HEAP_SEG := 0x2200
+const SOUND_MEMORY := 0x60000
 
 const SINTAB := [
 	0, 101, 201, 302, 402, 503, 603, 704, 804, 904, 1005, 1105, 1205, 1306, 1406, 1506, 1606, 1706, 1806, 1906, 2006, 2105, 2205, 2305, 2404, 2503, 2603, 2702, 2801, 2900, 2999, 3098, 3196, 3295, 3393, 3492, 3590, 3688, 3786, 3883, 3981, 4078, 4176, 4273, 4370, 4467, 4563, 4660, 4756, 4852, 4948, 5044, 5139, 5235, 5330, 5425, 5520, 5614, 5708, 5803, 5897, 5990, 6084, 6177, 6270, 6363, 6455, 6547, 6639, 6731, 6823, 6914, 7005, 7096, 7186, 7276, 7366, 7456, 7545, 7635, 7723, 7812, 7900, 7988, 8076, 8163, 8250, 8337, 8423, 8509, 8595, 8680, 8765, 8850, 8935, 9019, 9102, 9186, 9269, 9352, 9434, 9516, 9598, 9679, 9760, 9841, 9921, 10001, 10080, 10159, 10238, 10316, 10394, 10471, 10549, 10625, 10702, 10778, 10853, 10928, 11003, 11077, 11151, 11224, 11297, 11370, 11442, 11514, 11585, 11656, 11727, 11797, 11866, 11935, 12004, 12072, 12140, 12207, 12274, 12340, 12406, 12472, 12537, 12601, 12665, 12729, 12792, 12854, 12916, 12978, 13039, 13100, 13160, 13219, 13279, 13337, 13395, 13453, 13510, 13567, 13623, 13678, 13733, 13788, 13842, 13896, 13949, 14001, 14053, 14104, 14155, 14206, 14256, 14305, 14354, 14402, 14449, 14497, 14543, 14589, 14635, 14680, 14724, 14768, 14811, 14854, 14896, 14937, 14978, 15019, 15059, 15098, 15137, 15175, 15213, 15250, 15286, 15322, 15357, 15392, 15426, 15460, 15493, 15525, 15557, 15588, 15619, 15649, 15679, 15707, 15736, 15763, 15791, 15817, 15843, 15868, 15893, 15917, 15941, 15964, 15986, 16008, 16029, 16049, 16069, 16088, 16107, 16125, 16143, 16160, 16176, 16192, 16207, 16221, 16235, 16248, 16261, 16273, 16284, 16295, 16305, 16315, 16324, 16332, 16340, 16347, 16353, 16359, 16364, 16369, 16373, 16376, 16379, 16381, 16383, 16384, 16384
@@ -97,6 +117,15 @@ var pc := 0
 var es := 0
 var ds := 0
 var ss := 0
+var cs := CODE_SEG
+## I/O ports (the sound driver's): port_in(port) -> byte, port_out(port, byte). Unset: reads give 0.
+var port_in := Callable()
+var port_out := Callable()
+## The sound engine's timer callbacks (timer_reg_callback), [offset, segment] far pointers.
+var timer_callbacks: Array = []
+## Loads a file of the game folder by name for the sound engine (file_load_binary_nofatal): -> bytes, empty if missing.
+var file_loader := Callable()
+var _heap := HEAP_SEG
 var _far := {}  # trakdata table name -> linear address
 var trace: Array[int] = []
 var camera_bp := 0
@@ -289,6 +318,7 @@ func _start(entry: String, args: Array) -> void:
 	es = 0
 	ds = 0
 	ss = 0
+	cs = CODE_SEG
 	regs[4] = STACK_TOP
 	# cdecl: last argument pushed first.
 	for i in range(args.size() - 1, -1, -1):
@@ -403,7 +433,42 @@ func _run() -> void:
 				_call(ins[2])
 			RETF:
 				pc = _pop()
-				_pop()
+				cs = _pop()
+			RETN:
+				pc = _pop()
+			CALLFAR:
+				_call_far(_ea(ins[2]))
+			CALLNEAR:  # the sound driver's call through a table of its offsets
+				_push(pc)
+				pc = BtoData.DRIVER[_rd(ins[2], 16)]
+			LDS:
+				var lds_at := _ea(ins[3])
+				_wr(ins[2], 16, _r16(lds_at))
+				ds = _r16(lds_at + 2)
+			MOVSB:
+				mem[regs[7] + (es << 4)] = mem[regs[6] + (ds << 4)]
+				regs[6] = (regs[6] + 1) & 0xFFFF
+				regs[7] = (regs[7] + 1) & 0xFFFF
+			REPNESCASB:  # until cx runs out or al matches es:[di]
+				while regs[1] != 0:
+					regs[1] = (regs[1] - 1) & 0xFFFF
+					var scanned: int = mem[regs[7] + (es << 4)]
+					regs[7] = (regs[7] + 1) & 0xFFFF
+					_sub_flags(regs[0] & 0xFF, scanned, 8)
+					if zf:
+						break
+			NOT:
+				_wr(ins[2], ins[1], ~_rd(ins[2], ins[1]))
+			IN:
+				var in_port := _rd(ins[3], 16)
+				_wr(ins[2], 8, port_in.call(in_port) if port_in.is_valid() else 0)
+			OUT:
+				if port_out.is_valid():
+					port_out.call(_rd(ins[2], 16), _rd(ins[3], 8))
+			STC:
+				cf = true
+			CLC:
+				cf = false
 			SHL, SAR, SHR:
 				_shift(op, ins)
 			RCR:  # by 1 (the only count the translated routines use)
@@ -412,7 +477,15 @@ func _run() -> void:
 				var carry_in := (1 << (bits - 1)) if cf else 0
 				cf = (a & 1) != 0
 				_wr(ins[2], bits, ((a & ((1 << bits) - 1)) >> 1) | carry_in)
-			DIV:  # unsigned dx:ax / 16 bit operand
+			DIV:  # unsigned dx:ax / 16 bit operand, or ax / 8 bit operand
+				if ins[1] == 8:
+					var divisor8 := _rd(ins[2], 8)
+					if divisor8 == 0:
+						push_error("division by zero in original routine")
+						return
+					var ax := regs[0]
+					regs[0] = ((ax / divisor8) & 0xFF) | ((ax % divisor8) << 8)
+					continue
 				var dividend := regs[0] | (regs[2] << 16)
 				var divisor := _rd(ins[2], 16)
 				if divisor == 0:
@@ -529,6 +602,22 @@ func _jump(target: Array) -> void:
 		pc = BtoData.TABLES[target[1]][regs[target[2] if target.size() > 2 else 3] >> 1]
 
 
+## A far call through the pointer at `at`: a translated routine (CODE_SEG) or the sound driver (DRIVER_SEG).
+func _call_far(at: int) -> void:
+	var offset := _r16(at)
+	var segment := _r16(at + 2)
+	_push(cs)
+	_push(pc)
+	if segment == CODE_SEG:
+		pc = offset
+	elif segment == DRIVER_SEG and BtoData.DRIVER.has(offset):
+		cs = DRIVER_SEG
+		pc = BtoData.DRIVER[offset]
+	else:
+		push_error("far call to %04X:%04X" % [segment, offset])
+		pc = END
+
+
 func _call(target: Array) -> void:
 	if target[0] == 3:
 		_push(pc)
@@ -635,10 +724,124 @@ func _call(target: Array) -> void:
 				from += 1
 		"unload_resource":
 			pass
+		# the sound engine's runtime helpers (seg012, seg030); far calls, arguments at sp
+		"compare_ds_ss":
+			regs[0] = 1
+		"timer_reg_callback":
+			if timer_callbacks.size() < 5:
+				timer_callbacks.append([_r16(regs[4]), _r16(regs[4] + 2)])
+		"timer_remove_callback":
+			timer_callbacks.erase([_r16(regs[4]), _r16(regs[4] + 2)])
+		"add_exit_handler", "nopsub_3219D", "flush_stdin", "mmgr_release", "timer_copy_counter", "timer_wait_for_dx", "replay_unk2":
+			pass
+		"far ptr fatal_error":
+			push_error("original fatal_error: " + _string(_r16(regs[4])))
+			pc = END
+		"toupper":
+			var ch := _r16(regs[4]) & 0xFF
+			regs[0] = ch - 32 if ch >= 0x61 and ch <= 0x7A else ch
+		"audio_make_filename":
+			regs[0] = _make_filename(_string(_r16(regs[4])), _string(_r16(regs[4] + 2)), _string(_r16(regs[4] + 4)))
+		"file_load_binary_nofatal":
+			var loaded := _load_file(_string(_r16(regs[4])), false)
+			regs[0] = 0
+			regs[2] = loaded
+		"file_decomp_nofatal":
+			var unpacked := _load_file(_string(_r16(regs[4])), true)
+			regs[0] = 0
+			regs[2] = unpacked
+		"locate_shape_fatal", "locate_shape_nofatal":
+			var res := _r16(regs[4]) + (_r16(regs[4] + 2) << 4)
+			var chunk := _locate_chunk(res, _string(_r16(regs[4] + 4)))
+			if chunk < 0 and target[1] == "locate_shape_fatal":
+				push_error("original locate_shape_fatal: no " + _string(_r16(regs[4] + 4)))
+			regs[0] = maxi(chunk, 0) & 0xF
+			regs[2] = maxi(chunk, 0) >> 4
 		"camera_done":
 			camera_bp = regs[5]  # the frame of update_frame_camera, kept for reading its locals
 		_:
 			push_error("unknown native " + str(target[1]))
+	# called as `push cs; call near ptr`: the routine's retf would take that word off the stack
+	if target[1] in ["update_crash_state", "state_op_unk", "audio_unk3", "replay_unk2"]:
+		_pop()
+
+
+## A zero-terminated string in the data segment.
+func _string(at: int) -> String:
+	var bytes := PackedByteArray()
+	while mem[at] != 0 and bytes.size() < 256:
+		bytes.append(mem[at])
+		at += 1
+	return bytes.get_string_from_ascii()
+
+
+## audio_make_filename (seg030): the name's directory, the prefix, the name's own part, a dot and the
+## extension, in audio_filetemp.
+func _make_filename(name: String, ext: String, prefix: String) -> int:
+	var cut := name.rfind("\\") + 1
+	var text := name.substr(0, cut) + prefix + name.substr(cut) + "." + ext
+	var at := _sym("audio_filetemp")
+	for i in text.length():
+		mem[at + i] = text.unicode_at(i)
+	mem[at + text.length()] = 0
+	return at
+
+
+## file_load_binary_nofatal / file_decomp_nofatal: a file of the game folder at a new heap segment
+## (unpacked for decomp); returns the segment, 0 if the file is missing.
+func _load_file(name: String, packed: bool) -> int:
+	if not file_loader.is_valid():
+		return 0
+	var bytes: PackedByteArray = file_loader.call(name)
+	if bytes.is_empty():
+		return 0
+	if packed:
+		bytes = Pack.unpack(bytes)
+	var segment := _heap
+	if name.to_upper().ends_with(".DRV"):
+		segment = DRIVER_SEG  # the sound driver's code is translated for this segment
+	elif (segment << 4) + bytes.size() > mem.size():
+		push_error("sound memory full")
+		return 0
+	for i in bytes.size():
+		mem[(segment << 4) + i] = bytes[i]
+	if segment == _heap:
+		_heap += (bytes.size() + 15) >> 4
+	return segment
+
+
+## locate_shape (seg012) in the resource archive at linear address `res`: the linear address of chunk
+## `name`'s data, or -1.
+func _locate_chunk(res: int, name: String) -> int:
+	var count := _r16(res + 4)
+	for i in count:
+		var id := PackedByteArray([mem[res + 6 + i * 4], mem[res + 7 + i * 4], mem[res + 8 + i * 4], mem[res + 9 + i * 4]]).get_string_from_ascii()
+		if id == name.substr(0, 4):
+			return res + 6 + count * 8 + (_r16(res + 6 + count * 4 + i * 4) | (_r16(res + 8 + count * 4 + i * 4) << 16))
+	return -1
+
+
+## Gives this interpreter the memory the sound engine needs (driver, loaded files) above the far segment.
+func enable_sound() -> void:
+	mem.resize(SOUND_MEMORY)
+
+
+## Runs a translated routine through a far pointer from the sound engine's memory with word arguments
+## (the timer callbacks, the driver).
+func call_far_proc(offset: int, segment: int, args: Array) -> void:
+	regs = [0, 0, 0, 0, 0, 0, 0, 0]
+	es = 0
+	ds = 0
+	ss = 0
+	cs = CODE_SEG
+	regs[4] = STACK_TOP
+	for i in range(args.size() - 1, -1, -1):
+		_push(args[i])
+	_w16(ARGS + 0xF0, offset)
+	_w16(ARGS + 0xF2, segment)
+	pc = END
+	_call_far(ARGS + 0xF0)
+	_run()
 
 
 ## update_crash_state and state_op_unk calls of the last update_player_state run.
@@ -832,8 +1035,13 @@ func _ea(o: Array) -> int:
 	if o[2] >= 0:
 		a += regs[o[2]]
 	a &= 0xFFFF
-	if o[4] == 1:
-		a += es << 4
+	match o[4]:
+		0:  # ds, or ss through bp (both 0 outside the sound engine)
+			a += (ss if o[1] == 5 or o[2] == 5 else ds) << 4
+		1:
+			a += es << 4
+		2:
+			a += cs << 4
 	return a
 
 
@@ -850,6 +1058,8 @@ func _rd(o: Array, bits: int) -> int:
 			match r:
 				16:
 					return es
+				17:
+					return cs
 				18:
 					return ds
 				19:

@@ -11,6 +11,8 @@ import os
 import re
 import sys
 
+from drv_listing import listing
+
 asm_dir = sys.argv[1]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -20,9 +22,11 @@ def read(name):
 
 
 seg = read('seg004.asm')
+# the sound engine (seg007, seg027-029): every routine in them, for game/sim/sound.gd
+AUDIO_SEGS = ('seg007.asm', 'seg027.asm', 'seg028.asm', 'seg029.asm')
 # detect_penalty and sub_18D60 (seg001) exist only in the original listing: asmorig, beside asm
 orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
-for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm', 'seg002.asm'):
+for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm', 'seg002.asm') + AUDIO_SEGS:
     seg += open(os.path.join(orig_dir, extra), errors='replace').read().split('\n')
 seg3 = open(os.path.join(orig_dir, 'seg003.asm'), errors='replace').read().split('\n')
 dseg = read('dseg.asm')
@@ -45,6 +49,15 @@ PROCS.append('load_opponent_data')
 PROCS += ['opponent_op', 'update_car_speed', 'update_grip', 'car_car_speed_adjust_maybe', 'update_rpm_from_speed', '_abs']
 # the air resistance tables of the cars' SIMD (seg001), for game/tools/test_aero.gd
 PROCS.append('setup_aero_trackdata')
+# the sound engine and the per-tick car sound (seg001's audio_carstate), for game/sim/sound.gd
+AUDIO_PROCS = ['audio_carstate', 'sub_18D06', 'frame_callback']
+for name in AUDIO_SEGS:
+    AUDIO_PROCS += re.findall(r'^(\w+) proc\b', open(os.path.join(orig_dir, name), errors='replace').read(), re.M)
+PROCS += AUDIO_PROCS
+# the AdLib sound driver (reference/restunts/stunts/AD15.DRV), disassembled by tools/drv_listing.py; the
+# game loads it at runtime into a segment of its own, BtoVm.DRIVER_SEG
+PROCS.append('ad15_drv')
+CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']
@@ -52,9 +65,11 @@ REGIDX = {n: i for i, n in enumerate(NAMES)}  # 0-7 word, 8-15 byte, 16-19 segme
 
 OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', 'push', 'pop', 'les', 'imul',
        'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
-       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop', 'jns']
+       'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop', 'jns',
+       # the sound engine and the sound driver
+       'lds', 'movsb', 'repnescasb', 'not', 'in', 'out', 'stc', 'clc', 'retn', 'callfar', 'callnear']
 OPID = {o: i for i, o in enumerate(OPS)}
-NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop')
+NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop', 'movsb', 'repnescasb', 'stc', 'clc', 'retn')
 SIZES = {'db': 1, 'dw': 2, 'dd': 4}
 
 # Symbols the interpreter reads or fills at run time.
@@ -101,6 +116,7 @@ image = bytearray()
 labels = {}
 types = {}
 relocations = []  # (image offset, symbol, field, addend) of `dw offset ...` values
+far_relocations = []  # (image offset, symbol) of `dd symbol` far pointers
 for line in dseg:
     m = re.match(r'^(\w+)?\s+(db|dw|dd)\b\s*(.*)$', line)
     if not m:
@@ -113,6 +129,9 @@ for line in dseg:
     m = re.match(r'offset\s+(\w+)(?:\.(\w+))?(?:\+([0-9A-Fa-f]+)h?)?\s*(?:;.*)?$', rest.strip())
     if kind == 'dw' and m:
         relocations.append((len(image), m.group(1), m.group(2), int(m.group(3), 16) if m.group(3) else 0))
+    md = re.match(r'(?:offset\s+)?([A-Za-z_]\w*)\s*(?:;.*)?$', rest.strip())
+    if kind == 'dd' and md:  # a far pointer: offset, then the segment (0 for the data segment, set below)
+        far_relocations.append((len(image), md.group(1)))
     for v in parse_values(rest):
         image.extend((v & ((1 << (8 * size)) - 1)).to_bytes(size, 'little'))
 
@@ -153,12 +172,21 @@ for line in structs_inc:
         v = m.group(2)
         consts[m.group(1)] = int(v[:-1], 16) if v.endswith('h') else int(v)
 
+for offset, symbol in far_relocations:
+    if symbol in labels:
+        image[offset:offset + 4] = labels[symbol].to_bytes(2, 'little') + bytes(2)
+
 for offset, symbol, field, addend in relocations:
     if symbol in labels:
         value = labels[symbol] + (fields[field][0] if field else 0) + addend
         image[offset:offset + 2] = (value & 0xFFFF).to_bytes(2, 'little')
 
 # ---------------------------------------------------------------- procedures
+
+# Code IDA listed as data bytes: byte_3930E (sub_39088) is the target of a jump and decodes as
+# 83 7E F0 FF / 75 03 / E9 (cmp word ptr [bp-10h], -1 / jnz +3 / jmp loc_390F7).
+CODE_PATCHES = {'byte_3930E     db 131': ['byte_3930E:', '    cmp     word ptr [bp-10h], 0FFFFh', '    jnz     loc_39317'],
+                '    db 126': None, '    db 240': None, '    push    word ptr [di+3]': None}
 
 bodies = {}
 current = None
@@ -172,7 +200,13 @@ for line in seg:
         current = None
         continue
     if current:
+        if current == 'sub_39088' and line.rstrip() in CODE_PATCHES:
+            bodies[current] += CODE_PATCHES[line.rstrip()] or []
+            continue
         bodies[current].append(line)
+
+drv_lines, drv_offsets = listing(os.path.join(root, 'reference/restunts/stunts/AD15.DRV'))
+bodies['ad15_drv'] = drv_lines
 
 # update_frame_camera: the camera part of update_frame (seg003.asm, from `cmp followOpponentFlag, 0`
 # to loc_1A4D6): its local variable names, a prologue, that code, and a return in place of the rest.
@@ -265,8 +299,8 @@ def operand(tok):
         tok = m.group(2)
     seg_flag = 0
     m = re.match(r'^(es|cs|ds|ss):(.*)$', tok)
-    if m:
-        seg_flag = 1 if m.group(1) == 'es' else 0
+    if m:  # 0 the data segment (ds; ss is the same), 1 es, 2 cs (the sound driver's own data)
+        seg_flag = {'es': 1, 'cs': 2}.get(m.group(1), 0)
         tok = m.group(2)
     if tok in REGIDX:
         r = REGIDX[tok]
@@ -274,6 +308,9 @@ def operand(tok):
     c = constant(tok)
     if c is not None:
         return [1, c], None
+    m = re.fullmatch(r'seg\s+(\w+)', tok)
+    if m:  # the data segment is at linear 0; every code segment is CODE_SEG, where offsets are program counters
+        return [1, 0 if m.group(1) == 'dseg' else CODE_SEG], None
     if tok in consts:
         return [1, consts[tok]], None
     m = re.fullmatch(r'(\w+)((?:\.\w+)+)(?:\+(\w+))?', tok)
@@ -282,7 +319,9 @@ def operand(tok):
     m = re.fullmatch(r'offset\s+(\w+)((?:\.\w+)+)', tok)
     if m and m.group(1) in ROOT_TYPES:
         return [1, labels[m.group(1)] + nested(ROOT_TYPES[m.group(1)], m.group(2).strip('.').split('.'))[0]], None
-    m = re.fullmatch(r'offset\s+(\w+)', tok)
+    m = re.fullmatch(r'\(?offset\s+(\w+)(?:\+(\w+))?\)?', tok)
+    if m and m.group(2):  # a data offset plus a constant
+        return [1, labels[m.group(1)] + constant(m.group(2))], None
     if m:
         return [1, ('label', m.group(1))], None
     m = re.fullmatch(r'\[(.*)\]', tok)
@@ -366,7 +405,7 @@ def process(proc):
         code.append(text)
     label_pc[proc] = len(instrs)
     for raw in code:
-        if not raw.strip() or re.match(r'^\s+(db|dw)\s', raw):
+        if not raw.strip() or re.match(r'^\w*\s+(db|dw)\s', raw) and not re.match(r'^\w+\s+db\s.*;\s*code', raw):
             continue
         m = re.match(r'^(\w+):\s*(.*)$', raw)
         if m:
@@ -380,10 +419,21 @@ def process(proc):
             continue
         if op == 'repne' and rest == 'movsw':
             op, rest = 'repmovsw', ''
+        if op == 'repne' and rest == 'scasb':
+            op, rest = 'repnescasb', ''
         if op not in OPID:
             raise ValueError('unsupported in %s: %s' % (proc, raw))
         if op in NO_OPERANDS:
             instrs.append([OPID[op], 16, None, None])
+            continue
+        if op == 'callnear':  # the driver's call through a table of its own offsets
+            e, _ = operand(rest)
+            instrs.append([OPID['callnear'], 16, e, None])
+            continue
+        if op == 'call' and ('[' in rest or rest.startswith('dword ptr') or types.get(rest.strip()) == 'dd'):
+            # through a far pointer in memory: the sound driver's entries, callbacks (BtoVm._call_far)
+            e, _ = operand(rest.replace('dword ptr', '').strip())
+            instrs.append([OPID['callfar'], 16, e, None])
             continue
         if op.startswith('j') or op in ('call', 'loop'):
             target = rest.replace('short ', '').replace('near ptr ', '').strip()
@@ -411,8 +461,19 @@ def process(proc):
         instrs.append([OPID[op], size] + encoded + [None] * (2 - len(encoded)))
 
 
+errors = {}
 for proc in PROCS:
-    process(proc)
+    if os.environ.get('ALL_ERRORS'):
+        try:
+            process(proc)
+        except (KeyError, ValueError) as e:
+            errors.setdefault(str(e), proc)
+    else:
+        process(proc)
+if errors:
+    for e, p in errors.items():
+        print(p, e)
+    sys.exit(1)
 
 for ins in instrs:
     for k in (2, 3):
@@ -421,6 +482,11 @@ for ins in instrs:
             ins[k] = ['pc', label_pc[o[1]]] if o[1] in label_pc else ['native', o[1]]
         elif isinstance(o, list) and o[0] == 1 and isinstance(o[1], tuple):
             o[1] = label_pc[o[1][1]] if o[1][1] in label_pc else labels[o[1][1]]
+
+
+for offset, symbol in far_relocations:
+    if symbol not in labels and symbol in label_pc:
+        image[offset:offset + 4] = label_pc[symbol].to_bytes(2, 'little') + CODE_SEG.to_bytes(2, 'little')
 
 
 def enc(o):
@@ -446,6 +512,8 @@ out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).repla
 # a table whose targets were not translated (fliphandlers inside mat_invert's listing) is left out
 tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items() if all(l in label_pc for l in lbls)}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
+out += ['## The sound driver: its code offsets -> program counters (BtoVm._call_far, callnear).',
+        'const DRIVER := ' + repr({o: label_pc['drv_%04X' % o] for o in drv_offsets}), '']
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
 symbols = {k: labels[k] for k in EXPORTS}
@@ -461,6 +529,14 @@ symbols['state.playerstate'] = labels['state'] + nested('GAMESTATE', ['playersta
 symbols['state.opponentstate'] = labels['state'] + nested('GAMESTATE', ['opponentstate'])[0]
 symbols['simd_player'] = labels['simd_player']
 symbols['simd_opponent'] = labels['simd_opponent']
+# the sound engine's variables that game/sim/sound.gd sets or reads
+for name in ('audio_filetemp', 'audiodriverstring', 'audiodriverstring2', 'audiodriverbinary', 'unk_3E7FC', 'unk_3E82C',
+             'aEng1', 'aEng', 'word_43964', 'word_4408C', 'byte_459D8', 'byte_42D26', 'byte_42D2A', 'word_44D1E',
+             'word_449E4', 'word_443F4', 'byte_3BE02', 'word_4499C', 'byte_442E4', 'word_46468', 'byte_449DA',
+             'byte_46467', 'trackdata9'):
+    symbols[name] = labels[name]
+for path in ('game_vec3', 'game_frame_in_sec', 'game_frames_per_sec'):
+    symbols['state.' + path] = labels['state'] + nested('GAMESTATE', [path])[0]
 for name in ('game_replay_mode', 'is_in_replay', 'penalty_time', 'show_penalty_counter', 'mat_unk', 'mat_y0', 'mat_y100', 'mat_y200', 'mat_y300'):
     symbols[name] = labels[name]
 symbols['simd_player.car_height'] = labels['simd_player'] + nested('SIMD', ['car_height'])[0]

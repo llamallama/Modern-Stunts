@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "stunts_native_init"
+compatibility_minimum = "4.4"
+
+[libraries]
+
+linux.debug.x86_64 = "res://bin/libstunts_native.linux.x86_64.so"
+linux.release.x86_64 = "res://bin/libstunts_native.linux.x86_64.so"

@@ -1,0 +1,53 @@
+extends SceneTree
+## Drives DEFAULT.TRK at full throttle for TICKS ticks with the original's sound running (Sound) and
+## writes what it plays to OUT (a WAV): the check of the sound engine and the AdLib driver.
+
+func _init() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var car := CarData.load_car(dir, "COUN")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	var start := Vector2i.ZERO
+	for r in 30:
+		for c in 30:
+			if TrackMap.START_ELEMENTS.has(map.item_at(c, r)):
+				start = Vector2i(c, r)
+	var race := Race.new(map, car)
+	var center := Vector3((start.x + 0.5) * 1024.0, 0, (start.y + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+	race.place(center - Vector3(0, 0, 1) * 210.0 + Vector3(1, 0, 0) * 36.0, 0.0)
+	var t0 := Time.get_ticks_usec()
+	var sound := Sound.new(dir)
+	print("driver ok: ", sound.ok, " in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
+	sound.begin_race(race)
+	var frames := PackedVector2Array()
+	var per_tick := sound.sample_rate / CarSim.TICKS_PER_SECOND
+	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 200
+	t0 = Time.get_ticks_usec()
+	var in_tick := 0
+	var in_render := 0
+	for t in ticks:
+		race.step(CarSim.INPUT_ACCELERATE if t >= 20 else 0)
+		var a := Time.get_ticks_usec()
+		sound.tick(race)
+		var b := Time.get_ticks_usec()
+		frames.append_array(sound.render(per_tick))
+		in_tick += b - a
+		in_render += Time.get_ticks_usec() - b
+		if t % 20 == 0:
+			print("t=%d rpm=%d gear=%d" % [t, race.player.currpm, race.player.current_gear])
+	var took := (Time.get_ticks_usec() - t0) / 1000.0
+	print("%d ticks (%.1f s of game) in %.0f ms; audio_carstate %.0f ms, timer callbacks and chip %.0f ms" % [ticks, ticks / float(CarSim.TICKS_PER_SECOND), took, in_tick / 1000.0, in_render / 1000.0])
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sound.sample_rate
+	var data := PackedByteArray()
+	data.resize(frames.size() * 2)
+	var peak := 0.0
+	for i in frames.size():
+		peak = maxf(peak, absf(frames[i].x))
+		data.encode_s16(i * 2, int(clampf(frames[i].x, -1.0, 1.0) * 32767.0))
+	wav.data = data
+	wav.save_to_wav(OS.get_environment("OUT"))
+	print("peak ", peak)
+	quit()

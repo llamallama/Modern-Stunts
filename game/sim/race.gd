@@ -20,6 +20,8 @@ var camera := CameraRig.new()
 var intro_stage := 0
 ## word_44DCA: the truck ramp's angle, 0 raised up to 0x1C2 lowered.
 var ramp_angle := 0
+## The original's sound (null: silent, as in the tools): audio_carstate after each tick.
+var sound: Sound
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
 var _start_pos := Vector3.ZERO
@@ -135,6 +137,8 @@ func step(input: int) -> void:
 	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
 	if state.debris.active:
 		state.debris.update(int(player.wheels.body.y))
+	if sound != null:
+		sound.tick(self)  # update_gamestate ends with audio_carstate
 
 
 ## update_gamestate after counting the frame: once the player's crash or finish has set end_kind, the
@@ -155,6 +159,8 @@ func _count_to_race_end() -> void:
 ## the sequence ends when the car has stopped, or at Space or Enter (get_kb_or_joy_flags & 0x30).
 func _step_intro(input: int) -> void:
 	state.game_frame += 1
+	if sound != null:
+		sound.tick(self)  # update_gamestate's branch for the start sequence: audio_carstate
 	if intro_stage != 0:
 		if ramp_angle < 0x1C2:
 			ramp_angle += 8

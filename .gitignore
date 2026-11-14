@@ -6,3 +6,9 @@ scratch/
 __pycache__/
 old_build/
 cars/
+native/third_party/
+native/.sconsign.dblite
+*.os
+game/bin/
+/reference
+/cars
