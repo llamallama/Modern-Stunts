@@ -116,6 +116,7 @@ func _place_opponent() -> void:
 
 ## One game tick (update_gamestate).
 func step(input: int) -> void:
+	state.sound_events.clear()
 	if state.intro_active:
 		_step_intro(input)
 		return
@@ -158,6 +159,7 @@ func _count_to_race_end() -> void:
 ## update_gamestate's branch for game_inputmode 0 with game_replay_mode 1, then the main loop's checks:
 ## the sequence ends when the car has stopped, or at Space or Enter (get_kb_or_joy_flags & 0x30).
 func _step_intro(input: int) -> void:
+	state.sound_events.clear()
 	state.game_frame += 1
 	if sound != null:
 		sound.tick(self)  # update_gamestate's branch for the start sequence: audio_carstate

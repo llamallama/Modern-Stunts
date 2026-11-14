@@ -50,7 +50,7 @@ PROCS += ['opponent_op', 'update_car_speed', 'update_grip', 'car_car_speed_adjus
 # the air resistance tables of the cars' SIMD (seg001), for game/tools/test_aero.gd
 PROCS.append('setup_aero_trackdata')
 # the sound engine and the per-tick car sound (seg001's audio_carstate), for game/sim/sound.gd
-AUDIO_PROCS = ['audio_carstate', 'sub_18D06', 'frame_callback']
+AUDIO_PROCS = ['audio_carstate', 'sub_18D06', 'frame_callback', 'audio_unk3']
 for name in AUDIO_SEGS:
     AUDIO_PROCS += re.findall(r'^(\w+) proc\b', open(os.path.join(orig_dir, name), errors='replace').read(), re.M)
 PROCS += AUDIO_PROCS

@@ -28,6 +28,11 @@ var race_over := false
 var opponent_near := 0
 ## followOpponentFlag: the cameras follow the opponent (key T).
 var follow_opponent := false
+## The sounds the cars started this tick, in order, for Sound: [SOUND_CRASH, car] (update_crash_state's
+## audio_function2_wrap), [SOUND_HIT, car, field_CF] (update_player_state's audio_unk3). Race.step clears it.
+var sound_events: Array = []
+const SOUND_CRASH := 0
+const SOUND_HIT := 1
 var _vm: BtoVm
 
 

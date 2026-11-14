@@ -1,11 +1,14 @@
 extends SceneTree
-## Drives DEFAULT.TRK at full throttle for TICKS ticks with the original's sound running (Sound) and
-## writes what it plays to OUT (a WAV): the check of the sound engine and the AdLib driver.
+## Drives DEFAULT.TRK (or TRACK, a file in tracks/) at full throttle for TICKS ticks with the original's sound running (Sound) and
+## writes what it plays to OUT (a WAV): the check of the sound engine and the AdLib driver. CRASH=TICK
+## crashes the car at that tick; STEER=BITS adds those input bits from tick 60; HIT=TICK plays a wall
+## hit then, and a hard landing 40 ticks later (audio_unk3).
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	var car := CarData.load_car(dir, "COUN")
-	var track := Track.load_file(dir + "DEFAULT.TRK")
+	var track_name := OS.get_environment("TRACK")
+	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var start := Vector2i.ZERO
@@ -24,10 +27,25 @@ func _init() -> void:
 	var per_tick := sound.sample_rate / CarSim.TICKS_PER_SECOND
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 200
 	t0 = Time.get_ticks_usec()
+	var hits := 0
+	var crashes := 0
 	var in_tick := 0
 	var in_render := 0
 	for t in ticks:
-		race.step(CarSim.INPUT_ACCELERATE if t >= 20 else 0)
+		var steer := int(OS.get_environment("STEER")) if OS.get_environment("STEER") != "" and t >= 60 else 0
+		race.step((CarSim.INPUT_ACCELERATE if t >= 20 else 0) | steer)
+		if t == int(OS.get_environment("CRASH")) and OS.get_environment("CRASH") != "":
+			race.player.crash(1, "sound_wav")
+		if OS.get_environment("HIT") != "" and t == int(OS.get_environment("HIT")):
+			race.state.sound_events.append([RaceState.SOUND_HIT, 0, 0x11])  # a wall
+		if OS.get_environment("HIT") != "" and t == int(OS.get_environment("HIT")) + 40:
+			race.state.sound_events.append([RaceState.SOUND_HIT, 0, 0x21])  # a hard landing
+		for e in race.state.sound_events:
+			if e[0] == RaceState.SOUND_HIT:
+				hits += 1
+				print("t=%d hit field_CF=%x" % [t, e[2]])
+			else:
+				crashes += 1
 		var a := Time.get_ticks_usec()
 		sound.tick(race)
 		var b := Time.get_ticks_usec()
@@ -49,5 +67,5 @@ func _init() -> void:
 		data.encode_s16(i * 2, int(clampf(frames[i].x, -1.0, 1.0) * 32767.0))
 	wav.data = data
 	wav.save_to_wav(OS.get_environment("OUT"))
-	print("peak ", peak)
+	print("peak ", peak, " hits ", hits, " crashes ", crashes)
 	quit()

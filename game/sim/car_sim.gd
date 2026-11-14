@@ -218,6 +218,8 @@ func player_op(input: int, other: CarSim = null) -> void:
 func _update_player_state(other: CarSim) -> void:
 	wheels.move()
 	_hit_objects(other)
+	if skid & 0x30 != 0:  # a wall or a hard landing: audio_unk3 (bump, scrape)
+		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
 	if tick_hook.is_valid():
 		tick_hook.call(1)
 	on_ground = false
@@ -640,6 +642,8 @@ func crash(kind: int, why := "") -> void:
 		return
 	crash_why = why
 	var stop := false
+	if kind == 1 or kind == 2 or kind == 5:  # update_crash_state: audio_function2_wrap
+		state.sound_events.append([RaceState.SOUND_CRASH, 1 if is_opponent else 0])
 	match kind:
 		1, 5:
 			stop = kind == 5

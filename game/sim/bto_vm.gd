@@ -683,8 +683,6 @@ func _call(target: Array) -> void:
 			crash_flags.append(_r16s(regs[4] + 4))  # MplayerFlag: 0 the player, 1 the opponent
 		"state_op_unk":
 			debris_calls.append([_r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16(regs[4] + 6)])
-		"audio_unk3":
-			pass
 		"mmgr_alloc_resbytes":
 			regs[0] = TCOMP_OFFSET
 			regs[2] = FAR_SEGMENT
@@ -773,7 +771,7 @@ func _call(target: Array) -> void:
 		_:
 			push_error("unknown native " + str(target[1]))
 	# called as `push cs; call near ptr`: the routine's retf would take that word off the stack
-	if target[1] in ["update_crash_state", "state_op_unk", "audio_unk3", "replay_unk2"]:
+	if target[1] in ["update_crash_state", "state_op_unk", "replay_unk2"]:
 		_pop()
 
 

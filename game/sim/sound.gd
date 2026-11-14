@@ -133,6 +133,17 @@ func tick(race: Race) -> void:
 	vm.set_byte("followOpponentFlag", 1 if race.state.follow_opponent else 0)
 	vm.set_var("word_44D20", race.camera.path_height)
 	_race_state(race)
+	# the sounds started during the tick: update_crash_state and update_player_state play them only
+	# outside replays and once audio_carstate has run (byte_459D8)
+	for e in race.state.sound_events:
+		var handle := vm.get_var("word_43964" if e[1] == 0 else "word_4408C")
+		if vm.get_byte("is_in_replay") != 0:
+			continue
+		if e[0] == RaceState.SOUND_CRASH:
+			if vm.get_byte("byte_459D8") != 0:
+				vm.call_proc("audio_function2_wrap", [handle])
+		else:
+			vm.call_proc("audio_unk3", [e[2] & 0xFF, handle])  # it checks byte_459D8 itself
 	vm.call_proc("audio_carstate", [])
 	_lock.unlock()
 
