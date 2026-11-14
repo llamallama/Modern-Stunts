@@ -188,6 +188,28 @@ func _stop_song() -> void:
 		_song = false
 
 
+func song_loaded() -> bool:
+	return _song
+
+
+## audio_toggle_flag2: the music on or off (audio_disable_flag2 stops the song's notes).
+func toggle_music() -> int:
+	return _toggle("audio_toggle_flag2") if ok else super()
+
+
+## audio_toggle_flag6: the sound effects on or off (audio_disable_flag6 silences voices 10h-17h).
+func toggle_effects() -> int:
+	return _toggle("audio_toggle_flag6") if ok else super()
+
+
+func _toggle(entry: String) -> int:
+	_m.lock()
+	_call(entry, [])
+	var on: int = _m.reg(0)
+	_m.unlock()
+	return on
+
+
 ## The race-end count and the start sequence flag, which frame_callback and audio_carstate read.
 func _race_state(race: Race) -> void:
 	_set_var("state.game_frame_in_sec", race.state.end_ticks)

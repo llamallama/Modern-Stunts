@@ -38,3 +38,35 @@ func started(_playback: AudioStreamPlayback) -> void:
 ## SoundPlayer stopped.
 func stopped() -> void:
 	pass
+
+
+## file_load_audiores: a menu song by the original's names (song file, voice file, part, e.g.
+## "skidtitl", "skidms", "TITL"), playing until stop_song.
+func play_song(_song: String, _voice: String, _part: String) -> void:
+	pass
+
+
+## audio_unload: the song stops.
+func stop_song() -> void:
+	pass
+
+
+## is_audioloaded: a song was started and not stopped.
+func song_loaded() -> bool:
+	return false
+
+
+## audio_toggle_flag2 (music) and audio_toggle_flag6 (sound effects): 1 when now on, else 0. Without
+## a sound of its own a backend only keeps the switches.
+var _music := 1
+var _effects := 1
+
+
+func toggle_music() -> int:
+	_music ^= 1
+	return _music
+
+
+func toggle_effects() -> int:
+	_effects ^= 1
+	return _effects

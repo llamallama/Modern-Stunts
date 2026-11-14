@@ -127,6 +127,12 @@ func _init(data: StuntsData) -> void:
 	_line_material.shader = line
 
 
+## How thick lines are: 1 / div of the view's height (x for lines nearer upright, y for the rest);
+## 864 each in the race.
+func set_line_div(div: Vector2) -> void:
+	_line_material.set_shader_parameter("line_div", div)
+
+
 ## Mesh for a shape with the given paint job index, or null if it has no polygons.
 func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var key := "%s/%d" % [shape_name, paint]

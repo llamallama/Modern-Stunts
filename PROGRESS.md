@@ -15,6 +15,20 @@
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
+- Menus
+  - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
+  - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
+  - Dialogs (show_dialog), "Please Wait..."
+  - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
+  - Car menu lists every car of the game folder and cars/
+  - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
+  - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
+  - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
+  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Exit to DOS, Done; input device, Load replay and graphic level do nothing yet
+  - Let's Drive starts the race; its end goes to the evaluation
+  - Replay panel after Esc (drawn, stopped at the end; its playback buttons do nothing yet) and its Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving, Main Menu (Load/Save REPLAY, Display Options do nothing yet)
+  - Calculating Opponent Time: the opponent races on to its finish after the player's
+  - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu; View Replay does nothing yet
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
   - Restart (Backspace) at the start line without the truck
@@ -40,7 +54,7 @@
   - Backends swappable at runtime (SoundBackend); the faithful one runs in a C++ interpreter on the audio thread (under 3% of a core)
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
-  - Menu songs (title, menu, victory, game over: file_load_audiores), playable from the soundboard; the game does not start them yet
+  - Menu songs where the original plays them (file_load_audiores, audio_unload): title over the title pictures, menu over the menus, victory or game over on the evaluation; one sound for the menus and the races
   - Soundboard (debug, --soundboard): each sound on demand outside the game
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks

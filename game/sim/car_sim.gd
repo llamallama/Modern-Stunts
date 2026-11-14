@@ -211,6 +211,8 @@ func player_op(input: int, other: CarSim = null) -> void:
 	_update_player_state(other)
 	if tick_hook.is_valid():
 		tick_hook.call(2)
+	if state != null and not is_opponent:
+		state.trav_dist += speed2  # update_gamestate: game_travDist
 	guide.tail(self)
 
 
@@ -222,10 +224,14 @@ func _update_player_state(other: CarSim) -> void:
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
 	if tick_hook.is_valid():
 		tick_hook.call(1)
+	# loc_16428: the player's jumps (all four wheels off the ground after some touched it)
+	var was_on_ground := on_ground
 	on_ground = false
 	for surface in surface_whl:
 		if surface != 0:
 			on_ground = true
+	if not is_opponent and not on_ground and was_on_ground and state != null:
+		state.jump_count += 1
 
 
 ## opponent_op (seg001.asm): the computer driver. It steers at its guide point (car_vec_unk3, moved
@@ -652,11 +658,13 @@ func crash(kind: int, why := "") -> void:
 			# state_op_unk(MplayerFlag, car_rotate.x, 0); our heading is -car_rotate.x
 			state.debris.spawn(1 if is_opponent else 0, -heading_units, 0)
 			if not is_opponent:
-				state.end_ticks_needed = TICKS_PER_SECOND << 2  # game_impactSpeed is not kept
+				state.impact_speed = speed2  # game_impactSpeed
+				state.end_ticks_needed = TICKS_PER_SECOND << 2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
+				state.impact_speed = speed2
 				state.end_ticks_needed = TICKS_PER_SECOND << 2
 		3:
 			crash_state = 3
@@ -664,17 +672,28 @@ func crash(kind: int, why := "") -> void:
 			# after 12000 frames, which is not ported); the race runs one more second (framespersec ticks)
 			if is_opponent:
 				finish_frame = state.game_frame  # state.field_144
+				state.field_144 = finish_frame
 			else:
 				finish_frame = state.game_frame + guide.penalty  # state.game_total_finish
+				state.total_finish = finish_frame
 				state.end_ticks_needed = TICKS_PER_SECOND
 		4:
-			pass  # the time limit sets game_frame_in_sec = game_frames_per_sec = 1; not ported yet
+			# the player leaves the race (the replay menu's Return to Evaluation and Main Menu; the
+			# time limit): game_frame_in_sec = game_frames_per_sec = 1, the race ends at once
+			if not is_opponent:
+				state.end_ticks = 0
+				state.end_ticks_needed = 1
 	if stop:
 		speed = 0
 		speed2 = 0
 	crash_frame = state.game_frame  # game_pEndFrame / game_oEndFrame
+	if is_opponent:
+		state.o_end_frame = crash_frame
+	else:
+		state.p_end_frame = crash_frame
 	if state.end_kind == 0 and not is_opponent:
 		state.end_kind = kind  # game_3F6autoLoadEvalFlag
+	state.copy_stats()
 
 
 ## update_car_speed (seg001.asm): gearbox (the automatic shifts only with a rear wheel on the ground),
@@ -806,6 +825,9 @@ func _update_speed(input: int) -> void:
 		elif currpm - last_rpm > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
+	# loc_17FBF: game_topSpeed, for either car
+	if state != null and speed2 > state.top_speed:
+		state.top_speed = speed2
 
 
 func _begin_gear_change() -> void:

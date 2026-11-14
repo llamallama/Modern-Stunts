@@ -1,0 +1,292 @@
+class_name Menus
+extends RefCounted
+## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
+## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor,
+## the replay itself and the idle demo (DEFAULT.RPL).
+
+## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
+const BUTTONS_X1 := [105, 66, 5, 190, 255]
+const BUTTONS_X2 := [208, 107, 67, 253, 312]
+const BUTTONS_Y1 := [119, 77, 114, 76, 116]
+const BUTTONS_Y2 := [197, 120, 170, 122, 166]
+## The button left and right of each (dseg 280h and 286h).
+const BUTTON_LEFT := [1, 2, 4, 0, 3]
+const BUTTON_RIGHT := [3, 0, 1, 4, 2]
+## mouse_timer_sprite_unk's two colours of the picked button's frame (word_407CE, word_407D0).
+const FRAME_COLOUR_A := 5
+const FRAME_COLOUR_B := 14
+## run_menu's idle time-out in ticks (idle_counter > 1770h).
+const IDLE_TICKS := 6000
+
+var screen: MenuScreen
+var game: Game
+## MAIN.RES: the dialogs' texts.
+var main_res: ResFile
+## gameconfig as set_default_car sets it.
+## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
+## is game_opponentcarid 0xFF (none chosen).
+## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder; track_file the
+## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
+## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read.
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1}
+## The screens the main menu and the other screens open, by id: each entry makes an object with
+## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
+var screens := {
+	"car": func() -> Object: return CarMenu.new(self),
+	"opponent": func() -> Object: return OpponentMenu.new(self),
+	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
+	"track": func() -> Object: return TrackMenu.new(self),
+	"options": func() -> Object: return OptionsMenu.new(self),
+	# after Esc in a race (menus.race_view); run returns "continue", "restart" or "main_menu"
+	"replay": func() -> Object: return ReplayPanel.new(self),
+	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
+	"evaluation": func() -> Object: return EvalScreen.new(self),
+	# "track_editor": the track menu opens it when it is here (not yet)
+}
+## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
+## "" for a button with no screen yet.
+var menu_buttons := ["", "car", "opponent", "track", "options"]
+## show_waiting's y (waitflag).
+var waitflag := 0xB4
+var idle_counter := 0
+## Set by exit_to_dos: run() returns and the program ends.
+var quitting := false
+## The race just over (its last picture still shown), for the evaluation screen.
+var race_view: TrackView
+## end_hiscore's last picks of the opponent's texts (word_40D40, end_hiscore_random, word_40D44).
+var eval_picks := [0, 0, 0]
+## byte_459E0: the last name given for a high score.
+var last_name := ""
+## byte_3E9DB: the replay panel's focused button (the menu button at first).
+var replay_focus := 6
+## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
+var _blink_time := 0
+var _blink_colour := 0
+
+
+func _init(menu_screen: MenuScreen, owner: Game) -> void:
+	screen = menu_screen
+	game = owner
+	main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+
+
+## locate_text_res: text resource "e" + id of `res`.
+static func text(res: ResFile, id: String) -> String:
+	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
+	return bytes.get_string_from_ascii()
+
+
+## ported_stuntsmain_'s loop from _do_intro on. Returns when the player quits.
+func run() -> void:
+	var state := "intro"
+	while true:
+		match state:
+			"intro":
+				var key := await run_intro_looped()
+				state = "ask_dos" if key == MenuScreen.KEY_ESC_CODE else "menu"
+			"ask_dos":
+				var r := await Dialog.show(screen, 2, true, text(main_res, "dos"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
+				if r >= 1:
+					return
+				state = "intro"
+			"menu":
+				if not is_audioloaded():
+					file_load_audiores("skidslct", "skidms", "SLCT")
+				var pick := await run_menu()
+				match pick:
+					-1:
+						audio_unload()  # _prepare_intro
+						state = "intro"
+					0:
+						await drive()
+					_:
+						await screen.check_input()
+						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
+						if screens.has(id):
+							show_waiting()
+							await screen.frame()
+							await open(id, config)
+							if quitting:
+								return
+
+
+## file_load_audiores: the song `song` with the voices `voice` from its part `part`, e.g. "skidtitl",
+## "skidms", "TITL" (the game's sound: Game.sound; none without it).
+func file_load_audiores(song: String, voice: String, part: String) -> void:
+	if game.sound != null:
+		game.sound.play_song(song, voice, part)
+
+
+## audio_unload: the song stops.
+func audio_unload() -> void:
+	if game.sound != null:
+		game.sound.stop_song()
+
+
+## is_audioloaded.
+func is_audioloaded() -> bool:
+	return game.sound != null and game.sound.song_loaded()
+
+
+## call_exitlist2: the program ends once the screen running returns.
+func exit_to_dos() -> void:
+	quitting = true
+
+
+## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
+func open(id: String, cfg: Dictionary) -> Variant:
+	return await screens[id].call().run(cfg)
+
+
+## stuntsmain from _do_game1: the race (run_game), the opponent's time when it was still racing
+## (OpponentTime), then the evaluation screen (end_hiscore) until it says the main menu; its Drive
+## starts the race again. The race's last picture stays under the screens until the evaluation's
+## first picture covers it.
+func drive() -> void:
+	while true:
+		audio_unload()  # _init_replay
+		show_waiting()
+		await screen.frame()
+		race_view = await game.run_game(config)
+		# Esc ended the drive: the replay panel, until its menu goes on driving or to the main menu
+		var to_main_menu := false
+		while race_view.escaped:
+			var action: Variant = await open("replay", config) if screens.has("replay") else "main_menu"
+			if action == "main_menu":
+				to_main_menu = true
+				break
+			race_view = await game.resume_race(action == "restart")
+		if to_main_menu:
+			# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
+			race_view = null
+			waitflag = 0x64
+			await screen.check_input()
+			return
+		# run_game's end for a race that ended by itself (game_replay_mode 0)
+		await OpponentTime.run(screen, screen.data_dir, race_view)
+		waitflag = 0x64
+		await screen.check_input()
+		var choice: Variant = 2
+		if screens.has("evaluation"):
+			choice = await open("evaluation", config)
+		game.free_race()
+		race_view = null
+		if choice != 1:
+			return
+
+
+## The file of the config's track: the one read when it was picked, else found by path and name.
+static func track_file(data_dir: String, cfg: Dictionary) -> String:
+	if str(cfg.get("track_file", "")) != "":
+		return str(cfg["track_file"])
+	return FileSelect.file_path(data_dir, str(cfg["track_dir"]), str(cfg["track"]), ".trk")
+
+
+## intro_draw_text: the text at (x + 1, y + 1) in `shadow`, then at (x, y) in `colour`.
+static func draw_shadowed(b: Bitmap8, font: GameFont, s: String, x: int, y: int, colour: int, shadow: int) -> void:
+	b.text(font, s, x + 1, y + 1, shadow)
+	b.text(font, s, x, y, colour)
+
+
+## hiscore_draw_text: the text at the four diagonal neighbours in `outline`, then at (x, y) in `colour`.
+static func draw_outlined(b: Bitmap8, font: GameFont, s: String, x: int, y: int, colour: int, outline: int) -> void:
+	b.text(font, s, x + 1, y + 1, outline)
+	b.text(font, s, x - 1, y + 1, outline)
+	b.text(font, s, x + 1, y - 1, outline)
+	b.text(font, s, x - 1, y - 1, outline)
+	b.text(font, s, x, y, colour)
+
+
+## show_waiting: "Please Wait..." at y = waitflag, nothing kept.
+func show_waiting() -> void:
+	Dialog.show(screen, 0, false, text(main_res, "wai"), -1, waitflag, Dialog.BORDER_COLOUR)
+
+
+## run_intro_looped: the title song (SKIDTITL) over SDTITL's two pictures (run_intro), stopped after. The 3D intro and the credits that follow
+## when no key was pressed are not there yet.
+func run_intro_looped() -> int:
+	file_load_audiores("skidtitl", "skidms", "TITL")
+	var res := screen.load_pvs("sdtitl")
+	var wnd := Bitmap8.new()
+	var key := await run_intro(res, wnd)
+	audio_unload()
+	return key
+
+
+## run_intro: the screen cleared, then "prod" and "titl" each dissolved in and shown for 400 ticks;
+## a key ends it and is returned.
+func run_intro(res: ResFile, wnd: Bitmap8) -> int:
+	screen.video.reset_clip()
+	screen.video.clear(0)
+	wnd.clear(0)
+	var prod := StuntsSprite.parse(res.chunks["prod"])
+	waitflag = 0xA0 if prod.pos_y != 0 else 0xB4
+	wnd.put_shape(prod)
+	var key := await screen.blit_to_video(wnd, -1)
+	if key != 0:
+		return key
+	key = await screen.input_repeat_check(400)
+	if key != 0:
+		return key
+	wnd.clear(0)
+	waitflag = 0xB4
+	wnd.put_shape(StuntsSprite.parse(res.chunks["titl"]))
+	key = await screen.blit_to_video(wnd, -1)
+	if key != 0:
+		return key
+	return await screen.input_repeat_check(400)
+
+
+## run_menu: SDMSEL's "scrn" dissolved in, the picked button framed in a blinking colour; Left and
+## Right (BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
+func run_menu() -> int:
+	var drawn_mode := -1
+	var selected := 0
+	var drawn := 0xFF
+	show_waiting()
+	waitflag = 0xB4
+	var wnd := Bitmap8.new()
+	wnd.put_shape(StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	while true:
+		if drawn != selected:
+			drawn = selected
+			await screen.blit_to_video(wnd, drawn_mode)
+			drawn_mode = -2
+			game.free_race()  # a race left from its replay menu was still shown under the screen
+			_blink_time = 0
+			_blink_colour = 0
+			idle_counter = 0
+		var delta := _blink_frame(selected)
+		await screen.frame()
+		var key := screen.input_checking(delta)
+		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		if hit != -1:
+			selected = hit
+		idle_counter += delta
+		if idle_counter > IDLE_TICKS:
+			idle_counter = 0  # idle_expired: the demo replay is not there yet
+		match key:
+			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_SPACE_CODE:
+				return selected
+			MenuScreen.KEY_ESC_CODE:
+				return -1
+			MenuScreen.KEY_LEFT_CODE:
+				selected = BUTTON_LEFT[selected]
+			MenuScreen.KEY_RIGHT_CODE:
+				selected = BUTTON_RIGHT[selected]
+	return -1
+
+
+## mouse_timer_sprite_unk: the frame round the picked button, colour A for the second half of each
+## 60 ticks and B for the first, drawn when the colour changes. Returns the ticks gone by.
+func _blink_frame(selected: int) -> int:
+	var delta := screen.timer_get_delta()
+	_blink_time += delta
+	while _blink_time > 60:
+		_blink_time -= 60
+	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
+	if _blink_colour != colour:
+		_blink_colour = colour
+		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+	return delta

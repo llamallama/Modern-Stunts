@@ -67,6 +67,8 @@ static func car_dir(game_dir: String, id: String) -> String:
 static func car_ids(game_dir: String) -> PackedStringArray:
 	var ids := PackedStringArray()
 	for dir in PackedStringArray([game_dir]) + custom_car_dirs():
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
 		for f in DirAccess.get_files_at(dir):
 			if f.begins_with("CAR") and f.ends_with(".RES") and f.length() == 11 and not f.substr(3, 4) in ids:
 				ids.append(f.substr(3, 4))

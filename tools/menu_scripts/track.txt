@@ -1,0 +1,43 @@
+# Track menu and Load Track (8 tracks): "j" to JOES; scrolling by keys, the mouse on the scroll row and
+# on a track; path editing with Esc; New/Edit; Main Menu.
+80 key Return
+140 key Right
+150 key Return
+255 shot track_default
+260 key Return
+295 shot load_dialog
+300 type j
+315 key Return
+415 shot track_joes
+420 key Return
+455 shot load_dialog_scroll
+460 key Down
+464 key Down
+468 key Down
+472 key Down
+476 key Down
+480 key Down
+484 key Down
+490 shot dialog_scrolled
+495 mouse 150 81
+497 click
+505 shot dialog_scroll_up
+510 mouse 150 101
+515 shot dialog_hover
+520 click
+600 shot track_by_mouse
+605 key Return
+640 key Up
+655 type x
+670 key Return
+695 shot path_edit
+700 key Escape
+735 shot track_after_cancel
+740 key Right
+746 key Return
+855 shot track_after_edit
+860 key Right
+864 key Right
+870 key Return
+930 shot main_after_track
+940 quit

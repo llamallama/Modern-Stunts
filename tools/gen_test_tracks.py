@@ -8,7 +8,7 @@ import re
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = open(os.path.join(root, 'game/sim/track_objects.gd')).read().split('const TERRAIN')[0]
-table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)\]', src)
+table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]', src)
 SIZE = 30
 PITCH = 3
 

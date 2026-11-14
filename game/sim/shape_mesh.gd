@@ -359,6 +359,18 @@ func build(shape: StuntsShape, paint: int, braking := false) -> ArrayMesh:
 	return _build(shape, paint, 0, 0x2F if braking else 0x2E)
 
 
+## The same with the brake lights in material `backlight` (run_car_menu sets backlights_paint_override
+## to 0x2D, the shape's own material).
+func build_with_backlight(shape: StuntsShape, paint: int, backlight: int) -> ArrayMesh:
+	return _build(shape, paint, 0, backlight)
+
+
+## The car lines' thickness: viewport height / div.y rows and (height / width) / div.x across (for a
+## picture that is not the whole 200-row screen; the race keeps 240 x 200).
+func set_car_line_div(div: Vector2) -> void:
+	_car_line_material.set_shader_parameter("line_div", div)
+
+
 ## is_facing_camera for each wheel primitive, as a bit mask: a set bit means the
 ## first cap is the nearer one. It looks at the cap's projected center and radii.
 func wheel_facing(shape: StuntsShape, car: Transform3D, camera: Camera3D) -> int:

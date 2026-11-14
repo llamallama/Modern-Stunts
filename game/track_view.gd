@@ -55,6 +55,19 @@ var _scripted := false
 var _recorder := DriveRecorder.new()
 var _sound_player := SoundPlayer.new()
 var _flag_cache := {}
+## Set by Game before the race starts from the menus: the flags it runs with (instead of the command
+## line's), and Esc leaves the race (left_race).
+var launch_flags := {}
+var from_menu := false
+## Set by Game: the program's sound, which the race plays through (begin_race at each start,
+## end_race when it is left); otherwise (debug flags) the race makes its own.
+var sound: SoundBackend
+## The race has been left (from_menu): nothing runs, the last picture stays.
+var halted := false
+## It was left with Esc (the drive ended by update_crash_state(4), for the replay panel), not at its end.
+var escaped := false
+
+signal left_race
 
 
 func _ready() -> void:
@@ -150,7 +163,7 @@ func _drive_shots(flags: Dictionary) -> void:
 ## Command line flags (LaunchFlags), parsed once.
 func _flags() -> Dictionary:
 	if _flag_cache.is_empty():
-		_flag_cache = LaunchFlags.parse(_recorder)
+		_flag_cache = launch_flags if not launch_flags.is_empty() else LaunchFlags.parse(_recorder)
 	return _flag_cache
 
 
@@ -190,14 +203,16 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if pre != null and pre.chunks.has("wall"):
 		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var flags := _flags()
-	# --opponent=N (debug, until the menus exist): driver N of the game folder's OPPn files races too, in
-	# --opp-car=ID or by default the player's car, in the other paint (the original menu's default)
+	# the opponent menu's driver N (or --opponent=N, debug): driver N of the game folder's OPPn files races
+	# too, in its car (--opp-car=ID) or by default the player's car, in the other paint
 	var driver: OpponentData = null
 	var opp_id := str(flags.get("opp-car", car_id))
+	if opp_id == "":
+		opp_id = car_id
 	var opp_dir := StuntsData.car_dir(dir, opp_id)
 	var opp_car: CarData = null
 	var opp_shape: StuntsShape = null
-	if Debug.ENABLED and flags.has("opponent") and int(flags["opponent"]) > 0:
+	if (Debug.ENABLED or from_menu) and flags.has("opponent") and int(flags["opponent"]) > 0:
 		driver = OpponentData.load_driver(dir, int(flags["opponent"]))
 		opp_car = CarData.load_car(opp_dir, opp_id)
 		opp_shape = StuntsData.load_car_shape(opp_dir, opp_id)  # its own copy: the wheels rewrite its vertices
@@ -206,7 +221,12 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			driver = null
 	race = Race.new(map, car, driver, opp_car)
 	sim = race.player
-	if not _flags().has("out"):  # captures (--out) stay silent
+	# game_playermaterial and game_playertransmission (1 automatic), from the car menu
+	var paint := int(flags.get("paint", "0"))
+	sim.automatic = str(flags.get("transmission", "1")) != "0"
+	if sound != null:
+		race.sound = sound
+	elif not from_menu and not _flags().has("out"):  # captures (--out) stay silent
 		race.sound = Sound.new(dir)
 		if race.sound.ok:
 			_sound_player.build(self, race.sound)
@@ -214,18 +234,21 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		scenery.build_signs(map.signs)
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
-	car_view.setup(self, shape, meshes)
+	car_view.setup(self, shape, meshes, paint)
 	if race.opponent != null:
 		opponent_view = CarView.new()
-		var paint := 1 if opp_shape.num_paints > 1 else 0  # game_playermaterial (0) xor 1
-		opponent_view.setup(self, opp_shape, meshes, paint)
-		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, paint)
+		# game_opponentmaterial from the menus; otherwise (--opponent, debug) game_playermaterial xor 1
+		var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
+		if opp_paint >= opp_shape.num_paints:
+			opp_paint = 0
+		opponent_view.setup(self, opp_shape, meshes, opp_paint)
+		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
 	drive_camera.set_mode(0)
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
-	_debris.load_car_pieces(0, car_dir, car_id, meshes)
+	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
 	drive_camera.apply_view()
@@ -359,6 +382,12 @@ func _process_drive(delta: float) -> void:
 		game_frame += 1
 		_accum -= tick
 		_after_step()
+		if from_menu and race.state.race_over:
+			# run_game: the race's end (a finish or crash; not the time limit, which opens the replay
+			# panel) leaves for the opponent's time and the evaluation screen
+			_update_drive_view(1.0)
+			_leave_race()
+			return
 	_update_drive_view(_accum / tick)
 
 
@@ -393,8 +422,42 @@ func _update_drive_view(alpha: float) -> void:
 	free_camera.sync_from_camera()
 
 
+## The race over or left: the menus take over (their evaluation screen), the picture stays.
+func _leave_race() -> void:
+	if race.sound != null:
+		race.sound.end_race()  # run_game's end: is_in_replay, audio_carstate, audio_remove_driver_timer
+	halted = true
+	left_race.emit()
+
+
+## The replay menu's Continue Driving and Re-Start Driving (loc_2444C, loc_24416, then loc_244B0): the
+## race goes on from where it stopped (the end of the drive cleared: game_3F6autoLoadEvalFlag,
+## game_frame_in_sec), or from the start line (init_game_state); either way camera mode 0 with the
+## dashboard, not following the opponent, no penalty shown.
+func resume_drive(restart: bool) -> void:
+	if restart:
+		_rec_event("r")
+		_reset_car()
+	else:
+		race.state.end_kind = 0
+		race.state.end_ticks = 0
+		race.state.end_ticks_needed = 1
+		race.state.race_over = false
+		if race.sound != null:
+			race.sound.begin_race(race)
+	race.camera.mode = 0
+	race.camera.dashboard_on = true
+	race.state.follow_opponent = false
+	race.player.guide.show_penalty = 0
+	drive_camera.set_mode(0)
+	_accum = 0.0
+	escaped = false
+	halted = false
+	set_process_unhandled_input(true)
+
+
 func _process(delta: float) -> void:
-	if _scripted:
+	if _scripted or halted:
 		return
 	if _drive and not _free:
 		_process_drive(delta)
@@ -436,6 +499,13 @@ func _unhandled_input(event: InputEvent) -> void:
 					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
 					_rec_event(code)
 					drive_camera.key(code)
+			KEY_ESCAPE:
+				# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
+				# shows the replay panel (the menus' ReplayPanel)
+				if from_menu and not halted and race != null:
+					race.player.crash(4)
+					escaped = true
+					_leave_race()
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")
