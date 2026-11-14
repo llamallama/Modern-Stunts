@@ -72,6 +72,11 @@ func _ready() -> void:
 		if size.size() == 2:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
+	if Debug.ENABLED and flags.has("soundboard"):
+		# --soundboard: the race's sounds outside the game (game/view/soundboard.gd), in place of this scene
+		get_tree().root.add_child.call_deferred(Soundboard.new(dir, flags))
+		queue_free()
+		return
 	data = StuntsData.load_dir(dir)
 	track = Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
 	meshes = ShapeMesh.new(data)
