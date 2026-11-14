@@ -1,0 +1,129 @@
+class_name OpponentMenu
+extends RefCounted
+## run_opponent_menu (asmorig/seg000.asm): SDOSEL's "scrn", the driver's picture and the "clip" over
+## it, the driver's "des" text from OPPn (MISC's "rac" for the clock) in FONTN, and the buttons
+## Last, Next, Clock, Car and Done along the bottom, picked with Left/Right or the mouse; Enter,
+## Space and Esc press the picked one. Car opens the car menu for the opponent's car (not for the
+## clock, whose Car button is skipped). Done gives a new opponent the player's car in the other
+## paint; the clock clears the opponent's car.
+
+## opponentmenu_buttons_* (dseg).
+const BUTTONS_X1 := [20, 76, 132, 188, 244]
+const BUTTONS_X2 := [76, 132, 188, 244, 300]
+const BUTTONS_Y1 := [177, 177, 177, 177, 177]
+const BUTTONS_Y2 := [197, 197, 197, 197, 197]
+## The buttons' left edges for draw_button, and their texts in MISC.
+const BUTTON_LEFT := [0x15, 0x4D, 0x85, 0xBD, 0xF5]
+const BUTTON_TEXTS := ["bla", "bnx", "bcl", "bca", "bdo"]
+const CAR_BUTTON := 3
+## The drivers Last and Next go round (game_opponenttype 1-6; 0 is the clock).
+const DRIVERS := 6
+
+var screen: MenuScreen
+var menus: Menus
+var _blink_time := 0
+var _blink_colour := 0
+
+
+func _init(owner: Menus) -> void:
+	menus = owner
+	screen = owner.screen
+
+
+func run(config: Dictionary) -> void:
+	var misc := ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
+	var sdosel := screen.load_pvs("sdosel")
+	var fontn := GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
+	var selected := 0  # var_1C
+	var shown_type := 0xFF  # var_1E
+	var first_blit := 0xFF  # var_4
+	var blitted := 0xFF  # var_14
+	_blink_time = 0
+	_blink_colour = 0
+	var wnd := Bitmap8.new()
+	while true:
+		var type := int(config["opponent"])
+		if shown_type != type:
+			var opp_res: ResFile = null
+			if type != 0:
+				var driver := OpponentData.load_driver(screen.data_dir, type)
+				opp_res = driver.res if driver != null else null
+			wnd = Bitmap8.new()
+			shown_type = type
+			blitted = 0xFF
+			wnd.clear(0)
+			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["scrn"]))
+			for i in 5:
+				CarMenu.draw_button(wnd, screen.font, Menus.text(misc, BUTTON_TEXTS[i]), BUTTON_LEFT[i], BUTTONS_Y1[i] + 1, 0x36, 0x12, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
+			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["opp%d" % type]))
+			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["clip"]))
+			var description := Menus.text(opp_res, "des") if opp_res != null else Menus.text(misc, "rac")
+			var line := ""
+			var y := 0
+			for c in description:
+				if c == "]":
+					if line != "":
+						wnd.text(fontn, line, 0x0C, y + 0x21, 0)
+					line = ""
+					y += fontn.height()
+				else:
+					line += c
+		if blitted != selected:
+			blitted = selected
+			await screen.blit_to_video(wnd, first_blit)
+			first_blit = -2
+			screen.timer_get_delta()
+			_blink_time = 0
+			_blink_colour = 0
+		var delta := _blink_frame(selected)
+		await screen.frame()
+		var key := screen.input_checking(delta)
+		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		if hit != -1 and not (type == 0 and hit == CAR_BUTTON):
+			selected = hit
+		match key:
+			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_SPACE_CODE:
+				match selected:
+					0:
+						config["opponent"] = DRIVERS if type - 1 < 1 else type - 1
+					1:
+						config["opponent"] = 1 if type + 1 == DRIVERS + 1 else type + 1
+					2:
+						config["opponent"] = 0
+					3:
+						if type != 0:
+							await screen.check_input()
+							menus.show_waiting()
+							await screen.frame()
+							await menus.open("opponent_car", config)
+							shown_type = 0xFF
+					4:
+						if type != 0:
+							if str(config["opp_car"]) == "":
+								config["opp_car"] = config["car"]
+								config["opp_paint"] = (int(config["paint"]) & 1) ^ 1
+								config["opp_transmission"] = 0
+						else:
+							config["opp_car"] = ""
+						break
+			MenuScreen.KEY_LEFT_CODE:
+				selected = 4 if selected == 0 else selected - 1
+				if type == 0 and selected == CAR_BUTTON:
+					selected -= 1
+			MenuScreen.KEY_RIGHT_CODE:
+				selected = 0 if selected >= 4 else selected + 1
+				if type == 0 and selected == CAR_BUTTON:
+					selected += 1
+
+
+## mouse_timer_sprite_unk on the opponent menu's buttons.
+func _blink_frame(selected: int) -> int:
+	var delta := screen.timer_get_delta()
+	_blink_time += delta
+	while _blink_time > 60:
+		_blink_time -= 60
+	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
+	if _blink_colour != colour:
+		_blink_colour = colour
+		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+	return delta

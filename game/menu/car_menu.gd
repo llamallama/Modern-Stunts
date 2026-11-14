@@ -1,12 +1,13 @@
 class_name CarMenu
 extends RefCounted
-## run_car_menu (asmorig/seg000.asm) for the player's car: every car of the game folder and the custom
+## run_car_menu (asmorig/seg000.asm) for the player's car or, with `opponent` (arg_opponenttype, the
+## driver 1-6), the opponent's: every car of the game folder and the custom
 ## car folders, sorted (DEVIATION, the user's choice: the original lists the game folder's first 32
 ## CAR*.RES), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
 ## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
 ## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
-## Space and Esc all press the picked one. Not yet: the opponent's car (arg_opponenttype, its picture
-## at x 240).
+## Space and Esc all press the picked one. For an opponent its SDOSEL picture stands at x 240 over the
+## backdrop, and the car is not drawn there (rect_unk16 ends at 240).
 
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
@@ -28,11 +29,22 @@ var _sdcsel: ResFile
 var _car: MenuCar
 var _blink_time := 0
 var _blink_colour := 0
+## 0 for the player's car, else the opponent (gameconfig.game_opponenttype) whose car this picks.
+var opponent := 0
+## The config entries this menu sets (game_playercarid ... or game_opponentcarid ...).
+var _k_car := "car"
+var _k_paint := "paint"
+var _k_trans := "transmission"
 
 
-func _init(owner: Menus) -> void:
+func _init(owner: Menus, opponent_type := 0) -> void:
 	menus = owner
 	screen = owner.screen
+	opponent = opponent_type
+	if opponent != 0:
+		_k_car = "opp_car"
+		_k_paint = "opp_paint"
+		_k_trans = "opp_transmission"
 
 
 ## The car ids (StuntsData.car_ids: the game folder and cars/, no limit), sorted as strcmp would.
@@ -40,12 +52,12 @@ func car_ids() -> PackedStringArray:
 	return StuntsData.car_ids(screen.data_dir)
 
 
-## Runs the menu; config's car, paint and transmission change as the player picks them.
+## Runs the menu; config's car, paint and transmission (or the opponent's) change as they are picked.
 func run(config: Dictionary) -> void:
 	var ids := car_ids()
 	if ids.is_empty():
 		return
-	var index := maxi(0, ids.find(str(config["car"]).to_upper()))
+	var index := maxi(0, ids.find(str(config[_k_car]).to_upper()))
 	menus.waitflag = 0x5A
 	var first_blit := 0xFF  # var_3E
 	_sdcsel = screen.load_pvs("sdcsel")
@@ -54,6 +66,11 @@ func run(config: Dictionary) -> void:
 	var data := StuntsData.new()
 	data.palette = screen.palette
 	_car = MenuCar.new(screen, data)
+	var opp_picture: StuntsSprite = null
+	var cover: TextureRect = null
+	if opponent != 0:
+		opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
+		cover = screen.cover(Rect2i(240, 0, 80, MenuCar.CLIP_ROWS), 2)
 	var prev_index := 0xFF
 	var rotation := 0
 	var selected := 0  # var_106
@@ -78,11 +95,13 @@ func run(config: Dictionary) -> void:
 			wnd.clear(0)
 			_draw_panels(wnd, config, car, Menus.text(res, "des"))
 			wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
+			if opp_picture != null:
+				wnd.put_transparent_at(opp_picture, 240, 0)
 			drawn = 0xFF
-			if int(config["paint"]) >= paint_count:
-				config["paint"] = 0
+			if int(config[_k_paint]) >= paint_count:
+				config[_k_paint] = 0
 			if shape != null:
-				_car.set_car(shape, int(config["paint"]))
+				_car.set_car(shape, int(config[_k_paint]))
 			if first_blit != 0xFE:
 				await screen.blit_to_video(wnd, first_blit)
 				first_blit = 0xFE
@@ -92,10 +111,10 @@ func run(config: Dictionary) -> void:
 			shown = true
 			_car.rect.visible = true
 		rotation += rotation_delta
-		if int(config["paint"]) >= paint_count:
-			config["paint"] = 0
+		if int(config[_k_paint]) >= paint_count:
+			config[_k_paint] = 0
 		if shape != null:
-			_car.set_car(shape, int(config["paint"]))
+			_car.set_car(shape, int(config[_k_paint]))
 		_car.set_rotation(rotation)
 		if selected != drawn:
 			if drawn != 0xFF:
@@ -124,16 +143,18 @@ func run(config: Dictionary) -> void:
 					2:
 						index = ids.size() - 1 if index == 0 else index - 1
 					3:
-						config["transmission"] = int(config["transmission"]) ^ 1
+						config[_k_trans] = int(config[_k_trans]) ^ 1
 						_transmission_button(wnd, config)
 						_transmission_button(screen.video, config)
 					4:
-						config["paint"] = int(config["paint"]) + 1
+						config[_k_paint] = int(config[_k_paint]) + 1
 			MenuScreen.KEY_UP_CODE:
 				selected = 4 if selected == 0 else selected - 1
 			MenuScreen.KEY_DOWN_CODE:
 				selected = 0 if selected >= 4 else selected + 1
-	config["car"] = ids[index]
+	config[_k_car] = ids[index]
+	if cover != null:
+		screen.remove_cover(cover)
 	_car.free_nodes()
 	_car = null
 
@@ -168,7 +189,7 @@ func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: S
 
 
 func _transmission_button(bitmap: Bitmap8, config: Dictionary) -> void:
-	var label := Menus.text(_misc, "bau" if int(config["transmission"]) != 0 else "bma")
+	var label := Menus.text(_misc, "bau" if int(config[_k_trans]) != 0 else "bma")
 	draw_button(bitmap, screen.font, label, BUTTONS_X1[3] + 1, BUTTONS_Y1[3] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
 
 

@@ -58,6 +58,7 @@ var _texture: ImageTexture
 ## mask is 0xFF, so the and-then-or of mouse_draw_transparent is a transparent sprite), drawn above
 ## everything, the 3D car of the car menu too.
 var _pointer: TextureRect
+var _covers: Array[TextureRect] = []
 
 
 func setup(dir: String, game_palette: PackedColorArray) -> void:
@@ -127,10 +128,40 @@ func _layout() -> void:
 	var px := _pixel()
 	_rect.size = Vector2(320.0 * px.x, 200.0 * px.y)
 	_rect.position = Vector2((view.x - _rect.size.x) / 2.0, 0.0)
+	for c in _covers:
+		var region: Rect2i = c.get_meta("region")
+		c.position = _rect.position + Vector2(region.position) * px
+		c.size = Vector2(region.size) * px
 	if _pointer != null and _mmou != null:
 		_pointer.visible = kbormouse
 		_pointer.size = Vector2(_mmou.width * px.x, _mmou.height * px.y)
 		_pointer.position = to_screen(Vector2(mouse_x, mouse_y))
+
+
+## A piece of the screen (`region` of the 320x200 picture) shown again above the layers under
+## z_index `z` (the car menu's opponent picture over its car). It follows `video`.
+func cover(region: Rect2i, z: int) -> TextureRect:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = _texture
+	atlas.region = Rect2(region)
+	var r := TextureRect.new()
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.material = _rect.material
+	r.texture = atlas
+	r.z_index = z
+	r.set_meta("region", region)
+	add_child(r)
+	_covers.append(r)
+	_layout()
+	return r
+
+
+func remove_cover(r: TextureRect) -> void:
+	_covers.erase(r)
+	r.queue_free()
 
 
 ## A point of the 320x200 picture in window pixels.

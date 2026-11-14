@@ -2,8 +2,8 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the opponent,
-## track and option menus, the idle demo (DEFAULT.RPL) and the evaluation screen.
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track and option
+## menus, the idle demo (DEFAULT.RPL) and the evaluation screen.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -24,7 +24,19 @@ var game: Game
 ## MAIN.RES: the dialogs' texts.
 var main_res: ResFile
 ## gameconfig as set_default_car sets it.
-var config := {"car": "COUN", "paint": 0, "opponent": 0, "opp_paint": 0, "transmission": 1, "track": "DEFAULT"}
+## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
+## is game_opponentcarid 0xFF (none chosen).
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT"}
+## The screens the main menu and the other screens open, by id: each entry makes an object with
+## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
+var screens := {
+	"car": func() -> Object: return CarMenu.new(self),
+	"opponent": func() -> Object: return OpponentMenu.new(self),
+	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
+}
+## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
+## "" for a button with no screen yet.
+var menu_buttons := ["", "car", "opponent", "", ""]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
@@ -72,13 +84,18 @@ func run() -> void:
 						screen.video.reset_clip()
 						screen.video.clear(0)
 						show_waiting()
-					1:
-						await screen.check_input()
-						show_waiting()
-						await screen.frame()
-						await CarMenu.new(self).run(config)
 					_:
 						await screen.check_input()
+						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
+						if screens.has(id):
+							show_waiting()
+							await screen.frame()
+							await open(id, config)
+
+
+## Runs screen `id` from `screens` on `cfg`.
+func open(id: String, cfg: Dictionary) -> void:
+	await screens[id].call().run(cfg)
 
 
 ## show_waiting: "Please Wait..." at y = waitflag, nothing kept.

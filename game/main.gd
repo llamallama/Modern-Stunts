@@ -60,6 +60,10 @@ func run_game(config: Dictionary) -> void:
 		"paint": str(config["paint"]),
 		"transmission": str(config["transmission"]),
 	}
+	if int(config["opponent"]) != 0:
+		_race.launch_flags["opponent"] = str(config["opponent"])
+		_race.launch_flags["opp-car"] = config["opp_car"]
+		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
 	_race.from_menu = true
 	add_child(_race)
 	_show_menus(false)

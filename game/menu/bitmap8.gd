@@ -66,6 +66,32 @@ func put_shape(shape: StuntsSprite) -> void:
 				pixels[y * width + x] = shape.pixels[py * shape.width + px]
 
 
+## sub_34526: the shape at its own position, index 0xFF left out (incnums maps every other index to
+## itself), not clipped (here: kept to the picture).
+func put_shape_transparent(shape: StuntsSprite) -> void:
+	_transparent(shape, shape.pos_x, shape.pos_y, Rect2i(0, 0, width, height))
+
+
+## sprite_putimage_transparent: the shape with its top left at (x, y), index 0xFF left out, kept to
+## the clip rectangle.
+func put_transparent_at(shape: StuntsSprite, x: int, y: int) -> void:
+	_transparent(shape, x, y, clip)
+
+
+func _transparent(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
+	for py in shape.height:
+		var ty := y + py
+		if ty < keep.position.y or ty >= keep.end.y:
+			continue
+		for px in shape.width:
+			var tx := x + px
+			if tx < keep.position.x or tx >= keep.end.x:
+				continue
+			var v := shape.pixels[py * shape.width + px]
+			if v != StuntsSprite.TRANSPARENT:
+				pixels[ty * width + tx] = v
+
+
 ## sprite_putimage: all of `src` copied over this picture (same size).
 func copy_from(src: Bitmap8) -> void:
 	pixels = src.pixels.duplicate()

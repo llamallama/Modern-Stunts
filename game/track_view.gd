@@ -189,14 +189,16 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if pre != null and pre.chunks.has("wall"):
 		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var flags := _flags()
-	# --opponent=N (debug, until the menus exist): driver N of the game folder's OPPn files races too, in
-	# --opp-car=ID or by default the player's car, in the other paint (the original menu's default)
+	# the opponent menu's driver N (or --opponent=N, debug): driver N of the game folder's OPPn files races
+	# too, in its car (--opp-car=ID) or by default the player's car, in the other paint
 	var driver: OpponentData = null
 	var opp_id := str(flags.get("opp-car", car_id))
+	if opp_id == "":
+		opp_id = car_id
 	var opp_dir := StuntsData.car_dir(dir, opp_id)
 	var opp_car: CarData = null
 	var opp_shape: StuntsShape = null
-	if Debug.ENABLED and flags.has("opponent") and int(flags["opponent"]) > 0:
+	if (Debug.ENABLED or from_menu) and flags.has("opponent") and int(flags["opponent"]) > 0:
 		driver = OpponentData.load_driver(dir, int(flags["opponent"]))
 		opp_car = CarData.load_car(opp_dir, opp_id)
 		opp_shape = StuntsData.load_car_shape(opp_dir, opp_id)  # its own copy: the wheels rewrite its vertices
@@ -215,7 +217,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	car_view.setup(self, shape, meshes, paint)
 	if race.opponent != null:
 		opponent_view = CarView.new()
-		var opp_paint := paint ^ 1 if opp_shape.num_paints > 1 else 0  # game_playermaterial xor 1
+		# game_opponentmaterial from the menus; otherwise (--opponent, debug) game_playermaterial xor 1
+		var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
+		if opp_paint >= opp_shape.num_paints:
+			opp_paint = 0
 		opponent_view.setup(self, opp_shape, meshes, opp_paint)
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
