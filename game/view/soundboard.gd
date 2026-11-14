@@ -2,8 +2,8 @@ class_name Soundboard
 extends Control
 ## --soundboard (debug): the race's sounds outside the game. A Race on the track (--track, --car) runs
 ## at the game's tick rate with no input, the car standing at the start line, and the original's
-## Sound plays it as in the game. The board sets, for the sound only, the engine's rpm and the tyre
-## bits of field_CF (2 road, 4 dirt), and adds the tick's sounds: a wall hit and a hard landing
+## Sound plays it as in the game. The board sets, for the sound only, the engine's rpm and the bits
+## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres), and adds the tick's sounds: a wall hit and a hard landing
 ## (update_player_state's audio_unk3 with field_CF | 0x10 / 0x20) and a crash (update_crash_state's
 ## audio_function2_wrap). With the opponent (OPP1) its car drives its route as in a race.
 
@@ -17,6 +17,7 @@ var _accum := 0.0
 var _events: Array = []
 var _rpm: HSlider
 var _rpm_on: CheckButton
+var _engine: CheckButton
 var _road: CheckButton
 var _dirt: CheckButton
 var _opponent: CheckButton
@@ -71,6 +72,10 @@ func _build_ui(car_id: String) -> void:
 	box.add_child(title)
 
 	var rpm_row := HBoxContainer.new()
+	_engine = CheckButton.new()
+	_engine.text = "Engine on (field_CF 1)"
+	_engine.button_pressed = true
+	rpm_row.add_child(_engine)
 	_rpm_on = CheckButton.new()
 	_rpm_on.text = "Engine rpm"
 	rpm_row.add_child(_rpm_on)
@@ -172,6 +177,8 @@ func _tick() -> void:
 	if _rpm_on.button_pressed:
 		car.currpm = int(_rpm.value)
 	car.skid |= (2 if _road.button_pressed else 0) | (4 if _dirt.button_pressed else 0)
+	if not _engine.button_pressed:
+		car.skid &= ~1
 	for e in _events:
 		if e[0] == RaceState.SOUND_HIT:
 			e[2] |= car.skid  # field_CF as update_player_state passes it
