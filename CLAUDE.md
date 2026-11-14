@@ -2,7 +2,7 @@
 
 `PROGRESS.md` is the feature list.
 
-Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
+Linux and Windows desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 
 ## Rules from the user
 - Change nothing outside this project folder without asking first (the one exception so far: the podman image pull).
@@ -29,7 +29,7 @@ Cross-platform desktop reimplementation of Stunts (4D Sports Driving) in Godot 4
 
 ## Layout
 - `game/` Godot project. `game/sim/` holds parsing and simulation code; `game/track_view.gd` is the game scene (drive loop, flags, input dispatch); each part of the picture has its own helper in `game/view/`: `track_scenery.gd` (terrain, fences, elements, signs, labels, animated paints, line visibility), `car_view.gd`, `drive_camera.gd` (camera modes, frustum), `free_camera.gd` (debug), `hud.gd` (dashboard, timer, in-race texts and arrows, cracks, water, explosion), `sky_view.gd`, `start_truck.gd`, `debris_view.gd`, `drive_recorder.gd`, `launch_flags.gd`, `debug_captures.gd` (`--cams`, `--sequence`).
-- `build.sh [Linux|Windows|macOS ...]` exports from podman image `docker.io/barichello/godot-ci:4.4` into `build/`. No local Godot install exists or is needed.
+- `build.sh [Linux|Windows ...]` exports from podman image `docker.io/barichello/godot-ci:4.4` into `build/`. No local Godot install exists or is needed.
 - `tools/gen_track_objects.py <dseg.asm>` regenerates `game/sim/track_objects.gd`. `tools/gen_bto.py <restunts>/src/restunts/asm` regenerates `game/sim/bto_data.gd` (see Simulation).
 - `game/debug.gd`: `Debug.ENABLED` switches off development-only features for the final version (free camera, debug command line flags). Put any new debug feature behind it.
 - Extra cars: a car's four files (`CAR<id>.RES`, `ST<id>.P3S` or `.3SH`, `STDA<id>.PVS` or `.VSH`, `STDB<id>.PVS` or `.VSH`) in `cars/` beside the executable or in the project root (git-ignored; holds MCMU, TERR and the zakstunts collection), or in the game folder; `--car=ID` picks one. The original cars in the game folder win over a custom one with the same id. An `ST<id>.H3D` file replaces the 3SH `car1` (`StuntsShape.parse_h3d`).
