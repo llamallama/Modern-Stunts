@@ -31,6 +31,8 @@ func _init(data_dir: String, flags: Dictionary) -> void:
 
 
 func _ready() -> void:
+	# everything (text, switches, buttons) scaled with the window: 720 rows show it at twice its size
+	get_window().content_scale_factor = maxf(1.0, get_window().size.y / 720.0)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color(0.12, 0.12, 0.14)
