@@ -6,12 +6,22 @@ extends CanvasLayer
 ## original loops as fast as it can. Shown like the Hud: one original pixel vh/240 wide and vh/200 tall,
 ## centred, black around it.
 
+## The palette colour of each index; where the picture's 3D layer is set (Bitmap8.layer), the 3D
+## picture (`scene_tex`, made for this 320x200 rectangle) over it.
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D palette_tex : filter_nearest;
+uniform sampler2D layer_tex : filter_nearest;
+uniform sampler2D scene_tex : filter_linear;
+uniform bool has_layer = false;
 void fragment() {
 	float i = texture(TEXTURE, UV).r;
-	COLOR = vec4(texture(palette_tex, vec2((i * 255.0 + 0.5) / 256.0, 0.5)).rgb, 1.0);
+	vec3 c = texture(palette_tex, vec2((i * 255.0 + 0.5) / 256.0, 0.5)).rgb;
+	if (has_layer && texture(layer_tex, UV).r > 0.0) {
+		vec4 s = texture(scene_tex, UV);
+		c = mix(c, s.rgb, s.a);
+	}
+	COLOR = vec4(c, 1.0);
 }
 """
 
@@ -23,6 +33,10 @@ const KEY_UP_CODE := 0x4800
 const KEY_DOWN_CODE := 0x5000
 const KEY_LEFT_CODE := 0x4B00
 const KEY_RIGHT_CODE := 0x4D00
+const KEY_HOME_CODE := 0x4700
+const KEY_END_CODE := 0x4F00
+const KEY_INSERT_CODE := 0x5200
+const KEY_DELETE_CODE := 0x5300
 
 var data_dir := ""
 var palette := PackedColorArray()
@@ -54,11 +68,16 @@ var _rest_usec := 0
 var _rect: TextureRect
 var _index_image: Image
 var _texture: ImageTexture
+var _layer_texture: ImageTexture
+## The 3D picture shown where `video`'s layer is set (null: none).
+var _scene: Texture2D
 ## The mouse pointer: mmou's 0 pixels in smou's colours (its mask is 0 or 0xFF and smou 0 where the
 ## mask is 0xFF, so the and-then-or of mouse_draw_transparent is a transparent sprite), drawn above
 ## everything, the 3D car of the car menu too.
 var _pointer: TextureRect
 var _covers: Array[TextureRect] = []
+## mouse_draw_opaque_check / mouse_draw_transparent_check: the pointer taken off the screen (read_line).
+var pointer_hidden := false
 
 
 func setup(dir: String, game_palette: PackedColorArray) -> void:
@@ -120,7 +139,23 @@ func refresh() -> void:
 		_rect.texture = _texture
 	else:
 		_texture.update(_index_image)
+	var mat := _rect.material as ShaderMaterial
+	var show := _scene != null and not video.layer.is_empty()
+	mat.set_shader_parameter("has_layer", show)
+	if show:
+		var layer_image := Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.layer)
+		if _layer_texture == null:
+			_layer_texture = ImageTexture.create_from_image(layer_image)
+			mat.set_shader_parameter("layer_tex", _layer_texture)
+		else:
+			_layer_texture.update(layer_image)
 	_layout()
+
+
+## The 3D picture for the layer of `video` (Bitmap8.layer), or null.
+func set_scene(texture: Texture2D) -> void:
+	_scene = texture
+	(_rect.material as ShaderMaterial).set_shader_parameter("scene_tex", texture)
 
 
 func _layout() -> void:
@@ -133,7 +168,7 @@ func _layout() -> void:
 		c.position = _rect.position + Vector2(region.position) * px
 		c.size = Vector2(region.size) * px
 	if _pointer != null and _mmou != null:
-		_pointer.visible = kbormouse
+		_pointer.visible = kbormouse and not pointer_hidden
 		_pointer.size = Vector2(_mmou.width * px.x, _mmou.height * px.y)
 		_pointer.position = to_screen(Vector2(mouse_x, mouse_y))
 
@@ -238,6 +273,14 @@ static func _bios_code(event: InputEventKey) -> int:
 			return KEY_LEFT_CODE
 		KEY_RIGHT:
 			return KEY_RIGHT_CODE
+		KEY_HOME:
+			return KEY_HOME_CODE
+		KEY_END:
+			return KEY_END_CODE
+		KEY_INSERT:
+			return KEY_INSERT_CODE
+		KEY_DELETE:
+			return KEY_DELETE_CODE
 		KEY_BACKSPACE:
 			return 0x08
 		KEY_TAB:
@@ -245,6 +288,11 @@ static func _bios_code(event: InputEventKey) -> int:
 	if event.unicode > 0 and event.unicode < 128:
 		return event.unicode
 	return 0
+
+
+## kb_call_readchar_callback: the next key of the keyboard buffer, or 0 (no mouse, no pointer).
+func read_key() -> int:
+	return _keys.pop_front() if not _keys.is_empty() else 0
 
 
 ## get_kb_or_joy_flags: the held keys (0x10 Space, 0x20 Enter; the arrows' bits are not needed here).

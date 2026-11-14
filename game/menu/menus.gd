@@ -2,8 +2,8 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track and option
-## menus, the idle demo (DEFAULT.RPL) and the evaluation screen.
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the option menu, the
+## track editor, the idle demo (DEFAULT.RPL) and the evaluation screen.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -26,17 +26,20 @@ var main_res: ResFile
 ## gameconfig as set_default_car sets it.
 ## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
 ## is game_opponentcarid 0xFF (none chosen).
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT"}
+## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder.
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
 	"car": func() -> Object: return CarMenu.new(self),
 	"opponent": func() -> Object: return OpponentMenu.new(self),
 	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
+	"track": func() -> Object: return TrackMenu.new(self),
+	# "track_editor": the track menu opens it when it is here (not yet)
 }
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
-var menu_buttons := ["", "car", "opponent", "", ""]
+var menu_buttons := ["", "car", "opponent", "track", ""]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
@@ -96,6 +99,12 @@ func run() -> void:
 ## Runs screen `id` from `screens` on `cfg`.
 func open(id: String, cfg: Dictionary) -> void:
 	await screens[id].call().run(cfg)
+
+
+## intro_draw_text: the text at (x + 1, y + 1) in `shadow`, then at (x, y) in `colour`.
+static func draw_shadowed(b: Bitmap8, font: GameFont, s: String, x: int, y: int, colour: int, shadow: int) -> void:
+	b.text(font, s, x + 1, y + 1, shadow)
+	b.text(font, s, x, y, colour)
 
 
 ## show_waiting: "Please Wait..." at y = waitflag, nothing kept.

@@ -15,6 +15,9 @@ const BACK_COLOUR := 0  # word_3EB90
 const GREY_COLOUR := 1  # performGraphColor
 const BORDER_COLOUR := 4  # dialogarg2
 
+## The screen under the last box drawn with `save` (sub_274B0's buffer), for restore_saved.
+static var _saved := []
+
 
 static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int, y: int, border: int, extra: Array = [], initial: int = 0) -> int:
 	var font := screen.font
@@ -43,9 +46,10 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	var bottom := y + h + 8
 	x += 8
 	w -= 16
-	var saved := PackedByteArray()
+	var saved := []
 	if save:
 		saved = _save(video, left, right, top, bottom)
+		_saved = saved
 	video.set_clip(left, right, top, bottom)
 	video.clear(0)
 	video.frame(x - 4, y - 4, x + w + 4, y + h + 4, border)
@@ -123,7 +127,7 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 		3:
 			return fields / 2
 	if save:
-		_restore(video, saved, left, right, top, bottom)
+		_restore(video, saved)
 	return result
 
 
@@ -199,18 +203,35 @@ static func _trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 
-## sub_274B0 / sub_275C6: the screen under the box kept and put back.
-static func _save(video: Bitmap8, left: int, right: int, top: int, bottom: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	for py in range(maxi(top, 0), mini(bottom, video.height)):
-		for px in range(maxi(left, 0), mini(right, video.width)):
-			out.append(video.pixels[py * video.width + px])
-	return out
+## sub_275C6: the screen under the last box drawn with `save` put back (kind 3's caller does it).
+static func restore_saved(screen: MenuScreen) -> void:
+	if not _saved.is_empty():
+		_restore(screen.video, _saved)
 
 
-static func _restore(video: Bitmap8, saved: PackedByteArray, left: int, right: int, top: int, bottom: int) -> void:
+## sub_274B0 / sub_275C6: the screen under the box (and its 3D layer) kept and put back.
+static func _save(video: Bitmap8, left: int, right: int, top: int, bottom: int) -> Array:
+	var r := Rect2i(left, top, right - left, bottom - top).intersection(Rect2i(0, 0, video.width, video.height))
+	var pixels := PackedByteArray()
+	var layer := PackedByteArray()
+	for py in range(r.position.y, r.end.y):
+		for px in range(r.position.x, r.end.x):
+			pixels.append(video.pixels[py * video.width + px])
+			if not video.layer.is_empty():
+				layer.append(video.layer[py * video.width + px])
+	return [r, pixels, layer]
+
+
+static func _restore(video: Bitmap8, saved: Array) -> void:
+	var r: Rect2i = saved[0]
+	var pixels: PackedByteArray = saved[1]
+	var layer: PackedByteArray = saved[2]
+	if not layer.is_empty() and video.layer.is_empty():
+		video.layer.resize(video.width * video.height)
 	var k := 0
-	for py in range(maxi(top, 0), mini(bottom, video.height)):
-		for px in range(maxi(left, 0), mini(right, video.width)):
-			video.pixels[py * video.width + px] = saved[k]
+	for py in range(r.position.y, r.end.y):
+		for px in range(r.position.x, r.end.x):
+			video.pixels[py * video.width + px] = pixels[k]
+			if not video.layer.is_empty():
+				video.layer[py * video.width + px] = layer[k] if not layer.is_empty() else 0
 			k += 1

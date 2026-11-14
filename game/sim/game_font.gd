@@ -79,6 +79,7 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 	var row_bytes := bytes[0x0C]
 	var rows := _word(0x0E)
 	var pen := x
+	var has_layer := not bitmap.layer.is_empty()
 	for c in text.to_ascii_buffer():
 		var glyph := _word(0x16 + c * 2)
 		if glyph == 0:
@@ -101,17 +102,26 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 						bitmap.pixels[py * bitmap.width + px] = fg
 					elif bg >= 0:
 						bitmap.pixels[py * bitmap.width + px] = bg
+					else:
+						continue
+					if has_layer:
+						bitmap.layer[py * bitmap.width + px] = 0
 		pen += width
 
 
-## format_frame_as_string (asmorig/seg008.asm) with its fraction flag 0: minutes (width 2,
-## space padded), ':', seconds (width 2, zero padded), at 60 * framespersec frames a minute.
-static func format_time(frames: int, framespersec: int) -> String:
+## format_frame_as_string (asmorig/seg008.asm): minutes (width 2, space padded), ':', seconds
+## (width 2, zero padded), at 60 * framespersec frames a minute; with `fraction` '.' and the
+## hundredths (100 / framespersec times the frames left, width 2, zero padded).
+static func format_time(frames: int, framespersec: int, fraction := false) -> String:
 	var per_minute := 60 * framespersec
 	var minutes := frames / per_minute
 	frames -= minutes * per_minute
 	var seconds := frames / framespersec
-	return _pad(minutes, false) + ":" + _pad(seconds, true)
+	frames -= seconds * framespersec
+	var text := _pad(minutes, false) + ":" + _pad(seconds, true)
+	if fraction:
+		text += "." + _pad((100 / framespersec) * frames, true)
+	return text
 
 
 ## print_int_as_string_maybe: itoa, then cut from the left or pad with spaces to width 2, zeros if asked.

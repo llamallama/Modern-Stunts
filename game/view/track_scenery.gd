@@ -146,8 +146,9 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 
 
 ## Places a shape at tile coordinates (tile units; +row is north) and a height
-## in original units.
-func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false) -> MeshInstance3D:
+## in original units. `unk` is the shape's ts_unk for its lines' view sectors (0: 0x400 for a
+## multi-tile element, else 0x800, as frame.c sets it).
+func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> MeshInstance3D:
 	var mesh := _meshes.get_mesh(shape_name, paint)
 	if mesh == null:
 		return null
@@ -164,7 +165,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 			lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
 			node.add_child(lines)
 			groups.append([mask, lines])
-		line_objects.append({"node": node, "name": shape_name, "rotation": rotation, "unk": 0x400 if multi_tile else 0x800, "groups": groups})
+		line_objects.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups})
 	return node
 
 

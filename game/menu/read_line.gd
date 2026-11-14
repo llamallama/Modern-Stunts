@@ -1,0 +1,175 @@
+class_name ReadLine
+extends RefCounted
+## call_read_line (asmorig/seg008.asm) and the read_line it calls (seg032.asm) with flags 2: a text
+## field of `max_len` characters at (x, y) on the screen, padded with spaces, the cursor at its
+## start; the first character typed clears it. Left, Right, Home and End move the cursor, Insert
+## switches between overwriting (a 1-row cursor) and inserting (8 rows), Delete and Backspace take
+## a character out, characters from Space to "z" go in. Enter, Esc, Up, Down and Tab end it and are
+## returned. The cursor is a rectangle xor the text colour that blinks every 4 counts of the 20 Hz
+## counter (20 ticks). The trailing spaces are cut from the result.
+## Not here: read_line's time-out (call_read_line's caller passes one; it ends the line with 0, which
+## the file dialog answers by looking at the folder again) and the idle callback (seg018:2).
+
+const BLINK_TICKS := 20
+
+
+## Returns [key, text].
+static func run(screen: MenuScreen, text: String, max_len: int, x: int, y: int, fg: int, bg: int) -> Array:
+	screen.pointer_hidden = true
+	var line := _Line.new(screen, text, max_len, x, y, fg, bg)
+	var key := await line.loop()
+	screen.pointer_hidden = false
+	# call_read_line: the spaces at the end cut off
+	var end := line.strlen() - 1
+	while end >= 0 and line.b[end] == 0x20:
+		end -= 1
+	return [key, line.b.slice(0, end + 1).get_string_from_ascii()]
+
+
+class _Line:
+	var screen: MenuScreen
+	var b := PackedByteArray()
+	var max_len := 0
+	var max_width := 0  # word_42A20
+	var x := 0  # word_42A18
+	var y := 0  # word_42A1A
+	var fg := 0
+	var bg := 0
+	var cursor := 0  # word_42A22
+	var cursor_rows := 1  # word_42A16
+	var shown := true  # word_42A1C
+
+	func _init(s: MenuScreen, text: String, length: int, px: int, py: int, f: int, k: int) -> void:
+		screen = s
+		max_len = length
+		max_width = length * 9 + 9
+		x = px
+		y = py
+		fg = f
+		bg = k
+		b.resize(length + 2)
+		var src := text.to_ascii_buffer()
+		for i in mini(src.size(), length):
+			b[i] = src[i]
+		b[length] = 0
+		cursor = 0  # flags & 2
+		for i in range(strlen(), length):
+			b[i] = 0x20
+
+	func strlen() -> int:
+		var n := 0
+		while n < b.size() and b[n] != 0:
+			n += 1
+		return n
+
+	func _text(count: int) -> String:
+		return b.slice(0, count).get_string_from_ascii()
+
+	## read_line_helper: the cursor drawn or taken off (xor) while it shows.
+	func _cursor() -> void:
+		if not shown:
+			return
+		cursor = mini(cursor, strlen())
+		var font := screen.font
+		var w := font.text_width(char(b[cursor])) if b[cursor] != 0 else font.text_width(" ")
+		var cx := font.text_width(_text(cursor)) + x
+		var cy := font.height() + y - cursor_rows
+		screen.video.xor_fill(cx, cy, w, cursor_rows, fg)
+
+	## read_line_helper2: the text cut to the field's width and drawn, the rest of the field cleared.
+	func _draw() -> void:
+		var font := screen.font
+		if max_width != 0:
+			while strlen() > 0 and font.text_width(_text(strlen())) > max_width:
+				b[strlen() - 1] = 0
+		cursor = mini(cursor, strlen())
+		var shown_text := _text(strlen())
+		screen.video.text(font, shown_text, x, y, fg, bg)
+		if max_width != 0:
+			var w := font.text_width(shown_text)
+			if max_width - w > 0:
+				screen.video.fill(w + x, y, max_width - w, font.height(), bg)
+
+	func loop() -> int:
+		_draw()
+		shown = true
+		_cursor()
+		var insert := false
+		var first := true
+		var blink := 0
+		screen.timer_get_delta()
+		while true:
+			await screen.frame()
+			var key := screen.read_key()
+			if key == 0:
+				blink += screen.timer_get_delta()
+				if blink >= BLINK_TICKS:
+					blink = 0
+					var was := shown
+					shown = true
+					_cursor()
+					shown = not was
+				continue
+			match key:
+				MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE, 0x09:
+					_cursor()
+					return key
+				MenuScreen.KEY_RIGHT_CODE:
+					_cursor()
+					if max_len > cursor:
+						cursor += 1
+					_cursor()
+				MenuScreen.KEY_LEFT_CODE:
+					_cursor()
+					if cursor != 0:
+						cursor -= 1
+					_cursor()
+				MenuScreen.KEY_HOME_CODE:
+					_cursor()
+					cursor = 0
+					_cursor()
+				MenuScreen.KEY_END_CODE:
+					_cursor()
+					cursor = strlen()
+					_cursor()
+				MenuScreen.KEY_INSERT_CODE:
+					_cursor()
+					insert = not insert
+					cursor_rows = 8 if insert else 1
+					_cursor()
+				MenuScreen.KEY_DELETE_CODE:
+					if max_len > cursor and b[cursor] != 0:
+						_cursor()
+						for i in range(cursor, max_len):
+							b[i] = b[i + 1]
+						b[max_len - 1] = 0x20
+						_draw()
+						_cursor()
+				0x08:
+					if cursor != 0:
+						_cursor()
+						cursor -= 1
+						for i in range(cursor, max_len):
+							b[i] = b[i + 1]
+						b[max_len - 1] = 0x20
+						_draw()
+						_cursor()
+				_:
+					if key >= 0x20 and key <= 0x7A and max_len > cursor:
+						_cursor()
+						if first:
+							cursor = 0
+							for i in max_len:
+								b[i] = 0x20
+						if b[cursor] == 0:
+							b[cursor + 1] = 0
+						if insert:
+							for i in range(max_len - 2, cursor - 1, -1):
+								b[i + 1] = b[i]
+						b[cursor] = key
+						if max_len > cursor:
+							cursor += 1
+						_draw()
+						_cursor()
+			first = false
+		return 0

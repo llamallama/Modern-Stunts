@@ -22,6 +22,8 @@
   - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
   - Car menu lists every car of the game folder and cars/
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
+  - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
+  - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
   - Let's Drive starts the race; Esc in the race returns to the menu (until the replay panel)
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button

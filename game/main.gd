@@ -50,12 +50,18 @@ func _show_menus(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
 
 
+## The config's track file (FileSelect.file_path), else the name in the game folder.
+func _track_file(config: Dictionary) -> String:
+	var path := FileSelect.file_path(_screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
+	return path if path != "" else _screen.data_dir.path_join(str(config["track"]) + ".TRK")
+
+
 ## run_game: the race with this gameconfig, until the player leaves it.
 func run_game(config: Dictionary) -> void:
 	_race = TRACK_VIEW.instantiate()
 	_race.launch_flags = {
 		"data-dir": _screen.data_dir,
-		"track": _screen.data_dir.path_join(str(config["track"]) + ".TRK"),
+		"track": _track_file(config),
 		"car": config["car"],
 		"paint": str(config["paint"]),
 		"transmission": str(config["transmission"]),
