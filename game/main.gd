@@ -5,8 +5,8 @@ extends Node
 ## as the debug tools and the flags that choose a car, opponent or track need.
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-## Flags that still show the menus (menu-script and out: debug, MenuScript).
-const MENU_FLAGS := ["data-dir", "window", "menu-script", "out"]
+## Flags that still show the menus.
+const MENU_FLAGS := ["data-dir", "window"]
 
 var _screen: MenuScreen
 var _race: TrackView
@@ -40,10 +40,6 @@ func _ready() -> void:
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
 	_show_menus(true)
-	if Debug.ENABLED and flags.has("menu-script"):
-		var script_player := MenuScript.new()
-		add_child(script_player)
-		script_player.setup(str(flags["menu-script"]), str(flags.get("out", "")), _screen)
 	await Menus.new(_screen, self).run()
 	get_tree().quit()
 
