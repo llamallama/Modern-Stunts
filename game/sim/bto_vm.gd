@@ -133,6 +133,9 @@ var trace_sp: Array[int] = []
 var tracing := false
 ## The instructions being run: the translated routines, or a few instructions set by game/tools/test_vm.gd.
 var program: Array = BtoData.PROGRAM
+## The jump tables and the sound driver's offsets -> program counters (BtoData's, or copies: see enable_sound).
+var tables: Dictionary = BtoData.TABLES
+var driver: Dictionary = BtoData.DRIVER
 ## Debugging: pc -> bp offsets of local words to record in watch_log when tracing passes that pc.
 var watches := {}
 var watch_log: Array = []
@@ -140,6 +143,9 @@ var watch_log: Array = []
 
 func _init() -> void:
 	mem = Marshalls.base64_to_raw(BtoData.IMAGE)
+	if _atan_table.is_empty():  # here, not on first use: the sound's interpreter runs on another thread
+		var at: int = BtoData.SYMBOLS["atantable"]
+		_atan_table = mem.slice(at, at + 257)
 	mem.resize(FAR_LINEAR + FAR_SIZE)
 	var offset := 0
 	for entry in TRAKDATA:
@@ -300,6 +306,11 @@ func set_var_at(name: String, offset: int, value: int) -> void:
 	_w16(_sym(name) + offset, value)
 
 
+## A byte at a linear address (writing `vm.mem[at]` from another object copies the whole memory).
+func poke(at: int, value: int) -> void:
+	mem[at] = value & 0xFF
+
+
 func set_byte(name: String, value: int) -> void:
 	mem[_sym(name)] = value & 0xFF
 
@@ -440,7 +451,7 @@ func _run() -> void:
 				_call_far(_ea(ins[2]))
 			CALLNEAR:  # the sound driver's call through a table of its offsets
 				_push(pc)
-				pc = BtoData.DRIVER[_rd(ins[2], 16)]
+				pc = driver[_rd(ins[2], 16)]
 			LDS:
 				var lds_at := _ea(ins[3])
 				_wr(ins[2], 16, _r16(lds_at))
@@ -599,7 +610,7 @@ func _jump(target: Array) -> void:
 	if target[0] == 3:
 		pc = target[1]
 	else:  # table, indexed by bx unless another register is given
-		pc = BtoData.TABLES[target[1]][regs[target[2] if target.size() > 2 else 3] >> 1]
+		pc = tables[target[1]][regs[target[2] if target.size() > 2 else 3] >> 1]
 
 
 ## A far call through the pointer at `at`: a translated routine (CODE_SEG) or the sound driver (DRIVER_SEG).
@@ -610,9 +621,9 @@ func _call_far(at: int) -> void:
 	_push(pc)
 	if segment == CODE_SEG:
 		pc = offset
-	elif segment == DRIVER_SEG and BtoData.DRIVER.has(offset):
+	elif segment == DRIVER_SEG and driver.has(offset):
 		cs = DRIVER_SEG
-		pc = BtoData.DRIVER[offset]
+		pc = driver[offset]
 	else:
 		push_error("far call to %04X:%04X" % [segment, offset])
 		pc = END
@@ -822,8 +833,15 @@ func _locate_chunk(res: int, name: String) -> int:
 
 
 ## Gives this interpreter the memory the sound engine needs (driver, loaded files) above the far segment.
+##
+## Godot's read-only (const) arrays and dictionaries are not safe to index from two threads at once:
+## the sound's interpreter runs on its own thread, so it gets writable copies of the program and
+## tables.
 func enable_sound() -> void:
 	mem.resize(SOUND_MEMORY)
+	program = BtoData.PROGRAM.duplicate(true)
+	tables = BtoData.TABLES.duplicate(true)
+	driver = BtoData.DRIVER.duplicate()
 
 
 ## Runs a translated routine through a far pointer from the sound engine's memory with word arguments
@@ -967,15 +985,16 @@ static func sin_fast(angle: int) -> int:
 	var c := s & 0xFF
 	match (s >> 8) & 3:
 		0:
-			return SINTAB[c]
+			return _sintab[c]
 		1:
-			return SINTAB[0x100 - c]
+			return _sintab[0x100 - c]
 		2:
-			return -SINTAB[c]
-	return -SINTAB[0x100 - c]
+			return -_sintab[c]
+	return -_sintab[0x100 - c]
 
 
 static var _atan_table := PackedByteArray()
+static var _sintab := PackedInt32Array(SINTAB)  # packed: safe to read from the sound's thread too
 
 
 ## polarAngle (seg012.asm): the original's table lookup (atantable) with its octant

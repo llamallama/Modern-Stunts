@@ -77,7 +77,9 @@ func begin_race(race: Race) -> void:
 	vm.set_var("word_449E4", 0)
 	vm.set_var("word_443F4", 0)
 	vm.set_byte("is_in_replay", 0)
-	vm.set_byte("game_replay_mode", 0)
+	# init_game_state sets the race-end count before the timer runs frame_callback, which would take
+	# 0 of 0 ticks for the race's end and silence the cars
+	_race_state(race)
 	# set_frame_callback
 	vm.set_var("word_46468", 0)
 	vm.timer_callbacks.append([BtoData.ENTRY["frame_callback"], BtoVm.CODE_SEG])
@@ -121,21 +123,26 @@ func tick(race: Race) -> void:
 		_w32_vec(at + f["car_posWorld2"], _prev_pos[i])  # update_player_state copies posWorld1 there first
 		_prev_pos[i] = pos
 		vm._w16(at + f["car_currpm"], car.currpm)
-		vm.mem[at + f["field_CF"]] = car.skid & 0xFF
+		vm.poke(at + f["field_CF"], car.skid)
 		# sub_2298C copies game_vec1 to game_vec3 before moving it
 		_w16_vec(BtoData.SYMBOLS["state.game_vec3"] + i * 6, _prev_cam[i])
 		_w16_vec(BtoData.SYMBOLS["state.game_vec1"] + i * 6, race.camera.vecs[i])
 		_prev_cam[i] = race.camera.vecs[i]
-		vm.mem[BtoData.SYMBOLS["state.field_3F7"] + i] = race.camera.paths[i] & 0xFF
+		vm.poke(BtoData.SYMBOLS["state.field_3F7"] + i, race.camera.paths[i])
 	vm.set_byte("cameramode", race.camera.mode)
 	vm.set_byte("followOpponentFlag", 1 if race.state.follow_opponent else 0)
 	vm.set_var("word_44D20", race.camera.path_height)
+	_race_state(race)
+	vm.call_proc("audio_carstate", [])
+	_lock.unlock()
+
+
+## The race-end count and the start sequence flag, which frame_callback and audio_carstate read.
+func _race_state(race: Race) -> void:
 	vm.set_var("state.game_frame_in_sec", race.state.end_ticks)
 	vm.set_var("state.game_frames_per_sec", race.state.end_ticks_needed)
 	vm.set_byte("byte_449DA", 1 if race.state.race_over else 0)
 	vm.set_byte("game_replay_mode", 1 if race.state.intro_active else 0)
-	vm.call_proc("audio_carstate", [])
-	_lock.unlock()
 
 
 ## The next `frames` stereo samples, with the timer callbacks run at their rate in between.
@@ -145,15 +152,17 @@ func render(frames: int) -> PackedVector2Array:
 		out.resize(frames)
 		return out
 	while out.size() < frames:
+		# one timer tick's worth at a time, the chip included (tick() writes to it through the
+		# driver from the game's thread), so the game never waits long
+		_lock.lock()
 		if _owed < 1.0:
-			_lock.lock()
 			for cb in vm.timer_callbacks.duplicate():
 				vm.call_far_proc(cb[0], cb[1], [])
-			_lock.unlock()
 			_owed += sample_rate / TIMER_HZ
 		var n := mini(frames - out.size(), int(_owed))
 		out.append_array(opl.generate(n))
 		_owed -= n
+		_lock.unlock()
 	return out
 
 
