@@ -57,6 +57,8 @@ func run_game(config: Dictionary) -> void:
 		"data-dir": _screen.data_dir,
 		"track": _screen.data_dir.path_join(str(config["track"]) + ".TRK"),
 		"car": config["car"],
+		"paint": str(config["paint"]),
+		"transmission": str(config["transmission"]),
 	}
 	_race.from_menu = true
 	add_child(_race)

@@ -66,30 +66,6 @@ func put_shape(shape: StuntsSprite) -> void:
 				pixels[y * width + x] = shape.pixels[py * shape.width + px]
 
 
-## sprite_putimage_and / sprite_putimage_or: the shape's indices and-ed or or-ed into the picture
-## with its top left at (x, y) (the mouse pointer: mmou then smou).
-func and_shape(shape: StuntsSprite, x: int, y: int) -> void:
-	_combine(shape, x, y, false)
-
-
-func or_shape(shape: StuntsSprite, x: int, y: int) -> void:
-	_combine(shape, x, y, true)
-
-
-func _combine(shape: StuntsSprite, x: int, y: int, use_or: bool) -> void:
-	for py in shape.height:
-		var ty := y + py
-		if ty < 0 or ty >= height:
-			continue
-		for px in shape.width:
-			var tx := x + px
-			if tx < 0 or tx >= width:
-				continue
-			var i := ty * width + tx
-			var s := shape.pixels[py * shape.width + px]
-			pixels[i] = (pixels[i] | s) if use_or else (pixels[i] & s)
-
-
 ## sprite_putimage: all of `src` copied over this picture (same size).
 func copy_from(src: Bitmap8) -> void:
 	pixels = src.pixels.duplicate()

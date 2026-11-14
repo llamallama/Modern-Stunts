@@ -2,7 +2,7 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the car, opponent,
+## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the opponent,
 ## track and option menus, the idle demo (DEFAULT.RPL) and the evaluation screen.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
@@ -72,6 +72,11 @@ func run() -> void:
 						screen.video.reset_clip()
 						screen.video.clear(0)
 						show_waiting()
+					1:
+						await screen.check_input()
+						show_waiting()
+						await screen.frame()
+						await CarMenu.new(self).run(config)
 					_:
 						await screen.check_input()
 

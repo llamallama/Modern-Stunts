@@ -1,0 +1,246 @@
+class_name CarMenu
+extends RefCounted
+## run_car_menu (asmorig/seg000.asm) for the player's car: the game folder's CAR*.RES (the first 32
+## found, sorted), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
+## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
+## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
+## Space and Esc all press the picked one. Not yet: the opponent's car (arg_opponenttype, its picture
+## at x 240).
+
+## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
+const BUTTONS_X1 := [229, 229, 229, 229, 229]
+const BUTTONS_X2 := [316, 316, 316, 316, 316]
+const BUTTONS_Y1 := [107, 125, 143, 161, 179]
+const BUTTONS_Y2 := [124, 142, 160, 178, 196]
+## draw_button's colours here: word_407F4 (light edge), word_407F6 (dark edge), word_407F8 (face).
+const LIGHT := 15
+const DARK := 8
+const FACE := 7
+const GRAPH_COLOUR := 1  # performGraphColor
+const IDLE_TICKS := 12000  # idle_counter > 2EE0h
+
+var screen: MenuScreen
+var menus: Menus
+var _misc: ResFile
+var _fontn: GameFont
+var _sdcsel: ResFile
+var _car: MenuCar
+var _blink_time := 0
+var _blink_colour := 0
+
+
+func _init(owner: Menus) -> void:
+	menus = owner
+	screen = owner.screen
+
+
+## The car ids as file_combine_and_find("car*", ".res") and file_find_next give them, at most 32,
+## sorted with strcmp.
+func car_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for f in DirAccess.get_files_at(screen.data_dir):
+		var u := f.to_upper()
+		if u.begins_with("CAR") and u.ends_with(".RES") and u.length() <= 11 and ids.size() < 32:
+			ids.append(u.substr(3, u.length() - 7))
+	ids.sort()
+	return ids
+
+
+## Runs the menu; config's car, paint and transmission change as the player picks them.
+func run(config: Dictionary) -> void:
+	var ids := car_ids()
+	if ids.is_empty():
+		return
+	var index := maxi(0, ids.find(str(config["car"]).to_upper()))
+	menus.waitflag = 0x5A
+	var first_blit := 0xFF  # var_3E
+	_sdcsel = screen.load_pvs("sdcsel")
+	_misc = ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
+	_fontn = GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
+	var data := StuntsData.new()
+	data.palette = screen.palette
+	_car = MenuCar.new(screen, data)
+	var prev_index := 0xFF
+	var rotation := 0
+	var selected := 0  # var_106
+	var drawn := 0xFF  # var_F2
+	var shown := false  # var_108: the car was drawn once
+	var rotation_delta := 0
+	_blink_time = 0
+	_blink_colour = 0
+	screen.timer_get_delta()
+	var wnd := Bitmap8.new()
+	var shape: StuntsShape
+	var paint_count := 1
+	while true:
+		if index != prev_index:
+			var id := ids[index]
+			shape = StuntsData.load_car_chunk(screen.data_dir, id, "car0")
+			var car := CarData.load_car(screen.data_dir, id)
+			var res := ResFile.load_file(screen.data_dir.path_join("CAR%s.RES" % id))
+			paint_count = shape.num_paints if shape != null else 1
+			wnd.reset_clip()
+			wnd.clear(0)
+			_draw_panels(wnd, config, car, Menus.text(res, "des"))
+			wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
+			drawn = 0xFF
+			if int(config["paint"]) >= paint_count:
+				config["paint"] = 0
+			if shape != null:
+				_car.set_car(shape, int(config["paint"]))
+			if first_blit != 0xFE:
+				await screen.blit_to_video(wnd, first_blit)
+				first_blit = 0xFE
+			else:
+				screen.video.copy_from(wnd)
+			prev_index = index
+			shown = true
+			_car.rect.visible = true
+		rotation += rotation_delta
+		if int(config["paint"]) >= paint_count:
+			config["paint"] = 0
+		if shape != null:
+			_car.set_car(shape, int(config["paint"]))
+		_car.set_rotation(rotation)
+		if selected != drawn:
+			if drawn != 0xFF:
+				_copy_rect(wnd, screen.video, 229, 317, 107, 197)
+			_blink_time = 0
+			_blink_colour = 0
+			drawn = selected
+		rotation_delta = _blink_frame(selected)
+		await screen.frame()
+		_car.layout(screen)
+		menus.idle_counter += rotation_delta
+		if menus.idle_counter > IDLE_TICKS:
+			menus.idle_counter = 0  # idle_expired: the demo is not there yet
+		var key := screen.input_checking(rotation_delta)
+		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		if hit != -1:
+			selected = hit
+		match key:
+			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_SPACE_CODE:
+				match selected:
+					0:
+						if shown:
+							break
+					1:
+						index = 0 if index + 1 == ids.size() else index + 1
+					2:
+						index = ids.size() - 1 if index == 0 else index - 1
+					3:
+						config["transmission"] = int(config["transmission"]) ^ 1
+						_transmission_button(wnd, config)
+						_transmission_button(screen.video, config)
+					4:
+						config["paint"] = int(config["paint"]) + 1
+			MenuScreen.KEY_UP_CODE:
+				selected = 4 if selected == 0 else selected - 1
+			MenuScreen.KEY_DOWN_CODE:
+				selected = 0 if selected >= 4 else selected + 1
+	config["car"] = ids[index]
+	_car.free_nodes()
+	_car = null
+
+
+## A new car's screen in the window: the three panels, the graph's frame and labels, the five
+## buttons, the acceleration curve and the description.
+func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: String) -> void:
+	draw_button(wnd, null, "", 0, 0x67, 0x140, 0x61, LIGHT, DARK, FACE, 0)
+	draw_button(wnd, null, "", 5, 0x6D, 0x46, 0x55, LIGHT, DARK, FACE, 0)
+	draw_button(wnd, null, "", 0x52, 0x6D, 0x8C, 0x55, LIGHT, DARK, FACE, 0)
+	wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["grap"]))
+	for label in [["150", 0x73], ["100", 0x87], [" 50", 0x9B], ["  0", 0xAF]]:
+		wnd.text(_fontn, label[0], 9, label[1], 0)
+	wnd.text(_fontn, "0  20  40", 0x1A, 0xB9, 0)
+	var font := screen.font
+	for i in 3:
+		draw_button(wnd, font, Menus.text(_misc, ["bdo", "bnx", "bla"][i]), BUTTONS_X1[i] + 1, BUTTONS_Y1[i] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
+	_transmission_button(wnd, config)
+	draw_button(wnd, font, Menus.text(_misc, "bco"), BUTTONS_X1[4] + 1, BUTTONS_Y1[4] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
+	if car != null:
+		_draw_curve(wnd, car)
+	var line := ""
+	var y := 0x74
+	for c in description:
+		if c == "]":
+			if line != "":
+				wnd.text(_fontn, line, 0x58, y, 0)
+			line = ""
+			y += _fontn.height()
+		else:
+			line += c
+
+
+func _transmission_button(bitmap: Bitmap8, config: Dictionary) -> void:
+	var label := Menus.text(_misc, "bau" if int(config["transmission"]) != 0 else "bma")
+	draw_button(bitmap, screen.font, label, BUTTONS_X1[3] + 1, BUTTONS_Y1[3] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
+
+
+## The acceleration curve: init_game_state(-2) with the automatic gearbox, then 800 ticks of
+## update_car_speed with the accelerator held at 20 ticks a second; tick i is a pixel at
+## x = 38 i / 800 + 28, y = 181 - speed_mph * 64 / 150 until y is above 117.
+func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
+	var sim := CarSim.new(car)
+	sim.automatic = true
+	for i in 800:
+		sim._update_speed(CarSim.INPUT_ACCELERATE)
+		var mph := sim.speed >> 8
+		var y := 0xB5 - (mph << 6) / 150
+		if y < 0x75:
+			break
+		var x := 0x26 * i / 0x320 + 0x1C
+		wnd.fill(x, y, 1, 1, GRAPH_COLOUR)
+
+
+## draw_button (asmorig/seg008.asm): a face of w x h at (x, y) with three-pixel bevel lines, light
+## on the top and left, dark on the bottom and right (drawn last), then the text's lines ("]"
+## breaks them) centred, 8 rows apart, in text_colour.
+static func draw_button(b: Bitmap8, font: GameFont, label: String, x: int, y: int, w: int, h: int, light: int, dark: int, face: int, text_colour: int) -> void:
+	var r := x + w
+	var bottom := y + h
+	b.fill(x, y, w, h, face)
+	for k in 3:
+		_line(b, x + k, y + k, r - k, y + k, light)
+	for k in 3:
+		_line(b, x + k, y + k, x + k, bottom - k, light)
+	for k in 3:
+		_line(b, x + k, bottom - k, r - k, bottom - k, dark)
+	for k in 3:
+		_line(b, r - k, y + k, r - k, bottom - k, dark)
+	if font == null or label == "":
+		return
+	var lines := label.split("]")
+	var top := _trunc_half(h - lines.size() * 8) + 1
+	for i in lines.size():
+		var tx := _trunc_half(w - font.text_width(lines[i])) + x
+		b.text(font, lines[i], tx, i * 8 + y + top, text_colour)
+
+
+## preRender_line for the button's straight lines, both ends drawn.
+static func _line(b: Bitmap8, x1: int, y1: int, x2: int, y2: int, colour: int) -> void:
+	b.fill(mini(x1, x2), mini(y1, y2), absi(x2 - x1) + 1, absi(y2 - y1) + 1, colour)
+
+
+static func _trunc_half(v: int) -> int:
+	return -((-v) >> 1) if v < 0 else v >> 1
+
+
+## sprite_set_1_size + sprite_putimage: the window's pixels in a rectangle put on the screen.
+static func _copy_rect(src: Bitmap8, dst: Bitmap8, left: int, right: int, top: int, bottom: int) -> void:
+	for py in range(top, mini(bottom, dst.height)):
+		for px in range(left, mini(right, dst.width)):
+			dst.pixels[py * dst.width + px] = src.pixels[py * src.width + px]
+
+
+## mouse_timer_sprite_unk on the car menu's buttons.
+func _blink_frame(selected: int) -> int:
+	var delta := screen.timer_get_delta()
+	_blink_time += delta
+	while _blink_time > 60:
+		_blink_time -= 60
+	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
+	if _blink_colour != colour:
+		_blink_colour = colour
+		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+	return delta

@@ -205,22 +205,25 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			driver = null
 	race = Race.new(map, car, driver, opp_car)
 	sim = race.player
+	# game_playermaterial and game_playertransmission (1 automatic), from the car menu
+	var paint := int(flags.get("paint", "0"))
+	sim.automatic = str(flags.get("transmission", "1")) != "0"
 	if map != null:
 		scenery.build_signs(map.signs)
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
-	car_view.setup(self, shape, meshes)
+	car_view.setup(self, shape, meshes, paint)
 	if race.opponent != null:
 		opponent_view = CarView.new()
-		var paint := 1 if opp_shape.num_paints > 1 else 0  # game_playermaterial (0) xor 1
-		opponent_view.setup(self, opp_shape, meshes, paint)
-		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, paint)
+		var opp_paint := paint ^ 1 if opp_shape.num_paints > 1 else 0  # game_playermaterial xor 1
+		opponent_view.setup(self, opp_shape, meshes, opp_paint)
+		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# restunts.c sets cameramode 0 (first person) and the dashboard at every race start
 	drive_camera.set_mode(0)
 	if flags.has("place"):
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
-	_debris.load_car_pieces(0, car_dir, car_id, meshes)
+	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = Dashboard.load_for(car_dir, car_id, car)
 	hud.build()
 	drive_camera.apply_view()

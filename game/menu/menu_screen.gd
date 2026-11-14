@@ -54,6 +54,10 @@ var _rest_usec := 0
 var _rect: TextureRect
 var _index_image: Image
 var _texture: ImageTexture
+## The mouse pointer: mmou's 0 pixels in smou's colours (its mask is 0 or 0xFF and smou 0 where the
+## mask is 0xFF, so the and-then-or of mouse_draw_transparent is a transparent sprite), drawn above
+## everything, the 3D car of the car menu too.
+var _pointer: TextureRect
 
 
 func setup(dir: String, game_palette: PackedColorArray) -> void:
@@ -83,6 +87,21 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	mat.set_shader_parameter("palette_tex", ImageTexture.create_from_image(pal))
 	_rect.material = mat
 	add_child(_rect)
+	_pointer = TextureRect.new()
+	_pointer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pointer.stretch_mode = TextureRect.STRETCH_SCALE
+	_pointer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pointer.z_index = 10
+	if _mmou != null:
+		var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
+		for py in _mmou.height:
+			for px in _mmou.width:
+				var i := py * _mmou.width + px
+				if _mmou.pixels[i] == 0:
+					img.set_pixel(px, py, palette[_smou.pixels[i]])
+		_pointer.texture = ImageTexture.create_from_image(img)
+	add_child(_pointer)
 	_layout()
 	_update_mouse(get_viewport().get_mouse_position())
 	# ported_stuntsmain_: input_do_checking twice, then kbormouse = 0 (the pointer hidden until the mouse moves)
@@ -92,15 +111,9 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	refresh()
 
 
-## The screen shown again: `video` with the mouse pointer when kbormouse (mouse_draw_transparent).
+## The screen shown again: `video`, and the mouse pointer when kbormouse (mouse_draw_transparent).
 func refresh() -> void:
-	var shown := video
-	if kbormouse and _mmou != null:
-		shown = Bitmap8.new()
-		shown.pixels = video.pixels.duplicate()
-		shown.and_shape(_mmou, mouse_x, mouse_y)
-		shown.or_shape(_smou, mouse_x, mouse_y)
-	_index_image = Image.create_from_data(320, 200, false, Image.FORMAT_R8, shown.pixels)
+	_index_image = Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.pixels)
 	if _texture == null:
 		_texture = ImageTexture.create_from_image(_index_image)
 		_rect.texture = _texture
@@ -114,6 +127,21 @@ func _layout() -> void:
 	var px := _pixel()
 	_rect.size = Vector2(320.0 * px.x, 200.0 * px.y)
 	_rect.position = Vector2((view.x - _rect.size.x) / 2.0, 0.0)
+	if _pointer != null and _mmou != null:
+		_pointer.visible = kbormouse
+		_pointer.size = Vector2(_mmou.width * px.x, _mmou.height * px.y)
+		_pointer.position = to_screen(Vector2(mouse_x, mouse_y))
+
+
+## A point of the 320x200 picture in window pixels.
+func to_screen(p: Vector2) -> Vector2:
+	var px := _pixel()
+	return _rect.position + Vector2(p.x * px.x, p.y * px.y)
+
+
+## One original pixel in window pixels (vh / 240 wide, vh / 200 tall).
+func pixel_size() -> Vector2:
+	return _pixel()
 
 
 func _pixel() -> Vector2:

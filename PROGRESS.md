@@ -19,6 +19,7 @@
   - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
   - Dialogs (show_dialog), "Please Wait..."
+  - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
   - Let's Drive starts the race; Esc in the race returns to the menu (until the replay panel)
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
