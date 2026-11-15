@@ -571,7 +571,7 @@ void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
 	while (pc != END) {
-		if (++guard > 5000000) {
+		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
 			error("original routine did not finish");
 			return;
 		}

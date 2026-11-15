@@ -352,7 +352,7 @@ func _run() -> void:
 	var guard := 0
 	while pc != END:
 		guard += 1
-		if guard > 5000000:
+		if guard > 50000000:  # the MT-32 song fade-out busy-waits about 12 million
 			push_error("original routine did not finish")
 			return
 		var ins: Array = program[pc]
