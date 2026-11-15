@@ -560,7 +560,7 @@ func _escape_to_replay() -> void:
 	escaped = true
 	enter_replay()
 	if race.sound != null:
-		race.sound.end_race()
+		race.sound.set_stopped(true)  # is_in_replay 1, audio_carstate; playing it turns the sound back on
 	left_race.emit()
 
 
