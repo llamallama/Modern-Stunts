@@ -6,7 +6,7 @@ extends SceneTree
 ## crashes the car at that tick; STEER=BITS adds those input bits from tick 60; HIT=TICK plays a wall
 ## hit then, and a hard landing 40 ticks later (audio_unk3). BACKEND=native (default) or gd: the machine
 ## the sound runs in (the two must write the same PORTS file). SONG=TITL|SLCT|VICT|OVER also plays that song of the
-## menus from the start (file_load_audiores).
+## menus from the start (file_load_audiores). CARD=ad (default) or mt: the sound card (--sound).
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
@@ -26,7 +26,8 @@ func _init() -> void:
 	var t0 := Time.get_ticks_usec()
 	var backend := OS.get_environment("BACKEND")
 	var ports := OS.get_environment("PORTS")
-	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE, ports != "")
+	var card := OS.get_environment("CARD") if OS.get_environment("CARD") != "" else "ad"
+	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE, ports != "", card)
 	print("driver ok: ", sound.ok, " in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
 	sound.begin_race(race)
 	var song := OS.get_environment("SONG")
@@ -80,12 +81,14 @@ func _init() -> void:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sound.sample_rate
+	wav.stereo = true
 	var data := PackedByteArray()
-	data.resize(frames.size() * 2)
+	data.resize(frames.size() * 4)
 	var peak := 0.0
 	for i in frames.size():
-		peak = maxf(peak, absf(frames[i].x))
-		data.encode_s16(i * 2, int(clampf(frames[i].x, -1.0, 1.0) * 32767.0))
+		peak = maxf(peak, maxf(absf(frames[i].x), absf(frames[i].y)))
+		data.encode_s16(i * 4, int(clampf(frames[i].x, -1.0, 1.0) * 32767.0))
+		data.encode_s16(i * 4 + 2, int(clampf(frames[i].y, -1.0, 1.0) * 32767.0))
 	wav.data = data
 	wav.save_to_wav(OS.get_environment("OUT"))
 	print("peak ", peak, " hits ", hits, " crashes ", crashes)

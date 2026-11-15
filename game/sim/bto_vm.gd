@@ -94,6 +94,9 @@ const CLC := 54
 const RETN := 55
 const CALLFAR := 56
 const CALLNEAR := 57
+# the MT-32 driver
+const ROL := 58
+const REPMOVSB := 59
 
 ## The segment of every translated routine of the game: a far pointer CODE_SEG:pc calls that routine.
 const CODE_SEG := 0xC0DE
@@ -135,7 +138,7 @@ var tracing := false
 var program: Array = BtoData.PROGRAM
 ## The jump tables and the sound driver's offsets -> program counters (BtoData's, or copies: see enable_sound).
 var tables: Dictionary = BtoData.TABLES
-var driver: Dictionary = BtoData.DRIVER
+var driver: Dictionary = BtoData.DRIVERS["ad15"]
 ## Debugging: pc -> bp offsets of local words to record in watch_log when tracing passes that pc.
 var watches := {}
 var watch_log: Array = []
@@ -578,6 +581,19 @@ func _run() -> void:
 				var rcl_in := 1 if cf else 0
 				cf = (rcl_a & (1 << (rcl_bits - 1))) != 0
 				_wr(ins[2], rcl_bits, ((rcl_a << 1) | rcl_in) & ((1 << rcl_bits) - 1))
+			ROL:  # by 1
+				var rol_bits: int = ins[1]
+				var rol_a := _rd(ins[2], rol_bits)
+				cf = (rol_a & (1 << (rol_bits - 1))) != 0
+				var rolled := ((rol_a << 1) | (1 if cf else 0)) & ((1 << rol_bits) - 1)
+				of = ((rolled >> (rol_bits - 1)) & 1 == 1) != cf
+				_wr(ins[2], rol_bits, rolled)
+			REPMOVSB:  # rep movsb: cx bytes
+				while regs[1] != 0:
+					mem[regs[7] + (es << 4)] = mem[regs[6] + (ds << 4)]
+					regs[6] = (regs[6] + 1) & 0xFFFF
+					regs[7] = (regs[7] + 1) & 0xFFFF
+					regs[1] = (regs[1] - 1) & 0xFFFF
 			LOOP:
 				regs[1] = (regs[1] - 1) & 0xFFFF
 				if regs[1] != 0:
@@ -840,11 +856,11 @@ func _locate_chunk(res: int, name: String) -> int:
 ## Godot's read-only (const) arrays and dictionaries are not safe to index from two threads at once:
 ## the sound's interpreter runs on its own thread, so it gets writable copies of the program and
 ## tables.
-func enable_sound() -> void:
+func enable_sound(driver_name := "ad15") -> void:
 	mem.resize(SOUND_MEMORY)
 	program = BtoData.PROGRAM.duplicate(true)
 	tables = BtoData.TABLES.duplicate(true)
-	driver = BtoData.DRIVER.duplicate()
+	driver = BtoData.DRIVERS[driver_name].duplicate()
 
 
 ## Runs a translated routine through a far pointer from the sound engine's memory with word arguments

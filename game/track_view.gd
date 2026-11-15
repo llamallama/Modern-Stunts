@@ -227,7 +227,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if sound != null:
 		race.sound = sound
 	elif not from_menu and not _flags().has("out"):  # captures (--out) stay silent
-		race.sound = Sound.new(dir)
+		race.sound = Sound.new(dir, Sound.NATIVE, false, str(_flags().get("sound", "ad")))
 		if race.sound.ok:
 			_sound_player.build(self, race.sound)
 	if map != null:

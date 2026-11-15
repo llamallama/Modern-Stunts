@@ -6,7 +6,7 @@ extends Node
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
-const MENU_FLAGS := ["data-dir", "window"]
+const MENU_FLAGS := ["data-dir", "window", "sound"]
 
 var _screen: MenuScreen
 var _race: TrackView
@@ -43,7 +43,7 @@ func _ready() -> void:
 	_screen = MenuScreen.new()
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
-	sound = Sound.new(dir)
+	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", "ad")))
 	if sound.ok:
 		_sound_player.build(self, sound)
 	_show_menus(true)

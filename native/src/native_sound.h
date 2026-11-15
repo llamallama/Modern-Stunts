@@ -1,10 +1,13 @@
 // The faithful sound backend's machine (game/sim/sound.gd drives it): the translated sound engine and
-// AdLib driver in BtoCore, the AdLib card's chip (Opl2) on ports 388h/389h, and the original's timer
-// (1193182 / 11977 Hz) running the registered callbacks between samples. Godot's audio thread pulls
+// sound driver in BtoCore, the card (the AdLib's chip, Opl2, on ports 388h/389h, or the MT-32, Munt, behind
+// an MPU-401 on 330h/331h, with the PC's timer chip on 42h/43h/61h that its driver waits on), and the
+// original's timer (1193182 / 11977 Hz) running the registered callbacks between samples. Godot's audio thread pulls
 // the samples through NativeSoundStream; the game's thread holds lock() while it writes the cars'
 // state and runs audio_carstate. Same methods as game/sim/gd_sound_machine.gd (the GDScript one).
 #pragma once
 
+#include <deque>
+#include <memory>
 #include <mutex>
 
 #include <godot_cpp/classes/audio_stream.hpp>
@@ -18,6 +21,11 @@
 #include "bto_core.h"
 #include "opl2.h"
 
+namespace MT32Emu {
+class Synth;
+class DefaultMidiStreamParser;
+}  // namespace MT32Emu
+
 namespace godot {
 
 class NativeSound : public RefCounted {
@@ -25,8 +33,16 @@ class NativeSound : public RefCounted {
 
 public:
 	static constexpr int OPL_PORT = 0x388;
+	static constexpr int MPU_PORT = 0x330;
+	static constexpr int MT32_RATE = 32000;  // Munt's MT-32 output (its coarse analog mode)
 
 	NativeSound();
+	~NativeSound();
+
+	// The card for `driver` (audiodriverstring, before audio_load_driver): "ad15" the AdLib, "mt15" the
+	// MT-32 from the control and PCM ROM images among `roms` (whole or in halves, any names); false if
+	// the MT-32's ROMs are not there.
+	bool set_card(const String &driver, const PackedStringArray &roms);
 
 	// the interpreter's memory, program (game/sim/native_program.gd) and helpers' tables
 	void set_memory(const PackedByteArray &bytes);
@@ -69,7 +85,7 @@ public:
 	void log_ports(bool on);
 	PackedInt32Array port_log() const;
 
-	// mono samples into out (the audio thread)
+	// stereo samples, left and right in turn, into out (the audio thread)
 	void produce(float *out, int frames);
 
 protected:
@@ -85,6 +101,26 @@ private:
 	int64_t produced = 0;
 	bool logging = false;
 	std::vector<int32_t> log;
+
+	int port_in(int port);
+	void port_out(int port, int value);
+	int pit_count() const;
+
+	// the MT-32: Munt and its MIDI input, and when the next byte reaches it (in samples)
+	std::unique_ptr<MT32Emu::Synth> synth;
+	std::unique_ptr<MT32Emu::DefaultMidiStreamParser> midi;
+	double midi_time = 0.0;
+	// the MPU-401: bytes to read at 330h (acknowledgements), UART mode
+	std::deque<int> mpu_in;
+	bool uart = false;
+	// the timer chip's channel 2 (the MT-32 driver's waits): its count, clocks since it was loaded, the
+	// latched count, which byte the next access takes, port 61h
+	int pit_reload = 0;
+	int64_t pit_clocks = 0;
+	int pit_latch = 0;
+	bool pit_read_high = false;
+	bool pit_write_high = false;
+	int port61 = 0;
 };
 
 class NativeSoundPlayback : public AudioStreamPlaybackResampled {
@@ -104,7 +140,7 @@ protected:
 
 private:
 	bool active = false;
-	std::vector<float> buffer;
+	std::vector<float> buffer;  // stereo
 };
 
 class NativeSoundStream : public AudioStream {

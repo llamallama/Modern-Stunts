@@ -5,11 +5,14 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include "mt32emu.h"
+
 using namespace godot;
 
 namespace {
 // timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977
-constexpr double TIMER_HZ = 1193182.0 / 11977.0;
+constexpr double PIT_HZ = 1193182.0;
+constexpr double TIMER_HZ = PIT_HZ / 11977.0;
 
 std::vector<int64_t> to_args(const PackedInt32Array &args) {
 	std::vector<int64_t> out;
@@ -22,24 +25,8 @@ std::vector<int64_t> to_args(const PackedInt32Array &args) {
 
 NativeSound::NativeSound() {
 	opl.instantiate();
-	core.port_in = [this](int port) {
-		// each status read takes about a microsecond of the chip's time (the driver's detection counts on it)
-		if (port == OPL_PORT) {
-			opl->advance(4);
-			return opl->status();
-		}
-		return 0;
-	};
-	core.port_out = [this](int port, int value) {
-		if (logging) {
-			log.insert(log.end(), {int32_t(produced), int32_t(port), int32_t(value)});
-		}
-		if (port == OPL_PORT) {
-			latch = value;
-		} else if (port == OPL_PORT + 1) {
-			opl->write(latch, value);
-		}
-	};
+	core.port_in = [this](int port) { return port_in(port); };
+	core.port_out = [this](int port, int value) { port_out(port, value); };
 	core.report = [](const std::string &text) {
 		UtilityFunctions::push_error(String("NativeSound: ") + String(text.c_str()));
 	};
@@ -52,6 +39,167 @@ NativeSound::NativeSound() {
 		out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
 		return out;
 	};
+}
+
+NativeSound::~NativeSound() {
+	midi.reset();
+	if (synth) {
+		synth->close();
+	}
+}
+
+bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) {
+	if (driver != String("mt15")) {
+		return true;
+	}
+	using namespace MT32Emu;
+	const ROMImage *control = nullptr;
+	const ROMImage *pcm = nullptr;
+	std::vector<const ROMImage *> halves;
+	std::vector<const ROMImage *> images;  // freed once the synth has read them
+	std::vector<std::unique_ptr<FileStream>> files;
+	for (int64_t i = 0; i < roms.size(); i++) {
+		files.push_back(std::make_unique<FileStream>());
+		if (!files.back()->open(roms[i].utf8().get_data())) {
+			continue;
+		}
+		const ROMImage *image = ROMImage::makeROMImage(files.back().get(), ROMInfo::getAllROMInfos());
+		if (image == nullptr) {
+			continue;
+		}
+		images.push_back(image);
+		const ROMInfo *info = image->getROMInfo();
+		if (info == nullptr) {
+			continue;
+		}
+		if (info->pairType != ROMInfo::Full) {
+			// a half: merged with its other half when that comes
+			for (size_t k = 0; k < halves.size(); k++) {
+				const ROMImage *whole = ROMImage::mergeROMImages(halves[k], image);
+				if (whole != nullptr) {
+					images.push_back(whole);
+					image = whole;
+					info = image->getROMInfo();
+					halves.erase(halves.begin() + int64_t(k));
+					break;
+				}
+			}
+			if (info->pairType != ROMInfo::Full) {
+				halves.push_back(image);
+				continue;
+			}
+		}
+		const ROMImage *&slot = info->type == ROMInfo::Control ? control : pcm;
+		if (slot == nullptr && (info->type == ROMInfo::Control || info->type == ROMInfo::PCM)) {
+			slot = image;
+		}
+	}
+	bool ok = control != nullptr && pcm != nullptr;
+	if (ok) {
+		synth = std::make_unique<Synth>();
+		ok = synth->open(*control, *pcm);
+		if (ok) {
+			midi = std::make_unique<DefaultMidiStreamParser>(*synth);
+		} else {
+			synth.reset();
+		}
+	}
+	for (const ROMImage *image : images) {
+		ROMImage::freeROMImage(image);
+	}
+	return ok;
+}
+
+// The cards' ports. The AdLib: each status read at 388h takes about a microsecond of the chip's time
+// (the driver's detection counts on it). The MPU-401 (status 331h: bit 7 clear when a byte waits at 330h,
+// bit 6 clear when it takes one; it acknowledges each command with FEh, in UART mode only a reset). The
+// timer chip's channel 2: each read of its count takes one of its clocks (about a microsecond, like the
+// AdLib's), which is the MT-32 driver's wait and the time its next MIDI byte reaches the MT-32.
+int NativeSound::port_in(int port) {
+	switch (port) {
+		case OPL_PORT:
+			opl->advance(4);
+			return opl->status();
+		case MPU_PORT: {
+			if (mpu_in.empty()) {
+				return 0xFF;
+			}
+			int value = mpu_in.front();
+			mpu_in.pop_front();
+			return value;
+		}
+		case MPU_PORT + 1:
+			return mpu_in.empty() ? 0x80 : 0x00;
+		case 0x42: {
+			int value = pit_read_high ? pit_latch >> 8 : pit_latch & 0xFF;
+			pit_read_high = !pit_read_high;
+			pit_clocks++;
+			midi_time += sample_rate() / PIT_HZ;
+			return value;
+		}
+		case 0x61:
+			return port61;
+	}
+	return 0;
+}
+
+void NativeSound::port_out(int port, int value) {
+	if (logging) {
+		log.insert(log.end(), {int32_t(produced), int32_t(port), int32_t(value)});
+	}
+	switch (port) {
+		case OPL_PORT:
+			latch = value;
+			break;
+		case OPL_PORT + 1:
+			opl->write(latch, value);
+			break;
+		case MPU_PORT:
+			if (midi) {
+				midi_time = std::max(midi_time, double(produced));
+				const MT32Emu::Bit8u byte = MT32Emu::Bit8u(value);
+				midi->setTimestamp(MT32Emu::Bit32u(int64_t(midi_time)));
+				midi->parseStream(&byte, 1);
+			}
+			break;
+		case MPU_PORT + 1:
+			if (value == 0xFF) {
+				uart = false;
+				mpu_in.push_back(0xFE);
+			} else if (!uart) {
+				uart = value == 0x3F;
+				mpu_in.push_back(0xFE);
+			}
+			break;
+		case 0x43:
+			if ((value & 0xC0) == 0x80) {  // channel 2
+				if ((value & 0x30) == 0) {  // latch the count
+					pit_latch = pit_count();
+					pit_read_high = false;
+				} else {
+					pit_write_high = false;
+				}
+			}
+			break;
+		case 0x42:
+			if (pit_write_high) {
+				pit_reload = (pit_reload & 0xFF) | (value << 8);
+				pit_clocks = 0;
+			} else {
+				pit_reload = (pit_reload & 0xFF00) | value;
+			}
+			pit_write_high = !pit_write_high;
+			break;
+		case 0x61:
+			port61 = value;
+			break;
+	}
+}
+
+// Channel 2's count: the MT-32 driver sets mode 3, which counts down by two each clock from the reload.
+int NativeSound::pit_count() const {
+	int64_t period = pit_reload != 0 ? pit_reload : 0x10000;
+	return int(period - (2 * pit_clocks) % period) & 0xFFFF;
 }
 
 void NativeSound::set_memory(const PackedByteArray &bytes) {
@@ -218,7 +366,7 @@ void NativeSound::unlock() {
 }
 
 void NativeSound::produce(float *out, int frames) {
-	const double rate = opl->sample_rate();
+	const double rate = sample_rate();
 	int done = 0;
 	while (done < frames) {
 		// one timer tick's worth at a time, so the game's thread never waits long
@@ -231,7 +379,15 @@ void NativeSound::produce(float *out, int frames) {
 			owed += rate / TIMER_HZ;
 		}
 		int n = std::min(frames - done, int(owed));
-		opl->generate_into(out + done, n);
+		float *at = out + 2 * done;
+		if (synth) {
+			synth->render(at, MT32Emu::Bit32u(n));
+		} else {
+			opl->generate_into(at, n);
+			for (int i = n - 1; i >= 0; i--) {  // the mono samples spread to both sides
+				at[2 * i] = at[2 * i + 1] = at[i];
+			}
+		}
 		owed -= n;
 		done += n;
 		produced += n;
@@ -239,19 +395,19 @@ void NativeSound::produce(float *out, int frames) {
 }
 
 PackedVector2Array NativeSound::render(int frames) {
-	std::vector<float> mono(size_t(std::max(frames, 0)));
-	produce(mono.data(), frames);
+	std::vector<float> stereo(size_t(std::max(frames, 0)) * 2);
+	produce(stereo.data(), frames);
 	PackedVector2Array out;
 	out.resize(frames);
 	Vector2 *w = out.ptrw();
 	for (int i = 0; i < frames; i++) {
-		w[i] = Vector2(mono[size_t(i)], mono[size_t(i)]);
+		w[i] = Vector2(stereo[size_t(2 * i)], stereo[size_t(2 * i + 1)]);
 	}
 	return out;
 }
 
 int NativeSound::sample_rate() const {
-	return opl->sample_rate();
+	return synth ? MT32_RATE : opl->sample_rate();
 }
 
 Ref<AudioStream> NativeSound::stream() {
@@ -274,6 +430,7 @@ PackedInt32Array NativeSound::port_log() const {
 }
 
 void NativeSound::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_card", "driver", "roms"), &NativeSound::set_card);
 	ClassDB::bind_method(D_METHOD("set_memory", "bytes"), &NativeSound::set_memory);
 	ClassDB::bind_method(D_METHOD("get_memory"), &NativeSound::get_memory);
 	ClassDB::bind_method(D_METHOD("set_program", "program", "natives"), &NativeSound::set_program);
@@ -330,12 +487,12 @@ int32_t NativeSoundPlayback::_mix_resampled(AudioFrame *dst, int32_t frames) {
 		}
 		return frames;
 	}
-	if (buffer.size() < size_t(frames)) {
-		buffer.resize(size_t(frames));
+	if (buffer.size() < size_t(frames) * 2) {
+		buffer.resize(size_t(frames) * 2);
 	}
 	sound->produce(buffer.data(), frames);
 	for (int32_t i = 0; i < frames; i++) {
-		dst[i] = {buffer[size_t(i)], buffer[size_t(i)]};
+		dst[i] = {buffer[size_t(2 * i)], buffer[size_t(2 * i + 1)]};
 	}
 	return frames;
 }

@@ -22,27 +22,60 @@ var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 
 
-## main (seg031): audio_load_driver with the AdLib driver's name, in the machine `kind`; `log` starts
-## the port log (log_ports) before the driver.
-func _init(data_dir: String, kind := NATIVE, log := false) -> void:
+## main (seg031): audio_load_driver with the driver of the sound card `card` (the original's /s switch,
+## the driver name's first two letters: "ad" the AdLib, "mt" the MT-32), in the machine `kind`; `log`
+## starts the port log (log_ports) before the driver. The MT-32 needs its ROMs (mt32_roms); without
+## them, or with an MT15.DRV other than the one translated, it is the AdLib.
+func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void:
 	_dir = data_dir
+	var driver := card.to_lower() + "15"
+	if not BtoData.DRIVERS.has(driver):
+		push_warning("No sound card %s: the AdLib instead." % card)
+		driver = "ad15"
+	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
+	if driver == "mt15" and _read_file("MT15.DRV", false).size() != BtoData.DRIVER_SIZES["mt15"]:
+		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
+		driver = "ad15"
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
-		NativeProgram.load_into(_m)
 	elif kind == GD and ClassDB.class_exists("Opl2"):
-		_m = GdSoundMachine.new()
+		_m = GdSoundMachine.new(driver)
 	else:
 		push_warning("No sound: the native library is missing.")
 		return
+	if not _m.set_card(driver, roms):
+		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) beside the game or in the project folder: the AdLib instead.")
+		driver = "ad15"
+		if kind == GD:
+			_m = GdSoundMachine.new(driver)
+	if kind == NATIVE:
+		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
 	_m.log_ports(log)
 	_m.set_file_loader(_read_file)
-	_set_string("audiodriverstring", "ad15")
+	_set_string("audiodriverstring", driver)
 	_call("audio_load_driver", [_sym("audiodriverstring"), 0, 0])
 	ok = _m.reg(0) == 0
 	_heap_after_driver = _m.heap()
 	if not ok:
-		push_warning("No sound: the AdLib driver did not start (%d)." % _m.reg(0))
+		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
+
+
+## The MT-32's ROM files: every .rom and .bin of the first of these folders that has any: the
+## executable's, the project root (two levels above build/<platform>/, or res://.. in the editor).
+static func mt32_roms() -> PackedStringArray:
+	var base := OS.get_executable_path().get_base_dir()
+	var dirs := PackedStringArray([base, base.path_join("../..").simplify_path()])
+	if OS.has_feature("editor"):
+		dirs.append(ProjectSettings.globalize_path("res://..").simplify_path())
+	for dir in dirs:
+		var found := PackedStringArray()
+		for f in DirAccess.get_files_at(dir):
+			if f.get_extension().to_lower() in ["rom", "bin"]:
+				found.append(dir.path_join(f))
+		if not found.is_empty():
+			return found
+	return PackedStringArray()
 
 
 ## The race's start (seg005, before run_game; set_frame_callback): the engine sounds of the cars.

@@ -44,7 +44,7 @@ func _ready() -> void:
 	if _car == null:
 		push_error("Cannot load car %s" % car_id)
 		return
-	_sound = Sound.new(_dir)
+	_sound = Sound.new(_dir, Sound.NATIVE, false, str(_flags.get("sound", "ad")))
 	if not _sound.ok:
 		push_error("No sound (see the warning above).")
 		return
