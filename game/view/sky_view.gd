@@ -139,7 +139,7 @@ func _update() -> void:
 		roll = 0
 	var cam_y := floori(camera.global_position.y / ShapeMesh.SCALE)
 	var view := _view.drive_camera.view_rows()
-	var rows: int = _view.dashboard.view_bottom if _view.drive_camera.dash_visible() else WindscreenCrack.HEIGHT
+	var rows := _view.drive_camera.projection_rows()
 	var plan := Horizon.plan(cam_y, pitch, roll, view.x, view.x + view.y, rows)
 	var size := _view.get_viewport().get_visible_rect().size
 	_sky_material.set_shader_parameter("view_size", size)

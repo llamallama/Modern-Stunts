@@ -69,6 +69,16 @@ func key(code: String) -> void:
 				apply_view()
 
 
+## run_game: the rows set_projection(0x23, h / 6, 0x140, h) is set with: the dashboard's top, or 0x97
+## above the replay panel (replaybar_enabled) without the dashboard, else the whole screen.
+func projection_rows() -> int:
+	if dash_visible():
+		return _view.dashboard.view_bottom
+	if _view.replay_bar_enabled():
+		return 0x97
+	return WindscreenCrack.HEIGHT
+
+
 ## The 3D view's rows in the 320x200 picture as (top, height): rect_windshield, from
 ## the roof bitmap's height to the dashboard's top, or all 200 rows without a dashboard.
 func view_rows() -> Vector2i:
@@ -90,14 +100,8 @@ func apply_view() -> void:
 	var camera := _view.camera
 	if camera == null:
 		return
-	# run_game: set_projection(0x23, h / 6, 0x140, h) with h the dashboard's top, or 0x97 above the
-	# replay panel (replaybar_enabled) without the dashboard, else the whole screen
-	var bottom := 0
-	if dash_visible():
-		bottom = _view.dashboard.view_bottom
-	elif _view.replay_bar_enabled():
-		bottom = 0x97
-	if bottom != 0:
+	var bottom := projection_rows()
+	if bottom != WindscreenCrack.HEIGHT:
 		var angle := ((bottom / 6) << 11) / 360 >> 1
 		var centre := bottom / 2.0
 		var focal := centre / tan(angle * TAU / 1024.0)
