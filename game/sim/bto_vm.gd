@@ -139,6 +139,21 @@ var driver: Dictionary = BtoData.DRIVER
 ## Debugging: pc -> bp offsets of local words to record in watch_log when tracing passes that pc.
 var watches := {}
 var watch_log: Array = []
+## NativeTrack (native/src/native_track.h, when the native library is there): build_track_object in
+## the C++ interpreter, for probe_track_object. Its memory is a copy of `mem`: set again before a
+## probe when `mem` has changed (_native_stale), and the bytes the probes wrote come back into `mem`
+## (sync) before anything here reads or runs on it (_native_writes). Code reading `mem` directly
+## calls sync first.
+var native_track: Object = null
+var _native_stale := true
+var _native_writes := false
+static var _probe_spec := PackedInt32Array()
+## What probe_track_object returns, in order: [variable, unsigned byte (else a signed word)].
+const PROBE_RESULTS := [
+	["current_surf_type", true], ["planindex", false], ["wallindex", false], ["wallHeight", false],
+	["elRdWallRelated", false], ["terrainHeight", false], ["elem_xCenter", false], ["elem_zCenter", false],
+	["byte_4392C", true], ["wallOrientation", false], ["wallStartX", false], ["wallStartZ", false],
+]
 
 
 func _init() -> void:
@@ -169,9 +184,57 @@ func _init() -> void:
 		_w16(_sym("trackcenterpos2") + i * 2, (i << 10) + 0x200)
 
 
+## Runs build_track_object in NativeTrack from now on, if the native library is there.
+func attach_native() -> bool:
+	if not ClassDB.class_exists("NativeTrack"):
+		return false
+	sync()
+	native_track = ClassDB.instantiate("NativeTrack")
+	native_track.set_memory(mem)
+	NativeProgram.load_program(native_track)
+	if _probe_spec.is_empty():
+		for r in PROBE_RESULTS:
+			_probe_spec.append(_sym(r[0]) * 2 + (1 if r[1] else 0))
+	native_track.set_results(_probe_spec)
+	_native_stale = false
+	return true
+
+
+## Puts the bytes NativeTrack wrote since the last sync into `mem`.
+func sync() -> void:
+	if _native_writes:
+		mem = native_track.merge_writes(mem)
+		_native_writes = false
+
+
+## sync, before `mem` is written: NativeTrack's copy is old from now on.
+func _touch() -> void:
+	if _native_writes:
+		sync()
+	_native_stale = true
+
+
+## build_track_object for a wheel at `pos` that came from `prev` (TrackMap.probe3), in NativeTrack
+## when attached: PROBE_RESULTS' values after it.
+func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
+	if native_track == null:
+		build_track_object(pos, prev)
+		var out := PackedInt32Array()
+		for r in PROBE_RESULTS:
+			out.append(mem[_sym(r[0])] if r[1] else _r16s(_sym(r[0])))
+		return out
+	if _native_stale:
+		sync()
+		native_track.set_memory(mem)
+		_native_stale = false
+	_native_writes = true
+	return native_track.build_track_object(BtoData.ENTRY["build_track_object"], ARGS, PackedInt32Array([pos.x, pos.y, pos.z, prev.x, prev.y, prev.z]))
+
+
 ## Copies a track in, as the original's maps: `items` in file order, `terrain`
 ## reversed row by row (TrackMap's order), put back in file order here.
 func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[Vector3i]) -> void:
+	_touch()
 	var item_map: int = _far["td14_elem_map_main"]
 	var terrain_map: int = _far["td15_terr_map_main"]
 	for i in items.size():
@@ -188,6 +251,7 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 
 ## Copies GAME.PRE's plane records where planptr points, for the translated plane routines.
 func load_planes(chunk: PackedByteArray) -> void:
+	_touch()
 	for i in mini(chunk.size(), OPPONENT_OFFSET - PLANES_OFFSET):
 		mem[FAR_LINEAR + PLANES_OFFSET + i] = chunk[i]
 
@@ -203,6 +267,7 @@ func track_setup() -> int:
 ## {"found": ax, "piece": the piece, "counter": the penalty counter / -2 off the map}. It also
 ## updates state.game_startcol/2 and game_startrow/2 in the data segment.
 func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
+	_touch()
 	var at := _sym("state.playerstate.car_posWorld1.lx")
 	_w16(at, lx & 0xFFFF)
 	_w16(at + 2, (lx >> 16) & 0xFFFF)
@@ -242,6 +307,8 @@ func auxiliary_objects(col: int, tile_south: int) -> Array[Vector3i]:
 ## lookahead_tiles_tables: the 23 tiles drawn for a view heading (1/1024 turns),
 ## each (east offset, south offset, detail level).
 func lookahead_tiles(heading: int) -> Array[Vector3i]:
+	if _native_writes:
+		sync()
 	var table := _r16(_sym("lookahead_tiles_tables") + ((heading & 0x3FF) >> 7) * 2)
 	var result: Array[Vector3i] = []
 	for i in 23:
@@ -250,15 +317,20 @@ func lookahead_tiles(heading: int) -> Array[Vector3i]:
 
 
 func far_byte(table: String, index: int) -> int:
+	if _native_writes:
+		sync()
 	return mem[_far[table] + index]
 
 
 func far_s16(table: String, byte_offset: int) -> int:
+	if _native_writes:
+		sync()
 	return _r16s(_far[table] + byte_offset)
 
 
 ## Runs build_track_object for a wheel at `pos` that came from `prev`.
 func build_track_object(pos: Vector3i, prev: Vector3i) -> void:
+	_touch()
 	var args := ARGS
 	for i in 3:
 		_w16(args + i * 2, pos[i])
@@ -272,46 +344,61 @@ func substitute_hill_road(terrain: int, element: int) -> int:
 
 
 func get_var(name: String) -> int:
+	if _native_writes:
+		sync()
 	return _r16s(_sym(name))
 
 
 func get_byte(name: String) -> int:
+	if _native_writes:
+		sync()
 	return mem[_sym(name)]
 
 
 ## Byte `index` of the data segment table `name` (e.g. atantable).
 func table_byte(name: String, index: int) -> int:
+	if _native_writes:
+		sync()
 	return mem[_sym(name) + index]
 
 
 ## Signed word `index` of the data segment table `name` (e.g. trackpos).
 func table_s16(name: String, index: int) -> int:
+	if _native_writes:
+		sync()
 	return _r16s(_sym(name) + index * 2)
 
 
 func set_var(name: String, value: int) -> void:
+	_touch()
 	_w16(_sym(name), value)
 
 
 func set_dword(name: String, value: int) -> void:
+	_touch()
 	_w16(_sym(name), value & 0xFFFF)
 	_w16(_sym(name) + 2, (value >> 16) & 0xFFFF)
 
 
 func get_var_at(name: String, offset: int) -> int:
+	if _native_writes:
+		sync()
 	return _r16s(_sym(name) + offset)
 
 
 func set_var_at(name: String, offset: int, value: int) -> void:
+	_touch()
 	_w16(_sym(name) + offset, value)
 
 
 ## A byte at a linear address (writing `vm.mem[at]` from another object copies the whole memory).
 func poke(at: int, value: int) -> void:
+	_touch()
 	mem[at] = value & 0xFF
 
 
 func set_byte(name: String, value: int) -> void:
+	_touch()
 	mem[_sym(name)] = value & 0xFF
 
 
@@ -330,6 +417,7 @@ func _start(entry: String, args: Array) -> void:
 
 ## call_proc with the routine's program counter.
 func call_at(entry: int, args: Array) -> void:
+	_touch()
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
 	es = 0
 	ds = 0
@@ -903,6 +991,7 @@ func run_opponent_op() -> void:
 ## for `opponent`) and returns the air resistance table it builds in td04_aerotable_pl (td05_aerotable_op),
 ## 64 words.
 func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
+	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
 	for i in 0x800:
 		mem[at + i] = 0
@@ -921,6 +1010,7 @@ func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 ## unk_46464, and writes the opponent's route (the path pieces where it branches, ending in 0, 1)
 ## to trackdata3. Needs track_setup to have run.
 func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray) -> void:
+	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
 	for i in 0x300:
 		mem[at + i] = 0
@@ -1221,6 +1311,7 @@ func run_camera_follow() -> void:
 ## The camera part of update_frame (seg003.asm, `cmp followOpponentFlag, 0` to loc_1A4D6) for
 ## camera mode `mode`; returns the camera position and the heading and pitch angles it works out.
 func run_camera_pose(mode: int) -> Dictionary:
+	_touch()
 	mem[_sym("cameramode")] = mode
 	_start("update_frame_camera", [])
 	# the prologue pushed bp (sp - 2 at entry) and set bp = sp: locals are at bp + offset

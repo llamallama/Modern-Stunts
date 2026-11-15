@@ -3,6 +3,7 @@
 #include <godot_cpp/godot.hpp>
 
 #include "native_sound.h"
+#include "native_track.h"
 #include "opl2.h"
 
 using namespace godot;
@@ -13,6 +14,7 @@ static void initialize(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(NativeSound);
 		GDREGISTER_CLASS(NativeSoundPlayback);
 		GDREGISTER_CLASS(NativeSoundStream);
+		GDREGISTER_CLASS(NativeTrack);
 	}
 }
 

@@ -1,8 +1,8 @@
 class_name NativeProgram
 extends RefCounted
 ## BtoData's translated program, jump tables and driver offsets packed into ints for the C++
-## interpreter (native/src/bto_core.h), once per run. An instruction is RECORD ints: opcode, bits,
-## then the destination and the source as kind, a, b, c, d (kind -1 none, 0 register, 1 immediate,
+## interpreter (native/src/bto_core.h: NativeSound, NativeTrack), once per run. An instruction is
+## RECORD ints: opcode, bits, then the destination and the source as kind, a, b, c, d (kind -1 none, 0 register, 1 immediate,
 ## 2 memory, 3 pc, 4 table index and register, 5 native index).
 
 const RECORD := 12
@@ -16,6 +16,16 @@ static var _driver := PackedInt32Array()
 
 ## Gives `native` (a NativeSound) the memory of a sound BtoVm and BtoData's program.
 static func load_into(native: Object) -> void:
+	var vm := BtoVm.new()
+	var mem := vm.mem
+	mem.resize(BtoVm.SOUND_MEMORY)
+	native.set_memory(mem)
+	load_program(native)
+
+
+## Gives `native` (a NativeSound or NativeTrack, its memory already set) BtoData's program, jump
+## tables, driver offsets and the helpers' tables.
+static func load_program(native: Object) -> void:
 	if _program.is_empty():
 		_table_names = BtoData.TABLES.keys()
 		for name in _table_names:
@@ -24,10 +34,6 @@ static func load_into(native: Object) -> void:
 			_driver.append(offset)
 			_driver.append(BtoData.DRIVER[offset])
 		_program = pack(BtoData.PROGRAM, _natives)
-	var vm := BtoVm.new()
-	var mem := vm.mem
-	mem.resize(BtoVm.SOUND_MEMORY)
-	native.set_memory(mem)
 	native.set_program(_program, _natives)
 	native.set_tables(_tables, _driver)
 	native.set_helpers(PackedInt32Array(BtoVm.SINTAB), BtoData.SYMBOLS["atantable"], BtoData.SYMBOLS["audio_filetemp"])

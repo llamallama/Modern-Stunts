@@ -15,6 +15,7 @@
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
+  - build_track_object in the C++ interpreter (Linux; the GDScript one without the native library): replay catch-ups about 7 times faster
 - Menus
   - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
