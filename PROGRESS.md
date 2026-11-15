@@ -9,7 +9,7 @@
   - Border fences, warning signs, animated paints
   - Horizon and clouds
 - Cars
-  - Chocolate Stunts render rules: decals, lines, wheels, shadow, dither hatch
+  - Chocolate Stunts render rules: decals, lines, wheels, dither hatch
   - Brake lights
   - Crash explosion, debris, knocked-over signs
 - Physics
