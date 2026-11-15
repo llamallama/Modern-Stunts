@@ -29,7 +29,7 @@
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
   - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Main Menu (Load/Save REPLAY, Display Options do nothing yet)
   - Calculating Opponent Time: the opponent races on to its finish after the player's
-  - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu; View Replay does nothing yet
+  - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu, View Replay (and back with Return to Evaluation)
 - Replays
   - .RPL files: the replay's track, cars and inputs, played as run_game's replay mode ("Replay" blinking, no timer)
   - 10 and 20 ticks per second (framespersec per race, the asm's 10-fps branches)

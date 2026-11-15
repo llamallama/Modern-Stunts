@@ -137,6 +137,16 @@ func answer_buffer_full(stop: bool) -> TrackView:
 	return await _until_left()
 
 
+## end_hiscore's View Replay: the race kept under the screen plays its recording (TrackView.view_replay)
+## under the see-through screen; returns it at once, the replay panel drives it.
+func view_replay() -> TrackView:
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
+	_race.view_replay()
+	return _race
+
+
 ## The race goes on (Continue or Re-Start Driving from the replay menu) until it is left again.
 func resume_race(restart: bool) -> TrackView:
 	_screen.set_see_through(false)

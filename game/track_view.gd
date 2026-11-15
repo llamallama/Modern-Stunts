@@ -575,6 +575,29 @@ func enter_replay() -> void:
 	replay_ended = false
 
 
+## stuntsmain after end_hiscore's View Replay (byte_43966 4): run_game again with the race's recording,
+## in replay mode (camera mode 0, no dashboard), restore_gamestate(0) and the replay run to its end,
+## where it stands stopped under the replay panel.
+func view_replay() -> void:
+	race.state.eval_replay = true
+	race.state.replaying = true
+	replay_recorded = race.rpl.size()
+	race.camera.dashboard_on = false
+	drive_camera.set_mode(0)
+	escaped = true
+	halted = false
+	if race.sound != null:
+		race.sound.begin_race(race)
+		race.sound.set_stopped(true)
+	replay_stopped = true
+	replay_fast = false
+	replay_restore(0)
+	_replay_catch_up(replay_recorded)
+	replay_ended = false
+	set_process_unhandled_input(false)
+	_update_drive_view(1.0)
+
+
 ## The menus' answer to "rbf" (the replay buffer is full): No drives on (the buffer moves on from now
 ## on), Yes ends the drive (update_crash_state(4)) for the replay panel.
 func answer_buffer_full(stop: bool) -> void:
@@ -642,6 +665,7 @@ func _leave_race() -> void:
 ## dashboard, not following the opponent, no penalty shown.
 func resume_drive(restart: bool) -> void:
 	race.state.replaying = false  # game_replay_mode 0
+	race.state.eval_replay = false  # byte_43966 1 (Re-Start) or 3 (Continue after the evaluation's replay)
 	if restart:
 		# loc_24416: framespersec back to framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND

@@ -87,9 +87,15 @@ func reset(sign_count: int) -> void:
 	debris.clear()
 
 
-## update_crash_state's copy of the statistics into gState_* (not while a replay plays, byte_43966 & 4,
-## which the port does not have yet).
+## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
+var eval_replay := false
+
+
+## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation
+## plays).
 func copy_stats() -> void:
+	if eval_replay:
+		return
 	stats = {"trav_dist": trav_dist, "frame": game_frame, "total_finish": total_finish, "field_144": field_144,
 		"p_end_frame": p_end_frame, "o_end_frame": o_end_frame, "penalty": penalty,
 		"impact_speed": impact_speed, "top_speed": top_speed, "jump_count": jump_count}

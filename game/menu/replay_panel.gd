@@ -14,7 +14,8 @@ extends RefCounted
 ## 2 fast play, 3 play, 4 stop, 5 back to the start (restore_gamestate(0)), 6 the Replay Menu.
 ## restore_gamestate puts back the copy of the state of up to 30 seconds before (Race.cvx) and the race
 ## runs on from there.
-## run returns "restart", "continue" or "main_menu". Not yet: Load/Save REPLAY and Display Options.
+## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu". Not yet:
+## Load/Save REPLAY and Display Options.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
 ## modes 2 and 3) over the camera picture.
@@ -409,7 +410,8 @@ func _menu() -> String:
 	_layout()
 	var race := _view.race
 	var greyed := [0, 0, 0, 0, 0, 0, 0, 0]
-	greyed[RETURN_TO_EVALUATION] = 1  # byte_43966 & 4: no replay from the evaluation plays
+	if not race.state.eval_replay:
+		greyed[RETURN_TO_EVALUATION] = 1  # byte_43966 & 4: only while a replay from the evaluation plays
 	if race.player.crash_state != 0:
 		greyed[CONTINUE] = 1
 	if _view.replay_recorded == 0 or race.state.elapsed_time1 != 0:
@@ -417,6 +419,9 @@ func _menu() -> String:
 	var pick := await Dialog.show(screen, 2, true, Menus.text(_game_res, "men"), -1, -1, Dialog.BORDER_COLOUR, greyed, 0)
 	await screen.check_input()
 	match pick:
+		RETURN_TO_EVALUATION:
+			race.player.crash(4)  # loc_24748: update_crash_state(4, 0), byte_449DA 2 (run_game ends)
+			return "evaluation"
 		RESTART:
 			return "restart"
 		CONTINUE:

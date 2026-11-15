@@ -10,8 +10,7 @@ extends RefCounted
 ## file, unless the track on disk differs from the one raced ("High score table is unavailable!").
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
-## run returns end_hiscore's value: 1 drive again, 2 the main menu (0, the replay, is not wired yet:
-## View Replay does nothing).
+## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
 
 ## The buttons' rectangles (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); the fifth is Continue.
 const BUTTONS_X1 := [4, 84, 164, 244, 128]
@@ -258,10 +257,8 @@ func _run(config: Dictionary) -> int:
 						CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 						table = 0 if showing_table else 2
 						toggled = true
-					elif selected == 1:
-						pass  # View Replay: not wired yet (the replay panel)
 					else:
-						return selected - 1
+						return selected - 1  # 0 View Replay, 1 Drive, 2 Main Menu
 				MenuScreen.KEY_LEFT_CODE:
 					if three:
 						selected = 3 if selected <= 1 else selected - 1

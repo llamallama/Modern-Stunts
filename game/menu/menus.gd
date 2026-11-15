@@ -163,37 +163,56 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
-		# Esc ended the drive (or a replay plays): the replay panel, until its menu goes on driving or
-		# to the main menu
-		var to_main_menu := false
-		while race_view.buffer_full:
-			# run_game at byte_46467: GAME.PRE "rbf" as a kind 2 dialog; any answer but the first ends the drive
-			var r := await Dialog.show(screen, 2, true, text(ResFile.load_file(screen.data_dir.path_join("GAME.PRE")), "rbf"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
-			race_view = await game.answer_buffer_full(r > 0)
-		while race_view.escaped:
-			var action: Variant = await open("replay", cfg) if screens.has("replay") else "main_menu"
-			if action == "main_menu":
-				race_view.leave_replay()
-				to_main_menu = true
-				break
-			race_view = await game.resume_race(action == "restart")
-		if to_main_menu:
-			# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
-			race_view = null
-			waitflag = 0x64
-			await screen.check_input()
-			return
-		# run_game's end for a race that ended by itself (game_replay_mode 0)
-		await OpponentTime.run(screen, screen.data_dir, race_view)
-		waitflag = 0x64
-		await screen.check_input()
+		var end := await _until_race_ends(cfg)
 		var choice: Variant = 2
-		if screens.has("evaluation"):
-			choice = await open("evaluation", cfg)
+		while true:
+			if end == "main_menu":
+				# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
+				race_view = null
+				waitflag = 0x64
+				await screen.check_input()
+				return
+			if end == "ended":
+				# run_game's end for a race that ended by itself (game_replay_mode 0)
+				await OpponentTime.run(screen, screen.data_dir, race_view)
+				waitflag = 0x64
+				await screen.check_input()
+			choice = 2
+			if screens.has("evaluation"):
+				choice = await open("evaluation", cfg)
+			if choice != 0:
+				break
+			# View Replay (byte_43966 4): run_game again in replay mode, until its menu goes back to the
+			# evaluation, drives on or goes to the main menu
+			show_waiting()
+			await screen.frame()
+			race_view = game.view_replay()
+			end = await _until_race_ends(cfg)
 		game.free_race()
 		race_view = null
 		if choice != 1:
 			return
+
+
+## run_game's loop for the race shown: the "rbf" question and the replay panel (after Esc, or a replay
+## playing) until the race ends by itself ("ended"), the panel's menu goes to the main menu ("main_menu")
+## or back to the evaluation ("evaluation"); its Re-Start and Continue Driving drive on.
+func _until_race_ends(cfg: Dictionary) -> String:
+	while true:
+		if race_view.buffer_full:
+			# run_game at byte_46467: GAME.PRE "rbf" as a kind 2 dialog; any answer but the first ends the drive
+			var r := await Dialog.show(screen, 2, true, text(ResFile.load_file(screen.data_dir.path_join("GAME.PRE")), "rbf"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
+			race_view = await game.answer_buffer_full(r > 0)
+			continue
+		if not race_view.escaped:
+			return "ended"
+		var action: Variant = await open("replay", cfg) if screens.has("replay") else "main_menu"
+		if action == "main_menu" or action == "evaluation":
+			race_view.leave_replay()
+			race_view.escaped = false
+			return action
+		race_view = await game.resume_race(action == "restart")
+	return "ended"
 
 
 ## stuntsmain after run_option_menu's Load Replay (var_A 1): gameconfig is the replay's (its cars and
