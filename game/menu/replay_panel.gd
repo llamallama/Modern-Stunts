@@ -357,8 +357,10 @@ func _draw(mark: int, cursor: int) -> void:
 	_put("rply")
 	var fps := _view.race.state.fps
 	var recorded := _view.replay_recorded
-	video.text(_fontled, GameFont.format_time(recorded, fps, true), 0xD8, 0xBB, Dialog.DIALOG_FNT_COLOUR, 0)
-	video.text(_fontled, GameFont.format_time(cursor, fps, true), 0x98, 0xBB, Dialog.DIALOG_FNT_COLOUR, 0)
+	# loop_game sets the colour (font_set_unk) before switching to FONTLED, so the times have FONTLED's own
+	var led := Dialog.DIALOG_FNT_COLOUR if _view.fontled_recoloured else _fontled.colour()
+	video.text(_fontled, GameFont.format_time(recorded, fps, true), 0xD8, 0xBB, led, 0)
+	video.text(_fontled, GameFont.format_time(cursor, fps, true), 0x98, 0xBB, led, 0)
 	_put(["rpic", "rpac", "rpmc", "rptc"][_view.race.camera.mode])
 	# the position bar: 0x6E columns for the replay, a white block at the mark, a red frame at the cursor
 	var at_mark := 0

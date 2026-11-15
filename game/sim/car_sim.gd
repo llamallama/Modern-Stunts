@@ -76,10 +76,12 @@ var slip := 0
 var skid := 0
 ## oppnentSped[0] of the opponent's driver (update_car_speed).
 var opponent_sped0 := 0
-## Test hook: called with 0 just before and 1 just after the part of the tick that is the original's
-## update_player_state (game/tools/test_physics_diff.gd), and with 2 just before the rest of
-## player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
+## Test hook: called with -1 just before player_op's update_car_speed (the input in `tick_input`;
+## game/tools/test_opponent_diff.gd's RPL mode), 0 just before and 1 just after the part of the tick
+## that is the original's update_player_state (game/tools/test_physics_diff.gd), and with 2 just before
+## the rest of player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
 var tick_hook := Callable()
+var tick_input := 0
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## The path piece, guide point and penalty bookkeeping of player_op.
@@ -203,6 +205,9 @@ func player_op(input: int, other: CarSim = null) -> void:
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
 			return
+	tick_input = input
+	if tick_hook.is_valid():
+		tick_hook.call(-1)
 	_update_speed(input)
 	_update_steering((input >> 2) & 3)
 	_update_grip()
@@ -428,8 +433,9 @@ func _update_grip() -> void:
 				heading_units = (heading_units - signi(off)) & 0x3FF
 		if _s16(demanded) > combined:
 			sliding = true
-			var den := combined << 8
-			wheel = _s16(int((speed8 * speed8) / den) if den != 0 else 0)
+			# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
+			var square := speed8 * speed8
+			wheel = _s16(int((combined << 8) / square) if square != 0 else 0)
 			if initial < 0:
 				wheel = _s16(-wheel)
 			wheel = _s16(_s16(wheel * 3) + initial) >> 2

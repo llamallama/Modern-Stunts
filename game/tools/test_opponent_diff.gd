@@ -15,6 +15,11 @@ extends SceneTree
 ## race's framespersec, default 20),
 ## DEBUG_AT="opp 1 alone t1338": for that tick, the original's path through update_player_state, its
 ## wheel positions and plane data at each height check (loc_15257), and the port's wheel debug lines.
+## RPL=FILE (a path, or a name in the game folder): instead, a replay file's drive (its track, car, tick rate
+## and inputs) with the player's part of player_op before update_player_state compared each tick: the
+## original's update_car_speed, upd_statef20_from_steer_input and update_grip from the port's state just
+## before CarSim._update_speed (CarSim.tick_hook -1) against CarSim after _update_grip (hook 0): engine,
+## gearbox, speed, steering and grip. FROM, SHOW and DEBUG_AT as above (DEBUG_AT="rpl t340").
 ## Exit code 1 on any difference.
 
 var _vm: BtoVm
@@ -40,6 +45,9 @@ func _init() -> void:
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
 	_f = BtoData.STRUCTS["CARSTATE"]
+	if OS.get_environment("RPL") != "":
+		_run_rpl(dir)
+		return
 	var ticks := 3000 if OS.get_environment("TICKS") == "" else int(OS.get_environment("TICKS"))
 	var car := CarData.load_car(dir, "COUN")
 	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
@@ -86,6 +94,91 @@ func _init() -> void:
 	if not missing.is_empty():
 		print("cases that never came up: %s" % str(missing))
 	quit(0 if _bad == 0 else 1)
+
+
+## RPL: the replay's drive; _player_hook compares the player's speed, steering and grip each tick.
+func _run_rpl(dir: String) -> void:
+	var path := OS.get_environment("RPL")
+	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
+	var car_dir := StuntsData.car_dir(dir, r.player_car)
+	var car := CarData.load_car(car_dir, r.player_car)
+	var simd: PackedByteArray = ResFile.load_file(car_dir.path_join("CAR%s.RES" % r.player_car)).chunks["simd"]
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var driver: OpponentData = null
+	var opp_car: CarData = null
+	if r.opponent != 0:
+		driver = OpponentData.load_driver(dir, r.opponent)
+		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+	_map = TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
+	_vm = _map.vm
+	_race = Race.new(_map, car, driver, opp_car)
+	_race.state.fps = r.fps
+	_race.state.replaying = true
+	_race.rpl = r.inputs
+	_race.player.automatic = r.player_transmission != 0
+	_load_simd("simd_player", "td04_aerotable_pl", simd, car)
+	_vm.set_var("framespersec", r.fps)
+	_vm.set_var("steerWhlRespTable_ptr", BtoData.SYMBOLS["steerWhlRespTable_10fps" if r.fps == 10 else "steerWhlRespTable_20fps"])
+	_vm.set_byte("is_in_replay", 1)  # skips the sound calls
+	_vm.set_byte("game_replay_mode", 2)
+	_vm.set_byte("gameconfig.game_opponenttype", r.opponent)
+	_race.player.tick_hook = _player_hook
+	_start()
+	print("replay: car %s, opponent %d, track %s, %d fps, %d frames" % [r.player_car, r.opponent, r.track_name, r.fps, r.frames])
+	for t in r.frames:
+		_context = "rpl t%d" % t
+		_tick = t
+		_race.step_replay()
+	var p := _race.player
+	print("end: frame %d, crash %d %s, finish frame %d" % [_race.state.game_frame, p.crash_state, p.crash_why, p.finish_frame])
+	print("%d ticks compared, %d differ; fields %s" % [_compared, _bad, str(_fields_bad)])
+	quit(0 if _bad == 0 else 1)
+
+
+## The fields of the player's CARSTATE that player_op's update_car_speed, upd_statef20_from_steer_input
+## and update_grip change.
+const HEAD_FIELDS := ["steer", "rpm", "last_rpm", "speed_diff", "speed", "speed2", "last_speed", "ratio", "ratio8",
+	"knob", "knob_to", "angle36", "angle_z", "angle40", "demanded", "grip_sum", "braking", "accel", "gear",
+	"limiter", "sliding", "changing", "timer"]
+
+
+func _player_hook(stage: int) -> void:
+	if _tick < int(OS.get_environment("FROM")):
+		return
+	var player := _race.player
+	if stage == -1:
+		_pre = {"player": _snap(player), "input": player.tick_input}
+		return
+	if stage != 0 or _pre.is_empty():
+		return
+	var base: int = BtoData.SYMBOLS["state.playerstate"]
+	var simd: int = BtoData.SYMBOLS["simd_player"]
+	_write(base, _pre.player)
+	_w8(base, "car_transmission", 1 if player.automatic else 0)
+	_vm.set_byte("state.game_inputmode", _race.state.input_mode)
+	var input: int = _pre.input
+	_vm._start("update_car_speed", [input, 0, base, simd])
+	_vm._start("upd_statef20_from_steer_input", [(input >> 2) & 3])
+	_vm._start("update_grip", [base, simd, 1])
+	var asm := _read(base)
+	var port := _snap(player)
+	_compared += 1
+	var diffs := PackedStringArray()
+	for k in HEAD_FIELDS:
+		if str(asm[k]) != str(port[k]):
+			diffs.append("%s: asm %s port %s" % [k, str(asm[k]), str(port[k])])
+	if OS.get_environment("DEBUG_AT") == _context:
+		print("  pre: %s input %d" % [str(_pre.player), input])
+		print("  asm: %s" % str(asm))
+		print("  port: %s" % str(port))
+	_pre = {}
+	if not diffs.is_empty():
+		_bad += 1
+		for d in diffs:
+			var key := d.split(":")[0]
+			_fields_bad[key] = _fields_bad.get(key, 0) + 1
+		if _bad <= _show:
+			print("%s: %s" % [_context, "; ".join(diffs)])
 
 
 ## Both cars at the start line (init_game_state); the race starts at once.

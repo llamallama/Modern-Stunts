@@ -25,6 +25,11 @@ func _word(offset: int) -> int:
 	return bytes[offset] | (bytes[offset + 1] << 8)
 
 
+## The colour the file keeps for its text (word 0; font_set_unk changes it in memory).
+func colour() -> int:
+	return _word(0)
+
+
 ## fontdef_unk_0E: the glyph height.
 func height() -> int:
 	return _word(0x0E)

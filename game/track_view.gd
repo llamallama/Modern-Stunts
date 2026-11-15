@@ -83,6 +83,9 @@ var replay_ended := false
 ## The picture is drawn again on the next frame (while stopped the original draws only after a
 ## shortcut key or a jump; loop_game(3) waits for input meanwhile).
 var replay_redraw := false
+## The race timer has been drawn, which sets the colour of this run_game's FONTLED (loaded by
+## setup_player_cars) to dialog_fnt_colour; until then the replay panel's LED times have the file's.
+var fontled_recoloured := false
 
 signal left_race
 
