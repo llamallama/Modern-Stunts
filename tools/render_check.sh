@@ -1,6 +1,7 @@
 #!/bin/bash
 # Renders a fixed set of pictures with one build, for before/after comparisons of a change that must not alter
-# the output: --cams views of tracks/all_items_1..3, terrain_all and corkscrew (and the labels), the hill
+# the output: --cams views of tracks/all_items_1..3, terrain_all (overviews and a close view of every cell) and
+# corkscrew (and the labels), the hill
 # sequence, --drive-shots in every camera mode (intro, dashboard, crash cracks, explosion, debris, sinking, a
 # custom car), a scripted replay through the Movie Maker (camera keys, dashboard key, restart) and a few shapes
 # of the review gallery.
@@ -21,10 +22,43 @@ mkdir -p "$OUT"
 
 # name|expected picture size|game flags (after --data-dir)
 RUNS=()
-GRID="15,330,15,0,-1.5708;15,90,-3,0,-0.7;15,90,33,3.1416,-0.7;5,3,5,0,-0.2;15,3,10,0.8,-0.15;25,4,20,3.1416,-0.2;10,2,25,-1.5,-0.1;20,1.5,14,2.2,-0.05"
+GRID="15,330,15,0,-1.5708;15,90,-3,0,-0.7;15,90,33,3.1416,-0.7"
 for t in all_items_1 all_items_2 all_items_3 terrain_all; do
   RUNS+=("cams_$t|$W|--track=tracks/$t.trk --cams=$GRID")
 done
+# One close view of every cell of those tracks (tools/gen_test_tracks.py: 3x3-tile cells, element anchored on the
+# cell's middle tile), from the south-west, looking at the element's centre; one run per row of cells, each
+# picture named after what it shows (<hex id>_<shape>.png, T<id>.png for terrain): cells|<track>|<row>.
+CELL=960x720
+mapfile -t CELLRUNS < <(python3 - "$CELL" <<'PY'
+import math, re, sys
+table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)', open('game/sim/track_objects.gd').read().split('const TERRAIN')[0])
+TILE = 10.24
+for t in ['all_items_1', 'all_items_2', 'all_items_3', 'terrain_all']:
+    data = open('tracks/%s.trk' % t, 'rb').read()
+    for k, n in enumerate(range(25, 0, -3)):
+        cams, names = [], []
+        for c in range(1, 26, 3):
+            r = 29 - n  # the view's row of the anchor tile (item file row; terrain file row n is the same tile)
+            if t == 'terrain_all':
+                ident = data[901 + n * 30 + c]
+                span, name = 0, 'T%d' % ident
+            else:
+                ident = data[r * 30 + c]
+                span, name = int(table[ident][4]) if ident else 0, '%02x_%s' % (ident, table[ident][0])
+            if not ident:
+                continue
+            x = c + (1.0 if span & 2 else 0.5)  # 2: also the tile to the east
+            z = r + (0.0 if span & 1 else 0.5)  # 1: also the row to the south
+            a = 1.1 if span else 0.8  # camera offset in tiles south and west of the target
+            h = a * 9.0  # height in world units
+            cams.append('%.2f,%.1f,%.2f,%.4f,%.4f' % (x - a, h, z - a, -math.pi / 4, -math.atan2(h, a * math.sqrt(2) * TILE)))
+            names.append(name)
+        if cams:
+            print('cells_%s_%d|%s|--track=tracks/%s.trk --cams=%s|%s' % (t, k, sys.argv[1], t, ';'.join(cams), ','.join(names)))
+PY
+)
+RUNS+=("${CELLRUNS[@]}")
 RUNS+=("cams_corkscrew|$W|--track=tracks/corkscrew.trk --cams=15,12,-3,0,-0.5;15,3,-1,0,-0.15;14,4,2,-0.6,-0.2;16.5,2,3,0.5,-0.1;15,1,4,0,0,0.3")
 RUNS+=("labels|$W|--track=tracks/all_items_1.trk --labels --cams=15,330,15,0,-1.5708;15,40,-3,0,-0.6")
 RUNS+=("sequence|$W|--sequence=@")
@@ -89,8 +123,8 @@ wait_slot() {  # until fewer than JOBS runs are going and the load average is be
   done
 }
 run() {  # one entry of RUNS
-  local name size flags dir
-  IFS='|' read -r name size flags <<< "$1"
+  local name size flags names dir i
+  IFS='|' read -r name size flags names <<< "$1"
   dir="$OUT/$name"
   rm -rf "$dir"; mkdir -p "$dir"
   if [ "${flags%% *}" = "@gallery" ]; then
@@ -101,7 +135,14 @@ run() {  # one entry of RUNS
   else
     flags=${flags//@/$dir}
     # shellcheck disable=SC2086
-    timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window=$W --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
+    timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
+  fi
+  if [ -n "$names" ]; then  # cam_NN.png -> the name of what it shows
+    i=0
+    for n in ${names//,/ }; do
+      [ -f "$dir/$(printf cam_%02d.png $i)" ] && mv "$dir/$(printf cam_%02d.png $i)" "$dir/$n.png"
+      i=$((i + 1))
+    done
   fi
 }
 size_ok() {  # every picture of an entry has the expected size and there is at least one
