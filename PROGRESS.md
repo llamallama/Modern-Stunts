@@ -26,7 +26,7 @@
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
   - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Load Replay, Exit to DOS, Done; input device and graphic level do nothing yet
   - Let's Drive starts the race; its end goes to the evaluation
-  - Idle demo: after a minute on the menus DEFAULT.RPL plays in the next camera mode with "Professional Driver", until a key or its end, then the title
+  - Idle demo: after a minute on the main or track menu DEFAULT.RPL plays in the next camera mode (two minutes on the car menu go back to the main menu) with "Professional Driver", until a key or its end, then the title
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
   - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Display Options, Main Menu, Load REPLAY, Save REPLAY (save dialog, "fex", "ser")
   - Calculating Opponent Time: the opponent races on to its finish after the player's

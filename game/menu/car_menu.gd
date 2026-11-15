@@ -157,6 +157,7 @@ func run(config: Dictionary) -> void:
 			MenuScreen.KEY_DOWN_CODE:
 				selected = 0 if selected >= 4 else selected + 1
 	config[_k_car] = ids[index]
+	menus.idle_expired = 0  # loc_12768: the main menu starts its own minute
 	if cover != null:
 		screen.remove_cover(cover)
 	_car.free_nodes()
