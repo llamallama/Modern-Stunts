@@ -241,8 +241,8 @@ func _update_player_state(other: CarSim) -> void:
 ## sliding or when its grip is short; then the car moves as the player's does (update_car_speed,
 ## update_grip, update_player_state) and it finishes when it is past the start line after a lap.
 func opponent_op(player: CarSim) -> void:
-	var max_turn := 8 if TICKS_PER_SECOND == 20 else 0x10  # var_14
-	var slow_step := 1 if TICKS_PER_SECOND == 20 else 2  # var_10
+	var max_turn := 8 if state.fps == 20 else 0x10  # var_14
+	var slow_step := 1 if state.fps == 20 else 2  # var_10
 	var retried := wheel_angle36 != 0 or state.input_mode == 2  # var_20
 	var me := _pos64()
 	var pl := player._pos64()
@@ -367,7 +367,8 @@ func _pos64() -> Vector3i:
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
 	var base := (speed2 >> 10) & 0xFC
-	var response: int = SteerTable.TABLE[base + steer_input]
+	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE  # steerWhlRespTable_ptr
+	var response: int = table[base + steer_input]
 	var si := response
 	if si > 0:
 		if di < -1:
@@ -376,13 +377,13 @@ func _update_steering(steer_input: int) -> void:
 		if di > 1:
 			si <<= 2
 	if si == 0 and speed2 != 0 and di != 0:
-		si = SteerTable.TABLE[base + 1] << 1
+		si = table[base + 1] << 1
 		if absi(di) > si:
 			if di > 0:
 				si = -si
 		else:
 			si = -di
-	si = clampi(si, -0x50, 0x50)
+	si = clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
 	di = clampi(di + si, -0xF0, 0xF0)
 	if response == 0 and absi(di) < 8:
 		di = 0
@@ -659,13 +660,13 @@ func crash(kind: int, why := "") -> void:
 			state.debris.spawn(1 if is_opponent else 0, -heading_units, 0)
 			if not is_opponent:
 				state.impact_speed = speed2  # game_impactSpeed
-				state.end_ticks_needed = TICKS_PER_SECOND << 2
+				state.end_ticks_needed = state.fps << 2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
 				state.impact_speed = speed2
-				state.end_ticks_needed = TICKS_PER_SECOND << 2
+				state.end_ticks_needed = state.fps << 2
 		3:
 			crash_state = 3
 			# game_frame (+ game_penalty for the player) + elapsed_time1 (0 until the replay buffer moves on
@@ -676,7 +677,7 @@ func crash(kind: int, why := "") -> void:
 			else:
 				finish_frame = state.game_frame + guide.penalty  # state.game_total_finish
 				state.total_finish = finish_frame
-				state.end_ticks_needed = TICKS_PER_SECOND
+				state.end_ticks_needed = state.fps
 		4:
 			# the player leaves the race (the replay menu's Return to Evaluation and Main Menu; the
 			# time limit): game_frame_in_sec = game_frames_per_sec = 1, the race ends at once
@@ -701,7 +702,7 @@ func crash(kind: int, why := "") -> void:
 ## input bit 1) or the brakes (bit 2), in the original's unsigned 16 bit words. The opponent (the
 ## routine's flag 1) brakes twice as hard and loses pull by its driver's first `sped` value.
 func _update_speed(input: int) -> void:
-	var knob_step := 6 if TICKS_PER_SECOND == 20 else 12
+	var knob_step := 6 if state.fps == 20 else 12
 	if engine_limiter_timer != 0:
 		engine_limiter_timer -= 1
 	speed_diff = _s16(speed2 - last_speed)
@@ -754,7 +755,7 @@ func _update_speed(input: int) -> void:
 		is_accelerating = true
 		if changing_gear:
 			engine_limiter_timer = 0
-			currpm = (currpm - (0x28 if TICKS_PER_SECOND != 10 else 0x50)) & 0xFFFF
+			currpm = (currpm - (0x28 if state.fps != 10 else 0x50)) & 0xFFFF
 		elif rear == 0:
 			if currpm < car.max_rpm and updated < 0xFA00:
 				delta = _s16(delta + 0x300)
@@ -783,7 +784,7 @@ func _update_speed(input: int) -> void:
 	else:
 		is_accelerating = false
 		is_braking = false
-	if TICKS_PER_SECOND == 10:
+	if state.fps == 10:
 		delta = _s16(delta * 2)
 
 	# Apply the speed change with 16 bit unsigned semantics.
@@ -832,7 +833,7 @@ func _update_speed(input: int) -> void:
 
 func _begin_gear_change() -> void:
 	changing_gear = true
-	gear_timer = (TICKS_PER_SECOND >> 1) + TICKS_PER_SECOND
+	gear_timer = (state.fps >> 1) + state.fps
 	knob_target = car.knob_points[current_gear]
 
 

@@ -6,7 +6,7 @@ extends Node
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
-const MENU_FLAGS := ["data-dir", "window"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play"]
 
 var _screen: MenuScreen
 var _race: TrackView
@@ -47,7 +47,15 @@ func _ready() -> void:
 	if sound.ok:
 		_sound_player.build(self, sound)
 	_show_menus(true)
-	await Menus.new(_screen, self).run()
+	var menus := Menus.new(_screen, self)
+	if Debug.ENABLED and flags.has("rpl"):
+		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
+		# --rpl-play plays it from its start at once
+		var replay := ReplayFile.load_file(str(flags["rpl"]))
+		if replay != null:
+			menus.replay_play_at_once = flags.has("rpl-play")
+			await menus.play_replay(replay)
+	await menus.run()
 	_sound_player.stop()
 	get_tree().quit()
 
@@ -81,10 +89,40 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.launch_flags["opponent"] = str(config["opponent"])
 		_race.launch_flags["opp-car"] = config["opp_car"]
 		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
+	if config.get("track_data") is Track:
+		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_race.from_menu = true
 	_race.sound = sound
 	add_child(_race)
 	return await _until_left()
+
+
+## run_game with a replay file loaded (game_recordedframes not 0): the replay's track, cars and
+## inputs, run through to its end, where it stands stopped under the menus' see-through screen
+## (the replay panel's). Returns the race at once; the panel drives it.
+func run_replay(replay: ReplayFile) -> TrackView:
+	free_race()
+	_race = TRACK_VIEW.instantiate()
+	_race.replay = replay
+	_race.launch_flags = {
+		"data-dir": _screen.data_dir,
+		"car": replay.player_car,
+		"paint": str(replay.player_paint),
+		"transmission": str(replay.player_transmission),
+	}
+	if replay.opponent != 0:
+		_race.launch_flags["opponent"] = str(replay.opponent)
+		_race.launch_flags["opp-car"] = replay.opponent_car
+		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
+	_race.from_menu = true
+	_race.sound = sound
+	add_child(_race)
+	_race.set_process_unhandled_input(false)
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
+	_show_menus(true)
+	return _race
 
 
 ## The race goes on (Continue or Re-Start Driving from the replay menu) until it is left again.

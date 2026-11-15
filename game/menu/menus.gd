@@ -29,7 +29,7 @@ var main_res: ResFile
 ## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder; track_file the
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
 ## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1}
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
@@ -60,6 +60,8 @@ var eval_picks := [0, 0, 0]
 var last_name := ""
 ## byte_3E9DB: the replay panel's focused button (the menu button at first).
 var replay_focus := 6
+## --rpl-play (debug): the replay panel starts by playing from the start.
+var replay_play_at_once := false
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
 var _blink_time := 0
 var _blink_colour := 0
@@ -106,9 +108,11 @@ func run() -> void:
 						if screens.has(id):
 							show_waiting()
 							await screen.frame()
-							await open(id, config)
+							var result: Variant = await open(id, config)
 							if quitting:
 								return
+							if result is ReplayFile:
+								await play_replay(result)  # run_option_menu's Load Replay
 
 
 ## file_load_audiores: the song `song` with the voices `voice` from its part `part`, e.g. "skidtitl",
@@ -144,16 +148,28 @@ func open(id: String, cfg: Dictionary) -> Variant:
 ## starts the race again. The race's last picture stays under the screens until the evaluation's
 ## first picture covers it.
 func drive() -> void:
+	await _drive_with(config)
+
+
+## The races of stuntsmain's loop with `cfg` (gameconfig), the first already running when `first` is
+## given (a replay loaded from the options).
+func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 	while true:
-		audio_unload()  # _init_replay
-		show_waiting()
-		await screen.frame()
-		race_view = await game.run_game(config)
-		# Esc ended the drive: the replay panel, until its menu goes on driving or to the main menu
+		if first != null:
+			race_view = first
+			first = null
+		else:
+			audio_unload()  # _init_replay
+			show_waiting()
+			await screen.frame()
+			race_view = await game.run_game(cfg)
+		# Esc ended the drive (or a replay plays): the replay panel, until its menu goes on driving or
+		# to the main menu
 		var to_main_menu := false
 		while race_view.escaped:
-			var action: Variant = await open("replay", config) if screens.has("replay") else "main_menu"
+			var action: Variant = await open("replay", cfg) if screens.has("replay") else "main_menu"
 			if action == "main_menu":
+				race_view.leave_replay()
 				to_main_menu = true
 				break
 			race_view = await game.resume_race(action == "restart")
@@ -169,11 +185,31 @@ func drive() -> void:
 		await screen.check_input()
 		var choice: Variant = 2
 		if screens.has("evaluation"):
-			choice = await open("evaluation", config)
+			choice = await open("evaluation", cfg)
 		game.free_race()
 		race_view = null
 		if choice != 1:
 			return
+
+
+## stuntsmain after run_option_menu's Load Replay (var_A 1): gameconfig is the replay's (its cars and
+## track, kept in gameconfigcopy and td20 to be put back after), track_setup, run_game in replay mode
+## (no evaluation after it, byte_43966 0, unless the drive is started again from its menu).
+func play_replay(replay: ReplayFile) -> void:
+	audio_unload()
+	var cfg := config.duplicate()
+	cfg["car"] = replay.player_car
+	cfg["paint"] = replay.player_paint
+	cfg["transmission"] = replay.player_transmission
+	cfg["opponent"] = replay.opponent
+	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
+	cfg["opp_paint"] = replay.opponent_paint
+	cfg["opp_transmission"] = replay.opponent_transmission
+	cfg["track"] = replay.track_name
+	cfg["track_data"] = replay.track
+	var view := game.run_replay(replay)
+	view.escaped = true
+	await _drive_with(cfg, view)
 
 
 ## The file of the config's track: the one read when it was picked, else found by path and name.

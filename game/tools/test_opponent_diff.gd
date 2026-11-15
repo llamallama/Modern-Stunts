@@ -11,7 +11,8 @@ extends SceneTree
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), MODE=chase or alone
 ## (default both), FROM=N (compare from tick N of each drive on; before it only the port runs, much
 ## faster), OPP=1,2 drivers
-## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10),
+## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10), FPS=10 (the
+## race's framespersec, default 20),
 ## DEBUG_AT="opp 1 alone t1338": for that tick, the original's path through update_player_state, its
 ## wheel positions and plane data at each height check (loc_15257), and the port's wheel debug lines.
 ## Exit code 1 on any difference.
@@ -56,9 +57,11 @@ func _init() -> void:
 			_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 			_vm = _map.vm
 			_race = Race.new(_map, car, driver, car)
+			if OS.get_environment("FPS") != "":
+				_race.state.fps = int(OS.get_environment("FPS"))
 			_load_simd("simd_player", "td04_aerotable_pl", simd, car)
 			_load_simd("simd_opponent", "td05_aerotable_op", simd, car)
-			_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+			_vm.set_var("framespersec", _race.state.fps)
 			_vm.set_byte("is_in_replay", 1)  # skips the sound calls
 			_vm.set_byte("game_replay_mode", 0)
 			_race.opponent_hook = _hook

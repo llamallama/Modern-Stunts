@@ -61,7 +61,7 @@ func _run(config: Dictionary) -> int:
 	var field_144 := int(stats.get("field_144", 0))
 	var p_end := int(stats.get("p_end_frame", 0))
 	var o_end := int(stats.get("o_end_frame", 0))
-	var fps := CarSim.TICKS_PER_SECOND
+	var fps: int = view.race.state.fps if view != null and view.race != null else CarSim.TICKS_PER_SECOND
 	var opponent := int(config["opponent"])
 	_font = screen.font
 	_fontn = GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
@@ -368,6 +368,9 @@ func _animate(delta: int) -> void:
 ## "inh" asks for the name (read_line, 16 characters, the last name given to start with), the table
 ## dissolves in again with it and is written to the .HIG file.
 func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -> void:
+	var view: TrackView = menus.race_view
+	if view != null and view.race != null and view.race.state.fps == 10:
+		time <<= 1  # the table keeps 20ths of a second
 	if _hs.time_of(6) > time:
 		var e := PackedByteArray()
 		e.resize(HighScores.ENTRY_SIZE)

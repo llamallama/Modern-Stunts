@@ -11,6 +11,8 @@ extends SceneTree
 ## opponentstate, so the car-car collision (car_car_coll_detect_maybe, car_car_speed_adjust_maybe) is
 ## compared: the player's and the opponent's speed, sliding angle and field_C8 after the tick. With
 ## OPP, the drive from the start line chases the opponent instead of following SCRIPT.
+## RPL=FILE (a path, or a name in the game folder): a replay file's drive instead, with its track, car,
+## opponent, tick rate and inputs, from the start line as the replay plays it (game_replay_mode 2).
 
 var _vm: BtoVm
 var _race: Race
@@ -51,6 +53,11 @@ func _init() -> void:
 	_f = BtoData.STRUCTS["CARSTATE"]
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
+	if OS.get_environment("RPL") != "":
+		_run_rpl(dir, pre)
+		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
+		quit(0 if _bad == 0 else 1)
+		return
 	if OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != "":
 		_run_elements(pre)
 	elif OS.get_environment("RANDOM") != "":
@@ -63,6 +70,42 @@ func _init() -> void:
 		print("opponent %d: %d ticks with the cars touching" % [_driver.number, _contacts])
 	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
 	quit(0 if _bad == 0 else 1)
+
+
+## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay).
+func _run_rpl(dir: String, pre: ResFile) -> void:
+	var path := OS.get_environment("RPL")
+	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
+	_car = CarData.load_car(StuntsData.car_dir(dir, r.player_car), r.player_car)
+	var opp_car: CarData = null
+	if r.opponent != 0:
+		_driver = OpponentData.load_driver(dir, r.opponent)
+		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
+	var begin := _start_of(map)
+	var heading: float = begin[1]
+	var start: Vector3 = begin[0] - Vector3(sin(heading), 0.0, cos(heading)) * 210.0 + Vector3(cos(heading), 0.0, -sin(heading)) * 36.0
+	_vm = map.vm
+	_race = Race.new(map, _car, _driver, opp_car)
+	_race.state.fps = r.fps
+	_race.state.replaying = true
+	_race.rpl = r.inputs
+	_sim = _race.player
+	_sim.automatic = r.player_transmission != 0
+	_race.start_waiting(start, heading)
+	_load_simd()
+	_vm.set_var("framespersec", r.fps)
+	_vm.set_byte("gameconfig.game_opponenttype", r.opponent)
+	_vm.set_byte("game_replay_mode", 2)
+	_vm.set_byte("is_in_replay", 1)  # skips the sound call
+	_sim.tick_hook = _hook
+	print("replay: car %s, opponent %d, track %s, %d fps, %d frames" % [r.player_car, r.opponent, r.track_name, r.fps, r.frames])
+	for t in r.frames:
+		_context = "rpl t%d" % t
+		_local = t
+		_tick += 1
+		_race.step_replay()
+	print("end: frame %d pos %s mph %.0f crash %d %s finish %d" % [_race.state.game_frame, str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why, _sim.finish_frame])
 
 
 ## A scripted drive from the start line of a track.
@@ -287,7 +330,7 @@ func _begin(map: TrackMap, start: Vector3, heading: float) -> void:
 	_sim = _race.player
 	_race.place(start, heading)
 	_load_simd()
-	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	_vm.set_var("framespersec", _race.state.fps)
 	_vm.set_byte("gameconfig.game_opponenttype", _driver.number if _driver != null else 0)
 	_vm.set_byte("is_in_replay", 1)  # skips the sound call
 	_sim.tick_hook = _hook

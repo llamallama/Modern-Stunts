@@ -135,7 +135,7 @@ func tail(sim: CarSim) -> void:
 	var found := vm.detect_penalty(lx, lz, piece)
 	piece = found.piece
 	var counter: int = found.counter
-	var fps := CarSim.TICKS_PER_SECOND
+	var fps := sim.state.fps
 	var depth := 0  # si
 	var v32z := 0
 	var v28 := Vector3i.ZERO

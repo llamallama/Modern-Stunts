@@ -39,6 +39,9 @@ var _penalty_text := ""
 var _near_text := ""
 var _near_arrow_sprite: TextureRect
 var _near_sprite: TextureRect
+## GAME.PRE "rpl", blinking over a replay.
+var _replay_text := ""
+var _replay_sprite: TextureRect
 ## The water rising over the cockpit view when the car sinks (do_sinking).
 var _sink_rect: ColorRect
 
@@ -83,6 +86,9 @@ func build() -> void:
 		_penalty_text = game_pre.chunks["epen"].get_string_from_ascii()
 	if game_pre != null and game_pre.chunks.has("eopp"):
 		_near_text = game_pre.chunks["eopp"].get_string_from_ascii()
+	if game_pre != null and game_pre.chunks.has("erpl"):
+		_replay_text = game_pre.chunks["erpl"].get_string_from_ascii()
+	_replay_sprite = _sprite(layer)
 	_arrow_sprite = _sprite(layer)
 	_wrong_way_sprite = _sprite(layer)
 	_near_arrow_sprite = _sprite(layer)
@@ -123,6 +129,14 @@ func update_timer() -> void:
 		return
 	_timer_sprite.visible = false
 	_seatbelt_sprite.visible = false
+	_replay_sprite.visible = false
+	if _view.race.state.replaying:
+		# draw_ingame_text with game_replay_mode 2: GAME.PRE's "rpl" at (0x138 - 8 * its length, 0x0F) in
+		# FONTDEF for the first half of each second; no timer (frame.c draws it with game_replay_mode 0)
+		var fps := _view.race.state.fps
+		if fps >> 1 > _view.race.state.game_frame % fps and _seatbelt_font != null and _replay_text != "":
+			_show_text(_replay_sprite, _seatbelt_font, _replay_text, 0x138 - 8 * _replay_text.length(), 0x0F)
+		return
 	if _view.race.state.input_mode == 0:
 		# draw_ingame_text: while waiting at the start line (not during the start sequence, which
 		# is replay mode 1) the "epre" text of GAME.PRE, centred by font_op2_alt, at y 0x5A in FONTDEF
@@ -135,7 +149,7 @@ func update_timer() -> void:
 	# evaluation screen exists): once the race is over after the finish, where the original leaves
 	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays.
 	var frames := _view.sim.finish_frame if _view.race.state.race_over and _view.sim.crash_state == 3 else _view.race.state.game_frame
-	var text := GameFont.format_time(frames, CarSim.TICKS_PER_SECOND)
+	var text := GameFont.format_time(frames, _view.race.state.fps)
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
 
 
@@ -157,7 +171,7 @@ func update_messages() -> void:
 	_penalty_sprite.visible = false
 	var sim := _view.sim
 	var race := _view.race
-	if race.state.input_mode == 0 or race.state.follow_opponent or race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
+	if race.state.replaying or race.state.input_mode == 0 or race.state.follow_opponent or race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
 		return
 	var guide := sim.guide
 	if guide.state45d == 1 or guide.state45d == 2:
@@ -174,7 +188,7 @@ func update_messages() -> void:
 		if _near_text != "":
 			_show_centred(_near_sprite, _near_text, 0x74)
 	if guide.show_penalty != 0 and _penalty_text != "":
-		_show_centred(_penalty_sprite, _penalty_text + GameFont.format_time(guide.penalty_time, CarSim.TICKS_PER_SECOND), 0x66)
+		_show_centred(_penalty_sprite, _penalty_text + GameFont.format_time(guide.penalty_time, _view.race.state.fps), 0x66)
 
 
 ## font_op2_alt + intro_draw_text in the default font: `text` centred, x = (320 - width) / 2.
@@ -297,7 +311,7 @@ func update_crack() -> void:
 	var car := _view.followed()  # frame.c: game_oEndFrame and the opponent's state while following it
 	if _view.race.camera.mode != 0 or crack == null or car.crash_state != 1:
 		return
-	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, CarSim.TICKS_PER_SECOND)
+	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, _view.race.state.fps)
 	if count != _crack_shown:
 		_crack_shown = count
 		var rows := _view.drive_camera.view_rows()
@@ -320,7 +334,7 @@ func update_sinking() -> void:
 	var car := _view.followed()
 	if _view.race.camera.mode != 0 or car.crash_state != 2:
 		return
-	var limit := CarSim.TICKS_PER_SECOND * 4
+	var limit := _view.race.state.fps * 4
 	var frames := mini(_view.race.state.game_frame - car.crash_frame, limit)
 	var view_rows := _view.drive_camera.view_rows()
 	var rows := view_rows.y * frames / limit

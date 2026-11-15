@@ -5,12 +5,17 @@ extends RefCounted
 ## race-end count (driven by the player's car, as update_crash_state only counts for it), "Opponent
 ## Near" and the camera's follow-opponent flag. Each CarSim holds the same RaceState; Race steps it.
 
+## framespersec: the race's ticks per second, 20 (framespersec2) or a replay's 10 or 20
+## (gameconfig.game_framespersec). init_game_state picks the steering table and the timer's step from it.
+var fps := CarSim.TICKS_PER_SECOND
 ## state.game_frame (counted from the first step).
 var game_frame := 0
 ## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a car directly keep 1.
 var input_mode := 1
 ## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
 var intro_active := false
+## game_replay_mode == 2: a replay plays (each tick's input from Race.rpl; the race never ends by itself).
+var replaying := false
 ## Signs knocked over (state.field_3FA).
 var signs_hit: Array[bool] = []
 ## Pieces of crashed cars and knocked-over signs in flight (state_op_unk, sub_19BA0).

@@ -17,7 +17,7 @@ static func run(screen: MenuScreen, data_dir: String, view: TrackView) -> void:
 	var game_res := ResFile.load_file(data_dir.path_join("GAME.PRE"))
 	var fields := [0, 0]
 	await Dialog.show(screen, 3, false, Menus.text(game_res, "cop"), -1, 0x50, Dialog.GREY_COLOUR, fields)
-	var fps := CarSim.TICKS_PER_SECOND
+	var fps := race.state.fps
 	var si := fps - 1
 	var limit := 1500 * fps
 	while true:

@@ -52,7 +52,7 @@ func refresh_pose(snap: bool) -> void:
 ## opponent). Recorded codes: "c", "1"-"4", "d", "t".
 func key(code: String) -> void:
 	var race := _view.race
-	var waiting := race.state.intro_active or race.state.input_mode == 0
+	var waiting := race.state.intro_active or (race.state.input_mode == 0 and not race.state.replaying)
 	match code:
 		"c":
 			if not waiting:
@@ -74,6 +74,8 @@ func key(code: String) -> void:
 func view_rows() -> Vector2i:
 	if dash_visible():
 		return Vector2i(_view.dashboard.roof_height, _view.dashboard.view_bottom - _view.dashboard.roof_height)
+	if _view.replay_bar_enabled():
+		return Vector2i(0, 0x97)  # dashbmp_y_copy above the replay panel
 	return Vector2i(0, WindscreenCrack.HEIGHT)
 
 
@@ -88,8 +90,14 @@ func apply_view() -> void:
 	var camera := _view.camera
 	if camera == null:
 		return
+	# run_game: set_projection(0x23, h / 6, 0x140, h) with h the dashboard's top, or 0x97 above the
+	# replay panel (replaybar_enabled) without the dashboard, else the whole screen
+	var bottom := 0
 	if dash_visible():
-		var bottom := _view.dashboard.view_bottom
+		bottom = _view.dashboard.view_bottom
+	elif _view.replay_bar_enabled():
+		bottom = 0x97
+	if bottom != 0:
 		var angle := ((bottom / 6) << 11) / 360 >> 1
 		var centre := bottom / 2.0
 		var focal := centre / tan(angle * TAU / 1024.0)

@@ -16,6 +16,7 @@ var _m: Object  # NativeSound or GdSoundMachine
 var _dir := ""
 var _heap_after_driver := 0
 var _heap_after_race := 0
+var _race_ref: Race
 var _song := false
 var _racing := false
 var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
@@ -53,7 +54,7 @@ func begin_race(race: Race) -> void:
 	if _song:
 		_stop_song()  # its files are released with the race's
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
-	var framespersec := CarSim.TICKS_PER_SECOND
+	var framespersec := race.state.fps
 	_set_var("framespersec", framespersec)
 	_set_var("word_4499C", 100 / framespersec)
 	_set_byte("gameconfig.game_opponenttype", 1 if race.opponent != null else 0)
@@ -85,6 +86,7 @@ func begin_race(race: Race) -> void:
 		_prev_pos[i] = _pos(race.cars[i])
 		_prev_cam[i] = race.camera.vecs[i]
 	_racing = true
+	_race_ref = race
 	_heap_after_race = _m.heap()
 	_m.unlock()
 
@@ -106,6 +108,18 @@ func _end_race() -> void:
 	_call("audio_remove_driver_timer", [])
 	_m.remove_timer_callback(BtoData.ENTRY["frame_callback"], BtoVm.CODE_SEG)
 	_racing = false
+	_race_ref = null
+
+
+## is_in_replay 1 (a replay stopped) or 0 (playing), then audio_carstate.
+func set_stopped(on: bool) -> void:
+	if not ok or not _racing:
+		return
+	_m.lock()
+	_set_byte("is_in_replay", 1 if on else 0)
+	_race_state(_race_ref)
+	_call("audio_carstate", [])
+	_m.unlock()
 
 
 ## update_gamestate's last step: audio_carstate on the cars' state of this tick.
@@ -215,7 +229,7 @@ func _race_state(race: Race) -> void:
 	_set_var("state.game_frame_in_sec", race.state.end_ticks)
 	_set_var("state.game_frames_per_sec", race.state.end_ticks_needed)
 	_set_byte("byte_449DA", 1 if race.state.race_over else 0)
-	_set_byte("game_replay_mode", 1 if race.state.intro_active else 0)
+	_set_byte("game_replay_mode", 2 if race.state.replaying else (1 if race.state.intro_active else 0))
 
 
 ## The next `frames` stereo samples, with the timer callbacks run at their rate in between (tools;

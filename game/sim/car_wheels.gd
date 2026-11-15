@@ -141,7 +141,7 @@ func move() -> void:
 	_rot_x2 = rot_x
 	_rot_z2 = rot_z
 	var f40 := (s.front_wheel_angle >> 2) if s.on_ground else 0
-	_speed_scaled = (s.speed2 * 0x580) / 0x3C00
+	_speed_scaled = (s.speed2 * 0x580) / (0x1E00 if s.state.fps == 10 else 0x3C00)
 	_mat_unk = _mat(-rot_z, -rot_x, s.heading_units)
 	if rot_x != 0 or rot_z != 0:
 		s.pseudo_gravity = int(-_imul(_mat_unk, Vector3(0, 0, 0x82)).y)
@@ -270,6 +270,9 @@ func _wheel_pass(i: int) -> bool:
 				return false
 			s.wheel_fall[i] += FALL[i]
 			_wp[i].y -= s.wheel_fall[i]
+			if s.state.fps == 10:  # twice the fall in a tick twice as long
+				s.wheel_fall[i] += FALL[i]
+				_wp[i].y -= s.wheel_fall[i]
 			pos = _w(_wp[i])
 			ip = map.height_above(hit, pos.x, pos.y, pos.z)
 			if ip > 0xC:

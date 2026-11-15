@@ -23,9 +23,12 @@ var ramp_angle := 0
 ## The race's sound (Sound, the original's, or another SoundBackend; null: silent, as in the tools): tick()
 ## after each tick.
 var sound: SoundBackend
+## td16_rpl_buffer: each tick's input, read by step_replay (game_replay_mode 2).
+var rpl := PackedByteArray()
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
 var _start_pos := Vector3.ZERO
+var _start_seed := PackedByteArray()
 var _start_heading := 0.0
 
 
@@ -122,9 +125,12 @@ func step(input: int) -> void:
 		_step_intro(input)
 		return
 	if state.input_mode == 0:
-		# Nothing runs while the race waits (the main loop keeps game_frame at 0); update_gamestate
-		# starts the race on the first non-zero input.
+		# Nothing runs while the race waits (the main loop keeps game_frame at 0 outside replays);
+		# update_gamestate starts the race on the first non-zero input.
 		if input == 0:
+			if state.replaying:
+				state.game_frame += 1
+				_count_to_race_end()
 			return
 		set_input_mode(1)
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
@@ -138,14 +144,28 @@ func step(input: int) -> void:
 			opponent_hook.call(1)
 	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
 	if state.debris.active:
-		state.debris.update(int(player.wheels.body.y))
+		state.debris.update(int(player.wheels.body.y), state.fps)
 	if sound != null:
 		sound.tick(self)  # update_gamestate ends with audio_carstate
 
 
+## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer. At tick 0
+## it keeps the random seed as its copy of the state does (cvxptr[0].kevinseed).
+func step_replay() -> void:
+	if state.game_frame == 0:
+		_start_seed = state.debris.seed()
+	step(rpl[state.game_frame] if state.game_frame < rpl.size() else 0)
+
+
+## restore_gamestate(0)'s init_kevinrandom(state.kevinseed), after the race is back at its start.
+func restore_start_seed() -> void:
+	if not _start_seed.is_empty():
+		state.debris.set_seed(_start_seed)
+
+
 ## update_gamestate after counting the frame: once the player's crash or finish has set end_kind, the
 ## ticks since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick
-## more each time, otherwise the race is over (byte_449DA; game_replay_mode is 0 here).
+## more each time, otherwise the race is over (byte_449DA; only outside replays, game_replay_mode 0).
 func _count_to_race_end() -> void:
 	if state.end_kind == 0 or state.end_ticks >= state.end_ticks_needed:
 		return
@@ -153,7 +173,7 @@ func _count_to_race_end() -> void:
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
 		if player.crash_state == 1 and player.speed2 != 0:
 			state.end_ticks_needed += 1
-		else:
+		elif not state.replaying:
 			state.race_over = true
 
 

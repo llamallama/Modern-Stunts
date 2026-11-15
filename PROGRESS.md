@@ -24,11 +24,15 @@
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
   - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Exit to DOS, Done; input device, Load replay and graphic level do nothing yet
+  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Load Replay, Exit to DOS, Done; input device and graphic level do nothing yet
   - Let's Drive starts the race; its end goes to the evaluation
-  - Replay panel after Esc (drawn, stopped at the end; its playback buttons do nothing yet) and its Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving, Main Menu (Load/Save REPLAY, Display Options do nothing yet)
+  - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan; after Esc it shows the drive's end (not recorded yet, so nothing plays)
+  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Main Menu (Load/Save REPLAY, Display Options do nothing yet)
   - Calculating Opponent Time: the opponent races on to its finish after the player's
   - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu; View Replay does nothing yet
+- Replays
+  - .RPL files: the replay's track, cars and inputs, played as run_game's replay mode ("Replay" blinking, no timer)
+  - 10 and 20 ticks per second (framespersec per race, the asm's 10-fps branches)
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
   - Restart (Backspace) at the start line without the truck
