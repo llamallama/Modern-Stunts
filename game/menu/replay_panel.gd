@@ -129,7 +129,7 @@ func run(config: Dictionary) -> String:
 		if _view.replay_stopped and (_lit == PLAY_BUTTON or _lit == FAST_BUTTON):
 			_lit = STOP_BUTTON
 		_layout()
-		var turn := Input.is_key_pressed(KEY_CTRL) or (menus.replay_focus == PAN_BUTTON and (screen.kb_flags() & 0x30) != 0)
+		var turn := Input.is_key_pressed(KEY_CTRL) or (menus.replay_focus == PAN_BUTTON and (screen.kbjoyflags & 0x30) != 0)
 		if turn:
 			if key in [MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE]:
 				_turn(key)
@@ -218,7 +218,7 @@ func _sweep(forward: bool) -> void:
 	var room := _view.replay_recorded - from if forward else from
 	var acc := 20
 	screen.timer_get_delta()
-	while (screen.kb_flags() & 0x30) != 0:
+	while (screen.kbjoyflags & 0x30) != 0:
 		var speed := mini(acc / 50 + 3, 100)
 		await screen.frame()
 		var delta := screen.timer_get_delta()

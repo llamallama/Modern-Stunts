@@ -454,6 +454,8 @@ func _process_replay(delta: float) -> void:
 	var moved := race.state.game_frame != replay_target
 	_replay_catch_up(replay_target)
 	if moved or not replay_stopped or replay_redraw:
+		if replay_redraw and not moved:
+			drive_camera.refresh_pose(true)  # update_frame puts the camera of modes 1-3 each frame (zoom, turn)
 		replay_redraw = false
 		_update_drive_view(1.0 if replay_stopped else _accum / tick)
 
