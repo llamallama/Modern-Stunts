@@ -31,6 +31,7 @@ static func take(race: Race) -> StateCopy:
 		c._objects.append([o, _vars(o)])
 	if race.map != null:
 		var at: int = BtoData.SYMBOLS[VM_FROM]
+		race.map.vm.sync()
 		c._vm_bytes = race.map.vm.mem.slice(at, BtoData.SYMBOLS[VM_TO] + 1)
 	return c
 
@@ -44,6 +45,7 @@ func restore(race: Race) -> void:
 			o.set(name, _dup(values[name]))
 	if race.map != null and not _vm_bytes.is_empty():
 		var at: int = BtoData.SYMBOLS[VM_FROM]
+		race.map.vm.sync()
 		for i in _vm_bytes.size():
 			race.map.vm.mem[at + i] = _vm_bytes[i]
 		race.map.vm.set_byte("state.game_inputmode", race.state.input_mode)

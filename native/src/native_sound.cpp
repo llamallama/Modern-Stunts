@@ -1,5 +1,7 @@
 #include "native_sound.h"
 
+#include "bto_godot.h"
+
 #include <algorithm>
 
 #include <godot_cpp/core/class_db.hpp>
@@ -52,44 +54,23 @@ NativeSound::NativeSound() {
 }
 
 void NativeSound::set_memory(const PackedByteArray &bytes) {
-	core.mem.assign(bytes.ptr(), bytes.ptr() + bytes.size());
+	bto_godot::set_memory(core, bytes);
 }
 
 PackedByteArray NativeSound::get_memory() const {
-	PackedByteArray out;
-	out.resize(int64_t(core.mem.size()));
-	std::copy(core.mem.begin(), core.mem.end(), out.ptrw());
-	return out;
+	return bto_godot::get_memory(core);
 }
 
 void NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
-	std::vector<std::string> names;
-	for (int64_t i = 0; i < natives.size(); i++) {
-		names.push_back(natives[i].utf8().get_data());
-	}
-	core.set_program(program.ptr(), program.size() / BtoCore::RECORD, names);
+	bto_godot::set_program(core, program, natives);
 }
 
 void NativeSound::set_tables(const Array &tables, const PackedInt32Array &driver_pairs) {
-	core.tables.clear();
-	for (int64_t i = 0; i < tables.size(); i++) {
-		PackedInt32Array t = tables[i];
-		core.tables.emplace_back(t.ptr(), t.ptr() + t.size());
-	}
-	std::fill(core.driver.begin(), core.driver.end(), -1);
-	for (int64_t i = 0; i + 1 < driver_pairs.size(); i += 2) {
-		core.driver[size_t(driver_pairs[i] & 0xFFFF)] = driver_pairs[i + 1];
-	}
+	bto_godot::set_tables(core, tables, driver_pairs);
 }
 
 void NativeSound::set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at) {
-	for (int64_t i = 0; i < 257 && i < sintab.size(); i++) {
-		core.sintab[i] = sintab[i];
-	}
-	for (int i = 0; i < 257; i++) {
-		core.atan_table[i] = core.peek(atantable_at + i);
-	}
-	core.filetemp_at = filetemp_at;
+	bto_godot::set_helpers(core, sintab, atantable_at, filetemp_at);
 }
 
 void NativeSound::set_file_loader(const Callable &loader) {

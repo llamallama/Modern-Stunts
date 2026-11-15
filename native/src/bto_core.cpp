@@ -17,7 +17,7 @@ enum Op {
 enum Native {
 	N_UNKNOWN, N_SIN, N_COS, N_POLAR_ANGLE, N_POLAR_RADIUS, N_LMUL, N_LDIV, N_ULDIV, N_COMPARE_DS_SS,
 	N_TIMER_REG, N_TIMER_REMOVE, N_NOTHING, N_REPLAY_UNK2, N_FATAL, N_TOUPPER, N_MAKE_FILENAME,
-	N_LOAD_BINARY, N_LOAD_DECOMP, N_LOCATE_FATAL, N_LOCATE_NOFATAL,
+	N_LOAD_BINARY, N_LOAD_DECOMP, N_LOCATE_FATAL, N_LOCATE_NOFATAL, N_MULTIPLY_AND_SCALE,
 };
 
 const std::unordered_map<std::string, int> NATIVES = {
@@ -29,7 +29,7 @@ const std::unordered_map<std::string, int> NATIVES = {
 	{"replay_unk2", N_REPLAY_UNK2}, {"far ptr fatal_error", N_FATAL}, {"toupper", N_TOUPPER},
 	{"audio_make_filename", N_MAKE_FILENAME}, {"file_load_binary_nofatal", N_LOAD_BINARY},
 	{"file_decomp_nofatal", N_LOAD_DECOMP}, {"locate_shape_fatal", N_LOCATE_FATAL},
-	{"locate_shape_nofatal", N_LOCATE_NOFATAL},
+	{"locate_shape_nofatal", N_LOCATE_NOFATAL}, {"multiply_and_scale", N_MULTIPLY_AND_SCALE},
 };
 
 inline int64_t mask_of(int bits) {
@@ -79,8 +79,34 @@ uint8_t BtoCore::peek(int64_t a) {
 	return at(a);
 }
 
+void BtoCore::put(int64_t a, int64_t v) {
+	if (a < 0 || a >= int64_t(mem.size())) {
+		error("memory access out of range: " + std::to_string(a));
+		return;
+	}
+	if (track_writes) {
+		if (written.size() != mem.size()) {
+			written.assign(mem.size(), 0);
+		}
+		if (!written[size_t(a)]) {
+			written[size_t(a)] = 1;
+			writes.push_back(int32_t(a));
+			before.push_back(mem[size_t(a)]);
+		}
+	}
+	mem[size_t(a)] = uint8_t(v & 0xFF);
+}
+
+void BtoCore::clear_writes() {
+	for (int32_t a : writes) {
+		written[size_t(a)] = 0;
+	}
+	writes.clear();
+	before.clear();
+}
+
 void BtoCore::poke(int64_t a, int64_t v) {
-	at(a) = uint8_t(v & 0xFF);
+	put(a, v);
 }
 
 int64_t BtoCore::r16(int64_t a) {
@@ -96,8 +122,8 @@ int64_t BtoCore::r32s(int64_t a) {
 }
 
 void BtoCore::w16(int64_t a, int64_t v) {
-	at(a) = uint8_t(v & 0xFF);
-	at(a + 1) = uint8_t((v >> 8) & 0xFF);
+	put(a, v);
+	put(a + 1, v >> 8);
 }
 
 int64_t BtoCore::to_signed(int64_t v, int bits) {
@@ -199,7 +225,7 @@ void BtoCore::wr(const BtoOperand &o, int bits, int64_t value) {
 	}
 	int64_t a = ea(o);
 	if (bits == 8) {
-		at(a) = uint8_t(value & 0xFF);
+		put(a, value);
 	} else {
 		w16(a, value);
 	}
@@ -511,6 +537,11 @@ void BtoCore::call(const BtoOperand &target) {
 			regs[4] += 8;
 			break;
 		}
+		case N_MULTIPLY_AND_SCALE: {
+			int64_t product = r16s(sp) * r16s(sp + 2) * 4;
+			regs[0] = ((product >> 16) + ((product & 0x8000) >> 15)) & 0xFFFF;
+			break;
+		}
 		case N_COMPARE_DS_SS:
 			regs[0] = 1;
 			break;
@@ -725,7 +756,7 @@ void BtoCore::run() {
 				break;
 			}
 			case MOVSB:
-				at(regs[7] + (es << 4)) = at(regs[6] + (ds << 4));
+				put(regs[7] + (es << 4), at(regs[6] + (ds << 4)));
 				regs[6] = (regs[6] + 1) & 0xFFFF;
 				regs[7] = (regs[7] + 1) & 0xFFFF;
 				break;

@@ -1,7 +1,7 @@
 class_name TrackMap
 extends RefCounted
 ## A track as the original game sees it. Runs the original's track_setup and
-## build_track_object through BtoVm: surface, plane and walls per point, solid
+## build_track_object through BtoVm (build_track_object in its NativeTrack when there is one): surface, plane and walls per point, solid
 ## objects per tile, and the warning signs the original adds along the path.
 ##
 ## Coordinates are the original's: +X east, +Y up, +Z north, 1024 units per tile.
@@ -106,6 +106,7 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 	# start line's east half (planes 0x83/0x84); 1 while racing. Tools keep 1;
 	# CarSim.set_input_mode changes it for the pre-race state.
 	m.vm.set_byte("state.game_inputmode", 1)
+	m.vm.attach_native()  # build_track_object in C++ when the native library is there
 	return m
 
 
@@ -163,19 +164,19 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 
 ## Same with full 3D positions in world units (x east, y up, z south).
 func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
-	vm.build_track_object(pos, prev)
+	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()
-	hit.surface = vm.get_byte("current_surf_type")
-	hit.plane = vm.get_var("planindex") & 0xFFFF
-	var wall := vm.get_var("wallindex")
+	hit.surface = r[0]
+	hit.plane = r[1] & 0xFFFF
+	var wall := r[2]
 	hit.wall = wall if wall >= 0 and wall < walls.size() else NO_WALL
-	hit.wall_height = vm.get_var("wallHeight")
-	hit.wall_min = vm.get_var("elRdWallRelated")
-	hit.terrain_height = vm.get_var("terrainHeight")
-	hit.center = Vector2(vm.get_var("elem_xCenter"), vm.get_var("elem_zCenter"))
-	hit.low_flag = vm.get_byte("byte_4392C") != 0
-	hit.wall_orientation = vm.get_var("wallOrientation") & 0x3FF
-	hit.wall_start = Vector2(vm.get_var("wallStartX"), vm.get_var("wallStartZ"))
+	hit.wall_height = r[3]
+	hit.wall_min = r[4]
+	hit.terrain_height = r[5]
+	hit.center = Vector2(r[6], r[7])
+	hit.low_flag = r[8] != 0
+	hit.wall_orientation = r[9] & 0x3FF
+	hit.wall_start = Vector2(r[10], r[11])
 	return hit
 
 

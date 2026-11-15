@@ -43,7 +43,7 @@ start)
 	;;
 send)
 	shift
-	before=$(cat "$CMDS.log" 2>/dev/null | wc -l)
+	before=$( (cat "$CMDS.log" 2>/dev/null || true) | wc -l)  # no log yet while the game starts
 	printf '%s\n' "$@" >> "$CMDS"
 	wait_ack
 	tail -n +"$((before + 1))" "$CMDS.log" | grep -v '^[0-9]*: ' || true
