@@ -19,6 +19,7 @@ Linux and Windows desktop reimplementation of Stunts (4D Sports Driving) in Godo
 - Look at the output after any placement or shape change; what is wrong only shows in screenshots. Look at screenshots, never assume what they show.
 - Do not kill processes I did not start (the user's open game window).
 - Do not stop mid-milestone; define the milestone first and say what it is before starting.
+- Every new feature gets its own branch in its own worktree (`git worktree add scratch/<feature> -b <feature>`), so several can be worked on at once; never commit on main.
 - Controls must work with arrow keys only (Colemak layout; no WASD).
 - Keep PROGRESS.md and this file current in the same step as each change.
 - Keep the docs small: PROGRESS.md is only the feature list (features with short entries under each); this file holds current facts, rules and commands only, no history.
