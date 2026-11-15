@@ -2,12 +2,11 @@ class_name CarView
 extends RefCounted
 ## A car of the race (the player's, the opponent's). It goes through the depth buffer like every other shape, as the HyperVision
 ## renderer of Chocolate Stunts draws it: a static body mesh (braking swaps the backlight colour),
-## the wheels and the lines that follow them rebuilt when they move, and the shadow.
+## and the wheels and the lines that follow them rebuilt when they move.
 
 var node: MeshInstance3D
 var shape: StuntsShape
 var wheel_shape: CarWheelShape
-var shadow: CarShadow
 var ground_offset := 0  # CarGround.offset of the neutral model
 var paint := 0  # the paint job (game_playermaterial / game_opponentmaterial)
 var _meshes: ShapeMesh
@@ -17,7 +16,7 @@ var _lines: MeshInstance3D
 var _wheel_facing := -1
 
 
-## A new car node under `parent` for `car_shape`, with its wheels, lines and shadow.
+## A new car node under `parent` for `car_shape`, with its wheels and lines.
 func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job := 0) -> void:
 	_meshes = meshes
 	paint = paint_job
@@ -35,8 +34,6 @@ func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job :=
 	_lines = MeshInstance3D.new()
 	node.add_child(_lines)
 	_wheel_facing = -1
-	shadow = CarShadow.create(car_shape, ground_offset)
-	node.add_child(shadow.node)
 
 
 ## Puts the car at `body` (car_posWorld1 >> 6, original axes) turned by `turn`.
@@ -49,8 +46,6 @@ func place(body: Vector3, turn: Basis, sim: CarSim) -> void:
 	# frame_hires_car_render_offset: the model's lowest point goes to the tire contact plane, then the road bias lower
 	var bias := CarGround.surface_bias(sim.surface_whl, sim.wheels.whl1, TrackMap.GRASS)
 	node.position += (node.basis * Vector3(0, -ground_offset, 0) - Vector3(0, bias, 0)) * ShapeMesh.SCALE
-	if shadow != null:
-		shadow.update(node.basis)
 
 
 ## Applies the steering and suspension to the car's wheels (vertices 8-31) and redraws what follows them.
