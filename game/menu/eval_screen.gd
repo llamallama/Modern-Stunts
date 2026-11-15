@@ -170,7 +170,7 @@ func _run(config: Dictionary) -> int:
 				await screen.blit_to_video(wnd, first_blit)
 				first_blit = -2
 				if not freed:
-					menus.game.free_race()
+					menus.game.cover_race()
 					freed = true
 				_blink_time = 0
 				_blink_colour = 0
@@ -195,7 +195,7 @@ func _run(config: Dictionary) -> int:
 			if table > 0 and table != 0xFF:
 				await screen.check_input()
 				if not freed:
-					menus.game.free_race()
+					menus.game.cover_race()
 					freed = true
 				await _enter_hiscore(wnd, config, new_time, 0)
 				table = 0
@@ -226,7 +226,7 @@ func _run(config: Dictionary) -> int:
 		await screen.blit_to_video(wnd, first_blit)
 		first_blit = -2
 		if not freed:
-			menus.game.free_race()
+			menus.game.cover_race()
 			freed = true
 		var toggled := false
 		while not toggled:

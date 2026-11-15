@@ -169,7 +169,13 @@ func _after_left() -> void:
 	_show_menus(true)
 
 
-## The race's picture taken away (once the evaluation screen covers it).
+## The race's picture covered (the screen opaque again) once the evaluation's first picture is up; the
+## race itself stays for View Replay until free_race.
+func cover_race() -> void:
+	_screen.set_see_through(false)
+
+
+## The race taken away.
 func free_race() -> void:
 	if _race != null:
 		_race.queue_free()
