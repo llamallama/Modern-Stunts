@@ -1,9 +1,11 @@
 extends SceneTree
 ## Drives DEFAULT.TRK (or TRACK, a file in tracks/) at full throttle for TICKS ticks with the original's sound running (Sound) and
-## writes what it plays to OUT (a WAV): the check of the sound engine and the AdLib driver. CRASH=TICK
+## writes what it plays to OUT (a WAV, to listen to) and every byte the sound code sends to the card to
+## PORTS (a text file, one `sample port value` line each): the check of the sound engine and the AdLib
+## driver. CRASH=TICK
 ## crashes the car at that tick; STEER=BITS adds those input bits from tick 60; HIT=TICK plays a wall
 ## hit then, and a hard landing 40 ticks later (audio_unk3). BACKEND=native (default) or gd: the machine
-## the sound runs in (the two must write the same WAV). SONG=TITL|SLCT|VICT|OVER also plays that song of the
+## the sound runs in (the two must write the same PORTS file). SONG=TITL|SLCT|VICT|OVER also plays that song of the
 ## menus from the start (file_load_audiores).
 
 func _init() -> void:
@@ -23,7 +25,8 @@ func _init() -> void:
 	race.place(center - Vector3(0, 0, 1) * 210.0 + Vector3(1, 0, 0) * 36.0, 0.0)
 	var t0 := Time.get_ticks_usec()
 	var backend := OS.get_environment("BACKEND")
-	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE)
+	var ports := OS.get_environment("PORTS")
+	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE, ports != "")
 	print("driver ok: ", sound.ok, " in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
 	sound.begin_race(race)
 	var song := OS.get_environment("SONG")
@@ -62,6 +65,18 @@ func _init() -> void:
 			print("t=%d rpm=%d gear=%d" % [t, race.player.currpm, race.player.current_gear])
 	var took := (Time.get_ticks_usec() - t0) / 1000.0
 	print("%d ticks (%.1f s of game) in %.0f ms; audio_carstate %.0f ms, timer callbacks and chip %.0f ms" % [ticks, ticks / float(CarSim.TICKS_PER_SECOND), took, in_tick / 1000.0, in_render / 1000.0])
+	if ports != "":
+		var log := sound.port_log()
+		var lines := PackedStringArray()
+		for i in range(0, log.size(), 3):
+			lines.append("%d %x %x" % [log[i], log[i + 1], log[i + 2]])
+		var f := FileAccess.open(ports, FileAccess.WRITE)
+		f.store_string("\n".join(lines) + "\n")
+		f.close()
+		print("port writes ", log.size() / 3)
+	if OS.get_environment("OUT") == "":
+		quit()
+		return
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = sound.sample_rate

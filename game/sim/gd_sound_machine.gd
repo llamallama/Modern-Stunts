@@ -18,6 +18,9 @@ var _lock := Mutex.new()
 var _playback: AudioStreamGeneratorPlayback
 var _thread: Thread
 var _running := false
+var _produced := 0
+var _logging := false
+var _log := PackedInt32Array()
 
 
 func _init() -> void:
@@ -97,8 +100,20 @@ func render(frames: int) -> PackedVector2Array:
 		var n := mini(frames - out.size(), int(_owed))
 		out.append_array(opl.generate(n))
 		_owed -= n
+		_produced += n
 		_lock.unlock()
 	return out
+
+
+## The tools' check: every port write from now on as (sample, port, value), the sample being how
+## many samples were made before it.
+func log_ports(on: bool) -> void:
+	_logging = on
+	_log.clear()
+
+
+func port_log() -> PackedInt32Array:
+	return _log
 
 
 func stream() -> AudioStream:
@@ -142,6 +157,8 @@ func _port_in(port: int) -> int:
 
 
 func _port_out(port: int, value: int) -> void:
+	if _logging:
+		_log.append_array([_produced, port, value])
 	if port == OPL_PORT:
 		_latch = value
 	elif port == OPL_PORT + 1:

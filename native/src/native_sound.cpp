@@ -31,6 +31,9 @@ NativeSound::NativeSound() {
 		return 0;
 	};
 	core.port_out = [this](int port, int value) {
+		if (logging) {
+			log.insert(log.end(), {int32_t(produced), int32_t(port), int32_t(value)});
+		}
 		if (port == OPL_PORT) {
 			latch = value;
 		} else if (port == OPL_PORT + 1) {
@@ -231,6 +234,7 @@ void NativeSound::produce(float *out, int frames) {
 		opl->generate_into(out + done, n);
 		owed -= n;
 		done += n;
+		produced += n;
 	}
 }
 
@@ -255,6 +259,18 @@ Ref<AudioStream> NativeSound::stream() {
 	s.instantiate();
 	s->sound = Ref<NativeSound>(this);
 	return s;
+}
+
+void NativeSound::log_ports(bool on) {
+	logging = on;
+	log.clear();
+}
+
+PackedInt32Array NativeSound::port_log() const {
+	PackedInt32Array out;
+	out.resize(int64_t(log.size()));
+	std::copy(log.begin(), log.end(), out.ptrw());
+	return out;
 }
 
 void NativeSound::_bind_methods() {
@@ -288,6 +304,8 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("render", "frames"), &NativeSound::render);
 	ClassDB::bind_method(D_METHOD("sample_rate"), &NativeSound::sample_rate);
 	ClassDB::bind_method(D_METHOD("stream"), &NativeSound::stream);
+	ClassDB::bind_method(D_METHOD("log_ports", "on"), &NativeSound::log_ports);
+	ClassDB::bind_method(D_METHOD("port_log"), &NativeSound::port_log);
 }
 
 // --- the stream Godot's audio thread pulls from ---

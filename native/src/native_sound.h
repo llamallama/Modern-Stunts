@@ -64,6 +64,10 @@ public:
 	PackedVector2Array render(int frames);
 	int sample_rate() const;
 	Ref<AudioStream> stream();
+	// the tools' check: every port write from now on as (sample, port, value), the sample being how many
+	// samples were made before it
+	void log_ports(bool on);
+	PackedInt32Array port_log() const;
 
 	// mono samples into out (the audio thread)
 	void produce(float *out, int frames);
@@ -78,6 +82,9 @@ private:
 	std::mutex mutex;
 	int latch = 0;
 	double owed = 0.0;  // samples to make before the next timer tick
+	int64_t produced = 0;
+	bool logging = false;
+	std::vector<int32_t> log;
 };
 
 class NativeSoundPlayback : public AudioStreamPlaybackResampled {

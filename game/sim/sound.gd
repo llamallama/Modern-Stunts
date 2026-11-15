@@ -22,8 +22,9 @@ var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 
 
-## main (seg031): audio_load_driver with the AdLib driver's name, in the machine `kind`.
-func _init(data_dir: String, kind := NATIVE) -> void:
+## main (seg031): audio_load_driver with the AdLib driver's name, in the machine `kind`; `log` starts
+## the port log (log_ports) before the driver.
+func _init(data_dir: String, kind := NATIVE, log := false) -> void:
 	_dir = data_dir
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
@@ -34,6 +35,7 @@ func _init(data_dir: String, kind := NATIVE) -> void:
 		push_warning("No sound: the native library is missing.")
 		return
 	sample_rate = _m.sample_rate()
+	_m.log_ports(log)
 	_m.set_file_loader(_read_file)
 	_set_string("audiodriverstring", "ad15")
 	_call("audio_load_driver", [_sym("audiodriverstring"), 0, 0])
@@ -226,6 +228,17 @@ func render(frames: int) -> PackedVector2Array:
 		silence.resize(frames)
 		return silence
 	return _m.render(frames)
+
+
+## The tools' check of the machines against each other: every port write from now on as (sample,
+## port, value).
+func log_ports(on: bool) -> void:
+	if _m != null:
+		_m.log_ports(on)
+
+
+func port_log() -> PackedInt32Array:
+	return _m.port_log() if _m != null else PackedInt32Array()
 
 
 func stream() -> AudioStream:
