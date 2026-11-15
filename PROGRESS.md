@@ -66,3 +66,4 @@
   - Soundboard (debug, --soundboard): each sound on demand outside the game
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks
+  - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
