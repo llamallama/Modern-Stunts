@@ -7,9 +7,12 @@ extends RefCounted
 ## and "sound_effects" keep what they returned, 1 on)
 ## and say so for a moment ("mon"/"mof", "son"/"sof" as kind 4 dialogs); Exit to Dos
 ## (do_dos_restext) asks and quits on Yes.
-## Not yet (they only show the menu again): the controls (MISC "mid" and do_key/joy/mou_restext),
-## Load Replay (the .RPL file dialog, then the replay) and the graphics levels
-## (show_graphic_levels_menu; the game has no detail settings, the user's rule).
+## Load Replay: the .RPL file dialog (MAIN.RES "rep"; the folder in config "replay_dir", byte_3B85E,
+## the name picked in "replay_name"),
+## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
+## for the menus to play, else null.
+## Not yet (they only show the menu again): the controls (MISC "mid" and do_key/joy/mou_restext) and the
+## graphics levels (show_graphic_levels_menu; the game has no detail settings, the user's rule).
 
 const BACK_COLOUR := 9  # word_407FA
 
@@ -31,7 +34,7 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-func run(config: Dictionary) -> void:
+func run(config: Dictionary) -> Variant:
 	var misc := ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
 	var video := screen.video
 	video.reset_clip()
@@ -52,11 +55,23 @@ func run(config: Dictionary) -> void:
 				var r := await Dialog.show(screen, 2, true, Menus.text(menus.main_res, "dos"), -1, -1, Dialog.BORDER_COLOUR)
 				if r == 1:
 					menus.exit_to_dos()
-					return
-			CONTROLS, REPLAY, GRAPHICS:
+					return null
+			REPLAY:
+				var picked := await FileSelect.run(screen, menus.main_res, str(config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
+				config["replay_dir"] = picked["path"]
+				if picked["ok"]:
+					config["replay_name"] = picked["name"]
+					menus.waitflag = 0x96
+					menus.show_waiting()
+					await screen.frame()
+					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
+					if replay != null:
+						return replay
+			CONTROLS, GRAPHICS:
 				pass
 			_:
-				return  # Done, Esc
+				return null  # Done, Esc
+	return null
 
 
 ## locate_shape_alt + copy_string: a resource chunk as text (up to its first 0).

@@ -2,8 +2,9 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor,
-## the replay itself and the idle demo (DEFAULT.RPL).
+## Left alone for a while (idle_counter; run_menu, the track menu, the car menu) the menus play the
+## idle demo (`demo`). Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the
+## track editor.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -28,8 +29,10 @@ var main_res: ResFile
 ## is game_opponentcarid 0xFF (none chosen).
 ## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder; track_file the
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
-## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1}
+## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read. replay_dir and
+## replay_name are the replay dialogs' path and name (byte_3B85E and the buffer at 140h); track_data a
+## replay's track (take_replay).
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
@@ -50,6 +53,8 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
+## idle_expired: the menus' time-out has run out; run_menu then picks Drive, which plays the demo.
+var idle_expired := 0
 ## Set by exit_to_dos: run() returns and the program ends.
 var quitting := false
 ## The race just over (its last picture still shown), for the evaluation screen.
@@ -60,6 +65,8 @@ var eval_picks := [0, 0, 0]
 var last_name := ""
 ## byte_3E9DB: the replay panel's focused button (the menu button at first).
 var replay_focus := 6
+## --rpl-play (debug): the replay panel starts by playing from the start.
+var replay_play_at_once := false
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
 var _blink_time := 0
 var _blink_colour := 0
@@ -83,6 +90,7 @@ func run() -> void:
 	while true:
 		match state:
 			"intro":
+				idle_expired = 0  # loc_1042D
 				var key := await run_intro_looped()
 				state = "ask_dos" if key == MenuScreen.KEY_ESC_CODE else "menu"
 			"ask_dos":
@@ -99,16 +107,22 @@ func run() -> void:
 						audio_unload()  # _prepare_intro
 						state = "intro"
 					0:
-						await drive()
+						if idle_expired != 0:
+							await demo()  # then _do_intro0 (or _prepare_intro without the editor)
+							state = "intro"
+						else:
+							await drive()
 					_:
 						await screen.check_input()
 						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
 						if screens.has(id):
 							show_waiting()
 							await screen.frame()
-							await open(id, config)
+							var result: Variant = await open(id, config)
 							if quitting:
 								return
+							if result is ReplayFile:
+								await play_replay(result)  # run_option_menu's Load Replay
 
 
 ## file_load_audiores: the song `song` with the voices `voice` from its part `part`, e.g. "skidtitl",
@@ -144,36 +158,129 @@ func open(id: String, cfg: Dictionary) -> Variant:
 ## starts the race again. The race's last picture stays under the screens until the evaluation's
 ## first picture covers it.
 func drive() -> void:
+	await _drive_with(config)
+
+
+## The races of stuntsmain's loop with `cfg` (gameconfig), the first already running when `first` is
+## given (a replay loaded from the options).
+func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 	while true:
-		audio_unload()  # _init_replay
-		show_waiting()
-		await screen.frame()
-		race_view = await game.run_game(config)
-		# Esc ended the drive: the replay panel, until its menu goes on driving or to the main menu
-		var to_main_menu := false
-		while race_view.escaped:
-			var action: Variant = await open("replay", config) if screens.has("replay") else "main_menu"
-			if action == "main_menu":
-				to_main_menu = true
-				break
-			race_view = await game.resume_race(action == "restart")
-		if to_main_menu:
-			# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
-			race_view = null
-			waitflag = 0x64
-			await screen.check_input()
-			return
-		# run_game's end for a race that ended by itself (game_replay_mode 0)
-		await OpponentTime.run(screen, screen.data_dir, race_view)
-		waitflag = 0x64
-		await screen.check_input()
+		if first != null:
+			race_view = first
+			first = null
+		else:
+			audio_unload()  # _init_replay
+			show_waiting()
+			await screen.frame()
+			race_view = await game.run_game(cfg)
+		var end := await _until_race_ends(cfg)
 		var choice: Variant = 2
-		if screens.has("evaluation"):
-			choice = await open("evaluation", config)
+		while true:
+			if end == "main_menu":
+				# byte_43966 0: no evaluation; the race's picture stays until the main menu covers it
+				race_view = null
+				waitflag = 0x64
+				await screen.check_input()
+				return
+			if end == "ended":
+				# run_game's end for a race that ended by itself (game_replay_mode 0)
+				await OpponentTime.run(screen, screen.data_dir, race_view)
+				waitflag = 0x64
+				await screen.check_input()
+			choice = 2
+			if screens.has("evaluation"):
+				choice = await open("evaluation", cfg)
+			if choice != 0:
+				break
+			# View Replay (byte_43966 4): run_game again in replay mode, until its menu goes back to the
+			# evaluation, drives on or goes to the main menu
+			show_waiting()
+			await screen.frame()
+			race_view = game.view_replay()
+			end = await _until_race_ends(cfg)
 		game.free_race()
 		race_view = null
 		if choice != 1:
 			return
+
+
+## run_game's loop for the race shown: the "rbf" question and the replay panel (after Esc, or a replay
+## playing) until the race ends by itself ("ended"), the panel's menu goes to the main menu ("main_menu")
+## or back to the evaluation ("evaluation"); its Re-Start and Continue Driving drive on.
+func _until_race_ends(cfg: Dictionary) -> String:
+	while true:
+		if race_view.buffer_full:
+			# run_game at byte_46467: GAME.PRE "rbf" as a kind 2 dialog; any answer but the first ends the drive
+			var r := await Dialog.show(screen, 2, true, text(ResFile.load_file(screen.data_dir.path_join("GAME.PRE")), "rbf"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
+			race_view = await game.answer_buffer_full(r > 0)
+			continue
+		if not race_view.escaped:
+			return "ended"
+		var action: Variant = await open("replay", cfg) if screens.has("replay") else "main_menu"
+		if action == "main_menu" or action == "evaluation":
+			race_view.leave_replay()
+			race_view.escaped = false
+			return action
+		race_view = await game.resume_race(action == "restart")
+	return "ended"
+
+
+## stuntsmain after run_option_menu's Load Replay (var_A 1): gameconfig is the replay's (its cars and
+## track, kept in gameconfigcopy and td20 to be put back after), track_setup, run_game in replay mode
+## (no evaluation after it, byte_43966 0, unless the drive is started again from its menu).
+func play_replay(replay: ReplayFile) -> void:
+	audio_unload()
+	var cfg := config.duplicate()
+	take_replay(cfg, replay)
+	var view := game.run_replay(replay)
+	view.escaped = true
+	await _drive_with(cfg, view)
+
+
+## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
+## (config "track_data", which stands for the track's file until another track is picked).
+static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
+	cfg["car"] = replay.player_car
+	cfg["paint"] = replay.player_paint
+	cfg["transmission"] = replay.player_transmission
+	cfg["opponent"] = replay.opponent
+	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
+	cfg["opp_paint"] = replay.opponent_paint
+	cfg["opp_transmission"] = replay.opponent_transmission
+	cfg["track"] = replay.track_name
+	cfg["track_data"] = replay.track
+
+
+## stuntsmain's _do_game1 with idle_expired: only when the track editor's files are there
+## (file_find "tedit.*"), else back to the title (_prepare_intro); _init_replay (the song stops,
+## init_game_state(-1)) and run_game in its idle branch (Game.run_demo): the game folder's DEFAULT.RPL
+## (file_load_replay with no path) in the camera mode after the last one, until a key or the replay's
+## end. gameconfig and the track are put back afterwards (gameconfigcopy, td20): the demo has its own
+## here. run_intro then clears the screen.
+func demo() -> void:
+	audio_unload()  # _prepare_intro or _init_replay
+	if not _tedit_exists():
+		return
+	show_waiting()
+	await screen.frame()
+	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
+	var replay := ReplayFile.load_file(path) if path != "" else null
+	if replay == null:
+		return
+	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
+	game.free_race()
+	race_view = null
+
+
+## file_find("tedit.*") in the game folder.
+func _tedit_exists() -> bool:
+	var dir := DirAccess.open(screen.data_dir)
+	if dir == null:
+		return false
+	for f in dir.get_files():
+		if f.to_lower().begins_with("tedit."):
+			return true
+	return false
 
 
 ## The file of the config's track: the one read when it was picked, else found by path and name.
@@ -265,7 +372,11 @@ func run_menu() -> int:
 			selected = hit
 		idle_counter += delta
 		if idle_counter > IDLE_TICKS:
-			idle_counter = 0  # idle_expired: the demo replay is not there yet
+			idle_counter = 0
+			idle_expired += 1
+		if idle_expired != 0:
+			selected = 0  # loc_11062: Drive, as if Enter was pressed
+			key = MenuScreen.KEY_ENTER_CODE
 		match key:
 			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_SPACE_CODE:
 				return selected

@@ -127,11 +127,15 @@ func run(config: Dictionary) -> void:
 		_car.layout(screen)
 		menus.idle_counter += rotation_delta
 		if menus.idle_counter > IDLE_TICKS:
-			menus.idle_counter = 0  # idle_expired: the demo is not there yet
+			menus.idle_counter = 0
+			menus.idle_expired += 1
 		var key := screen.input_checking(rotation_delta)
 		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
 		if hit != -1:
 			selected = hit
+		if menus.idle_expired != 0:
+			selected = 0  # loc_125BA: Done, as if Enter was pressed
+			key = MenuScreen.KEY_ENTER_CODE
 		match key:
 			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_SPACE_CODE:
 				match selected:
@@ -153,6 +157,7 @@ func run(config: Dictionary) -> void:
 			MenuScreen.KEY_DOWN_CODE:
 				selected = 0 if selected >= 4 else selected + 1
 	config[_k_car] = ids[index]
+	menus.idle_expired = 0  # loc_12768: the main menu starts its own minute
 	if cover != null:
 		screen.remove_cover(cover)
 	_car.free_nodes()

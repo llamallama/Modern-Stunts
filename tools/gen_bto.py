@@ -57,6 +57,9 @@ PROCS += AUDIO_PROCS
 # the AdLib sound driver (reference/restunts/stunts/AD15.DRV), disassembled by tools/drv_listing.py; the
 # game loads it at runtime into a segment of its own, BtoVm.DRIVER_SEG
 PROCS.append('ad15_drv')
+# the player's steering (player_op calls it before update_grip), for test_opponent_diff.gd's RPL mode;
+# last, so the others keep their program counters
+PROCS.append('upd_statef20_from_steer_input')
 CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
@@ -83,7 +86,7 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
            'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
            'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C',
-           'oppnentSped', 'unk_46464']
+           'oppnentSped', 'unk_46464', 'steerWhlRespTable_ptr', 'steerWhlRespTable_10fps', 'steerWhlRespTable_20fps']
 
 # ---------------------------------------------------------------- data segment
 

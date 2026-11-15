@@ -23,6 +23,15 @@ var ramp_angle := 0
 ## The race's sound (Sound, the original's, or another SoundBackend; null: silent, as in the tools): tick()
 ## after each tick.
 var sound: SoundBackend
+## td16_rpl_buffer: each tick's input (game_recordedframes of them), written by record while driving
+## and read by step_replay (game_replay_mode 2).
+var rpl := PackedByteArray()
+const BUFFER_SIZE := 0x2EE0
+## cvxptr: a copy of the state every word_45A00 (30 seconds of) ticks, RST_CVX_NUM of them.
+const CVX_COUNT := 20
+var cvx: Array = []
+## word_45D3E: the question about the full buffer has been asked (the next time it moves on).
+var buffer_asked := false
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
 var _start_pos := Vector3.ZERO
@@ -121,12 +130,18 @@ func step(input: int) -> void:
 	if state.intro_active:
 		_step_intro(input)
 		return
-	if state.input_mode == 0:
-		# Nothing runs while the race waits (the main loop keeps game_frame at 0); update_gamestate
-		# starts the race on the first non-zero input.
-		if input == 0:
-			return
+	# update_gamestate starts the race on the first non-zero input, then keeps a copy of the state
+	# every 30 seconds
+	if state.input_mode == 0 and input != 0:
 		set_input_mode(1)
+	if state.game_frame % _cvx_interval() == 0:
+		_keep_copy()
+	if state.input_mode == 0:
+		# Nothing runs while the race waits (the main loop keeps game_frame at 0 outside replays)
+		if state.replaying:
+			state.game_frame += 1
+			_count_to_race_end()
+		return
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
 	player.player_op(input, opponent)
@@ -138,14 +153,90 @@ func step(input: int) -> void:
 			opponent_hook.call(1)
 	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
 	if state.debris.active:
-		state.debris.update(int(player.wheels.body.y))
+		state.debris.update(int(player.wheels.body.y), state.fps)
 	if sound != null:
 		sound.tick(self)  # update_gamestate ends with audio_carstate
 
 
+## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer.
+func step_replay() -> void:
+	step(rpl[state.game_frame] if state.game_frame < rpl.size() else 0)
+
+
+## word_45A00: framespersec * 30.
+func _cvx_interval() -> int:
+	return state.fps * 30
+
+
+func _keep_copy() -> void:
+	if cvx.size() < CVX_COUNT:
+		cvx.resize(CVX_COUNT)
+	var i := state.game_frame / _cvx_interval()
+	if i < CVX_COUNT:
+		cvx[i] = StateCopy.take(self)
+
+
+## init_game_state(-1): no copies (field_3F4 0), elapsed_time1 0, nothing recorded.
+func clear_recording() -> void:
+	cvx.clear()
+	rpl = PackedByteArray()
+	state.elapsed_time1 = 0
+	buffer_asked = false
+
+
+## restore_gamestate: the race at `frame` or the latest copy before it when it is behind (with
+## elapsed_time1 0, frame 0 is init_game_state(0): `restart`); a frame ahead keeps the race where
+## it is unless a copy lies between. The caller runs update_gamestate on up to `frame`.
+func restore_gamestate(frame: int, restart: Callable) -> void:
+	if frame == 0 and state.elapsed_time1 == 0:
+		restart.call()
+	var cur := frame / _cvx_interval()
+	if cur == CVX_COUNT:
+		cur -= 1
+	if frame >= state.game_frame:
+		while true:
+			if cur * _cvx_interval() <= state.game_frame:
+				return
+			elif cur < cvx.size() and cvx[cur] != null:
+				break
+			cur -= 1
+	if cur < cvx.size() and cvx[cur] != null:
+		(cvx[cur] as StateCopy).restore(self)
+
+
+## replay_unk2 while driving: the tick's input into td16_rpl_buffer (game_recordedframes on by one).
+## Returns 1 when the buffer is full for the first time (the "rbf" question, nothing recorded), 2 at
+## the time limit (1500 seconds: update_crash_state(4)), else 0. When full again it moves on by 30
+## seconds: the copies and the inputs move down, game_frame and elapsed_time1 by as much.
+func record(input: int) -> int:
+	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
+		player.crash(4)
+		return 2
+	if rpl.size() == BUFFER_SIZE:
+		if state.elapsed_time1 == 0 and not buffer_asked:
+			buffer_asked = true
+			return 1
+		if cvx.size() < CVX_COUNT:
+			cvx.resize(CVX_COUNT)
+		var shift := _cvx_interval()
+		var last := BUFFER_SIZE / shift - 1
+		for i in last:
+			cvx[i] = cvx[i + 1] if i + 1 < cvx.size() else null
+			if cvx[i] != null:
+				(cvx[i] as StateCopy).shift_frame(shift)
+		# the last copy stays as the one before it (the same state); restore_gamestate finds that one
+		if last < cvx.size():
+			cvx[last] = null
+		rpl = rpl.slice(shift)
+		state.elapsed_time1 += shift
+		state.game_frame -= shift
+	rpl.append(input)
+	return 0
+
+
 ## update_gamestate after counting the frame: once the player's crash or finish has set end_kind, the
 ## ticks since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick
-## more each time, otherwise the race is over (byte_449DA; game_replay_mode is 0 here).
+## more each time, otherwise the race is over (byte_449DA; only outside replays, game_replay_mode 0).
 func _count_to_race_end() -> void:
 	if state.end_kind == 0 or state.end_ticks >= state.end_ticks_needed:
 		return
@@ -153,7 +244,7 @@ func _count_to_race_end() -> void:
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
 		if player.crash_state == 1 and player.speed2 != 0:
 			state.end_ticks_needed += 1
-		else:
+		elif not state.replaying:
 			state.race_over = true
 
 

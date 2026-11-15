@@ -10,8 +10,6 @@ const TILE := 10.24
 const HILL_HEIGHT := 450.0
 ## Item bytes 0xFD-0xFF only reserve the tiles of a multi-tile element.
 const FILLER_MIN := 0xFD
-## First of the hill-road elements: 4 rotations per paint job, in terrain slope order.
-const HILL_ROAD_BASE := 182
 ## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 
@@ -93,15 +91,21 @@ func _build_fences() -> void:
 			place(entry[0], 0, FENCE_ROTATION[di], col + 0.5, row + 0.5, 0.0)
 
 
+## update_frame (seg003.asm, loc_1A774): an element on a slope (terrain 7-10) is drawn as what
+## subst_hillroad_track (run in BtoVm) makes of it, e.g. a road as its hill road or a ramp as the
+## slope's ramp, and the tile's terrain is not drawn (_build_terrain leaves it out).
 func _build_items() -> void:
+	var vm := BtoVm.new()
 	for row in Track.SIZE:
 		for col in Track.SIZE:
 			var id := item_at(col, row)
-			if id == 0 or id >= FILLER_MIN or id >= TrackObjects.TABLE.size():
+			if id == 0:
 				continue
 			var terrain := terrain_at(col, row)
-			if terrain >= 7 and terrain <= 10 and TrackObjects.TABLE[id][5] == 1:
-				id = HILL_ROAD_BASE + 4 * maxi(TrackObjects.TABLE[id][3], 0) + (terrain - 7)
+			if terrain >= 7 and terrain <= 10:
+				id = vm.substitute_hill_road(terrain, id) & 0xFF
+			if id >= FILLER_MIN or id >= TrackObjects.TABLE.size():
+				continue
 			var obj: Array = TrackObjects.TABLE[id]
 			var height := HILL_HEIGHT if terrain == 6 else 0.0
 			if terrain == 6:

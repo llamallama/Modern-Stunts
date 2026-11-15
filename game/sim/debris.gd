@@ -45,6 +45,15 @@ func clear() -> void:
 	offset.fill(Vector3i.ZERO)
 
 
+## get_kevinrandom_seed / init_kevinrandom.
+func seed() -> PackedByteArray:
+	return _seed.duplicate()
+
+
+func set_seed(s: PackedByteArray) -> void:
+	_seed = s.duplicate()
+
+
 ## get_kevinrandom: a byte.
 func random() -> int:
 	_seed[4] = (_seed[4] + _seed[5]) & 0xFF
@@ -102,7 +111,7 @@ func spawn(who: int, angle: int, base_speed: int) -> void:
 
 ## sub_19BA0: moves every piece one tick. A piece is gone once it is below the
 ## player car's height (the original compares every piece with the player car).
-func update(car_y64: int) -> void:
+func update(car_y64: int, fps: int) -> void:
 	var flying := false
 	for i in SLOTS:
 		if speed[i] == 0:
@@ -110,6 +119,9 @@ func update(car_y64: int) -> void:
 		var step := CarWheels._mul(CarWheels._rot_zxy(0, 0, heading[i]), Vector3(0, 0, speed[i]))
 		rise[i] = _word(rise[i] - 0x13)
 		offset[i] += Vector3i(int(step.x), rise[i], int(step.z))
+		if fps == 10:  # the fall twice in a tick twice as long
+			rise[i] = _word(rise[i] - 0x13)
+			offset[i].y += rise[i]
 		if offset[i].y + car_y64 < 0:
 			speed[i] = 0
 			continue

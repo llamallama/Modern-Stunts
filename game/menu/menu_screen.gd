@@ -60,6 +60,9 @@ var kbormouse := false
 var mouse_x := 0
 var mouse_y := 0
 var mouse_buttons := 0
+## kbjoyflags as input_checking leaves it: get_kb_or_joy_flags, plus 0x20 for the left mouse button and
+## 0x10 for the right one while held (the replay panel's held buttons read it).
+var kbjoyflags := 0
 var _mouse_old := Vector3i(-1, -1, 0)
 var _input_framecount := 0
 var _input_framecount2 := 0
@@ -362,6 +365,12 @@ func input_checking(delta: int) -> int:
 			if _mousebut_code != 0:
 				_input_framecount2 = _input_framecount
 			_input_framecounter = 0
+	kbjoyflags = kb_flags()
+	if kbormouse:
+		if mouse_buttons & 1:
+			kbjoyflags |= 0x20
+		elif mouse_buttons & 2:
+			kbjoyflags |= 0x10
 	if si == 0 and _mousebut_code != 0:
 		si = _mousebut_code
 		_mousebut_code = 0
