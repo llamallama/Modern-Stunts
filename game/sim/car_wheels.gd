@@ -213,7 +213,8 @@ func move() -> void:
 		else:
 			_wp[i] += _imul(_mat_unk, Vector3(0, ee + 0x180, 0))
 	_update_pose()
-	_check_top_points()
+	if s.state.input_mode != 2:  # game_inputmode 2 jumps from loc_1620A to loc_16840
+		_check_top_points()
 	_publish()
 
 
@@ -254,9 +255,9 @@ func _wheel_pass(i: int) -> bool:
 	var s := sim
 	var map := s.track_map
 	var pos := _w(_wp[i])
-	var hit := map.probe3(pos, Vector3i(whl1[i]))
+	var hit := _probe(pos, Vector3i(whl1[i]))
 	s.surface_whl[i] = hit.surface
-	var ip := map.height_above(hit, pos.x, pos.y, pos.z)
+	var ip := _height(hit, pos)  # loc_15257
 	if debug:
 		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
@@ -274,7 +275,7 @@ func _wheel_pass(i: int) -> bool:
 				s.wheel_fall[i] += FALL[i]
 				_wp[i].y -= s.wheel_fall[i]
 			pos = _w(_wp[i])
-			ip = map.height_above(hit, pos.x, pos.y, pos.z)
+			ip = _height(hit, pos)  # loc_156D6
 			if ip > 0xC:
 				s.surface_whl[i] = 0
 		_ip[i] = ip
@@ -317,6 +318,25 @@ func _wheel_pass(i: int) -> bool:
 		_land(i)
 		return false
 	return false
+
+
+## The wheel's tile (build_track_object); in game_inputmode 2 (the intro's drive, loc_15D94) none: no
+## wall, tarmac, plane 0, the other results as the last probe left them.
+func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
+	if sim.state.input_mode != 2:
+		return sim.track_map.probe3(pos, prev)
+	var hit := TrackMap.Hit.new()
+	hit.surface = TrackMap.ROAD  # tarmac
+	hit.wall = TrackMap.NO_WALL
+	hit.plane = 0
+	return hit
+
+
+## The height above the wheel's plane (plane_origin_op); in game_inputmode 2 the wheel's y.
+func _height(hit: TrackMap.Hit, pos: Vector3i) -> int:
+	if sim.state.input_mode == 2:
+		return pos.y
+	return sim.track_map.height_above(hit, pos.x, pos.y, pos.z)
 
 
 ## The wheel went from above the plane to below it during the move: advance it

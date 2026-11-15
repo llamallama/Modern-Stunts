@@ -38,6 +38,11 @@ var _context := ""
 ## alone; not compared, as in test_physics_diff.gd.
 var _undefined := 0
 var _tick := 0
+## What _hook compares: the opponent, the player, their RaceState and gameconfig.game_opponenttype.
+var _opp_car: CarSim
+var _player_car: CarSim
+var _rstate: RaceState
+var _opp_number := 0
 
 
 func _init() -> void:
@@ -49,6 +54,9 @@ func _init() -> void:
 		_run_rpl(dir)
 		return
 	var ticks := 3000 if OS.get_environment("TICKS") == "" else int(OS.get_environment("TICKS"))
+	if OS.get_environment("MODE") == "intro":
+		_run_intro(dir, ticks)
+		return
 	var car := CarData.load_car(dir, "COUN")
 	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
 	var track_name := OS.get_environment("TRACK")
@@ -73,6 +81,10 @@ func _init() -> void:
 			_vm.set_byte("is_in_replay", 1)  # skips the sound calls
 			_vm.set_byte("game_replay_mode", 0)
 			_race.opponent_hook = _hook
+			_opp_car = _race.opponent
+			_player_car = _race.player
+			_rstate = _race.state
+			_opp_number = _race.driver.number
 			_start()
 			var before := _bad
 			var finished := false
@@ -93,6 +105,37 @@ func _init() -> void:
 			missing.append(k)
 	if not missing.is_empty():
 		print("cases that never came up: %s" % str(missing))
+	quit(0 if _bad == 0 else 1)
+
+
+## MODE=intro: the 3D intro's drive (IntroDrive: init_plantrak's loop, game_inputmode 2, no opponent
+## type) on TRACK, compared each tick as the others.
+func _run_intro(dir: String, ticks: int) -> void:
+	var car := CarData.load_car(dir, "COUN")
+	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
+	var track_name := OS.get_environment("TRACK")
+	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	_vm = _map.vm
+	var drive := IntroDrive.new(_map, car)
+	_load_simd("simd_player", "td04_aerotable_pl", simd, car)
+	_load_simd("simd_opponent", "td05_aerotable_op", simd, car)
+	_vm.set_var("framespersec", drive.state.fps)
+	_vm.set_byte("is_in_replay", 1)
+	_vm.set_byte("game_replay_mode", 0)
+	_opp_car = drive.car
+	_player_car = drive.player
+	_rstate = drive.state
+	_opp_number = 0
+	for t in ticks:
+		_context = "intro t%d" % t
+		_tick = t
+		_hook(0)
+		drive.step()
+		_hook(1)
+	var at := drive.car_position()
+	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
 	quit(0 if _bad == 0 else 1)
 
 
@@ -397,8 +440,8 @@ func _read(base: int) -> Dictionary:
 
 
 func _hook(stage: int) -> void:
-	var opp := _race.opponent
-	var player := _race.player
+	var opp := _opp_car
+	var player := _player_car
 	var debug := OS.get_environment("DEBUG_AT") == _context
 	if _tick < int(OS.get_environment("FROM")):  # an empty FROM is 0
 		return
@@ -412,11 +455,11 @@ func _hook(stage: int) -> void:
 	_write(base_p, _pre.player)
 	_vm.set_byte("state.field_3F9", _pre.speed)
 	_vm.set_byte("state.field_45E", 0xFF)
-	_vm.set_byte("state.game_inputmode", _race.state.input_mode)
-	_vm.set_byte("gameconfig.game_opponenttype", _race.driver.number)
+	_vm.set_byte("state.game_inputmode", _rstate.input_mode)
+	_vm.set_byte("gameconfig.game_opponenttype", _opp_number)
 	var signs: int = BtoData.SYMBOLS["state.field_3FA"]
-	for i in _race.state.signs_hit.size():
-		_vm.mem[signs + i] = 1 if _race.state.signs_hit[i] else 0
+	for i in _rstate.signs_hit.size():
+		_vm.mem[signs + i] = 1 if _rstate.signs_hit[i] else 0
 	_vm.tracing = debug
 	_vm.trace.clear()
 	_vm.watch_log.clear()
@@ -467,8 +510,8 @@ func _hook(stage: int) -> void:
 			diffs.append("player %s: asm %s port %s" % [k, str(asm_p[k]), str(port_p[k])])
 	if _vm.get_byte("state.field_3F9") != opp.guide.target_speed:
 		diffs.append("field_3F9: asm %d port %d" % [_vm.get_byte("state.field_3F9"), opp.guide.target_speed])
-	if _vm.get_byte("state.field_45E") != _race.state.opponent_near:
-		diffs.append("field_45E: asm %d port %d" % [_vm.get_byte("state.field_45E"), _race.state.opponent_near])
+	if _vm.get_byte("state.field_45E") != _rstate.opponent_near:
+		diffs.append("field_45E: asm %d port %d" % [_vm.get_byte("state.field_45E"), _rstate.opponent_near])
 	_count_cases(port)
 	if not diffs.is_empty() and opp.wheels.passes == 5 and calls.has([1, 1]):
 		_undefined += 1
@@ -483,14 +526,14 @@ func _hook(stage: int) -> void:
 
 
 func _count_cases(port: Dictionary) -> void:
-	var near := _race.state.opponent_near
+	var near := _rstate.opponent_near
 	if near == 1:
 		_seen["near 1"] += 1
 	elif near == 2:
 		_seen["near 2"] += 1
 	if port.c8 and not _pre.opp.c8:
 		_seen["contact"] += 1
-	if _pre.opp.crash == 0 and port.crash == 1 and _race.opponent.crash_why == "car":
+	if _pre.opp.crash == 0 and port.crash == 1 and _opp_car.crash_why == "car":
 		_seen["car crash"] += 1
 	if port.route != _pre.opp.route:
 		_seen["new piece"] += 1

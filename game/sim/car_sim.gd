@@ -230,6 +230,12 @@ func player_op(input: int, other: CarSim = null) -> void:
 ## update_player_state: the wheels and the collisions with the other car and the track's objects.
 func _update_player_state(other: CarSim) -> void:
 	wheels.move()
+	if state.input_mode == 2:
+		# the intro's drive jumps from loc_1620A to loc_16840: no objects, other car, sounds, top
+		# points or car_sumSurfAllWheels (init_carstate_from_simd's 4 stays)
+		if tick_hook.is_valid():
+			tick_hook.call(1)
+		return
 	_hit_objects(other)
 	if skid & 0x30 != 0:  # a wall or a hard landing: audio_unk3 (bump, scrape)
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
