@@ -675,13 +675,13 @@ func crash(kind: int, why := "") -> void:
 				state.end_ticks_needed = state.fps << 2
 		3:
 			crash_state = 3
-			# game_frame (+ game_penalty for the player) + elapsed_time1 (0 until the replay buffer moves on
-			# after 12000 frames, which is not ported); the race runs one more second (framespersec ticks)
+			# game_frame (+ game_penalty for the player) + elapsed_time1; the race runs one more second
+			# (framespersec ticks)
 			if is_opponent:
-				finish_frame = state.game_frame  # state.field_144
+				finish_frame = state.game_frame + state.elapsed_time1  # state.field_144
 				state.field_144 = finish_frame
 			else:
-				finish_frame = state.game_frame + guide.penalty  # state.game_total_finish
+				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1  # state.game_total_finish
 				state.total_finish = finish_frame
 				state.end_ticks_needed = state.fps
 		4:

@@ -166,6 +166,10 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 		# Esc ended the drive (or a replay plays): the replay panel, until its menu goes on driving or
 		# to the main menu
 		var to_main_menu := false
+		while race_view.buffer_full:
+			# run_game at byte_46467: GAME.PRE "rbf" as a kind 2 dialog; any answer but the first ends the drive
+			var r := await Dialog.show(screen, 2, true, text(ResFile.load_file(screen.data_dir.path_join("GAME.PRE")), "rbf"), -1, -1, Dialog.BORDER_COLOUR, [], 0)
+			race_view = await game.answer_buffer_full(r > 0)
 		while race_view.escaped:
 			var action: Variant = await open("replay", cfg) if screens.has("replay") else "main_menu"
 			if action == "main_menu":

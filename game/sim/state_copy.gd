@@ -1,0 +1,97 @@
+class_name StateCopy
+extends RefCounted
+## A copy of a race's GAMESTATE (the original's `state`, 0x460 bytes) with its random seed, as
+## update_gamestate keeps one every 30 seconds in cvxptr and restore_gamestate puts back. The port's
+## state lives in objects: the cars (CarSim with its CarWheels and TrackGuide), what they share
+## (RaceState with its Debris) and the camera's state.game_vec1/3/4 and field_3F7 (CameraRig), plus
+## the state bytes the interpreter's routines write (detect_penalty, sub_18D60). Copied are the
+## objects' script variables, with the globals that are not in GAMESTATE left out (EXCLUDED); objects
+## that are shared or point back (car data, the track, the interpreter) are never copied.
+
+## Variables per class that are globals of the original (or the port's own), not GAMESTATE.
+const EXCLUDED := {
+	"RaceState": ["fps", "intro_active", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1"],
+	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "opponent_sped0", "yaw"],
+	"TrackGuide": ["penalty_time", "show_penalty"],  # penalty_time, show_penalty_counter
+	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
+}
+## Classes whose objects belong to the race state (copied into, never replaced).
+const OWNED := ["RaceState", "CarSim", "CarWheels", "TrackGuide", "CameraRig", "Debris"]
+## The interpreter's state bytes (state.game_vec1 to state.field_45E).
+const VM_FROM := "state.game_vec1"
+const VM_TO := "state.field_45E"
+
+var _objects: Array = []  # [object, {name: value}] in a fixed order
+var _vm_bytes := PackedByteArray()
+
+
+static func take(race: Race) -> StateCopy:
+	var c := StateCopy.new()
+	for o in _objects_of(race):
+		c._objects.append([o, _vars(o)])
+	if race.map != null:
+		var at: int = BtoData.SYMBOLS[VM_FROM]
+		c._vm_bytes = race.map.vm.mem.slice(at, BtoData.SYMBOLS[VM_TO] + 1)
+	return c
+
+
+## Puts the copy back into the same race's objects.
+func restore(race: Race) -> void:
+	for entry in _objects:
+		var o: Object = entry[0]
+		var values: Dictionary = entry[1]
+		for name in values:
+			o.set(name, _dup(values[name]))
+	if race.map != null and not _vm_bytes.is_empty():
+		var at: int = BtoData.SYMBOLS[VM_FROM]
+		for i in _vm_bytes.size():
+			race.map.vm.mem[at + i] = _vm_bytes[i]
+		race.map.vm.set_byte("state.game_inputmode", race.state.input_mode)
+
+
+## The game frame the copy was taken at.
+func game_frame() -> int:
+	for entry in _objects:
+		if entry[0] is RaceState:
+			return entry[1]["game_frame"]
+	return 0
+
+
+## Rebases the copy's game frame (replay_unk2 moving the buffer on: cvxptr[i].game_frame -= 30 s).
+func shift_frame(ticks: int) -> void:
+	for entry in _objects:
+		if entry[0] is RaceState:
+			entry[1]["game_frame"] -= ticks
+
+
+static func _objects_of(race: Race) -> Array:
+	var out: Array = [race.state, race.state.debris, race.camera]
+	for car in race.cars:
+		out.append_array([car, car.wheels, car.guide])
+	return out
+
+
+static func _class(o: Object) -> String:
+	var s: Script = o.get_script()
+	return s.get_global_name() if s != null else ""
+
+
+static func _vars(o: Object) -> Dictionary:
+	var skip: Array = EXCLUDED.get(_class(o), [])
+	var out := {}
+	for p in o.get_property_list():
+		if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 or skip.has(p.name):
+			continue
+		var v: Variant = o.get(p.name)
+		if v is Object or v is Callable or v is Signal:
+			continue  # shared, owned (copied on its own) or a hook
+		if v is Array and not v.is_empty() and v[0] is Object:
+			continue
+		out[p.name] = _dup(v)
+	return out
+
+
+static func _dup(v: Variant) -> Variant:
+	if v is Array or v is Dictionary or v is PackedByteArray or v is PackedInt32Array or v is PackedFloat64Array or v is PackedVector3Array or v is PackedVector2Array:
+		return v.duplicate(true) if (v is Array or v is Dictionary) else v.duplicate()
+	return v

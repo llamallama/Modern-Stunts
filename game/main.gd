@@ -125,6 +125,18 @@ func run_replay(replay: ReplayFile) -> TrackView:
 	return _race
 
 
+## The answer to "rbf" (the replay buffer is full): the drive goes on, or ends for the replay panel;
+## either way until it is left again.
+func answer_buffer_full(stop: bool) -> TrackView:
+	_screen.set_see_through(false)
+	_show_menus(false)
+	_race.answer_buffer_full(stop)
+	if stop:
+		_after_left()
+		return _race
+	return await _until_left()
+
+
 ## The race goes on (Continue or Re-Start Driving from the replay menu) until it is left again.
 func resume_race(restart: bool) -> TrackView:
 	_screen.set_see_through(false)
@@ -135,12 +147,16 @@ func resume_race(restart: bool) -> TrackView:
 func _until_left() -> TrackView:
 	_show_menus(false)
 	await _race.left_race
+	_after_left()
+	return _race
+
+
+func _after_left() -> void:
 	_race.set_process_unhandled_input(false)
 	_screen.video.reset_clip()
 	_screen.video.show_layer(0, 0, 320, 200)
 	_screen.set_see_through(true)
 	_show_menus(true)
-	return _race
 
 
 ## The race's picture taken away (once the evaluation screen covers it).

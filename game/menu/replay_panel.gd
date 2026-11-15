@@ -12,8 +12,8 @@ extends RefCounted
 ## Buttons (loc_24D20): 0 >> and 1 << (the bar's mark runs on or back while Enter or Space is held,
 ## then the race runs to that tick: restore_gamestate, then update_gamestate with "wai" shown),
 ## 2 fast play, 3 play, 4 stop, 5 back to the start (restore_gamestate(0)), 6 the Replay Menu.
-## restore_gamestate goes back by starting the race again and running it forward (the original
-## starts from its copy of the state of up to 30 seconds before, cvxptr, which that run reaches).
+## restore_gamestate puts back the copy of the state of up to 30 seconds before (Race.cvx) and the race
+## runs on from there.
 ## run returns "restart", "continue" or "main_menu". Not yet: Load/Save REPLAY and Display Options.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
@@ -243,9 +243,7 @@ func _sweep(forward: bool) -> void:
 	_wait_text()
 	var view := _view
 	if _can_play():
-		if target < view.race.state.game_frame:
-			view.replay_to_start()
-		view.replay_target = target
+		view.replay_restore(target)
 		var total := target - view.race.state.game_frame
 		while view.race.state.game_frame < target:
 			for n in CATCH_UP_PER_FRAME:
@@ -359,8 +357,9 @@ func _draw(mark: int, cursor: int) -> void:
 	var recorded := _view.replay_recorded
 	# loop_game sets the colour (font_set_unk) before switching to FONTLED, so the times have FONTLED's own
 	var led := Dialog.DIALOG_FNT_COLOUR if _view.fontled_recoloured else _fontled.colour()
-	video.text(_fontled, GameFont.format_time(recorded, fps, true), 0xD8, 0xBB, led, 0)
-	video.text(_fontled, GameFont.format_time(cursor, fps, true), 0x98, 0xBB, led, 0)
+	var before := _view.race.state.elapsed_time1  # the ticks the buffer has moved on by
+	video.text(_fontled, GameFont.format_time(recorded + before, fps, true), 0xD8, 0xBB, led, 0)
+	video.text(_fontled, GameFont.format_time(cursor + before, fps, true), 0x98, 0xBB, led, 0)
 	_put(["rpic", "rpac", "rpmc", "rptc"][_view.race.camera.mode])
 	# the position bar: 0x6E columns for the replay, a white block at the mark, a red frame at the cursor
 	var at_mark := 0
@@ -413,7 +412,7 @@ func _menu() -> String:
 	greyed[RETURN_TO_EVALUATION] = 1  # byte_43966 & 4: no replay from the evaluation plays
 	if race.player.crash_state != 0:
 		greyed[CONTINUE] = 1
-	if _view.replay_recorded == 0:
+	if _view.replay_recorded == 0 or race.state.elapsed_time1 != 0:
 		greyed[SAVE] = 1
 	var pick := await Dialog.show(screen, 2, true, Menus.text(_game_res, "men"), -1, -1, Dialog.BORDER_COLOUR, greyed, 0)
 	await screen.check_input()

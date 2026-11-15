@@ -80,6 +80,8 @@ var replay_target := 0
 var replay_recorded := 0
 var replaybar_toggle := true
 var replay_ended := false
+## The drive stopped to ask "rbf" (the replay buffer is full; byte_46467).
+var buffer_full := false
 ## The picture is drawn again on the next frame (while stopped the original draws only after a
 ## shortcut key or a jump; loop_game(3) waits for input meanwhile).
 var replay_redraw := false
@@ -323,6 +325,8 @@ func _reset_car(intro := false, sound := true) -> void:
 		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
 		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+	if replay == null and not race.state.replaying:
+		race.clear_recording()  # init_game_state(-1)
 	_remember_pose()
 	_accum = 0.0
 	game_frame = 0
@@ -418,6 +422,26 @@ func _process_drive(delta: float) -> void:
 			if _recorder.tick % 20 == 19:
 				_rec_save()
 		_recorder.tick += 1
+		if not race.state.intro_active and (race.state.input_mode != 0 or input != 0):
+			# replay_unk2: the tick's input into the replay buffer
+			var r := race.record(input)
+			if r == 1:
+				_accum = 0.0
+				if from_menu:
+					# byte_46467: run_game asks "rbf" before the next tick (the menus show it)
+					buffer_full = true
+					halted = true
+					if race.sound != null:
+						race.sound.set_stopped(true)
+					_update_drive_view(1.0)
+					left_race.emit()
+					return
+				break
+			if r == 2 and from_menu:
+				# the time limit (update_crash_state(4)): run_game goes on in replay mode
+				_update_drive_view(1.0)
+				_escape_to_replay()
+				return
 		_remember_pose()
 		race.step(input)
 		game_frame += 1
@@ -498,16 +522,24 @@ func replay_bar_enabled() -> bool:
 ## restore_gamestate(0) with elapsed_time1 0: init_game_state(0), the race back at its first tick; the
 ## camera mode and the dashboard are not part of the state.
 func replay_to_start() -> void:
+	replay_restore(0)
+
+
+## restore_gamestate(frame) (Race.restore_gamestate: a copy of the state, or init_game_state(0) for
+## tick 0); the caller runs the replay on to `frame`. The camera mode and the dashboard are globals,
+## not part of the state.
+func replay_restore(frame: int) -> void:
 	var mode := race.camera.mode
 	var dash := race.camera.dashboard_on
 	var follow := race.state.follow_opponent
-	_reset_car(false, false)
-	race.restore_start_seed()
+	race.restore_gamestate(frame, func() -> void: _reset_car(false, false))
 	race.camera.mode = mode
 	race.camera.dashboard_on = dash
 	race.state.follow_opponent = follow
 	drive_camera.set_mode(mode)
-	replay_target = 0
+	_remember_pose()
+	drive_camera.refresh_pose(true)
+	replay_target = frame
 	replay_ended = false
 	replay_redraw = true
 
@@ -522,15 +554,40 @@ func replay_key(code: String) -> void:
 	replay_redraw = true
 
 
-## Esc in a drive (update_crash_state(4), byte_449DA 1): run_game goes on in replay mode, stopped, over
-## the picture drawn last (game_recordedframes: the ticks driven).
+## The drive's end by update_crash_state(4) (Esc, the time limit, the full buffer's Yes): byte_449DA;
+## run_game goes on in replay mode under the replay panel.
+func _escape_to_replay() -> void:
+	escaped = true
+	enter_replay()
+	if race.sound != null:
+		race.sound.end_race()
+	left_race.emit()
+
+
+## run_game in replay mode after a drive, stopped, over the picture drawn last (game_recordedframes:
+## the ticks driven).
 func enter_replay() -> void:
 	race.state.replaying = true
 	replay_stopped = true
 	replay_fast = false
-	replay_recorded = race.state.game_frame
+	replay_recorded = race.rpl.size()
 	replay_target = race.state.game_frame
 	replay_ended = false
+
+
+## The menus' answer to "rbf" (the replay buffer is full): No drives on (the buffer moves on from now
+## on), Yes ends the drive (update_crash_state(4)) for the replay panel.
+func answer_buffer_full(stop: bool) -> void:
+	buffer_full = false
+	if stop:
+		race.player.crash(4)
+		_escape_to_replay()
+		return
+	if race.sound != null:
+		race.sound.set_stopped(false)
+	_accum = 0.0
+	halted = false
+	set_process_unhandled_input(true)
 
 
 ## Run_game's end in replay mode (the Replay Menu's Main Menu): the sound stops, the picture stays.
@@ -586,12 +643,14 @@ func _leave_race() -> void:
 func resume_drive(restart: bool) -> void:
 	race.state.replaying = false  # game_replay_mode 0
 	if restart:
-		# loc_24416: framespersec back to framespersec2, game_recordedframes 0
+		# loc_24416: framespersec back to framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND
-		race.rpl = PackedByteArray()
+		replay = null
 		_rec_event("r")
 		_reset_car()
 	else:
+		# loc_244A7: elapsed_time2 = game_recordedframes = game_frame (the replay after it is dropped)
+		race.rpl.resize(race.state.game_frame)
 		race.state.end_kind = 0
 		race.state.end_ticks = 0
 		race.state.end_ticks_needed = 1
@@ -657,11 +716,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# goes on in replay mode under the replay panel (the menus' ReplayPanel)
 				if from_menu and not halted and race != null and not race.state.replaying:
 					race.player.crash(4)
-					escaped = true
-					enter_replay()
-					if race.sound != null:
-						race.sound.end_race()
-					left_race.emit()
+					_escape_to_replay()
 			KEY_BACKSPACE:
 				if _drive and not _recorder.replaying:
 					_rec_event("r")

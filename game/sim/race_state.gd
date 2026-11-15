@@ -8,6 +8,9 @@ extends RefCounted
 ## framespersec: the race's ticks per second, 20 (framespersec2) or a replay's 10 or 20
 ## (gameconfig.game_framespersec). init_game_state picks the steering table and the timer's step from it.
 var fps := CarSim.TICKS_PER_SECOND
+## elapsed_time1: the ticks the replay buffer has moved on by (30 seconds each time it was full); the
+## race's time is elapsed_time1 + game_frame.
+var elapsed_time1 := 0
 ## state.game_frame (counted from the first step).
 var game_frame := 0
 ## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a car directly keep 1.

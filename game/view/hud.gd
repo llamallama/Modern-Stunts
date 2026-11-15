@@ -148,7 +148,7 @@ func update_timer() -> void:
 	# elapsed_time1 + elapsed_time2, which is game_frame here. DEVIATION (user's decision, until the
 	# evaluation screen exists): once the race is over after the finish, where the original leaves
 	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays.
-	var frames := _view.sim.finish_frame if _view.race.state.race_over and _view.sim.crash_state == 3 else _view.race.state.game_frame
+	var frames := _view.sim.finish_frame if _view.race.state.race_over and _view.sim.crash_state == 3 else _view.race.state.game_frame + _view.race.state.elapsed_time1
 	var text := GameFont.format_time(frames, _view.race.state.fps)
 	_view.fontled_recoloured = true  # intro_draw_text's font_set_unk: FONTLED's colour is dialog_fnt_colour from now on
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
