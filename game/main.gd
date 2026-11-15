@@ -6,7 +6,7 @@ extends Node
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
-const MENU_FLAGS := ["data-dir", "window"]
+const MENU_FLAGS := ["data-dir", "window", "input-script"]
 
 var _screen: MenuScreen
 var _race: TrackView
@@ -22,6 +22,9 @@ func _ready() -> void:
 		if arg.begins_with("--"):
 			var parts := arg.substr(2).split("=", true, 1)
 			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	if Debug.ENABLED and flags.has("input-script"):
+		# --input-script=FILE: keyboard and mouse input from a command file (game/input_script.gd)
+		add_child(InputScript.new(str(flags["input-script"])))
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:
