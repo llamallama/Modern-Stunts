@@ -3,8 +3,7 @@ extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
 ## Left alone for a while (idle_counter; run_menu, the track menu, the car menu) the menus play the
-## idle demo (`demo`). Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the
-## track editor.
+## idle demo (`demo`). Not yet: the track editor.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -46,6 +45,8 @@ var screens := {
 	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
 	"evaluation": func() -> Object: return EvalScreen.new(self),
 	# "track_editor": the track menu opens it when it is here (not yet)
+	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
+	"intro": func() -> Object: return Intro.new(self),
 }
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
@@ -310,13 +311,20 @@ func show_waiting() -> void:
 	Dialog.show(screen, 0, false, text(main_res, "wai"), -1, waitflag, Dialog.BORDER_COLOUR)
 
 
-## run_intro_looped: the title song (SKIDTITL) over SDTITL's two pictures (run_intro), stopped after. The 3D intro and the credits that follow
-## when no key was pressed are not there yet.
+## run_intro_looped: the title song (SKIDTITL) over SDTITL's two pictures (run_intro) and, when no key
+## ended those, the 3D intro and the credits (screen "intro": setup_intro, load_intro_resources), stopped
+## after. Returns run_intro's key, else 1 when a key ended the rest, else 0.
 func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
+	if key == 0 and screens.has("intro"):
+		var intro: Object = screens["intro"].call()
+		key = await intro.run(config)
+		screen.set_scene(null)
+		if intro.has_method("free_nodes"):
+			intro.free_nodes()
 	audio_unload()
 	return key
 

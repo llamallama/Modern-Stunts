@@ -30,6 +30,55 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 	return s
 
 
+## A shape of an EGA file (.PES, c/shape2d.c) as file_load_shape2d makes it for the screen: up to four
+## bit planes of width bytes by height rows (file_unflip_shape2d_pes: with s2d_unk6's high nibble
+## clear, the planes whose bit is set in s2d_unk5's high nibble are stored column by column), each
+## pixel starting at s2d_unk4's high nibble and or-ed with the low nibble of s2d_unk3 ... s2d_unk6 (one
+## per plane, the first 0 ends them) where the plane's bit is set, eight pixels to a byte
+## (file_load_shape2d_expand), then through `palmap` (file_load_shape2d_palmap_apply).
+static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsSprite:
+	var s := StuntsSprite.new()
+	var w := data.decode_u16(0)
+	s.height = data.decode_u16(2)
+	s.anchor_x = data.decode_s16(4)
+	s.anchor_y = data.decode_s16(6)
+	s.pos_x = data.decode_u16(8)
+	s.pos_y = data.decode_u16(10)
+	s.width = w * 8
+	var length := w * s.height
+	var planes := data.slice(16)
+	if (data[15] & 0xF0) == 0:
+		var flip := (data[14] >> 4) & 0x0F
+		var at := 0
+		for j in 4:
+			if flip & 1 and at + length <= planes.size():
+				var plane := planes.slice(at, at + length)
+				for y in s.height:
+					for x in w:
+						planes[at + y * w + x] = plane[x * s.height + y]
+			at += length
+			flip >>= 1
+	s.pixels.resize(length * 8)
+	if length == 0 or length > 8000:
+		return s
+	s.pixels.fill(data[13] >> 4)
+	var src := 0
+	for j in 4:
+		var pattern := data[12 + j] & 0x0F
+		if pattern == 0:
+			break
+		for k in length:
+			var px := planes[src] if src < planes.size() else 0
+			src += 1
+			for l in 8:
+				if px & 0x80:
+					s.pixels[k * 8 + l] |= pattern
+				px <<= 1
+	for i in s.pixels.size():
+		s.pixels[i] = palmap[s.pixels[i] & 0x0F] if s.pixels[i] < 16 else s.pixels[i]
+	return s
+
+
 ## file_unflip_shape2d (seg012.asm, c/shape2d.c): a shape whose s2d_unk6 has no
 ## high nibble and whose s2d_unk5 high nibble is 1 is stored column by column
 ## (2: two interlaced halves) and is turned into rows when the file is loaded.

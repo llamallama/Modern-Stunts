@@ -328,6 +328,16 @@ func far_s16(table: String, byte_offset: int) -> int:
 	return _r16s(_far[table] + byte_offset)
 
 
+func set_far_byte(table: String, index: int, value: int) -> void:
+	_touch()
+	mem[_far[table] + index] = value & 0xFF
+
+
+func set_far_word(table: String, byte_offset: int, value: int) -> void:
+	_touch()
+	_w16(_far[table] + byte_offset, value)
+
+
 ## Runs build_track_object for a wheel at `pos` that came from `prev`.
 func build_track_object(pos: Vector3i, prev: Vector3i) -> void:
 	_touch()

@@ -171,7 +171,13 @@ func reset(pos: Vector3, heading: float) -> void:
 func stand_at_start(lift := 0) -> void:
 	if track_map == null:
 		return
-	var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
+	stand_at(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0, lift)
+
+
+## init_carstate_from_simd's height: the wheels at `height` (world units), car_posWorld1.ly 512 above
+## (1/64 units) plus `lift`.
+func stand_at(height: int, lift := 0) -> void:
+	var hill := float(height)
 	for i in 4:
 		wheels.whl1[i].y = hill
 		wheels.whl2[i].y = hill

@@ -54,6 +54,7 @@ func car_ids() -> PackedStringArray:
 
 ## Runs the menu; config's car, paint and transmission (or the opponent's) change as they are picked.
 func run(config: Dictionary) -> void:
+	menus.game.backlights = 0x2D  # run_car_menu: the shape's own back lights
 	var ids := car_ids()
 	if ids.is_empty():
 		return
