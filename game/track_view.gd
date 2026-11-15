@@ -296,20 +296,20 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		replay_stopped = true
 		if race.sound != null:
 			race.sound.set_stopped(true)
-		var run_to := replay_recorded
-		if not replay_carry.is_empty():
-			run_to = _carry(replay_carry)
-		_replay_catch_up(run_to)
+		if replay_carry.is_empty():
+			_replay_catch_up(replay_recorded)
+		else:
+			_carry(replay_carry)
 	_update_drive_view(1.0)
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
 
 
 ## The Replay Menu's Load REPLAY (loc_2450A) keeps run_game going: the globals of the replay before
 ## (camera mode and the chase and trackside cameras' settings, the replay bar, following the opponent,
-## the LED colour) stay, the dashboard goes (dashb_toggle 0), and after init_game_state(-1) the main
-## loop runs update_gamestate up to elapsed_time2, the position the replay before stood at (Game.
-## load_replay gives them as `replay_carry`). Returns that position.
-func _carry(c: Dictionary) -> int:
+## the LED colour) stay, the dashboard goes (dashb_toggle 0), and init_game_state(-1) (init_unknown:
+## elapsed_time2 0) leaves the replay stopped at its first tick (Game.load_replay gives them as
+## `replay_carry`).
+func _carry(c: Dictionary) -> void:
 	race.camera.mode = c["mode"]
 	race.camera.distance = c["distance"]
 	race.camera.azimuth = c["azimuth"]
@@ -320,7 +320,6 @@ func _carry(c: Dictionary) -> int:
 	fontled_recoloured = c["fontled"]
 	# followOpponentFlag stays; without an opponent there is none to follow
 	race.state.follow_opponent = c["follow"] and race.opponent != null
-	return c["target"]
 
 
 ## What Load REPLAY keeps of this replay for the next (_carry).
@@ -328,7 +327,7 @@ func replay_globals() -> Dictionary:
 	return {"mode": race.camera.mode, "distance": race.camera.distance, "azimuth": race.camera.azimuth,
 		"elevation": race.camera.elevation, "path_height": race.camera.path_height,
 		"replaybar": replaybar_toggle, "fontled": fontled_recoloured,
-		"follow": race.state.follow_opponent, "target": replay_target, "rpl": race.rpl}
+		"follow": race.state.follow_opponent}
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's

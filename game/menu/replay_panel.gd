@@ -467,7 +467,7 @@ func _menu() -> String:
 ## .RPL file dialog (MAIN.RES "rep", the replay folder and name of the options' Load Replay), "Please
 ## Wait..." at row 0x96 and file_load_replay: gameconfig and the track are the file's (Menus.
 ## take_replay), the cars and the opponent's route made again for them, framespersec the file's,
-## init_game_state(-1); the replay then runs on to where the one before stood.
+## init_game_state(-1): the replay stands stopped at its first tick.
 func _load() -> void:
 	_view.race.state.eval_replay = false
 	var picked := await FileSelect.run(screen, menus.main_res, str(_config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
