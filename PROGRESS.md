@@ -56,6 +56,6 @@
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
   - Menu songs where the original plays them (file_load_audiores, audio_unload): title over the title pictures, menu over the menus, victory or game over on the evaluation; one sound for the menus and the races
-  - Soundboard (debug, --soundboard): each sound on demand outside the game
+  - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks

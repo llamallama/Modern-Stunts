@@ -6,7 +6,8 @@ extends Control
 ## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres), and adds the tick's sounds: a wall hit and a hard landing
 ## (update_player_state's audio_unk3 with field_CF | 0x10 / 0x20) and a crash (update_crash_state's
 ## audio_function2_wrap). With the opponent (OPP1) its car drives its route as in a race. The menus'
-## songs (Sound.play_song, file_load_audiores) play over it.
+## songs (Sound.play_song, file_load_audiores) play over it. The sound card (--sound) switches while it
+## runs: a new Sound with that driver, the race restarted.
 
 var _dir := ""
 var _flags := {}
@@ -24,6 +25,7 @@ var _dirt: CheckButton
 var _opponent: CheckButton
 var _camera_mode := 0
 var _status: Label
+var _cards: ButtonGroup
 
 
 func _init(data_dir: String, flags: Dictionary) -> void:
@@ -52,6 +54,21 @@ func _ready() -> void:
 	_new_race()
 	_player.build(self, _sound)
 	_rpm.grab_focus()
+
+
+## A new Sound with the driver of `card` ("ad", "mt"; the AdLib if the MT-32 cannot start), on a new race.
+func _switch_card(card: String) -> void:
+	_player.stop()
+	_sound.end_race()
+	var next := Sound.new(_dir, Sound.NATIVE, false, card)
+	if not next.ok:
+		push_error("No sound with %s (see the warning above)." % card)
+		next = Sound.new(_dir)
+	_sound = next
+	_new_race()
+	_player.build(self, _sound)
+	for b in _cards.get_buttons():
+		b.set_pressed_no_signal(b.text == ("MT-32" if _sound.driver == "mt15" else "AdLib"))
 
 
 ## Everything (text, switches, buttons) scaled with the window, which the window manager may resize
@@ -106,6 +123,25 @@ func _build_ui(car_id: String) -> void:
 	_dirt.text = "Tyres on dirt (field_CF 4)"
 	tyres.add_child(_dirt)
 	box.add_child(tyres)
+
+	var card_row := HBoxContainer.new()
+	card_row.add_theme_constant_override("separation", 12)
+	var card_label := Label.new()
+	card_label.text = "Card"
+	card_label.custom_minimum_size.x = 80
+	card_row.add_child(card_label)
+	_cards = ButtonGroup.new()
+	for card in [["AdLib", "ad"], ["MT-32", "mt"]]:
+		var b := Button.new()
+		b.text = card[0]
+		b.toggle_mode = true
+		b.button_group = _cards
+		b.button_pressed = (_sound.driver == "mt15") == (card[1] == "mt")
+		b.custom_minimum_size = Vector2(120, 48)
+		var id: String = card[1]
+		b.pressed.connect(func() -> void: _switch_card(id))
+		card_row.add_child(b)
+	box.add_child(card_row)
 
 	var shots := HBoxContainer.new()
 	shots.add_theme_constant_override("separation", 12)
@@ -221,7 +257,7 @@ func _tick() -> void:
 		_race.state.sound_events.append(e)
 	_events.clear()
 	_sound.tick(_race)
-	_status.text = "rpm %d   field_CF %02X%s" % [car.currpm, car.skid,
+	_status.text = "%s   rpm %d   field_CF %02X%s" % ["MT-32" if _sound.driver == "mt15" else "AdLib", car.currpm, car.skid,
 			"   opponent rpm %d" % _race.opponent.currpm if _race.opponent != null else ""]
 	car.currpm = rpm
 	car.skid = skid

@@ -13,6 +13,8 @@ const GD := "gd"
 
 var sample_rate := 49716
 var _m: Object  # NativeSound or GdSoundMachine
+## The driver running (audiodriverstring): "ad15" or "mt15".
+var driver := ""
 var _dir := ""
 var _heap_after_driver := 0
 var _heap_after_race := 0
@@ -28,7 +30,7 @@ var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 ## them, or with an MT15.DRV other than the one translated, it is the AdLib.
 func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void:
 	_dir = data_dir
-	var driver := card.to_lower() + "15"
+	driver = card.to_lower() + "15"
 	if not BtoData.DRIVERS.has(driver):
 		push_warning("No sound card %s: the AdLib instead." % card)
 		driver = "ad15"
