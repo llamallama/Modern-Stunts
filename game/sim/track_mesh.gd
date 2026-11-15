@@ -259,6 +259,58 @@ static func _poly_normal(poly: PackedVector3Array) -> Vector3:
 	return n.normalized() if n.length() > 1e-6 else Vector3.ZERO
 
 
+## Triangles covering the polygon's outline, as corner indices. The original fills the whole outline
+## scanline by scanline (Chocolate's renderer likewise, with several active edges), so a concave outline
+## (sofl's and sofr's asphalt where the curve leaves the straight) must not be fanned from its first corner,
+## which fills the notch. Convex outlines keep the fan; concave ones are ear-clipped in their plane.
+static func _triangulate(poly: PackedVector3Array) -> PackedInt32Array:
+	var tris := PackedInt32Array()
+	var n := _poly_normal(poly)
+	var u := (Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).cross(n).normalized()
+	var w := n.cross(u)
+	var pts := PackedVector2Array()
+	for p in poly:
+		pts.append(Vector2(p.dot(u), p.dot(w)))
+	var convex := true
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var c := pts[(i + 2) % pts.size()]
+		if (b - a).cross(c - b) < -1e-3:
+			convex = false
+	if convex or n == Vector3.ZERO:
+		for k in range(1, poly.size() - 1):
+			tris.append_array([0, k, k + 1])
+		return tris
+	var left := range(pts.size())
+	while left.size() > 3:
+		var clipped := false
+		for i in left.size():
+			var ia: int = left[(i + left.size() - 1) % left.size()]
+			var ib: int = left[i]
+			var ic: int = left[(i + 1) % left.size()]
+			var a := pts[ia]
+			var b := pts[ib]
+			var c := pts[ic]
+			if (b - a).cross(c - b) <= 1e-3:
+				continue
+			var ear := true
+			for j in left:
+				if j != ia and j != ib and j != ic and Geometry2D.point_is_inside_triangle(pts[j], a, b, c):
+					ear = false
+					break
+			if ear:
+				tris.append_array([ia, ib, ic])
+				left.remove_at(i)
+				clipped = true
+				break
+		if not clipped:
+			break
+	for k in range(1, left.size() - 1):
+		tris.append_array([left[0], left[k], left[k + 1]])
+	return tris
+
+
 ## Point in a convex polygon seen from above, with a little slack.
 static func _inside_xz(poly: PackedVector3Array, p: Vector2) -> bool:
 	var side := 0.0
@@ -314,16 +366,16 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 			poly.append(shape.verts[idx])
 		if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 			poly = _snap_marking(shape, poly)
-		for k in range(1, poly.size() - 1):
-			for v in [poly[0], poly[k], poly[k + 1]]:
-				if dithered:
-					hatch_verts.append(_to_godot(v))
-					hatch_colors.append(color)
-					hatch_uvs.append(layer)
-				else:
-					verts.append(_to_godot(v))
-					colors.append(color)
-					uvs.append(layer)
+		for i in _triangulate(poly):
+			var v := poly[i]
+			if dithered:
+				hatch_verts.append(_to_godot(v))
+				hatch_colors.append(color)
+				hatch_uvs.append(layer)
+			else:
+				verts.append(_to_godot(v))
+				colors.append(color)
+				uvs.append(layer)
 	if verts.is_empty() and hatch_verts.is_empty():
 		return null
 	var mesh := ArrayMesh.new()
