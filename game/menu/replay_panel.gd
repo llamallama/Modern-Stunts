@@ -14,8 +14,9 @@ extends RefCounted
 ## 2 fast play, 3 play, 4 stop, 5 back to the start (restore_gamestate(0)), 6 the Replay Menu.
 ## restore_gamestate puts back the copy of the state of up to 30 seconds before (Race.cvx) and the race
 ## runs on from there.
-## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu". Not yet:
-## Load/Save REPLAY and Display Options.
+## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu"; Display
+## Options switches the dashboard, the replay bar, the camera and following the opponent. Not yet:
+## Load/Save REPLAY.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
 ## modes 2 and 3) over the camera picture.
@@ -51,7 +52,14 @@ const RETURN_TO_EVALUATION := 1
 const RESTART := 2
 const CONTINUE := 3
 const SAVE := 5
+const DISPLAY_OPTIONS := 6
 const MAIN_MENU := 7
+## Display Options' items (GAME.PRE "mdo") and what each does (loc_247E8 ...): the dashboard
+## (dashb_toggle), the replay bar while driving (replaybar_toggle), the next camera mode, the graphic
+## levels (show_graphic_levels_menu; the game has no detail settings, the user's rule) and following the
+## opponent (followOpponentFlag, greyed without one).
+const DISPLAY_KEYS := ["d", "r", "c", "", "t"]
+const FOLLOW_ITEM := 4
 ## Keys of handle_ingame_kb_shortcuts as the race takes them.
 const SHORTCUTS := {0x64: "d", 0x44: "d", 0x63: "c", 0x43: "c", 0x74: "t", 0x72: "r", 0x52: "r",
 	0x3B00: "1", 0x3C00: "2", 0x3D00: "3", 0x3E00: "4"}
@@ -435,4 +443,14 @@ func _menu() -> String:
 		MAIN_MENU:
 			race.player.crash(4)  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
 			return "main_menu"
-	return ""  # Return to REPLAY, Esc; Load/Save REPLAY and Display Options are not yet
+		DISPLAY_OPTIONS:
+			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
+			var off := [0, 0, 0, 0, 0]
+			if race.opponent == null:
+				off[FOLLOW_ITEM] = 1
+			var item := await Dialog.show(screen, 2, true, Menus.text(_game_res, "mdo"), -1, -1, Dialog.BORDER_COLOUR, off, 0)
+			await screen.check_input()
+			if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
+				_view.replay_key(DISPLAY_KEYS[item])
+			_view.replay_redraw = true
+	return ""  # Return to REPLAY, Esc; Load/Save REPLAY are not yet

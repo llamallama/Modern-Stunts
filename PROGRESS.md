@@ -27,7 +27,7 @@
   - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Load Replay, Exit to DOS, Done; input device and graphic level do nothing yet
   - Let's Drive starts the race; its end goes to the evaluation
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
-  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Main Menu (Load/Save REPLAY, Display Options do nothing yet)
+  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Display Options, Main Menu (Load/Save REPLAY do nothing yet)
   - Calculating Opponent Time: the opponent races on to its finish after the player's
   - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu, View Replay (and back with Return to Evaluation)
 - Replays
