@@ -371,8 +371,13 @@ func _draw(mark: int, cursor: int) -> void:
 	video.fill(0x9A, 0xB1, 0x74, 6, BAR_COLOUR)
 	video.fill(at_mark + 0x9A, 0xB1, 6, 6, Dialog.DIALOG_FNT_COLOUR)
 	video.frame(at_cursor + 0x9A, 0xB1, at_cursor + 0x9F, 0xB6, MARK_COLOUR)
+	# loop_game draws the buttons that are not lit, then the lit one (the sprites overlap: bof2 covers
+	# bon3's left edge)
 	for i in 7:
-		_button(i)
+		if i != _lit:
+			_button(i)
+	if _lit < 7:
+		_button(_lit)
 	if BUTTON_COUNT[_view.race.camera.mode] >= ZOOM_BUTTON:
 		_put("zoom")
 	if BUTTON_COUNT[_view.race.camera.mode] >= PAN_BUTTON:
