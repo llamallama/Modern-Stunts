@@ -15,6 +15,7 @@ const ROWS := 7
 ## The rows' width: rects x1 to x1 + 0xA2.
 const ROW_WIDTH := 0xA2
 const PATH_LEN := 0x12
+const NAME_LEN := 8
 
 
 ## Returns {"ok": bool, "path": the path as edited, "name": the name picked, without its extension}.
@@ -140,6 +141,45 @@ static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String
 		if not edit:
 			break
 		var edited := await ReadLine.run(screen, path, PATH_LEN, di, fields[3], fg, bg)
+		path = edited[1]
+		result["path"] = path
+		if edited[0] == MenuScreen.KEY_ESC_CODE:
+			break
+	Dialog.restore_saved(screen)
+	return result
+
+
+## do_savefile_dialog (asmorig/seg008.asm): MAIN.RES "sav" as a kind 3 dialog ("Save @" with the
+## title, "Path:" and "Name:" with the folder and the name in their fields). The name is edited first
+## (read_line, 8 characters; its spaces become "_"), Enter takes it, Esc gives up, any other key that
+## ends the line (Up, Down, Tab) edits the path (18 characters; Esc gives up), then the name again.
+## Returns {"ok": Enter, "path", "name"}: the buffers as edited, given up or not.
+static func save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
+	var result := {"ok": false, "path": path, "name": name}
+	var fields := []
+	fields.resize(6)
+	fields.fill(0)
+	var count := await Dialog.show(screen, 3, true, Menus.text(main_res, "sav"), -1, -1, Dialog.BORDER_COLOUR, fields)
+	if count < 0:
+		return result
+	var video := screen.video
+	var font := screen.font
+	var fg := Dialog.DIALOG_FNT_COLOUR
+	var bg := Dialog.BACK_COLOUR
+	video.text(font, title, fields[0], fields[1], fg, bg)
+	video.text(font, path, fields[2], fields[3], fg, bg)
+	video.text(font, name, fields[4], fields[5], fg, bg)
+	while true:
+		var edited := await ReadLine.run(screen, name, NAME_LEN, fields[4], fields[5], fg, bg)
+		name = (edited[1] as String).replace(" ", "_")
+		result["name"] = name
+		var key: int = edited[0]
+		if key == MenuScreen.KEY_ESC_CODE:
+			break
+		if key == MenuScreen.KEY_ENTER_CODE:
+			result["ok"] = true
+			break
+		edited = await ReadLine.run(screen, path, PATH_LEN, fields[2], fields[3], fg, bg)
 		path = edited[1]
 		result["path"] = path
 		if edited[0] == MenuScreen.KEY_ESC_CODE:

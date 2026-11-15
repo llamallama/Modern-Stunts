@@ -100,10 +100,11 @@ func run_game(config: Dictionary) -> TrackView:
 ## run_game with a replay file loaded (game_recordedframes not 0): the replay's track, cars and
 ## inputs, run through to its end, where it stands stopped under the menus' see-through screen
 ## (the replay panel's). Returns the race at once; the panel drives it.
-func run_replay(replay: ReplayFile) -> TrackView:
+func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
 	free_race()
 	_race = TRACK_VIEW.instantiate()
 	_race.replay = replay
+	_race.replay_carry = carry
 	_race.launch_flags = {
 		"data-dir": _screen.data_dir,
 		"car": replay.player_car,
@@ -123,6 +124,22 @@ func run_replay(replay: ReplayFile) -> TrackView:
 	_screen.set_see_through(true)
 	_show_menus(true)
 	return _race
+
+
+## The Replay Menu's Load REPLAY (loc_2450A): the file's track, cars and opponent in place of the
+## race shown (track_setup; the cars and the opponent's route again: here a new race), the globals of
+## the replay before kept (TrackView.replay_carry). The file's inputs overwrite the start of td16; the
+## rest of the buffer stays. Returns the race at once; the replay panel drives it.
+func load_replay(replay: ReplayFile) -> TrackView:
+	var carry := _race.replay_globals()
+	var before: PackedByteArray = carry["rpl"]
+	if before.size() > replay.inputs.size():
+		replay.inputs.append_array(before.slice(replay.inputs.size()))
+	# the race before goes at once, so the new one's camera is the only one
+	remove_child(_race)
+	_race.queue_free()
+	_race = null
+	return run_replay(replay, carry)
 
 
 ## The answer to "rbf" (the replay buffer is full): the drive goes on, or ends for the replay panel;

@@ -28,8 +28,10 @@ var main_res: ResFile
 ## is game_opponentcarid 0xFF (none chosen).
 ## track_dir is the file dialog's path (the buffer at 9Ch): "" for the game folder; track_file the
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
-## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": ""}
+## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read. replay_dir and
+## replay_name are the replay dialogs' path and name (byte_3B85E and the buffer at 140h); track_data a
+## replay's track (take_replay).
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
@@ -221,6 +223,15 @@ func _until_race_ends(cfg: Dictionary) -> String:
 func play_replay(replay: ReplayFile) -> void:
 	audio_unload()
 	var cfg := config.duplicate()
+	take_replay(cfg, replay)
+	var view := game.run_replay(replay)
+	view.escaped = true
+	await _drive_with(cfg, view)
+
+
+## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
+## (config "track_data", which stands for the track's file until another track is picked).
+static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["car"] = replay.player_car
 	cfg["paint"] = replay.player_paint
 	cfg["transmission"] = replay.player_transmission
@@ -230,9 +241,6 @@ func play_replay(replay: ReplayFile) -> void:
 	cfg["opp_transmission"] = replay.opponent_transmission
 	cfg["track"] = replay.track_name
 	cfg["track_data"] = replay.track
-	var view := game.run_replay(replay)
-	view.escaped = true
-	await _drive_with(cfg, view)
 
 
 ## The file of the config's track: the one read when it was picked, else found by path and name.

@@ -70,6 +70,8 @@ var escaped := false
 var replay: ReplayFile
 ## Set by Game: the track itself instead of the file of --track (a replay's track).
 var track_data: Track
+## Load REPLAY from the Replay Menu: what the replay before leaves (replay_globals, _carry).
+var replay_carry := {}
 ## run_game's replay mode (game_replay_mode 2, state.replaying): is_in_replay (stopped), byte_449E6 3
 ## (fast play: two ticks each period), elapsed_time2 (the tick the replay has got to; the sim catches up
 ## with it), game_recordedframes, replaybar_toggle (key R), and byte_449DA once the replay has reached
@@ -294,9 +296,39 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		replay_stopped = true
 		if race.sound != null:
 			race.sound.set_stopped(true)
-		_replay_catch_up(replay_recorded)
+		var run_to := replay_recorded
+		if not replay_carry.is_empty():
+			run_to = _carry(replay_carry)
+		_replay_catch_up(run_to)
 	_update_drive_view(1.0)
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
+
+
+## The Replay Menu's Load REPLAY (loc_2450A) keeps run_game going: the globals of the replay before
+## (camera mode and the chase and trackside cameras' settings, the replay bar, following the opponent,
+## the LED colour) stay, the dashboard goes (dashb_toggle 0), and after init_game_state(-1) the main
+## loop runs update_gamestate up to elapsed_time2, the position the replay before stood at (Game.
+## load_replay gives them as `replay_carry`). Returns that position.
+func _carry(c: Dictionary) -> int:
+	race.camera.mode = c["mode"]
+	race.camera.distance = c["distance"]
+	race.camera.azimuth = c["azimuth"]
+	race.camera.elevation = c["elevation"]
+	race.camera.path_height = c["path_height"]
+	drive_camera.set_mode(race.camera.mode)
+	replaybar_toggle = c["replaybar"]
+	fontled_recoloured = c["fontled"]
+	# followOpponentFlag stays; without an opponent there is none to follow
+	race.state.follow_opponent = c["follow"] and race.opponent != null
+	return c["target"]
+
+
+## What Load REPLAY keeps of this replay for the next (_carry).
+func replay_globals() -> Dictionary:
+	return {"mode": race.camera.mode, "distance": race.camera.distance, "azimuth": race.camera.azimuth,
+		"elevation": race.camera.elevation, "path_height": race.camera.path_height,
+		"replaybar": replaybar_toggle, "fontled": fontled_recoloured,
+		"follow": race.state.follow_opponent, "target": replay_target, "rpl": race.rpl}
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's

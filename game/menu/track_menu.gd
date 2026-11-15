@@ -105,6 +105,7 @@ func run(config: Dictionary) -> void:
 				config["track_dir"] = picked["path"]
 				if picked["ok"]:
 					config["track"] = picked["name"]
+					config.erase("track_data")  # a replay's track (Menus.take_replay) no longer
 					config["track_file"] = FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk")
 					break
 				drawn = 0xFF
@@ -123,8 +124,11 @@ func run(config: Dictionary) -> void:
 	preview.free_nodes()
 
 
-## td14/td15: the config's track, from the file it was picked from (an empty one if it cannot be read).
+## td14/td15: the config's track, a replay's (Menus.take_replay) or from the file it was picked from
+## (an empty one if it cannot be read).
 func _load_track(config: Dictionary) -> Track:
+	if config.get("track_data") is Track:
+		return config["track_data"]
 	var path := Menus.track_file(screen.data_dir, config)
 	var track: Track = Track.load_file(path) if path != "" else null
 	if track == null:

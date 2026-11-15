@@ -7,7 +7,8 @@ extends RefCounted
 ## and "sound_effects" keep what they returned, 1 on)
 ## and say so for a moment ("mon"/"mof", "son"/"sof" as kind 4 dialogs); Exit to Dos
 ## (do_dos_restext) asks and quits on Yes.
-## Load Replay: the .RPL file dialog (MAIN.RES "rep"; the folder in config "replay_dir", byte_3B85E),
+## Load Replay: the .RPL file dialog (MAIN.RES "rep"; the folder in config "replay_dir", byte_3B85E,
+## the name picked in "replay_name"),
 ## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
 ## for the menus to play, else null.
 ## Not yet (they only show the menu again): the controls (MISC "mid" and do_key/joy/mou_restext) and the
@@ -57,8 +58,9 @@ func run(config: Dictionary) -> Variant:
 					return null
 			REPLAY:
 				var picked := await FileSelect.run(screen, menus.main_res, str(config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
+				config["replay_dir"] = picked["path"]
 				if picked["ok"]:
-					config["replay_dir"] = picked["path"]
+					config["replay_name"] = picked["name"]
 					menus.waitflag = 0x96
 					menus.show_waiting()
 					await screen.frame()

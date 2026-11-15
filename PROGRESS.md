@@ -27,11 +27,12 @@
   - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Load Replay, Exit to DOS, Done; input device and graphic level do nothing yet
   - Let's Drive starts the race; its end goes to the evaluation
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
-  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Display Options, Main Menu (Load/Save REPLAY do nothing yet)
+  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Display Options, Main Menu, Load REPLAY, Save REPLAY (save dialog, "fex", "ser")
   - Calculating Opponent Time: the opponent races on to its finish after the player's
   - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu, View Replay (and back with Return to Evaluation)
 - Replays
   - .RPL files: the replay's track, cars and inputs, played as run_game's replay mode ("Replay" blinking, no timer)
+  - .RPL files written (Save REPLAY), loaded from the Replay Menu (its cars, opponent and track kept for the menus)
   - 10 and 20 ticks per second (framespersec per race, the asm's 10-fps branches)
   - Drives recorded (also the opponent's run after the finish) and played back after Esc; copies of the state every 30 seconds
   - 10-minute buffer: "rbf" question, then 30 seconds moved on at a time; 25-minute time limit

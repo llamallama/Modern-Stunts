@@ -15,8 +15,8 @@ extends RefCounted
 ## restore_gamestate puts back the copy of the state of up to 30 seconds before (Race.cvx) and the race
 ## runs on from there.
 ## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu"; Display
-## Options switches the dashboard, the replay bar, the camera and following the opponent. Not yet:
-## Load/Save REPLAY.
+## Options switches the dashboard, the replay bar, the camera and following the opponent; Load REPLAY
+## puts a replay file in place of the replay (Game.load_replay) and Save REPLAY writes this one.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
 ## modes 2 and 3) over the camera picture.
@@ -51,6 +51,7 @@ const RETURN_TO_REPLAY := 0
 const RETURN_TO_EVALUATION := 1
 const RESTART := 2
 const CONTINUE := 3
+const LOAD := 4
 const SAVE := 5
 const DISPLAY_OPTIONS := 6
 const MAIN_MENU := 7
@@ -77,6 +78,7 @@ var _fontled: GameFont
 var _game_res: ResFile
 var _lit := STOP_BUTTON  # byte_40E6A: loop_game(2, 4) on entering the replay
 var _bar_shown := false
+var _config: Dictionary
 
 
 func _init(owner: Menus) -> void:
@@ -85,6 +87,7 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> String:
+	_config = config
 	_view = menus.race_view
 	var sdgame := screen.load_pvs("sdgame")
 	for id in ["rply", "rpic", "rpac", "rpmc", "rptc", "bof6", "bof5", "bof4", "bof3", "bof2", "bof1", "bof0", "zoom", "pann", "bon6", "bon5", "bon4", "bon3", "bon2", "bon1"]:
@@ -443,6 +446,10 @@ func _menu() -> String:
 		MAIN_MENU:
 			race.player.crash(4)  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
 			return "main_menu"
+		LOAD:
+			await _load()
+		SAVE:
+			await _save()
 		DISPLAY_OPTIONS:
 			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
 			var off := [0, 0, 0, 0, 0]
@@ -453,4 +460,57 @@ func _menu() -> String:
 			if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
 				_view.replay_key(DISPLAY_KEYS[item])
 			_view.replay_redraw = true
-	return ""  # Return to REPLAY, Esc; Load/Save REPLAY are not yet
+	return ""  # Return to REPLAY, Esc, Load and Save REPLAY
+
+
+## loc_2450A, Load REPLAY: no evaluation after this (byte_43966 0, even when no file is taken); the
+## .RPL file dialog (MAIN.RES "rep", the replay folder and name of the options' Load Replay), "Please
+## Wait..." at row 0x96 and file_load_replay: gameconfig and the track are the file's (Menus.
+## take_replay), the cars and the opponent's route made again for them, framespersec the file's,
+## init_game_state(-1); the replay then runs on to where the one before stood.
+func _load() -> void:
+	_view.race.state.eval_replay = false
+	var picked := await FileSelect.run(screen, menus.main_res, str(_config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
+	_config["replay_dir"] = picked["path"]
+	if not picked["ok"]:
+		return
+	_config["replay_name"] = picked["name"]
+	menus.waitflag = 0x96
+	menus.show_waiting()
+	await screen.frame()
+	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
+	if replay != null:
+		Menus.take_replay(_config, replay)
+		_view = menus.game.load_replay(replay)
+		menus.race_view = _view
+		_lit = STOP_BUTTON
+		_view.replay_ended = false
+	_clear_view_rows()  # run_game draws the picture over "Please Wait..."
+	_layout()
+
+
+## loc_24630, Save REPLAY: the save dialog (FileSelect.save, MAIN.RES "rep") until a file is written
+## or it is given up: a file of that name already there asks "fex" (Rename File asks for a name
+## again, Save File writes over it, Esc gives up); a write that fails says "ser" and asks again.
+## file_write_replay writes gameconfig, the track and game_recordedframes inputs.
+func _save() -> void:
+	while true:
+		var picked := await FileSelect.save(screen, menus.main_res, str(_config.get("replay_dir", "")), str(_config.get("replay_name", "")), Menus.text(menus.main_res, "rep"))
+		_config["replay_dir"] = picked["path"]
+		_config["replay_name"] = picked["name"]
+		if not picked["ok"]:
+			return
+		# file_build_path and file_find (a DOS name matches in any case)
+		var path := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl")
+		if path != "":
+			var r := await Dialog.show(screen, 2, true, Menus.text(menus.main_res, "fex"), -1, -1, Dialog.GREY_COLOUR, [], 0)
+			if r == -1:
+				return
+			if r == 0:
+				continue
+		else:
+			path = FileSelect.folder(screen.data_dir, str(picked["path"])).path_join(str(picked["name"]) + ".rpl")
+		var race := _view.race
+		if ReplayFile.write_file(path, _config, _view.track, race.rpl, race.state.fps, _view.replay_recorded) == 0:
+			return
+		await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, Dialog.GREY_COLOUR, [], 0)

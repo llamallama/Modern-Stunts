@@ -60,3 +60,46 @@ static func _cstr(bytes: PackedByteArray, at: int, size: int) -> String:
 			break
 		out.append(bytes[at + i])
 	return out.get_string_from_ascii()
+
+
+## file_write_replay: gameconfig's 13 words (`cfg`: the menus' car, paint, transmission, opp_*, track
+## fields; framespersec and game_recordedframes given) into td13_rpl_header, then the header, the
+## track (td14, td15) and the first `frames` inputs of td16 written by file_write_fatal. Returns 0, or
+## an error code when the file could not be written (file_write_fatal then deletes it).
+static func write_file(path: String, cfg: Dictionary, track: Track, inputs: PackedByteArray, fps: int, frames: int) -> int:
+	var bytes := PackedByteArray()
+	bytes.resize(HEADER_SIZE)
+	bytes.fill(0)
+	_put_str(bytes, 0, str(cfg.get("car", "")), 4)
+	bytes[4] = int(cfg.get("paint", 0))
+	bytes[5] = int(cfg.get("transmission", 1))
+	bytes[6] = int(cfg.get("opponent", 0))
+	var opp_car := str(cfg.get("opp_car", ""))
+	if opp_car == "":
+		bytes[7] = 0xFF  # game_opponentcarid 0xFF: none chosen
+	_put_str(bytes, 7, opp_car, 4)
+	bytes[11] = int(cfg.get("opp_paint", 0))
+	bytes[12] = int(cfg.get("opp_transmission", 0))
+	_put_str(bytes, 13, str(cfg.get("track", "")), 8)
+	bytes.encode_u16(0x16, fps)
+	bytes.encode_u16(0x18, frames)
+	bytes.append_array(track.to_bytes())
+	var buffer := inputs.slice(0, frames)
+	buffer.resize(frames)
+	bytes.append_array(buffer)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_buffer(bytes)
+	var err := f.get_error()
+	f.close()
+	if err != OK:
+		DirAccess.remove_absolute(path)
+		return err
+	return 0
+
+
+static func _put_str(bytes: PackedByteArray, at: int, s: String, size: int) -> void:
+	var b := s.to_ascii_buffer()
+	for i in mini(b.size(), size):
+		bytes[at + i] = b[i]
