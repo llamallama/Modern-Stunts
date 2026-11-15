@@ -72,6 +72,11 @@ var replay: ReplayFile
 var track_data: Track
 ## Load REPLAY from the Replay Menu: what the replay before leaves (replay_globals, _carry).
 var replay_carry := {}
+## run_game with idle_expired (the menus' idle demo): the replay plays at once in camera mode
+## `demo_camera`, with no panel, no dashboard and the cars heard, until a key (kb_get_char), a held key
+## or mouse button (get_kb_or_joy_flags) or the replay's end (byte_449DA); then the race is left.
+var demo := false
+var demo_camera := 0
 ## run_game's replay mode (game_replay_mode 2, state.replaying): is_in_replay (stopped), byte_449E6 3
 ## (fast play: two ticks each period), elapsed_time2 (the tick the replay has got to; the sim catches up
 ## with it), game_recordedframes, replaybar_toggle (key R), and byte_449DA once the replay has reached
@@ -294,9 +299,16 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		race.camera.dashboard_on = false
 		drive_camera.set_mode(0)
 		replay_stopped = true
-		if race.sound != null:
+		if demo:
+			# run_game's idle branch: the next camera mode, is_in_replay 0, from the first tick
+			race.camera.mode = demo_camera
+			drive_camera.set_mode(demo_camera)
+			replay_stopped = false
+		elif race.sound != null:
 			race.sound.set_stopped(true)
-		if replay_carry.is_empty():
+		if demo:
+			pass
+		elif replay_carry.is_empty():
 			_replay_catch_up(replay_recorded)
 		else:
 			_carry(replay_carry)
@@ -421,6 +433,11 @@ func _keyboard_input() -> int:
 
 ## Steps the sim for the time gone by (the keys, or the replay's input and keys) and draws the drive view.
 func _process_drive(delta: float) -> void:
+	if demo:
+		# loc_2217D: a held key or mouse button, or the replay at its end, ends the demo
+		if _keyboard_input() != 0 or Input.get_mouse_button_mask() != 0 or replay_ended:
+			_end_demo()
+			return
 	if race.state.replaying:
 		_process_replay(delta)
 		return
@@ -545,9 +562,17 @@ func replay_play(fast: bool) -> void:
 
 
 ## Whether the 3D view leaves the bottom rows to the replay panel (run_game's replaybar_enabled:
-## game_replay_mode 2 with replaybar_toggle or is_in_replay).
+## game_replay_mode 2 with replaybar_toggle or is_in_replay, never in the idle demo).
 func replay_bar_enabled() -> bool:
-	return race != null and race.state.replaying and (replaybar_toggle or replay_stopped)
+	return race != null and race.state.replaying and not demo and (replaybar_toggle or replay_stopped)
+
+
+## loc_22298 for the idle demo: is_in_replay 1, the sound stops, run_game ends (no evaluation).
+func _end_demo() -> void:
+	if halted:
+		return
+	set_replay_stopped(true)
+	_leave_race()
 
 
 ## restore_gamestate(0) with elapsed_time1 0: init_game_state(0), the race back at its first tick; the
@@ -746,6 +771,14 @@ func _process_free(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if demo:
+		# kb_get_char: any key that reaches the keyboard buffer (not Shift, Ctrl or Alt alone), or a
+		# mouse button, ends the demo
+		if event is InputEventKey and event.pressed and not event.echo and not event.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK]:
+			_end_demo()
+		elif event is InputEventMouseButton and event.pressed:
+			_end_demo()
+		return
 	if _drive and not _free and event is InputEventMouse:
 		# the mouse only flies the free camera, never the car's view; run_game's left or right
 		# button (mouse_butstate & 3) ends the start sequence

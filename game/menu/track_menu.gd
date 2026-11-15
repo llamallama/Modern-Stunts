@@ -80,11 +80,15 @@ func run(config: Dictionary) -> void:
 			preview.layout(screen)
 			menus.idle_counter += delta
 			if menus.idle_counter > Menus.IDLE_TICKS:
-				menus.idle_counter = 0  # idle_expired: the demo is not there yet
+				menus.idle_counter = 0
+				menus.idle_expired += 1
 			var key := screen.input_checking(delta)
 			var hit := screen.hit_test(3, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
 			if hit != -1:
 				selected = hit
+			if menus.idle_expired != 0:
+				selected = 2  # loc_11457: Main Menu, as if Enter was pressed
+				key = MenuScreen.KEY_ENTER_CODE
 			if key == 0:
 				continue
 			match key:

@@ -41,6 +41,8 @@ var _near_arrow_sprite: TextureRect
 var _near_sprite: TextureRect
 ## GAME.PRE "rpl", blinking over a replay.
 var _replay_text := ""
+## GAME.PRE's "dm1" and "dm2" ("Professional Driver", "on Closed Circuit"), the idle demo's texts.
+var _demo_texts := ["", ""]
 var _replay_sprite: TextureRect
 ## The water rising over the cockpit view when the car sinks (do_sinking).
 var _sink_rect: ColorRect
@@ -88,6 +90,9 @@ func build() -> void:
 		_near_text = game_pre.chunks["eopp"].get_string_from_ascii()
 	if game_pre != null and game_pre.chunks.has("erpl"):
 		_replay_text = game_pre.chunks["erpl"].get_string_from_ascii()
+	for i in 2:
+		if game_pre != null and game_pre.chunks.has("edm%d" % (i + 1)):
+			_demo_texts[i] = (game_pre.chunks["edm%d" % (i + 1)] as PackedByteArray).get_string_from_ascii()
 	_replay_sprite = _sprite(layer)
 	_arrow_sprite = _sprite(layer)
 	_wrong_way_sprite = _sprite(layer)
@@ -130,6 +135,14 @@ func update_timer() -> void:
 	_timer_sprite.visible = false
 	_seatbelt_sprite.visible = false
 	_replay_sprite.visible = false
+	if _view.demo:
+		# draw_ingame_text with idle_expired: GAME.PRE's "dm1" and "dm2" centred (font_op2_alt) at
+		# y 0xAA and 0xB6 (intro_draw_text) instead of anything else
+		if _seatbelt_font != null:
+			for line in [[_seatbelt_sprite, _demo_texts[0], 0xAA], [_replay_sprite, _demo_texts[1], 0xB6]]:
+				if line[1] != "":
+					_show_text(line[0], _seatbelt_font, line[1], (320 - _seatbelt_font.text_width(line[1])) >> 1, line[2])
+		return
 	if _view.race.state.replaying:
 		# draw_ingame_text with game_replay_mode 2: GAME.PRE's "rpl" at (0x138 - 8 * its length, 0x0F) in
 		# FONTDEF for the first half of each second; no timer (frame.c draws it with game_replay_mode 0)

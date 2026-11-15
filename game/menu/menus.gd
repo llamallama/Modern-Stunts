@@ -2,8 +2,9 @@ class_name Menus
 extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
-## Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the track editor,
-## the replay itself and the idle demo (DEFAULT.RPL).
+## Left alone for a while (idle_counter; run_menu, the track menu, the car menu) the menus play the
+## idle demo (`demo`). Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the
+## track editor.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -52,6 +53,8 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
+## idle_expired: the menus' time-out has run out; run_menu then picks Drive, which plays the demo.
+var idle_expired := 0
 ## Set by exit_to_dos: run() returns and the program ends.
 var quitting := false
 ## The race just over (its last picture still shown), for the evaluation screen.
@@ -87,6 +90,7 @@ func run() -> void:
 	while true:
 		match state:
 			"intro":
+				idle_expired = 0  # loc_1042D
 				var key := await run_intro_looped()
 				state = "ask_dos" if key == MenuScreen.KEY_ESC_CODE else "menu"
 			"ask_dos":
@@ -103,7 +107,11 @@ func run() -> void:
 						audio_unload()  # _prepare_intro
 						state = "intro"
 					0:
-						await drive()
+						if idle_expired != 0:
+							await demo()  # then _do_intro0 (or _prepare_intro without the editor)
+							state = "intro"
+						else:
+							await drive()
 					_:
 						await screen.check_input()
 						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
@@ -243,6 +251,38 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["track_data"] = replay.track
 
 
+## stuntsmain's _do_game1 with idle_expired: only when the track editor's files are there
+## (file_find "tedit.*"), else back to the title (_prepare_intro); _init_replay (the song stops,
+## init_game_state(-1)) and run_game in its idle branch (Game.run_demo): the game folder's DEFAULT.RPL
+## (file_load_replay with no path) in the camera mode after the last one, until a key or the replay's
+## end. gameconfig and the track are put back afterwards (gameconfigcopy, td20): the demo has its own
+## here. run_intro then clears the screen.
+func demo() -> void:
+	audio_unload()  # _prepare_intro or _init_replay
+	if not _tedit_exists():
+		return
+	show_waiting()
+	await screen.frame()
+	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
+	var replay := ReplayFile.load_file(path) if path != "" else null
+	if replay == null:
+		return
+	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
+	game.free_race()
+	race_view = null
+
+
+## file_find("tedit.*") in the game folder.
+func _tedit_exists() -> bool:
+	var dir := DirAccess.open(screen.data_dir)
+	if dir == null:
+		return false
+	for f in dir.get_files():
+		if f.to_lower().begins_with("tedit."):
+			return true
+	return false
+
+
 ## The file of the config's track: the one read when it was picked, else found by path and name.
 static func track_file(data_dir: String, cfg: Dictionary) -> String:
 	if str(cfg.get("track_file", "")) != "":
@@ -332,7 +372,11 @@ func run_menu() -> int:
 			selected = hit
 		idle_counter += delta
 		if idle_counter > IDLE_TICKS:
-			idle_counter = 0  # idle_expired: the demo replay is not there yet
+			idle_counter = 0
+			idle_expired += 1
+		if idle_expired != 0:
+			selected = 0  # loc_11062: Drive, as if Enter was pressed
+			key = MenuScreen.KEY_ENTER_CODE
 		match key:
 			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_SPACE_CODE:
 				return selected

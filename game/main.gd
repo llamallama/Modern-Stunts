@@ -13,6 +13,9 @@ var _race: TrackView
 ## The program's sound (audio_load_driver at the start, as main does): the menus' songs and every
 ## race's sounds, so the music and sound effect switches last; null without the native library.
 var sound: SoundBackend
+## cameramode: a global of the original, kept from race to race for the idle demo, which takes the
+## next one each time.
+var cameramode := 0
 var _sound_player := SoundPlayer.new()
 
 
@@ -101,10 +104,32 @@ func run_game(config: Dictionary) -> TrackView:
 ## inputs, run through to its end, where it stands stopped under the menus' see-through screen
 ## (the replay panel's). Returns the race at once; the panel drives it.
 func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
+	_new_replay_race(replay)
+	_race.replay_carry = carry
+	add_child(_race)
+	_race.set_process_unhandled_input(false)
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
+	_show_menus(true)
+	return _race
+
+
+## run_game with idle_expired: the demo replay played in camera mode `camera_mode` (TrackView.demo)
+## until a key, a mouse button or its end; returns the race then.
+func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
+	_new_replay_race(replay)
+	_race.demo = true
+	_race.demo_camera = camera_mode
+	add_child(_race)
+	return await _until_left()
+
+
+## A race for a replay file: its track, cars and inputs.
+func _new_replay_race(replay: ReplayFile) -> void:
 	free_race()
 	_race = TRACK_VIEW.instantiate()
 	_race.replay = replay
-	_race.replay_carry = carry
 	_race.launch_flags = {
 		"data-dir": _screen.data_dir,
 		"car": replay.player_car,
@@ -117,13 +142,6 @@ func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
 		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
 	_race.from_menu = true
 	_race.sound = sound
-	add_child(_race)
-	_race.set_process_unhandled_input(false)
-	_screen.video.reset_clip()
-	_screen.video.show_layer(0, 0, 320, 200)
-	_screen.set_see_through(true)
-	_show_menus(true)
-	return _race
 
 
 ## The Replay Menu's Load REPLAY (loc_2450A): the file's track, cars and opponent in place of the
@@ -192,6 +210,8 @@ func cover_race() -> void:
 ## The race taken away.
 func free_race() -> void:
 	if _race != null:
+		if _race.race != null:
+			cameramode = _race.race.camera.mode
 		_race.queue_free()
 		_race = null
 	_screen.set_see_through(false)
