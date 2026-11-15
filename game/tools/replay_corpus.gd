@@ -44,7 +44,7 @@ func _init() -> void:
 	for i in range(shard, names.size(), shards):
 		var name: String = names[i]
 		var t0 := Time.get_ticks_msec()
-		var result := _check(dir, pre, rpls.read_file(name + ".rpl"), bins.read_file(name + ".BIN"))
+		var result := _check(dir, pre, rpls.read_file(name + ".rpl"), bins.read_file(name.to_upper() + ".BIN"))
 		if result.begins_with("ok"):
 			same += 1
 		done += 1
