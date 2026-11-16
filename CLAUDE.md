@@ -10,12 +10,10 @@ Linux and Windows desktop reimplementation of Stunts (4D Sports Driving) in Godo
 - Original game files are loaded at runtime from a user-supplied directory, never bundled in exports.
 - This needs to be a fully faithful reproduction for this initial version, so don't deviate from the reference source code.
 - Exceptions to faithfulness: the game renders at the monitor's full resolution, with no pixelated look, and has no graphics detail settings. It is compared against the original at its highest detail setting.
-- Game first, checks second, tooling only as far as a check needs (tooling and testing were making tasks ever longer). At the start of a task, say in one line which checks it will use and why.
-- Every check gets one fix round; anything past that (test tuning, coverage chasing, bugs in test tooling) goes to the user first.
-- Debugging one tick: run only the drive it is in and compare only from that tick (`MODE`, `FROM`); the emulator is the slow part, so never replay whole drives through it to reach one tick.
-- Run only the tests and render runs the change can affect (`tools/run_tests.sh` and `tools/render_check.sh` take `ONLY=<regex>`). Never run `tools/run_tests.sh full` or a full render set on your own, not even before a merge; suggest one only when a change seems to need it.
-- Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), reusing the existing harnesses. Drawing code is checked against the user's real-game screenshots.
-- Before building a new tool or test harness, state its cost and what it would catch that existing checks do not, and wait for the user's yes.
+- Talk little: the answer or the result in a sentence or two.
+- Default is no test; test only when the change can break something a test would see. When one is needed, take the shortest path: one `ONLY=` job, one drive from one tick (`MODE`, `FROM`), the car placed by hand. Never run `tools/run_tests.sh full`, a full render set, or whole drives through the emulator on your own; suggest one only when a change seems to need it. Say in one line at the start which checks a task will use.
+- Every check gets one fix round; past that (test tuning, coverage chasing, bugs in test tooling), ask. A new tool or harness: state its cost and what it catches that existing checks don't, and wait for a yes.
+- Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), with the existing harnesses. Drawing code is checked against the user's real-game screenshots.
 - Look at the output after any placement or shape change; what is wrong only shows in screenshots. Look at screenshots, never assume what they show.
 - Do not kill processes I did not start (the user's open game window).
 - Do not stop mid-milestone; define the milestone first and say what it is before starting.
