@@ -3,7 +3,7 @@ extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
 ## Left alone for a while (idle_counter; run_menu, the track menu, the car menu) the menus play the
-## idle demo (`demo`). Not yet: the track editor.
+## idle demo (`demo`).
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -30,7 +30,7 @@ var main_res: ResFile
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
 ## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read. replay_dir and
 ## replay_name are the replay dialogs' path and name (byte_3B85E and the buffer at 140h); track_data a
-## replay's track (take_replay).
+## replay's track (take_replay) or the track editor's.
 var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
@@ -44,7 +44,8 @@ var screens := {
 	"replay": func() -> Object: return ReplayPanel.new(self),
 	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
 	"evaluation": func() -> Object: return EvalScreen.new(self),
-	# "track_editor": the track menu opens it when it is here (not yet)
+	# the track menu's New/Edit Tracks; leaves the track in config["track_data"]
+	"track_editor": func() -> Object: return TrackEditor.new(self),
 	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
 	"intro": func() -> Object: return Intro.new(self),
 }
@@ -111,6 +112,10 @@ func run() -> void:
 						if idle_expired != 0:
 							await demo()  # then _do_intro0 (or _prepare_intro without the editor)
 							state = "intro"
+						elif _track_setup_error() != 0 and screens.has("track"):
+							# _do_game1: a track track_setup rejects goes to run_tracks_menu(1), the
+							# editor first, then the track menu, then the main menu
+							await screens["track"].call().run(config, 1)
 						else:
 							await drive()
 					_:
@@ -281,6 +286,23 @@ func demo() -> void:
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
 	race_view = null
+
+
+## _do_game1's track_setup (not for the idle demo): the config's track in td14 / td15 as the race
+## loads it; returns the result's low byte (0: the race starts). No track file: 0 (the race's own).
+func _track_setup_error() -> int:
+	var track: Track = config["track_data"] if config.get("track_data") is Track else null
+	if track == null:
+		var path := track_file(screen.data_dir, config)
+		track = Track.load_file(path) if path != "" else null
+	if track == null:
+		return 0
+	var vm := BtoVm.new()
+	var bytes := track.to_bytes()
+	for i in 0x385:
+		vm.set_far_byte("td14_elem_map_main", i, bytes[i])
+		vm.set_far_byte("td15_terr_map_main", i, bytes[0x385 + i])
+	return vm.track_setup() & 0xFF
 
 
 ## file_find("tedit.*") in the game folder.

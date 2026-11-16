@@ -93,6 +93,56 @@ func put_at(shape: StuntsSprite, x: int, y: int) -> void:
 	_opaque(shape, x, y, clip)
 
 
+## sprite_shape_to_1: the shape with its top left at (x, y), every index, not clipped (here: kept to
+## the picture).
+func put_shape_at(shape: StuntsSprite, x: int, y: int) -> void:
+	_opaque(shape, x, y, Rect2i(0, 0, width, height))
+
+
+## sprite_putimage_and (clipped) and putpixel_iconMask (not clipped; here kept to the picture): the
+## picture's indices and-ed with the shape's.
+func and_shape(shape: StuntsSprite, x: int, y: int, clipped: bool) -> void:
+	_combine(shape, x, y, clip if clipped else Rect2i(0, 0, width, height), false)
+
+
+## sprite_putimage_or (clipped) and putpixel_iconFillings (not clipped; here kept to the picture): the
+## picture's indices or-ed with the shape's.
+func or_shape(shape: StuntsSprite, x: int, y: int, clipped: bool) -> void:
+	_combine(shape, x, y, clip if clipped else Rect2i(0, 0, width, height), true)
+
+
+func _combine(shape: StuntsSprite, x: int, y: int, keep: Rect2i, use_or: bool) -> void:
+	var has_layer := not layer.is_empty()
+	for py in shape.height:
+		var ty := y + py
+		if ty < keep.position.y or ty >= keep.end.y:
+			continue
+		for px in shape.width:
+			var tx := x + px
+			if tx < keep.position.x or tx >= keep.end.x:
+				continue
+			var i := ty * width + tx
+			var v := shape.pixels[py * shape.width + px]
+			pixels[i] = (pixels[i] | v) if use_or else (pixels[i] & v)
+			if has_layer:
+				layer[i] = 0
+
+
+## sprite_clear_shape_alt: the shape's position set to (x, y) and its pixels taken from the picture
+## there (not clipped; here what lies outside the picture is left alone).
+func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
+	shape.pos_x = x
+	shape.pos_y = y
+	for py in shape.height:
+		var ty := y + py
+		if ty < 0 or ty >= height:
+			continue
+		for px in shape.width:
+			var tx := x + px
+			if tx >= 0 and tx < width:
+				shape.pixels[py * shape.width + px] = pixels[ty * width + tx]
+
+
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 	var has_layer := not layer.is_empty()
 	for py in shape.height:

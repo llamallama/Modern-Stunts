@@ -5,9 +5,8 @@ extends RefCounted
 ## car, opponent, time) along the top, and TEDIT's three buttons along the bottom: Select Track (the
 ## file dialog, FileSelect, over the .TRK files), the track editor, and Main Menu. Left/Right or the
 ## mouse pick, Enter or Space presses, Esc leaves. A new track draws the menu again.
-## The editor is the screen "track_editor" of Menus.screens when there is one (not yet); without it
-## the button only redraws the menu, as the original does after the editor (track_setup and
-## load_tracks_menu_shapes).
+## The editor is the screen "track_editor" of Menus.screens (TrackEditor, which runs track_setup and
+## load_tracks_menu_shapes); without it the button only redraws the menu, as the original does after it.
 
 ## trackmenu_buttons_* (dseg).
 const BUTTONS_X1 := [16, 112, 208]
@@ -35,13 +34,17 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-func run(config: Dictionary) -> void:
+## `entry` is run_tracks_menu's argument: not 0 (Drive with a track that track_setup rejects) opens the
+## editor first (loc_1156A), then the menu.
+func run(config: Dictionary, entry := 0) -> void:
 	var data := StuntsData.load_dir(screen.data_dir)
 	var preview := TrackPreview.new(screen, data)
 	screen.set_scene(preview.texture())
 	var fontn := GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
 	var tedit := ResFile.load_file(screen.data_dir.path_join("TEDIT.PRE"))
 	var leave := false
+	if entry != 0:
+		await _edit(config)
 	while not leave:
 		# loc_110ED
 		var first_blit := 0xFF  # var_6
@@ -114,18 +117,23 @@ func run(config: Dictionary) -> void:
 					break
 				drawn = 0xFF
 			elif selected == 1:
-				await screen.check_input()
-				menus.show_waiting()
-				await screen.frame()
-				menus.waitflag = 0x82
-				if menus.screens.has("track_editor"):
-					await menus.open("track_editor", config)
+				await _edit(config)
 				break
 			else:
 				leave = true
 				break
 	screen.set_scene(null)
 	preview.free_nodes()
+
+
+## loc_1156A: check_input, show_waiting, track_setup and load_tracks_menu_shapes (the editor).
+func _edit(config: Dictionary) -> void:
+	await screen.check_input()
+	menus.show_waiting()
+	await screen.frame()
+	menus.waitflag = 0x82
+	if menus.screens.has("track_editor"):
+		await menus.open("track_editor", config)
 
 
 ## td14/td15: the config's track, a replay's (Menus.take_replay) or from the file it was picked from
