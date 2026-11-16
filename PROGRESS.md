@@ -68,3 +68,4 @@
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps
