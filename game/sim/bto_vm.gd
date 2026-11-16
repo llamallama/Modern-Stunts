@@ -32,7 +32,10 @@ const PLANES_OFFSET := 0x7600  # GAME.PRE's `plan` chunk, 0x22 bytes per plane (
 ## An opponent's OPPn.PRE chunks for load_opponent_data: `sped` here, `path` at +0x100, `nam` at +0x200;
 ## a car's `simd` at +0x300 for setup_aero_trackdata. After the planes, which end at 0xBD30.
 const OPPONENT_OFFSET := 0xC000
-const FAR_SIZE := 0xC800
+## The whole far segment: detect_penalty reads td01_track_file_cpy[-1] at a path's end, whose offset wraps to
+## 0xFFFE, a word of a resource the original loaded after the trakdata (LegacyLayout.penalty_route_word).
+const FAR_SIZE := 0x10000
+const PENALTY_ALIAS := FAR_LINEAR + 0xFFFE
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -182,6 +185,12 @@ func _init() -> void:
 		_w16(_sym("terrainpos") + i * 2, i << 10)
 		_w16(_sym("terraincenterpos") + i * 2, (i << 10) + 0x200)
 		_w16(_sym("trackcenterpos2") + i * 2, (i << 10) + 0x200)
+
+
+## The word detect_penalty reads at td01_track_file_cpy[-1] (LegacyLayout.penalty_route_word).
+func set_penalty_route_word(word: int) -> void:
+	_touch()
+	_w16(PENALTY_ALIAS, word & 0xFFFF)
 
 
 ## Runs build_track_object in NativeTrack from now on, if the native library is there.
