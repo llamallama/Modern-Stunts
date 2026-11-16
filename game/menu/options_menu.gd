@@ -11,8 +11,8 @@ extends RefCounted
 ## the name picked in "replay_name"),
 ## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
 ## for the menus to play, else null.
-## Not yet (they only show the menu again): the controls (MISC "mid" and do_key/joy/mou_restext) and the
-## graphics levels (show_graphic_levels_menu; the game has no detail settings, the user's rule).
+## Greyed (a deviation, the user's rule): the controls (MISC "mid" and do_key/joy/mou_restext; arrow keys
+## only) and the graphics levels (show_graphic_levels_menu; the game has no detail settings).
 
 const BACK_COLOUR := 9  # word_407FA
 
@@ -24,6 +24,8 @@ const REPLAY := 3
 const GRAPHICS := 4
 const DOS := 5
 const DONE := 6
+## Controls and Graphics greyed (a deviation); the selection starts on Music instead of Controls.
+const GREYED := [1, 0, 0, 0, 1, 0, 0]
 
 var screen: MenuScreen
 var menus: Menus
@@ -43,7 +45,7 @@ func run(config: Dictionary) -> Variant:
 		var text := _chunk_text(misc, line[0])
 		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 	while true:
-		var pick := await Dialog.show(screen, 2, true, Menus.text(misc, "mop"), -1, -1, Dialog.BORDER_COLOUR)
+		var pick := await Dialog.show(screen, 2, true, Menus.text(misc, "mop"), -1, -1, Dialog.BORDER_COLOUR, GREYED, MUSIC)
 		match pick:
 			MUSIC:
 				config["music"] = menus.game.sound.toggle_music() if menus.game.sound != null else int(config["music"]) ^ 1
@@ -67,8 +69,6 @@ func run(config: Dictionary) -> Variant:
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 					if replay != null:
 						return replay
-			CONTROLS, GRAPHICS:
-				pass
 			_:
 				return null  # Done, Esc
 	return null
