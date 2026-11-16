@@ -2,8 +2,9 @@ class_name Race
 extends RefCounted
 ## A race: the cars (the player's first), their shared state (RaceState), the cameras, and one game
 ## tick in the order of the original's update_gamestate (seg001.asm): count the frame and the race
-## end, player_op, the camera's follow step (sub_2298C), the flying debris (sub_19BA0). Also the start
-## sequence (the truck's ramp, the car driving off) and the waiting at the start line. No scene tree.
+## end, player_op, opponent_op, the camera's follow step (sub_2298C), the flying debris (sub_19BA0),
+## the sound (audio_carstate). Also the start sequence (the truck's ramp, the car driving off), the
+## waiting at the start line, the replay buffer and the state copies. No scene tree.
 
 var map: TrackMap
 var state: RaceState
@@ -26,7 +27,6 @@ var sound: SoundBackend
 ## td16_rpl_buffer: each tick's input (game_recordedframes of them), written by record while driving
 ## and read by step_replay (game_replay_mode 2).
 var rpl := PackedByteArray()
-const BUFFER_SIZE := 0x2EE0
 ## cvxptr: a copy of the state every word_45A00 (30 seconds of) ticks, RST_CVX_NUM of them.
 const CVX_COUNT := 20
 var cvx: Array = []
@@ -63,7 +63,7 @@ func _add_car(data: CarData, opponent: bool) -> CarSim:
 ## Racing at once from `pos`, `heading` (radians): no start sequence, no waiting (tools, --place).
 func place(pos: Vector3, heading: float) -> void:
 	_reset(pos, heading)
-	set_input_mode(1)
+	state.set_input_mode(1)
 
 
 ## init_game_state(-1) after the start sequence, or a start with no sequence: the car stands at the
@@ -71,7 +71,7 @@ func place(pos: Vector3, heading: float) -> void:
 func start_waiting(pos: Vector3, heading: float) -> void:
 	_start_pos = pos
 	_start_heading = heading
-	set_input_mode(0)
+	state.set_input_mode(0)
 	_reset(pos, heading)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
@@ -95,10 +95,6 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	state.intro_active = true
 	intro_stage = 1
 	ramp_angle = 0
-
-
-func set_input_mode(mode: int) -> void:
-	state.set_input_mode(mode)
 
 
 func _reset(pos: Vector3, heading: float) -> void:
@@ -133,7 +129,7 @@ func step(input: int) -> void:
 	# update_gamestate starts the race on the first non-zero input, then keeps a copy of the state
 	# every 30 seconds
 	if state.input_mode == 0 and input != 0:
-		set_input_mode(1)
+		state.set_input_mode(1)
 	var caller_si := 80  # update_gamestate's SI: the state copy's index on the tick it keeps one
 	if state.game_frame % _cvx_interval() == 0:
 		_keep_copy()
@@ -214,14 +210,14 @@ func record(input: int) -> int:
 	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
 		player.crash(4)
 		return 2
-	if rpl.size() == BUFFER_SIZE:
+	if rpl.size() == ReplayFile.BUFFER_SIZE:
 		if state.elapsed_time1 == 0 and not buffer_asked:
 			buffer_asked = true
 			return 1
 		if cvx.size() < CVX_COUNT:
 			cvx.resize(CVX_COUNT)
 		var shift := _cvx_interval()
-		var last := BUFFER_SIZE / shift - 1
+		var last := ReplayFile.BUFFER_SIZE / shift - 1
 		for i in last:
 			cvx[i] = cvx[i + 1] if i + 1 < cvx.size() else null
 			if cvx[i] != null:

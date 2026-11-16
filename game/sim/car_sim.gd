@@ -14,8 +14,6 @@ const INPUT_STEER_RIGHT := 4
 const INPUT_STEER_LEFT := 8
 
 const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
-const WORLD_MIN := 60.0
-const WORLD_MAX := 30660.0
 ## position.z is the original's Z minus this, so it runs from -30720 to 0.
 const Z_OFFSET := 30720.0
 const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
@@ -62,13 +60,13 @@ var surface_whl: Array[int] = [1, 1, 1, 1]
 var crash_state := 0
 ## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
 var is_braking := false
-## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
-## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
-## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and opponent_op, 2 and 4 tyre marks,
-## 0x10 a wall, 0x20 a hard landing).
-var is_accelerating := false
 ## field_C8: the car touched the other one and has not moved freely since.
 var touching := false
+## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
+## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
+## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and
+## opponent_op, 2 and 4 tyre marks, 0x10 a wall, 0x20 a hard landing).
+var is_accelerating := false
 var speed_diff := 0
 var demanded_grip := 0
 var grip_sum := 0
@@ -98,8 +96,6 @@ var wheel_fall: Array[int] = [0, 0, 0, 0]
 ## (negative when the left side is higher).
 var pitch := 0.0
 var roll := 0.0
-## Wheel contact positions after the last tick, original coordinates (x east, z north).
-var wheel_xz: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
 # The heading is in 1/1024 turns; 0 faces north and positive turns right.
@@ -110,8 +106,6 @@ var heading_units := 512
 var yaw: float:
 	get:
 		return heading_units * TAU / TWO_PI_UNITS
-
-
 
 
 ## A car on its own gets its own RaceState (pictures, tools); Race gives every car the same one.
@@ -245,21 +239,16 @@ func _grip_residue(speed_before: int, speed2_before: int, caller_si: int) -> voi
 	if not on_ground:
 		return
 	var combined := _s16(car.grip << 1)
-	var sliding_sum := 0
-	for surface in surface_whl:
-		sliding_sum = _s16(sliding_sum + (car.surface_grip[surface] if surface < car.surface_grip.size() else 0))
+	var sliding_sum := _s16(_surface_grip())
 	r[0] = -1 if sliding_sum < 0 else 0
 	r[1] = combined
 	r[2] = -1 if combined < 0 else 0
 	if demanded_grip <= grip_sum:
 		return
-	var grass := 0
-	for surface in surface_whl:
-		if surface == TrackMap.GRASS:
-			grass += 1
+	var grass := _grass_wheels()
 	var grip_speed := speed_before
 	if grass > 0:
-		speed2_before = (speed2_before - speed2_before / GRASS_DECEL_DIV[grass]) & 0xFFFF
+		speed2_before = _grass_slowed(speed2_before, grass)
 		grip_speed = speed2_before
 	var shr8 := (grip_speed & 0xFFFF) >> 8
 	var square := (shr8 * shr8) & 0xFFFFFFFF
@@ -458,22 +447,16 @@ func _update_grip() -> void:
 		front_wheel_angle = 0
 		sliding = false
 		return
-	var grass := 0
-	for surface in surface_whl:
-		if surface == TrackMap.GRASS:
-			grass += 1
+	var grass := _grass_wheels()
 	if grass > 0:
-		speed2 = (speed2 - speed2 / GRASS_DECEL_DIV[grass]) & 0xFFFF
+		speed2 = _grass_slowed(speed2, grass)
 		speed = speed2
 	var initial := _s16(steering_angle + wheel_angle36)
 	var wheel := initial  # var_C
 	var speed8 := speed >> 8
 	var turn := _s16(absi(wheel)) >> 3
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
-	var grip_words := 0
-	for surface in surface_whl:
-		grip_words += car.surface_grip[surface] if surface < car.surface_grip.size() else 0
-	var combined := _s16((_s16(car.grip * 2) * _s16(grip_words)) >> 10)
+	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent:
@@ -549,7 +532,30 @@ func _update_grip() -> void:
 	slip = 0
 
 
-## A signed 16 bit word, as the original's arithmetic keeps it.
+## update_grip's count of the wheels on grass.
+func _grass_wheels() -> int:
+	var grass := 0
+	for surface in surface_whl:
+		if surface == TrackMap.GRASS:
+			grass += 1
+	return grass
+
+
+## update_grip's grass slowdown of `v` with `grass` wheels on grass (grassDecelDivTab).
+static func _grass_slowed(v: int, grass: int) -> int:
+	return (v - v / GRASS_DECEL_DIV[grass]) & 0xFFFF
+
+
+## The sum of SIMD.sliding over the four wheels' surfaces (car_surfacegrip_sum's operand).
+func _surface_grip() -> int:
+	var total := 0
+	for surface in surface_whl:
+		total += car.surface_grip[surface] if surface < car.surface_grip.size() else 0
+	return total
+
+
+## A signed 16 bit word, as the original's arithmetic keeps it (CarWheels, Debris and IntroDrive use it
+## too).
 static func _s16(v: int) -> int:
 	v &= 0xFFFF
 	return v - 0x10000 if v >= 0x8000 else v
@@ -702,8 +708,9 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 
 
 ## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
-## something, 2 fell in water, 3 crossed the finish line, 4 the time limit (not called yet), 5 a hard
-## hit that also stops the car. Only the player's call counts towards the end of the race.
+## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
+## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
+## towards the end of the race.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return

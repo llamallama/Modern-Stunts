@@ -13,7 +13,8 @@ var fps := CarSim.TICKS_PER_SECOND
 var elapsed_time1 := 0
 ## state.game_frame (counted from the first step).
 var game_frame := 0
-## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a car directly keep 1.
+## state.game_inputmode: 0 before the first input, 1 racing, 2 the 3D intro's drive (init_plantrak).
+## Tools that drive a car directly keep 1.
 var input_mode := 1
 ## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
 var intro_active := false
@@ -41,10 +42,6 @@ var follow_opponent := false
 var sound_events: Array = []
 const SOUND_CRASH := 0
 const SOUND_HIT := 1
-## The race's statistics (GAMESTATE game_travDist ... game_jumpCount): the player's speed2 added up
-## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
-## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
-## player's speed at its crash, the highest speed of either car and the player's jumps.
 ## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
 ## residue, checked against the original's state dumps): the contact distances update_player_state starts
 ## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car
@@ -54,6 +51,10 @@ const SOUND_HIT := 1
 var residue_grip := PackedInt32Array([0, 0, 0, 0])
 var residue_plane := PackedInt32Array([0, 0, 0, 0])
 var residue_opp := PackedInt32Array([0, 0, 0, 0])
+## The race's statistics (GAMESTATE game_travDist ... game_jumpCount): the player's speed2 added up
+## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
+## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
+## player's speed at its crash, the highest speed of either car and the player's jumps.
 var trav_dist := 0
 var total_finish := 0
 var field_144 := 0
@@ -65,6 +66,8 @@ var top_speed := 0
 var jump_count := 0
 ## gState_*: the statistics as update_crash_state last copied them (the evaluation screen reads these).
 var stats := {}
+## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
+var eval_replay := false
 var _vm: BtoVm
 
 
@@ -94,10 +97,6 @@ func reset(sign_count: int) -> void:
 	signs_hit.clear()
 	signs_hit.resize(sign_count)
 	debris.clear()
-
-
-## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
-var eval_replay := false
 
 
 ## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation

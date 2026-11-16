@@ -22,7 +22,7 @@ var car_height := 0
 var wheel_coords: Array[Vector3] = []
 ## Collision box: half width, height, half length, bounding radius (world units).
 var collide_box := Vector4.ZERO
-## Air resistance per speed >> 10, built like restunts' setup_aero_trackdata.
+## Air resistance per speed >> 10, built as setup_aero_trackdata (seg001.asm) builds td04_aerotable_pl.
 var aero_table := PackedInt32Array()
 ## Dashboard data (SIMD steeringdots ... revpoints): positions in the 320x200 picture.
 ## steeringdots: byte pairs (x, y), index 0 is the straight-ahead mark.

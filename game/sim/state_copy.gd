@@ -15,8 +15,6 @@ const EXCLUDED := {
 	"TrackGuide": ["penalty_time", "show_penalty"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
-## Classes whose objects belong to the race state (copied into, never replaced).
-const OWNED := ["RaceState", "CarSim", "CarWheels", "TrackGuide", "CameraRig", "Debris"]
 ## The interpreter's state bytes (state.game_vec1 to state.field_45E).
 const VM_FROM := "state.game_vec1"
 const VM_TO := "state.field_45E"

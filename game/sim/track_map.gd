@@ -1,8 +1,8 @@
 class_name TrackMap
 extends RefCounted
-## A track as the original game sees it. Runs the original's track_setup and
-## build_track_object through BtoVm (build_track_object in its NativeTrack when there is one): surface, plane and walls per point, solid
-## objects per tile, and the warning signs the original adds along the path.
+## A track as the original game sees it. Runs the original's track_setup and build_track_object
+## through BtoVm (build_track_object in its NativeTrack when there is one): surface, plane and walls
+## per point, solid objects per tile, and the warning signs the original adds along the path.
 ##
 ## Coordinates are the original's: +X east, +Y up, +Z north, 1024 units per tile.
 ## A tile's row here is Z >> 10: `items` in file order, `terrain` reversed.
@@ -20,16 +20,13 @@ const WATER := 5
 const NO_WALL := -1
 const DEFAULT_WALL_HEIGHT := -12
 const PLATEAU_HEIGHT := 450
-## Wheels higher than this above the terrain are on the elevated level (0x186).
-const ELEVATED_Y := 0x186
-const RAISED_WALL_HEIGHT := 0x2A
 
 ## Collision boxes: half width, height, half length, bounding radius (dseg.asm).
 const OBJECT_BOX := Vector4(1, 10, 1, 10)  # unk_3BD6A
 const SIGN_BOX := Vector4(5, 40, 5, 10)  # unk_3BD5A
 const GATE_BOX := Vector4(6, 121, 6, 9)  # unk_3BD62
 
-var items := PackedByteArray()  # memory order, row 0 = north
+var items := PackedByteArray()  # file order: row 0 is the southmost (Z >> 10)
 var terrain := PackedByteArray()
 ## Wall segments from GAME.PRE: [orientation, x, z] per wall index.
 var walls: Array[Vector3i] = []
@@ -51,8 +48,7 @@ class TrackPlane:
 	var xy := 0
 	var origin := Vector3i.ZERO
 	var normal := Vector3i.ZERO  # 8192 = unit length
-	var rotation := Basis.IDENTITY  # maps plane axes to world axes
-	var matrix := PackedInt32Array()  # the same as the original's 9 words (Mat14)
+	var matrix := PackedInt32Array()  # the original's 9 words, plane axes to world axes (Mat14)
 
 
 class Hit:
@@ -71,7 +67,6 @@ class Hit:
 	var center := Vector2.ZERO
 	## byte_4392C: false on the upper part of a ramp or on an elevated deck.
 	var low_flag := true
-	var wall_orient_mod := 0
 
 
 static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := PackedByteArray()) -> TrackMap:
@@ -91,12 +86,8 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		p.xy = plane_chunk.decode_s16(o + 2)
 		p.origin = Vector3i(plane_chunk.decode_s16(o + 4), plane_chunk.decode_s16(o + 6), plane_chunk.decode_s16(o + 8))
 		p.normal = Vector3i(plane_chunk.decode_s16(o + 10), plane_chunk.decode_s16(o + 12), plane_chunk.decode_s16(o + 14))
-		var c := PackedFloat32Array()
 		for k in 9:
 			p.matrix.append(plane_chunk.decode_s16(o + 16 + k * 2))
-			c.append(plane_chunk.decode_s16(o + 16 + k * 2) / 16384.0)
-		# stored column by column
-		p.rotation = Basis(Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5]), Vector3(c[6], c[7], c[8]))
 		m.planes.append(p)
 	m.vm.planes = m.planes
 	m.vm.load_planes(plane_chunk)
@@ -104,7 +95,7 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 	m._run_track_setup()
 	# state.game_inputmode: 0 before the start, when build_track_object raises the
 	# start line's east half (planes 0x83/0x84); 1 while racing. Tools keep 1;
-	# CarSim.set_input_mode changes it for the pre-race state.
+	# RaceState.set_input_mode changes it for the pre-race state.
 	m.vm.set_byte("state.game_inputmode", 1)
 	m.vm.attach_native()  # build_track_object in C++ when the native library is there
 	return m
@@ -123,17 +114,22 @@ func _run_track_setup() -> void:
 		sign_tiles[i] = vm.far_byte("trackdata19", i)
 
 
-## restunts plane_origin_op: height above the plane the probe found, measured
-## along the plane normal (negative below it), integer arithmetic like the
-## original. Level planes (0-3) just compare heights.
+## plane_origin_op for the plane the probe found (or `plane`): the height above it at (x, y, z).
 func height_above(hit: Hit, x: int, y: int, z: int, plane := -1) -> int:
 	var idx := hit.plane if plane < 0 else plane
-	var p := planes[idx]
-	var oy := p.origin.y + hit.terrain_height
+	return plane_origin_op(planes[idx], idx, hit.terrain_height, int(hit.center.x), int(hit.center.y), x, y, z)
+
+
+## plane_origin_op (seg001.asm): the height above plane `p` (index `idx`) at (x, y, z), measured along
+## its normal (negative below it), with the ground level shifted by `terrain_height` and the plane's
+## origin relative to the element centre (`cx`, `cz`); integer arithmetic like the original. Level
+## planes (0-3) just compare heights.
+static func plane_origin_op(p: TrackPlane, idx: int, terrain_height: int, cx: int, cz: int, x: int, y: int, z: int) -> int:
+	var oy := p.origin.y + terrain_height
 	if idx < 4:
 		return y - oy
-	var dx := x - (p.origin.x + int(hit.center.x))
-	var dz := z - (p.origin.z + int(hit.center.y))
+	var dx := x - (p.origin.x + cx)
+	var dz := z - (p.origin.z + cz)
 	var sum := p.normal.x * dx + p.normal.z * dz + p.normal.y * (y - oy)
 	return int(sum / 0x2000)  # truncates toward zero like the original's long division
 
@@ -162,7 +158,7 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same with full 3D positions in world units (x east, y up, z south).
+## Same with full 3D positions in world units (x east, y up, z north).
 func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
 	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()

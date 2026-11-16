@@ -2,8 +2,8 @@ class_name NativeProgram
 extends RefCounted
 ## BtoData's translated program, jump tables and driver offsets packed into ints for the C++
 ## interpreter (native/src/bto_core.h: NativeSound, NativeTrack), once per run. An instruction is
-## RECORD ints: opcode, bits, then the destination and the source as kind, a, b, c, d (kind -1 none, 0 register, 1 immediate,
-## 2 memory, 3 pc, 4 table index and register, 5 native index).
+## RECORD ints: opcode, bits, then the destination and the source as kind, a, b, c, d (kind -1 none,
+## 0 register, 1 immediate, 2 memory, 3 pc, 4 table index and register, 5 native index).
 
 const RECORD := 12
 
@@ -27,7 +27,7 @@ static func load_into(native: Object) -> void:
 ## tables, driver offsets and the helpers' tables.
 static func load_program(native: Object) -> void:
 	if _program.is_empty():
-		_table_names = BtoData.TABLES.keys()
+		_load_table_names()
 		for name in _table_names:
 			_tables.append(PackedInt32Array(BtoData.TABLES[name]))
 		for offset in BtoData.DRIVER:
@@ -41,8 +41,7 @@ static func load_program(native: Object) -> void:
 
 ## Packs `program` (BtoData.PROGRAM's form); the native names it calls are added to `natives`.
 static func pack(program: Array, natives: PackedStringArray) -> PackedInt32Array:
-	if _table_names.is_empty():
-		_table_names = BtoData.TABLES.keys()
+	_load_table_names()
 	var out := PackedInt32Array()
 	out.resize(program.size() * RECORD)
 	var at := 0
@@ -53,6 +52,12 @@ static func pack(program: Array, natives: PackedStringArray) -> PackedInt32Array
 		_operand(out, at + 7, ins[3], natives)
 		at += RECORD
 	return out
+
+
+## The jump tables' names in BtoData.TABLES' order (a table operand's index), once.
+static func _load_table_names() -> void:
+	if _table_names.is_empty():
+		_table_names = BtoData.TABLES.keys()
 
 
 static func _operand(out: PackedInt32Array, at: int, o, natives: PackedStringArray) -> void:
