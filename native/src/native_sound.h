@@ -74,6 +74,12 @@ public:
 	void add_timer_callback(int offset, int segment);
 	void remove_timer_callback(int offset, int segment);
 
+	// BtoVm's timer waits (game/sim/gd_sound_machine.gd): the counter's and timer_copy_unk's offsets,
+	// waits that take their time while samples are made, a routine waiting, its rest at once
+	void set_timer_symbols(int counter_at, int copy_at);
+	void set_timer_waits(bool on);
+	bool is_waiting() const;
+	void finish_waits();
 	void lock();
 	void unlock();
 	// the next frames samples, the timer callbacks run at their rate in between

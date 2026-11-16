@@ -17,7 +17,7 @@ enum Op {
 enum Native {
 	N_UNKNOWN, N_SIN, N_COS, N_POLAR_ANGLE, N_POLAR_RADIUS, N_LMUL, N_LDIV, N_ULDIV, N_COMPARE_DS_SS,
 	N_TIMER_REG, N_TIMER_REMOVE, N_NOTHING, N_REPLAY_UNK2, N_FATAL, N_TOUPPER, N_MAKE_FILENAME,
-	N_LOAD_BINARY, N_LOAD_DECOMP, N_LOCATE_FATAL, N_LOCATE_NOFATAL,
+	N_LOAD_BINARY, N_LOAD_DECOMP, N_LOCATE_FATAL, N_LOCATE_NOFATAL, N_TIMER_COPY, N_TIMER_WAIT,
 };
 
 const std::unordered_map<std::string, int> NATIVES = {
@@ -25,7 +25,7 @@ const std::unordered_map<std::string, int> NATIVES = {
 	{"__aFlmul", N_LMUL}, {"__aFldiv", N_LDIV}, {"__aFuldiv", N_ULDIV}, {"compare_ds_ss", N_COMPARE_DS_SS},
 	{"timer_reg_callback", N_TIMER_REG}, {"timer_remove_callback", N_TIMER_REMOVE},
 	{"add_exit_handler", N_NOTHING}, {"nopsub_3219D", N_NOTHING}, {"flush_stdin", N_NOTHING},
-	{"mmgr_release", N_NOTHING}, {"timer_copy_counter", N_NOTHING}, {"timer_wait_for_dx", N_NOTHING},
+	{"mmgr_release", N_NOTHING}, {"timer_copy_counter", N_TIMER_COPY}, {"timer_wait_for_dx", N_TIMER_WAIT},
 	{"replay_unk2", N_REPLAY_UNK2}, {"far ptr fatal_error", N_FATAL}, {"toupper", N_TOUPPER},
 	{"audio_make_filename", N_MAKE_FILENAME}, {"file_load_binary_nofatal", N_LOAD_BINARY},
 	{"file_decomp_nofatal", N_LOAD_DECOMP}, {"locate_shape_fatal", N_LOCATE_FATAL},
@@ -260,6 +260,9 @@ void BtoCore::shift(int op, const BtoIns &ins) {
 // --- running ---
 
 void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
+	if (waiting) {
+		finish_waits();  // its stack is where this call's goes
+	}
 	for (int64_t &r : regs) {
 		r = 0;
 	}
@@ -273,6 +276,72 @@ void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
 	push(END);
 	pc = entry;
 	run();
+	pause_if_blocked();
+}
+
+int64_t BtoCore::r32u(int64_t a) {
+	return r16(a) | (r16(a + 2) << 16);
+}
+
+void BtoCore::timer_tick() {
+	int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
+	w16(counter_at, count & 0xFFFF);
+	w16(counter_at + 2, count >> 16);
+	auto callbacks = timer_callbacks;
+	for (const auto &cb : callbacks) {
+		call_far_proc(cb.first, cb.second, {});
+	}
+	if (waiting) {
+		resume();
+	}
+}
+
+void BtoCore::resume() {
+	if (!waiting) {
+		return;
+	}
+	for (int i = 0; i < 8; i++) {
+		regs[i] = paused.regs[i];
+	}
+	zf = paused.zf;
+	sf = paused.sf;
+	of = paused.of;
+	cf = paused.cf;
+	pc = paused.pc;
+	es = paused.es;
+	ds = paused.ds;
+	ss = paused.ss;
+	cs = paused.cs;
+	waiting = false;
+	run();
+	pause_if_blocked();
+}
+
+void BtoCore::finish_waits() {
+	bool on = timer_waits;
+	timer_waits = false;
+	resume();
+	timer_waits = on;
+}
+
+void BtoCore::pause_if_blocked() {
+	if (!blocked) {
+		return;
+	}
+	blocked = false;
+	waiting = true;
+	for (int i = 0; i < 8; i++) {
+		paused.regs[i] = regs[i];
+	}
+	paused.zf = zf;
+	paused.sf = sf;
+	paused.of = of;
+	paused.cf = cf;
+	paused.pc = pc;
+	paused.es = es;
+	paused.ds = ds;
+	paused.ss = ss;
+	paused.cs = cs;
 }
 
 void BtoCore::call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args) {
@@ -281,7 +350,8 @@ void BtoCore::call_far_proc(int64_t offset, int64_t segment, const std::vector<i
 	}
 	es = ds = ss = 0;
 	cs = CODE_SEG;
-	regs[4] = STACK_TOP;
+	// below a waiting routine's stack, as the interrupt runs on the stack it finds
+	regs[4] = waiting ? ((paused.regs[4] - 0x40) & 0xFFFF) : STACK_TOP;
 	for (size_t i = args.size(); i-- > 0;) {
 		push(args[i]);
 	}
@@ -528,6 +598,18 @@ void BtoCore::call(const BtoOperand &target) {
 		}
 		case N_NOTHING:
 			break;
+		case N_TIMER_COPY: {  // timer_copy_unk = timer_callback_counter + the ticks given
+			int64_t until = (r32u(counter_at) + r32u(sp)) & 0xFFFFFFFF;
+			w16(copy_at, until & 0xFFFF);
+			w16(copy_at + 2, until >> 16);
+			break;
+		}
+		case N_TIMER_WAIT:  // until timer_callback_counter reaches timer_copy_unk (unsigned)
+			if (timer_waits && r32u(counter_at) < r32u(copy_at)) {
+				blocked = true;
+				pc -= 1;  // the call again when it goes on
+			}
+			break;
 		case N_REPLAY_UNK2:
 			pop();  // called as `push cs; call near ptr`: its retf would take that word off the stack
 			break;
@@ -570,7 +652,7 @@ void BtoCore::call(const BtoOperand &target) {
 void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
-	while (pc != END) {
+	while (pc != END && !blocked) {
 		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
 			error("original routine did not finish");
 			return;

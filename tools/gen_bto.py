@@ -547,7 +547,7 @@ symbols['simd_opponent'] = labels['simd_opponent']
 for name in ('audio_filetemp', 'audiodriverstring', 'audiodriverstring2', 'audiodriverbinary', 'unk_3E7FC', 'unk_3E82C',
              'aEng1', 'aEng', 'word_43964', 'word_4408C', 'byte_459D8', 'byte_42D26', 'byte_42D2A', 'word_44D1E',
              'word_449E4', 'word_443F4', 'byte_3BE02', 'word_4499C', 'byte_442E4', 'word_46468', 'byte_449DA',
-             'byte_46467', 'trackdata9'):
+             'byte_46467', 'trackdata9', 'timer_callback_counter', 'timer_copy_unk'):
     symbols[name] = labels[name]
 for path in ('game_vec3', 'game_frame_in_sec', 'game_frames_per_sec'):
     symbols['state.' + path] = labels['state'] + nested('GAMESTATE', [path])[0]

@@ -42,6 +42,14 @@ public:
 	bool zf = false, sf = false, of = false, cf = false;
 	int64_t pc = 0, es = 0, ds = 0, ss = 0, cs = CODE_SEG;
 	std::vector<std::pair<int64_t, int64_t>> timer_callbacks;
+	// BtoVm's timer waits: timer_callback_counter and timer_copy_unk (data segment offsets), the waits
+	// taking their time (timer_waits), a routine paused in timer_wait_for_dx (waiting)
+	int64_t counter_at = -1, copy_at = -1;
+	bool timer_waits = false;
+	bool waiting = false;
+	void timer_tick();
+	void resume();
+	void finish_waits();
 	int64_t heap = HEAP_SEG;
 	int64_t filetemp_at = 0;
 	int32_t sintab[257] = {};
@@ -71,6 +79,14 @@ public:
 
 private:
 	std::vector<int32_t> native_ids;
+	bool blocked = false;
+	struct Paused {
+		int64_t regs[8];
+		bool zf, sf, of, cf;
+		int64_t pc, es, ds, ss, cs;
+	} paused = {};
+	void pause_if_blocked();
+	int64_t r32u(int64_t a);
 	uint8_t scratch = 0;
 
 	uint8_t &at(int64_t a);

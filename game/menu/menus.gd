@@ -96,7 +96,7 @@ func run() -> void:
 				var pick := await run_menu()
 				match pick:
 					-1:
-						audio_unload()  # _prepare_intro
+						await audio_unload()  # _prepare_intro
 						state = "intro"
 					0:
 						await drive()
@@ -118,10 +118,20 @@ func file_load_audiores(song: String, voice: String, part: String) -> void:
 		game.sound.play_song(song, voice, part)
 
 
-## audio_unload: the song stops.
+## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
-	if game.sound != null:
-		game.sound.stop_song()
+	if game.sound == null:
+		return
+	game.sound.stop_song()
+	# the fade is about 1.5 seconds of the sound's own timer; should nothing move that timer on (no
+	# audio output), the rest passes at once after 3 seconds of frames
+	var waited := 0.0
+	while game.sound.busy():
+		if waited > 3.0:
+			game.sound.finish_waits()
+			break
+		await screen.frame()
+		waited += screen.get_process_delta_time()
 
 
 ## is_audioloaded.
@@ -145,7 +155,7 @@ func open(id: String, cfg: Dictionary) -> Variant:
 ## first picture covers it.
 func drive() -> void:
 	while true:
-		audio_unload()  # _init_replay
+		await audio_unload()  # _init_replay
 		show_waiting()
 		await screen.frame()
 		race_view = await game.run_game(config)
@@ -210,7 +220,7 @@ func run_intro_looped() -> int:
 	var res := screen.load_pvs("sdtitl")
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
-	audio_unload()
+	await audio_unload()
 	return key
 
 

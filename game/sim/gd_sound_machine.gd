@@ -96,6 +96,20 @@ func remove_timer_callback(offset: int, segment: int) -> void:
 	vm.timer_callbacks.erase([offset, segment])
 
 
+## The timer waits of the sound code take their time (BtoVm.timer_waits): on while samples are made.
+func set_timer_waits(on: bool) -> void:
+	vm.timer_waits = on
+
+
+## A routine of the sound code is waiting on the timer.
+func is_waiting() -> bool:
+	return vm.waiting
+
+
+func finish_waits() -> void:
+	vm.finish_waits()
+
+
 func lock() -> void:
 	_lock.lock()
 
@@ -115,8 +129,7 @@ func render(frames: int) -> PackedVector2Array:
 		# one timer tick's worth at a time, the chip included, so the game's thread never waits long
 		_lock.lock()
 		if _owed < 1.0:
-			for cb in vm.timer_callbacks.duplicate():
-				vm.call_far_proc(cb[0], cb[1], [])
+			vm.timer_tick()
 			_owed += sample_rate() / TIMER_HZ
 		var n := mini(frames - out.size(), int(_owed))
 		if _mt:

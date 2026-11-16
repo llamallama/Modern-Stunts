@@ -357,6 +357,23 @@ void NativeSound::remove_timer_callback(int offset, int segment) {
 	}
 }
 
+void NativeSound::set_timer_symbols(int counter_at, int copy_at) {
+	core.counter_at = counter_at;
+	core.copy_at = copy_at;
+}
+
+void NativeSound::set_timer_waits(bool on) {
+	core.timer_waits = on;
+}
+
+bool NativeSound::is_waiting() const {
+	return core.waiting;
+}
+
+void NativeSound::finish_waits() {
+	core.finish_waits();
+}
+
 void NativeSound::lock() {
 	mutex.lock();
 }
@@ -372,10 +389,7 @@ void NativeSound::produce(float *out, int frames) {
 		// one timer tick's worth at a time, so the game's thread never waits long
 		std::lock_guard<std::mutex> guard(mutex);
 		if (owed < 1.0) {
-			auto callbacks = core.timer_callbacks;
-			for (const auto &cb : callbacks) {
-				core.call_far_proc(cb.first, cb.second, {});
-			}
+			core.timer_tick();
 			owed += rate / TIMER_HZ;
 		}
 		int n = std::min(frames - done, int(owed));
@@ -456,6 +470,10 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_heap", "value"), &NativeSound::set_heap);
 	ClassDB::bind_method(D_METHOD("add_timer_callback", "offset", "segment"), &NativeSound::add_timer_callback);
 	ClassDB::bind_method(D_METHOD("remove_timer_callback", "offset", "segment"), &NativeSound::remove_timer_callback);
+	ClassDB::bind_method(D_METHOD("set_timer_symbols", "counter_at", "copy_at"), &NativeSound::set_timer_symbols);
+	ClassDB::bind_method(D_METHOD("set_timer_waits", "on"), &NativeSound::set_timer_waits);
+	ClassDB::bind_method(D_METHOD("is_waiting"), &NativeSound::is_waiting);
+	ClassDB::bind_method(D_METHOD("finish_waits"), &NativeSound::finish_waits);
 	ClassDB::bind_method(D_METHOD("lock"), &NativeSound::lock);
 	ClassDB::bind_method(D_METHOD("unlock"), &NativeSound::unlock);
 	ClassDB::bind_method(D_METHOD("render", "frames"), &NativeSound::render);

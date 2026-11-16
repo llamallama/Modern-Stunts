@@ -126,6 +126,15 @@ var port_in := Callable()
 var port_out := Callable()
 ## The sound engine's timer callbacks (timer_reg_callback), [offset, segment] far pointers.
 var timer_callbacks: Array = []
+## The original's timer waits (timer_copy_counter, timer_wait_for_dx on timer_callback_counter, which
+## timer_tick adds 1 to as the interrupt does). With `timer_waits` on (a machine whose samples are
+## being made), a routine that waits for a count not yet reached pauses (`waiting`) with its registers
+## kept; timer_tick runs the callbacks below its stack and then lets it go on. Off, the waits pass at
+## once.
+var timer_waits := false
+var waiting := false
+var _blocked := false
+var _paused := []
 ## Loads a file of the game folder by name for the sound engine (file_load_binary_nofatal): -> bytes, empty if missing.
 var file_loader := Callable()
 var _heap := HEAP_SEG
@@ -333,6 +342,8 @@ func _start(entry: String, args: Array) -> void:
 
 ## call_proc with the routine's program counter.
 func call_at(entry: int, args: Array) -> void:
+	if waiting:
+		finish_waits()  # its stack is where this call's goes
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
 	es = 0
 	ds = 0
@@ -346,11 +357,60 @@ func call_at(entry: int, args: Array) -> void:
 	_push(END)
 	pc = entry
 	_run()
+	_pause_if_blocked()
+
+
+## timer_intr_callback: timer_callback_counter goes up by 1, the callbacks run, then a routine waiting
+## on the count goes on.
+func timer_tick() -> void:
+	var at: int = _sym("timer_callback_counter")
+	var count := ((_r16(at) | (_r16(at + 2) << 16)) + 1) & 0xFFFFFFFF
+	_w16(at, count & 0xFFFF)
+	_w16(at + 2, count >> 16)
+	for cb in timer_callbacks.duplicate():
+		call_far_proc(cb[0], cb[1], [])
+	if waiting:
+		resume()
+
+
+## The waiting routine goes on from its wait, until it returns or waits again.
+func resume() -> void:
+	if not waiting:
+		return
+	regs = (_paused[0] as Array[int]).duplicate()
+	zf = _paused[1]
+	sf = _paused[2]
+	of = _paused[3]
+	cf = _paused[4]
+	pc = _paused[5]
+	es = _paused[6]
+	ds = _paused[7]
+	ss = _paused[8]
+	cs = _paused[9]
+	waiting = false
+	_run()
+	_pause_if_blocked()
+
+
+## The waiting routine runs to its end with its remaining waits passing at once.
+func finish_waits() -> void:
+	var on := timer_waits
+	timer_waits = false
+	resume()
+	timer_waits = on
+
+
+func _pause_if_blocked() -> void:
+	if not _blocked:
+		return
+	_blocked = false
+	waiting = true
+	_paused = [regs.duplicate(), zf, sf, of, cf, pc, es, ds, ss, cs]
 
 
 func _run() -> void:
 	var guard := 0
-	while pc != END:
+	while pc != END and not _blocked:
 		guard += 1
 		if guard > 50000000:  # the MT-32 song fade-out busy-waits about 12 million
 			push_error("original routine did not finish")
@@ -762,8 +822,19 @@ func _call(target: Array) -> void:
 				timer_callbacks.append([_r16(regs[4]), _r16(regs[4] + 2)])
 		"timer_remove_callback":
 			timer_callbacks.erase([_r16(regs[4]), _r16(regs[4] + 2)])
-		"add_exit_handler", "nopsub_3219D", "flush_stdin", "mmgr_release", "timer_copy_counter", "timer_wait_for_dx", "replay_unk2":
+		"add_exit_handler", "nopsub_3219D", "flush_stdin", "mmgr_release", "replay_unk2":
 			pass
+		"timer_copy_counter":  # timer_copy_unk = timer_callback_counter + the ticks given
+			var count := _r16(_sym("timer_callback_counter")) | (_r16(_sym("timer_callback_counter") + 2) << 16)
+			var until := (count + (_r16(regs[4]) | (_r16(regs[4] + 2) << 16))) & 0xFFFFFFFF
+			_w16(_sym("timer_copy_unk"), until & 0xFFFF)
+			_w16(_sym("timer_copy_unk") + 2, until >> 16)
+		"timer_wait_for_dx":  # until timer_callback_counter reaches timer_copy_unk (unsigned)
+			var count := _r16(_sym("timer_callback_counter")) | (_r16(_sym("timer_callback_counter") + 2) << 16)
+			var until := _r16(_sym("timer_copy_unk")) | (_r16(_sym("timer_copy_unk") + 2) << 16)
+			if timer_waits and count < until:
+				_blocked = true
+				pc -= 1  # the call again when it goes on
 		"far ptr fatal_error":
 			push_error("original fatal_error: " + _string(_r16(regs[4])))
 			pc = END
@@ -871,7 +942,8 @@ func call_far_proc(offset: int, segment: int, args: Array) -> void:
 	ds = 0
 	ss = 0
 	cs = CODE_SEG
-	regs[4] = STACK_TOP
+	# below a waiting routine's stack, as the interrupt runs on the stack it finds
+	regs[4] = ((_paused[0][4] - 0x40) & 0xFFFF) if waiting else STACK_TOP
 	for i in range(args.size() - 1, -1, -1):
 		_push(args[i])
 	_w16(ARGS + 0xF0, offset)
