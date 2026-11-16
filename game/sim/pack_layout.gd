@@ -1,0 +1,264 @@
+class_name PackLayout
+extends RefCounted
+## A resource as the original holds it in memory, bytes past its end included: file_decomp unpacks in
+## place (the packed file read to the end of a buffer of the unpacked size plus 4 paragraphs, each pass
+## written from the start, a pass's output moved to the end for the next), so the bytes after the
+## resource are what the passes left there. load_opponent_data reads its route costs as sped[element],
+## up to 255 bytes on from the 16-byte chunk. Chocolate Stunts' file_decomp_internal with tail_bytes
+## (file_decomp.c), byte for byte, overshoots included; an unpacked .RES gets zeros after it.
+
+const PARAGRAPH := 16
+
+
+## `path`'s bytes as loaded with `tail` extra bytes kept (file_load_resfile_with_tail).
+static func load_with_tail(path: String, tail: int) -> PackedByteArray:
+	var raw := FileAccess.get_file_as_bytes(path)
+	if path.to_upper().ends_with(".RES") or raw.size() < 4:
+		var plain := raw.duplicate()
+		plain.resize((_paras(raw.size()) + _paras(tail)) * PARAGRAPH)
+		return plain
+	return unpack_with_tail(raw, tail)
+
+
+static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
+	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
+	var decomp := _paras(size)
+	var retained := decomp + _paras(tail)
+	decomp += 4
+	var buf := PackedByteArray()
+	buf.resize(maxi(retained, decomp) * PARAGRAPH)
+	var src := (decomp - _paras(raw.size())) * PARAGRAPH
+	for i in raw.size():
+		buf[src + i] = raw[i]
+	var passes := buf[src]
+	if passes & 0x80:
+		passes &= 0x7F
+		src += 4
+	else:
+		passes = 1
+	while passes > 0:
+		var length: int
+		match buf[src]:
+			1:
+				length = _rle(buf, src, decomp)
+			2:
+				length = _vle(buf, src)
+			_:
+				return PackedByteArray()
+		passes -= 1
+		if passes > 0:
+			src = _relocate(buf, decomp, length)
+	buf.resize(retained * PARAGRAPH)
+	return buf
+
+
+static func _paras(length: int) -> int:
+	return (length + PARAGRAPH - 1) / PARAGRAPH
+
+
+## file_relocate_decomp_output: the pass's output, whole paragraphs, moved to the buffer's end.
+static func _relocate(buf: PackedByteArray, decomp: int, length: int) -> int:
+	var paras := _paras(length)
+	var to := (decomp - paras) * PARAGRAPH
+	var copy := buf.slice(0, paras * PARAGRAPH)
+	for i in copy.size():
+		buf[to + i] = copy[i]
+	return to
+
+
+static func _set(buf: PackedByteArray, at: int, value: int) -> void:
+	if at < buf.size():
+		buf[at] = value
+
+
+static func _byte(buf: PackedByteArray, at: int) -> int:
+	return buf[at] if at < buf.size() else 0
+
+
+static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
+	var length := _byte(buf, src + 1) | (_byte(buf, src + 2) << 8) | (_byte(buf, src + 3) << 16)
+	src += 4
+	var origin := src
+	var srclen := _byte(buf, src) | (_byte(buf, src + 1) << 8) | (_byte(buf, src + 2) << 16)
+	var esclen := _byte(buf, src + 4)
+	var escapes := src + 5
+	var skip_seq := esclen > 0x80
+	esclen &= 0x7F
+	src = origin + 5 + esclen
+	var lookup := PackedInt32Array()
+	lookup.resize(256)
+	for i in esclen:
+		lookup[_byte(buf, escapes + i)] = i + 1
+	if not skip_seq:
+		var seq_len := _rle_seq(buf, src, 0, srclen, _byte(buf, escapes + 1))
+		src = _relocate(buf, decomp, seq_len)
+	_rle_single(buf, src, 0, length, lookup)
+	return length
+
+
+static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc: int) -> int:
+	var src_end := src + srclen
+	var start := dst
+	while src < src_end:
+		var cur := _byte(buf, src)
+		src += 1
+		if cur == esc:
+			var seq_start := src
+			while true:
+				cur = _byte(buf, src)
+				src += 1
+				if cur == esc:
+					break
+				_set(buf, dst, cur)
+				dst += 1
+			var rep := (_byte(buf, src) - 1) & 0xFF
+			src += 1
+			var seq_end := src
+			while rep > 0:
+				rep -= 1
+				var s := seq_start
+				while s < seq_end - 2:
+					_set(buf, dst, _byte(buf, s))
+					dst += 1
+					s += 1
+			src = seq_end
+		else:
+			_set(buf, dst, cur)
+			dst += 1
+	return dst - start
+
+
+static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, lookup: PackedInt32Array) -> void:
+	var dst_end := dst + length
+	while dst < dst_end:
+		var cur := _byte(buf, src)
+		src += 1
+		var code := lookup[cur]
+		if code == 0:
+			_set(buf, dst, cur)
+			dst += 1
+			continue
+		var rep: int
+		if code == 1:
+			rep = _byte(buf, src)
+			cur = _byte(buf, src + 1)
+			src += 2
+		elif code == 3:
+			rep = _byte(buf, src) | (_byte(buf, src + 1) << 8)
+			cur = _byte(buf, src + 2)
+			src += 3
+		else:
+			rep = (code - 1) & 0xFF
+			cur = _byte(buf, src)
+			src += 1
+		while rep > 0:
+			rep -= 1
+			_set(buf, dst, cur)
+			dst += 1
+
+
+static func _vle(buf: PackedByteArray, src: int) -> int:
+	var length := _byte(buf, src + 1) | (_byte(buf, src + 2) << 8) | (_byte(buf, src + 3) << 16)
+	src += 4
+	var esclen := _byte(buf, src)
+	src += 1
+	var additive := (esclen & 0x80) != 0
+	esclen &= 0x7F
+	var offsets := PackedInt32Array()
+	offsets.resize(16)
+	var limits := PackedInt32Array()
+	limits.resize(16)
+	var alphabet := PackedInt32Array()
+	alphabet.resize(256)
+	var symbols := PackedInt32Array()
+	symbols.resize(256)
+	var widths := PackedInt32Array()
+	widths.resize(256)
+	# file_vle_read_alphabet
+	var code_limit := 0
+	var alphabet_length := 0
+	var source := src
+	for index in esclen:
+		if index < 16:
+			offsets[index] = (alphabet_length - code_limit) & 0xFFFF
+		var count := _byte(buf, source)
+		source += 1
+		code_limit = (code_limit + count) & 0xFFFF
+		alphabet_length = (alphabet_length + count) & 0xFFFF
+		if index < 16:
+			limits[index] = code_limit
+		code_limit = (code_limit * 2) & 0xFFFF
+	for index in alphabet_length:
+		if index < 256:
+			alphabet[index] = _byte(buf, source + index)
+	source += alphabet_length
+	# file_vle_prepare_lookup
+	var table := src
+	var symbol_count := 128
+	var alphabet_index := 0
+	var at := 0
+	for width in range(1, mini(esclen, 8) + 1):
+		var symbol_width := _byte(buf, table)
+		table += 1
+		while symbol_width > 0:
+			for _k in symbol_count:
+				if at < 256:
+					symbols[at] = alphabet[alphabet_index] if alphabet_index < 256 else 0
+					widths[at] = width
+				at += 1
+			symbol_width -= 1
+			alphabet_index += 1
+		symbol_count >>= 1
+	while at < 256:
+		widths[at] = 64
+		at += 1
+	var word := ((_byte(buf, source) << 8) | _byte(buf, source + 1)) & 0xFFFF
+	source += 2
+	var bits := 8
+	var symbol := 0
+	var dst := 0
+	var left := length + 1  # the original writes one byte more than the header says
+	while left > 0:
+		var code := word >> 8
+		var next := widths[code]
+		var value: int
+		if next > 8:
+			# file_vle_expand_escape
+			var c := word & 0xFF
+			word >>= 8
+			var index := 7
+			while true:
+				if bits == 0:
+					c = _byte(buf, source)
+					source += 1
+					bits = 8
+				word = ((word << 1) + (1 if (c & 0x80) != 0 else 0)) & 0xFFFF
+				c = (c << 1) & 0xFF
+				bits -= 1
+				index += 1
+				if index >= 16 or word < limits[index]:
+					if index < 16:
+						word = (word + offsets[index]) & 0xFFFF
+					value = alphabet[word] if word < 256 else 0
+					break
+			symbol = (symbol + value) & 0xFF if additive else value
+			_set(buf, dst, symbol)
+			word = ((c << bits) | _byte(buf, source)) & 0xFFFF
+			source += 1
+			next = 8 - bits
+			bits = 8
+		else:
+			value = symbols[code]
+			symbol = (symbol + value) & 0xFF if additive else value
+			_set(buf, dst, symbol)
+			if bits < next:
+				word = (word << bits) & 0xFFFF
+				next -= bits
+				bits = 8
+				word |= _byte(buf, source)
+				source += 1
+		dst += 1
+		left -= 1
+		word = (word << next) & 0xFFFF
+		bits = (bits - next) & 0xFF
+	return length

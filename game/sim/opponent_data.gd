@@ -16,6 +16,11 @@ var sped := PackedByteArray()
 var path := PackedByteArray()
 var nam := PackedByteArray()
 var res: ResFile
+## The file as load_opponent_data holds it in memory (PackLayout, with the 256 bytes after it that
+## sped[element] can reach), and where its sped and path chunks sit in it.
+var memory := PackedByteArray()
+var sped_at := -1
+var path_at := -1
 
 
 ## The drivers in the game folder: OPP1, OPP2, ... up to the first number with no file.
@@ -42,6 +47,17 @@ static func load_driver(dir: String, n: int) -> OpponentData:
 	o.path = r.chunks.get("path", PackedByteArray())
 	o.nam = r.chunks.get("enam", PackedByteArray([0]))
 	o.initials = o.nam.get_string_from_ascii()
+	o.memory = PackLayout.load_with_tail(file, 256)
+	if o.memory.size() >= 6:
+		var count := o.memory.decode_u16(4)
+		var data := 6 + count * 8
+		for i in count:
+			var id := o.memory.slice(6 + i * 4, 10 + i * 4).get_string_from_ascii()
+			var at := data + o.memory.decode_u32(6 + count * 4 + i * 4)
+			if id == "sped":
+				o.sped_at = at
+			elif id == "path":
+				o.path_at = at
 	return o
 
 

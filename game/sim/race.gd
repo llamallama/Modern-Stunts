@@ -47,7 +47,7 @@ func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentDa
 	player = _add_car(player_car, false)
 	if opponent_driver != null and opponent_car != null and map != null and map.setup_error == 0:
 		driver = opponent_driver
-		map.vm.load_opponent(driver.number, driver.sped, driver.path, driver.nam)
+		map.vm.load_opponent(driver.number, driver.sped, driver.path, driver.nam, driver.memory, driver.sped_at, driver.path_at)
 		opponent = _add_car(opponent_car, true)
 		opponent.opponent_sped0 = driver.sped[0] if driver.sped.size() > 0 else 0
 

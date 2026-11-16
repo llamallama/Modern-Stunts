@@ -35,6 +35,8 @@ const OPPONENT_OFFSET := 0xC000
 ## The whole far segment: detect_penalty reads td01_track_file_cpy[-1] at a path's end, whose offset wraps to
 ## 0xFFFE, a word of a resource the original loaded after the trakdata (LegacyLayout.penalty_route_word).
 const FAR_SIZE := 0x10000
+## Where load_opponent puts the opponent's whole resource, after OPPONENT_OFFSET.
+const OPPONENT_MEMORY := 0x800
 const PENALTY_ALIAS := FAR_LINEAR + 0xFFFE
 
 # Opcode numbers, same order as BtoData.OPS.
@@ -117,6 +119,7 @@ var sf := false
 var of := false
 var cf := false
 var pc := 0
+var _opp_chunks := {"sped": 0, "path": 0x100, "simd": 0x300}  # locate_shape_alt's chunks, from OPPONENT_OFFSET
 var es := 0
 var ds := 0
 var ss := 0
@@ -822,7 +825,7 @@ func _call(target: Array) -> void:
 			# anything else (the car names "gnam", "gsna") an empty string at +700h
 			var name_at := _r16(regs[4] + 4)
 			var chunk := PackedByteArray([mem[name_at], mem[name_at + 1], mem[name_at + 2], mem[name_at + 3]]).get_string_from_ascii()
-			regs[0] = OPPONENT_OFFSET + {"sped": 0, "path": 0x100, "simd": 0x300}.get(chunk, 0x700)
+			regs[0] = OPPONENT_OFFSET + _opp_chunks.get(chunk, 0x700)
 			regs[2] = FAR_SEGMENT
 		"copy_string":
 			var to := _r16(regs[4])
@@ -1018,11 +1021,19 @@ func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 ## chunks `sped`, `path` and the `nam` text: copies the speeds to oppnentSped and the name to
 ## unk_46464, and writes the opponent's route (the path pieces where it branches, ending in 0, 1)
 ## to trackdata3. Needs track_setup to have run.
-func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray) -> void:
+## `memory`: the whole resource as the original holds it (OpponentData.memory), with `sped_at` and
+## `path_at` its chunks' offsets: sped[element] then reads on past the chunk as the original does.
+func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray, memory := PackedByteArray(), sped_at := -1, path_at := -1) -> void:
 	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
 	for i in 0x300:
 		mem[at + i] = 0
+	_opp_chunks = {"sped": 0, "path": 0x100, "simd": 0x300}
+	if not memory.is_empty() and sped_at >= 0 and path_at >= 0 and OPPONENT_MEMORY + memory.size() < 0x3FFE:
+		for i in memory.size():
+			mem[at + OPPONENT_MEMORY + i] = memory[i]
+		_opp_chunks["sped"] = OPPONENT_MEMORY + sped_at
+		_opp_chunks["path"] = OPPONENT_MEMORY + path_at
 	for i in mini(sped.size(), 0x100):
 		mem[at + i] = sped[i]
 	for i in mini(path.size(), 0x100):
