@@ -16,7 +16,7 @@ Faithful reimplementation of Stunts in Godot 4.4, loading the original's files f
 - `./build.sh Linux` (podman, no local Godot); `native/build.sh` builds `game/bin/` (sound, `vm_native`).
 - `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `game/view/launch_flags.gd`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.4 godot --headless --script res://tools/NAME.gd`.
-- `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR` (each window on its own Xvfb, software rendered: compare only with its own pictures); `tools/inspection.sh` only when the user says "inspection time".
+- `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/inspection.sh` only when the user says "inspection time".
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.
 
 ## Facts that bite
