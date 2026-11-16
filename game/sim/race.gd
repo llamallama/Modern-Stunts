@@ -134,8 +134,10 @@ func step(input: int) -> void:
 	# every 30 seconds
 	if state.input_mode == 0 and input != 0:
 		set_input_mode(1)
+	var caller_si := 80  # update_gamestate's SI: the state copy's index on the tick it keeps one
 	if state.game_frame % _cvx_interval() == 0:
 		_keep_copy()
+		caller_si = state.game_frame / _cvx_interval()
 	if state.input_mode == 0:
 		# Nothing runs while the race waits (the main loop keeps game_frame at 0 outside replays)
 		if state.replaying:
@@ -144,7 +146,7 @@ func step(input: int) -> void:
 		return
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
-	player.player_op(input, opponent)
+	player.player_op(input, opponent, caller_si)
 	if opponent != null:
 		if opponent_hook.is_valid():
 			opponent_hook.call(0)
@@ -268,15 +270,16 @@ func _step_intro(input: int) -> void:
 			var lx := floori(player.wheels.body.x) >> 6
 			var lz := floori(player.wheels.body.z) >> 6
 			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
+			# the start sequence holds that distance in SI when it calls player_op
 			if ahead <= 0xE4:
 				if player.speed != 0:
-					player.player_op(CarSim.INPUT_BRAKE)
+					player.player_op(CarSim.INPUT_BRAKE, null, ahead)
 				else:
 					intro_stage = 0
 			elif player.speed < 0x500:
-				player.player_op(CarSim.INPUT_ACCELERATE)
+				player.player_op(CarSim.INPUT_ACCELERATE, null, ahead)
 			else:
-				player.player_op(0)
+				player.player_op(0, null, ahead)
 	if intro_stage == 0 or (input & 0x30) != 0:
 		skip_intro()
 

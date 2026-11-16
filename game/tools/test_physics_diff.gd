@@ -12,7 +12,7 @@ extends SceneTree
 ## compared: the player's and the opponent's speed, sliding angle and field_C8 after the tick. With
 ## OPP, the drive from the start line chases the opponent instead of following SCRIPT.
 ## RPL=FILE (a path, or a name in the game folder): a replay file's drive instead, with its track, car,
-## opponent, tick rate and inputs, from the start line as the replay plays it (game_replay_mode 2).
+## opponent, tick rate and inputs, from the start line as the replay plays it (game_replay_mode 2). FROM=N: compare only from tick N on.
 
 var _vm: BtoVm
 var _race: Race
@@ -33,6 +33,7 @@ var _moved := 0
 var _crashes := 0
 var _context := ""
 var _local := 0
+var _from := 0  # RPL mode's FROM
 var _traced := false
 ## Ticks ending in the "5 passes" crash: the original then runs carState_rc_op with var_16 words it never
 ## set this tick (stack leftovers), so suspension and pose after it are not defined by the routine alone.
@@ -75,6 +76,7 @@ func _init() -> void:
 ## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay).
 func _run_rpl(dir: String, pre: ResFile) -> void:
 	var path := OS.get_environment("RPL")
+	_from = int(OS.get_environment("FROM"))
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
 	_car = CarData.load_car(StuntsData.car_dir(dir, r.player_car), r.player_car)
 	var opp_car: CarData = null
@@ -392,6 +394,8 @@ func _opponent_snapshot() -> Dictionary:
 
 
 func _hook(stage: int) -> void:
+	if _from > 0 and _local < _from:
+		return  # RPL with FROM: only the port runs before that tick
 	if stage == 2 or stage < 0:
 		return  # TrackGuide.tail, checked by test_guide_diff.gd; before the speed step, by test_opponent_diff.gd's RPL mode
 	if stage == 0:

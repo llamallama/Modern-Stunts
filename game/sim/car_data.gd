@@ -51,7 +51,9 @@ static func parse(simd: PackedByteArray) -> CarData:
 		c.knob_points.append(Vector2i(simd.decode_s16(28 + i * 4), simd.decode_s16(30 + i * 4)))
 	c.aero_resistance = simd.decode_s16(56)
 	c.idle_torque = simd[58]
-	c.torque_curve = simd.slice(59, 59 + 104)
+	# 104 entries, but update_car_speed indexes it with rpm >> 7 (up to 511), reading on into the car data
+	c.torque_curve = simd.slice(59, 59 + 512)
+	c.torque_curve.resize(512)
 	c.grip = simd.decode_s16(164)
 	for i in 6:  # update_grip indexes SIMD.sliding by the surface type, water (5) included
 		c.surface_grip.append(simd.decode_u16(180 + i * 2))
