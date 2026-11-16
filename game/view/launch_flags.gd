@@ -2,6 +2,23 @@ class_name LaunchFlags
 extends RefCounted
 ## Command line flags after `--`: `--name=value` or `--name` (true). Debug flags (Debug.DEBUG_FLAGS)
 ## are dropped unless Debug.ENABLED.
+## Flags: --data-dir=PATH (or env STUNTS_DIR), --track=PATH (default DEFAULT.TRK in the data dir),
+## --window=WxH (otherwise maximized), --car=ID. With no flags but --data-dir and --window the game
+## starts at the title; any other flag starts the race directly.
+## Debug: --opponent=N (OPPn.PRE/.RES), --opp-car=ID, --free, --labels (hex id and shape name over
+## every element, T.. for terrain), --camera=N, --dash=0, --no-intro, --cloud-random=N, --near=N,
+## --place=tile_x,tile_row,heading_degrees (0 = north, positive turns left),
+## --input=BITS --drive-shots=T1,T2,... --out=DIR (fixed input, pictures at those ticks),
+## --crash-at=TICK (--crash-kind=2 for water),
+## --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR (cam_NN.png each; height in world
+## units, a tile is 10.24, 1-4 near the ground; tile_row is the item file row; pitch -1.5708 looks down),
+## --sequence=DIR (16 frames orbiting the default track's hill plus sheet.png),
+## --soundboard (the race's sounds and the menus' songs outside the game),
+## --rpl=FILE (that replay as Load Replay plays it), --rpl-play (from its start at once),
+## --record=FILE (a session's keys per tick), --replay=FILE (plays it back with its flags),
+## --input-script=FILE (input_script.gd; driven by tools/input.sh start|send|stop).
+## A capture: stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
+## (3 frames per tick; large, delete it after cutting frames).
 
 
 ## The flags of this launch. With `--replay=FILE` the recording is loaded into `recorder` and the
