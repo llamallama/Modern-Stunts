@@ -1,18 +1,17 @@
 class_name Coplanar
 extends RefCounted
-## Finds polygons of a shape that lie in the same plane and overlap, which the
-## original draws in list order (and with a z-bias flag) but a depth buffer
-## cannot tell apart. Each primitive gets a layer: 0 for the lowest, higher for
-## polygons that must be drawn on top of an overlapping coplanar one.
+## TrackMesh's depth layers: finds polygons of a shape that lie in the same plane and overlap, which
+## the original draws in list order (and with a z-bias flag) but a depth buffer cannot tell apart. Each
+## primitive gets a layer: 0 for the lowest, higher for polygons that must be drawn on top of an
+## overlapping coplanar one. The tolerances are not the original's (it has no such test).
 
-const PLANE_EPS := 0.01  # distance tolerance in shape units
-const NORMAL_EPS := 0.00001  # 1 - |dot| of the normals
+const PLANE_EPS := 1.5  # distance tolerance in shape units
+const NORMAL_EPS := 0.0005  # 1 - |dot| of the normals
 const OVERLAP_EPS := 0.5  # shared extent needed on every axis to count as overlap
 
 
-## Returns {layers: PackedInt32Array per primitive, normals: Array[Vector3] per
-## primitive, pairs: number of overlapping coplanar pairs}.
-static func analyze(shape: StuntsShape, normal_eps := NORMAL_EPS, plane_eps := PLANE_EPS) -> Dictionary:
+## The layer of each primitive (0 for lines, points and other non-polygons).
+static func analyze(shape: StuntsShape) -> PackedInt32Array:
 	var count := shape.prims.size()
 	var normals: Array[Vector3] = []
 	var offsets := PackedFloat32Array()
@@ -23,7 +22,7 @@ static func analyze(shape: StuntsShape, normal_eps := NORMAL_EPS, plane_eps := P
 			for idx in prim.indices:
 				poly.append(shape.verts[idx])
 		polys.append(poly)
-		var n := _normal(poly)
+		var n := poly_normal(poly)
 		normals.append(n)
 		offsets.append(n.dot(poly[0]) if poly.size() > 0 else 0.0)
 
@@ -40,7 +39,6 @@ static func analyze(shape: StuntsShape, normal_eps := NORMAL_EPS, plane_eps := P
 
 	var layers := PackedInt32Array()
 	layers.resize(count)
-	var pairs := 0
 	for oi in order.size():
 		var j := order[oi]
 		if normals[j] == Vector3.ZERO:
@@ -50,20 +48,20 @@ static func analyze(shape: StuntsShape, normal_eps := NORMAL_EPS, plane_eps := P
 			if normals[i] == Vector3.ZERO:
 				continue
 			var dot := normals[i].dot(normals[j])
-			if absf(absf(dot) - 1.0) > normal_eps:
+			if absf(absf(dot) - 1.0) > NORMAL_EPS:
 				continue
-			if absf(offsets[i] - signf(dot) * offsets[j]) > plane_eps:
+			if absf(offsets[i] - signf(dot) * offsets[j]) > PLANE_EPS:
 				continue
 			if _overlap(polys[i], polys[j], normals[j]):
-				pairs += 1
 				layers[j] = maxi(layers[j], layers[i] + 1)
-	return {"layers": layers, "normals": normals, "pairs": pairs}
+	return layers
 
 
-static func _normal(poly: PackedVector3Array) -> Vector3:
+## Unit normal of a polygon by Newell's method, robust for any simple polygon; zero for fewer than
+## three corners or no area.
+static func poly_normal(poly: PackedVector3Array) -> Vector3:
 	if poly.size() < 3:
 		return Vector3.ZERO
-	# Newell's method, robust for any simple polygon.
 	var n := Vector3.ZERO
 	for i in poly.size():
 		var a := poly[i]
