@@ -86,7 +86,8 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
            'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
            'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C',
-           'oppnentSped', 'unk_46464', 'steerWhlRespTable_ptr', 'steerWhlRespTable_10fps', 'steerWhlRespTable_20fps']
+           'oppnentSped', 'unk_46464', 'steerWhlRespTable_ptr', 'steerWhlRespTable_10fps', 'steerWhlRespTable_20fps',
+           'track_pieces_counter', 'byte_45D90', 'byte_45E16']
 
 # ---------------------------------------------------------------- data segment
 

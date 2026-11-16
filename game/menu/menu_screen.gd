@@ -43,6 +43,8 @@ const KEY_HOME_CODE := 0x4700
 const KEY_END_CODE := 0x4F00
 const KEY_INSERT_CODE := 0x5200
 const KEY_DELETE_CODE := 0x5300
+const KEY_F1_CODE := 0x3B00
+const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
 var palette := PackedColorArray()
@@ -253,6 +255,11 @@ func timer_get_delta() -> int:
 	return ticks
 
 
+## timer_get_counter in microseconds (the frame clock).
+func clock_usec() -> int:
+	return _clock_usec
+
+
 func _process(delta: float) -> void:
 	_clock_usec += int(delta * 1000000.0)
 
@@ -281,6 +288,10 @@ func _update_mouse(pos: Vector2) -> void:
 
 ## The code the BIOS keyboard buffer gives for a key: ASCII, or the scan code << 8.
 static func _bios_code(event: InputEventKey) -> int:
+	# F1-F10 give scan codes 3Bh-44h, with Shift 54h-5Dh (the track editor's categories)
+	if event.keycode >= KEY_F1 and event.keycode <= KEY_F10:
+		var n: int = event.keycode - KEY_F1
+		return ((KEY_SHIFT_F1_CODE >> 8) + n) << 8 if event.shift_pressed else ((KEY_F1_CODE >> 8) + n) << 8
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER:
 			return KEY_ENTER_CODE

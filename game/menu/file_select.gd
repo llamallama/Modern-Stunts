@@ -214,6 +214,7 @@ static func folder(data_dir: String, path: String) -> String:
 
 ## file_combine_and_find(path, "*", ext) and file_find_next_alt: the names of the folder's files with
 ## the extension (any case, as DOS matches), without it (parse_filepath_separators), the first 128.
+## DOS gives the names in upper case (Test.TRK is TEST), so they are shown and sorted that way.
 static func _find(data_dir: String, path: String, ext: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var dir := DirAccess.open(folder(data_dir, path))
@@ -221,7 +222,7 @@ static func _find(data_dir: String, path: String, ext: String) -> PackedStringAr
 		return out
 	for f in dir.get_files():
 		if f.to_lower().ends_with(ext.to_lower()):
-			out.append(f.substr(0, f.length() - ext.length()))
+			out.append(f.substr(0, f.length() - ext.length()).to_upper())
 			if out.size() == MAX_FILES:
 				break
 	if out.size() > 1:
