@@ -510,7 +510,9 @@ func _suspension(ip: int, w: int) -> int:
 			rc5[w] -= 4
 			if rc5[w] < 0:
 				rc5[w] = 0
-	if ip < 0 and rc2[w] > -ip:
+	# carState_rc_op works in 16 bit words; the contact distance can be a stack leftover of any size
+	ip = _s16(ip)
+	if ip < 0 and rc2[w] > _s16(-ip):
 		ip = 0
 	if ip == 0:
 		if rc2[w] > rc5[w]:
@@ -528,14 +530,14 @@ func _suspension(ip: int, w: int) -> int:
 			rc2[w] = 0x180
 		rc4[w] = 0
 	else:
-		if ip + rc2[w] > -288:
-			rc2[w] += ip
+		if _s16(ip + rc2[w]) > -288:
+			rc2[w] = _s16(rc2[w] + ip)
 		else:
-			rc2[w] += (ip * 3) >> 2
+			rc2[w] = _s16(rc2[w] + (_s16(ip * 3) >> 2))
 			if rc2[w] < -384:
 				rc2[w] = -384
-		delta = old - rc2[w] + ip
-	return old + delta
+		delta = _s16(old - rc2[w] + ip)
+	return _s16(old + delta)
 
 
 ## Body position, heading, pitch and roll from the four wheel positions
