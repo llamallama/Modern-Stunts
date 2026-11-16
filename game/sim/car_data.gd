@@ -42,10 +42,10 @@ static func parse(simd: PackedByteArray) -> CarData:
 	c.num_gears = simd[0]
 	c.mass = simd.decode_s16(2)
 	c.braking_eff = simd.decode_s16(4)
-	c.idle_rpm = simd.decode_s16(6)
-	c.downshift_rpm = simd.decode_s16(8)
-	c.upshift_rpm = simd.decode_s16(10)
-	c.max_rpm = simd.decode_s16(12)
+	c.idle_rpm = simd.decode_u16(6)  # the asm compares the rpm fields unsigned (jb, jbe, jnb)
+	c.downshift_rpm = simd.decode_u16(8)
+	c.upshift_rpm = simd.decode_u16(10)
+	c.max_rpm = simd.decode_u16(12)
 	for i in 7:
 		c.gear_ratios.append(simd.decode_u16(14 + i * 2))
 		c.knob_points.append(Vector2i(simd.decode_s16(28 + i * 4), simd.decode_s16(30 + i * 4)))
