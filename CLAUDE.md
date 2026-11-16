@@ -5,12 +5,12 @@
 Linux and Windows desktop reimplementation of Stunts (4D Sports Driving) in Godot 4.4, using the original game's data files. Later goals: split-screen multiplayer, new track obstacles, MT-32 sound (via Munt as a GDExtension, user-supplied ROMs). The restunts license was declared irrelevant by the user, so porting its code directly is fine.
 
 ## Rules from the user
+- Takes priority over everything: every reply is at most three sentences, no run-ons; if it cannot fit, reply only "It's complicated".
 - Change nothing outside this project folder without asking first (the one exception so far: the podman image pull).
 - Keep the simulation free of scene-tree dependencies and stepped at a fixed rate, so split-screen and new obstacles are cheap later.
 - Original game files are loaded at runtime from a user-supplied directory, never bundled in exports.
 - This needs to be a fully faithful reproduction for this initial version, so don't deviate from the reference source code.
 - Exceptions to faithfulness: the game renders at the monitor's full resolution, with no pixelated look, and has no graphics detail settings. It is compared against the original at its highest detail setting.
-- Talk little: the answer or the result in a sentence or two.
 - Default is no test; test only when the change can break something a test would see. When one is needed, take the shortest path: one `ONLY=` job, one drive from one tick (`MODE`, `FROM`), the car placed by hand. Never run `tools/run_tests.sh full`, a full render set, or whole drives through the emulator on your own; suggest one only when a change seems to need it. Say in one line at the start which checks a task will use.
 - Every check gets one fix round; past that (test tuning, coverage chasing, bugs in test tooling), ask. A new tool or harness: state its cost and what it catches that existing checks don't, and wait for a yes.
 - Differential tests against the original's asm only for ported logic whose errors are invisible (physics, guide, camera), with the existing harnesses. Drawing code is checked against the user's real-game screenshots.
