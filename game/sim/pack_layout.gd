@@ -66,7 +66,7 @@ static func _relocate(buf: PackedByteArray, decomp: int, length: int) -> int:
 	return to
 
 
-static func _set(buf: PackedByteArray, at: int, value: int) -> void:
+static func _store(buf: PackedByteArray, at: int, value: int) -> void:
 	if at < buf.size():
 		buf[at] = value
 
@@ -109,7 +109,7 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				src += 1
 				if cur == esc:
 					break
-				_set(buf, dst, cur)
+				_store(buf, dst, cur)
 				dst += 1
 			var rep := (_byte(buf, src) - 1) & 0xFF
 			src += 1
@@ -118,12 +118,12 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				rep -= 1
 				var s := seq_start
 				while s < seq_end - 2:
-					_set(buf, dst, _byte(buf, s))
+					_store(buf, dst, _byte(buf, s))
 					dst += 1
 					s += 1
 			src = seq_end
 		else:
-			_set(buf, dst, cur)
+			_store(buf, dst, cur)
 			dst += 1
 	return dst - start
 
@@ -135,7 +135,7 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 		src += 1
 		var code := lookup[cur]
 		if code == 0:
-			_set(buf, dst, cur)
+			_store(buf, dst, cur)
 			dst += 1
 			continue
 		var rep: int
@@ -153,7 +153,7 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 			src += 1
 		while rep > 0:
 			rep -= 1
-			_set(buf, dst, cur)
+			_store(buf, dst, cur)
 			dst += 1
 
 
@@ -242,7 +242,7 @@ static func _vle(buf: PackedByteArray, src: int) -> int:
 					value = alphabet[word] if word < 256 else 0
 					break
 			symbol = (symbol + value) & 0xFF if additive else value
-			_set(buf, dst, symbol)
+			_store(buf, dst, symbol)
 			word = ((c << bits) | _byte(buf, source)) & 0xFFFF
 			source += 1
 			next = 8 - bits
@@ -250,7 +250,7 @@ static func _vle(buf: PackedByteArray, src: int) -> int:
 		else:
 			value = symbols[code]
 			symbol = (symbol + value) & 0xFF if additive else value
-			_set(buf, dst, symbol)
+			_store(buf, dst, symbol)
 			if bits < next:
 				word = (word << bits) & 0xFFFF
 				next -= bits
