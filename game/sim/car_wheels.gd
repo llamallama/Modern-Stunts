@@ -130,10 +130,15 @@ static func _w(v: Vector3) -> Vector3i:
 	return Vector3i((v / 64.0).floor())
 
 
-## One tick of update_player_state.
-func move() -> void:
+## One tick of update_player_state. `other`: the opponent, for the player's call (its stopped crashed
+## car reads words the opponent's wheel positions left).
+func move(other: CarSim = null) -> void:
 	var s := sim
 	var map := s.track_map
+	var res: RaceState = s.state
+	if res != null:
+		for i in 4:  # the contact distances start from what update_car_speed and update_grip left there
+			_ip[i] = res.residue_grip[i]
 	hard_landing = false
 	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
@@ -176,10 +181,24 @@ func move() -> void:
 		var ang := s.wheel_angle36
 		if f40 != 0 and i < 2:
 			ang -= f40
-		_wheel_ang[i] = ang
-		if _speed_scaled != 0:
-			p += _plane_move(-1, _speed_scaled, ang)
+		if _speed_scaled != 0 or res == null:
+			_wheel_ang[i] = ang
+			if res != null:  # var_140someWhlData is only stored while moving
+				res.residue_plane[i] = _s16(ang)
+				if s.is_opponent:
+					res.residue_opp[i] = _s16(ang)
+			if _speed_scaled != 0:
+				p += _plane_move(-1, _speed_scaled, ang)
 		_wp.append(p)
+	if _speed_scaled == 0 and res != null:
+		# stopped: the angles are whatever an earlier call left in that stack slot
+		for i in 4:
+			_wheel_ang[i] = res.residue_opp[i] if s.is_opponent else res.residue_plane[i]
+		if not s.is_opponent and other != null and s.last_speed != 0 and s.crash_state != 0:
+			var words := other.wheels.rear_wheel_words()
+			for i in 4:
+				_wheel_ang[i] = words[i]
+				res.residue_plane[i] = words[i]
 
 	# Stage 2: test the wheels, up to four passes while walls interfere.
 	var pass_no := 0
@@ -216,6 +235,42 @@ func move() -> void:
 	if s.state.input_mode != 2:  # game_inputmode 2 jumps from loc_1620A to loc_16840
 		_check_top_points()
 	_publish()
+
+
+## The player's wall and plane rotations: their words 4-7 lie where a stopped opponent reads its wheel
+## angles.
+func _keep_rotation_words(m: PackedInt32Array) -> void:
+	if sim.state != null and not sim.is_opponent:
+		for k in 4:
+			sim.state.residue_opp[k] = _s16(m[4 + k])
+
+
+## The words a stopped, crashed player car reads as wheel angles: the opponent's rear wheels in world
+## coordinates, as its update left them (the high word of wheel 2's z, wheel 3's x low and high, its
+## y low), from its present pose (Chocolate's restore_crash_wheel_headings).
+func rear_wheel_words() -> PackedInt32Array:
+	var s := sim
+	var m := _mat(-rot_z, -rot_x, s.heading_units)
+	var adjust := 0
+	if s.on_ground and s.speed2 <= 0x1E00 and _imul(m, Vector3(0, 30000, 0)).y < 0.0:
+		adjust = 192
+	var use_z := (s.angle_z & 0x3FF) != 0
+	var mat_z := _mat(0, 0, -s.angle_z) if use_z else Mat14.identity()
+	var w := PackedInt32Array()
+	for i in [2, 3]:
+		var local := _wheel_local(i, rc2[i])
+		local.y = _s16(int(local.y) + adjust)
+		if use_z:
+			local = _imul(mat_z, local)
+		var r := Mat14.mul_vector(Vector3i(local), m)
+		if i == 2:
+			w.append(_s16(((int(body.z) + _s16(r.z)) & 0xFFFFFFFF) >> 16))
+		else:
+			var x := (int(body.x) + _s16(r.x)) & 0xFFFFFFFF
+			w.append(_s16(x))
+			w.append(_s16(x >> 16))
+			w.append(_s16(int(body.y) + _s16(r.y)))
+	return w
 
 
 ## A solid object was hit: the original returns before storing the new pose.
@@ -287,6 +342,7 @@ func _wheel_pass(i: int) -> bool:
 		# Below the plane.
 		var p: TrackMap.TrackPlane = map.planes[hit.plane]
 		var origin := Vector3(p.origin.x + hit.center.x, p.origin.y + hit.terrain_height, p.origin.z + hit.center.y)
+		_keep_rotation_words(p.matrix)
 		var inverse := Mat14.transpose(p.matrix)
 		var old_rel := _imul(inverse, Vector3(_w(_wprev[i])) - origin)
 		var new_rel := _imul(inverse, Vector3(_w(_wp[i])) - origin)
@@ -386,6 +442,7 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	var start_x := int(hit.wall_start.x)
 	var start_z := int(hit.wall_start.y)
 	var turn := Mat14.rot_y(-hit.wall_orientation - 0x100)
+	_keep_rotation_words(turn)
 	var old_pos := Vector3i(whl1[i])
 	var new_pos := _w(_wp[i])
 	var c := Mat14.mul_vector(Vector3i(_s16(old_pos.x - start_x), 0, _s16(old_pos.z - start_z)), turn)  # vec_C
@@ -473,7 +530,9 @@ func _suspension(ip: int, w: int) -> int:
 			rc5[w] -= 4
 			if rc5[w] < 0:
 				rc5[w] = 0
-	if ip < 0 and rc2[w] > -ip:
+	# carState_rc_op works in 16 bit words; the contact distance can be a stack leftover of any size
+	ip = _s16(ip)
+	if ip < 0 and rc2[w] > _s16(-ip):
 		ip = 0
 	if ip == 0:
 		if rc2[w] > rc5[w]:
@@ -491,14 +550,14 @@ func _suspension(ip: int, w: int) -> int:
 			rc2[w] = 0x180
 		rc4[w] = 0
 	else:
-		if ip + rc2[w] > -288:
-			rc2[w] += ip
+		if _s16(ip + rc2[w]) > -288:
+			rc2[w] = _s16(rc2[w] + ip)
 		else:
-			rc2[w] += (ip * 3) >> 2
+			rc2[w] = _s16(rc2[w] + (_s16(ip * 3) >> 2))
 			if rc2[w] < -384:
 				rc2[w] = -384
-		delta = old - rc2[w] + ip
-	return old + delta
+		delta = _s16(old - rc2[w] + ip)
+	return _s16(old + delta)
 
 
 ## Body position, heading, pitch and roll from the four wheel positions

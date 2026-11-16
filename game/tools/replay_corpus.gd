@@ -71,6 +71,8 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 		if driver == null or opp_car == null:
 			return "skipped: no opponent %d in car %s" % [r.opponent, r.opponent_car]
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
+	# the dumps were made with the original's default sound driver, the PC speaker
+	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car if r.opponent != 0 else "", "pc"))
 	var race := Race.new(map, car, driver, opp_car)
 	race.state.fps = r.fps
 	race.state.replaying = true

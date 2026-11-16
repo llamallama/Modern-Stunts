@@ -45,6 +45,15 @@ const SOUND_HIT := 1
 ## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
 ## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
 ## player's speed at its crash, the highest speed of either car and the player's jumps.
+## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
+## residue, checked against the original's state dumps): the contact distances update_player_state starts
+## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car
+## reads (and the words written there by the moving cars), and the ones a stopped opponent reads
+## (and the player's wall and plane rotation words written there). Zero before the first tick; never
+## part of a state copy.
+var residue_grip := PackedInt32Array([0, 0, 0, 0])
+var residue_plane := PackedInt32Array([0, 0, 0, 0])
+var residue_opp := PackedInt32Array([0, 0, 0, 0])
 var trav_dist := 0
 var total_finish := 0
 var field_144 := 0

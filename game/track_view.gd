@@ -252,6 +252,9 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			driver = null
 	race = Race.new(map, car, driver, opp_car)
 	sim = race.player
+	if map != null:
+		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)
+		map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, car_id, opp_id if driver != null else "", "ad"))
 	if replay != null:
 		# run_game with game_recordedframes: framespersec from the file, each tick's input from td16
 		race.state.fps = replay.fps

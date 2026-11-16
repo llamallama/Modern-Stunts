@@ -200,7 +200,9 @@ func mph() -> float:
 
 
 ## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
-func player_op(input: int, other: CarSim = null) -> void:
+## `caller_si`: the SI update_gamestate holds when it calls player_op (80; a state copy's index on the tick
+## it keeps one; the distance to the start line in the start sequence), which update_grip leaves on the stack.
+func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 	guide.begin_tick()
 	skid = 1  # field_CF: the engine runs, no tyre marks yet this tick
 	if crash_state != 0:
@@ -215,8 +217,16 @@ func player_op(input: int, other: CarSim = null) -> void:
 	if tick_hook.is_valid():
 		tick_hook.call(-1)
 	_update_speed(input)
+	if state != null:  # update_car_speed's words left where update_player_state's contact distances go
+		state.residue_grip[0] = _s16(last_rpm)
+		state.residue_grip[1] = _s16(speed)
+		state.residue_grip[2] = _s16(gear_ratio)
 	_update_steering((input >> 2) & 3)
+	var speed_before_grip := speed
+	var speed2_before_grip := speed2
 	_update_grip()
+	if state != null:
+		_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
 	if tick_hook.is_valid():
 		tick_hook.call(0)
 	_update_player_state(other)
@@ -227,9 +237,41 @@ func player_op(input: int, other: CarSim = null) -> void:
 	guide.tail(self)
 
 
+## The words update_grip leaves in that window: the caller's SI, then the operands of its first long
+## multiply, and when sliding those of its long division (Chocolate's update_legacy_grip_stack_words).
+func _grip_residue(speed_before: int, speed2_before: int, caller_si: int) -> void:
+	var r := state.residue_grip
+	r[3] = _s16(caller_si)
+	if not on_ground:
+		return
+	var combined := _s16(car.grip << 1)
+	var sliding_sum := 0
+	for surface in surface_whl:
+		sliding_sum = _s16(sliding_sum + (car.surface_grip[surface] if surface < car.surface_grip.size() else 0))
+	r[0] = -1 if sliding_sum < 0 else 0
+	r[1] = combined
+	r[2] = -1 if combined < 0 else 0
+	if demanded_grip <= grip_sum:
+		return
+	var grass := 0
+	for surface in surface_whl:
+		if surface == TrackMap.GRASS:
+			grass += 1
+	var grip_speed := speed_before
+	if grass > 0:
+		speed2_before = (speed2_before - speed2_before / GRASS_DECEL_DIV[grass]) & 0xFFFF
+		grip_speed = speed2_before
+	var shr8 := (grip_speed & 0xFFFF) >> 8
+	var square := (shr8 * shr8) & 0xFFFFFFFF
+	var scaled := (grip_sum * 256) & 0xFFFFFFFF
+	r[0] = _s16(scaled >> 16)
+	r[1] = _s16(square)
+	r[2] = _s16(square >> 16)
+
+
 ## update_player_state: the wheels and the collisions with the other car and the track's objects.
 func _update_player_state(other: CarSim) -> void:
-	wheels.move()
+	wheels.move(other)
 	if state.input_mode == 2:
 		# the intro's drive jumps from loc_1620A to loc_16840: no objects, other car, sounds, top
 		# points or car_sumSurfAllWheels (init_carstate_from_simd's 4 stays)
@@ -779,11 +821,11 @@ func _update_speed(input: int) -> void:
 				delta = _s16(delta + 0x300)
 		else:
 			var torque: int
-			if current_gear <= 1 and currpm < 0xA28:
+			if current_gear <= 1 and _s16(currpm) < 0xA28:  # jge: signed, as is the 1388h test
 				torque = car.idle_torque
 			else:
 				torque = car.torque_curve[currpm >> 7]
-			if engine_limiter_timer != 0 and currpm < 0x1388:
+			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
 			# __aFlmul(delta, 0x19), __aFuldiv by the mass: an unsigned division of the 32 bit product
@@ -837,11 +879,11 @@ func _update_speed(input: int) -> void:
 		currpm = (speed * gear_ratio) >> 16
 	if currpm < car.idle_rpm:
 		currpm = car.idle_rpm
-	if on_ground and last_rpm > currpm:
-		if last_rpm - currpm > 0x7D0:
+	if on_ground and _s16(last_rpm) > _s16(currpm):  # jle on the words and their differences: signed
+		if _s16(last_rpm - currpm) > 0x7D0:
 			if _s16(car.idle_torque * gear_ratio_shr8) > 0x2EE0:
 				engine_limiter_timer = 0x1E
-		elif currpm - last_rpm > 0x7D0:
+		elif _s16(currpm - last_rpm) > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
 	# loc_17FBF: game_topSpeed, for either car
