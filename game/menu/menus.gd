@@ -104,7 +104,7 @@ func run() -> void:
 				var pick := await run_menu()
 				match pick:
 					-1:
-						audio_unload()  # _prepare_intro
+						await audio_unload()  # _prepare_intro
 						state = "intro"
 					0:
 						if idle_expired != 0:
@@ -132,10 +132,20 @@ func file_load_audiores(song: String, voice: String, part: String) -> void:
 		game.sound.play_song(song, voice, part)
 
 
-## audio_unload: the song stops.
+## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
-	if game.sound != null:
-		game.sound.stop_song()
+	if game.sound == null:
+		return
+	game.sound.stop_song()
+	# the fade is about 1.5 seconds of the sound's own timer; should nothing move that timer on (no
+	# audio output), the rest passes at once after 3 seconds of frames
+	var waited := 0.0
+	while game.sound.busy():
+		if waited > 3.0:
+			game.sound.finish_waits()
+			break
+		await screen.frame()
+		waited += screen.get_process_delta_time()
 
 
 ## is_audioloaded.
@@ -169,7 +179,7 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			race_view = first
 			first = null
 		else:
-			audio_unload()  # _init_replay
+			await audio_unload()  # _init_replay
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
@@ -229,7 +239,7 @@ func _until_race_ends(cfg: Dictionary) -> String:
 ## track, kept in gameconfigcopy and td20 to be put back after), track_setup, run_game in replay mode
 ## (no evaluation after it, byte_43966 0, unless the drive is started again from its menu).
 func play_replay(replay: ReplayFile) -> void:
-	audio_unload()
+	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
 	var view := game.run_replay(replay)
@@ -258,7 +268,7 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 ## end. gameconfig and the track are put back afterwards (gameconfigcopy, td20): the demo has its own
 ## here. run_intro then clears the screen.
 func demo() -> void:
-	audio_unload()  # _prepare_intro or _init_replay
+	await audio_unload()  # _prepare_intro or _init_replay
 	if not _tedit_exists():
 		return
 	show_waiting()
@@ -317,7 +327,7 @@ func run_intro_looped() -> int:
 	var res := screen.load_pvs("sdtitl")
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
-	audio_unload()
+	await audio_unload()
 	return key
 
 
