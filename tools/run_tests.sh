@@ -2,7 +2,8 @@
 # Runs the headless checks against the original's code. Usage: [ONLY=regex] tools/run_tests.sh [full]
 #   default: track check, interpreter tests (BtoVm and the C++ one), camera test, player_op tail test (default track and
 #            V01ROAD), physics test on the default track, the gate/sign/map-edge drives and four elements,
-#            the car-car collisions, one opponent driver for 500 ticks (a few minutes);
+#            the car-car collisions, one opponent driver for 500 ticks, the first 5 corpus replays against the
+#            original's dumps (when tools/replay_corpus.sh has set them up; a few minutes);
 #   full:    also every opponent driver for 1500 ticks, one to its finish, every element, every terrain id and
 #            random drives on all tracks (hours).
 # ONLY=regex runs only the tests whose names match (e.g. ONLY="physics|camera"; the names are the job lines below).
@@ -42,8 +43,14 @@ job() {  # godot_run in the background once a slot is free (only the names ONLY 
   godot_run "$@" &
 }
 : > "$OUT/results.log"
-podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z -w /work/game "$IMAGE" \
-  sleep infinity > /dev/null
+MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+RPLS="$MAIN/scratch/chocolate/repo/tools/scripts/rpls_golden/replays.zip"
+CORPUS=()
+if [ -f "$RPLS" ] && [ -f "$MAIN/scratch/oracles/BINs.zip" ]; then
+  CORPUS=(-v "$MAIN/scratch/oracles":/oracles:Z -v "$RPLS":/rpls.zip:ro,Z)
+fi
+podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z "${CORPUS[@]}" \
+  -w /work/game "$IMAGE" sleep infinity > /dev/null
 trap 'podman stop -t 0 "$CONTAINER" > /dev/null 2>&1' EXIT
 podman exec "$CONTAINER" godot --headless --import > /dev/null 2>&1
 job check_tracks check_tracks.gd
@@ -56,6 +63,7 @@ job physics_default test_physics_diff.gd
 job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
 job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
+[ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" = full ]; then
   job opponent test_opponent_diff.gd TICKS=1500
   job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000

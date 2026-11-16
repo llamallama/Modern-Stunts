@@ -30,6 +30,13 @@ static func load_file(path: String) -> ReplayFile:
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
 		push_error("%s: not a replay (%d bytes)" % [path, bytes.size()])
 		return null
+	return from_bytes(bytes)
+
+
+## A replay from its file's bytes (null when too short).
+static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
+	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
+		return null
 	var r := ReplayFile.new()
 	r.player_car = _id(bytes, 0)
 	r.player_paint = bytes[4]
