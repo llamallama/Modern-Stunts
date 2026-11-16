@@ -18,6 +18,8 @@
   - build_track_object in the C++ interpreter (Linux; the GDScript one without the native library): replay catch-ups about 7 times faster
 - Menus
   - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
+  - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
+  - Credits: the names, the arrow sliding in and curling into the DSI logo
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
   - Dialogs (show_dialog), "Please Wait..."
   - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
@@ -64,6 +66,7 @@
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
   - Menu songs where the original plays them (file_load_audiores, audio_unload): title over the title pictures, menu over the menus, victory or game over on the evaluation; one sound for the menus and the races
+  - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game
 - Debug
   - Free camera, recorder and replay, picture captures, headless checks

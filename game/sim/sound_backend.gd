@@ -57,6 +57,16 @@ func stop_song() -> void:
 	pass
 
 
+## The original's song stop still fading out (its timer waits): the menus wait for it.
+func busy() -> bool:
+	return false
+
+
+## The song stop's remaining waits pass at once.
+func finish_waits() -> void:
+	pass
+
+
 ## is_audioloaded: a song was started and not stopped.
 func song_loaded() -> bool:
 	return false

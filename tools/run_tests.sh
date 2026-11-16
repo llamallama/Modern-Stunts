@@ -63,6 +63,7 @@ job physics_default test_physics_diff.gd
 job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
 job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
+job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" = full ]; then
   job opponent test_opponent_diff.gd TICKS=1500

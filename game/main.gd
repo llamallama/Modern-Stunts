@@ -16,6 +16,9 @@ var sound: SoundBackend
 ## cameramode: a global of the original, kept from race to race for the idle demo, which takes the
 ## next one each time.
 var cameramode := 0
+## backlights_paint_override: the colour of the back lights (material 0x2D) of a shape drawn outside
+## a race (the intro's car): 0 at the start, 0x2D after the car menu, 0x2E after a race.
+var backlights := 0
 var _sound_player := SoundPlayer.new()
 
 
@@ -213,6 +216,7 @@ func cover_race() -> void:
 ## The race taken away.
 func free_race() -> void:
 	if _race != null:
+		backlights = 0x2E  # update_frame's last setting while the cars were drawn (2Fh when braking)
 		if _race.race != null:
 			cameramode = _race.race.camera.mode
 		_race.queue_free()

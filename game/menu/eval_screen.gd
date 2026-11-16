@@ -48,7 +48,7 @@ func _init(owner: Menus) -> void:
 
 func run(config: Dictionary) -> int:
 	var choice := await _run(config)
-	menus.audio_unload()  # loc_1440C: the song stops as the screen is left
+	await menus.audio_unload()  # loc_1440C: the song stops as the screen is left
 	return choice
 
 

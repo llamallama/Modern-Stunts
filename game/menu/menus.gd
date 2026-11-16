@@ -3,8 +3,7 @@ extends RefCounted
 ## The original's way from the title to a race and back (ported_stuntsmain_, run_intro_looped,
 ## run_intro, run_menu in asmorig/seg000.asm). `game` runs the race (run_game) between menus.
 ## Left alone for a while (idle_counter; run_menu, the track menu, the car menu) the menus play the
-## idle demo (`demo`). Not yet: the 3D intro and the credits (setup_intro, load_intro_resources), the
-## track editor.
+## idle demo (`demo`). Not yet: the track editor.
 
 ## run_menu's buttons (dseg menu_buttons_x1 ...): 0 drive, 1 car, 2 opponent, 3 track, 4 options.
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
@@ -46,6 +45,8 @@ var screens := {
 	# after a race (menus.race_view); run returns 1 to drive again, else the main menu
 	"evaluation": func() -> Object: return EvalScreen.new(self),
 	# "track_editor": the track menu opens it when it is here (not yet)
+	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
+	"intro": func() -> Object: return Intro.new(self),
 }
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
@@ -104,7 +105,7 @@ func run() -> void:
 				var pick := await run_menu()
 				match pick:
 					-1:
-						audio_unload()  # _prepare_intro
+						await audio_unload()  # _prepare_intro
 						state = "intro"
 					0:
 						if idle_expired != 0:
@@ -132,10 +133,20 @@ func file_load_audiores(song: String, voice: String, part: String) -> void:
 		game.sound.play_song(song, voice, part)
 
 
-## audio_unload: the song stops.
+## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
-	if game.sound != null:
-		game.sound.stop_song()
+	if game.sound == null:
+		return
+	game.sound.stop_song()
+	# the fade is about 1.5 seconds of the sound's own timer; should nothing move that timer on (no
+	# audio output), the rest passes at once after 3 seconds of frames
+	var waited := 0.0
+	while game.sound.busy():
+		if waited > 3.0:
+			game.sound.finish_waits()
+			break
+		await screen.frame()
+		waited += screen.get_process_delta_time()
 
 
 ## is_audioloaded.
@@ -169,7 +180,7 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			race_view = first
 			first = null
 		else:
-			audio_unload()  # _init_replay
+			await audio_unload()  # _init_replay
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
@@ -229,7 +240,7 @@ func _until_race_ends(cfg: Dictionary) -> String:
 ## track, kept in gameconfigcopy and td20 to be put back after), track_setup, run_game in replay mode
 ## (no evaluation after it, byte_43966 0, unless the drive is started again from its menu).
 func play_replay(replay: ReplayFile) -> void:
-	audio_unload()
+	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
 	var view := game.run_replay(replay)
@@ -258,7 +269,7 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 ## end. gameconfig and the track are put back afterwards (gameconfigcopy, td20): the demo has its own
 ## here. run_intro then clears the screen.
 func demo() -> void:
-	audio_unload()  # _prepare_intro or _init_replay
+	await audio_unload()  # _prepare_intro or _init_replay
 	if not _tedit_exists():
 		return
 	show_waiting()
@@ -310,14 +321,23 @@ func show_waiting() -> void:
 	Dialog.show(screen, 0, false, text(main_res, "wai"), -1, waitflag, Dialog.BORDER_COLOUR)
 
 
-## run_intro_looped: the title song (SKIDTITL) over SDTITL's two pictures (run_intro), stopped after. The 3D intro and the credits that follow
-## when no key was pressed are not there yet.
+## run_intro_looped: the title song (SKIDTITL) over SDTITL's two pictures (run_intro) and, when no key
+## ended those, the 3D intro and the credits (screen "intro": setup_intro, load_intro_resources), stopped
+## after. Returns run_intro's key, else 1 when a key ended the rest, else 0.
 func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
-	audio_unload()
+	if key == 0 and screens.has("intro"):
+		var intro: Object = screens["intro"].call()
+		key = await intro.run(config)
+		await audio_unload()  # the last picture stays during the fade
+		screen.set_scene(null)
+		if intro.has_method("free_nodes"):
+			intro.free_nodes()
+	else:
+		await audio_unload()
 	return key
 
 
