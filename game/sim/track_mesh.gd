@@ -28,8 +28,8 @@ const MARKING_SNAP_RANGE := 12.0
 const COPLANAR_NORMAL_EPS := 0.0005
 const COPLANAR_PLANE_EPS := 1.5
 ## Terrain shapes sit under roads and buildings that share their plane (a road on a hilltop lies exactly on
-## the hill block), so they are pushed back one layer.
-const BACK_SHAPES := ["high", "lake", "lakc", "goup", "gouo", "goui"]
+## the hill block; the track preview uses hig1-hig3 for multi-tile elements), so they are pushed back one layer.
+const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
 
 const SHADER_CODE := """
 shader_type spatial;
