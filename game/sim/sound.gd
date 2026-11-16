@@ -35,6 +35,8 @@ func _init(data_dir: String, kind := NATIVE) -> void:
 		push_warning("No sound: the native library is missing.")
 		return
 	sample_rate = _m.sample_rate()
+	if _m.has_method("set_timer_symbols"):
+		_m.set_timer_symbols(_sym("timer_callback_counter"), _sym("timer_copy_unk"))
 	_m.set_file_loader(_read_file)
 	_set_string("audiodriverstring", "ad15")
 	_call("audio_load_driver", [_sym("audiodriverstring"), 0, 0])
@@ -187,7 +189,9 @@ func play_song(song: String, voice: String, part: String) -> void:
 	_m.unlock()
 
 
-## audio_unload (seg008): the song stops (audio_driver_func3F(2)); its files are released.
+## audio_unload (seg008): the song stops (audio_driver_func3F(2): it fades out over 50 steps two
+## timer ticks apart, then on the card's volume path waits 50 ticks more); its files are released.
+## While the samples are being made the waits take their time: busy() until it is done.
 func stop_song() -> void:
 	if not ok:
 		return
@@ -204,6 +208,23 @@ func _stop_song() -> void:
 
 func song_loaded() -> bool:
 	return _song
+
+
+func busy() -> bool:
+	if not ok:
+		return false
+	_m.lock()
+	var waiting: bool = _m.is_waiting()
+	_m.unlock()
+	return waiting
+
+
+func finish_waits() -> void:
+	if not ok:
+		return
+	_m.lock()
+	_m.finish_waits()
+	_m.unlock()
 
 
 ## audio_toggle_flag2: the music on or off (audio_disable_flag2 stops the song's notes).
@@ -239,6 +260,7 @@ func render(frames: int) -> PackedVector2Array:
 		var silence := PackedVector2Array()
 		silence.resize(frames)
 		return silence
+	_m.set_timer_waits(true)  # samples are being made: the timer waits take their time
 	return _m.render(frames)
 
 
@@ -247,6 +269,11 @@ func stream() -> AudioStream:
 
 
 func started(playback: AudioStreamPlayback) -> void:
+	if not ok:
+		return
+	_m.lock()
+	_m.set_timer_waits(true)  # samples are being made: the timer waits take their time
+	_m.unlock()
 	if _m.has_method("started"):
 		_m.started(playback)
 
@@ -254,6 +281,11 @@ func started(playback: AudioStreamPlayback) -> void:
 func stopped() -> void:
 	if _m != null and _m.has_method("stopped"):
 		_m.stopped()
+	if ok:
+		_m.lock()
+		_m.set_timer_waits(false)  # nothing moves the timer on now
+		_m.finish_waits()
+		_m.unlock()
 
 
 func _call(entry: String, args: Array) -> void:
