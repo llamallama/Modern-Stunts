@@ -57,10 +57,11 @@ const DISPLAY_OPTIONS := 6
 const MAIN_MENU := 7
 ## Display Options' items (GAME.PRE "mdo") and what each does (loc_247E8 ...): the dashboard
 ## (dashb_toggle), the replay bar while driving (replaybar_toggle), the next camera mode, the graphic
-## levels (show_graphic_levels_menu; the game has no detail settings, the user's rule) and following the
+## levels (show_graphic_levels_menu; greyed, a deviation: the game has no detail settings) and following the
 ## opponent (followOpponentFlag, greyed without one).
 const DISPLAY_KEYS := ["d", "r", "c", "", "t"]
 const FOLLOW_ITEM := 4
+const GRAPHICS_ITEM := 3
 ## Keys of handle_ingame_kb_shortcuts as the race takes them.
 const SHORTCUTS := {0x64: "d", 0x44: "d", 0x63: "c", 0x43: "c", 0x74: "t", 0x72: "r", 0x52: "r",
 	0x3B00: "1", 0x3C00: "2", 0x3D00: "3", 0x3E00: "4"}
@@ -453,6 +454,7 @@ func _menu() -> String:
 		DISPLAY_OPTIONS:
 			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
 			var off := [0, 0, 0, 0, 0]
+			off[GRAPHICS_ITEM] = 1  # a deviation: no detail settings
 			if race.opponent == null:
 				off[FOLLOW_ITEM] = 1
 			var item := await Dialog.show(screen, 2, true, Menus.text(_game_res, "mdo"), -1, -1, Dialog.BORDER_COLOUR, off, 0)
