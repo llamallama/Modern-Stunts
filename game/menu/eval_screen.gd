@@ -10,8 +10,7 @@ extends RefCounted
 ## file, unless the track on disk differs from the one raced ("High score table is unavailable!").
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
-## run returns end_hiscore's value: 1 drive again, 2 the main menu (0, the replay, is not wired yet:
-## View Replay does nothing).
+## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
 
 ## The buttons' rectangles (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); the fifth is Continue.
 const BUTTONS_X1 := [4, 84, 164, 244, 128]
@@ -61,7 +60,7 @@ func _run(config: Dictionary) -> int:
 	var field_144 := int(stats.get("field_144", 0))
 	var p_end := int(stats.get("p_end_frame", 0))
 	var o_end := int(stats.get("o_end_frame", 0))
-	var fps := CarSim.TICKS_PER_SECOND
+	var fps: int = view.race.state.fps if view != null and view.race != null else CarSim.TICKS_PER_SECOND
 	var opponent := int(config["opponent"])
 	_font = screen.font
 	_fontn = GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
@@ -171,7 +170,7 @@ func _run(config: Dictionary) -> int:
 				await screen.blit_to_video(wnd, first_blit)
 				first_blit = -2
 				if not freed:
-					menus.game.free_race()
+					menus.game.cover_race()
 					freed = true
 				_blink_time = 0
 				_blink_colour = 0
@@ -196,7 +195,7 @@ func _run(config: Dictionary) -> int:
 			if table > 0 and table != 0xFF:
 				await screen.check_input()
 				if not freed:
-					menus.game.free_race()
+					menus.game.cover_race()
 					freed = true
 				await _enter_hiscore(wnd, config, new_time, 0)
 				table = 0
@@ -227,7 +226,7 @@ func _run(config: Dictionary) -> int:
 		await screen.blit_to_video(wnd, first_blit)
 		first_blit = -2
 		if not freed:
-			menus.game.free_race()
+			menus.game.cover_race()
 			freed = true
 		var toggled := false
 		while not toggled:
@@ -258,10 +257,8 @@ func _run(config: Dictionary) -> int:
 						CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 						table = 0 if showing_table else 2
 						toggled = true
-					elif selected == 1:
-						pass  # View Replay: not wired yet (the replay panel)
 					else:
-						return selected - 1
+						return selected - 1  # 0 View Replay, 1 Drive, 2 Main Menu
 				MenuScreen.KEY_LEFT_CODE:
 					if three:
 						selected = 3 if selected <= 1 else selected - 1
@@ -368,6 +365,9 @@ func _animate(delta: int) -> void:
 ## "inh" asks for the name (read_line, 16 characters, the last name given to start with), the table
 ## dissolves in again with it and is written to the .HIG file.
 func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -> void:
+	var view: TrackView = menus.race_view
+	if view != null and view.race != null and view.race.state.fps == 10:
+		time <<= 1  # the table keeps 20ths of a second
 	if _hs.time_of(6) > time:
 		var e := PackedByteArray()
 		e.resize(HighScores.ENTRY_SIZE)

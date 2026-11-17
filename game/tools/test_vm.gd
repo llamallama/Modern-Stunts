@@ -363,8 +363,8 @@ class NativeShim extends BtoVm:
 		ss = native.seg(3)
 
 
-## The natives the C++ interpreter has (the sound code's maths) against BtoVm's: each called by a
-## one-instruction program in both, with the same words on the stack.
+## The natives the C++ interpreter has (the maths of the sound code and build_track_object) against
+## BtoVm's: each called by a one-instruction program in both, with the same words on the stack.
 func _native_helpers(native: Object) -> void:
 	var gd := BtoVm.new()
 	var rng := RandomNumberGenerator.new()
@@ -386,7 +386,7 @@ func _native_helpers(native: Object) -> void:
 		inputs.append(w)
 	var sp := BtoVm.STACK_TOP - 16
 	native.set_memory(gd.mem)
-	for name in ["sin_fast", "cos_fast", "polarAngle", "polarRadius2D", "__aFlmul", "__aFldiv", "__aFuldiv"]:
+	for name in ["sin_fast", "cos_fast", "multiply_and_scale", "polarAngle", "polarRadius2D", "__aFlmul", "__aFldiv", "__aFuldiv"]:
 		var prog := [[BtoVm.CALL, 16, [5, name], null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 		gd.program = prog
 		var natives := PackedStringArray()

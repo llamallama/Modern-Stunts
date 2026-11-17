@@ -1,5 +1,7 @@
 #include "native_sound.h"
 
+#include "bto_godot.h"
+
 #include <algorithm>
 
 #include <godot_cpp/core/class_db.hpp>
@@ -203,44 +205,23 @@ int NativeSound::pit_count() const {
 }
 
 void NativeSound::set_memory(const PackedByteArray &bytes) {
-	core.mem.assign(bytes.ptr(), bytes.ptr() + bytes.size());
+	bto_godot::set_memory(core, bytes);
 }
 
 PackedByteArray NativeSound::get_memory() const {
-	PackedByteArray out;
-	out.resize(int64_t(core.mem.size()));
-	std::copy(core.mem.begin(), core.mem.end(), out.ptrw());
-	return out;
+	return bto_godot::get_memory(core);
 }
 
 void NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
-	std::vector<std::string> names;
-	for (int64_t i = 0; i < natives.size(); i++) {
-		names.push_back(natives[i].utf8().get_data());
-	}
-	core.set_program(program.ptr(), program.size() / BtoCore::RECORD, names);
+	bto_godot::set_program(core, program, natives);
 }
 
 void NativeSound::set_tables(const Array &tables, const PackedInt32Array &driver_pairs) {
-	core.tables.clear();
-	for (int64_t i = 0; i < tables.size(); i++) {
-		PackedInt32Array t = tables[i];
-		core.tables.emplace_back(t.ptr(), t.ptr() + t.size());
-	}
-	std::fill(core.driver.begin(), core.driver.end(), -1);
-	for (int64_t i = 0; i + 1 < driver_pairs.size(); i += 2) {
-		core.driver[size_t(driver_pairs[i] & 0xFFFF)] = driver_pairs[i + 1];
-	}
+	bto_godot::set_tables(core, tables, driver_pairs);
 }
 
 void NativeSound::set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at) {
-	for (int64_t i = 0; i < 257 && i < sintab.size(); i++) {
-		core.sintab[i] = sintab[i];
-	}
-	for (int i = 0; i < 257; i++) {
-		core.atan_table[i] = core.peek(atantable_at + i);
-	}
-	core.filetemp_at = filetemp_at;
+	bto_godot::set_helpers(core, sintab, atantable_at, filetemp_at);
 }
 
 void NativeSound::set_file_loader(const Callable &loader) {
@@ -251,10 +232,6 @@ void NativeSound::call_proc(int entry, const PackedInt32Array &args) {
 	core.call_proc(entry, to_args(args));
 }
 
-void NativeSound::call_far_proc(int offset, int segment, const PackedInt32Array &args) {
-	core.call_far_proc(offset, segment, to_args(args));
-}
-
 void NativeSound::run_from(int pc) {
 	core.pc = pc;
 	core.run();
@@ -262,10 +239,6 @@ void NativeSound::run_from(int pc) {
 
 int NativeSound::reg(int i) const {
 	return int(core.regs[i & 7]);
-}
-
-void NativeSound::set_reg(int i, int value) {
-	core.regs[i & 7] = value;
 }
 
 PackedInt32Array NativeSound::get_regs() const {
@@ -409,13 +382,13 @@ void NativeSound::produce(float *out, int frames) {
 }
 
 PackedVector2Array NativeSound::render(int frames) {
-	std::vector<float> stereo(size_t(std::max(frames, 0)) * 2);
-	produce(stereo.data(), frames);
+	std::vector<float> lr(size_t(std::max(frames, 0)) * 2);
+	produce(lr.data(), frames);
 	PackedVector2Array out;
 	out.resize(frames);
 	Vector2 *w = out.ptrw();
 	for (int i = 0; i < frames; i++) {
-		w[i] = Vector2(stereo[size_t(2 * i)], stereo[size_t(2 * i + 1)]);
+		w[i] = Vector2(lr[size_t(2 * i)], lr[size_t(2 * i + 1)]);
 	}
 	return out;
 }
@@ -452,10 +425,8 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_helpers", "sintab", "atantable_at", "filetemp_at"), &NativeSound::set_helpers);
 	ClassDB::bind_method(D_METHOD("set_file_loader", "loader"), &NativeSound::set_file_loader);
 	ClassDB::bind_method(D_METHOD("call_proc", "entry", "args"), &NativeSound::call_proc);
-	ClassDB::bind_method(D_METHOD("call_far_proc", "offset", "segment", "args"), &NativeSound::call_far_proc);
 	ClassDB::bind_method(D_METHOD("run_from", "pc"), &NativeSound::run_from);
 	ClassDB::bind_method(D_METHOD("reg", "i"), &NativeSound::reg);
-	ClassDB::bind_method(D_METHOD("set_reg", "i", "value"), &NativeSound::set_reg);
 	ClassDB::bind_method(D_METHOD("get_regs"), &NativeSound::get_regs);
 	ClassDB::bind_method(D_METHOD("set_regs", "values"), &NativeSound::set_regs);
 	ClassDB::bind_method(D_METHOD("get_flags"), &NativeSound::get_flags);

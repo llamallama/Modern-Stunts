@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes test tracks into tracks/: every element id (all_items_N.trk) and every
 terrain id (terrain_all.trk), each in its own 3x3 cell so shapes can be checked
-one by one. Grids: items are stored north to south, terrain south to north;
-multi-tile elements are anchored on their south-west tile."""
+one by one; then surfaces.trk, ramp_s.trk, bridge.trk and corkscrew.trk (below).
+Grids: items are stored north to south, terrain south to north; multi-tile
+elements are anchored on their south-west tile."""
 import os
 import re
 
@@ -63,21 +64,15 @@ for n, ident in enumerate(plan, start=2):
     put_item(items, 15, n, ident, 0)
 write('surfaces.trk', items, terrain)
 
-print('wrote', len(ids), 'elements in', (len(ids) + per - 1) // per, 'tracks plus terrain_all.trk and surfaces.trk')
-
-# Jump and bridge course north from the start line (surfaces.trk's direction):
-# road, ramp, gap, landing road, then a bridge deck run (elevated road).
-def course(name, ramp_id, elev_id=None):
-    items, terrain = blank()
-    put_item(items, 15, 1, FINISH, 0)
-    for n in range(2, 6):
-        put_item(items, 15, n, ROAD, 0)
-    put_item(items, 15, 6, ramp_id, 0)
-    for n in range(9, 14):
-        put_item(items, 15, n, ROAD, 0)
-    write(name, items, terrain)
-
-course('ramp_s.trk', 0x27)
+# Jump course north from the start line (surfaces.trk's direction): road, ramp, gap, landing road.
+items, terrain = blank()
+put_item(items, 15, 1, FINISH, 0)
+for n in range(2, 6):
+    put_item(items, 15, n, ROAD, 0)
+put_item(items, 15, 6, 0x27, 0)
+for n in range(9, 14):
+    put_item(items, 15, n, ROAD, 0)
+write('ramp_s.trk', items, terrain)
 
 # Bridge: ramp up, three elevated road tiles, ramp down, road.
 items, terrain = blank()
@@ -102,3 +97,5 @@ put_item(items, 15, 26, 0x55, 1)
 for n in range(28, 30):
     put_item(items, 15, n, ROAD, 0)
 write('corkscrew.trk', items, terrain)
+
+print('wrote', len(ids), 'elements in', (len(ids) + per - 1) // per, 'tracks plus terrain_all, surfaces, ramp_s, bridge and corkscrew')

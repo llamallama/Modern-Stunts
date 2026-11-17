@@ -3,7 +3,8 @@
 // an MPU-401 on 330h/331h, with the PC's timer chip on 42h/43h/61h that its driver waits on), and the
 // original's timer (1193182 / 11977 Hz) running the registered callbacks between samples. Godot's audio thread pulls
 // the samples through NativeSoundStream; the game's thread holds lock() while it writes the cars'
-// state and runs audio_carstate. Same methods as game/sim/gd_sound_machine.gd (the GDScript one).
+// state and runs audio_carstate. Sound calls the same methods on game/sim/gd_sound_machine.gd (the
+// GDScript one); the registers, flags, segments and memory ones are for game/tools/test_vm.gd.
 #pragma once
 
 #include <deque>
@@ -54,11 +55,9 @@ public:
 	void set_file_loader(const Callable &loader);
 
 	void call_proc(int entry, const PackedInt32Array &args);
-	void call_far_proc(int offset, int segment, const PackedInt32Array &args);
 	// test_vm: runs from pc with the registers, flags and segments as they are
 	void run_from(int pc);
 	int reg(int i) const;
-	void set_reg(int i, int value);
 	PackedInt32Array get_regs() const;
 	void set_regs(const PackedInt32Array &values);
 	int get_flags() const;  // carry 1, zero 2, sign 4, overflow 8
@@ -74,7 +73,7 @@ public:
 	void add_timer_callback(int offset, int segment);
 	void remove_timer_callback(int offset, int segment);
 
-	// BtoVm's timer waits (game/sim/gd_sound_machine.gd): the counter's and timer_copy_unk's offsets,
+	// BtoVm's timer waits (game/sim/bto_vm.gd): the counter's and timer_copy_unk's offsets,
 	// waits that take their time while samples are made, a routine waiting, its rest at once
 	void set_timer_symbols(int counter_at, int copy_at);
 	void set_timer_waits(bool on);

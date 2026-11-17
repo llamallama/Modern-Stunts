@@ -1,13 +1,13 @@
 class_name CarWheels
 extends RefCounted
-## Port of restunts' update_player_state (stateply.c): the four wheels move
-## along the car's forward direction, are tested against the track (surface,
-## walls, the plane under them), fall with gravity or are pushed out of planes,
+## Port of the original's update_player_state (asmorig/seg001.asm; the names of restunts'
+## stateply.c): the four wheels move along the car's forward direction, are tested against the
+## track (surface, walls, the plane under them), fall with gravity or are pushed out of planes,
 ## and the car's position, heading, pitch and roll are rebuilt from them.
 ##
-## Coordinates are the original's (x east, y up, z south, north-west corner of
-## the map at the origin) and wheel positions are kept in 1/64 world units as
-## whole numbers, like the original's long vectors.
+## Coordinates are the original's (x east, y up, z north, south-west corner of the map at the
+## origin) and wheel positions are kept in 1/64 world units as whole numbers, like the original's
+## long vectors.
 
 const FALL := [21, 21, 15, 15]  # word_3BD72, per tick gravity step
 const UNIT := TAU / 1024.0
@@ -25,7 +25,6 @@ var rc5: Array[int] = [0, 0, 0, 0]
 ## positions of the points on top of the car (car_whlWorldCrds2).
 var whl1: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var whl2: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
-var hard_landing := false
 var passes := 0  # wheel passes the last tick took (5: gave up, the "5 passes" crash)
 ## Set when this tick used a wheel's stored angle (var_140someWhlData) although the car had no speed: the
 ## original only stores that angle while moving and otherwise reads what an earlier call left on the stack.
@@ -100,22 +99,22 @@ static func _imul(m: PackedInt32Array, v: Vector3) -> Vector3:
 ## vector_op_unk(a, b, out, 0) of seg012.asm: where the segment b -> a crosses z = 0, 16 bit words,
 ## `imul`/`idiv`, and a LOGICAL `shr` when a.z - b.z is negative. Returns (x, y, 0).
 static func _vector_op_unk(a: Vector3i, b: Vector3i) -> Vector3i:
-	var var4 := _s16(0 - b.z) & 0xFFFF
-	var var2 := _s16(a.z - b.z) & 0xFFFF
+	var var4 := CarSim._s16(0 - b.z) & 0xFFFF
+	var var2 := CarSim._s16(a.z - b.z) & 0xFFFF
 	if var2 >= 0x8000:
 		var4 >>= 1
 		var2 >>= 1
 	return Vector3i(
-		_s16(_tdiv(_s16(a.x - b.x) * _s16(var4), _s16(var2)) + b.x),
-		_s16(_tdiv(_s16(a.y - b.y) * _s16(var4), _s16(var2)) + b.y),
+		CarSim._s16(_tdiv(CarSim._s16(a.x - b.x) * CarSim._s16(var4), CarSim._s16(var2)) + b.x),
+		CarSim._s16(_tdiv(CarSim._s16(a.y - b.y) * CarSim._s16(var4), CarSim._s16(var2)) + b.y),
 		0)
 
 
 ## polarRadius3D of (a - cross) << 6, the length the wall and plane crossings travel.
 static func _crossing_length(a: Vector3i, cross: Vector3i) -> int:
-	var d := Vector3i(_s16((a.x - cross.x) << 6), _s16((a.y - cross.y) << 6), _s16((a.z - cross.z) << 6))
+	var d := Vector3i(CarSim._s16((a.x - cross.x) << 6), CarSim._s16((a.y - cross.y) << 6), CarSim._s16((a.z - cross.z) << 6))
 	# the result is a 16 bit word that the callers go on to use as a signed number
-	return _s16(BtoVm.polar_radius(_s16(BtoVm.polar_radius(d.x, d.y)), d.z))
+	return CarSim._s16(BtoVm.polar_radius(CarSim._s16(BtoVm.polar_radius(d.x, d.y)), d.z))
 
 
 ## A 32 bit product as __aFlmul leaves it (wrapped), then divided like __aFldiv (truncating).
@@ -130,18 +129,22 @@ static func _w(v: Vector3) -> Vector3i:
 	return Vector3i((v / 64.0).floor())
 
 
-## One tick of update_player_state.
-func move() -> void:
+## One tick of update_player_state. `other`: the opponent, for the player's call (its stopped crashed
+## car reads words the opponent's wheel positions left).
+func move(other: CarSim = null) -> void:
 	var s := sim
 	var map := s.track_map
-	hard_landing = false
+	var res: RaceState = s.state
+	if res != null:
+		for i in 4:  # the contact distances start from what update_car_speed and update_grip left there
+			_ip[i] = res.residue_grip[i]
 	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
 	_rot_y2 = -s.heading_units
 	_rot_x2 = rot_x
 	_rot_z2 = rot_z
 	var f40 := (s.front_wheel_angle >> 2) if s.on_ground else 0
-	_speed_scaled = (s.speed2 * 0x580) / 0x3C00
+	_speed_scaled = (s.speed2 * 0x580) / (0x1E00 if s.state.fps == 10 else 0x3C00)
 	_mat_unk = _mat(-rot_z, -rot_x, s.heading_units)
 	if rot_x != 0 or rot_z != 0:
 		s.pseudo_gravity = int(-_imul(_mat_unk, Vector3(0, 0, 0x82)).y)
@@ -176,10 +179,24 @@ func move() -> void:
 		var ang := s.wheel_angle36
 		if f40 != 0 and i < 2:
 			ang -= f40
-		_wheel_ang[i] = ang
-		if _speed_scaled != 0:
-			p += _plane_move(-1, _speed_scaled, ang)
+		if _speed_scaled != 0 or res == null:
+			_wheel_ang[i] = ang
+			if res != null:  # var_140someWhlData is only stored while moving
+				res.residue_plane[i] = CarSim._s16(ang)
+				if s.is_opponent:
+					res.residue_opp[i] = CarSim._s16(ang)
+			if _speed_scaled != 0:
+				p += _plane_move(-1, _speed_scaled, ang)
 		_wp.append(p)
+	if _speed_scaled == 0 and res != null:
+		# stopped: the angles are whatever an earlier call left in that stack slot
+		for i in 4:
+			_wheel_ang[i] = res.residue_opp[i] if s.is_opponent else res.residue_plane[i]
+		if not s.is_opponent and other != null and s.last_speed != 0 and s.crash_state != 0:
+			var words := other.wheels.rear_wheel_words()
+			for i in 4:
+				_wheel_ang[i] = words[i]
+				res.residue_plane[i] = words[i]
 
 	# Stage 2: test the wheels, up to four passes while walls interfere.
 	var pass_no := 0
@@ -213,8 +230,45 @@ func move() -> void:
 		else:
 			_wp[i] += _imul(_mat_unk, Vector3(0, ee + 0x180, 0))
 	_update_pose()
-	_check_top_points()
+	if s.state.input_mode != 2:  # game_inputmode 2 jumps from loc_1620A to loc_16840
+		_check_top_points()
 	_publish()
+
+
+## The player's wall and plane rotations: their words 4-7 lie where a stopped opponent reads its wheel
+## angles.
+func _keep_rotation_words(m: PackedInt32Array) -> void:
+	if sim.state != null and not sim.is_opponent:
+		for k in 4:
+			sim.state.residue_opp[k] = CarSim._s16(m[4 + k])
+
+
+## The words a stopped, crashed player car reads as wheel angles: the opponent's rear wheels in world
+## coordinates, as its update left them (the high word of wheel 2's z, wheel 3's x low and high, its
+## y low), from its present pose (Chocolate's restore_crash_wheel_headings).
+func rear_wheel_words() -> PackedInt32Array:
+	var s := sim
+	var m := _mat(-rot_z, -rot_x, s.heading_units)
+	var adjust := 0
+	if s.on_ground and s.speed2 <= 0x1E00 and _imul(m, Vector3(0, 30000, 0)).y < 0.0:
+		adjust = 192
+	var use_z := (s.angle_z & 0x3FF) != 0
+	var mat_z := _mat(0, 0, -s.angle_z) if use_z else Mat14.identity()
+	var w := PackedInt32Array()
+	for i in [2, 3]:
+		var local := _wheel_local(i, rc2[i])
+		local.y = CarSim._s16(int(local.y) + adjust)
+		if use_z:
+			local = _imul(mat_z, local)
+		var r := Mat14.mul_vector(Vector3i(local), m)
+		if i == 2:
+			w.append(CarSim._s16(((int(body.z) + CarSim._s16(r.z)) & 0xFFFFFFFF) >> 16))
+		else:
+			var x := (int(body.x) + CarSim._s16(r.x)) & 0xFFFFFFFF
+			w.append(CarSim._s16(x))
+			w.append(CarSim._s16(x >> 16))
+			w.append(CarSim._s16(int(body.y) + CarSim._s16(r.y)))
+	return w
 
 
 ## A solid object was hit: the original returns before storing the new pose.
@@ -254,9 +308,9 @@ func _wheel_pass(i: int) -> bool:
 	var s := sim
 	var map := s.track_map
 	var pos := _w(_wp[i])
-	var hit := map.probe3(pos, Vector3i(whl1[i]))
+	var hit := _probe(pos, Vector3i(whl1[i]))
 	s.surface_whl[i] = hit.surface
-	var ip := map.height_above(hit, pos.x, pos.y, pos.z)
+	var ip := _height(hit, pos)  # loc_15257
 	if debug:
 		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
@@ -270,8 +324,11 @@ func _wheel_pass(i: int) -> bool:
 				return false
 			s.wheel_fall[i] += FALL[i]
 			_wp[i].y -= s.wheel_fall[i]
+			if s.state.fps == 10:  # twice the fall in a tick twice as long
+				s.wheel_fall[i] += FALL[i]
+				_wp[i].y -= s.wheel_fall[i]
 			pos = _w(_wp[i])
-			ip = map.height_above(hit, pos.x, pos.y, pos.z)
+			ip = _height(hit, pos)  # loc_156D6
 			if ip > 0xC:
 				s.surface_whl[i] = 0
 		_ip[i] = ip
@@ -283,6 +340,7 @@ func _wheel_pass(i: int) -> bool:
 		# Below the plane.
 		var p: TrackMap.TrackPlane = map.planes[hit.plane]
 		var origin := Vector3(p.origin.x + hit.center.x, p.origin.y + hit.terrain_height, p.origin.z + hit.center.y)
+		_keep_rotation_words(p.matrix)
 		var inverse := Mat14.transpose(p.matrix)
 		var old_rel := _imul(inverse, Vector3(_w(_wprev[i])) - origin)
 		var new_rel := _imul(inverse, Vector3(_w(_wp[i])) - origin)
@@ -316,6 +374,25 @@ func _wheel_pass(i: int) -> bool:
 	return false
 
 
+## The wheel's tile (build_track_object); in game_inputmode 2 (the intro's drive, loc_15D94) none: no
+## wall, tarmac, plane 0, the other results as the last probe left them.
+func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
+	if sim.state.input_mode != 2:
+		return sim.track_map.probe3(pos, prev)
+	var hit := TrackMap.Hit.new()
+	hit.surface = TrackMap.ROAD  # tarmac
+	hit.wall = TrackMap.NO_WALL
+	hit.plane = 0
+	return hit
+
+
+## The height above the wheel's plane (plane_origin_op); in game_inputmode 2 the wheel's y.
+func _height(hit: TrackMap.Hit, pos: Vector3i) -> int:
+	if sim.state.input_mode == 2:
+		return pos.y
+	return sim.track_map.height_above(hit, pos.x, pos.y, pos.z)
+
+
 ## The wheel went from above the plane to below it during the move: advance it
 ## to the crossing point, then the rest of the way along the plane.
 func _cross_plane(i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3) -> void:
@@ -324,10 +401,10 @@ func _cross_plane(i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3)
 	var b := Vector3i(int(old_rel.x), int(old_rel.z), int(-old_rel.y))  # vec_C
 	var cross := _vector_op_unk(a, b)
 	var travelled := _crossing_length(a, cross)  # var_EE
-	var f4 := _s16(sim.wheel_fall[i] + _speed_scaled)
-	var f2 := _s16(f4 - travelled)
+	var f4 := CarSim._s16(sim.wheel_fall[i] + _speed_scaled)
+	var f2 := CarSim._s16(f4 - travelled)
 	var delta := Vector3i(_wp[i]) - Vector3i(_wprev[i])
-	var part := Vector3i(_s16(_muldiv32(delta.x, f2, f4)), _s16(_muldiv32(delta.y, f2, f4)), _s16(_muldiv32(delta.z, f2, f4)))
+	var part := Vector3i(CarSim._s16(_muldiv32(delta.x, f2, f4)), CarSim._s16(_muldiv32(delta.y, f2, f4)), CarSim._s16(_muldiv32(delta.z, f2, f4)))
 	_wp[i] = _wprev[i] + Vector3(part) + _plane_move(hit.plane, travelled, _wheel_ang[i])
 
 
@@ -340,13 +417,12 @@ func _push_out(i: int, hit: TrackMap.Hit, penalty: bool) -> void:
 	if penalty:
 		ip = -ip + 6
 	var p: TrackMap.TrackPlane = sim.track_map.planes[hit.plane]
-	_wp[i] += _imul(p.matrix, Vector3(0, _s16(-ip << 6), 0))  # neg ax; shl ax, 6 on a word
+	_wp[i] += _imul(p.matrix, Vector3(0, CarSim._s16(-ip << 6), 0))  # neg ax; shl ax, 6 on a word
 
 
 func _land(i: int) -> void:
 	var s := sim
 	if s.wheel_fall[i] > 0xFA:
-		hard_landing = true
 		s.skid |= 0x20  # field_CF, for the sound
 	if s.wheel_fall[i] > 0x5AEB:
 		s.crash(1, "fall too fast")
@@ -363,10 +439,11 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	var start_x := int(hit.wall_start.x)
 	var start_z := int(hit.wall_start.y)
 	var turn := Mat14.rot_y(-hit.wall_orientation - 0x100)
+	_keep_rotation_words(turn)
 	var old_pos := Vector3i(whl1[i])
 	var new_pos := _w(_wp[i])
-	var c := Mat14.mul_vector(Vector3i(_s16(old_pos.x - start_x), 0, _s16(old_pos.z - start_z)), turn)  # vec_C
-	var n := Mat14.mul_vector(Vector3i(_s16(new_pos.x - start_x), 0, _s16(new_pos.z - start_z)), turn)  # vec_1C
+	var c := Mat14.mul_vector(Vector3i(CarSim._s16(old_pos.x - start_x), 0, CarSim._s16(old_pos.z - start_z)), turn)  # vec_C
+	var n := Mat14.mul_vector(Vector3i(CarSim._s16(new_pos.x - start_x), 0, CarSim._s16(new_pos.z - start_z)), turn)  # vec_1C
 	if n.z > 0 and c.z > 0:
 		return false
 	if n.z < 0 and c.z < 0:
@@ -389,7 +466,7 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	else:
 		var cross := _vector_op_unk(n, c)
 		f2 = _crossing_length(n, cross)
-		f4 = _s16(speed - f2)
+		f4 = CarSim._s16(speed - f2)
 	var along := (s.heading_units - hit.wall_orientation) & 0x3FF
 	var slide := Vector3i(0, 0, f2)
 	var wall_dir := hit.wall_orientation
@@ -418,15 +495,9 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		var part := Vector3i.ZERO
 		if f4 != 0:
 			var delta := Vector3i(_wp[j]) - Vector3i(_wprev[j])
-			part = Vector3i(_s16(_muldiv32(delta.x, f4, speed)), _s16(_muldiv32(delta.y, f4, speed)), _s16(_muldiv32(delta.z, f4, speed)))
+			part = Vector3i(CarSim._s16(_muldiv32(delta.x, f4, speed)), CarSim._s16(_muldiv32(delta.y, f4, speed)), CarSim._s16(_muldiv32(delta.z, f4, speed)))
 		_wp[j] = Vector3(part + push + Vector3i(_wprev[j]))
 	return true
-
-
-## A 16 bit word as a signed number.
-static func _s16(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v
 
 
 ## Integer division truncating towards zero, as idiv and __aFldiv do.
@@ -450,7 +521,9 @@ func _suspension(ip: int, w: int) -> int:
 			rc5[w] -= 4
 			if rc5[w] < 0:
 				rc5[w] = 0
-	if ip < 0 and rc2[w] > -ip:
+	# carState_rc_op works in 16 bit words; the contact distance can be a stack leftover of any size
+	ip = CarSim._s16(ip)
+	if ip < 0 and rc2[w] > CarSim._s16(-ip):
 		ip = 0
 	if ip == 0:
 		if rc2[w] > rc5[w]:
@@ -468,14 +541,14 @@ func _suspension(ip: int, w: int) -> int:
 			rc2[w] = 0x180
 		rc4[w] = 0
 	else:
-		if ip + rc2[w] > -288:
-			rc2[w] += ip
+		if CarSim._s16(ip + rc2[w]) > -288:
+			rc2[w] = CarSim._s16(rc2[w] + ip)
 		else:
-			rc2[w] += (ip * 3) >> 2
+			rc2[w] = CarSim._s16(rc2[w] + (CarSim._s16(ip * 3) >> 2))
 			if rc2[w] < -384:
 				rc2[w] = -384
-		delta = old - rc2[w] + ip
-	return old + delta
+		delta = CarSim._s16(old - rc2[w] + ip)
+	return CarSim._s16(old + delta)
 
 
 ## Body position, heading, pitch and roll from the four wheel positions
@@ -486,36 +559,36 @@ func _update_pose() -> void:
 	var v: Array[Vector3i] = []
 	for i in 4:
 		var d := _wp[i] - body
-		v.append(Vector3i(_s16(int(d.x)), _s16(int(d.y)), _s16(int(d.z))))
+		v.append(Vector3i(CarSim._s16(int(d.x)), CarSim._s16(int(d.y)), CarSim._s16(int(d.z))))
 	if body.y < 0.0:
 		body.y = 0.0
 	body.x = _clamp_position(body.x)
 	body.z = _clamp_position(body.z)
-	var ee := _s16(v[3].x + v[2].x - v[0].x - v[1].x)
-	var f2 := _s16(v[3].z + v[2].z - v[0].z - v[1].z)
-	var minus_y := BtoVm.polar_angle(ee, _s16(-f2)) & 0x3FF
+	var ee := CarSim._s16(v[3].x + v[2].x - v[0].x - v[1].x)
+	var f2 := CarSim._s16(v[3].z + v[2].z - v[0].z - v[1].z)
+	var minus_y := BtoVm.polar_angle(ee, CarSim._s16(-f2)) & 0x3FF
 	s.heading_units = (-minus_y) & 0x3FF
 	var unyaw := Mat14.rot_y(minus_y)
 	for i in 4:
 		v[i] = Mat14.mul_vector(v[i], unyaw)
-	f2 = _s16(v[3].z + v[2].z - v[0].z - v[1].z)
-	var f4 := _s16(v[3].y + v[2].y - v[0].y - v[1].y)
+	f2 = CarSim._s16(v[3].z + v[2].z - v[0].z - v[1].z)
+	var f4 := CarSim._s16(v[3].y + v[2].y - v[0].y - v[1].y)
 	if f4 == 0 and f2 < 0:
 		rot_x = 0
 	else:
-		rot_x = _s16(BtoVm.polar_angle(_s16(-f2), f4) - 0x100)
+		rot_x = CarSim._s16(BtoVm.polar_angle(CarSim._s16(-f2), f4) - 0x100)
 		if absi(rot_x) < 2:
 			rot_x = 0
 	if rot_x != 0:
 		var unpitch := Mat14.rot_x(rot_x)
 		for i in 4:
 			v[i] = Mat14.mul_vector(v[i], unpitch)
-	f2 = _s16(v[1].x + v[2].x - v[0].x - v[3].x)
-	f4 = _s16(v[1].y + v[2].y - v[0].y - v[3].y)
+	f2 = CarSim._s16(v[1].x + v[2].x - v[0].x - v[3].x)
+	f4 = CarSim._s16(v[1].y + v[2].y - v[0].y - v[3].y)
 	if f4 == 0 and f2 > 0:
 		rot_z = 0
 	else:
-		rot_z = _s16(BtoVm.polar_angle(f2, f4) - 0x100)
+		rot_z = CarSim._s16(BtoVm.polar_angle(f2, f4) - 0x100)
 		if absi(rot_z) < 2:
 			rot_z = 0
 
@@ -566,4 +639,3 @@ func _publish() -> void:
 	s.roll = rot_z * UNIT
 	for i in 4:
 		s.wheel_y[i] = whl1[i].y
-		s.wheel_xz[i] = Vector2(whl1[i].x, whl1[i].z)

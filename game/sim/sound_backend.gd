@@ -25,6 +25,12 @@ func end_race() -> void:
 	pass
 
 
+## A replay stopped or playing (is_in_replay then audio_carstate): stopped, the cars are silent and the
+## ticks run to catch up make no sound.
+func set_stopped(_on: bool) -> void:
+	pass
+
+
 ## What SoundPlayer plays.
 func stream() -> AudioStream:
 	return null

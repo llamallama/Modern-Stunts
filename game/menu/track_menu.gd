@@ -5,9 +5,8 @@ extends RefCounted
 ## car, opponent, time) along the top, and TEDIT's three buttons along the bottom: Select Track (the
 ## file dialog, FileSelect, over the .TRK files), the track editor, and Main Menu. Left/Right or the
 ## mouse pick, Enter or Space presses, Esc leaves. A new track draws the menu again.
-## The editor is the screen "track_editor" of Menus.screens when there is one (not yet); without it
-## the button only redraws the menu, as the original does after the editor (track_setup and
-## load_tracks_menu_shapes).
+## The editor is the screen "track_editor" of Menus.screens (TrackEditor, which runs track_setup and
+## load_tracks_menu_shapes); without it the button only redraws the menu, as the original does after it.
 
 ## trackmenu_buttons_* (dseg).
 const BUTTONS_X1 := [16, 112, 208]
@@ -35,13 +34,17 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-func run(config: Dictionary) -> void:
+## `entry` is run_tracks_menu's argument: not 0 (Drive with a track that track_setup rejects) opens the
+## editor first (loc_1156A), then the menu.
+func run(config: Dictionary, entry := 0) -> void:
 	var data := StuntsData.load_dir(screen.data_dir)
 	var preview := TrackPreview.new(screen, data)
 	screen.set_scene(preview.texture())
 	var fontn := GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
 	var tedit := ResFile.load_file(screen.data_dir.path_join("TEDIT.PRE"))
 	var leave := false
+	if entry != 0:
+		await _edit(config)
 	while not leave:
 		# loc_110ED
 		var first_blit := 0xFF  # var_6
@@ -80,11 +83,15 @@ func run(config: Dictionary) -> void:
 			preview.layout(screen)
 			menus.idle_counter += delta
 			if menus.idle_counter > Menus.IDLE_TICKS:
-				menus.idle_counter = 0  # idle_expired: the demo is not there yet
+				menus.idle_counter = 0
+				menus.idle_expired += 1
 			var key := screen.input_checking(delta)
 			var hit := screen.hit_test(3, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
 			if hit != -1:
 				selected = hit
+			if menus.idle_expired != 0:
+				selected = 2  # loc_11457: Main Menu, as if Enter was pressed
+				key = MenuScreen.KEY_ENTER_CODE
 			if key == 0:
 				continue
 			match key:
@@ -105,16 +112,12 @@ func run(config: Dictionary) -> void:
 				config["track_dir"] = picked["path"]
 				if picked["ok"]:
 					config["track"] = picked["name"]
+					config.erase("track_data")  # a replay's track (Menus.take_replay) no longer
 					config["track_file"] = FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk")
 					break
 				drawn = 0xFF
 			elif selected == 1:
-				await screen.check_input()
-				menus.show_waiting()
-				await screen.frame()
-				menus.waitflag = 0x82
-				if menus.screens.has("track_editor"):
-					await menus.open("track_editor", config)
+				await _edit(config)
 				break
 			else:
 				leave = true
@@ -123,8 +126,21 @@ func run(config: Dictionary) -> void:
 	preview.free_nodes()
 
 
-## td14/td15: the config's track, from the file it was picked from (an empty one if it cannot be read).
+## loc_1156A: check_input, show_waiting, track_setup and load_tracks_menu_shapes (the editor).
+func _edit(config: Dictionary) -> void:
+	await screen.check_input()
+	menus.show_waiting()
+	await screen.frame()
+	menus.waitflag = 0x82
+	if menus.screens.has("track_editor"):
+		await menus.open("track_editor", config)
+
+
+## td14/td15: the config's track, a replay's (Menus.take_replay) or from the file it was picked from
+## (an empty one if it cannot be read).
 func _load_track(config: Dictionary) -> Track:
+	if config.get("track_data") is Track:
+		return config["track_data"]
 	var path := Menus.track_file(screen.data_dir, config)
 	var track: Track = Track.load_file(path) if path != "" else null
 	if track == null:

@@ -5,12 +5,21 @@ extends RefCounted
 ## race-end count (driven by the player's car, as update_crash_state only counts for it), "Opponent
 ## Near" and the camera's follow-opponent flag. Each CarSim holds the same RaceState; Race steps it.
 
+## framespersec: the race's ticks per second, 20 (framespersec2) or a replay's 10 or 20
+## (gameconfig.game_framespersec). init_game_state picks the steering table and the timer's step from it.
+var fps := CarSim.TICKS_PER_SECOND
+## elapsed_time1: the ticks the replay buffer has moved on by (30 seconds each time it was full); the
+## race's time is elapsed_time1 + game_frame.
+var elapsed_time1 := 0
 ## state.game_frame (counted from the first step).
 var game_frame := 0
-## state.game_inputmode: 0 before the first input, 1 racing. Tools that drive a car directly keep 1.
+## state.game_inputmode: 0 before the first input, 1 racing, 2 the 3D intro's drive (init_plantrak).
+## Tools that drive a car directly keep 1.
 var input_mode := 1
 ## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
 var intro_active := false
+## game_replay_mode == 2: a replay plays (each tick's input from Race.rpl; the race never ends by itself).
+var replaying := false
 ## Signs knocked over (state.field_3FA).
 var signs_hit: Array[bool] = []
 ## Pieces of crashed cars and knocked-over signs in flight (state_op_unk, sub_19BA0).
@@ -33,6 +42,15 @@ var follow_opponent := false
 var sound_events: Array = []
 const SOUND_CRASH := 0
 const SOUND_HIT := 1
+## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
+## residue, checked against the original's state dumps): the contact distances update_player_state starts
+## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car
+## reads (and the words written there by the moving cars), and the ones a stopped opponent reads
+## (and the player's wall and plane rotation words written there). Zero before the first tick; never
+## part of a state copy.
+var residue_grip := PackedInt32Array([0, 0, 0, 0])
+var residue_plane := PackedInt32Array([0, 0, 0, 0])
+var residue_opp := PackedInt32Array([0, 0, 0, 0])
 ## The race's statistics (GAMESTATE game_travDist ... game_jumpCount): the player's speed2 added up
 ## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
 ## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
@@ -48,6 +66,8 @@ var top_speed := 0
 var jump_count := 0
 ## gState_*: the statistics as update_crash_state last copied them (the evaluation screen reads these).
 var stats := {}
+## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
+var eval_replay := false
 var _vm: BtoVm
 
 
@@ -79,9 +99,11 @@ func reset(sign_count: int) -> void:
 	debris.clear()
 
 
-## update_crash_state's copy of the statistics into gState_* (not while a replay plays, byte_43966 & 4,
-## which the port does not have yet).
+## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation
+## plays).
 func copy_stats() -> void:
+	if eval_replay:
+		return
 	stats = {"trav_dist": trav_dist, "frame": game_frame, "total_finish": total_finish, "field_144": field_144,
 		"p_end_frame": p_end_frame, "o_end_frame": o_end_frame, "penalty": penalty,
 		"impact_speed": impact_speed, "top_speed": top_speed, "jump_count": jump_count}

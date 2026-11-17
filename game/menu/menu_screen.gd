@@ -43,6 +43,8 @@ const KEY_HOME_CODE := 0x4700
 const KEY_END_CODE := 0x4F00
 const KEY_INSERT_CODE := 0x5200
 const KEY_DELETE_CODE := 0x5300
+const KEY_F1_CODE := 0x3B00
+const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
 var palette := PackedColorArray()
@@ -60,6 +62,9 @@ var kbormouse := false
 var mouse_x := 0
 var mouse_y := 0
 var mouse_buttons := 0
+## kbjoyflags as input_checking leaves it: get_kb_or_joy_flags, plus 0x20 for the left mouse button and
+## 0x10 for the right one while held (the replay panel's held buttons read it).
+var kbjoyflags := 0
 var _mouse_old := Vector3i(-1, -1, 0)
 var _input_framecount := 0
 var _input_framecount2 := 0
@@ -250,6 +255,11 @@ func timer_get_delta() -> int:
 	return ticks
 
 
+## timer_get_counter in microseconds (the frame clock).
+func clock_usec() -> int:
+	return _clock_usec
+
+
 func _process(delta: float) -> void:
 	_clock_usec += int(delta * 1000000.0)
 
@@ -278,6 +288,10 @@ func _update_mouse(pos: Vector2) -> void:
 
 ## The code the BIOS keyboard buffer gives for a key: ASCII, or the scan code << 8.
 static func _bios_code(event: InputEventKey) -> int:
+	# F1-F10 give scan codes 3Bh-44h, with Shift 54h-5Dh (the track editor's categories)
+	if event.keycode >= KEY_F1 and event.keycode <= KEY_F10:
+		var n: int = event.keycode - KEY_F1
+		return ((KEY_SHIFT_F1_CODE >> 8) + n) << 8 if event.shift_pressed else ((KEY_F1_CODE >> 8) + n) << 8
 	match event.keycode:
 		KEY_ENTER, KEY_KP_ENTER:
 			return KEY_ENTER_CODE
@@ -362,6 +376,12 @@ func input_checking(delta: int) -> int:
 			if _mousebut_code != 0:
 				_input_framecount2 = _input_framecount
 			_input_framecounter = 0
+	kbjoyflags = kb_flags()
+	if kbormouse:
+		if mouse_buttons & 1:
+			kbjoyflags |= 0x20
+		elif mouse_buttons & 2:
+			kbjoyflags |= 0x10
 	if si == 0 and _mousebut_code != 0:
 		si = _mousebut_code
 		_mousebut_code = 0

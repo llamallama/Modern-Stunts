@@ -10,7 +10,15 @@ extends SceneTree
 ## OPP=N: an opponent (driver N, in the same car) races too and its state is loaded into the original's
 ## opponentstate, so the car-car collision (car_car_coll_detect_maybe, car_car_speed_adjust_maybe) is
 ## compared: the player's and the opponent's speed, sliding angle and field_C8 after the tick. With
-## OPP, the drive from the start line chases the opponent instead of following SCRIPT.
+## OPP, the drive from the start line chases the opponent for TICKS ticks (default 3000) instead of
+## following SCRIPT.
+## RPL=FILE (a path, or a name in the game folder): a replay file's drive instead, with its track, car,
+## opponent, tick rate and inputs, from the start line as the replay plays it (game_replay_mode 2).
+## FROM=N: compare only from tick N on.
+## RANDOM, EXTRA, ELEMENTS and TERRAIN: other drives, see their functions below. DBGTICK=N (EXTRA,
+## ELEMENTS, TERRAIN): the port's wheel debug lines on that tick of each drive. TRACE=1: the original's
+## path through the routine on the first difference, with WATCH="label:off,off;..." (bp offsets of local
+## words recorded at those labels).
 
 var _vm: BtoVm
 var _race: Race
@@ -31,6 +39,7 @@ var _moved := 0
 var _crashes := 0
 var _context := ""
 var _local := 0
+var _from := 0  # RPL mode's FROM
 var _traced := false
 ## Ticks ending in the "5 passes" crash: the original then runs carState_rc_op with var_16 words it never
 ## set this tick (stack leftovers), so suspension and pose after it are not defined by the routine alone.
@@ -51,6 +60,11 @@ func _init() -> void:
 	_f = BtoData.STRUCTS["CARSTATE"]
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
+	if OS.get_environment("RPL") != "":
+		_run_rpl(dir, pre)
+		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
+		quit(0 if _bad == 0 else 1)
+		return
 	if OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != "":
 		_run_elements(pre)
 	elif OS.get_environment("RANDOM") != "":
@@ -65,11 +79,46 @@ func _init() -> void:
 	quit(0 if _bad == 0 else 1)
 
 
+## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay).
+func _run_rpl(dir: String, pre: ResFile) -> void:
+	var path := OS.get_environment("RPL")
+	_from = int(OS.get_environment("FROM"))
+	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
+	_car = CarData.load_car(StuntsData.car_dir(dir, r.player_car), r.player_car)
+	var opp_car: CarData = null
+	if r.opponent != 0:
+		_driver = OpponentData.load_driver(dir, r.opponent)
+		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
+	var begin := _start_of(map)
+	var heading: float = begin[1]
+	var start: Vector3 = begin[0] - Vector3(sin(heading), 0.0, cos(heading)) * 210.0 + Vector3(cos(heading), 0.0, -sin(heading)) * 36.0
+	_vm = map.vm
+	_race = Race.new(map, _car, _driver, opp_car)
+	_race.state.fps = r.fps
+	_race.state.replaying = true
+	_race.rpl = r.inputs
+	_sim = _race.player
+	_sim.automatic = r.player_transmission != 0
+	_race.start_waiting(start, heading)
+	_load_simd()
+	_vm.set_var("framespersec", r.fps)
+	_vm.set_byte("gameconfig.game_opponenttype", r.opponent)
+	_vm.set_byte("game_replay_mode", 2)
+	_vm.set_byte("is_in_replay", 1)  # skips the sound call
+	_sim.tick_hook = _hook
+	print("replay: car %s, opponent %d, track %s, %d fps, %d frames" % [r.player_car, r.opponent, r.track_name, r.fps, r.frames])
+	for t in r.frames:
+		_context = "rpl t%d" % t
+		_local = t
+		_tick += 1
+		_race.step_replay()
+	print("end: frame %d pos %s mph %.0f crash %d %s finish %d" % [_race.state.game_frame, str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why, _sim.finish_frame])
+
+
 ## A scripted drive from the start line of a track.
 func _run_track(dir: String, pre: ResFile) -> void:
-	var track_name := OS.get_environment("TRACK")
-	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
-	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	var map := TrackMap.create(_load_track(dir), pre.chunks["wall"], pre.chunks["plan"])
 	var start := Vector3.ZERO
 	var heading := 0.0
 	for r in Track.SIZE:
@@ -142,7 +191,8 @@ func _run_random(dir: String, pre: ResFile) -> void:
 	print("random drive: %d restarts after crashes" % restarts)
 
 
-## EXTRA=1 on TRACK: the start gate posts, every warning sign, and the four map edges.
+## EXTRA=1 on TRACK: the start gate posts, every warning sign, and the four map edges. ONLY=TEXT runs only
+## the drives whose label contains it; VERBOSE=1 prints every drive's end, not only those that differ.
 func _run_extra(dir: String, pre: ResFile) -> void:
 	var track := _load_track(dir)
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
@@ -190,7 +240,8 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 
 
 ## Every element alone on an empty map (ELEMENTS=all or ids "64,65"), driven into from four
-## directions on several lanes at SPEED mph (default 60), so walls, objects and structures get hit.
+## directions (QUARTERS=0,2 limits them) on several lanes (LANES, sideways offsets in units) at SPEED mph
+## (default 60), so walls, objects and structures get hit.
 func _run_elements(pre: ResFile) -> void:
 	# configs: [element id (0 = empty tile), terrain id of the tile]
 	var configs: Array = []
@@ -287,7 +338,7 @@ func _begin(map: TrackMap, start: Vector3, heading: float) -> void:
 	_sim = _race.player
 	_race.place(start, heading)
 	_load_simd()
-	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	_vm.set_var("framespersec", _race.state.fps)
 	_vm.set_byte("gameconfig.game_opponenttype", _driver.number if _driver != null else 0)
 	_vm.set_byte("is_in_replay", 1)  # skips the sound call
 	_sim.tick_hook = _hook
@@ -349,8 +400,10 @@ func _opponent_snapshot() -> Dictionary:
 
 
 func _hook(stage: int) -> void:
-	if stage == 2:
-		return  # TrackGuide.tail, checked by test_guide_diff.gd
+	if _from > 0 and _local < _from:
+		return  # RPL with FROM: only the port runs before that tick
+	if stage == 2 or stage < 0:
+		return  # TrackGuide.tail, checked by test_guide_diff.gd; before the speed step, by test_opponent_diff.gd's RPL mode
 	if stage == 0:
 		_pre = _snapshot()
 		_pre["on_ground"] = _sim.on_ground

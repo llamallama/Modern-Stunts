@@ -7,6 +7,7 @@
 - Track
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
+  - Polygon visibility as the original: one-sided faces, view-sector masks from afar, markings hidden with their surface
   - Horizon and clouds
 - Cars
   - Chocolate Stunts render rules: decals, lines, wheels, dither hatch
@@ -15,20 +16,32 @@
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
+  - build_track_object in the C++ interpreter (Linux; the GDScript one without the native library): replay catch-ups about 7 times faster
 - Menus
   - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
+  - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
+  - Credits: the names, the arrow sliding in and curling into the DSI logo
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
   - Dialogs (show_dialog), "Please Wait..."
   - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
   - Car menu lists every car of the game folder and cars/
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
-  - Track menu: 3D preview, name, fastest time, More Tracks / New/Edit Tracks (no editor yet) / Main Menu
+  - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
+  - Track editor: map with scroll bars, piece box by category (F1-F10, +/-, Shift+F1 terrain), placing and undo on the same tile, pieces that cannot stand on their terrain taken off, track check with the path shown to its break, Horizon, Load, Save (.HIG reset), New (terrain presets), Done; the race and the menu use the edited track; Drive with a track the check rejects opens the editor, then the track menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Exit to DOS, Done; input device, Load replay and graphic level do nothing yet
+  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), Load Replay, Exit to DOS, Done; Controls and Graphics greyed
   - Let's Drive starts the race; its end goes to the evaluation
-  - Replay panel after Esc (drawn, stopped at the end; its playback buttons do nothing yet) and its Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving, Main Menu (Load/Save REPLAY, Display Options do nothing yet)
+  - Idle demo: after a minute on the main or track menu DEFAULT.RPL plays in the next camera mode (two minutes on the car menu go back to the main menu) with "Professional Driver", until a key or its end, then the title
+  - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
+  - Replay Menu: Return to REPLAY, Re-Start Driving, Continue Driving (with "con" mid-replay), Display Options, Main Menu, Load REPLAY, Save REPLAY (save dialog, "fex", "ser")
   - Calculating Opponent Time: the opponent races on to its finish after the player's
-  - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu; View Replay does nothing yet
+  - Evaluation screen: statistics, the opponent's win/lose animation and words, high score table and name entry (.HIG written), View High/Eval, Race/Drive again, Main Menu, View Replay (and back with Return to Evaluation)
+- Replays
+  - .RPL files: the replay's track, cars and inputs, played as run_game's replay mode ("Replay" blinking, no timer)
+  - .RPL files written (Save REPLAY), loaded from the Replay Menu (its cars, opponent and track kept for the menus)
+  - 10 and 20 ticks per second (framespersec per race, the asm's 10-fps branches)
+  - Drives recorded (also the opponent's run after the finish) and played back after Esc; copies of the state every 30 seconds
+  - 10-minute buffer: "rbf" question, then 30 seconds moved on at a time; 25-minute time limit
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
   - Restart (Backspace) at the start line without the truck
@@ -59,4 +72,7 @@
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Debug
+  - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks
+  - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps

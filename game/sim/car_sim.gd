@@ -14,8 +14,6 @@ const INPUT_STEER_RIGHT := 4
 const INPUT_STEER_LEFT := 8
 
 const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
-const WORLD_MIN := 60.0
-const WORLD_MAX := 30660.0
 ## position.z is the original's Z minus this, so it runs from -30720 to 0.
 const Z_OFFSET := 30720.0
 const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
@@ -62,13 +60,13 @@ var surface_whl: Array[int] = [1, 1, 1, 1]
 var crash_state := 0
 ## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
 var is_braking := false
-## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
-## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
-## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and opponent_op, 2 and 4 tyre marks,
-## 0x10 a wall, 0x20 a hard landing).
-var is_accelerating := false
 ## field_C8: the car touched the other one and has not moved freely since.
 var touching := false
+## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
+## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
+## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and
+## opponent_op, 2 and 4 tyre marks, 0x10 a wall, 0x20 a hard landing).
+var is_accelerating := false
 var speed_diff := 0
 var demanded_grip := 0
 var grip_sum := 0
@@ -76,10 +74,12 @@ var slip := 0
 var skid := 0
 ## oppnentSped[0] of the opponent's driver (update_car_speed).
 var opponent_sped0 := 0
-## Test hook: called with 0 just before and 1 just after the part of the tick that is the original's
-## update_player_state (game/tools/test_physics_diff.gd), and with 2 just before the rest of
-## player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
+## Test hook: called with -1 just before player_op's update_car_speed (the input in `tick_input`;
+## game/tools/test_opponent_diff.gd's RPL mode), 0 just before and 1 just after the part of the tick
+## that is the original's update_player_state (game/tools/test_physics_diff.gd), and with 2 just before
+## the rest of player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
 var tick_hook := Callable()
+var tick_input := 0
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## The path piece, guide point and penalty bookkeeping of player_op.
@@ -96,8 +96,6 @@ var wheel_fall: Array[int] = [0, 0, 0, 0]
 ## (negative when the left side is higher).
 var pitch := 0.0
 var roll := 0.0
-## Wheel contact positions after the last tick, original coordinates (x east, z north).
-var wheel_xz: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
 # The heading is in 1/1024 turns; 0 faces north and positive turns right.
@@ -108,8 +106,6 @@ var heading_units := 512
 var yaw: float:
 	get:
 		return heading_units * TAU / TWO_PI_UNITS
-
-
 
 
 ## A car on its own gets its own RaceState (pictures, tools); Race gives every car the same one.
@@ -169,7 +165,13 @@ func reset(pos: Vector3, heading: float) -> void:
 func stand_at_start(lift := 0) -> void:
 	if track_map == null:
 		return
-	var hill := float(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0)
+	stand_at(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0, lift)
+
+
+## init_carstate_from_simd's height: the wheels at `height` (world units), car_posWorld1.ly 512 above
+## (1/64 units) plus `lift`.
+func stand_at(height: int, lift := 0) -> void:
+	var hill := float(height)
 	for i in 4:
 		wheels.whl1[i].y = hill
 		wheels.whl2[i].y = hill
@@ -192,7 +194,9 @@ func mph() -> float:
 
 
 ## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
-func player_op(input: int, other: CarSim = null) -> void:
+## `caller_si`: the SI update_gamestate holds when it calls player_op (80; a state copy's index on the tick
+## it keeps one; the distance to the start line in the start sequence), which update_grip leaves on the stack.
+func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 	guide.begin_tick()
 	skid = 1  # field_CF: the engine runs, no tyre marks yet this tick
 	if crash_state != 0:
@@ -203,9 +207,20 @@ func player_op(input: int, other: CarSim = null) -> void:
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
 			return
+	tick_input = input
+	if tick_hook.is_valid():
+		tick_hook.call(-1)
 	_update_speed(input)
+	if state != null:  # update_car_speed's words left where update_player_state's contact distances go
+		state.residue_grip[0] = _s16(last_rpm)
+		state.residue_grip[1] = _s16(speed)
+		state.residue_grip[2] = _s16(gear_ratio)
 	_update_steering((input >> 2) & 3)
+	var speed_before_grip := speed
+	var speed2_before_grip := speed2
 	_update_grip()
+	if state != null:
+		_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
 	if tick_hook.is_valid():
 		tick_hook.call(0)
 	_update_player_state(other)
@@ -216,9 +231,42 @@ func player_op(input: int, other: CarSim = null) -> void:
 	guide.tail(self)
 
 
+## The words update_grip leaves in that window: the caller's SI, then the operands of its first long
+## multiply, and when sliding those of its long division (Chocolate's update_legacy_grip_stack_words).
+func _grip_residue(speed_before: int, speed2_before: int, caller_si: int) -> void:
+	var r := state.residue_grip
+	r[3] = _s16(caller_si)
+	if not on_ground:
+		return
+	var combined := _s16(car.grip << 1)
+	var sliding_sum := _s16(_surface_grip())
+	r[0] = -1 if sliding_sum < 0 else 0
+	r[1] = combined
+	r[2] = -1 if combined < 0 else 0
+	if demanded_grip <= grip_sum:
+		return
+	var grass := _grass_wheels()
+	var grip_speed := speed_before
+	if grass > 0:
+		speed2_before = _grass_slowed(speed2_before, grass)
+		grip_speed = speed2_before
+	var shr8 := (grip_speed & 0xFFFF) >> 8
+	var square := (shr8 * shr8) & 0xFFFFFFFF
+	var scaled := (grip_sum * 256) & 0xFFFFFFFF
+	r[0] = _s16(scaled >> 16)
+	r[1] = _s16(square)
+	r[2] = _s16(square >> 16)
+
+
 ## update_player_state: the wheels and the collisions with the other car and the track's objects.
 func _update_player_state(other: CarSim) -> void:
-	wheels.move()
+	wheels.move(other)
+	if state.input_mode == 2:
+		# the intro's drive jumps from loc_1620A to loc_16840: no objects, other car, sounds, top
+		# points or car_sumSurfAllWheels (init_carstate_from_simd's 4 stays)
+		if tick_hook.is_valid():
+			tick_hook.call(1)
+		return
 	_hit_objects(other)
 	if skid & 0x30 != 0:  # a wall or a hard landing: audio_unk3 (bump, scrape)
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
@@ -241,8 +289,8 @@ func _update_player_state(other: CarSim) -> void:
 ## sliding or when its grip is short; then the car moves as the player's does (update_car_speed,
 ## update_grip, update_player_state) and it finishes when it is past the start line after a lap.
 func opponent_op(player: CarSim) -> void:
-	var max_turn := 8 if TICKS_PER_SECOND == 20 else 0x10  # var_14
-	var slow_step := 1 if TICKS_PER_SECOND == 20 else 2  # var_10
+	var max_turn := 8 if state.fps == 20 else 0x10  # var_14
+	var slow_step := 1 if state.fps == 20 else 2  # var_10
 	var retried := wheel_angle36 != 0 or state.input_mode == 2  # var_20
 	var me := _pos64()
 	var pl := player._pos64()
@@ -367,7 +415,8 @@ func _pos64() -> Vector3i:
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
 	var base := (speed2 >> 10) & 0xFC
-	var response: int = SteerTable.TABLE[base + steer_input]
+	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE  # steerWhlRespTable_ptr
+	var response: int = table[base + steer_input]
 	var si := response
 	if si > 0:
 		if di < -1:
@@ -376,13 +425,13 @@ func _update_steering(steer_input: int) -> void:
 		if di > 1:
 			si <<= 2
 	if si == 0 and speed2 != 0 and di != 0:
-		si = SteerTable.TABLE[base + 1] << 1
+		si = table[base + 1] << 1
 		if absi(di) > si:
 			if di > 0:
 				si = -si
 		else:
 			si = -di
-	si = clampi(si, -0x50, 0x50)
+	si = clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
 	di = clampi(di + si, -0xF0, 0xF0)
 	if response == 0 and absi(di) < 8:
 		di = 0
@@ -398,22 +447,16 @@ func _update_grip() -> void:
 		front_wheel_angle = 0
 		sliding = false
 		return
-	var grass := 0
-	for surface in surface_whl:
-		if surface == TrackMap.GRASS:
-			grass += 1
+	var grass := _grass_wheels()
 	if grass > 0:
-		speed2 = (speed2 - speed2 / GRASS_DECEL_DIV[grass]) & 0xFFFF
+		speed2 = _grass_slowed(speed2, grass)
 		speed = speed2
 	var initial := _s16(steering_angle + wheel_angle36)
 	var wheel := initial  # var_C
 	var speed8 := speed >> 8
 	var turn := _s16(absi(wheel)) >> 3
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
-	var grip_words := 0
-	for surface in surface_whl:
-		grip_words += car.surface_grip[surface] if surface < car.surface_grip.size() else 0
-	var combined := _s16((_s16(car.grip * 2) * _s16(grip_words)) >> 10)
+	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent:
@@ -427,8 +470,9 @@ func _update_grip() -> void:
 				heading_units = (heading_units - signi(off)) & 0x3FF
 		if _s16(demanded) > combined:
 			sliding = true
-			var den := combined << 8
-			wheel = _s16(int((speed8 * speed8) / den) if den != 0 else 0)
+			# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
+			var square := speed8 * speed8
+			wheel = _s16(int((combined << 8) / square) if square != 0 else 0)
 			if initial < 0:
 				wheel = _s16(-wheel)
 			wheel = _s16(_s16(wheel * 3) + initial) >> 2
@@ -488,7 +532,30 @@ func _update_grip() -> void:
 	slip = 0
 
 
-## A signed 16 bit word, as the original's arithmetic keeps it.
+## update_grip's count of the wheels on grass.
+func _grass_wheels() -> int:
+	var grass := 0
+	for surface in surface_whl:
+		if surface == TrackMap.GRASS:
+			grass += 1
+	return grass
+
+
+## update_grip's grass slowdown of `v` with `grass` wheels on grass (grassDecelDivTab).
+static func _grass_slowed(v: int, grass: int) -> int:
+	return (v - v / GRASS_DECEL_DIV[grass]) & 0xFFFF
+
+
+## The sum of SIMD.sliding over the four wheels' surfaces (car_surfacegrip_sum's operand).
+func _surface_grip() -> int:
+	var total := 0
+	for surface in surface_whl:
+		total += car.surface_grip[surface] if surface < car.surface_grip.size() else 0
+	return total
+
+
+## A signed 16 bit word, as the original's arithmetic keeps it (CarWheels, Debris and IntroDrive use it
+## too).
 static func _s16(v: int) -> int:
 	v &= 0xFFFF
 	return v - 0x10000 if v >= 0x8000 else v
@@ -641,8 +708,9 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 
 
 ## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
-## something, 2 fell in water, 3 crossed the finish line, 4 the time limit (not called yet), 5 a hard
-## hit that also stops the car. Only the player's call counts towards the end of the race.
+## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
+## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
+## towards the end of the race.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
@@ -659,24 +727,24 @@ func crash(kind: int, why := "") -> void:
 			state.debris.spawn(1 if is_opponent else 0, -heading_units, 0)
 			if not is_opponent:
 				state.impact_speed = speed2  # game_impactSpeed
-				state.end_ticks_needed = TICKS_PER_SECOND << 2
+				state.end_ticks_needed = state.fps << 2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
 				state.impact_speed = speed2
-				state.end_ticks_needed = TICKS_PER_SECOND << 2
+				state.end_ticks_needed = state.fps << 2
 		3:
 			crash_state = 3
-			# game_frame (+ game_penalty for the player) + elapsed_time1 (0 until the replay buffer moves on
-			# after 12000 frames, which is not ported); the race runs one more second (framespersec ticks)
+			# game_frame (+ game_penalty for the player) + elapsed_time1; the race runs one more second
+			# (framespersec ticks)
 			if is_opponent:
-				finish_frame = state.game_frame  # state.field_144
+				finish_frame = state.game_frame + state.elapsed_time1  # state.field_144
 				state.field_144 = finish_frame
 			else:
-				finish_frame = state.game_frame + guide.penalty  # state.game_total_finish
+				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1  # state.game_total_finish
 				state.total_finish = finish_frame
-				state.end_ticks_needed = TICKS_PER_SECOND
+				state.end_ticks_needed = state.fps
 		4:
 			# the player leaves the race (the replay menu's Return to Evaluation and Main Menu; the
 			# time limit): game_frame_in_sec = game_frames_per_sec = 1, the race ends at once
@@ -701,7 +769,7 @@ func crash(kind: int, why := "") -> void:
 ## input bit 1) or the brakes (bit 2), in the original's unsigned 16 bit words. The opponent (the
 ## routine's flag 1) brakes twice as hard and loses pull by its driver's first `sped` value.
 func _update_speed(input: int) -> void:
-	var knob_step := 6 if TICKS_PER_SECOND == 20 else 12
+	var knob_step := 6 if state.fps == 20 else 12
 	if engine_limiter_timer != 0:
 		engine_limiter_timer -= 1
 	speed_diff = _s16(speed2 - last_speed)
@@ -754,17 +822,17 @@ func _update_speed(input: int) -> void:
 		is_accelerating = true
 		if changing_gear:
 			engine_limiter_timer = 0
-			currpm = (currpm - (0x28 if TICKS_PER_SECOND != 10 else 0x50)) & 0xFFFF
+			currpm = (currpm - (0x28 if state.fps != 10 else 0x50)) & 0xFFFF
 		elif rear == 0:
 			if currpm < car.max_rpm and updated < 0xFA00:
 				delta = _s16(delta + 0x300)
 		else:
 			var torque: int
-			if current_gear <= 1 and currpm < 0xA28:
+			if current_gear <= 1 and _s16(currpm) < 0xA28:  # jge: signed, as is the 1388h test
 				torque = car.idle_torque
 			else:
 				torque = car.torque_curve[currpm >> 7]
-			if engine_limiter_timer != 0 and currpm < 0x1388:
+			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
 			# __aFlmul(delta, 0x19), __aFuldiv by the mass: an unsigned division of the 32 bit product
@@ -783,7 +851,7 @@ func _update_speed(input: int) -> void:
 	else:
 		is_accelerating = false
 		is_braking = false
-	if TICKS_PER_SECOND == 10:
+	if state.fps == 10:
 		delta = _s16(delta * 2)
 
 	# Apply the speed change with 16 bit unsigned semantics.
@@ -818,11 +886,11 @@ func _update_speed(input: int) -> void:
 		currpm = (speed * gear_ratio) >> 16
 	if currpm < car.idle_rpm:
 		currpm = car.idle_rpm
-	if on_ground and last_rpm > currpm:
-		if last_rpm - currpm > 0x7D0:
+	if on_ground and _s16(last_rpm) > _s16(currpm):  # jle on the words and their differences: signed
+		if _s16(last_rpm - currpm) > 0x7D0:
 			if _s16(car.idle_torque * gear_ratio_shr8) > 0x2EE0:
 				engine_limiter_timer = 0x1E
-		elif currpm - last_rpm > 0x7D0:
+		elif _s16(currpm - last_rpm) > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
 	# loc_17FBF: game_topSpeed, for either car
@@ -832,7 +900,7 @@ func _update_speed(input: int) -> void:
 
 func _begin_gear_change() -> void:
 	changing_gear = true
-	gear_timer = (TICKS_PER_SECOND >> 1) + TICKS_PER_SECOND
+	gear_timer = (state.fps >> 1) + state.fps
 	knob_target = car.knob_points[current_gear]
 
 

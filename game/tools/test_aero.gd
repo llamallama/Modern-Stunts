@@ -1,7 +1,8 @@
 extends SceneTree
 ## Runs the original's setup_aero_trackdata (seg001.asm, translated by tools/gen_bto.py, run in BtoVm)
-## on the `simd` chunk of every car in the game folder (the original cars), for the player's and the opponent's table, and compares the 64 words of
-## air resistance with CarData.aero_table (as the 16 bit words update_car_speed uses).
+## on the `simd` chunk of every car in the game folder (the original cars), for the player's and the
+## opponent's table, and compares the 64 words of air resistance with CarData.aero_table (as the 16 bit
+## words update_car_speed uses).
 ## Env: STUNTS_DIR (trailing slash). Exit code 1 on any difference.
 
 
@@ -14,11 +15,10 @@ func _init() -> void:
 		if not (f.begins_with("CAR") and f.ends_with(".RES") and f.length() == 11):
 			continue
 		var id := f.substr(3, 4)
-		var car_dir := dir
-		var res := ResFile.load_file(car_dir.path_join(f))
+		var res := ResFile.load_file(dir.path_join(f))
 		if res == null or not res.chunks.has("simd"):
 			continue
-		var car := CarData.load_car(car_dir, id)
+		var car := CarData.load_car(dir, id)
 		cars += 1
 		for opponent in [false, true]:
 			var asm := vm.aero_table(res.chunks["simd"], opponent)

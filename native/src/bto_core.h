@@ -1,5 +1,6 @@
-// The interpreter of game/sim/bto_vm.gd (BtoVm._run and the natives the sound code calls) in C++, for
-// the original's sound engine and AdLib driver translated by tools/gen_bto.py. It follows BtoVm
+// The interpreter of game/sim/bto_vm.gd (BtoVm._run and the natives the sound code and
+// build_track_object call) in C++, for the original's sound engine and AdLib driver (NativeSound) and
+// build_track_object (NativeTrack) translated by tools/gen_bto.py. It follows BtoVm
 // instruction by instruction, quirks included, so both make the same sound: game/tools/test_vm.gd
 // runs its instruction checks against both, game/tools/sound_wav.gd compares their output.
 // The program comes from game/sim/native_program.gd (BtoData packed into ints at startup).
@@ -59,6 +60,12 @@ public:
 	// a file of the game folder by name, unpacked when `packed`; empty if missing
 	std::function<std::vector<uint8_t>(const std::string &, bool)> file_loader;
 	std::function<void(const std::string &)> report;  // errors
+	// with track_writes on, each byte written since clear_writes: its address once, in `writes`, and
+	// its value before the first write, in `before` (NativeTrack's copy back into BtoVm's memory)
+	bool track_writes = false;
+	std::vector<int32_t> writes;
+	std::vector<uint8_t> before;
+	void clear_writes();
 
 	// program: RECORD ints per instruction (op, bits, dst kind a b c d, src kind a b c d);
 	// natives: the names native operands index
@@ -90,6 +97,8 @@ private:
 	uint8_t scratch = 0;
 
 	uint8_t &at(int64_t a);
+	void put(int64_t a, int64_t v);
+	std::vector<uint8_t> written;  // per byte: in `writes`
 	void error(const std::string &text);
 	int64_t ea(const BtoOperand &o);
 	int64_t rd(const BtoOperand &o, int bits);

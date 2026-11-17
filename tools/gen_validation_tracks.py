@@ -242,16 +242,6 @@ class Route:
             self.step('road', paint=paint)
         raise Blocked('road_until never reached its target')
 
-    def put(self, offset_from_here, ident):
-        """A piece of scenery, relative to the turtle."""
-        anchor = (self.tile[0] + offset_from_here[0], self.tile[1] + offset_from_here[1])
-        tiles = self._footprint(ident, anchor)
-        if any(tile in self.items for tile, _ in tiles):
-            raise Blocked('scenery overlap')
-        for tile, byte in tiles:
-            self.items[tile] = byte
-        self.used.add(ident)
-
 
 def write(name, route, sky):
     """Centres the route on the map and writes NAME.TRK."""
@@ -478,8 +468,6 @@ def plus_plateau(center):
     arms = [(0, 0)] + [(k * dx, k * dy) for k in (1, 2) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
     for dx, dy in arms:
         t[(x + dx, y + dy)] = 6
-    for k in (1, 2):
-        pass
     # inner corners between the arms
     t[(x - 1, y - 1)] = 17
     t[(x + 1, y - 1)] = 16

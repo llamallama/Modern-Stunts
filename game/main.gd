@@ -6,13 +6,19 @@ extends Node
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
-const MENU_FLAGS := ["data-dir", "window", "sound"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound"]
 
 var _screen: MenuScreen
 var _race: TrackView
 ## The program's sound (audio_load_driver at the start, as main does): the menus' songs and every
 ## race's sounds, so the music and sound effect switches last; null without the native library.
 var sound: SoundBackend
+## cameramode: a global of the original, kept from race to race for the idle demo, which takes the
+## next one each time.
+var cameramode := 0
+## backlights_paint_override: the colour of the back lights (material 0x2D) of a shape drawn outside
+## a race (the intro's car): 0 at the start, 0x2D after the car menu, 0x2E after a race.
+var backlights := 0
 var _sound_player := SoundPlayer.new()
 
 
@@ -22,6 +28,9 @@ func _ready() -> void:
 		if arg.begins_with("--"):
 			var parts := arg.substr(2).split("=", true, 1)
 			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	if Debug.ENABLED and flags.has("input-script"):
+		# --input-script=FILE: keyboard and mouse input from a command file (game/input_script.gd)
+		add_child(InputScript.new(str(flags["input-script"])))
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:
@@ -47,7 +56,15 @@ func _ready() -> void:
 	if sound.ok:
 		_sound_player.build(self, sound)
 	_show_menus(true)
-	await Menus.new(_screen, self).run()
+	var menus := Menus.new(_screen, self)
+	if Debug.ENABLED and flags.has("rpl"):
+		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
+		# --rpl-play plays it from its start at once
+		var replay := ReplayFile.load_file(str(flags["rpl"]))
+		if replay != null:
+			menus.replay_play_at_once = flags.has("rpl-play")
+			await menus.play_replay(replay)
+	await menus.run()
 	_sound_player.stop()
 	get_tree().quit()
 
@@ -81,10 +98,91 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.launch_flags["opponent"] = str(config["opponent"])
 		_race.launch_flags["opp-car"] = config["opp_car"]
 		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
+	if config.get("track_data") is Track:
+		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_race.from_menu = true
 	_race.sound = sound
 	add_child(_race)
 	return await _until_left()
+
+
+## run_game with a replay file loaded (game_recordedframes not 0): the replay's track, cars and
+## inputs, run through to its end, where it stands stopped under the menus' see-through screen
+## (the replay panel's). Returns the race at once; the panel drives it.
+func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
+	_new_replay_race(replay)
+	_race.replay_carry = carry
+	add_child(_race)
+	_race.set_process_unhandled_input(false)
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
+	_show_menus(true)
+	return _race
+
+
+## run_game with idle_expired: the demo replay played in camera mode `camera_mode` (TrackView.demo)
+## until a key, a mouse button or its end; returns the race then.
+func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
+	_new_replay_race(replay)
+	_race.demo = true
+	_race.demo_camera = camera_mode
+	add_child(_race)
+	return await _until_left()
+
+
+## A race for a replay file: its track, cars and inputs.
+func _new_replay_race(replay: ReplayFile) -> void:
+	free_race()
+	_race = TRACK_VIEW.instantiate()
+	_race.replay = replay
+	_race.launch_flags = {
+		"data-dir": _screen.data_dir,
+		"car": replay.player_car,
+		"paint": str(replay.player_paint),
+		"transmission": str(replay.player_transmission),
+	}
+	if replay.opponent != 0:
+		_race.launch_flags["opponent"] = str(replay.opponent)
+		_race.launch_flags["opp-car"] = replay.opponent_car
+		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
+	_race.from_menu = true
+	_race.sound = sound
+
+
+## The Replay Menu's Load REPLAY (loc_2450A): the file's track, cars and opponent in place of the
+## race shown (track_setup; the cars and the opponent's route again: here a new race), the globals of
+## the replay before kept (TrackView.replay_carry), stopped at its first tick. Returns the race at
+## once; the replay panel drives it.
+func load_replay(replay: ReplayFile) -> TrackView:
+	var carry := _race.replay_globals()
+	# the race before goes at once, so the new one's camera is the only one
+	remove_child(_race)
+	_race.queue_free()
+	_race = null
+	return run_replay(replay, carry)
+
+
+## The answer to "rbf" (the replay buffer is full): the drive goes on, or ends for the replay panel;
+## either way until it is left again.
+func answer_buffer_full(stop: bool) -> TrackView:
+	_screen.set_see_through(false)
+	_show_menus(false)
+	_race.answer_buffer_full(stop)
+	if stop:
+		_after_left()
+		return _race
+	return await _until_left()
+
+
+## end_hiscore's View Replay: the race kept under the screen plays its recording (TrackView.view_replay)
+## under the see-through screen; returns it at once, the replay panel drives it.
+func view_replay() -> TrackView:
+	_screen.video.reset_clip()
+	_screen.video.show_layer(0, 0, 320, 200)
+	_screen.set_see_through(true)
+	_race.view_replay()
+	return _race
 
 
 ## The race goes on (Continue or Re-Start Driving from the replay menu) until it is left again.
@@ -97,17 +195,30 @@ func resume_race(restart: bool) -> TrackView:
 func _until_left() -> TrackView:
 	_show_menus(false)
 	await _race.left_race
+	_after_left()
+	return _race
+
+
+func _after_left() -> void:
 	_race.set_process_unhandled_input(false)
 	_screen.video.reset_clip()
 	_screen.video.show_layer(0, 0, 320, 200)
 	_screen.set_see_through(true)
 	_show_menus(true)
-	return _race
 
 
-## The race's picture taken away (once the evaluation screen covers it).
+## The race's picture covered (the screen opaque again) once the evaluation's first picture is up; the
+## race itself stays for View Replay until free_race.
+func cover_race() -> void:
+	_screen.set_see_through(false)
+
+
+## The race taken away.
 func free_race() -> void:
 	if _race != null:
+		backlights = 0x2E  # update_frame's last setting while the cars were drawn (2Fh when braking)
+		if _race.race != null:
+			cameramode = _race.race.camera.mode
 		_race.queue_free()
 		_race = null
 	_screen.set_see_through(false)

@@ -2,8 +2,9 @@ class_name Race
 extends RefCounted
 ## A race: the cars (the player's first), their shared state (RaceState), the cameras, and one game
 ## tick in the order of the original's update_gamestate (seg001.asm): count the frame and the race
-## end, player_op, the camera's follow step (sub_2298C), the flying debris (sub_19BA0). Also the start
-## sequence (the truck's ramp, the car driving off) and the waiting at the start line. No scene tree.
+## end, player_op, opponent_op, the camera's follow step (sub_2298C), the flying debris (sub_19BA0),
+## the sound (audio_carstate). Also the start sequence (the truck's ramp, the car driving off), the
+## waiting at the start line, the replay buffer and the state copies. No scene tree.
 
 var map: TrackMap
 var state: RaceState
@@ -23,6 +24,14 @@ var ramp_angle := 0
 ## The race's sound (Sound, the original's, or another SoundBackend; null: silent, as in the tools): tick()
 ## after each tick.
 var sound: SoundBackend
+## td16_rpl_buffer: each tick's input (game_recordedframes of them), written by record while driving
+## and read by step_replay (game_replay_mode 2).
+var rpl := PackedByteArray()
+## cvxptr: a copy of the state every word_45A00 (30 seconds of) ticks, RST_CVX_NUM of them.
+const CVX_COUNT := 20
+var cvx: Array = []
+## word_45D3E: the question about the full buffer has been asked (the next time it moves on).
+var buffer_asked := false
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
 var _start_pos := Vector3.ZERO
@@ -38,7 +47,7 @@ func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentDa
 	player = _add_car(player_car, false)
 	if opponent_driver != null and opponent_car != null and map != null and map.setup_error == 0:
 		driver = opponent_driver
-		map.vm.load_opponent(driver.number, driver.sped, driver.path, driver.nam)
+		map.vm.load_opponent(driver.number, driver.sped, driver.path, driver.nam, driver.memory, driver.sped_at, driver.path_at)
 		opponent = _add_car(opponent_car, true)
 		opponent.opponent_sped0 = driver.sped[0] if driver.sped.size() > 0 else 0
 
@@ -54,7 +63,7 @@ func _add_car(data: CarData, opponent: bool) -> CarSim:
 ## Racing at once from `pos`, `heading` (radians): no start sequence, no waiting (tools, --place).
 func place(pos: Vector3, heading: float) -> void:
 	_reset(pos, heading)
-	set_input_mode(1)
+	state.set_input_mode(1)
 
 
 ## init_game_state(-1) after the start sequence, or a start with no sequence: the car stands at the
@@ -62,7 +71,7 @@ func place(pos: Vector3, heading: float) -> void:
 func start_waiting(pos: Vector3, heading: float) -> void:
 	_start_pos = pos
 	_start_heading = heading
-	set_input_mode(0)
+	state.set_input_mode(0)
 	_reset(pos, heading)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
@@ -86,10 +95,6 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	state.intro_active = true
 	intro_stage = 1
 	ramp_angle = 0
-
-
-func set_input_mode(mode: int) -> void:
-	state.set_input_mode(mode)
 
 
 func _reset(pos: Vector3, heading: float) -> void:
@@ -121,15 +126,23 @@ func step(input: int) -> void:
 	if state.intro_active:
 		_step_intro(input)
 		return
+	# update_gamestate starts the race on the first non-zero input, then keeps a copy of the state
+	# every 30 seconds
+	if state.input_mode == 0 and input != 0:
+		state.set_input_mode(1)
+	var caller_si := 80  # update_gamestate's SI: the state copy's index on the tick it keeps one
+	if state.game_frame % _cvx_interval() == 0:
+		_keep_copy()
+		caller_si = state.game_frame / _cvx_interval()
 	if state.input_mode == 0:
-		# Nothing runs while the race waits (the main loop keeps game_frame at 0); update_gamestate
-		# starts the race on the first non-zero input.
-		if input == 0:
-			return
-		set_input_mode(1)
+		# Nothing runs while the race waits (the main loop keeps game_frame at 0 outside replays)
+		if state.replaying:
+			state.game_frame += 1
+			_count_to_race_end()
+		return
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
-	player.player_op(input, opponent)
+	player.player_op(input, opponent, caller_si)
 	if opponent != null:
 		if opponent_hook.is_valid():
 			opponent_hook.call(0)
@@ -138,14 +151,90 @@ func step(input: int) -> void:
 			opponent_hook.call(1)
 	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
 	if state.debris.active:
-		state.debris.update(int(player.wheels.body.y))
+		state.debris.update(int(player.wheels.body.y), state.fps)
 	if sound != null:
 		sound.tick(self)  # update_gamestate ends with audio_carstate
 
 
+## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer.
+func step_replay() -> void:
+	step(rpl[state.game_frame] if state.game_frame < rpl.size() else 0)
+
+
+## word_45A00: framespersec * 30.
+func _cvx_interval() -> int:
+	return state.fps * 30
+
+
+func _keep_copy() -> void:
+	if cvx.size() < CVX_COUNT:
+		cvx.resize(CVX_COUNT)
+	var i := state.game_frame / _cvx_interval()
+	if i < CVX_COUNT:
+		cvx[i] = StateCopy.take(self)
+
+
+## init_game_state(-1): no copies (field_3F4 0), elapsed_time1 0, nothing recorded.
+func clear_recording() -> void:
+	cvx.clear()
+	rpl = PackedByteArray()
+	state.elapsed_time1 = 0
+	buffer_asked = false
+
+
+## restore_gamestate: the race at `frame` or the latest copy before it when it is behind (with
+## elapsed_time1 0, frame 0 is init_game_state(0): `restart`); a frame ahead keeps the race where
+## it is unless a copy lies between. The caller runs update_gamestate on up to `frame`.
+func restore_gamestate(frame: int, restart: Callable) -> void:
+	if frame == 0 and state.elapsed_time1 == 0:
+		restart.call()
+	var cur := frame / _cvx_interval()
+	if cur == CVX_COUNT:
+		cur -= 1
+	if frame >= state.game_frame:
+		while true:
+			if cur * _cvx_interval() <= state.game_frame:
+				return
+			elif cur < cvx.size() and cvx[cur] != null:
+				break
+			cur -= 1
+	if cur < cvx.size() and cvx[cur] != null:
+		(cvx[cur] as StateCopy).restore(self)
+
+
+## replay_unk2 while driving: the tick's input into td16_rpl_buffer (game_recordedframes on by one).
+## Returns 1 when the buffer is full for the first time (the "rbf" question, nothing recorded), 2 at
+## the time limit (1500 seconds: update_crash_state(4)), else 0. When full again it moves on by 30
+## seconds: the copies and the inputs move down, game_frame and elapsed_time1 by as much.
+func record(input: int) -> int:
+	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
+		player.crash(4)
+		return 2
+	if rpl.size() == ReplayFile.BUFFER_SIZE:
+		if state.elapsed_time1 == 0 and not buffer_asked:
+			buffer_asked = true
+			return 1
+		if cvx.size() < CVX_COUNT:
+			cvx.resize(CVX_COUNT)
+		var shift := _cvx_interval()
+		var last := ReplayFile.BUFFER_SIZE / shift - 1
+		for i in last:
+			cvx[i] = cvx[i + 1] if i + 1 < cvx.size() else null
+			if cvx[i] != null:
+				(cvx[i] as StateCopy).shift_frame(shift)
+		# the last copy stays as the one before it (the same state); restore_gamestate finds that one
+		if last < cvx.size():
+			cvx[last] = null
+		rpl = rpl.slice(shift)
+		state.elapsed_time1 += shift
+		state.game_frame -= shift
+	rpl.append(input)
+	return 0
+
+
 ## update_gamestate after counting the frame: once the player's crash or finish has set end_kind, the
 ## ticks since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick
-## more each time, otherwise the race is over (byte_449DA; game_replay_mode is 0 here).
+## more each time, otherwise the race is over (byte_449DA; only outside replays, game_replay_mode 0).
 func _count_to_race_end() -> void:
 	if state.end_kind == 0 or state.end_ticks >= state.end_ticks_needed:
 		return
@@ -153,7 +242,7 @@ func _count_to_race_end() -> void:
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
 		if player.crash_state == 1 and player.speed2 != 0:
 			state.end_ticks_needed += 1
-		else:
+		elif not state.replaying:
 			state.race_over = true
 
 
@@ -177,15 +266,16 @@ func _step_intro(input: int) -> void:
 			var lx := floori(player.wheels.body.x) >> 6
 			var lz := floori(player.wheels.body.z) >> 6
 			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
+			# the start sequence holds that distance in SI when it calls player_op
 			if ahead <= 0xE4:
 				if player.speed != 0:
-					player.player_op(CarSim.INPUT_BRAKE)
+					player.player_op(CarSim.INPUT_BRAKE, null, ahead)
 				else:
 					intro_stage = 0
 			elif player.speed < 0x500:
-				player.player_op(CarSim.INPUT_ACCELERATE)
+				player.player_op(CarSim.INPUT_ACCELERATE, null, ahead)
 			else:
-				player.player_op(0)
+				player.player_op(0, null, ahead)
 	if intro_stage == 0 or (input & 0x30) != 0:
 		skip_intro()
 

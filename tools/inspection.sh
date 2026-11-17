@@ -1,9 +1,12 @@
 #!/bin/bash
-# "Inspection time": one picture per car with eight views of it, a random 20 cars (see below; the original game's and the
-# ones in cars/), then every picture opened in one Loupe window (arrow keys flip between cars).
+# "Inspection time": one picture per car with eight views of it, a random 20 cars (see below; the original game's
+# and the ones in cars/), then every picture opened in one Loupe window (arrow keys flip between cars).
 # Top row: front-right, front-left, rear-right, rear-left at 45 degrees; bottom row: the same four at 28
 # degrees off the nose or tail. Camera 15 degrees up, 1.45 bounding radii away (game/gallery.gd VIEWS).
-# Renders JOBS cars at once (default half the threads), fewer while the load is high. With car ids as arguments only those cars. For comparisons: INSPECTION_BIN=<build> INSPECTION_OUT=<dir> INSPECTION_FLAGS=--cloud-random=5 INSPECTION_NO_VIEW=1 (fixed clouds make runs repeatable). Pictures: scratch/inspection/<ID>.png. STUNTS_DIR defaults to ~/Downloads/stunts. Run from the project root.
+# Renders JOBS cars at once (default half the threads), fewer while the load is high. With car ids as arguments
+# only those cars. For comparisons: INSPECTION_BIN=<build> INSPECTION_OUT=<dir> INSPECTION_FLAGS=--cloud-random=5
+# INSPECTION_NO_VIEW=1 (fixed clouds make runs repeatable). Pictures: scratch/inspection/<ID>.png. STUNTS_DIR
+# defaults to ~/Downloads/stunts. Run from anywhere.
 set -u
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
@@ -13,9 +16,6 @@ mkdir -p "$OUT"
 # Default: a random set of 20 cars that always holds every type: the original game's packed cars (ST<id>.P3S),
 # the game folder's 3SH cars, the cars/ folder's 3SH cars (low resolution) and every high resolution H3D car, the
 # rest random. ALL=1 runs every car instead. COUNT=N changes the 20.
-pick() { # pick N ids from the lines on stdin, random
-  shuf -n "$1"
-}
 if [ $# -gt 0 ]; then IDS="$*"; else
   rm -rf "$OUT"; mkdir -p "$OUT"
   ALLIDS=$( { ls "$DATA" | sed -n 's/^CAR\(.*\)\.RES$/\1/p'; ls cars 2>/dev/null | sed -n 's/^CAR\(.*\)\.RES$/\1/p'; } | sort -u)
@@ -27,9 +27,9 @@ if [ $# -gt 0 ]; then IDS="$*"; else
     H3D=$(ls cars 2>/dev/null | sed -n 's/^ST\(.*\)\.H3D$/\1/p')
     # MCMU and TERR (the user's reference cars) are always shown
     ALWAYS=$(echo "$ALLIDS" | grep -xF -e MCMU -e TERR)
-    IDS=$( { echo "$ALWAYS"; echo "$H3D"; echo "$ORIG" | pick 4; echo "$GAME3" | pick 4; echo "$CUSTOM3" | pick 4; } | grep . | sort -u)
+    IDS=$( { echo "$ALWAYS"; echo "$H3D"; echo "$ORIG" | shuf -n 4; echo "$GAME3" | shuf -n 4; echo "$CUSTOM3" | shuf -n 4; } | grep . | sort -u)
     FILL=$((N - $(echo "$IDS" | wc -l)))
-    [ $FILL -gt 0 ] && IDS=$( { echo "$IDS"; echo "$ALLIDS" | grep -vxF -f <(echo "$IDS") | pick $FILL; } | sort -u)
+    [ $FILL -gt 0 ] && IDS=$( { echo "$IDS"; echo "$ALLIDS" | grep -vxF -f <(echo "$IDS") | shuf -n $FILL; } | sort -u)
   fi
 fi
 VIEWS=(front_right_45 front_left_45 rear_right_45 rear_left_45 front_right_28 front_left_28 rear_right_28 rear_left_28)

@@ -18,7 +18,6 @@ public:
 	static constexpr uint32_t CLOCK = 3579545;
 
 	Opl2();
-	void reset();
 	void write(int reg, int value);
 	int status();
 	// Runs the chip for count clocks without making samples (time the driver spends between port accesses).
@@ -38,7 +37,9 @@ private:
 
 	ymfm::ym3812 chip;
 	int64_t timer_left[2] = {-1, -1};
-	int64_t pending_clocks = 0;
 };
+
+// mono samples as stereo frames, the same value on both sides (generate(), NativeSound::render)
+PackedVector2Array stereo(const float *mono, int frames);
 
 } // namespace godot

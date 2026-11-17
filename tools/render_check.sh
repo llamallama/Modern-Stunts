@@ -1,15 +1,16 @@
 #!/bin/bash
 # Renders a fixed set of pictures with one build, for before/after comparisons of a change that must not alter
 # the output: --cams views of tracks/all_items_1..3, terrain_all (overviews and a close view of every cell) and
-# corkscrew (and the labels), the hill
-# sequence, --drive-shots in every camera mode (intro, dashboard, crash cracks, explosion, debris, sinking, a
-# custom car), a scripted replay through the Movie Maker (camera keys, dashboard key, restart) and a few shapes
-# of the review gallery.
-# Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs of the same build give identical pictures.
-# Usage: [ONLY=regex] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
-# Runs JOBS game windows at once (default half the threads), fewer while the load is high; a picture whose size
-# is not the window size (many windows at once sometimes ignore it) is rendered again; Godot's own --windowed
-# --resolution start the window at its size, which --window alone did not do with many windows at once. STUNTS_DIR as for the game.
+# corkscrew (and the labels), the hill sequence, --drive-shots in every camera mode (intro, dashboard, crash
+# cracks, explosion, debris, sinking, a custom car), a scripted replay through the Movie Maker (camera keys,
+# dashboard key, restart) and a few shapes of the review gallery.
+# Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs
+# of the same build give identical pictures.
+# Usage: [ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
+# Runs JOBS game windows at once (default half the threads), fewer while the load is high, each on its own Xvfb
+# display the size of its window (software rendering, so compare only with pictures from this script); a picture
+# whose size is not the window size is rendered again; Godot's own --windowed --resolution start the window at its
+# size. STUNTS_DIR as for the game.
 set -u
 cd "$(dirname "$0")/.."
 BIN=$1
@@ -122,11 +123,21 @@ wait_slot() {  # until fewer than JOBS runs are going and the load average is be
     else return; fi
   done
 }
+xvfb() {  # SIZE: starts an Xvfb display of that size for this run and sets DISPLAY and XPID
+  local fifo d
+  fifo=$(mktemp -u); mkfifo "$fifo"
+  Xvfb -displayfd 3 -screen 0 "${1}x24" -nolisten tcp -noreset 3> "$fifo" > /dev/null 2>&1 &
+  XPID=$!
+  read -r d < "$fifo"; rm -f "$fifo"
+  export DISPLAY=":$d"
+  unset WAYLAND_DISPLAY
+}
 run() {  # one entry of RUNS
-  local name size flags names dir i
+  local name size flags names dir i XPID
   IFS='|' read -r name size flags names <<< "$1"
   dir="$OUT/$name"
   rm -rf "$dir"; mkdir -p "$dir"
+  xvfb "$size"
   if [ "${flags%% *}" = "@gallery" ]; then
     GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
@@ -137,6 +148,7 @@ run() {  # one entry of RUNS
     # shellcheck disable=SC2086
     timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
   fi
+  kill "$XPID"; wait "$XPID" 2>/dev/null
   if [ -n "$names" ]; then  # cam_NN.png -> the name of what it shows
     i=0
     for n in ${names//,/ }; do

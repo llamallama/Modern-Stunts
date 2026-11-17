@@ -3,11 +3,12 @@ extends Control
 ## --soundboard (debug): the race's sounds outside the game. A Race on the track (--track, --car) runs
 ## at the game's tick rate with no input, the car standing at the start line, and the original's
 ## Sound plays it as in the game. The board sets, for the sound only, the engine's rpm and the bits
-## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres), and adds the tick's sounds: a wall hit and a hard landing
-## (update_player_state's audio_unk3 with field_CF | 0x10 / 0x20) and a crash (update_crash_state's
-## audio_function2_wrap). With the opponent (OPP1) its car drives its route as in a race. The menus'
-## songs (Sound.play_song, file_load_audiores) play over it. The sound card (--sound) switches while it
-## runs: a new Sound with that driver, the race restarted.
+## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres),
+## and adds the tick's sounds: a wall hit and a hard landing (update_player_state's audio_unk3 with
+## field_CF | 0x10 / 0x20) and a crash (update_crash_state's audio_function2_wrap). With the opponent
+## (OPP1) its car drives its route as in a race. The menus' songs (Sound.play_song,
+## file_load_audiores) play over it. The sound card (--sound) switches while it runs: a new Sound with
+## that driver, the race restarted.
 
 var _dir := ""
 var _flags := {}
@@ -207,7 +208,7 @@ func _add_button(parent: Node, text: String, pressed: Callable, width := 180) ->
 	parent.add_child(b)
 
 
-## A new race: the car at the start line (as tools/sound_wav.gd places it), racing at once.
+## A new race: the car at the start line (as game/tools/sound_wav.gd places it), racing at once.
 func _new_race() -> void:
 	if _sound == null:
 		return
