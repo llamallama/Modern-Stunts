@@ -3,8 +3,9 @@ extends RefCounted
 ## Command line flags after `--`: `--name=value` or `--name` (true). Debug flags (Debug.DEBUG_FLAGS)
 ## are dropped unless Debug.ENABLED.
 ## Flags: --data-dir=PATH (or env STUNTS_DIR), --track=PATH (default DEFAULT.TRK in the data dir),
-## --window=WxH (otherwise maximized), --car=ID. With no flags but --data-dir and --window the game
-## starts at the title; any other flag starts the race directly.
+## --window=WxH (otherwise maximized), --car=ID, --sound=ad|mt (the original's /s switch: AdLib, the
+## default, or MT-32, which needs its ROMs: Sound.mt32_roms). With no flags but --data-dir, --window and
+## --sound the game starts at the title; any other flag starts the race directly.
 ## Debug: --opponent=N (OPPn.PRE/.RES), --opp-car=ID, --free, --labels (hex id and shape name over
 ## every element, T.. for terrain), --camera=N, --dash=0, --no-intro, --cloud-random=N, --near=N,
 ## --place=tile_x,tile_row,heading_degrees (0 = north, positive turns left),

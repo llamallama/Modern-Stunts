@@ -11,31 +11,35 @@ static var _program := PackedInt32Array()
 static var _natives := PackedStringArray()
 static var _table_names: Array = []
 static var _tables: Array = []
-static var _driver := PackedInt32Array()
+static var _drivers := {}  # name -> offset, pc pairs
 
 
-## Gives `native` (a NativeSound) the memory of a sound BtoVm and BtoData's program.
-static func load_into(native: Object) -> void:
+## Gives `native` (a NativeSound) the memory of a sound BtoVm and BtoData's program, with the sound driver
+## `driver` (BtoData.DRIVERS).
+static func load_into(native: Object, driver := "ad15") -> void:
 	var vm := BtoVm.new()
 	var mem := vm.mem
 	mem.resize(BtoVm.SOUND_MEMORY)
 	native.set_memory(mem)
-	load_program(native)
+	load_program(native, driver)
 
 
 ## Gives `native` (a NativeSound or NativeTrack, its memory already set) BtoData's program, jump
-## tables, driver offsets and the helpers' tables.
-static func load_program(native: Object) -> void:
+## tables, the offsets of the sound driver `driver` (BtoData.DRIVERS) and the helpers' tables.
+static func load_program(native: Object, driver := "ad15") -> void:
 	if _program.is_empty():
 		_load_table_names()
 		for name in _table_names:
 			_tables.append(PackedInt32Array(BtoData.TABLES[name]))
-		for offset in BtoData.DRIVER:
-			_driver.append(offset)
-			_driver.append(BtoData.DRIVER[offset])
+		for name in BtoData.DRIVERS:
+			var pairs := PackedInt32Array()
+			for offset in BtoData.DRIVERS[name]:
+				pairs.append(offset)
+				pairs.append(BtoData.DRIVERS[name][offset])
+			_drivers[name] = pairs
 		_program = pack(BtoData.PROGRAM, _natives)
 	native.set_program(_program, _natives)
-	native.set_tables(_tables, _driver)
+	native.set_tables(_tables, _drivers[driver])
 	native.set_helpers(PackedInt32Array(BtoVm.SINTAB), BtoData.SYMBOLS["atantable"], BtoData.SYMBOLS["audio_filetemp"])
 
 

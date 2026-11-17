@@ -106,6 +106,8 @@ func _instructions() -> void:
 		["rcr 0002 c1", [BtoVm.RCR, 16, ax, [1, 1]], 0x0002, 0, true, 0x8001, ""],
 		["rcl 8000 c0", [BtoVm.RCL, 16, ax, [1, 1]], 0x8000, 0, false, 0x0000, ""],
 		["rcl 0001 c1", [BtoVm.RCL, 16, ax, [1, 1]], 0x0001, 0, true, 0x0003, ""],
+		["rol al 81 keeps ah", [BtoVm.ROL, 8, al, [1, 1]], 0x1281, 0, false, 0x1203, ""],
+		["rol 4000 c1", [BtoVm.ROL, 16, ax, [1, 1]], 0x4000, 0, true, 0x8000, ""],
 		["cbw 80", [BtoVm.CBW, 16, null, null], 0x1280, 0, false, 0xFF80, ""],
 		["cbw 7F", [BtoVm.CBW, 16, null, null], 0x127F, 0, false, 0x007F, ""],
 		["mov", [BtoVm.MOV, 16, ax, cx], 1, 0xBEEF, false, 0xBEEF, ""],
@@ -119,7 +121,8 @@ func _instructions() -> void:
 	# carries out of shifts and rotates
 	for c in [["shl 8001,1", BtoVm.SHL, 0x8001, 1, false, true], ["shl 1234,4", BtoVm.SHL, 0x1234, 4, false, true], ["shr 8001,1", BtoVm.SHR, 0x8001, 1, false, true],
 			["sar 8001,1", BtoVm.SAR, 0x8001, 1, false, true], ["sar FFF0,4", BtoVm.SAR, 0xFFF0, 4, true, false], ["rcr 0001", BtoVm.RCR, 1, 1, false, true],
-			["rcr 0002 c1", BtoVm.RCR, 2, 1, true, false], ["rcl 8000", BtoVm.RCL, 0x8000, 1, false, true], ["rcl 0001 c1", BtoVm.RCL, 1, 1, true, false]]:
+			["rcr 0002 c1", BtoVm.RCR, 2, 1, true, false], ["rcl 8000", BtoVm.RCL, 0x8000, 1, false, true], ["rcl 0001 c1", BtoVm.RCL, 1, 1, true, false],
+			["rol 8000", BtoVm.ROL, 0x8000, 1, false, true], ["rol 4000 c1", BtoVm.ROL, 0x4000, 1, true, false]]:
 		_exec([c[1], 16, ax, [1, c[3]]], c[2], 0, c[4])
 		_expect(c[0] + " carry", _vm.cf, c[5])
 	# multiply and divide: [name, op, ax, cx, dx in, ax out, dx out]

@@ -13,6 +13,8 @@ const GD := "gd"
 
 var sample_rate := 49716
 var _m: Object  # NativeSound or GdSoundMachine
+## The driver running (audiodriverstring): "ad15" or "mt15".
+var driver := ""
 var _dir := ""
 var _heap_after_driver := 0
 var _heap_after_race := 0
@@ -23,27 +25,63 @@ var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 
 
-## main (seg031): audio_load_driver with the AdLib driver's name, in the machine `kind`.
-func _init(data_dir: String, kind := NATIVE) -> void:
+## main (seg031): audio_load_driver with the driver of the sound card `card` (the original's /s switch,
+## the driver name's first two letters: "ad" the AdLib, "mt" the MT-32), in the machine `kind`; `log`
+## starts the port log (log_ports) before the driver. The MT-32 needs its ROMs (mt32_roms); without
+## them, or with an MT15.DRV other than the one translated, it is the AdLib.
+func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void:
 	_dir = data_dir
+	driver = card.to_lower() + "15"
+	if not BtoData.DRIVERS.has(driver):
+		push_warning("No sound card %s: the AdLib instead." % card)
+		driver = "ad15"
+	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
+	if driver == "mt15" and _read_file("MT15.DRV", false).size() != BtoData.DRIVER_SIZES["mt15"]:
+		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
+		driver = "ad15"
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
-		NativeProgram.load_into(_m)
 	elif kind == GD and ClassDB.class_exists("Opl2"):
-		_m = GdSoundMachine.new()
+		_m = GdSoundMachine.new(driver)
 	else:
 		push_warning("No sound: the native library is missing.")
 		return
+	if not _m.set_card(driver, roms):
+		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) beside the game or in the project folder: the AdLib instead.")
+		driver = "ad15"
+		if kind == GD:
+			_m = GdSoundMachine.new(driver)
+	if kind == NATIVE:
+		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
+	_m.log_ports(log)
 	if _m.has_method("set_timer_symbols"):
 		_m.set_timer_symbols(_sym("timer_callback_counter"), _sym("timer_copy_unk"))
 	_m.set_file_loader(_read_file)
-	_poke_string(_sym("audiodriverstring"), "ad15")
+	_poke_string(_sym("audiodriverstring"), driver)
 	_call("audio_load_driver", [_sym("audiodriverstring"), 0, 0])
 	ok = _m.reg(0) == 0
 	_heap_after_driver = _m.heap()
 	if not ok:
-		push_warning("No sound: the AdLib driver did not start (%d)." % _m.reg(0))
+		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
+
+
+## The MT-32's ROM files: every .rom and .bin of the first of these folders that has any: the
+## executable's, the project root (above build/<platform>/ or build/release/<platform>/, or res://.. in
+## the editor).
+static func mt32_roms() -> PackedStringArray:
+	var base := OS.get_executable_path().get_base_dir()
+	var dirs := PackedStringArray([base, base.path_join("../..").simplify_path(), base.path_join("../../..").simplify_path()])
+	if OS.has_feature("editor"):
+		dirs.append(ProjectSettings.globalize_path("res://..").simplify_path())
+	for dir in dirs:
+		var found := PackedStringArray()
+		for f in DirAccess.get_files_at(dir):
+			if f.get_extension().to_lower() in ["rom", "bin"]:
+				found.append(dir.path_join(f))
+		if not found.is_empty():
+			return found
+	return PackedStringArray()
 
 
 ## The race's start (seg005, before run_game; set_frame_callback): the engine sounds of the cars.
@@ -55,6 +93,7 @@ func begin_race(race: Race) -> void:
 		_end_race()
 	if _song:
 		_stop_song()  # its files are released with the race's
+		_m.finish_waits()  # its fade, should it still be waiting, ends before the race's files load
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
 	var framespersec := race.state.fps
 	_set_var("framespersec", framespersec)
@@ -174,6 +213,7 @@ func play_song(song: String, voice: String, part: String) -> void:
 	_m.lock()
 	if _song:
 		_stop_song()
+	_m.finish_waits()  # a fade still waiting ends before the new song's files load (callers wait on busy())
 	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
 	var names := BtoVm.ARGS + 0x80  # free words of the data segment for the three names
 	_poke_string(names, voice)
@@ -204,6 +244,19 @@ func _stop_song() -> void:
 	if _song:
 		_call("audio_driver_func3F", [2])
 		_song = false
+
+
+## The soundboard's hard switch (not the original's): the song stops with its fade's steps at once,
+## and the MT-32 plays the queued messages now.
+func stop_song_now() -> void:
+	if not ok or not _song:
+		return
+	_m.lock()
+	_stop_song()
+	_m.finish_waits()
+	if _m.has_method("flush_midi"):
+		_m.flush_midi()
+	_m.unlock()
 
 
 func song_loaded() -> bool:
@@ -262,6 +315,17 @@ func render(frames: int) -> PackedVector2Array:
 		return silence
 	_m.set_timer_waits(true)  # samples are being made: the timer waits take their time
 	return _m.render(frames)
+
+
+## The tools' check of the machines against each other: every port write from now on as (sample,
+## port, value).
+func log_ports(on: bool) -> void:
+	if _m != null:
+		_m.log_ports(on)
+
+
+func port_log() -> PackedInt32Array:
+	return _m.port_log() if _m != null else PackedInt32Array()
 
 
 func stream() -> AudioStream:

@@ -7,6 +7,7 @@ because the routines index it by real addresses.
 
 Usage: gen_bto.py <restunts>/src/restunts/asm   (ALL_ERRORS=1: list every routine that does not
 translate instead of stopping at the first)
+The MT-32 driver comes from the game folder (env STUNTS_DIR, default ~/Downloads/stunts).
 """
 import base64
 import os
@@ -62,6 +63,10 @@ PROCS.append('ad15_drv')
 # the player's steering (player_op calls it before update_grip), for test_opponent_diff.gd's RPL mode;
 # last, so the others keep their program counters
 PROCS.append('upd_statef20_from_steer_input')
+# the MT-32 driver (MT15.DRV of the game folder, a later version than restunts' copy), labeled mt_XXXX;
+# after the others, so they keep their program counters
+PROCS.append('mt15_drv')
+MT15_PATH = os.path.join(os.environ.get('STUNTS_DIR') or os.path.expanduser('~/Downloads/stunts'), 'MT15.DRV')
 CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
@@ -72,9 +77,11 @@ OPS = ['mov', 'cmp', 'add', 'sub', 'shl', 'sar', 'test', 'or', 'xchg', 'call', '
        'neg', 'inc', 'dec', 'cwd', 'cbw', 'jmp', 'jz', 'jnz', 'jl', 'jle', 'jg', 'jge', 'jb', 'jbe', 'ja', 'jnb',
        'retf', 'and', 'sbb', 'adc', 'xor', 'shr', 'lea', 'movsw', 'idiv', 'rcr', 'div', 'repmovsw', 'mul', 'rcl', 'loop', 'nop', 'jns',
        # the sound engine and the sound driver
-       'lds', 'movsb', 'repnescasb', 'not', 'in', 'out', 'stc', 'clc', 'retn', 'callfar', 'callnear']
+       'lds', 'movsb', 'repnescasb', 'not', 'in', 'out', 'stc', 'clc', 'retn', 'callfar', 'callnear',
+       # the MT-32 driver
+       'rol', 'repmovsb']
 OPID = {o: i for i, o in enumerate(OPS)}
-NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop', 'movsb', 'repnescasb', 'stc', 'clc', 'retn')
+NO_OPERANDS = ('retf', 'cwd', 'cbw', 'movsw', 'repmovsw', 'nop', 'movsb', 'repnescasb', 'stc', 'clc', 'retn', 'repmovsb')
 SIZES = {'db': 1, 'dw': 2, 'dd': 4}
 
 # Symbols the interpreter reads or fills at run time.
@@ -213,6 +220,16 @@ for line in seg:
 
 drv_lines, drv_offsets = listing(os.path.join(root, 'reference/restunts/stunts/AD15.DRV'))
 bodies['ad15_drv'] = drv_lines
+mt_lines, mt_offsets = listing(MT15_PATH, 'mt_')
+# DEVIATION (the user's choice): the 1991 MT15.DRV's instrument routine (entry 21h) sends the bend
+# range SysEx from cs:191h first, which leaves es:bx there, so its check of the instrument's volume byte
+# (+45h) reads its own code (cs:1D6h, never 0) and sends that volume even when it is 0, which silences
+# sounds such as the wall hit and crash. The earlier MT15.DRV checks the instrument's byte; so does this,
+# by reloading the instrument pointer first as the routine does a few instructions later.
+at = mt_lines.index('mt_059F:')
+assert mt_lines[at + 1].strip() == 'mov al,byte ptr es:[bx+45h]', mt_lines[at + 1]
+mt_lines.insert(at + 1, '    les bx,dword ptr [bp+0Ch]')
+bodies['mt15_drv'] = mt_lines
 
 # update_frame_camera: the camera part of update_frame (seg003.asm, from `cmp followOpponentFlag, 0`
 # to loc_1A4D6): its local variable names, a prologue, that code, and a return in place of the rest.
@@ -425,6 +442,8 @@ def process(proc):
             continue
         if op == 'repne' and rest == 'movsw':
             op, rest = 'repmovsw', ''
+        if op == 'rep' and rest == 'movs byte ptr es:[di],byte ptr ds:[si]':
+            op, rest = 'repmovsb', ''
         if op == 'repne' and rest == 'scasb':
             op, rest = 'repnescasb', ''
         if op not in OPID:
@@ -518,8 +537,12 @@ out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).repla
 # a table whose targets were not translated (fliphandlers inside mat_invert's listing) is left out
 tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items() if all(l in label_pc for l in lbls)}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
-out += ['## The sound driver: its code offsets -> program counters (BtoVm._call_far, callnear).',
-        'const DRIVER := ' + repr({o: label_pc['drv_%04X' % o] for o in drv_offsets}), '']
+out += ['## The sound drivers by name (audiodriverstring): their code offsets -> program counters (BtoVm._call_far,',
+        '## callnear), and the file size each was translated from.',
+        'const DRIVERS := ' + repr({'ad15': {o: label_pc['drv_%04X' % o] for o in drv_offsets},
+                                    'mt15': {o: label_pc['mt_%04X' % o] for o in mt_offsets}}).replace("'", '"'),
+        'const DRIVER_SIZES := ' + repr({'ad15': os.path.getsize(os.path.join(root, 'reference/restunts/stunts/AD15.DRV')),
+                                         'mt15': os.path.getsize(MT15_PATH)}).replace("'", '"'), '']
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
 symbols = {k: labels[k] for k in EXPORTS}

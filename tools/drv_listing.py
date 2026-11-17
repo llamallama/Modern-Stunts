@@ -1,6 +1,6 @@
 """Disassembles a Stunts sound driver (.DRV, 16 bit code loaded at offset 0 of its own segment) with
 objdump and rewrites it in the IDA syntax tools/gen_bto.py reads, as one procedure whose every
-instruction is labeled drv_XXXX by its offset. The disassembly follows the code from the entry table
+instruction is labeled by its offset (drv_XXXX by default). The disassembly follows the code from the entry table
 (a jmp every 3 bytes up to the first non-jmp) and every jump and call target, so the data between
 routines is never read as code.
 """
@@ -30,11 +30,15 @@ def _operand(text):
     return re.sub(r'0x([0-9a-f]+)', lambda m: _hex(int(m.group(1), 16)), text)
 
 
-RENAME = {'jne': 'jnz', 'je': 'jz', 'jae': 'jnb', 'ret': 'retn', 'cli': 'nop', 'sti': 'nop'}
+RENAME = {'jne': 'jnz', 'je': 'jz', 'jae': 'jnb', 'ret': 'retn', 'cli': 'nop', 'sti': 'nop',
+          # the direction flag is always clear in the interpreters; the flags are pushed only to keep the
+          # interrupt flag (MT15.DRV), and nothing reads the stack between them
+          'cld': 'nop', 'pushf': 'nop', 'popf': 'nop'}
 
 
-def listing(path):
-    """Returns (lines, entry offsets): the procedure body and the offsets of its instructions."""
+def listing(path, prefix='drv_'):
+    """Returns (lines, entry offsets): the procedure body, its labels `prefix` + offset, and the offsets of
+    its instructions."""
     data = open(path, 'rb').read()
     entries = []
     while data[len(entries) * 3] in (0xE9, 0xEB):  # jmp near, or jmp short + nop
@@ -59,9 +63,9 @@ def listing(path):
         op = RENAME.get(op, op)
         m = re.match(r'^0x([0-9a-f]+)$', rest)
         if (op.startswith('j') or op in ('call', 'loop')) and m:
-            rest = 'drv_%04X' % int(m.group(1), 16)
+            rest = prefix + '%04X' % int(m.group(1), 16)
         elif op == 'call' and rest.startswith('WORD PTR'):
             op, rest = 'callnear', rest[len('WORD PTR'):].strip()
-        lines.append('drv_%04X:' % addr)
+        lines.append(prefix + '%04X:' % addr)
         lines.append('    %s %s' % (op, _operand(rest)) if rest else '    ' + op)
     return lines, sorted(code)

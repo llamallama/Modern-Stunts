@@ -10,7 +10,7 @@ enum Op {
 	MOV, CMP, ADD, SUB, SHL, SAR, TEST, OR, XCHG, CALL, PUSH, POP, LES, IMUL, NEG, INC, DEC, CWD, CBW, JMP,
 	JZ, JNZ, JL, JLE, JG, JGE, JB, JBE, JA, JNB, RETF, AND, SBB, ADC, XOR, SHR, LEA, MOVSW, IDIV, RCR, DIV,
 	REPMOVSW, MUL, RCL, LOOP, NOP, JNS, LDS, MOVSB, REPNESCASB, NOT, IN, OUT, STC, CLC, RETN, CALLFAR,
-	CALLNEAR,
+	CALLNEAR, ROL, REPMOVSB,
 };
 
 // the natives the sound code calls (BtoVm._call), and the maths ones that are easy to have here
@@ -685,7 +685,7 @@ void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
 	while (pc != END && !blocked) {
-		if (++guard > 5000000) {
+		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
 			error("original routine did not finish");
 			return;
 		}
@@ -994,6 +994,22 @@ void BtoCore::run() {
 				wr(ins.dst, bits, ((a << 1) | carry_in) & mask_of(bits));
 				break;
 			}
+			case ROL: {  // by 1
+				int64_t a = rd(ins.dst, bits);
+				cf = (a & (int64_t(1) << (bits - 1))) != 0;
+				int64_t rolled = ((a << 1) | (cf ? 1 : 0)) & mask_of(bits);
+				of = (((rolled >> (bits - 1)) & 1) == 1) != cf;
+				wr(ins.dst, bits, rolled);
+				break;
+			}
+			case REPMOVSB:
+				while (regs[1] != 0) {
+					at(regs[7] + (es << 4)) = at(regs[6] + (ds << 4));
+					regs[6] = (regs[6] + 1) & 0xFFFF;
+					regs[7] = (regs[7] + 1) & 0xFFFF;
+					regs[1] = (regs[1] - 1) & 0xFFFF;
+				}
+				break;
 			case LOOP:
 				regs[1] = (regs[1] - 1) & 0xFFFF;
 				if (regs[1] != 0) {

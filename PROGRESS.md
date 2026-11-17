@@ -64,12 +64,13 @@
   - Finish and final time
 - Sound
   - AdLib: the original's sound engine and driver (AD15.DRV) in the interpreter, the YM3812 emulated by ymfm (Linux)
+  - MT-32 (--sound=mt): the original's MT15.DRV in the interpreter behind an emulated MPU-401, the MT-32 emulated by Munt from the user's ROMs (Linux)
   - Backends swappable at runtime (SoundBackend); the faithful one runs in a C++ interpreter on the audio thread (under 3% of a core)
   - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
   - Crash, wall and landing sounds (update_crash_state, audio_unk3)
   - Menu songs where the original plays them (file_load_audiores, audio_unload): title over the title pictures, menu over the menus, victory or game over on the evaluation; one sound for the menus and the races
   - Song stop fades out over the original's timer waits; the menus wait for it
-  - Soundboard (debug, --soundboard): each sound on demand outside the game
+  - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks
