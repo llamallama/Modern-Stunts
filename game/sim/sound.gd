@@ -92,6 +92,7 @@ func begin_race(race: Race) -> void:
 		_end_race()
 	if _song:
 		_stop_song()  # its files are released with the race's
+		_m.finish_waits()  # its fade, should it still be waiting, ends before the race's files load
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
 	var framespersec := race.state.fps
 	_set_var("framespersec", framespersec)
@@ -211,6 +212,7 @@ func play_song(song: String, voice: String, part: String) -> void:
 	_m.lock()
 	if _song:
 		_stop_song()
+	_m.finish_waits()  # a fade still waiting ends before the new song's files load (callers wait on busy())
 	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
 	var names := BtoVm.ARGS + 0x80  # free words of the data segment for the three names
 	_poke_string(names, voice)

@@ -159,17 +159,21 @@ func _build_ui(car_id: String) -> void:
 	music.add_child(music_label)
 	for song in [["Title", "TITL"], ["Menu", "SLCT"], ["Victory", "VICT"], ["Game over", "OVER"]]:
 		var part: String = song[1]
-		_add_button(music, song[0], func() -> void: _sound.play_song("skid" + part.to_lower(), "skidms", part), 120)
-	_add_button(music, "Stop", func() -> void: _sound.stop_song(), 120)
+		_add_button(music, song[0], func() -> void: _play_song(part), 120)
+	_add_button(music, "Stop", _stop_song, 120)
 	box.add_child(music)
 
 	var race_row := HBoxContainer.new()
 	race_row.add_theme_constant_override("separation", 12)
 	_opponent = CheckButton.new()
 	_opponent.text = "Opponent (OPP1)"
-	_opponent.toggled.connect(func(_on: bool) -> void: _new_race())
+	_opponent.toggled.connect(func(_on: bool) -> void:
+		await _stop_song()
+		_new_race())
 	race_row.add_child(_opponent)
-	_add_button(race_row, "Restart race", _new_race)
+	_add_button(race_row, "Restart race", func() -> void:
+		await _stop_song()
+		_new_race())
 	box.add_child(race_row)
 
 	# buttons, not a dropdown: its popup window logs signal errors in Godot 4.4
@@ -206,6 +210,27 @@ func _add_button(parent: Node, text: String, pressed: Callable, width := 180) ->
 	b.custom_minimum_size = Vector2(width, 48)
 	b.pressed.connect(pressed)
 	parent.add_child(b)
+
+
+## The menus' order (audio_unload, then file_load_audiores): the playing song fades out before the
+## next one loads.
+func _play_song(part: String) -> void:
+	await _stop_song()
+	_sound.play_song("skid" + part.to_lower(), "skidms", part)
+
+
+## audio_unload as Menus.audio_unload does it: the song stops and its fade runs out (3 s at most).
+func _stop_song() -> void:
+	if not _sound.song_loaded():
+		return
+	_sound.stop_song()
+	var waited := 0.0
+	while _sound.busy():
+		if waited > 3.0:
+			_sound.finish_waits()
+			break
+		await get_tree().process_frame
+		waited += get_process_delta_time()
 
 
 ## A new race: the car at the start line (as game/tools/sound_wav.gd places it), racing at once.
