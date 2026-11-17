@@ -10,11 +10,11 @@ extends SceneTree
 ## player standing at the start while the opponent races its laps (finish).
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), MODE=chase or alone
 ## (default both), FROM=N (compare from tick N of each drive on; before it only the port runs, much
-## faster), OPP=1,2 drivers
-## (default all), TICKS per drive (default 3000), SHOW=N differences printed (default 10), FPS=10 (the
-## race's framespersec, default 20),
-## DEBUG_AT="opp 1 alone t1338": for that tick, the original's path through update_player_state, its
-## wheel positions and plane data at each height check (loc_15257), and the port's wheel debug lines.
+## faster), OPP=1,2 drivers (default all), TICKS per drive (default 3000), SHOW=N differences printed
+## (default 10), FPS=10 (the race's framespersec, default 20), DEBUG_AT="opp 1 alone t1338": for that
+## tick, the original's path through update_player_state, its wheel positions and plane data at each
+## height check (loc_15257), and the port's wheel debug lines.
+## MODE=intro: instead, the 3D intro's drive (IntroDrive) on TRACK for TICKS ticks, compared the same way.
 ## RPL=FILE (a path, or a name in the game folder): instead, a replay file's drive (its track, car, tick rate
 ## and inputs) with the player's part of player_op before update_player_state compared each tick: the
 ## original's update_car_speed, upd_statef20_from_steer_input and update_grip from the port's state just
@@ -59,8 +59,7 @@ func _init() -> void:
 		return
 	var car := CarData.load_car(dir, "COUN")
 	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
-	var track_name := OS.get_environment("TRACK")
-	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
+	var track := _load_track(dir)
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var drivers := OpponentData.numbers(dir)
 	if OS.get_environment("OPP") != "":
@@ -113,10 +112,8 @@ func _init() -> void:
 func _run_intro(dir: String, ticks: int) -> void:
 	var car := CarData.load_car(dir, "COUN")
 	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
-	var track_name := OS.get_environment("TRACK")
-	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
 	var pre := ResFile.load_file(dir + "GAME.PRE")
-	_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	_map = TrackMap.create(_load_track(dir), pre.chunks["wall"], pre.chunks["plan"])
 	_vm = _map.vm
 	var drive := IntroDrive.new(_map, car)
 	_load_simd("simd_player", "td04_aerotable_pl", simd, car)
@@ -137,6 +134,12 @@ func _run_intro(dir: String, ticks: int) -> void:
 	var at := drive.car_position()
 	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
 	quit(0 if _bad == 0 else 1)
+
+
+## TRACK, a file in tracks/, or the game's DEFAULT.TRK.
+func _load_track(dir: String) -> Track:
+	var track_name := OS.get_environment("TRACK")
+	return Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
 
 
 ## RPL: the replay's drive; _player_hook compares the player's speed, steering and grip each tick.

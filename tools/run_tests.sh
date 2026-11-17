@@ -2,8 +2,9 @@
 # Runs the headless checks against the original's code. Usage: [ONLY=regex] tools/run_tests.sh [full]
 #   default: track check, interpreter tests (BtoVm and the C++ one), camera test, player_op tail test (default track and
 #            V01ROAD), physics test on the default track, the gate/sign/map-edge drives and four elements,
-#            the car-car collisions, one opponent driver for 500 ticks, the first 5 corpus replays against the
-#            original's dumps (when tools/replay_corpus.sh has set them up; a few minutes);
+#            the car-car collisions, the 3D intro's drive, one opponent driver for 500 ticks, the first 5
+#            corpus replays against the original's dumps (when tools/replay_corpus.sh has set them up; a few
+#            minutes);
 #   full:    also every opponent driver for 1500 ticks, one to its finish, every element, every terrain id and
 #            random drives on all tracks (hours).
 # ONLY=regex runs only the tests whose names match (e.g. ONLY="physics|camera"; the names are the job lines below).
@@ -65,13 +66,11 @@ job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
 job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
-if [ "${1:-}" = full ]; then
+if [ "${1:-}" != full ]; then
+  job opponent test_opponent_diff.gd OPP=1 TICKS=500
+else
   job opponent test_opponent_diff.gd TICKS=1500
   job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000
-else
-  job opponent test_opponent_diff.gd OPP=1 TICKS=500
-fi
-if [ "${1:-}" = full ]; then
   # every element, in JOBS parts
   IDS=$(PARTS=$JOBS python3 -c '
 import os, re

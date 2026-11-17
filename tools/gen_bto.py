@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Translates original routines from restunts' seg004.asm into game/sim/bto_data.gd
-for the interpreter in game/sim/bto_vm.gd: build_track_object, subst_hillroad_track,
-bto_auxiliary1 and track_setup, plus the whole data segment (dseg.asm) at its
-real offsets, because the routines index it by real addresses.
+"""Translates the original's routines (PROCS below) into game/sim/bto_data.gd for the interpreter
+in game/sim/bto_vm.gd: the track building of seg004.asm from restunts' asm/, the car, camera,
+opponent, maths and sound routines from the original listing (asmorig/, beside asm/), the AdLib
+driver (tools/drv_listing.py), plus the whole data segment (asm/dseg.asm) at its real offsets,
+because the routines index it by real addresses.
 
-Usage: gen_bto.py <restunts>/src/restunts/asm
+Usage: gen_bto.py <restunts>/src/restunts/asm   (ALL_ERRORS=1: list every routine that does not
+translate instead of stopping at the first)
 """
 import base64
 import os
@@ -24,7 +26,7 @@ def read(name):
 seg = read('seg004.asm')
 # the sound engine (seg007, seg027-029): every routine in them, for game/sim/sound.gd
 AUDIO_SEGS = ('seg007.asm', 'seg027.asm', 'seg028.asm', 'seg029.asm')
-# detect_penalty and sub_18D60 (seg001) exist only in the original listing: asmorig, beside asm
+# the other segments come from the original listing (asmorig, beside asm)
 orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
 for extra in ('seg001.asm', 'seg005.asm', 'seg011.asm', 'seg012.asm', 'seg010.asm', 'seg024.asm', 'seg006.asm', 'seg002.asm') + AUDIO_SEGS:
     seg += open(os.path.join(orig_dir, extra), errors='replace').read().split('\n')
@@ -85,7 +87,7 @@ EXPORTS = ['planindex', 'wallindex', 'wallHeight', 'elRdWallRelated', 'current_s
            'td10_track_check_rel', 'td11_highscores', 'trackdata12', 'td13_rpl_header', 'td14_elem_map_main',
            'td15_terr_map_main', 'td16_rpl_buffer', 'td17_trk_elem_ordered', 'trackdata18', 'trackdata19',
            'td20_trk_file_appnd', 'td21_col_from_path', 'td22_row_from_path', 'trackdata23',
-           'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec', 'terrainHeight', 'byte_4392C',
+           'lookahead_tiles_tables', 'byte_4616E', 'atantable', 'planindex_copy', 'vec_unk2', 'vec_planerotopresult', 'cameramode', 'custom_camera_distance', 'custom_camera_azimuth_angle', 'custom_camera_elevation_angle', 'word_44D20', 'followOpponentFlag', 'framespersec',
            'oppnentSped', 'unk_46464', 'steerWhlRespTable_ptr', 'steerWhlRespTable_10fps', 'steerWhlRespTable_20fps',
            'track_pieces_counter', 'byte_45D90', 'byte_45E16']
 

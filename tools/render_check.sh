@@ -1,12 +1,12 @@
 #!/bin/bash
 # Renders a fixed set of pictures with one build, for before/after comparisons of a change that must not alter
 # the output: --cams views of tracks/all_items_1..3, terrain_all (overviews and a close view of every cell) and
-# corkscrew (and the labels), the hill
-# sequence, --drive-shots in every camera mode (intro, dashboard, crash cracks, explosion, debris, sinking, a
-# custom car), a scripted replay through the Movie Maker (camera keys, dashboard key, restart) and a few shapes
-# of the review gallery.
-# Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs of the same build give identical pictures.
-# Usage: [ONLY=regex] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
+# corkscrew (and the labels), the hill sequence, --drive-shots in every camera mode (intro, dashboard, crash
+# cracks, explosion, debris, sinking, a custom car), a scripted replay through the Movie Maker (camera keys,
+# dashboard key, restart) and a few shapes of the review gallery.
+# Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs
+# of the same build give identical pictures.
+# Usage: [ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
 # Runs JOBS game windows at once (default half the threads), fewer while the load is high, each on its own Xvfb
 # display the size of its window (software rendering, so compare only with pictures from this script); a picture
 # whose size is not the window size is rendered again; Godot's own --windowed --resolution start the window at its

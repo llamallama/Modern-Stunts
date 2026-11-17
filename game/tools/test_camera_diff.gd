@@ -5,8 +5,6 @@ extends SceneTree
 ##  - the camera part of update_frame (seg003.asm): position, heading and pitch for modes 1-3.
 ## Needs STUNTS_DIR with a trailing slash. Exit code 1 on any difference.
 
-var _bad := 0
-
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
@@ -40,7 +38,7 @@ func _init() -> void:
 			ticks += 1
 			_load_state(vm, sim, before_vec, before_index)
 			vm.run_camera_follow()
-			var asm_vec := Vector3i(_word(vm, "state.game_vec1", 0), _word(vm, "state.game_vec1", 2), _word(vm, "state.game_vec1", 4))
+			var asm_vec := Vector3i(vm.get_var_at("state.game_vec1", 0), vm.get_var_at("state.game_vec1", 2), vm.get_var_at("state.game_vec1", 4))
 			var asm_index := vm.get_byte("state.field_3F7")
 			if asm_vec != race.camera.vec1 or asm_index != race.camera.path_index:
 				follow_bad += 1
@@ -62,10 +60,6 @@ func _init() -> void:
 			race.camera.mode = 0
 	print("%d ticks: sub_2298C differs on %d; pose differs on modes 1/2/3: %d / %d / %d (worst %d / %d / %d)" % [ticks, follow_bad, pose_bad[1], pose_bad[2], pose_bad[3], pose_worst[1], pose_worst[2], pose_worst[3]])
 	quit(0 if follow_bad == 0 and pose_bad[1] + pose_bad[2] + pose_bad[3] == 0 else 1)
-
-
-func _word(vm: BtoVm, name: String, offset: int) -> int:
-	return vm.get_var_at(name, offset)
 
 
 ## Copies the port's state into the translated routines' data segment.

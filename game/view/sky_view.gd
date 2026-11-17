@@ -124,7 +124,7 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 
 
 ## skybox_op and the 8 cloud shapes of frame.c for this frame's camera. The camera's heading, pitch and roll
-## in the original's units and signs (checked by tools/test_sky.gd against the original's camera matrix).
+## in the original's units and signs.
 ## The roll counts only between 2 and 0x3FE (car_rot_z_3); the angles are whole units as in the original.
 func _update() -> void:
 	var camera := _view.camera
