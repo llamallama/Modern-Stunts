@@ -156,6 +156,8 @@ func run() -> void:
 						if idle_expired != 0:
 							await demo()  # then _do_intro0 (or _prepare_intro without the editor)
 							state = "intro"
+						elif await track_refused(config_track()):
+							pass  # not in the original: a track needing plugin pieces that are not here is not raced or edited
 						elif _track_setup_error() != 0 and screens.has("track"):
 							# _do_game1: a track track_setup rejects goes to run_tracks_menu(1), the
 							# editor first, then the track menu, then the main menu
@@ -331,6 +333,23 @@ func replay_refused(replay: ReplayFile) -> bool:
 	return true
 
 
+## A track whose .TRX sidecar names plugins not running at its versions, or pieces they do not have,
+## or cannot be read (TrackRegistry.problem): a dialog in the original's look says which, until a
+## key; true then (the track is not taken, raced or edited: Select Track, Drive, the editor's entry
+## and Load). False for a track without a sidecar or one that loads.
+func track_refused(track: Track) -> bool:
+	if track == null or (track.pieces.is_empty() and track.sidecar_problem.is_empty()):
+		return false
+	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
+	if problem.is_empty():
+		return false
+	var text := "This track needs plugin]pieces that are not here:]}"
+	for line in problem.split("\n"):
+		text += line.left(38) + "]"
+	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
 ## (config "track_data", which stands for the track's file until another track is picked).
 static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
@@ -366,13 +385,19 @@ func demo() -> void:
 	race_view = null
 
 
+## The config's track as the race loads it: track_data (the editor's, a replay's), else from its
+## file (with its .TRX); null without one.
+func config_track() -> Track:
+	if config.get("track_data") is Track:
+		return config["track_data"]
+	var path := track_file(screen.data_dir, config)
+	return Track.load_file(path) if path != "" else null
+
+
 ## _do_game1's track_setup (not for the idle demo): the config's track in td14 / td15 as the race
 ## loads it; returns the result's low byte (0: the race starts). No track file: 0 (the race's own).
 func _track_setup_error() -> int:
-	var track: Track = config["track_data"] if config.get("track_data") is Track else null
-	if track == null:
-		var path := track_file(screen.data_dir, config)
-		track = Track.load_file(path) if path != "" else null
+	var track := config_track()
 	if track == null:
 		return 0
 	var vm := BtoVm.new()

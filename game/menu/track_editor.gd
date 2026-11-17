@@ -27,6 +27,15 @@ extends RefCounted
 ## original's buffers; config's track_data is the track afterwards (the race and the menu use it).
 ## A row index past the row tables (a two-tile piece on a malformed track's last row) reads row
 ## offset 0 (DEVIATION: the original reads the words beside trackrows / terrainrows).
+## Plugin pieces (not in the original; TrackRegistry, only while plugins with pieces run): pages after
+## the ten categories, one or more per category (the piece's, else its stand-in's), on the category
+## bar, + and the bar's click (F1-F10 stay the ten). A plugin piece is a code below 0 (-1 - its index
+## in _codes) in the box, _elem and the map's _placed (td14 index of its anchor -> code); td14 holds
+## its stand-in, so sub_2C81C's terrain rules, sub_2C9B4 and track_setup (the C check's path) treat it
+## as the stand-in, and a stand-in taken off or replaced takes the piece with it (_set_item). Its icon
+## is the plugin's (transparent pixels show the terrain) or the stand-in's; its name is its label.
+## Save writes the .TRX beside the .TRK (or removes it); the editor is not entered with, and Load
+## does not load, a track whose .TRX needs plugin pieces that are not here (Menus.track_refused).
 
 ## trackmenu2_buttons_* (dseg): the map's two bars, the category bar, the map, the box.
 const BUTTONS_X1 := [9, 202, 220, 8, 220]
@@ -80,8 +89,8 @@ var _start_row := 0
 var _config: Dictionary
 
 # load_tracks_menu_shapes' locals
-var _elem_cache := PackedByteArray()  # var_162
-var _terr_cache := PackedByteArray()  # var_BE
+var _elem_cache := PackedInt32Array()  # var_162 (ints: a plugin piece's code is below 0)
+var _terr_cache := PackedInt32Array()  # var_BE
 var _last_col := 0xFF  # var_DA
 var _last_row := 0  # var_C0
 var _cat_drawn := 0xFF  # var_2C
@@ -113,6 +122,12 @@ var _span := 0  # var_C4
 var _name := 0  # var_182
 var _prev := 0  # var_192
 var _saved_elem := 0  # var_1E
+# plugin pieces (see the header)
+var _codes: Array[Dictionary] = []
+var _piece_mask: Array[StuntsSprite] = []
+var _piece_fill: Array[StuntsSprite] = []
+var _pages: Array[PackedInt32Array] = []
+var _placed := {}
 
 
 func _init(owner: Menus) -> void:
@@ -123,6 +138,8 @@ func _init(owner: Menus) -> void:
 func run(config: Dictionary) -> void:
 	_config = config
 	var track := _load_track(config)
+	if await menus.track_refused(track):
+		return  # not in the original: its plugin pieces would be lost on Save
 	_td14 = track.items.duplicate()
 	_td14.append(track.skybox)
 	_td15 = track.terrain.duplicate()
@@ -130,6 +147,8 @@ func run(config: Dictionary) -> void:
 	_vm = BtoVm.new()
 	_track_setup()  # run_tracks_menu's, before the editor
 	_load_resources()
+	_load_plugin_pieces()
+	_take_pieces(track)
 	_elem_cache.resize(0x84)
 	_elem_cache.fill(0xFF)
 	_terr_cache.resize(0x84)
@@ -154,7 +173,7 @@ func run(config: Dictionary) -> void:
 	screen.input.menu_groups = groups
 	var bytes := _td14.duplicate()
 	bytes.append_array(_td15)
-	config["track_data"] = Track.from_bytes(bytes)
+	config["track_data"] = _with_pieces(Track.from_bytes(bytes))
 
 
 ## The track menu's: the config's track, a replay's, or from its file (an empty one if it cannot be read).
@@ -249,7 +268,7 @@ func _pass() -> void:
 		if _cat == 0:
 			await _track_op(_wnd, 0, 0xDD, 0x5F, 0x85, 5, 0, 1, 1)
 		else:
-			await _track_op(_wnd, 0, 0xDD, 0x5F, 0x85, 5, _cat - 1, 1, 10)
+			await _track_op(_wnd, 0, 0xDD, 0x5F, 0x85, 5, _cat - 1, 1, _cat_total())
 	if _check != 0:
 		_check = 0
 		_error = _validate()
@@ -291,14 +310,14 @@ func _pass() -> void:
 		cur_h = _h << 4
 		cx = ((_col - _view_col) << 4) + 8
 		cy = ((_row - _view_row) << 4) + 4
-		_name = _item(_trk(_row) + _col)
+		_name = _shown(_trk(_row) + _col)
 		match _name:
 			0xFD:
-				_name = _item(_trk(_row - 1) + _col - 1)
+				_name = _shown(_trk(_row - 1) + _col - 1)
 			0xFE:
-				_name = _item(_trk(_row - 1) + _col)
+				_name = _shown(_trk(_row - 1) + _col)
 			0xFF:
-				_name = _item(_trk(_row) + _col - 1)
+				_name = _shown(_trk(_row) + _col - 1)
 	else:
 		cur_w = 0x10
 		cur_h = 0x10
@@ -331,8 +350,7 @@ func _pass() -> void:
 		if _cat == 0:
 			_name = 0
 	if _name != _name_shown:
-		var id := _tnam.slice(_name * 3, _name * 3 + 3).get_string_from_ascii()
-		var text := Menus.text(_tedit, id)
+		var text := str(_codes[-1 - _name]["label"]) if _name < 0 else Menus.text(_tedit, _tnam.slice(_name * 3, _name * 3 + 3).get_string_from_ascii())
 		var width := screen.font.text_width(text)
 		video.text(screen.font, text, 8, 0xC0, Dialog.DIALOG_FNT_COLOUR, 0)
 		if _name_width > width:
@@ -386,7 +404,7 @@ func _pass() -> void:
 			_path_step = _pieces - 1
 		_col = _path_cols[_path_step]
 		_row = _path_rows[_path_step]
-		_elem = _item(_trk(_row) + _col)
+		_elem = _shown(_trk(_row) + _col)
 		_redraw_map = 1
 		_redraw_piece = 1
 		_path_step += 1
@@ -477,7 +495,7 @@ func _hit(hit: int, key: int) -> int:
 				_prow = 6
 				key = 1
 			if screen.mouse_buttons & 3:
-				_cat = await _track_op(screen.video, 1, 0xDD, 0x5F, 0x85, 5, _cat - 1, 1, 10) + 1
+				_cat = await _track_op(screen.video, 1, 0xDD, 0x5F, 0x85, 5, _cat - 1, 1, _cat_total()) + 1
 				key = 1
 		3:
 			var col := _trunc_div(screen.mouse_x - 8, 16)
@@ -533,7 +551,7 @@ func _check_track() -> void:
 			_col = _path_cols[0]
 			_row = _path_rows[0]
 			_saved_elem = _elem
-			_elem = _item(_trk(_row) + _col)
+			_elem = _shown(_trk(_row) + _col)
 			_path_step = 1
 			_redraw_piece = 1
 	await screen.check_input()
@@ -555,7 +573,7 @@ func _enter() -> void:
 		_check = 1
 		if _prow == 6:
 			_cat += 1
-			if _cat > 0xA:
+			if _cat > _cat_total():
 				_cat = 1
 		elif _prow == 7:
 			var r := await Dialog.show(screen, 2, true, Menus.text(_tedit, "mss"), -1, -1, Dialog.BORDER_COLOUR, [], _td14[0x384])
@@ -568,6 +586,7 @@ func _enter() -> void:
 			if r != -1 and r != 5:
 				for i in 0x384:
 					_td14[i] = 0
+				_placed.clear()
 				var ter: PackedByteArray = _tedit.chunks.get("ter%d" % r, PackedByteArray())
 				for i in mini(MAP_BYTES, ter.size()):
 					_td15[i] = ter[i]
@@ -584,9 +603,14 @@ func _enter() -> void:
 			_redraw_map = 1
 			var picked := await FileSelect.run(screen, menus.main_res, str(_config["track_dir"]), ".trk", Menus.text(menus.main_res, "trk"))
 			_config["track_dir"] = picked["path"]
-			if picked["ok"]:
+			var path := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk") if picked["ok"] else ""
+			# its .TRX (not in the original): a track needing plugin pieces that are not here is not loaded
+			var side := Track.new()
+			if path != "":
+				side.read_sidecar(path)
+			var refused: bool = await menus.track_refused(side)
+			if picked["ok"] and not refused:
 				_config["track"] = picked["name"]
-				var path := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk")
 				_config["track_file"] = path
 				var bytes := FileAccess.get_file_as_bytes(path)
 				for i in mini(bytes.size(), MAP_BYTES * 2):
@@ -594,6 +618,7 @@ func _enter() -> void:
 						_td14[i] = bytes[i]
 					else:
 						_td15[i - MAP_BYTES] = bytes[i]
+				_take_pieces(side)
 				_track_setup()
 				_palette = 0
 				_row = _start_row
@@ -636,7 +661,7 @@ func _enter() -> void:
 		_prev = t
 		_redraw_piece = 1
 	else:
-		_prev = _item(_trk(_row) + _col)
+		_prev = _shown(_trk(_row) + _col)
 		if _prev >= 0xFD:
 			_prev = 0
 		_last_col = _col
@@ -686,6 +711,10 @@ func _save() -> void:
 				bytes.append_array(_td15)
 				f.store_buffer(bytes.slice(0, FILE_BYTES))
 				f.close()
+				if _with_pieces(Track.new()).write_sidecar(path) != OK:  # the .TRX, or none (not in the original)
+					await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
+					state = 0
+					continue
 				_config["track_file"] = path
 				HighScores.new().write_empty(HighScores.file_for(screen.data_dir, str(r["path"]), str(r["name"])))
 				_modified = 0
@@ -695,7 +724,7 @@ func _save() -> void:
 
 
 func _next_category() -> void:
-	if _cat < 0xA:
+	if _cat < _cat_total():
 		_cat += 1
 
 
@@ -839,7 +868,7 @@ func _draw_map(col0: int, row0: int) -> void:
 		for vc in 12:
 			var row := row0 + vr
 			var col := col0 + vc
-			var c := _item(_trk(row) + col)
+			var c := _shown(_trk(row) + col)
 			var a := _terr(_ter(row) + col)
 			var k := vr * 12 + vc
 			var x := (vc << 4) + 8
@@ -850,18 +879,18 @@ func _draw_map(col0: int, row0: int) -> void:
 				if c == 0xFF and vc == 0:
 					_wnd.put_at(_terrain_icon(a), x, y)
 					_wnd.put_at(_terrain_icon(_terr(_ter(row + 1) + col)), x, y + 16)
-					var p := _item(_trk(row) + col - 1)
+					var p := _shown(_trk(row) + col - 1)
 					_wnd.and_shape(_mask_of(p), x - 16, y, true)
 					_wnd.or_shape(_fill_of(p), x - 16, y, true)
 				elif c == 0xFE and vr == 0:
 					_wnd.put_at(_terrain_icon(a), x, y)
 					_wnd.put_at(_terrain_icon(_terr(_ter(row) + col + 1)), x + 16, y)
-					var p := _item(_trk(row - 1) + col)
+					var p := _shown(_trk(row - 1) + col)
 					_wnd.and_shape(_mask_of(p), x, y - 16, true)
 					_wnd.or_shape(_fill_of(p), x, y - 16, true)
 				elif c == 0xFD and vr == 0 and vc == 0:
 					_wnd.put_at(_terrain_icon(a), x, y)
-					var p := _item(_trk(row - 1) + col - 1)
+					var p := _shown(_trk(row - 1) + col - 1)
 					_wnd.and_shape(_mask_of(p), x - 16, y - 16, true)
 					_wnd.or_shape(_fill_of(p), x - 16, y - 16, true)
 				continue
@@ -1092,9 +1121,24 @@ func _item(i: int) -> int:
 	return _td14[i] if i >= 0 and i < MAP_BYTES else 0
 
 
+## td14[i] = v; a plugin piece's code puts its stand-in there and the piece in _placed, any other
+## value takes a piece placed there off.
 func _set_item(i: int, v: int) -> void:
 	if i >= 0 and i < MAP_BYTES:
+		if v < 0:
+			_td14[i] = int(_codes[-1 - v]["stand_in"])
+			_placed[i] = v
+			return
 		_td14[i] = v
+		if not _placed.is_empty():
+			_placed.erase(i)
+
+
+## _item, with a plugin piece's code where one is placed.
+func _shown(i: int) -> int:
+	if not _placed.is_empty() and _placed.has(i):
+		return _placed[i]
+	return _item(i)
 
 
 func _terr(i: int) -> int:
@@ -1106,8 +1150,12 @@ func _set_terr(i: int, v: int) -> void:
 		_td15[i] = v
 
 
-## pboxshape[category * 0x24 + row * 6 + col].
+## pboxshape[category * 0x24 + row * 6 + col]; past category 10 the plugin pages.
 func _box_at(cat: int, row: int, col: int) -> int:
+	if cat > 10:
+		var page := _pages[cat - 11] if cat - 11 < _pages.size() else PackedInt32Array()
+		var at := row * 6 + col
+		return page[at] if row >= 0 and col >= 0 and at < page.size() else 0
 	var i := cat * BOX_STRIDE + row * 6 + col
 	return _pbox[i] if i >= 0 and i < _pbox.size() else 0
 
@@ -1116,21 +1164,143 @@ func _box(row: int, col: int) -> int:
 	return _box_at(_cat, row, col)
 
 
-## trkObjectList.ss_multiTileFlag: 1 two tiles down, 2 two across, 3 both.
-static func _multi(e: int) -> int:
+## trkObjectList.ss_multiTileFlag: 1 two tiles down, 2 two across, 3 both (a plugin piece's stand-in's).
+func _multi(e: int) -> int:
+	if e < 0:
+		return int(_codes[-1 - e]["span"])
 	return TrackObjects.TABLE[e][4] if e < TrackObjects.TABLE.size() else 0
 
 
 func _terrain_icon(t: int) -> StuntsSprite:
+	if t < 0:
+		t = int(_codes[-1 - t]["stand_in"])  # a plugin piece's code (the C check's walk): its stand-in's
 	return _terrain_icons[t] if t < _terrain_icons.size() else _terrain_icons[0]
 
 
 func _mask_of(e: int) -> StuntsSprite:
+	if e < 0:
+		return _piece_mask[-1 - e]
 	return _mask[e] if e < _mask.size() else _mask[0]
 
 
 func _fill_of(e: int) -> StuntsSprite:
+	if e < 0:
+		return _piece_fill[-1 - e]
 	return _fill[e] if e < _fill.size() else _fill[0]
+
+
+## The categories on the bar: the ten, then the plugin pages.
+func _cat_total() -> int:
+	return 10 + _pages.size()
+
+
+## The plugin pieces of the plugins running (TrackRegistry.editor_pieces), by category, packed onto
+## 6 x 6 pages (row by row, a two-tile piece's other halves 0xFF and 0xFE as in pbox), with their icons.
+func _load_plugin_pieces() -> void:
+	var host: PluginHost = menus.game.plugins if menus.game != null else null
+	if host == null:
+		return
+	var by_cat := {}
+	for spec in host.track.editor_pieces():
+		var cat := int(spec["category"])
+		if cat < 1 or cat > 10:
+			cat = _category_of(int(spec["stand_in"]))
+		if not by_cat.has(cat):
+			by_cat[cat] = []
+		by_cat[cat].append(spec)
+	for cat in range(1, 11):
+		var page := PackedInt32Array()
+		for spec: Dictionary in by_cat.get(cat, []):
+			_codes.append(spec)
+			var code := -_codes.size()
+			_add_icon(spec)
+			var w := 2 if int(spec["span"]) & 2 else 1
+			var h := 2 if int(spec["span"]) & 1 else 1
+			var at := _free_cell(page, w, h)
+			if at < 0:
+				_pages.append(page)
+				page = PackedInt32Array()
+				at = _free_cell(page, w, h)
+			if page.is_empty():
+				page.resize(36)
+			page[at] = code
+			if w == 2:
+				page[at + 1] = 0xFF
+			if h == 2:
+				page[at + 6] = 0xFE
+				if w == 2:
+					page[at + 7] = 0xFE
+		if not page.is_empty():
+			_pages.append(page)
+
+
+## The first cell of `page` (row by row) with room for a w x h piece, -1 when it is full.
+static func _free_cell(page: PackedInt32Array, w: int, h: int) -> int:
+	for row in 7 - h:
+		for col in 7 - w:
+			var free := true
+			for dr in h:
+				for dc in w:
+					var at := (row + dr) * 6 + col + dc
+					free = free and (page.is_empty() or page[at] == 0)
+			if free:
+				return row * 6 + col
+	return -1
+
+
+## The category 1-10 whose pbox holds element `e`; 1 when none does.
+func _category_of(e: int) -> int:
+	for cat in range(1, 11):
+		for i in BOX_STRIDE:
+			if _box_at(cat, i / 6, i % 6) == e:
+				return cat
+	return 1
+
+
+## A plugin piece's mask and filling: its icon (a StuntsSprite, or an Image in the game's palette)
+## with its transparent pixels showing what is under it, else its stand-in's.
+func _add_icon(spec: Dictionary) -> void:
+	var icon: Variant = spec.get("icon")
+	if icon is Image and menus.game != null:
+		icon = StuntsSprite.from_image(icon as Image, menus.game.palette())
+	if not (icon is StuntsSprite):
+		_piece_mask.append(_mask_of(int(spec["stand_in"])))
+		_piece_fill.append(_fill_of(int(spec["stand_in"])))
+		return
+	var s := icon as StuntsSprite
+	var mask := _blank(s.width, s.height)
+	var fill := _blank(s.width, s.height)
+	for i in s.pixels.size():
+		var v := s.pixels[i]
+		mask.pixels[i] = 0xFF if v == StuntsSprite.TRANSPARENT else 0
+		fill.pixels[i] = 0 if v == StuntsSprite.TRANSPARENT else v
+	_piece_mask.append(mask)
+	_piece_fill.append(fill)
+
+
+## `track`'s plugin pieces onto the map (_placed): those the editor has whose anchor holds their stand-in.
+func _take_pieces(track: Track) -> void:
+	_placed.clear()
+	for p in track.pieces:
+		var i := int(p["row"]) * 30 + int(p["col"])
+		for k in _codes.size():
+			var spec := _codes[k]
+			if spec["plugin"] == p["plugin"] and spec["name"] == p["piece"] and _item(i) == int(spec["stand_in"]):
+				_placed[i] = -1 - k
+				break
+
+
+## `track` with the map's plugin pieces and their plugins' versions (its .TRX's).
+func _with_pieces(track: Track) -> Track:
+	var host: PluginHost = menus.game.plugins if menus.game != null else null
+	var keys := _placed.keys()
+	keys.sort()
+	for i: int in keys:
+		var spec := _codes[-1 - int(_placed[i])]
+		track.pieces.append({"plugin": spec["plugin"], "piece": spec["name"], "col": i % 30, "row": i / 30})
+		var info := host.info_of(str(spec["plugin"])) if host != null else null
+		track.plugins[spec["plugin"]] = info.version if info != null else ""
+	return track
 
 
 ## A window as the shape sprite_make_wnd keeps its pixels in.

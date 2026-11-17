@@ -24,7 +24,10 @@ extends RefCounted
 ## original's shape sits and turned as it (ShapeMesh.SCALE: 0.01 per original unit, a tile 10.24);
 ## info is a read-only Dictionary: id, track_id (the track file's), terrain, col, row (from the south),
 ## rotation (1/1024 turns, to the left), height (original units), position (Vector3), span (bit 1 two
-## tiles east, bit 0 two rows).
+## tiles east, bit 0 two rows). On a plugin track piece's tiles (TrackRegistry) info also has plugin,
+## piece and stand_in; its own model is set_piece_model's under "plugin/piece" (add_piece's model
+## puts it there), which a renderer can replace or wrap (piece_model_of); a piece without one is
+## drawn as its stand-in's element id (set_element_model's, else the original's).
 ## Cameras (add_camera): plugin cameras after the original's four, which the camera key (C) and the
 ## replay panel's camera button go through: 0, 1, 2, 3, then the plugin cameras in the order added,
 ## then 0 again. A plugin camera has a String id (never one of the original's numbered modes) and acts
@@ -78,6 +81,8 @@ var _defaults := {}
 var _owners := {}
 var _element_models := {}
 var _terrain_models := {}
+## "plugin/piece" (TrackRegistry.key) -> [make, owner]: plugin track pieces' models.
+var _piece_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
@@ -161,21 +166,43 @@ func set_terrain_model(id: int, make: Callable, owner := "") -> void:
 	_terrain_models[id] = [make, owner]
 
 
+## Plugin track piece `piece_key` ("plugin/piece")'s drawing made by `make(info) -> Node3D`, for
+## plugin `owner`.
+func set_piece_model(piece_key: String, make: Callable, owner := "") -> void:
+	_piece_models[piece_key] = [make, owner]
+
+
+## The make callable of piece `piece_key`'s model (to wrap it), an empty Callable for none.
+func piece_model_of(piece_key: String) -> Callable:
+	var entry: Array = _piece_models.get(piece_key, _NONE)
+	return entry[0] if not entry.is_empty() else Callable()
+
+
 func has_models() -> bool:
-	return not _element_models.is_empty() or not _terrain_models.is_empty()
+	return not _element_models.is_empty() or not _terrain_models.is_empty() or not _piece_models.is_empty()
 
 
 ## The plugin's node for element (`terrain` false) or terrain `id` at `info`, null when it has none
 ## (the original's drawing then).
 func model(terrain: bool, id: int, info: Dictionary) -> Node3D:
 	var entry: Array = (_terrain_models if terrain else _element_models).get(id, _NONE)
-	if entry.is_empty():
+	return _make(entry, info, "%s model %d" % ["terrain" if terrain else "element", id])
+
+
+## The node of plugin track piece `piece_key`'s model at `info`, null when it has none (its stand-in's
+## drawing then).
+func piece_model(piece_key: String, info: Dictionary) -> Node3D:
+	return _make(_piece_models.get(piece_key, _NONE), info, "track piece %s" % piece_key)
+
+
+func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
+	if entry.is_empty() or not (entry[0] as Callable).is_valid():
 		return null
 	info.make_read_only()
 	var node: Variant = (entry[0] as Callable).call(info)
 	if node is Node3D:
 		return node
-	push_warning("%s%s model %d: made no Node3D; the original's drawing used." % [_tag(entry[1]), "terrain" if terrain else "element", id])
+	push_warning("%s%s: made no Node3D; the original's drawing used." % [_tag(entry[1]), what])
 	if node is Node:
 		(node as Node).free()
 	return null

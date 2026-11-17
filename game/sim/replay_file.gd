@@ -9,11 +9,13 @@ extends RefCounted
 ## A replay made with sim or track plugins on (TrackView.race_plugins) has a sidecar beside it
 ## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
 ## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
-## each tick's action bits. The .RPL itself stays the original's; a vanilla replay has no sidecar, and
+## each tick's action bits, and the track's plugin pieces (Track's .TRX values; the .RPL holds their
+## stand-ins). The .RPL itself stays the original's; a vanilla replay has no sidecar, and
 ## writing one without plugins removes a sidecar left there. A replay is refused (plugin_problem; the
 ## menus say why) when its sidecar names a plugin that is not running at that version (or failed, or
 ## no longer failed), when a sim or track plugin is running that it does not name (a vanilla replay
-## with one on), or when its sidecar cannot be read or is of another format.
+## with one on), when its track places a piece its plugin does not have, or when its sidecar cannot be
+## read or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -95,12 +97,16 @@ func read_sidecar(path: String) -> void:
 		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
 	if bits.size() < frames:
 		bits.resize(frames)
+	if cfg.has_section("track") and track != null:
+		track.take_pieces(cfg.get_value("track", "versions", {}), cfg.get_value("track", "tiles", []))
+		if not track.sidecar_problem.is_empty():
+			plugins["?"] = track.sidecar_problem
 
 
 ## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
 ## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
-## names by bit and the first `frames` bits. Returns 0, or the error of the write or removal.
-static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int) -> int:
+## names by bit, the first `frames` bits and `track`'s plugin pieces. Returns 0, or the error of the write or removal.
+static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
@@ -114,13 +120,18 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	kept.resize(frames)
 	cfg.set_value("ticks", "count", frames)
 	cfg.set_value("ticks", "bits", Marshalls.raw_to_base64(kept.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE)))
+	if track != null and not track.pieces.is_empty():
+		var value := track.pieces_value()
+		cfg.set_value("track", "versions", value[0])
+		cfg.set_value("track", "tiles", value[1])
 	var target := old if not old.is_empty() else sidecar_path(path)
 	return cfg.save(target)
 
 
 ## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
 ## names that is not running, or at another version or failed state (PluginHost.replay_version), then
-## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name.
+## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name; with
+## none, each piece of its track its plugin does not have (TrackRegistry.missing_pieces).
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
@@ -134,6 +145,8 @@ func plugin_problem(host: PluginHost) -> String:
 	for id: String in now:
 		if not plugins.has(id):
 			lines.append("%s %s (on, not in it)" % [id, now[id]])
+	if lines.is_empty():
+		lines = TrackRegistry.missing_pieces(host, track)  # its [track] pieces, which the plugins must have
 	return "\n".join(lines)
 
 

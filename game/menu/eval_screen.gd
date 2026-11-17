@@ -145,6 +145,8 @@ func _run(config: Dictionary) -> int:
 		table = 0xFF
 	if view != null and view.race != null and view.race.plugins != null and view.race.plugins.registry.changes_race():
 		table = 0xFF  # a registration no plugin owns (owner "") still changed this race
+	if view != null and view.piece_map != null:
+		table = 0xFF  # a track with plugin pieces (TrackRegistry)
 	if table != 0xFF:
 		var hig := HighScores.file_for(screen.data_dir, str(config["track_dir"]), str(config["track"]))
 		if not _hs.load(hig) and not _hs.write_empty(hig):

@@ -104,6 +104,9 @@ var replay_recorded := 0
 ## The sim and track plugins this race runs with (PluginHost.sim_plugin_versions once its cars are
 ## filtered and its plugin side made): what a replay saved from it names (ReplayFile's sidecar).
 var race_plugins := {}
+## The track's plugin pieces (PieceMap.create), null for a track without: drawn by the scenery, its
+## TrackMap's probes and the player's guide through them; the race then never enters a .HIG table.
+var piece_map: PieceMap
 var replaybar_toggle := true
 var replay_ended := false
 ## The drive stopped to ask "rbf" (the replay buffer is full; byte_46467).
@@ -160,6 +163,8 @@ func _ready() -> void:
 	meshes = views.make("shape_mesh", [data]) as ShapeMesh
 	track_meshes = views.make("track_mesh", [data]) as TrackMesh
 	scenery.setup(track, track_meshes)
+	piece_map = PieceMap.create(plugins.track, track) if plugins != null else null
+	scenery.pieces = piece_map
 
 	var env := WorldEnvironment.new()
 	_world_env = env
@@ -268,6 +273,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var map: TrackMap = null
 	if pre != null and pre.chunks.has("wall"):
 		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+		map.pieces = piece_map
 	var flags := _flags()
 	# the opponent menu's driver N (or --opponent=N, debug): driver N of the game folder's OPPn files races
 	# too, in its car (--opp-car=ID) or by default the player's car, in the other paint
@@ -294,6 +300,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
 		race_plugins = plugins.sim_plugin_versions()
+		if piece_map != null:
+			race_plugins.merge(piece_map.plugin_versions(plugins))
 	sim = race.player
 	if map != null:
 		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)

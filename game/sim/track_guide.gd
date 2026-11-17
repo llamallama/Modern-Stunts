@@ -132,6 +132,8 @@ func tail(sim: CarSim) -> void:
 	var old45b := state45b
 	var piece := piece_now
 	var found := vm.detect_penalty(lx, lz, piece)
+	if _map.pieces != null:
+		_map.pieces.guide(found, lx, lz)  # a plugin piece's path callable on its tiles
 	piece = found.piece
 	var counter: int = found.counter
 	var fps := sim.state.fps
