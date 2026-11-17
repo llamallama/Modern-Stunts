@@ -239,12 +239,16 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		state.residue_grip[0] = _s16(last_rpm)
 		state.residue_grip[1] = _s16(speed)
 		state.residue_grip[2] = _s16(gear_ratio)
-	# TODO(speed_steer_grip): plugins.upd_statef20_from_steer_input
-	_update_steering((input >> 2) & 3)
+	if plugins == null:
+		_update_steering((input >> 2) & 3)
+	else:
+		plugins.upd_statef20_from_steer_input.call(self, (input >> 2) & 3)
 	var speed_before_grip := speed
 	var speed2_before_grip := speed2
-	# TODO(speed_steer_grip): plugins.update_grip
-	_update_grip()
+	if plugins == null:
+		_update_grip()
+	else:
+		plugins.update_grip.call(self)
 	if state != null:
 		_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
 	if tick_hook.is_valid():
@@ -390,8 +394,10 @@ func opponent_op(player: CarSim) -> void:
 		_update_speed(input)
 	else:
 		plugins.update_car_speed.call(self, input)
-	# TODO(speed_steer_grip): plugins.update_grip
-	_update_grip()
+	if plugins == null:
+		_update_grip()
+	else:
+		plugins.update_grip.call(self)
 	if tick_hook.is_valid():
 		tick_hook.call(0)
 	_update_player_state(player)
