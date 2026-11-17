@@ -189,7 +189,7 @@ func _build(track: Track) -> void:
 					_place(lo, paint, obj[1], x, z, height)
 			if obj[6] != "":
 				_place(obj[6], maxi(obj[3], 0), obj[1], x, z, height)
-	_scenery.update_line_visibility(camera)
+	_scenery.update_view_sectors(camera)
 
 
 ## transformed_shape_op for one shape at (x, height, z) in world units: a paint past the shape's

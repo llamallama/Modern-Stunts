@@ -706,7 +706,7 @@ func _update_drive_view(alpha: float) -> void:
 	hud.update()
 	scenery.update_animated(game_frame)
 	_truck.update(race)
-	scenery.update_line_visibility(camera)
+	scenery.update_view_sectors(camera)
 	free_camera.sync_from_camera()
 
 
@@ -768,7 +768,7 @@ func _process_free(delta: float) -> void:
 		game_frame += 1
 		_accum -= tick
 	scenery.update_animated(game_frame)
-	scenery.update_line_visibility(camera)
+	scenery.update_view_sectors(camera)
 	car_view.update_wheels(sim, camera)
 	free_camera.process(delta)
 

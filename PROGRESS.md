@@ -7,6 +7,7 @@
 - Track
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
+  - Polygon visibility as the original: one-sided faces, view-sector masks from afar, markings hidden with their surface
   - Horizon and clouds
 - Cars
   - Chocolate Stunts render rules: decals, lines, wheels, dither hatch
