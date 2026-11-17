@@ -37,9 +37,12 @@ extends RefCounted
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
 ## shutdown).
+## Game files: a plugin's plugin.cfg `data` / `data_below` folders become GameFiles layers right
+## before its _plugin_loaded; a layer that changes vanilla race data makes it a sim plugin.
 ## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks and services
 ## go, the Plugins page says why (PluginInfo.failed). Its object stays (PluginInfo.plugin), so what it
-## put in the core's registries still works, and it still counts for any_sim_plugin_on.
+## put in the core's registries (and its game files) still works, and it still counts for
+## any_sim_plugin_on.
 ## Quit (shutdown, Game after game_quit): the hooks, services and plugin objects let go (a plugin
 ## and the host hold each other) and the temporary data folder removed.
 
@@ -71,6 +74,7 @@ const HOOKS := {
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
 	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
+	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed on its settings screen (PluginSettings), saved already"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
@@ -80,6 +84,11 @@ const FEATURES := {
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
 	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
+	"game_files": "GameFiles: plugin.cfg's data / data_below folders, add_data, add_file, add_chunk; whole files or single chunks above or below the original's",
+	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
+	"options": "plugin.cfg's [options] and declare_option: bool, choice, int and key settings on the plugin's settings screen",
+	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
+	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
 const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
@@ -173,11 +182,12 @@ func load_enabled() -> void:
 		print("Plugins: ", ", ".join(titles))
 
 
-## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay):
-## the race is not vanilla, no high scores.
+## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay),
+## or one whose game files change a car's, a driver's or the track pieces' race data (sim_reason,
+## GameFiles), whatever its layers say: the race is not vanilla, no high scores.
 func any_sim_plugin_on() -> bool:
 	for info in found:
-		if info.plugin != null and "sim" in info.layers:
+		if info.plugin != null and ("sim" in info.layers or not info.sim_reason.is_empty()):
 			return true
 	return false
 
@@ -340,6 +350,7 @@ func shutdown() -> void:
 		if info.plugin != null:
 			info.plugin.host = null
 			info.plugin = null
+	GameFiles.clear_plugins()
 	_temp_dir = null  # DirAccess.create_temp's folder goes with its DirAccess
 	_use_temp = false
 	data_root = ""
@@ -540,6 +551,10 @@ func _instantiate(info: PluginInfo) -> void:
 	plugin.game = game
 	info.plugin = plugin
 	loaded.append(info)
+	for folder in info.data:
+		GameFiles.add_folder(info, info.dir.path_join(folder), true)
+	for folder in info.data_below:
+		GameFiles.add_folder(info, info.dir.path_join(folder), false)
 	plugin._plugin_loaded()
 	if not info.failed.is_empty():
 		return

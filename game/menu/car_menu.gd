@@ -1,8 +1,8 @@
 class_name CarMenu
 extends RefCounted
 ## run_car_menu (asmorig/seg000.asm) for the player's car or, with `opponent` (arg_opponenttype, the
-## driver 1-6), the opponent's: every car of the game folder and the custom
-## car folders, sorted (DEVIATION, the user's choice: the original lists the game folder's first 32
+## driver 1-6), the opponent's: every car of the game folder, the custom car folders and the plugins on
+## (GameFiles), sorted (DEVIATION, the user's choice: the original lists the game folder's first 32
 ## CAR*.RES), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
 ## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
 ## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,

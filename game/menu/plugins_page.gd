@@ -6,7 +6,9 @@ extends RefCounted
 ## a pick switches it in user://settings.cfg (saved at once), which takes effect at the next start
 ## ("at next start" until then). A plugin that can never load (PluginInfo.problem) is greyed with why;
 ## one on that did not load says "not loaded" and why (PluginInfo.skipped), one that took itself out
-## "failed" and why (PluginInfo.failed). Done or Esc goes back.
+## "failed" and why (PluginInfo.failed). Done or Esc goes back. A plugin with settings
+## (PluginInfo.options) asks first: Switch On / Off, Settings (its settings screen, screen
+## "plugin_settings", PluginSettings) or Back.
 
 const PER_PAGE := 10
 ## The widest label in pixels, so the box stays on the 320-pixel screen.
@@ -57,7 +59,17 @@ func run(_config: Dictionary) -> Variant:
 			initial = -2
 		elif greyed[pick] == 0:
 			var info: PluginInfo = infos[pick]
-			host.set_enabled(info.id, not host.is_enabled(info.id))
+			if info.options.is_empty() or not menus.screens.has("plugin_settings"):
+				host.set_enabled(info.id, not host.is_enabled(info.id))
+				continue
+			# a plugin with settings: switched, or its settings screen
+			var r := await Dialog.show(screen, 2, true, "%s]}[Switch %s][Settings][Back]" % [fit(screen.font, _label(host, info)), "Off" if host.is_enabled(info.id) else "On"], -1, -1, Dialog.BORDER_COLOUR, [], 1)
+			if r == 0:
+				host.set_enabled(info.id, not host.is_enabled(info.id))
+			elif r == 1:
+				var settings: Object = menus.screens["plugin_settings"].call()
+				settings.set("plugin", info)
+				await settings.run(_config)
 	return null
 
 

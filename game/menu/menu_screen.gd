@@ -117,10 +117,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = Shader.new()
 	mat.shader.code = SHADER
-	var pal := Image.create(256, 1, false, Image.FORMAT_RGB8)
-	for i in 256:
-		pal.set_pixel(i, 0, palette[i] if i < palette.size() else Color.BLACK)
-	mat.set_shader_parameter("palette_tex", ImageTexture.create_from_image(pal))
+	mat.set_shader_parameter("palette_tex", _palette_texture())
 	_rect.material = mat
 	add_child(_rect)
 	_pointer = TextureRect.new()
@@ -129,14 +126,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	_pointer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pointer.z_index = 10
-	if _mmou != null:
-		var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
-		for py in _mmou.height:
-			for px in _mmou.width:
-				var i := py * _mmou.width + px
-				if _mmou.pixels[i] == 0:
-					img.set_pixel(px, py, palette[_smou.pixels[i]])
-		_pointer.texture = ImageTexture.create_from_image(img)
+	_pointer.texture = _pointer_texture()
 	add_child(_pointer)
 	_layout()
 	_update_mouse(get_viewport().get_mouse_position())
@@ -447,3 +437,37 @@ func blit_to_video(wnd: Bitmap8, mode: int) -> int:
 ## A resource file of the game folder (file_load_resource type 2: .PVS).
 func load_pvs(name: String) -> ResFile:
 	return ResFile.load_file(data_dir.path_join(name.to_upper() + ".PVS"))
+
+
+## The game folder's palette, font and mouse pointer read again (GameFiles: after the plugins'
+## layers are there, Game), `game_palette` the palette.
+func reload_files(game_palette: PackedColorArray) -> void:
+	palette = game_palette
+	var f := GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))
+	if f != null:
+		font = f
+	var main := ResFile.load_file(data_dir.path_join("SDMAIN.PVS"))
+	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
+		_mmou = StuntsSprite.parse(main.chunks["mmou"])
+		_smou = StuntsSprite.parse(main.chunks["smou"])
+	(_rect.material as ShaderMaterial).set_shader_parameter("palette_tex", _palette_texture())
+	_pointer.texture = _pointer_texture()
+
+
+func _palette_texture() -> ImageTexture:
+	var pal := Image.create(256, 1, false, Image.FORMAT_RGB8)
+	for i in 256:
+		pal.set_pixel(i, 0, palette[i] if i < palette.size() else Color.BLACK)
+	return ImageTexture.create_from_image(pal)
+
+
+func _pointer_texture() -> ImageTexture:
+	if _mmou == null:
+		return null
+	var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
+	for py in _mmou.height:
+		for px in _mmou.width:
+			var i := py * _mmou.width + px
+			if _mmou.pixels[i] == 0:
+				img.set_pixel(px, py, palette[_smou.pixels[i]])
+	return ImageTexture.create_from_image(img)

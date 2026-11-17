@@ -4,7 +4,9 @@ extends Node
 ## with any flag besides --data-dir and --window it goes straight to TrackView with those flags,
 ## as the debug tools and the flags that choose a car, opponent or track need.
 ## On the way to the menus: user://settings.cfg (GameSettings: music, sound effects, sound card,
-## window), then the screen and the sound, then the plugins (PluginHost), then the menus. --sound
+## window), then the screen and the sound, then the plugins (PluginHost; the screen's palette, font
+## and pointer read again when their game files (GameFiles) are there), then the menus; the
+## Extras button goes into the Options menu when a plugin added an entry to Menus.extras. --sound
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
 ## as it is at the end is saved otherwise. The direct race loads neither.
 ## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
@@ -89,6 +91,7 @@ func _ready() -> void:
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
 		_apply_window()
+	GameFiles.setup(dir)
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	_screen = MenuScreen.new()
 	add_child(_screen)
@@ -106,6 +109,8 @@ func _ready() -> void:
 	elif not scripted:
 		plugins.discover(PluginHost.search_dirs())
 	plugins.load_enabled()
+	if GameFiles.has_plugin_layers():
+		_screen.reload_files(StuntsData._parse_palette(ResFile.load_file(dir.path_join("SDMAIN.PVS")).chunks.get("!pal", PackedByteArray())))
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
 	menus.config["music"] = music
@@ -113,6 +118,8 @@ func _ready() -> void:
 	await plugins.run_hook("menus_ready", [menus])
 	if not plugins.found.is_empty() and menus.screens.has("plugins"):
 		menus.options_buttons.append({"id": "plugins"})
+	if not menus.extras.is_empty() and menus.screens.has("extras"):
+		menus.add_option({"id": "extras", "label": "Extras", "run": func(_menu: OptionsMenu, cfg: Dictionary) -> Variant: return await menus.open("extras", cfg)}, "plugins")
 	if Debug.ENABLED and flags.has("rpl"):
 		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
 		# --rpl-play plays it from its start at once
@@ -136,6 +143,16 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	if plugins != null:
 		plugins.shutdown()
+
+
+## The game folder ("" on the direct way to a race).
+func data_dir() -> String:
+	return _screen.data_dir if _screen != null else ""
+
+
+## The game's palette (SDMAIN.PVS "!pal", a plugin's once its game files are there).
+func palette() -> PackedColorArray:
+	return _screen.palette if _screen != null else PackedColorArray()
 
 
 ## The plugins' game_quit, once, then the plugins let go.

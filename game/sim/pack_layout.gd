@@ -12,7 +12,7 @@ const PARAGRAPH := 16
 
 ## `path`'s bytes as loaded with `tail` extra bytes kept (file_load_resfile_with_tail).
 static func load_with_tail(path: String, tail: int) -> PackedByteArray:
-	var raw := FileAccess.get_file_as_bytes(path)
+	var raw := GameFiles.read(path)
 	if path.to_upper().ends_with(".RES") or raw.size() < 4:
 		var plain := raw.duplicate()
 		plain.resize((paragraphs(raw.size()) + paragraphs(tail)) * PARAGRAPH)

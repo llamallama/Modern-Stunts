@@ -64,6 +64,6 @@ static func load_driver(dir: String, n: int) -> OpponentData:
 static func _file(dir: String, n: int) -> String:
 	for ext in [".RES", ".PRE"]:
 		var path := dir.path_join("OPP%d%s" % [n, ext])
-		if FileAccess.file_exists(path):
+		if GameFiles.exists(path):
 			return path
 	return ""

@@ -402,11 +402,18 @@ func _poke_string(at: int, text: String) -> void:
 	_m.poke(at + text.length(), 0)
 
 
-## A file of the game folder, the name in any case; unpacked when `packed` (file_decomp_nofatal).
+## A file of the game folder, the name in any case, through GameFiles (a plugin's song, voice or
+## driver file stands in for it); unpacked when `packed` (file_decomp_nofatal).
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
+	var path := ""
 	for f in DirAccess.get_files_at(_dir):
 		if f.to_upper() == want:
-			var bytes := FileAccess.get_file_as_bytes(_dir.path_join(f))
-			return Pack.unpack(bytes) if packed and not bytes.is_empty() else bytes
-	return PackedByteArray()
+			path = _dir.path_join(f)
+			break
+	if path == "" and GameFiles.covers(_dir.path_join(want)) and GameFiles.exists(_dir.path_join(want)):
+		path = _dir.path_join(want)
+	if path == "":
+		return PackedByteArray()
+	var bytes := GameFiles.read(path)
+	return Pack.unpack(bytes) if packed and not bytes.is_empty() else bytes

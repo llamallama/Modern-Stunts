@@ -1,16 +1,24 @@
 class_name ResFile
 extends RefCounted
 ## Stunts resource archive: a table of four-character chunk ids with offsets.
-## Load with ResFile.load_file, which also handles packed files.
+## Load with ResFile.load_file, which also handles packed files; a file of the game folder comes
+## through GameFiles (plugin layers, single chunks), the plain read without plugins.
 
 var chunks := {}
 
 
 static func load_file(path: String) -> ResFile:
+	if GameFiles.covers(path):
+		return GameFiles.load_res(path)
 	var raw := FileAccess.get_file_as_bytes(path)
 	if raw.is_empty():
 		push_error("Cannot read %s" % path)
 		return null
+	return from_bytes(raw)
+
+
+## A file's bytes as a resource archive, unpacked when packed.
+static func from_bytes(raw: PackedByteArray) -> ResFile:
 	# a plain archive starts with its own size; its first byte can look like a packed file's type byte
 	# (a size whose low byte is 1 or 2), so a file that states its own length is never unpacked
 	if raw.size() >= 6 and raw.decode_u32(0) == raw.size():

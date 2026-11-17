@@ -28,6 +28,16 @@ extends RefCounted
 ## res://, user:// or absolute one): read_bytes, read_text, read_json, load_image, load_texture,
 ## load_sound (.wav, .ogg, .mp3), load_scene (.gltf, .glb); image_from_buffer and sound_from_buffer
 ## decode bytes. Each returns null ("" for text) with a tagged warning when the file cannot be read.
+## Game files (GameFiles): plugin.cfg's `data` folders go above the original's files and its
+## `data_below` ones below, before _plugin_loaded; add_data adds another folder, add_file and
+## add_chunk give a whole file or one chunk of a resource file from code (above); game_file reads a
+## game file as the levels give it (the original's under the plugins'), game_res as a ResFile. They
+## stay while the game runs (a plugin that fails keeps them). Changing the race data of a car,
+## driver or the track pieces there without plugins (a "simd", GAME.PRE's "wall" / "plan", an OPP
+## file) makes the plugin a sim plugin (PluginInfo.sim_reason). load_sprite makes a 2D picture of
+## the game's palette from an image file (Menus.main_picture, a dialog's background ...).
+## Options: plugin.cfg's [options] (PluginInfo) or declare_option, shown on its settings screen (the
+## Plugins page's Settings); get_option without a default gives the declared one.
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
 
@@ -48,9 +58,22 @@ func path(relative: String) -> String:
 	return info.dir.path_join(relative)
 
 
-## This plugin's option `key` from user://settings.cfg ([plugin.<id>]), else `default`.
+## This plugin's option `key` from user://settings.cfg ([plugin.<id>]), else `default` (without one
+## the declared default).
 func get_option(key: String, default: Variant = null) -> Variant:
+	if default == null:
+		default = info.option_spec(key).get("default")
 	return game.settings.plugin_option(info.id, key, default)
+
+
+## Declares option `key` for the settings screen: spec {"type": "bool" | "choice" | "int" | "key",
+## "label", "default", "choices" or "min", "max", "step"} (PluginInfo); false, with a warning, when
+## it cannot be.
+func declare_option(key: String, spec: Dictionary) -> bool:
+	var why := info.add_option(key, spec)
+	if why != "":
+		log_warning("option %s %s; left out" % [key, why])
+	return why == ""
 
 
 ## This plugin's option `key` set and saved.
@@ -82,6 +105,43 @@ func service(id: String) -> Object:
 ## launch), made when first asked for; "" when there is none.
 func data_dir() -> String:
 	return host.data_dir(info.id)
+
+
+## The folder `relative` (to plugin.cfg's) as a layer of game files above the original's, or below
+## them (`below`: only what the game folder lacks). Returns the files and chunks it gives.
+func add_data(relative := "data", below := false) -> int:
+	return GameFiles.add_folder(info, _resolve(relative), not below)
+
+
+## Game file `file` (such as "CARNEWC.RES") given from code, above the original's.
+func add_file(file: String, bytes: PackedByteArray) -> void:
+	GameFiles.add_bytes(info, file, bytes)
+
+
+## Chunk `chunk` (such as "edes") of resource file `file` given from code, above the original's.
+func add_chunk(file: String, chunk: String, bytes: PackedByteArray) -> void:
+	GameFiles.add_chunk(info, file, chunk, bytes)
+
+
+## Game file `file`'s bytes as the levels give it now (empty when none has it).
+func game_file(file: String) -> PackedByteArray:
+	var p := game.data_dir().path_join(file)
+	return GameFiles.read(p) if GameFiles.exists(p) else PackedByteArray()
+
+
+## Resource file `file` of the game as the levels give it now, null when none has it.
+func game_res(file: String) -> ResFile:
+	var p := game.data_dir().path_join(file)
+	return ResFile.load_file(p) if GameFiles.exists(p) else null
+
+
+## The image file as a 2D picture in the game's palette (each pixel the nearest colour, see-through
+## below half alpha), placed at (x, y); null when it cannot be read.
+func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite:
+	var image := load_image(file)
+	if image == null:
+		return null
+	return StuntsSprite.from_image(image, game.palette(), x, y)
 
 
 ## This plugin cannot work (`why`, such as "no horn.wav"): taken out, its hooks and services gone,

@@ -16,6 +16,18 @@ extends RefCounted
 ##   depends  ids of plugins it needs; it loads after them, and not at all without them
 ##   after, before  ids it loads after or before when those are on (load order only)
 ##   description  one line about it (default "")
+##   data     folders (relative to plugin.cfg's) of game files it puts above the original's
+##            (GameFiles: a file stands in for the game folder's of that name, a folder named after
+##            a resource file holds single chunks of it); data_below: folders below the original's,
+##            which only give what the game folder lacks
+## Section [options]: the plugin's settings, shown on its settings screen (PluginSettings, from the
+## Plugins page) and kept in user://settings.cfg (StuntsPlugin.get_option / set_option), in the
+## order written: key = {"type": ..., "label": ..., "default": ...} with type
+##   "bool"    default true or false
+##   "choice"  "choices": ["Low", "High"]; default one of them (else the first); kept as the text
+##   "int"     "min", "max" (integers), "step" (default 1); default in the range (else min)
+##   "key"     a key binding, kept as its name (OS.get_keycode_string: "H", "Space", "F5"); default ""
+## label defaults to the key. StuntsPlugin.declare_option adds one from code.
 ## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
 ## a string of one ("1").
 ## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
@@ -32,6 +44,14 @@ var after := PackedStringArray()
 var before := PackedStringArray()
 var requires := PackedStringArray()
 var description := ""
+var data := PackedStringArray()
+var data_below := PackedStringArray()
+## The settings it declares (plugin.cfg's [options], declare_option), in order: each with key,
+## type, label, default (and choices, or min, max and step).
+var options: Array[Dictionary] = []
+## Why its game files make it a sim plugin whatever its layers say (GameFiles: they change a car's,
+## a driver's or the track pieces' race data); "" when they do not.
+var sim_reason := ""
 ## The folder of plugin.cfg (res://plugins/<folder> for default plugins and archives).
 var dir := ""
 ## Where it came from: its folder, or the .pck / .zip it was in.
@@ -79,6 +99,14 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.after = _list(cfg.get_value("plugin", "after", []))
 	info.before = _list(cfg.get_value("plugin", "before", []))
 	info.requires = _list(cfg.get_value("plugin", "requires", []))
+	info.data = _list(cfg.get_value("plugin", "data", []))
+	info.data_below = _list(cfg.get_value("plugin", "data_below", []))
+	if cfg.has_section("options"):
+		for key in cfg.get_section_keys("options"):
+			var spec: Variant = cfg.get_value("options", key)
+			var why := info.add_option(key, spec if spec is Dictionary else {})
+			if why != "":
+				push_warning("Plugin %s: option %s in %s %s; left out." % [info.id, key, cfg_path, why])
 	var api: Variant = cfg.get_value("plugin", "api", 0)
 	if api is String and (api as String).strip_edges().is_valid_int():
 		api = (api as String).strip_edges().to_int()
@@ -104,6 +132,53 @@ static func broken(from: String, why: String) -> PluginInfo:
 	info.name = from.get_file()
 	info.problem = why
 	return info
+
+
+## Option `key` declared with `spec` (type, label, default ...; see the header), normalised; returns
+## why it cannot be ("" when added). A key declared again is replaced.
+func add_option(key: String, spec: Dictionary) -> String:
+	if key.strip_edges().is_empty():
+		return "has no key"
+	var type := str(spec.get("type", ""))
+	var out := {"key": key, "type": type, "label": str(spec.get("label", key))}
+	match type:
+		"bool":
+			out["default"] = bool(spec.get("default", false))
+		"choice":
+			var choices := _list(spec.get("choices", []))
+			if choices.is_empty():
+				return "has no choices"
+			out["choices"] = choices
+			var d := str(spec.get("default", choices[0]))
+			out["default"] = d if d in choices else choices[0]
+		"int":
+			var lo: Variant = spec.get("min")
+			var hi: Variant = spec.get("max")
+			if not (lo is int or lo is float) or not (hi is int or hi is float) or int(hi) < int(lo):
+				return "needs a min and a max (min <= max)"
+			out["min"] = int(lo)
+			out["max"] = int(hi)
+			out["step"] = maxi(1, int(spec.get("step", 1)))
+			var d: Variant = spec.get("default", lo)
+			out["default"] = clampi(int(d) if d is int or d is float else int(lo), int(lo), int(hi))
+		"key":
+			out["default"] = str(spec.get("default", ""))
+		_:
+			return "has no type bool, choice, int or key"
+	for i in options.size():
+		if options[i]["key"] == key:
+			options[i] = out
+			return ""
+	options.append(out)
+	return ""
+
+
+## Option `key`'s declaration, {} when it has none.
+func option_spec(key: String) -> Dictionary:
+	for spec in options:
+		if spec["key"] == key:
+			return spec
+	return {}
 
 
 ## The entry script's path.
