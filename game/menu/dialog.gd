@@ -138,6 +138,18 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	return result
 
 
+## The box's text height as show_dialog sums it (a line per "]", 4 pixels per "}"); the box runs
+## from y - 8 to y + this + 8.
+static func box_height(font: GameFont, text: String) -> int:
+	var h := 0
+	for c in text.to_ascii_buffer():
+		if c == 0x5D:
+			h += font.height() + 2
+		elif c == 0x7D:
+			h += 4
+	return h
+
+
 ## Kind 2's loop: the buttons redrawn whenever the pick changes (the picked one dark on light).
 static func _pick(screen: MenuScreen, chars: PackedByteArray, starts: Array[int], lengths: Array[int], bx1: Array[int], bx2: Array[int], by1: Array[int], by2: Array[int], extra: Array, initial: int) -> int:
 	var n := starts.size()

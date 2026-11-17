@@ -1,0 +1,107 @@
+class_name GameSettings
+extends RefCounted
+## What the game keeps from one launch to the next (not in the original, which keeps nothing):
+## user://settings.cfg, a ConfigFile, read at launch (Game) and written whenever one changes.
+##   [sound]   music, effects (1 on, 0 off: audioflag2 and audioflag6), card ("ad" AdLib or "mt" MT-32)
+##   [window]  mode ("maximized", the default, "windowed" with size, or "fullscreen"), size (Vector2i)
+##   [plugins] <plugin id> = true or false (a plugin found and not listed is on)
+##   [plugin.<plugin id>] that plugin's own options (StuntsPlugin.get_option / set_option)
+## For one launch --sound=ad|mt overrides the card and --window=WxH (debug) the window; neither is
+## saved. A missing or unreadable file gives the defaults (vanilla: music and effects on, the AdLib,
+## the window maximized, every plugin found on).
+
+const PATH := "user://settings.cfg"
+const CARDS := ["ad", "mt"]
+const WINDOW_MODES := ["maximized", "windowed", "fullscreen"]
+
+var path := PATH
+var _cfg := ConfigFile.new()
+
+
+func load_file() -> void:
+	var err := _cfg.load(path)
+	if err != OK and err != ERR_FILE_NOT_FOUND:
+		push_warning("%s could not be read (error %d): the default settings." % [path, err])
+		_cfg = ConfigFile.new()
+
+
+func save() -> void:
+	var err := _cfg.save(path)
+	if err != OK:
+		push_warning("%s could not be written (error %d)." % [path, err])
+
+
+func music() -> int:
+	return _switch(_cfg.get_value("sound", "music", 1))
+
+
+func set_music(on: int) -> void:
+	_put("sound", "music", 1 if on != 0 else 0)
+
+
+func effects() -> int:
+	return _switch(_cfg.get_value("sound", "effects", 1))
+
+
+func set_effects(on: int) -> void:
+	_put("sound", "effects", 1 if on != 0 else 0)
+
+
+## The sound card's two letters, as --sound takes them.
+func sound_card() -> String:
+	var card := str(_cfg.get_value("sound", "card", "ad")).to_lower()
+	return card if card in CARDS else "ad"
+
+
+func set_sound_card(card: String) -> void:
+	_put("sound", "card", card)
+
+
+func window_mode() -> String:
+	var mode := str(_cfg.get_value("window", "mode", "maximized")).to_lower()
+	return mode if mode in WINDOW_MODES else "maximized"
+
+
+## The windowed size; (0, 0) when none was kept.
+func window_size() -> Vector2i:
+	var size: Variant = _cfg.get_value("window", "size", Vector2i.ZERO)
+	return size if size is Vector2i else Vector2i.ZERO
+
+
+## The window as it is kept: `mode` and, windowed, its `size`.
+func set_window(mode: String, size: Vector2i) -> void:
+	if window_mode() == mode and (mode != "windowed" or window_size() == size):
+		return
+	_cfg.set_value("window", "mode", mode)
+	if mode == "windowed":
+		_cfg.set_value("window", "size", size)
+	save()
+
+
+func plugin_enabled(id: String) -> bool:
+	var on: Variant = _cfg.get_value("plugins", id, true)
+	return on if on is bool else true
+
+
+func set_plugin_enabled(id: String, on: bool) -> void:
+	_put("plugins", id, on)
+
+
+func plugin_option(id: String, key: String, default: Variant = null) -> Variant:
+	return _cfg.get_value("plugin." + id, key, default)
+
+
+func set_plugin_option(id: String, key: String, value: Variant) -> void:
+	_put("plugin." + id, key, value)
+
+
+func _put(section: String, key: String, value: Variant) -> void:
+	if _cfg.has_section_key(section, key) and typeof(_cfg.get_value(section, key)) == typeof(value) and _cfg.get_value(section, key) == value:
+		return
+	_cfg.set_value(section, key, value)
+	save()
+
+
+## A kept switch as 1 or 0 (on when it is not a number).
+static func _switch(v: Variant) -> int:
+	return 0 if (v is int or v is float or v is bool) and int(v) == 0 else 1

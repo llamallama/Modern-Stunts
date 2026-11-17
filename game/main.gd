@@ -3,6 +3,10 @@ extends Node
 ## The program: the menus (Menus on a MenuScreen) and, between them, a race (TrackView). Launched
 ## with any flag besides --data-dir and --window it goes straight to TrackView with those flags,
 ## as the debug tools and the flags that choose a car, opponent or track need.
+## On the way to the menus: user://settings.cfg (GameSettings: music, sound effects, sound card,
+## window) and the plugins (PluginHost), set up before the first screen. --sound overrides the
+## saved card and --window (debug) the saved window, for that launch only; the window as it is at
+## the end is saved otherwise. The direct race loads neither.
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
@@ -20,6 +24,12 @@ var cameramode := 0
 ## a race (the intro's car): 0 at the start, 0x2D after the car menu, 0x2E after a race.
 var backlights := 0
 var _sound_player := SoundPlayer.new()
+## What is kept from launch to launch (read on the way to the menus).
+var settings := GameSettings.new()
+## The plugins found and running; null on the direct way to a race.
+var plugins: PluginHost
+## The window was given by --window: it is not saved.
+var _window_from_flag := false
 
 
 func _ready() -> void:
@@ -43,20 +53,34 @@ func _ready() -> void:
 		push_error("Give the original Stunts game folder: --data-dir=PATH (or env STUNTS_DIR).")
 		get_tree().quit(1)
 		return
+	settings.load_file()
 	if Debug.ENABLED and flags.has("window"):
+		_window_from_flag = true
 		var size: PackedStringArray = str(flags["window"]).split("x")
 		if size.size() == 2:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
+	else:
+		_apply_window()
+	plugins = PluginHost.new(self, settings)
+	plugins.discover()
+	plugins.load_enabled()
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	_screen = MenuScreen.new()
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
-	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", "ad")))
+	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", settings.sound_card())))
+	var music := sound.toggle_music() if settings.music() == 0 else 1
+	var effects := sound.toggle_effects() if settings.effects() == 0 else 1
 	if sound.ok:
 		_sound_player.build(self, sound)
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
+	menus.config["music"] = music
+	menus.config["sound_effects"] = effects
+	await plugins.run_hook("menus_ready", [menus])
+	if not plugins.found.is_empty() and menus.screens.has("plugins"):
+		menus.options_buttons.append({"id": "plugins"})
 	if Debug.ENABLED and flags.has("rpl"):
 		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
 		# --rpl-play plays it from its start at once
@@ -66,7 +90,40 @@ func _ready() -> void:
 			await menus.play_replay(replay)
 	await menus.run()
 	_sound_player.stop()
+	_remember_window()
 	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and plugins != null:
+		_remember_window()
+
+
+## The saved window (GameSettings): maximized as the project starts it, windowed at its size, or
+## fullscreen.
+func _apply_window() -> void:
+	match settings.window_mode():
+		"fullscreen":
+			get_window().mode = Window.MODE_FULLSCREEN
+		"windowed":
+			get_window().mode = Window.MODE_WINDOWED
+			var size := settings.window_size()
+			if size.x > 0 and size.y > 0:
+				get_window().size = size
+
+
+## The window as it is now saved, unless --window gave it or there is none to see.
+func _remember_window() -> void:
+	if _window_from_flag or DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	match window.mode:
+		Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN:
+			settings.set_window("fullscreen", Vector2i.ZERO)
+		Window.MODE_MAXIMIZED:
+			settings.set_window("maximized", Vector2i.ZERO)
+		Window.MODE_WINDOWED:
+			settings.set_window("windowed", window.size)
 
 
 ## The Options menu's sound card (a deviation: the original picks it only at launch, with /s): the

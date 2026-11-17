@@ -6,6 +6,8 @@ extends RefCounted
 ## --window=WxH (otherwise maximized), --car=ID, --sound=ad|mt (the original's /s switch: AdLib, the
 ## default, or MT-32, which needs its ROMs: Sound.mt32_roms). With no flags but --data-dir, --window and
 ## --sound the game starts at the title; any other flag starts the race directly.
+## On the way to the title --sound and --window override user://settings.cfg's card and window
+## (GameSettings) for that launch only; without them the saved ones are used.
 ## Debug: --opponent=N (OPPn.PRE/.RES), --opp-car=ID, --free, --labels (hex id and shape name over
 ## every element, T.. for terrain), --camera=N, --dash=0, --no-intro, --cloud-random=N, --near=N,
 ## --place=tile_x,tile_row,heading_degrees (0 = north, positive turns left),

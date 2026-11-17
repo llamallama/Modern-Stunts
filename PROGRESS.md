@@ -29,7 +29,7 @@
   - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
   - Track editor: map with scroll bars, piece box by category (F1-F10, +/-, Shift+F1 terrain), placing and undo on the same tile, pieces that cannot stand on their terrain taken off, track check with the path shown to its break, Horizon, Load, Save (.HIG reset), New (terrain presets), Done; the race and the menu use the edited track; Drive with a track the check rejects opens the editor, then the track menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), a Sound card button switching AdLib / MT-32 live (a deviation; greyed on AdLib without ROMs), Load Replay, Exit to DOS, Done; Controls and Graphics greyed
+  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), a Sound card button switching AdLib / MT-32 live (a deviation; greyed on AdLib without ROMs), Load Replay, Exit to DOS, Done; Controls and Graphics greyed; the buttons a list plugins add to
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: after a minute on the main or track menu DEFAULT.RPL plays in the next camera mode (two minutes on the car menu go back to the main menu) with "Professional Driver", until a key or its end, then the title
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
@@ -71,6 +71,15 @@
   - Menu songs where the original plays them (file_load_audiores, audio_unload): title over the title pictures, menu over the menus, victory or game over on the evaluation; one sound for the menus and the races
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
+- Settings
+  - user://settings.cfg: Music, Sound effects, Sound card and the window (maximized, windowed with its size, fullscreen) kept between launches; --sound and --window override them for one launch
+- Plugins
+  - Plugin host (PluginHost, API version 1): plugin.cfg manifests (id, name, version, api, entry, layers, depends, after, before), StuntsPlugin entry scripts in GDScript
+  - Found in the game's pack (res://plugins/, default ones), plugins/ beside the executable and user://plugins/: folders, .pck and .zip
+  - Load order by dependencies; another API version, a missing dependency, a taken id or a broken script skipped with a warning
+  - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons); ordered hooks (menus_ready); per-plugin options in settings.cfg
+  - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start
+  - Sample plugin (docs/plugin_sample/, outside the search paths)
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks
