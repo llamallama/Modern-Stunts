@@ -1,7 +1,8 @@
 extends SceneTree
 ## Drives every element along its axis in both directions at ~60 mph on an otherwise empty map
 ## and prints height range, tilt, crash state and how far the car got.
-## IDS=64,65 limits the elements; SPEED=mph.
+## IDS=64,65 limits the elements; SPEED=mph; STEER=BITS adds those input bits from tick S_FROM to S_TO;
+## DETAIL=0 or 512 (the direction, as dir= prints it) prints every tick from FROM to TO with the wheels.
 
 
 func _init() -> void:
@@ -84,7 +85,7 @@ func _init() -> void:
 					print("  t=%3d along=%6.0f y=%6.1f pitch=%6.1f roll=%6.1f mph=%3.0f plane=%d low=%s rc2=%s crash=%d head=%d ip=%s" % [t, al, sim.position.y, rad_to_deg(sim.pitch), rad_to_deg(sim.roll), sim.mph(), hit0.plane, hit0.low_flag, sim.wheels.rc2, sim.crash_state, sim.heading_units, sim.wheels._ip])
 					for k in 4:
 						var wpk: Vector3 = sim.wheels._wp[k] / 64.0
-						print("      wheel %d at (%.0f, %.0f, %.0f) rel centre z %.0f" % [k, wpk.x, wpk.y, wpk.z, wpk.z - sim.wheels.whl1[0].z * 0 - center.y])
+						print("      wheel %d at (%.0f, %.0f, %.0f) rel centre z %.0f" % [k, wpk.x, wpk.y, wpk.z, wpk.z - center.y])
 				min_y = minf(min_y, sim.position.y)
 				max_y = maxf(max_y, sim.position.y)
 				max_pitch = maxf(max_pitch, absf(rad_to_deg(sim.pitch)))

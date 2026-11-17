@@ -21,7 +21,7 @@ func _init() -> void:
 		var shape: StuntsShape = d.shapes.get(obj[0])
 		if shape == null:
 			continue
-		var half := _half_size(desc[key], int(obj[4]))
+		var half := _half_size(int(obj[4]))
 		var got := _touched_sides(shape, int(obj[1]), half, "raised" in desc[key])
 		if got == expected:
 			ok += 1
@@ -50,7 +50,7 @@ func _expected(text: String) -> String:
 
 
 ## Half the block's width in original units: 1024 for a four-tile corner, 512 otherwise.
-func _half_size(text: String, span: int) -> float:
+func _half_size(span: int) -> float:
 	return 1024.0 if span == 3 else 512.0
 
 

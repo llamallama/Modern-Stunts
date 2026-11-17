@@ -361,8 +361,7 @@ class NativeShim extends BtoVm:
 
 
 ## The natives the C++ interpreter has (the maths of the sound code and build_track_object) against
-## BtoVm's: each called by a
-## one-instruction program in both, with the same words on the stack.
+## BtoVm's: each called by a one-instruction program in both, with the same words on the stack.
 func _native_helpers(native: Object) -> void:
 	var gd := BtoVm.new()
 	var rng := RandomNumberGenerator.new()

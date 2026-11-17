@@ -10,7 +10,8 @@ extends SceneTree
 ## random headings near the start (shortcuts, penalties, arrows). A case that never came up fails the
 ## run on DEFAULT.TRK (where all of them come up) and is only reported on other tracks.
 ## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), RANDOM=N random
-## drives (default 40), SHOW=N differences printed (default 10). Exit code 1 on any difference.
+## drives (default 40), SHOW=N differences printed (default 10), DEBUG=1 prints the autopilot's progress
+## and crashes. Exit code 1 on any difference.
 
 var _vm: BtoVm
 var _race: Race

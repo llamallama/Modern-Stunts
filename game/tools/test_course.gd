@@ -1,5 +1,7 @@
 extends SceneTree
-## Drives a test track from its start line: TRACK=ramp_n.trk MAXMPH=80 ... prints height and state.
+## Drives a test track (TRACK, a file in tracks/) from its start line for TICKS ticks, accelerating up to
+## MAXMPH, and prints height and state for the ticks from FROM to TO. HEADING (radians, default 0) and LAT
+## (units to the left of the usual 36) change the start; STEER=BITS adds those input bits from tick STEER_FROM.
 
 
 func _init() -> void:

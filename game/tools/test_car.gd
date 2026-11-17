@@ -78,8 +78,6 @@ func _init() -> void:
 		var line := "item 0x%02X paint %d: " % [id, paint]
 		var first_surface := -1
 		var max_slide := 0
-		var turned := 0
-		var h0 := sim.heading_units
 		for t in 40:
 			race.step(CarSim.INPUT_ACCELERATE | (CarSim.INPUT_STEER_LEFT if t > 14 else 0))
 			if first_surface < 0:

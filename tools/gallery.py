@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the review gallery: ./build/linux/stunts is run for the assets, tracks and
 sequences, then DIR/index.html lists every picture with the view it shows.
-Usage: python3 tools/gallery.py [DIR]   (default: gallery/). Needs ./build.sh Linux first.
+Usage: python3 tools/gallery.py [--index-only] [DIR]   (default: gallery/). Needs ./build.sh Linux
+first. --index-only rewrites DIR/index.html from the pictures already there.
 Folders: shapes/NAME/VIEW.png, cars/ID/VIEW.png, tracks/NAME/VIEW.png, sequences/NAME/NN.png.
 Deterministic: the same cameras for every asset, so a re-run shows only what changed."""
 import glob, html, math, os, subprocess, sys
@@ -75,15 +76,14 @@ def main():
             if os.path.exists(src):
                 os.replace(src, os.path.join(tmp, cname + ".png"))
         # the chase view at the start line
-        if "validation" in t:
-            run([f"--track={t}", "--no-intro", "--camera=2", "--drive-shots=3", f"--out={tmp}/drive"])
-            src = os.path.join(tmp, "drive", "drive_00.png")
-            if os.path.exists(src):
-                os.replace(src, os.path.join(tmp, "start_line_chase.png"))
-            try:
-                os.rmdir(os.path.join(tmp, "drive"))
-            except OSError:
-                pass
+        run([f"--track={t}", "--no-intro", "--camera=2", "--drive-shots=3", f"--out={tmp}/drive"])
+        src = os.path.join(tmp, "drive", "drive_00.png")
+        if os.path.exists(src):
+            os.replace(src, os.path.join(tmp, "start_line_chase.png"))
+        try:
+            os.rmdir(os.path.join(tmp, "drive"))
+        except OSError:
+            pass
     drop_sparse()
     # 3. start sequence (truck ramp lowers, car drives off) and crash frames on the default track, Indy car
     seq = os.path.join(OUT, "sequences", "start_truck")
@@ -114,11 +114,7 @@ def listing(base, describe):
     return items
 
 
-def describe_asset(stem):
-    return stem.replace("_", " ")
-
-
-def describe_track(stem):
+def describe(stem):
     return stem.replace("_", " ")
 
 
@@ -129,9 +125,9 @@ def index():
     legend += "<li><b>top cNN rNN</b> (tracks): straight down over tile column NN, row NN (item file row), 70 units up, about 16 x 9 tiles; <b>oblique from X</b>: the whole map from that side, 100 units up.</li>"
     legend += "<li><b>start line chase</b>: chase camera at the start line, 260 back, 110 up. Sequences are numbered frames.</li></ul>"
     body += legend
-    body += section("Cars (every ST*.P3S)", listing("cars", describe_asset))
-    body += section("Shapes (every shape of GAME1/GAME2)", listing("shapes", describe_asset))
-    body += section("Tracks (validation V01-V19)", listing("tracks", describe_track))
+    body += section("Cars (every ST*.P3S)", listing("cars", describe))
+    body += section("Shapes (every shape of GAME1/GAME2)", listing("shapes", describe))
+    body += section("Tracks (validation V01-V19)", listing("tracks", describe))
     def seq_label(stem):
         return "frame " + stem.split("_")[-1]
     body += section("Sequences", listing("sequences", seq_label))
