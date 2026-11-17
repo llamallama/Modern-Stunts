@@ -244,6 +244,10 @@ func gate_posts() -> Array[Vector3i]:
 	return posts
 
 
-## Solid objects on a tile (the original's bto_auxiliary1).
+## Solid objects on a tile (the original's bto_auxiliary1), then a plugin piece's solids callable on
+## its tiles (PieceMap).
 func objects_near(col: int, tile_south: int) -> Array[Vector3i]:
-	return vm.auxiliary_objects(col, tile_south)
+	var out := vm.auxiliary_objects(col, tile_south)
+	if pieces != null:
+		pieces.solids(out, col, (SIZE - 1) - tile_south)
+	return out

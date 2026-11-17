@@ -14,7 +14,8 @@ extends RefCounted
 ## writing one without plugins removes a sidecar left there. A replay is refused (plugin_problem; the
 ## menus say why) when its sidecar names a plugin that is not running at that version (or failed, or
 ## no longer failed), when a sim or track plugin is running that it does not name (a vanilla replay
-## with one on), or when its sidecar cannot be read or is of another format.
+## with one on), when its track places a piece its plugin does not have, or when its sidecar cannot be
+## read or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -129,7 +130,8 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 
 ## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
 ## names that is not running, or at another version or failed state (PluginHost.replay_version), then
-## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name.
+## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name; with
+## none, each piece of its track its plugin does not have (TrackRegistry.missing_pieces).
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
@@ -143,6 +145,8 @@ func plugin_problem(host: PluginHost) -> String:
 	for id: String in now:
 		if not plugins.has(id):
 			lines.append("%s %s (on, not in it)" % [id, now[id]])
+	if lines.is_empty():
+		lines = TrackRegistry.missing_pieces(host, track)  # its [track] pieces, which the plugins must have
 	return "\n".join(lines)
 
 

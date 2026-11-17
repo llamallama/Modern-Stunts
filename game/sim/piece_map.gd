@@ -6,7 +6,7 @@ extends RefCounted
 ## piece's tiles are its stand-in's: the .TRK holds the stand-in, so track_setup, build_track_object,
 ## detect_penalty, the solid objects and the opponent's route run on it in BtoVm as for any track;
 ## here the piece's callables change those results on its tiles (point: each probe's surface, plane
-## and walls; path: the player's detect_penalty result) and its model is drawn in place of the
+## and walls; path: the player's detect_penalty result; solids: the solid objects) and its model is drawn in place of the
 ## stand-in. Tiles of original pieces never come here. Holds no race state (the state copies keep
 ## nothing of it). No flags or env vars.
 
@@ -83,6 +83,17 @@ func point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
 	var fn: Variant = p["spec"].get("point")
 	if fn is Callable and (fn as Callable).is_valid():
 		(fn as Callable).call(hit, pos, prev, p["tile"])
+
+
+## TrackMap.objects_near: the piece's solids callable on bto_auxiliary1's objects of tile (col, row)
+## (file order).
+func solids(objects: Array[Vector3i], col: int, row: int) -> void:
+	var p := at(col, row)
+	if p.is_empty():
+		return
+	var fn: Variant = p["spec"].get("solids")
+	if fn is Callable and (fn as Callable).is_valid():
+		(fn as Callable).call(objects, Vector2i(col, row), p["tile"])
 
 
 ## TrackGuide.tail: the piece's path callable on detect_penalty's result for the body at (lx, lz)

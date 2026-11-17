@@ -152,7 +152,7 @@ func add_attachment_kind(kind: String, spec: Dictionary) -> bool:
 
 
 ## Track piece `piece_name` (TrackRegistry.add_piece: stand_in, label, category, icon, model, point,
-## path): placed in the editor's plugin pages, kept in a .TRX beside the .TRK, which holds the stand-in.
+## path, solids): placed in the editor's plugin pages, kept in a .TRX beside the .TRK, which holds the stand-in.
 func add_piece(piece_name: String, spec: Dictionary) -> bool:
 	return host.track.add_piece(piece_name, spec, info.id)
 

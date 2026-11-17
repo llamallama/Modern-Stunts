@@ -34,8 +34,8 @@ extends RefCounted
 ## its stand-in, so sub_2C81C's terrain rules, sub_2C9B4 and track_setup (the C check's path) treat it
 ## as the stand-in, and a stand-in taken off or replaced takes the piece with it (_set_item). Its icon
 ## is the plugin's (transparent pixels show the terrain) or the stand-in's; its name is its label.
-## Save writes the .TRX beside the .TRK (or removes it); Load refuses a track whose .TRX needs
-## plugin pieces that are not here (Menus.track_refused).
+## Save writes the .TRX beside the .TRK (or removes it); the editor is not entered with, and Load
+## does not load, a track whose .TRX needs plugin pieces that are not here (Menus.track_refused).
 
 ## trackmenu2_buttons_* (dseg): the map's two bars, the category bar, the map, the box.
 const BUTTONS_X1 := [9, 202, 220, 8, 220]
@@ -138,6 +138,8 @@ func _init(owner: Menus) -> void:
 func run(config: Dictionary) -> void:
 	_config = config
 	var track := _load_track(config)
+	if await menus.track_refused(track):
+		return  # not in the original: its plugin pieces would be lost on Save
 	_td14 = track.items.duplicate()
 	_td14.append(track.skybox)
 	_td15 = track.terrain.duplicate()
@@ -1170,6 +1172,8 @@ func _multi(e: int) -> int:
 
 
 func _terrain_icon(t: int) -> StuntsSprite:
+	if t < 0:
+		t = int(_codes[-1 - t]["stand_in"])  # a plugin piece's code (the C check's walk): its stand-in's
 	return _terrain_icons[t] if t < _terrain_icons.size() else _terrain_icons[0]
 
 
