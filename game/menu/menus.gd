@@ -317,6 +317,20 @@ func play_replay(replay: ReplayFile) -> void:
 	await _drive_with(cfg, view)
 
 
+## A replay made with sim or track plugins that are not running at its versions (ReplayFile's
+## sidecar, plugin_problem): a dialog in the original's look says which, until a key; true then (the
+## replay is not loaded). False for a replay that plays.
+func replay_refused(replay: ReplayFile) -> bool:
+	var problem := replay.plugin_problem(game.plugins if game != null else null)
+	if problem.is_empty():
+		return false
+	var text := "This replay needs plugins]that are not running:]}"
+	for line in problem.split("\n"):
+		text += line.left(38) + "]"
+	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
 ## (config "track_data", which stands for the track's file until another track is picked).
 static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
@@ -345,7 +359,7 @@ func demo() -> void:
 	await screen.frame()
 	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
 	var replay := ReplayFile.load_file(path) if path != "" else null
-	if replay == null:
+	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()

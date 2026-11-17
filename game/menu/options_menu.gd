@@ -93,7 +93,7 @@ func run(config: Dictionary) -> Variant:
 					menus.show_waiting()
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-					if replay != null:
+					if replay != null and not await menus.replay_refused(replay):
 						return replay
 			"plugins":
 				if menus.screens.has("plugins"):

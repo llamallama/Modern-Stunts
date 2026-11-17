@@ -7,7 +7,8 @@ extends RefCounted
 ## frames in the order of OPPn's "winn"/"lose", one every 30 ticks) in a bevelled frame and what it
 ## says (OPPn's v/d texts, picked at random, word-wrapped in FONTN), else the track's high score
 ## table. A time better than the table's last asks for a name (enter_hiscore) and goes in the .HIG
-## file, unless the track on disk differs from the one raced ("High score table is unavailable!").
+## file, unless the track on disk differs from the one raced ("High score table is unavailable!") or a
+## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original).
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
 ## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
@@ -138,6 +139,9 @@ func _run(config: Dictionary) -> int:
 		if again != 0 and trk != "":
 			on_disk = FileAccess.get_file_as_bytes(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
+		table = 0xFF
+	# a race with a sim plugin on (or a replay's of one, which needs it on) never enters a .HIG table
+	if menus.game != null and menus.game.plugins != null and menus.game.plugins.any_sim_plugin_on():
 		table = 0xFF
 	if table != 0xFF:
 		var hig := HighScores.file_for(screen.data_dir, str(config["track_dir"]), str(config["track"]))

@@ -6,12 +6,15 @@ extends RefCounted
 ## (RaceState with its Debris) and the camera's state.game_vec1/3/4 and field_3F7 (CameraRig), plus
 ## the state bytes the interpreter's routines write (detect_penalty, sub_18D60). Copied are the
 ## objects' script variables, with the globals that are not in GAMESTATE left out (EXCLUDED); objects
-## that are shared or point back (car data, the track, the interpreter) are never copied.
+## that are shared or point back (car data, the track, the interpreter) are never copied. With plugins
+## (Race.plugins) their state is copied too: RaceState.entities, each CarSim's plugin_data,
+## attachments and damage (script variables like the rest), and the objects plugins registered
+## (SimRegistry.register_state); after a restore the plugins' change trackers follow (SimPlugins.resync).
 
 ## Variables per class that are globals of the original (or the port's own), not GAMESTATE.
 const EXCLUDED := {
-	"RaceState": ["fps", "intro_active", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "residue_grip", "residue_plane", "residue_opp"],
-	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "opponent_sped0", "yaw"],
+	"RaceState": ["fps", "intro_active", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
+	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "opponent_sped0", "yaw", "plugins"],
 	"TrackGuide": ["penalty_time", "show_penalty"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
@@ -47,6 +50,8 @@ func restore(race: Race) -> void:
 		for i in _vm_bytes.size():
 			race.map.vm.mem[at + i] = _vm_bytes[i]
 		race.map.vm.set_byte("state.game_inputmode", race.state.input_mode)
+	if race.plugins != null:
+		race.plugins.resync(race)
 
 
 ## The game frame the copy was taken at.
@@ -68,6 +73,8 @@ static func _objects_of(race: Race) -> Array:
 	var out: Array = [race.state, race.state.debris, race.camera]
 	for car in race.cars:
 		out.append_array([car, car.wheels, car.guide])
+	if race.plugins != null:
+		out.append_array(race.plugins.state_objects)
 	return out
 
 

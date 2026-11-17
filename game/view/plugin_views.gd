@@ -22,6 +22,9 @@ extends RefCounted
 ## The Dictionaries are read-only; camera and the cars' nodes are the live ones, to read (unproject a
 ## point, a node's place): moving them changes only that picture (the next places them again), never
 ## the race, and is the plugin's own doing.
+## Sim entities and attachments (SimPlugins) whose kind gives a `node` Callable get its Node3D under
+## root(), made when first seen and freed when gone: an entity at its pos, an attachment at its mount
+## on its car's drawn node, each picture before race_frame.
 
 var _view: TrackView
 var host: PluginHost
@@ -32,6 +35,8 @@ var _layer: CanvasLayer
 var _overlays := {}
 var _frame := {}
 var _alpha := 1.0
+## Entity or attachment id -> its Node3D (sim kinds with a node).
+var _sim_nodes := {}
 
 
 func _init(view: TrackView, plugin_host: PluginHost, views: ViewRegistry) -> void:
@@ -87,6 +92,8 @@ func begin(alpha: float) -> void:
 
 ## The picture is drawn: the race_frame hook.
 func end() -> void:
+	if _view.race != null and _view.race.plugins != null:
+		_place_sim_nodes(_view.race.plugins)
 	if host != null and host.joined("race_frame"):
 		host.call_hook("race_frame", [frame()])
 
@@ -126,3 +133,46 @@ func frame(keep := true) -> Dictionary:
 	if keep:
 		_frame = made
 	return made
+
+
+## The sim entities' and attachments' nodes placed for this picture (their kinds' `node`).
+func _place_sim_nodes(sp: SimPlugins) -> void:
+	var race := _view.race
+	var seen := {}
+	for e: Dictionary in race.state.entities:
+		var node := _sim_node(e, sp.registry.entity_kinds.get(e["kind"], {}))
+		if node != null:
+			seen[e["id"]] = true
+			var p: Vector3i = e["pos"]
+			node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
+	var views: Array[CarView] = [_view.car_view]
+	if _view.opponent_view != null:
+		views.append(_view.opponent_view)
+	for i in mini(views.size(), race.cars.size()):
+		var car_node := views[i].node
+		for a: Dictionary in race.cars[i].attachments:
+			var node := _sim_node(a, sp.registry.attachment_kinds.get(a["kind"], {}))
+			if node != null and car_node != null:
+				seen[a["id"]] = true
+				var m: Vector3i = a["mount"]
+				node.transform = car_node.transform * Transform3D(Basis.IDENTITY, Vector3(m.x, m.y, -m.z) * ShapeMesh.SCALE)
+				node.visible = car_node.visible
+	for id in _sim_nodes.keys():
+		if not seen.has(id):
+			(_sim_nodes[id] as Node).queue_free()
+			_sim_nodes.erase(id)
+
+
+func _sim_node(thing: Dictionary, spec: Dictionary) -> Node3D:
+	var id: int = thing["id"]
+	if _sim_nodes.has(id):
+		return _sim_nodes[id]
+	var make: Variant = spec.get("node")
+	if not (make is Callable) or not (make as Callable).is_valid():
+		return null
+	var node: Variant = (make as Callable).call(thing)
+	if not (node is Node3D):
+		return null
+	root().add_child(node)
+	_sim_nodes[id] = node
+	return node

@@ -40,7 +40,8 @@ extends Node
 ## The race (TrackView): race_input() is the input byte held now (accelerate before brake, left before
 ## right, as the original); tick_input() passes it through the race_input FILTER hook for each tick
 ## and keeps the plugin actions held then (tick_plugin_bits, a bit per plugin action in the order
-## added: plugin_bit), so a recording can store them beside the .RPL. The .RPL keeps one byte per tick.
+## added, cosmetic ones left out: plugin_bit), which the race takes for the tick (Race.plugin_bits) and
+## a replay's sidecar records beside the .RPL. The .RPL keeps one byte per tick.
 ## A filter that changes a tick's byte makes the launch count as one with a sim plugin
 ## (PluginHost.input_changed, any_sim_plugin_on).
 
@@ -166,9 +167,10 @@ func _init(game_settings: GameSettings = null) -> void:
 
 ## A plugin's action `action` (best "<plugin id>.<name>"): spec {label, keys (default keys, may be
 ## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action,
-## its code going to the menus; in group "plugin" looked up after the menu_groups)}. Its keys are the
-## saved ones when settings.cfg has them; it gets the next per-tick bit (plugin_bit) whatever its
-## group. False, with a warning, when the name is taken or empty.
+## its code going to the menus; in group "plugin" looked up after the menu_groups), cosmetic (true:
+## it changes nothing in the race, such as a horn: no per-tick bit, never recorded)}. Its keys are the
+## saved ones when settings.cfg has them; any other gets the next per-tick bit (plugin_bit) whatever
+## its group, which a replay's sidecar records. False, with a warning, when the name is taken or empty.
 func add_action(action: String, spec := {}) -> bool:
 	if action.is_empty() or actions.has(action):
 		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
@@ -177,7 +179,8 @@ func add_action(action: String, spec := {}) -> bool:
 	if not entry.has("group"):
 		entry["group"] = "plugin"
 	_add(action, entry)
-	plugin_actions.append(action)
+	if not bool(spec.get("cosmetic", false)):
+		plugin_actions.append(action)
 	return true
 
 

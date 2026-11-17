@@ -282,7 +282,14 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if driver == null or opp_car == null or opp_shape == null:
 			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
 			driver = null
+	if plugins != null:
+		# the plugins' car_data filter: the race's car values, for every car or one
+		car = plugins.sim.filter_car(car, car_id, "player")
+		if opp_car != null:
+			opp_car = plugins.sim.filter_car(opp_car, opp_id, "opponent")
 	race = Race.new(map, car, driver, opp_car)
+	if plugins != null:
+		race.set_plugins(plugins.sim.for_race())
 	sim = race.player
 	if map != null:
 		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)
@@ -292,6 +299,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		race.state.fps = replay.fps
 		race.state.replaying = true
 		race.rpl = replay.inputs
+		if race.plugins != null and router != null:
+			race.rpl_bits = replay.bits_for(router)  # the sidecar's plugin actions, by name
 		replay_recorded = replay.frames
 	# game_playermaterial and game_playertransmission (1 automatic), from the car menu
 	var paint := int(flags.get("paint", "0"))
@@ -513,7 +522,7 @@ func _process_drive(delta: float) -> void:
 		_recorder.tick += 1
 		if not race.state.intro_active and (race.state.input_mode != 0 or tick_input != 0):
 			# replay_unk2: the tick's input into the replay buffer
-			var r := race.record(tick_input)
+			var r := race.record(tick_input, router.tick_plugin_bits)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -532,7 +541,7 @@ func _process_drive(delta: float) -> void:
 				_escape_to_replay()
 				return
 		_remember_pose()
-		race.step(tick_input)
+		race.step(tick_input, router.tick_plugin_bits)
 		game_frame += 1
 		_accum -= tick
 		_after_step()
@@ -778,6 +787,8 @@ func resume_drive(restart: bool) -> void:
 	else:
 		# loc_244A7: elapsed_time2 = game_recordedframes = game_frame (the replay after it is dropped)
 		race.rpl.resize(race.state.game_frame)
+		if race.plugins != null:
+			race.rpl_bits.resize(race.state.game_frame)
 		race.state.end_kind = 0
 		race.state.end_ticks = 0
 		race.state.end_ticks_needed = 1

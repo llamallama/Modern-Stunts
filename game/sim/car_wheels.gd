@@ -186,6 +186,7 @@ func move(other: CarSim = null) -> void:
 				if s.is_opponent:
 					res.residue_opp[i] = CarSim._s16(ang)
 			if _speed_scaled != 0:
+				# TODO(wheels_planes): plugins.plane_move
 				p += _plane_move(-1, _speed_scaled, ang)
 		_wp.append(p)
 	if _speed_scaled == 0 and res != null:
@@ -209,6 +210,7 @@ func move(other: CarSim = null) -> void:
 			break
 		var wall_hit := false
 		for i in 4:
+			# TODO(wheels_planes): plugins.wheel_pass
 			if _wheel_pass(i):
 				wall_hit = true
 				break
@@ -224,6 +226,7 @@ func move(other: CarSim = null) -> void:
 	# Stage 3: record contact points, let the suspension settle, rebuild the pose.
 	for i in 4:
 		whl1[i] = Vector3(_w(_wp[i]))
+		# TODO(wheels_planes): plugins.suspension
 		var ee := _suspension(_ip[i], i)
 		if rot_z == 0 and rot_x == 0:
 			_wp[i].y += ee + 0x180
@@ -314,6 +317,7 @@ func _wheel_pass(i: int) -> bool:
 	if debug:
 		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
+		# TODO(walls_cars): plugins.wall
 		if _wall(hit, i):
 			return true
 	while true:
@@ -335,6 +339,7 @@ func _wheel_pass(i: int) -> bool:
 		if ip > 0:
 			return false
 		if ip == 0:
+			# TODO(wheels_planes): plugins.land (here and at the end of the pass)
 			_land(i)
 			return false
 		# Below the plane.
@@ -358,6 +363,7 @@ func _wheel_pass(i: int) -> bool:
 				continue
 			s.crash(5, "under structure")
 			penalty = true
+		# TODO(wheels_planes): plugins.plane_move, plugins.cross_plane; TODO(walls_cars): plugins.push_out
 		if floorf(new_rel.y) == 0.0:
 			_wp[i] -= _plane_move(hit.plane, 0x40, _wheel_ang[i])
 		elif old_rel.y > 0.0 and new_rel.y < 0.0:
@@ -422,6 +428,8 @@ func _push_out(i: int, hit: TrackMap.Hit, penalty: bool) -> void:
 
 func _land(i: int) -> void:
 	var s := sim
+	if s.plugins != null and s.wheel_fall[i] > 0:
+		s.plugins.event("landing", s, {"wheel": i, "fall": s.wheel_fall[i]})
 	if s.wheel_fall[i] > 0xFA:
 		s.skid |= 0x20  # field_CF, for the sound
 	if s.wheel_fall[i] > 0x5AEB:
@@ -491,6 +499,8 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		s.wheel_angle36 = -angle * 2 if negative else angle * 2
 		s.crash(1, "wall")
 	s.skid |= 0x10  # field_CF, for the sound
+	if s.plugins != null:
+		s.plugins.event("wall", s, {"wheel": i, "speed": s.speed2})
 	for j in 4:
 		var part := Vector3i.ZERO
 		if f4 != 0:
