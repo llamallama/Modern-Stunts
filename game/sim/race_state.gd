@@ -42,6 +42,9 @@ var follow_opponent := false
 var sound_events: Array = []
 const SOUND_CRASH := 0
 const SOUND_HIT := 1
+## Kinds from here on are plugins' (SoundRegistry.event_kind), appended after the original's; the
+## original's sound passes over them.
+const SOUND_PLUGIN := 0x100
 ## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
 ## residue, checked against the original's state dumps): the contact distances update_player_state starts
 ## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car

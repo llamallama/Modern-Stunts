@@ -2,7 +2,8 @@ class_name GameSettings
 extends RefCounted
 ## What the game keeps from one launch to the next (not in the original, which keeps nothing):
 ## user://settings.cfg, a ConfigFile, read at launch (Game) and written whenever one changes.
-##   [sound]   music, effects (1 on, 0 off: audioflag2 and audioflag6), card ("ad" AdLib or "mt" MT-32)
+##   [sound]   music, effects (1 on, 0 off: audioflag2 and audioflag6), card ("ad" AdLib, "mt" MT-32
+##             or a plugin's, SoundRegistry)
 ##   [window]  mode ("maximized", the default, "windowed" with size, or "fullscreen"), size (Vector2i)
 ##   [input]   <action> = the keys bound to it (InputRouter.bindings' names); an action not listed
 ##             has its default keys
@@ -73,6 +74,12 @@ func set_effects(on: int) -> void:
 func sound_card() -> String:
 	var card := str(_cfg.get_value("sound", "card", "ad")).to_lower()
 	return card if card in CARDS else "ad"
+
+
+## The sound card kept, as it is (a plugin's id keeps its case; SoundRegistry), which sound_card()
+## reads as "ad" when it is not the game's own.
+func sound_backend() -> String:
+	return str(_cfg.get_value("sound", "card", "ad"))
 
 
 func set_sound_card(card: String) -> void:

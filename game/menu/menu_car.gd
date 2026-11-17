@@ -30,7 +30,7 @@ var _fy := 0
 
 
 func _init(screen: MenuScreen, data: StuntsData) -> void:
-	_meshes = ShapeMesh.new(data)
+	_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
 	_fx = _focal(36, 160)
 	_fy = _focal(17, CENTRE_ROW)
 	viewport = SubViewport.new()

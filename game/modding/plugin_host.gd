@@ -70,6 +70,9 @@ const FILTER := "filter"
 const HOOKS := {
 	"menus_ready": {"kind": AWAIT, "args": "menus: Menus", "doc": "the menus made, before the title: their registries and config"},
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
+	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)"},
+	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
+	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)"},
 	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
 	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
@@ -85,6 +88,15 @@ const HOOKS := {
 ## come and go without a new API version.
 const FEATURES := {
 	"hooks": "the AWAIT, CALL and FILTER hooks of HOOKS",
+	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped",
+	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
+	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
+	"race_frame": "the race_scene and race_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews)",
+	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture",
+	"cameras": "ViewRegistry.add_camera: plugin cameras after the original's four on the camera key",
+	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
+	"plugin_sounds": "SoundRegistry: plugin sound event kinds, listeners and emit; streams, the card's effects and notes on its voices mixed over the game's sound",
+	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream",
 	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
@@ -250,6 +262,11 @@ func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
 func remove_hook(hook_name: String, fn: Callable) -> void:
 	if _hooks.has(hook_name):
 		_hooks[hook_name] = _hooks[hook_name].filter(func(e: Array) -> bool: return e[2] != fn)
+
+
+## Hook `hook_name` has callables joined (the core skips making its arguments when none is).
+func joined(hook_name: String) -> bool:
+	return not _hooks.get(hook_name, _NONE).is_empty()
 
 
 ## Runs AWAIT hook `hook_name`'s callables with `args`, each awaited.

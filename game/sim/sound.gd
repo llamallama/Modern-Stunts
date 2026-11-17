@@ -23,6 +23,14 @@ var _song := false
 var _racing := false
 var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
+## note_on's AdLib patch when a plugin gives none: a plain organ-like tone (not one of the game's).
+const DEFAULT_PATCH := [0x21, 0x21, 0x10, 0x00, 0xF2, 0xF2, 0x54, 0x54, 0x00, 0x00, 0x08]
+## The operator registers a patch sets, modulator and carrier each: 20h, 40h, 60h, 80h, E0h.
+const OPL_PATCH_REGISTERS := [0x20, 0x40, 0x60, 0x80, 0xE0]
+## The modulator operator of each of the AdLib chip's 9 channels (its carrier is 3 further on).
+const OPL_OPERATORS := [0x00, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x10, 0x11, 0x12]
+## The B0h register of each AdLib channel note_on played last, without its key-on bit.
+var _opl_b0 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 
 
 ## main (seg031): audio_load_driver with the driver of the sound card `card` (the original's /s switch,
@@ -194,6 +202,8 @@ func tick(race: Race) -> void:
 	# the sounds started during the tick: update_crash_state and update_player_state play them only
 	# outside replays and once audio_carstate has run (byte_459D8)
 	for e in race.state.sound_events:
+		if e[0] >= RaceState.SOUND_PLUGIN:
+			continue  # a plugin's (SoundRegistry), not the original's
 		var handle := _get_var("word_43964" if e[1] == 0 else "word_4408C")
 		if _get_byte("is_in_replay") != 0:
 			continue
@@ -204,6 +214,89 @@ func tick(race: Race) -> void:
 			_call("audio_unk3", [e[2] & 0xFF, handle])  # it checks byte_459D8 itself
 	_call("audio_carstate", [])
 	_m.unlock()
+
+
+## A plugin's sound: audio_unk3(effect, the car's engine handle) during a race outside a stopped
+## replay, as update_player_state plays a hit (it checks byte_459D8 itself). Not the original's.
+## Car 0 the player, 1 the opponent (when there is one); no other has an engine handle.
+func play_effect(effect: int, car: int) -> bool:
+	if not _racing or not (car == 0 or (car == 1 and _race_ref.opponent != null)):
+		return false
+	_m.lock()
+	var played := _get_byte("is_in_replay") == 0
+	if played:
+		_call("audio_unk3", [effect & 0xFF, _get_var("word_43964" if car == 0 else "word_4408C")])
+	_m.unlock()
+	return played
+
+
+## A plugin's note (not the original's), in the menus or a race: on the AdLib `channel` (0-8) of its
+## chip with `instrument` an operator patch (11 bytes: the modulator's and the carrier's 20h, 40h, 60h,
+## 80h and E0h registers in turn, then C0h; DEFAULT_PATCH when it is not one), `velocity` lowering the
+## carrier's level; on the MT-32 MIDI channel `channel` (0-15; the game's parts are 1-8, its rhythm 9)
+## with `instrument` a program change (0-127) first when it is an int. The card's driver plays its song
+## and the race's sounds on the same voices, so either may cut the other.
+func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> bool:
+	if not ok or note < 0 or note > 127:
+		return false
+	velocity = clampi(velocity, 1, 127)
+	_m.lock()
+	if driver == "mt15":
+		channel &= 0x0F
+		if instrument is int:
+			_midi([0xC0 | channel, int(instrument) & 0x7F])
+		_midi([0x90 | channel, note, velocity])
+	else:
+		if channel < 0 or channel > 8:
+			_m.unlock()
+			return false
+		var patch := PackedByteArray(DEFAULT_PATCH)
+		if instrument is PackedByteArray and (instrument as PackedByteArray).size() == 11:
+			patch = instrument
+		var op: int = OPL_OPERATORS[channel]
+		for k in 5:
+			var mod := int(patch[k * 2])
+			var car := int(patch[k * 2 + 1])
+			if k == 1:  # 40h: the carrier's level lowered by the velocity
+				car = (car & 0xC0) | mini((car & 0x3F) + ((127 - velocity) >> 2), 0x3F)
+			_opl(OPL_PATCH_REGISTERS[k] + op, mod)
+			_opl(OPL_PATCH_REGISTERS[k] + op + 3, car)
+		_opl(0xC0 + channel, patch[10])
+		var freq := 440.0 * pow(2.0, (note - 69) / 12.0)
+		var block := 0
+		var fnum := roundi(freq * 1048576.0 / sample_rate)
+		while fnum > 1023 and block < 7:
+			block += 1
+			fnum = roundi(freq * (1 << (20 - block)) / sample_rate)
+		fnum = mini(fnum, 1023)
+		_opl(0xB0 + channel, 0)  # the note before let go, so the new one starts its attack
+		_opl(0xA0 + channel, fnum & 0xFF)
+		_opl_b0[channel] = (block << 2) | (fnum >> 8)
+		_opl(0xB0 + channel, 0x20 | _opl_b0[channel])
+	_m.unlock()
+	return true
+
+
+## The note `note` on `channel` let go (note_on's).
+func note_off(channel: int, note: int) -> void:
+	if not ok:
+		return
+	_m.lock()
+	if driver == "mt15":
+		_midi([0x80 | (channel & 0x0F), note & 0x7F, 0x40])
+	elif channel >= 0 and channel <= 8:
+		_opl(0xB0 + channel, _opl_b0[channel])
+	_m.unlock()
+
+
+func _opl(register: int, value: int) -> void:
+	_m.write_port(0x388, register)
+	_m.write_port(0x389, value)
+
+
+func _midi(bytes: Array) -> void:
+	for b in bytes:
+		_m.write_port(0x330, int(b))
 
 
 ## file_load_audiores (seg008): the voice file `voice` (load_voice_file: e.g. "skidms", ADSKIDMS.VCE for

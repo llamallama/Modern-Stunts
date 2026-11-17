@@ -2,6 +2,9 @@ class_name DriveCamera
 extends RefCounted
 ## The drive view's camera in the original's four modes (0 cockpit, 1 trackside, 2 chase, 3 track camera):
 ## the mode keys, the camera pose of modes 1-3 interpolated between ticks, and the frustum the dashboard sets.
+## Plugin cameras (ViewRegistry.cameras, not in the original) come after mode 3 on C: each acts as the
+## original mode it is `like` (race.camera.mode holds that, never a plugin camera), and its place(frame)
+## puts the camera after that mode's placement. Without plugin cameras C goes 0, 1, 2, 3, 0 as before.
 
 var _view: TrackView
 ## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
@@ -9,6 +12,8 @@ var _view: TrackView
 var _cam_prev := {}
 var _cam_cur := {}
 var _cam_index := -1  # the track camera (CameraRig.path_index) the current pose belongs to
+## The plugin camera in use (an index of ViewRegistry.cameras), -1 the original's mode.
+var plugin_camera := -1
 
 
 func _init(view: TrackView) -> void:
@@ -17,6 +22,7 @@ func _init(view: TrackView) -> void:
 
 ## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
 func set_mode(mode: int) -> void:
+	plugin_camera = -1
 	_view.race.camera.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	_view.camera.near = 0.02 if mode == 0 else 0.5
@@ -56,7 +62,13 @@ func key(code: String) -> void:
 	match code:
 		"c":
 			if not waiting:
-				set_mode((race.camera.mode + 1) % CameraRig.MODES)
+				var cams := _plugin_cameras()
+				if plugin_camera >= 0 and plugin_camera + 1 < cams.size():
+					set_plugin_camera(plugin_camera + 1)
+				elif plugin_camera < 0 and race.camera.mode == CameraRig.MODES - 1 and not cams.is_empty():
+					set_plugin_camera(0)
+				else:
+					set_mode(0 if plugin_camera >= 0 else (race.camera.mode + 1) % CameraRig.MODES)
 		"1", "2", "3", "4":
 			set_mode(int(code) - 1)
 		"d":
@@ -67,6 +79,31 @@ func key(code: String) -> void:
 				race.state.follow_opponent = not race.state.follow_opponent
 				refresh_pose(true)
 				apply_view()
+
+
+## The plugins' cameras (none on the direct way to a race).
+func _plugin_cameras() -> Array[Dictionary]:
+	return _view.views.cameras if _view.views != null else ([] as Array[Dictionary])
+
+
+## Plugin camera `index` (ViewRegistry.cameras) in use, as the original mode it is like.
+func set_plugin_camera(index: int) -> void:
+	set_mode(int(_plugin_cameras()[index]["like"]))
+	plugin_camera = index
+
+
+## The plugin camera's id, "" with the original's.
+func plugin_camera_id() -> String:
+	return str(_plugin_cameras()[plugin_camera]["id"]) if plugin_camera >= 0 else ""
+
+
+## The index of plugin camera `id` in ViewRegistry.cameras, -1 when there is none.
+func plugin_camera_index(id: String) -> int:
+	var cams := _plugin_cameras()
+	for i in cams.size():
+		if id != "" and str(cams[i]["id"]) == id:
+			return i
+	return -1
 
 
 ## run_game: the rows set_projection(0x23, h / 6, 0x140, h) is set with: the dashboard's top, or 0x97
@@ -138,3 +175,8 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			var tilt := lerpf(from.pitch * CarWheels.UNIT, to.pitch * CarWheels.UNIT, alpha)
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
+	if plugin_camera >= 0:
+		# the frame as it stands before the camera (the cars placed); race_frame gets it after the picture
+		var pose: Variant = (_plugin_cameras()[plugin_camera]["place"] as Callable).call(_view.plugin_views.frame(false))
+		if pose is Transform3D:
+			camera.global_transform = pose

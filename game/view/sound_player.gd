@@ -12,6 +12,8 @@ func build(parent: Node, backend: SoundBackend) -> void:
 	_player = AudioStreamPlayer.new()
 	_player.stream = backend.stream()
 	parent.add_child(_player)
+	if _player.stream == null:
+		return  # a backend with no stream of its own (a plugin's silent card)
 	_player.play()
 	backend.started(_player.get_stream_playback())
 
