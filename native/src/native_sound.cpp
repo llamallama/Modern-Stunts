@@ -81,10 +81,6 @@ void NativeSound::call_proc(int entry, const PackedInt32Array &args) {
 	core.call_proc(entry, to_args(args));
 }
 
-void NativeSound::call_far_proc(int offset, int segment, const PackedInt32Array &args) {
-	core.call_far_proc(offset, segment, to_args(args));
-}
-
 void NativeSound::run_from(int pc) {
 	core.pc = pc;
 	core.run();
@@ -92,10 +88,6 @@ void NativeSound::run_from(int pc) {
 
 int NativeSound::reg(int i) const {
 	return int(core.regs[i & 7]);
-}
-
-void NativeSound::set_reg(int i, int value) {
-	core.regs[i & 7] = value;
 }
 
 PackedInt32Array NativeSound::get_regs() const {
@@ -232,13 +224,7 @@ void NativeSound::produce(float *out, int frames) {
 PackedVector2Array NativeSound::render(int frames) {
 	std::vector<float> mono(size_t(std::max(frames, 0)));
 	produce(mono.data(), frames);
-	PackedVector2Array out;
-	out.resize(frames);
-	Vector2 *w = out.ptrw();
-	for (int i = 0; i < frames; i++) {
-		w[i] = Vector2(mono[size_t(i)], mono[size_t(i)]);
-	}
-	return out;
+	return stereo(mono.data(), frames);
 }
 
 int NativeSound::sample_rate() const {
@@ -260,10 +246,8 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_helpers", "sintab", "atantable_at", "filetemp_at"), &NativeSound::set_helpers);
 	ClassDB::bind_method(D_METHOD("set_file_loader", "loader"), &NativeSound::set_file_loader);
 	ClassDB::bind_method(D_METHOD("call_proc", "entry", "args"), &NativeSound::call_proc);
-	ClassDB::bind_method(D_METHOD("call_far_proc", "offset", "segment", "args"), &NativeSound::call_far_proc);
 	ClassDB::bind_method(D_METHOD("run_from", "pc"), &NativeSound::run_from);
 	ClassDB::bind_method(D_METHOD("reg", "i"), &NativeSound::reg);
-	ClassDB::bind_method(D_METHOD("set_reg", "i", "value"), &NativeSound::set_reg);
 	ClassDB::bind_method(D_METHOD("get_regs"), &NativeSound::get_regs);
 	ClassDB::bind_method(D_METHOD("set_regs", "values"), &NativeSound::set_regs);
 	ClassDB::bind_method(D_METHOD("get_flags"), &NativeSound::get_flags);

@@ -1,16 +1,13 @@
 #include "opl2.h"
 
+#include <algorithm>
+#include <vector>
+
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
 
 Opl2::Opl2() : chip(*this) {
-	chip.reset();
-}
-
-void Opl2::reset() {
-	timer_left[0] = timer_left[1] = -1;
-	pending_clocks = 0;
 	chip.reset();
 }
 
@@ -54,15 +51,17 @@ void Opl2::generate_into(float *out, int frames) {
 }
 
 PackedVector2Array Opl2::generate(int frames) {
+	std::vector<float> mono(size_t(std::max(frames, 0)));
+	generate_into(mono.data(), frames);
+	return stereo(mono.data(), frames);
+}
+
+PackedVector2Array godot::stereo(const float *mono, int frames) {
 	PackedVector2Array out;
 	out.resize(frames);
 	Vector2 *w = out.ptrw();
-	ymfm::ym3812::output_data data;
 	for (int i = 0; i < frames; i++) {
-		chip.generate(&data, 1);
-		run_timers(72);
-		float s = float(data.data[0]) / 32768.0f;
-		w[i] = Vector2(s, s);
+		w[i] = Vector2(mono[i], mono[i]);
 	}
 	return out;
 }
@@ -72,7 +71,6 @@ int Opl2::sample_rate() const {
 }
 
 void Opl2::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("reset"), &Opl2::reset);
 	ClassDB::bind_method(D_METHOD("write", "reg", "value"), &Opl2::write);
 	ClassDB::bind_method(D_METHOD("status"), &Opl2::status);
 	ClassDB::bind_method(D_METHOD("advance", "clocks"), &Opl2::advance);
