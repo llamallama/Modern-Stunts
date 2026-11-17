@@ -27,6 +27,9 @@ var placed: Array[Dictionary] = []
 ## nodes they made (not in `placed`: no view sectors, no animated paint).
 var models: ViewRegistry
 var plugin_models: Array[Node3D] = []
+## Set by TrackView: the track's plugin pieces (PieceMap), null for none; a piece's model is drawn in
+## place of its stand-in (and its overlay), the stand-in when it has none.
+var pieces: PieceMap
 
 
 ## The shapes are added to `parent`.
@@ -117,6 +120,8 @@ func _build_items() -> void:
 			var height := HILL_HEIGHT if terrain == 6 else 0.0
 			if terrain == 6:
 				_build_hill_base(obj[4], col, row)
+			if pieces != null and _piece_model(id, terrain, col, row, obj[1], height, obj[4]):
+				continue  # a plugin piece's model in place of its stand-in and overlay
 			if _plugin_model(false, id, item_at(col, row), terrain, col, row, obj[1], height, obj[4]):
 				continue  # the element and its overlay are the plugin's
 			_add_object(obj, col, row, height)
@@ -143,6 +148,34 @@ func _plugin_model(terrain: bool, id: int, track_id: int, terrain_id: int, col: 
 	node.rotation.y = -TAU * float(rotation) / 1024.0
 	_parent.add_child(node)
 	plugin_models.append(node)
+	return true
+
+
+## A plugin piece's model (TrackRegistry: model) on its anchor tile, placed as _plugin_model places
+## one; false when the tile has no piece or the piece no model.
+func _piece_model(id: int, terrain_id: int, col: int, row: int, rotation: int, height: float, span: int) -> bool:
+	var p := pieces.anchored(col, row)
+	var make: Variant = p["spec"].get("model") if not p.is_empty() else null
+	if not (make is Callable) or not (make as Callable).is_valid():
+		return false
+	var x := col + 0.5 + (0.5 if span & 2 else 0.0)
+	var z := row + 0.5 - (0.5 if span & 1 else 0.0)
+	var pos := Vector3(x * TILE, height * ShapeMesh.SCALE, -z * TILE)
+	var info := {"plugin": p["tile"]["plugin"], "piece": p["tile"]["piece"], "stand_in": p["tile"]["stand_in"], "id": id,
+		"track_id": item_at(col, row), "terrain": terrain_id, "col": col, "row": row, "rotation": rotation, "height": height,
+		"position": pos, "span": span}
+	info.make_read_only()
+	var node: Variant = (make as Callable).call(info)
+	if not (node is Node3D):
+		push_warning("[%s] track piece %s: its model made no Node3D; the stand-in drawn." % [p["tile"]["plugin"], p["tile"]["piece"]])
+		if node is Node:
+			(node as Node).free()
+		return false
+	var n := node as Node3D
+	n.position = pos
+	n.rotation.y = -TAU * float(rotation) / 1024.0
+	_parent.add_child(n)
+	plugin_models.append(n)
 	return true
 
 

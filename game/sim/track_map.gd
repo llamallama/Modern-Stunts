@@ -43,6 +43,9 @@ var sign_tiles := PackedByteArray()
 ## probe's result goes through it after build_track_object, so a plugin changes a point's surface,
 ## plane or walls (ice grip, wall heights) without touching the translated asm.
 var plugins: SimPlugins
+## The track's plugin pieces (PieceMap; TrackView), null for a track without: a probe on one of their
+## tiles goes through its piece's point callable after build_track_object (the stand-in's results).
+var pieces: PieceMap
 
 
 ## One of the 536 planes of GAME.PRE's `plan` chunk.
@@ -177,6 +180,8 @@ func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
 	hit.low_flag = r[8] != 0
 	hit.wall_orientation = r[9] & 0x3FF
 	hit.wall_start = Vector2(r[10], r[11])
+	if pieces != null:
+		pieces.point(hit, pos, prev)
 	if plugins != null:
 		plugins.track_point(hit, pos, prev)
 	return hit

@@ -36,6 +36,8 @@ extends RefCounted
 ## Simulation (sim: SimRegistry): routine layers, entity and attachment kinds, plugin race state; a
 ## hook marked `sim` in HOOKS, a layer, a kind or a state makes its plugin a sim plugin (mark_sim,
 ## sim_reason); sim_plugin_versions is what a replay made now records (ReplayFile's sidecar).
+## Track pieces (track: TrackRegistry): pieces on an original stand-in, a .TRX beside the .TRK; a race
+## on a track with them records their plugins (PieceMap.plugin_versions) as sim plugins are.
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
@@ -126,6 +128,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and declare_option: bool, choice, int and key settings on the plugin's settings screen",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
+	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
@@ -140,6 +143,8 @@ var game: Game
 var settings: GameSettings
 ## The simulation's plugin registry: routines, entity and attachment kinds, plugin state (SimRegistry).
 var sim := SimRegistry.new(self)
+## The plugins' track pieces (TrackRegistry): stand-ins in the .TRK, a .TRX sidecar beside it.
+var track := TrackRegistry.new(self)
 ## Every plugin found, in the order found.
 var found: Array[PluginInfo] = []
 ## The plugins running, in load order; one that fails leaves it.
@@ -449,6 +454,7 @@ func fail(info: PluginInfo, why: String) -> void:
 func shutdown() -> void:
 	_hooks = {}
 	sim.clear()
+	track.clear()
 	_services = {}
 	loaded.clear()
 	for info in found:

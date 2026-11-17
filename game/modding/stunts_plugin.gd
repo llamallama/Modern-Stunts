@@ -68,6 +68,9 @@ extends RefCounted
 ## kinds, their listeners and emit, streams, the card's effects and notes on the card's own voices
 ## mixed over the game's sound. None of it reaches the simulation.
 ##
+## Track pieces (host.track, TrackRegistry; feature "track_pieces"): add_piece in _plugin_loaded, a
+## piece standing on an original stand-in of its footprint; a race on a track with one records the
+## plugin in its replays and enters no high score table.
 ## Simulation (host.sim, SimRegistry; feature "sim"): replace_routine / wrap_routine a ported routine
 ## (SimRegistry.ROUTINES has each one's args and what it reads and writes), add_entity_kind and
 ## add_attachment_kind (the race's SimPlugins spawns and attaches them), register_sim_state for an
@@ -146,6 +149,12 @@ func add_entity_kind(kind: String, spec: Dictionary) -> bool:
 ## A car attachment kind (SimRegistry.add_attachment_kind: mount, radius, damage, once, tick, hit, node).
 func add_attachment_kind(kind: String, spec: Dictionary) -> bool:
 	return host.sim.add_attachment_kind(kind, spec, info.id)
+
+
+## Track piece `piece_name` (TrackRegistry.add_piece: stand_in, label, category, icon, model, point,
+## path): placed in the editor's plugin pages, kept in a .TRX beside the .TRK, which holds the stand-in.
+func add_piece(piece_name: String, spec: Dictionary) -> bool:
+	return host.track.add_piece(piece_name, spec, info.id)
 
 
 ## `object`'s script variables kept by the race's state copies (rewinds, replay jumps, Restart).

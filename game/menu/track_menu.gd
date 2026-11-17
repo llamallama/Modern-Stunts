@@ -110,10 +110,15 @@ func run(config: Dictionary, entry := 0) -> void:
 			if selected == 0:
 				var picked := await FileSelect.run(screen, menus.main_res, str(config["track_dir"]), ".trk", Menus.text(menus.main_res, "trk"))
 				config["track_dir"] = picked["path"]
-				if picked["ok"]:
+				var file := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk") if picked["ok"] else ""
+				# a track whose .TRX needs plugin pieces that are not here is not taken (not in the original)
+				var refused := false
+				if file != "":
+					refused = await menus.track_refused(Track.load_file(file))
+				if picked["ok"] and not refused:
 					config["track"] = picked["name"]
 					config.erase("track_data")  # a replay's track (Menus.take_replay) no longer
-					config["track_file"] = FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk")
+					config["track_file"] = file
 					break
 				drawn = 0xFF
 			elif selected == 1:

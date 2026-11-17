@@ -331,6 +331,22 @@ func replay_refused(replay: ReplayFile) -> bool:
 	return true
 
 
+## A track whose .TRX sidecar names plugins not running at its versions, or pieces they do not have,
+## or cannot be read (TrackRegistry.problem): a dialog in the original's look says which, until a
+## key; true then (the track is not taken). False for a track without a sidecar or one that loads.
+func track_refused(track: Track) -> bool:
+	if track == null or (track.pieces.is_empty() and track.sidecar_problem.is_empty()):
+		return false
+	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
+	if problem.is_empty():
+		return false
+	var text := "This track needs plugin]pieces that are not here:]}"
+	for line in problem.split("\n"):
+		text += line.left(38) + "]"
+	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
 ## (config "track_data", which stands for the track's file until another track is picked).
 static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
