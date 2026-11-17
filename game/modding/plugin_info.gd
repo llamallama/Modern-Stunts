@@ -28,6 +28,9 @@ extends RefCounted
 ##   "int"     "min", "max" (integers), "step" (default 1); default in the range (else min)
 ##   "key"     a key binding, kept as its name (OS.get_keycode_string: "H", "Space", "F5"); default ""
 ## label defaults to the key. StuntsPlugin.declare_option adds one from code.
+## "race" (bool): the option changes the race, so a replay's sidecar records its value and plays
+## with it (PluginHost.race_option_values); without it, every option but a "key" one of a plugin
+## that counts for replays (layers sim or track, or a sim_reason) does (affects_race).
 ## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
 ## a string of one ("1").
 ## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
@@ -165,6 +168,8 @@ func add_option(key: String, spec: Dictionary) -> String:
 			out["default"] = str(spec.get("default", ""))
 		_:
 			return "has no type bool, choice, int or key"
+	if spec.has("race"):
+		out["race"] = bool(spec["race"])
 	for i in options.size():
 		if options[i]["key"] == key:
 			options[i] = out
@@ -179,6 +184,44 @@ func option_spec(key: String) -> Dictionary:
 		if spec["key"] == key:
 			return spec
 	return {}
+
+
+## Option `spec` changes the race (its "race", else any but a key binding of a plugin with the sim
+## or track layer or a sim_reason).
+func affects_race(spec: Dictionary) -> bool:
+	if spec.has("race"):
+		return bool(spec["race"])
+	return str(spec.get("type", "")) != "key" and ("sim" in layers or "track" in layers or not sim_reason.is_empty())
+
+
+## The options that change the race (affects_race), in order.
+func race_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for spec in options:
+		if affects_race(spec):
+			out.append(spec)
+	return out
+
+
+## `v` is a value option `spec` takes (the right type, one of its choices, in its range).
+static func takes_value(spec: Dictionary, v: Variant) -> bool:
+	match str(spec.get("type", "")):
+		"bool":
+			return v is bool
+		"choice":
+			return v is String and v in spec["choices"]
+		"int":
+			return v is int and int(v) >= int(spec["min"]) and int(v) <= int(spec["max"])
+		"key":
+			return v is String
+	return false
+
+
+## `v` as option `spec` keeps it: the value when it takes it, an int's clamped, else the default.
+static func fit_value(spec: Dictionary, v: Variant) -> Variant:
+	if str(spec.get("type", "")) == "int" and (v is int or v is float):
+		return clampi(int(v), int(spec["min"]), int(spec["max"]))
+	return v if takes_value(spec, v) else spec.get("default")
 
 
 ## The entry script's path.

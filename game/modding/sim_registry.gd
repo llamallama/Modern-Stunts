@@ -29,6 +29,51 @@ extends RefCounted
 ## CarSim.attachments, kept by the state copies (SimPlugins: spawn, attach and how they are stepped).
 ## State (register_state): objects whose script variables the state copies keep beside the race's
 ## (StateCopy), so a replay jump, a rewind and Restart put them back.
+##
+## The order of one racing tick (Race.step; the start sequence and the wait at the line run none):
+##   stage / routine                 cars           when
+##   sim_before_player               -              each racing tick, the frame counted
+##   update_car_speed                player         player_op (not for a crashed player at rest:
+##                                                  player_op then returns before anything)
+##   upd_statef20_from_steer_input   player only    player_op (the opponent steers in opponent_op)
+##   update_grip                     player         player_op; called every tick, but off the ground
+##                                                  (no wheel on a surface) it only clears
+##                                                  front_wheel_angle and sliding
+##   wheel_pass (per wheel, again    player         update_player_state (CarWheels.move); each pass
+##     from wheel 0 when one                        may call plane_move, cross_plane, push_out, land
+##     returns true), suspension                    and wall; suspension per wheel after the passes
+##   hit_objects                     player         after the wheels (touches, car_car_speed_adjust,
+##                                                  collides, crash); not in the intro's drive
+##   finish_check                    player         TrackGuide.tail, after update_player_state
+##   update_car_speed, update_grip,  opponent       opponent_op, in that order, then its finish_check
+##     wheels as above, hit_objects
+##   sim_after_opponent              -              after opponent_op (after player_op without one)
+##   sim_after_camera                -              after the camera's follow step (sub_2298C)
+##   grip countdown, entities,       -              tick_end, after the debris: CarSim.set_grip's
+##     attachments, sim_tick_end                    ticks, then each entity's tick, move, contacts
+##   sim_event                       -              this tick's events, then audio_carstate
+## crash runs wherever a check fires (a wall, a landing, an object, the finish, the water).
+##
+## Skid and sliding (CarSim; the sound reads them after the tick, audio_carstate and audio_unk3):
+##   skid (field_CF), bits   set by                                 sound
+##     1     the engine runs  player_op / opponent_op each tick (0    the engine on (audio_op_unk) or
+##                            for a crashed car that has stopped)    off (audio_function2) on a change
+##     2     tyres on road    update_grip while sliding, not         the road skid (audio_op_unk5)
+##                            crashed, some wheel on ROAD
+##     4     tyres off road   the same with no wheel on ROAD         the off-road skid (audio_op_unk6)
+##                                                                   (neither 2 nor 4: audio_op_unk7
+##                                                                   stops the skid sound)
+##     0x10  a wall           wall                                   the wall hit (audio_op_unk4)
+##     0x20  a hard landing   land (a fall above 0xFA)               the landing bump (audio_op_unk3)
+##   0x10 and 0x20 go out as a RaceState.SOUND_HIT event at the end of update_player_state.
+##   sliding (car_slidingFlag): update_grip's demanded grip above the given grip (the player's; the
+##   opponent's is kept, false, unless a plugin's set_grip scale is on: then it slides the same way,
+##   not the original's); it makes the slip's speed loss and skid's 2 / 4, and the opponent never
+##   advances its guide point on a sharp angle while it is set. slip (field_42) is the slide's cut
+##   of the wheel angle, used up within update_grip; wheel_angle36 is the direction of travel off the
+##   body's (eased back by 15/16 each grounded tick), angle_z the body's turn in a large slide.
+##   A plugin making a car skid: CarSim.set_grip (a lower given grip: it slides when it turns), maybe
+##   a turn of wheel_angle36 (a car-car hit does that), rather than faking the steering.
 
 ## speed_steer_grip: update_car_speed, upd_statef20_from_steer_input, update_grip (CarSim.player_op,
 ## opponent_op).
@@ -48,7 +93,7 @@ const SPEED_STEER_GRIP := {
 	"update_grip": {
 		"args": "car: CarSim", "returns": "void", "wired": true,
 		"doc": "update_grip (CarSim._update_grip): grass slowdown, demanded against given grip, the front wheel angle, the slide",
-		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept), slip, skid",
+		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid",
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
 }
@@ -235,9 +280,12 @@ func routines_changed() -> bool:
 
 ## An entity kind (RaceState.entities; SimPlugins.spawn): spec {radius (world units, 0: never
 ## touches), damage (per contact), ttl (ticks, 0 forever), once (gone after its first contact),
+## ignore_owner (ticks the car that spawned it passes through it, -1 always, 0 never),
 ## tick: Callable(entity: Dictionary, race: Race) each racing tick before it moves by its vel,
-## hit: Callable(entity, car: CarSim, race) on a contact, node: Callable(entity) -> Node3D for the
-## view (PluginViews places it each picture)}. A sim registration.
+## hit: Callable(entity, car: CarSim, race[, owner: CarSim or null]) on each tick of a contact,
+## node: Callable(entity) -> Node3D for the view (PluginViews places it each picture), update:
+## Callable(entity, node: Node3D, frame: Dictionary) each picture once it is placed (a fade, a
+## shrink: view only, the entity a read-only copy)}. A sim registration.
 func add_entity_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 	return _add_kind(entity_kinds, "entity", kind, spec, owner)
 

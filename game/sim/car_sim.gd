@@ -105,6 +105,13 @@ var plugins: SimPlugins
 var plugin_data := {}
 var attachments: Array = []
 var damage := 0
+## A plugin's scale of the grip the tyres give (update_grip's car_surfacegrip_sum), 256 = 1x: the
+## original's path (no other arithmetic) unless a plugin sets it (set_grip); with grip_ticks > 0
+## it goes back to grip_back once that many racing ticks have ended (SimPlugins.tick_end). Kept by the
+## state copies, back to 1x at reset.
+var grip_scale := 256
+var grip_ticks := 0
+var grip_back := 256
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
 # The heading is in 1/1024 turns; 0 faces north and positive turns right.
@@ -160,6 +167,9 @@ func reset(pos: Vector3, heading: float) -> void:
 	if not attachments.is_empty():
 		attachments.clear()
 	damage = 0
+	grip_scale = 256
+	grip_ticks = 0
+	grip_back = 256
 	is_accelerating = false
 	speed_diff = 0
 	demanded_grip = 0
@@ -205,6 +215,23 @@ func body_basis() -> Basis:
 
 func mph() -> float:
 	return speed2 / 256.0
+
+
+## The grip the tyres give scaled by `scale` / 256 (0 none, 256 the original's, 512 twice): for
+## `ticks` racing ticks then back to the scale before (a skid on oil), or with ticks 0 lasting: from
+## now on, or, while a timed one runs, once it has passed (what it goes back to). For plugins
+## (SimPlugins counts the ticks); the opponent slides under it too (update_grip).
+func set_grip(scale: int, ticks := 0) -> void:
+	scale = maxi(0, scale)
+	if ticks > 0:
+		if grip_ticks == 0:
+			grip_back = grip_scale
+		grip_ticks = ticks
+		grip_scale = scale
+	else:
+		grip_back = scale
+		if grip_ticks == 0:  # a timed one running keeps its scale until it passes
+			grip_scale = scale
 
 
 ## Plugin `id`'s Dictionary of values for this car (plugin_data), made when first asked for.
@@ -475,7 +502,8 @@ func _update_steering(steer_input: int) -> void:
 ## update_grip (seg001.asm): grass slows the car; the grip the turn asks for (car_demandedGrip) against
 ## what the tyres give (car_surfacegrip_sum). For the player (the routine's flag 1) the steering wheel
 ## becomes the front wheel angle, cut back while sliding, and the slide turns the body (car_angle_z);
-## the opponent's front wheels follow its steering angle directly.
+## the opponent's front wheels follow its steering angle directly (and it slides only under a
+## plugin's grip scale, set_grip: not the original's, never in a vanilla race).
 func _update_grip() -> void:
 	if not on_ground:  # car_sumSurfAllWheels
 		front_wheel_angle = 0
@@ -491,6 +519,8 @@ func _update_grip() -> void:
 	var turn := _s16(absi(wheel)) >> 3
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
 	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
+	if grip_scale != 256:  # a plugin's (set_grip); never in a vanilla race
+		combined = _s16((combined * grip_scale) >> 8)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent:
@@ -504,12 +534,7 @@ func _update_grip() -> void:
 				heading_units = (heading_units - signi(off)) & 0x3FF
 		if _s16(demanded) > combined:
 			sliding = true
-			# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
-			var square := speed8 * speed8
-			wheel = _s16(int((combined << 8) / square) if square != 0 else 0)
-			if initial < 0:
-				wheel = _s16(-wheel)
-			wheel = _s16(_s16(wheel * 3) + initial) >> 2
+			wheel = _slide_wheel(initial, combined, speed8)
 			slip = _s16(initial - wheel)  # field_42
 		else:
 			sliding = false
@@ -542,6 +567,13 @@ func _update_grip() -> void:
 					speed2 = 0
 				wheel_angle36 = 0
 	else:
+		if grip_scale != 256 or sliding:
+			# not the original's: under a plugin's grip (set_grip) the opponent slides as the player
+			# does (the slip's speed loss and skid bits); its sliding is never set in a vanilla race,
+			# so this branch never runs there, and it goes back to false with the 1x grip
+			sliding = grip_scale != 256 and _s16(demanded) > combined
+			if sliding:
+				slip = _s16(initial - _slide_wheel(initial, combined, speed8))
 		front_wheel_angle = _s16(steering_angle << 2)
 		if angle_z != 0:
 			angle_z = _s16(angle_z * 15) >> 4
@@ -564,6 +596,17 @@ func _update_grip() -> void:
 			speed = 0
 			speed2 = 0
 	slip = 0
+
+
+## update_grip's wheel angle while sliding: what the given grip allows at this speed, a quarter of
+## the way back to the turn asked for.
+static func _slide_wheel(initial: int, combined: int, speed8: int) -> int:
+	# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
+	var square := speed8 * speed8
+	var wheel := _s16(int((combined << 8) / square) if square != 0 else 0)
+	if initial < 0:
+		wheel = _s16(-wheel)
+	return _s16(_s16(wheel * 3) + initial) >> 2
 
 
 ## update_grip's count of the wheels on grass.

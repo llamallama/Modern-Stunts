@@ -165,8 +165,10 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same with full 3D positions in world units (x east, y up, z north).
-func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
+## Same with full 3D positions in world units (x east, y up, z north); `hooks` false leaves out the
+## plugin pieces' point callables and the plugins' track_point hook (a query from the view:
+## SimPlugins.surface_at), so a piece's tiles give its stand-in's results.
+func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()
 	hit.surface = r[0]
@@ -180,9 +182,9 @@ func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
 	hit.low_flag = r[8] != 0
 	hit.wall_orientation = r[9] & 0x3FF
 	hit.wall_start = Vector2(r[10], r[11])
-	if pieces != null:
+	if pieces != null and hooks:
 		pieces.point(hit, pos, prev)
-	if plugins != null:
+	if plugins != null and hooks:
 		plugins.track_point(hit, pos, prev)
 	return hit
 
