@@ -76,6 +76,8 @@ static func mt32_roms() -> PackedStringArray:
 		dirs.append(ProjectSettings.globalize_path("res://.."))
 	for dir in dirs:
 		var roms := dir.path_join("roms").simplify_path()
+		if not DirAccess.dir_exists_absolute(roms):
+			continue
 		var found := PackedStringArray()
 		for f in DirAccess.get_files_at(roms):
 			if f.get_extension().to_lower() in ["rom", "bin"]:
