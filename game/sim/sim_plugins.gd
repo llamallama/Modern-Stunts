@@ -25,9 +25,11 @@ extends RefCounted
 ## owner's CarSim, or null, as a 4th argument when it takes one), the damage added to CarSim.damage,
 ## the events, then a `once` one goes.
 ## Grip (CarSim.set_grip): tick_end counts a car's grip_ticks down and puts grip_back at the end.
-## Queries for placing things (any time, the sim tick or the view: build_track_object keeps nothing
-## between calls, so a query changes no later probe): surface_at (the road under a point: surface,
-## height, plane), on_road (a point put on it), body_height (the car's body above its wheels).
+## Queries for placing things (build_track_object keeps nothing between calls, so a query changes no
+## later probe): surface_at (the road under a point: surface, height, plane), on_road (a point put on
+## it), body_height (the car's body above its wheels). In the sim (a tick, a hook, sim_reset) they run
+## the track_point hook as the wheels' probes do; from the view pass hooks false, so no sim plugin's
+## code runs at the picture rate (the surface then is the track's own, without the hook's changes).
 ## Events (EVENTS): read-only Dictionaries {kind, car (0 the player, 1 the opponent, -1 none), tick, ...}
 ## kept for the tick in `events` (the view and sound side read them after the tick) and given to the
 ## sim_event hook at its end. They only notify: the race is the same with or without listeners.
@@ -222,18 +224,20 @@ static func _car_index(car: CarSim) -> int:
 ## (TrackMap.ROAD, DIRT, ICE, GRASS, WATER; the track_point hook's result), height (the plane's height
 ## at pos.x, pos.z, world units), above (pos's height above the plane along its normal), plane (the
 ## plane index, 4 per plane), wall (the wall index, -1 none). Level ground at height 0 without a track.
-static func surface_at(race: Race, pos: Vector3i) -> Dictionary:
+## `hooks`: run the track_point hook (the sim; false from the view).
+static func surface_at(race: Race, pos: Vector3i, hooks := true) -> Dictionary:
 	var map := race.map
 	if map == null:
 		return {"surface": TrackMap.ROAD, "height": 0, "above": pos.y, "plane": 0, "wall": TrackMap.NO_WALL}
-	var hit := map.probe3(pos, pos)
+	var hit := map.probe3(pos, pos, hooks)
 	return {"surface": hit.surface, "height": floori(map.ground_height(hit, pos.x, pos.z)),
 		"above": map.height_above(hit, pos.x, pos.y, pos.z), "plane": hit.plane, "wall": hit.wall}
 
 
-## `pos` put down (or up) onto the road under it (surface_at's height), `lift` world units above.
-static func on_road(race: Race, pos: Vector3i, lift := 0) -> Vector3i:
-	return Vector3i(pos.x, int(surface_at(race, pos)["height"]) + lift, pos.z)
+## `pos` put down (or up) onto the road under it (surface_at's height), `lift` world units above;
+## `hooks` as surface_at's.
+static func on_road(race: Race, pos: Vector3i, lift := 0, hooks := true) -> Vector3i:
+	return Vector3i(pos.x, int(surface_at(race, pos, hooks)["height"]) + lift, pos.z)
 
 
 ## How far car `car`'s body (car_posWorld1 >> 6, what _pos64, mount_point and the contacts use) is

@@ -36,8 +36,9 @@ extends RefCounted
 ## Simulation (sim: SimRegistry): routine layers, entity and attachment kinds, plugin race state; a
 ## hook marked `sim` in HOOKS, a layer, a kind or a state makes its plugin a sim plugin (mark_sim,
 ## sim_reason); sim_plugin_versions is what a replay made now records (ReplayFile's sidecar), with
-## race_option_values (the values of their options that change the race); a replay's own values
-## stand in for the settings while it plays (use_race_options; StuntsPlugin.get_option).
+## race_option_values (the values of their options that change the race); the race's values (a
+## replay's own while it plays, else the settings' at its start) stand in for the settings until it
+## ends (use_race_options; StuntsPlugin.get_option), so Restart and a replay saved from it agree.
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
@@ -265,8 +266,9 @@ static func replay_version(info: PluginInfo) -> String:
 
 
 ## The values of the options that change the race (PluginInfo.race_options) of each plugin
-## sim_plugin_versions names, as get_option gives them now (a replay's while it plays): id -> {key:
-## value}, plugins without such options left out. What a replay made now records.
+## sim_plugin_versions names, as get_option gives them now (fitted to the option, PluginInfo.
+## fit_value, as get_option gives a race option; the race's while one runs): id -> {key: value},
+## plugins without such options left out. What a replay made now records.
 func race_option_values() -> Dictionary:
 	var out := {}
 	for id: String in sim_plugin_versions():
@@ -275,14 +277,14 @@ func race_option_values() -> Dictionary:
 			continue
 		var values := {}
 		for spec in info.race_options():
-			values[spec["key"]] = PluginInfo.fit_value(spec, info.plugin.get_option(spec["key"]))
+			values[spec["key"]] = info.plugin.get_option(spec["key"])
 		if not values.is_empty():
 			out[id] = values
 	return out
 
 
-## `values` (a replay's race_option_values) stand in for the settings' (get_option) until
-## end_race_options(by) with the same `by` (the race's view); {} for none.
+## `values` (race_option_values: a replay's, or the settings' as a race begins) stand in for the
+## settings' (get_option) until end_race_options(by) with the same `by` (the race's view); {} for none.
 func use_race_options(values: Dictionary, by: Object) -> void:
 	_race_options = values.duplicate(true)
 	_race_options_by = by.get_instance_id() if by != null else 0
@@ -302,13 +304,17 @@ func race_option(id: String, key: String) -> Array:
 
 
 ## Why recorded race option values `values` (id -> {key: value}) of a replay naming `named` (id ->
-## version) cannot be played with the plugins running: a value an option does not take, an option
-## not there or not changing the race, a race option of a named plugin without a value.
+## version) cannot be played with the plugins running: values for a plugin it does not name, a value
+## an option does not take, an option not there or not changing the race, a race option of a named
+## plugin without a value.
 func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for id: String in values:
+		if not named.has(id):
+			lines.append("%s: options, not in it" % id)
+			continue
 		var info := _find(id)
-		if info == null or info.plugin == null or not named.has(id):
+		if info == null or info.plugin == null:
 			continue  # plugin_problem names the plugin itself
 		for key: String in values[id]:
 			var spec := info.option_spec(key)

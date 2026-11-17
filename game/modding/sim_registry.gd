@@ -67,7 +67,8 @@ extends RefCounted
 ##     0x20  a hard landing   land (a fall above 0xFA)               the landing bump (audio_op_unk3)
 ##   0x10 and 0x20 go out as a RaceState.SOUND_HIT event at the end of update_player_state.
 ##   sliding (car_slidingFlag): update_grip's demanded grip above the given grip (the player's; the
-##   opponent's is kept); it makes the slip's speed loss and skid's 2 / 4, and the opponent never
+##   opponent's is kept, false, unless a plugin's set_grip scale is on: then it slides the same way,
+##   not the original's); it makes the slip's speed loss and skid's 2 / 4, and the opponent never
 ##   advances its guide point on a sharp angle while it is set. slip (field_42) is the slide's cut
 ##   of the wheel angle, used up within update_grip; wheel_angle36 is the direction of travel off the
 ##   body's (eased back by 15/16 each grounded tick), angle_z the body's turn in a large slide.
@@ -92,7 +93,7 @@ const SPEED_STEER_GRIP := {
 	"update_grip": {
 		"args": "car: CarSim", "returns": "void", "wired": true,
 		"doc": "update_grip (CarSim._update_grip): grass slowdown, demanded against given grip, the front wheel angle, the slide",
-		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept), slip, skid",
+		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid",
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
 }

@@ -96,21 +96,25 @@ func path(relative: String) -> String:
 
 
 ## This plugin's option `key` from user://settings.cfg ([plugin.<id>]), else `default` (without one
-## the declared default). While a replay plays, an option that changes the race (PluginInfo.
-## affects_race) gives the replay's recorded value (PluginHost.race_option) and the settings stay as
-## they are. Without a Game (a headless check) the default.
+## the declared default). An option that changes the race (PluginInfo.affects_race) gives a value
+## the option takes (PluginInfo.fit_value: an int clamped, else the default for one it does not),
+## and during a race the race's (PluginHost.race_option: a replay's recorded one while it plays, else
+## the one at the race's start, so a set_option then changes the next race), the settings untouched.
+## Without a Game (a headless check) the default.
 func get_option(key: String, default: Variant = null) -> Variant:
 	if info == null:
 		return default
+	var spec := info.option_spec(key)
 	if default == null:
-		default = info.option_spec(key).get("default")
+		default = spec.get("default")
 	if host != null:
 		var recorded := host.race_option(info.id, key)
 		if not recorded.is_empty():
 			return recorded[0]
-	if game == null or game.settings == null:
-		return default
-	return game.settings.plugin_option(info.id, key, default)
+	var v: Variant = default
+	if game != null and game.settings != null:
+		v = game.settings.plugin_option(info.id, key, default)
+	return PluginInfo.fit_value(spec, v) if not spec.is_empty() and info.affects_race(spec) else v
 
 
 ## Declares option `key` for the settings screen: spec {"type": "bool" | "choice" | "int" | "key",

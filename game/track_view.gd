@@ -105,7 +105,8 @@ var replay_recorded := 0
 ## filtered and its plugin side made): what a replay saved from it names (ReplayFile's sidecar).
 var race_plugins := {}
 ## Their options' values that change the race (PluginHost.race_option_values; a replay's own while
-## it plays, use_race_options): what a replay saved from it records.
+## it plays, else the settings' at the start; use_race_options keeps them for the race, Restart
+## included): what a replay saved from it records.
 var race_options := {}
 var replaybar_toggle := true
 var replay_ended := false
@@ -291,8 +292,10 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
 			driver = null
 	if plugins != null:
-		# a replay's recorded race options stand in for the settings while this race lasts
-		plugins.use_race_options(replay.options if replay != null else {}, self)
+		# the race's options (a replay's recorded ones, else the settings' now) stand in for the
+		# settings while this race lasts, Restart included
+		plugins.use_race_options({}, self)
+		plugins.use_race_options(replay.options if replay != null else plugins.race_option_values(), self)
 		# the plugins' car_data filter: the race's car values, for every car or one
 		car = plugins.sim.filter_car(car, car_id, "player")
 		if opp_car != null:
