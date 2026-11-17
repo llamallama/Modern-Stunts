@@ -11,7 +11,9 @@ extends Node
 ## "mouse:left" / "mouse:right" / "mouse:middle"), and either a code (a pressable action: the BIOS
 ## key code the menus get, or a code past BIOS_END for one the original has no key for) or none (a
 ## held action: the race's input bits, Ctrl in the replay panel, the mouse buttons, plugin actions).
-## The race's held actions carry their input byte bit.
+## The race's held actions carry their input byte bit. A plugin's action with a code is pressable in
+## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
+## any group, has a per-tick bit (plugin_bit).
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
@@ -19,23 +21,28 @@ extends Node
 ## action (GameSettings.input_bindings): bind() sets and saves them, reset() goes back to the
 ## defaults. A key matches a binding with the same modifiers first, else one without modifiers.
 ## Menus (menu_code, MenuScreen._input): a key gives its own BIOS code (bios_code) as the original's
-## keyboard buffer does, unless a pressable action of the menu_groups (in their order) binds it: then
-## its own code when it is one of that action's default keys, else the action's code; a default key
-## of a group's pressable action that the action no longer binds gives nothing (it was moved). While
+## keyboard buffer does, unless a pressable action of the menu_groups (in their order, then "plugin")
+## binds it: then its own code when it is one of a core action's default keys, else the action's
+## code; a default key of a core group's pressable action that the action no longer binds gives
+## nothing (it was moved). While
 ## text_entry (ReadLine) every key gives its own code. With the default bindings every key gives its
-## own code.
+## own code. A screen that sets menu_groups (the track editor, the replay panel) has its dialogs
+## (Dialog, FileSelect) look up MENU_GROUPS alone, so a key moved off an editor action works there.
 ## Devices (plugins: the controller plugin): set_held(action, source, on) holds an action for a
 ## source; press_first(actions) is a button's press (and each repeat) for the actions it is bound
 ## to: while the menus are up (menus_on) the code of the first pressable one of the first of the
 ## menu_groups goes into the menus' key queue (take_codes), as one key gives one code; otherwise
 ## device_pressed goes to the race (TrackView) for each. move_pointer moves the menus' pointer.
-## Each frame (_process, before the menus and the race read their input) the input_frame hook runs,
-## then the actions held now are compared with the last frame's: just_pressed / just_released and
-## the action_pressed / action_released hooks.
+## Each frame (update: from MenuScreen.frame as the menus resume, which is before any _process, else
+## from _process, before the race reads its input; once a frame) the input_frame hook runs, then the
+## actions held now are compared with the last frame's: just_pressed / just_released and the
+## action_pressed / action_released hooks.
 ## The race (TrackView): race_input() is the input byte held now (accelerate before brake, left before
 ## right, as the original); tick_input() passes it through the race_input FILTER hook for each tick
 ## and keeps the plugin actions held then (tick_plugin_bits, a bit per plugin action in the order
 ## added: plugin_bit), so a recording can store them beside the .RPL. The .RPL keeps one byte per tick.
+## A filter that changes a tick's byte makes the launch count as one with a sim plugin
+## (PluginHost.input_changed, any_sim_plugin_on).
 
 ## BIOS codes end here; codes from BIOS_END on are the router's own (actions with no key in the
 ## original, such as the track editor's scroll bar steps).
@@ -49,6 +56,8 @@ const MODIFIERS := KEY_MASK_SHIFT | KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_META
 const GROUPS := ["race", "camera", "replay", "menu", "editor", "pointer", "debug", "plugin"]
 ## The groups whose pressable actions the race takes keys for.
 const RACE_GROUPS := ["race", "camera", "debug"]
+## The menus' own groups (menu_groups at the start, and in dialogs).
+const MENU_GROUPS := ["menu"]
 const ACTIONS := {
 	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
 	"race_brake": {"group": "race", "label": "Brake / reverse", "keys": ["Down"], "bit": 0x02},
@@ -143,6 +152,8 @@ var _pressed := {}
 var _released := {}
 var _codes: Array[int] = []
 var _pointer := Vector2.ZERO
+## The process frame update ran last (once a frame).
+var _updated := -1
 
 
 func _init(game_settings: GameSettings = null) -> void:
@@ -154,9 +165,10 @@ func _init(game_settings: GameSettings = null) -> void:
 
 
 ## A plugin's action `action` (best "<plugin id>.<name>"): spec {label, keys (default keys, may be
-## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action)}.
-## Its keys are the saved ones when settings.cfg has them. False, with a warning, when the name is
-## taken or empty.
+## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action,
+## its code going to the menus; in group "plugin" looked up after the menu_groups)}. Its keys are the
+## saved ones when settings.cfg has them; it gets the next per-tick bit (plugin_bit) whatever its
+## group. False, with a warning, when the name is taken or empty.
 func add_action(action: String, spec := {}) -> bool:
 	if action.is_empty() or actions.has(action):
 		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
@@ -165,8 +177,7 @@ func add_action(action: String, spec := {}) -> bool:
 	if not entry.has("group"):
 		entry["group"] = "plugin"
 	_add(action, entry)
-	if entry["group"] == "plugin":
-		plugin_actions.append(action)
+	plugin_actions.append(action)
 	return true
 
 
@@ -271,7 +282,7 @@ func press(action: String) -> void:
 ## pressable one, by the menu_groups' order, into their key queue; in the race device_pressed for each.
 func press_first(bound: PackedStringArray) -> void:
 	if menus_on:
-		for group in menu_groups:
+		for group in _menu_lookup():
 			for action in bound:
 				var entry: Dictionary = actions.get(action, {})
 				if not entry.is_empty() and entry["group"] == group and int(entry.get("code", 0)) != 0:
@@ -281,6 +292,13 @@ func press_first(bound: PackedStringArray) -> void:
 	for action in bound:
 		if actions.has(action):
 			device_pressed.emit(action)
+
+
+## The menus' groups to look up: menu_groups, then "plugin".
+func _menu_lookup() -> PackedStringArray:
+	var groups := menu_groups.duplicate()
+	groups.append("plugin")
+	return groups
 
 
 ## The menus' mouse pointer moved by `by` original pixels (a device's).
@@ -300,6 +318,16 @@ func pointer_buttons() -> int:
 	return (1 if held("pointer_left") else 0) | (2 if held("pointer_right") else 0)
 
 
+## Mouse button event `event` is a press of pointer_left or pointer_right (their bound buttons).
+func pointer_pressed(event: InputEventMouseButton) -> bool:
+	if not event.pressed:
+		return false
+	for action in ["pointer_left", "pointer_right"]:
+		if -int(event.button_index) in (actions[action]["bound"] as Array):
+			return true
+	return false
+
+
 ## The codes devices pressed for the menus, taken.
 func take_codes() -> Array[int]:
 	var out := _codes
@@ -316,12 +344,15 @@ func menu_code(event: InputEventKey) -> int:
 		last_key = b
 	if text_entry:
 		return raw
-	var found := _lookup(b, menu_groups)
+	var found := _lookup(b, _menu_lookup())
 	if found == "":
 		return raw
 	if found == "-":
 		return 0
-	return raw if _hits(b, actions[found]["default"]) else int(actions[found]["code"])
+	# a core action's default key gives its own code (the original's); a plugin's action its code
+	if actions[found]["group"] != "plugin" and _hits(b, actions[found]["default"]):
+		return raw
+	return int(actions[found]["code"])
 
 
 ## The race's pressable action of key event `event` (RACE_GROUPS), "" for another key.
@@ -349,7 +380,10 @@ func race_input() -> int:
 func tick_input(input: int, tick: int) -> int:
 	tick_plugin_bits = plugin_bits()
 	if host != null:
-		input = int(host.filter_hook("race_input", input, [tick])) & 0xFF
+		var out := int(host.filter_hook("race_input", input, [tick])) & 0xFF
+		if out != input:
+			host.input_changed = true
+		input = out
 	return input
 
 
@@ -368,6 +402,15 @@ func plugin_bit(action: String) -> int:
 
 
 func _process(delta: float) -> void:
+	update(delta)
+
+
+## This frame's input_frame hook and just_pressed / just_released (once a frame: the first call).
+func update(delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _updated:
+		return
+	_updated = frame
 	if host != null:
 		host.call_hook("input_frame", [self, delta])
 	_pressed.clear()
@@ -471,7 +514,8 @@ func _add(action: String, spec: Dictionary) -> void:
 
 
 ## The pressable action of `groups` (in order) binding `b`: its name; "-" when a group's action has
-## `b` among its defaults but no longer binds it (moved: the key gives nothing); "" for none.
+## `b` among its defaults but no longer binds it (moved: the key gives nothing; not for group
+## "plugin", whose keys have no meaning of the original's to take away); "" for none.
 func _lookup(b: int, groups: PackedStringArray) -> String:
 	for group in groups:
 		var moved := false
@@ -483,7 +527,7 @@ func _lookup(b: int, groups: PackedStringArray) -> String:
 				var bound: Array = entry["bound"]
 				if (exact and b in bound) or (not exact and (b & KEY_CODE_MASK) in bound):
 					return action
-				if exact and _hits(b, entry["default"]):
+				if exact and group != "plugin" and _hits(b, entry["default"]):
 					moved = true
 		if moved:
 			return "-"

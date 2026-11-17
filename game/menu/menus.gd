@@ -55,7 +55,8 @@ var screens := {
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
-## their index ("mop"), Controls and Graphics greyed (a deviation); "card" is the sound card button
+## their index ("mop"), Controls (until a plugin runs it: the controller plugin) and Graphics greyed
+## (a deviation); "card" is the sound card button
 ## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
 ## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is

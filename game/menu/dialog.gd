@@ -10,6 +10,8 @@ extends RefCounted
 ## positions into `extra`; 4 shows the box for 8 counts of the 20 Hz counter (40 ticks, sub_2EB1E)
 ## and returns 1. With `save` the screen under the box comes back afterwards.
 ## For kind 2 a non-zero `extra[i]` greys button i out (performGraphColor) and skips it.
+## Kinds 1 and 2 take the menus' keys (InputRouter.MENU_GROUPS), also over the track editor or the
+## replay panel.
 
 const DIALOG_FNT_COLOUR := 15  # dialog_fnt_colour
 const BACK_COLOUR := 0  # word_3EB90
@@ -112,6 +114,10 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 		for j in n:
 			bx2[j] = bx1[j] + w
 	var result := 1
+	# the menus' own keys, also over the track editor or the replay panel (InputRouter.MENU_GROUPS)
+	var groups := screen.input.menu_groups
+	if kind == 1 or kind == 2:
+		screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
 	match kind:
 		0:
 			return 0
@@ -133,6 +139,7 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 			while waited < 40:
 				await screen.frame()
 				waited += screen.timer_get_delta()
+	screen.input.menu_groups = groups
 	if save:
 		_restore(video, saved)
 	return result

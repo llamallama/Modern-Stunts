@@ -165,6 +165,15 @@ func _tell(hook: String, extra := {}) -> void:
 	plugins.call_hook(hook, [about])
 
 
+## The player's end in the race on screen as it happens (RaceState.end_kind: 1 crash, 2 into water,
+## 3 finish, 4 Esc, the time limit or a full replay buffer; 0 none, or no race), for plugins that act
+## at the moment (race_end comes once the drive is over).
+func race_end_kind() -> int:
+	if _race == null or not is_instance_valid(_race) or _race.race == null:
+		return 0
+	return _race.race.state.end_kind
+
+
 ## race_end: the drive's end, or the demo's.
 func _tell_end() -> void:
 	var state: RaceState = _race.race.state if _race.race != null else null

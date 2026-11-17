@@ -437,7 +437,7 @@ func _keyboard_input() -> int:
 func _process_drive(delta: float) -> void:
 	if demo:
 		# loc_2217D: a held key or mouse button, or the replay at its end, ends the demo
-		if _keyboard_input() != 0 or Input.get_mouse_button_mask() != 0 or replay_ended:
+		if _keyboard_input() != 0 or router.pointer_buttons() != 0 or replay_ended:
 			_end_demo()
 			return
 	if race.state.replaying:
@@ -782,13 +782,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		# mouse button, ends the demo
 		if event is InputEventKey and event.pressed and not event.echo and not event.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK]:
 			_end_demo()
-		elif event is InputEventMouseButton and event.pressed:
+		elif event is InputEventMouseButton and router.pointer_pressed(event):
 			_end_demo()
 		return
 	if _drive and not _free and event is InputEventMouse:
 		# the mouse only flies the free camera, never the car's view; run_game's left or right
 		# button (mouse_butstate & 3) ends the start sequence
-		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if event is InputEventMouseButton and router.pointer_pressed(event):
 			_skip_intro_key(KEY_NONE)
 		return
 	free_camera.input(event, _drive)
@@ -827,7 +827,7 @@ func _race_action(action: String, keycode: Key) -> void:
 
 ## A device pressed `action` (InputRouter.device_pressed) while the race takes input: in the demo it
 ## ends it, as a key does; a pressable race action acts as its key; a held race action ends the start
-## sequence, as any other key.
+## sequence, as any other key; pointer_left / pointer_right end it as the mouse's buttons do.
 func _device_action(action: String) -> void:
 	if not is_processing_unhandled_input() or not router.has_action(action):
 		return
@@ -835,6 +835,10 @@ func _device_action(action: String) -> void:
 		_end_demo()
 		return
 	var group := str(router.actions[action]["group"])
+	if group == "pointer":
+		if _drive and not _free and action in ["pointer_left", "pointer_right"]:
+			_skip_intro_key(KEY_NONE)
+		return
 	if not group in InputRouter.RACE_GROUPS:
 		return
 	_race_action(action if int(router.actions[action].get("code", 0)) != 0 else "", KEY_NONE)

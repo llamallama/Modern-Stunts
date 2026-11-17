@@ -7,7 +7,7 @@ extends StuntsPlugin
 ##                        is logged and, with the controller plugin on, the controller rumbles
 ##                        (its "controller.rumble" service)
 ##   _race_input          the race's input byte for each tick, FILTER: returned as it is (a plugin
-##                        that changes it changes the race: a "sim" layer plugin); here it counts
+##                        that changes it changes the race and counts as a sim plugin); here it counts
 ##                        the ticks the horn was held at (game.input.tick_plugin_bits, the bit of
 ##                        game.input.plugin_bit), as a recording beside the .RPL could keep them
 ##   _race_end            says how many ticks honked

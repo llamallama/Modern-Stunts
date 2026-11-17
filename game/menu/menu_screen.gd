@@ -103,6 +103,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	palette = game_palette
 	if input == null:
 		input = InputRouter.new()
+		add_child(input)
 	font = GameFont.load_file(dir.path_join("FONTDEF.FNT"))
 	var main := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if main != null:
@@ -247,6 +248,9 @@ func _pixel() -> Vector2:
 func frame() -> void:
 	refresh()
 	await get_tree().process_frame
+	# process_frame comes before every _process: the router's frame (devices, hooks) first
+	if input != null:
+		input.update(get_process_delta_time())
 
 
 ## timer_get_delta: hundredths of a second since the last call (the timer interrupt runs at

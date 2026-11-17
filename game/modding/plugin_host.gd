@@ -49,7 +49,8 @@ const API_VERSION := 1
 const API_OLDEST := 1
 ## What a plugin says it touches (plugin.cfg's layers): advisory labels, not enforced; recording
 ## (which plugins a replay needs) and the high-score rule (a race with a "sim" plugin on never enters
-## the high score tables) go by them.
+## the high score tables) go by them, and the high-score rule also by a race_input filter that
+## changed the input (input_changed).
 const LAYERS := ["input", "menu", "data", "view", "sound", "sim", "track"]
 ## The hook kinds (HOOKS).
 const AWAIT := "await"
@@ -74,7 +75,7 @@ const HOOKS := {
 	"input_frame": {"kind": CALL, "args": "input: InputRouter, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)"},
 	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device"},
 	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame"},
-	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; a sim plugin's"},
+	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
@@ -100,6 +101,9 @@ var settings: GameSettings
 var found: Array[PluginInfo] = []
 ## The plugins running, in load order; one that fails leaves it.
 var loaded: Array[PluginInfo] = []
+## A race_input filter changed a tick's input byte (InputRouter.tick_input): from then on the launch
+## counts as one with a sim plugin (any_sim_plugin_on), whatever the plugin's layers say.
+var input_changed := false
 ## Hook name -> [[order, sequence, Callable, owner id, warned], ...], sorted; replaced, never changed
 ## in place, so a hook running while one joins or leaves goes on with the list it began with.
 var _hooks := {}
@@ -178,9 +182,12 @@ func load_enabled() -> void:
 		print("Plugins: ", ", ".join(titles))
 
 
-## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay):
-## the race is not vanilla, no high scores.
+## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay), or
+## a race_input filter has changed the race's input (input_changed): the race is not vanilla, no
+## high scores.
 func any_sim_plugin_on() -> bool:
+	if input_changed:
+		return true
 	for info in found:
 		if info.plugin != null and "sim" in info.layers:
 			return true

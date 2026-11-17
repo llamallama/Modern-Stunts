@@ -15,9 +15,14 @@ extends StuntsPlugin
 ## the race's input bits from the sticks among them), and coming down it is a press (press_first:
 ## the menus' key code, the race's camera keys, Esc, the start sequence), repeated while held in the
 ## menus for the actions in "repeat" (moving through menus, the editor's cursor and scroll bars).
+## The actions are read from game.input when a controller connects and again whenever their number
+## changes (plugins loaded after this one add theirs). A stick or trigger counts only once it has
+## been seen near its rest (within the threshold), so a raw axis resting at -1 on a controller
+## Godot has no mapping for holds nothing.
 ## Rumble: the service "controller.rumble" (rumble(weak, strong, seconds, device = -1: the controller
 ## used last), stop_rumble(device = -1)) for other plugins; here a crash, a fall into water and a
-## finish of the player's drive (race_end) rumble.
+## finish of the player's drive (not a replay or the demo) rumble at the moment they happen
+## (Game.race_end_kind turning from 0, watched each frame).
 ## The Options menu's Controls button (greyed in the game without it) opens its pages (controls_page.gd):
 ## the controllers connected, rumble on or off, each action's controller buttons and keyboard keys
 ## (a press adds a button or key, or takes it off when it is there), all back to the defaults.
@@ -51,9 +56,16 @@ var rumble_on := true
 var last_device := -1
 ## The Controls pages wait for a button: nothing is fed meanwhile.
 var capturing := false
-## Device -> {entry, bindings: action -> Array, by_binding: name -> PackedStringArray, state, timer}.
+## Device -> {entry, bindings: action -> Array, by_binding: name -> PackedStringArray, state, timer,
+## armed: axis -> true once seen near its rest}.
 var _devices := {}
 var _repeat := {}
+## game.input's number of actions when the bindings were last built.
+var _action_count := -1
+## The player drives (race_start, race_restart, race_resume; not a replay or the demo) and the
+## player's end seen so far (Game.race_end_kind).
+var _driving := false
+var _end_kind := 0
 
 
 func _plugin_loaded() -> void:
@@ -91,6 +103,9 @@ func _game_quit() -> void:
 
 
 func _input_frame(input: InputRouter, delta: float) -> void:
+	_watch_end()
+	if input.order.size() != _action_count:
+		_rebuild()
 	if capturing:
 		return
 	var rate := float(data.get("repeat_rate", 0.08))
@@ -123,10 +138,41 @@ func _input_frame(input: InputRouter, delta: float) -> void:
 			input.set_held(action, source, held)
 
 
-func _race_end(race: Dictionary) -> void:
-	if race.get("replay", false) or race.get("demo", false):
+func _race_start(_race: Dictionary) -> void:
+	_drive_on()
+
+
+func _race_restart(_race: Dictionary) -> void:
+	_drive_on()
+
+
+func _race_resume(_race: Dictionary) -> void:
+	_drive_on()
+
+
+func _replay_start(_race: Dictionary) -> void:
+	_driving = false
+
+
+func _race_end(_race: Dictionary) -> void:
+	_watch_end()
+	_driving = false
+
+
+func _drive_on() -> void:
+	_driving = true
+	_end_kind = game.race_end_kind()
+
+
+## The player's crash, fall into water or finish rumbles in the frame it happens.
+func _watch_end() -> void:
+	if not _driving:
 		return
-	match int(race.get("end_kind", 0)):
+	var kind: int = game.race_end_kind()
+	if kind == _end_kind:
+		return
+	_end_kind = kind
+	match kind:
 		1:
 			rumble(0.5, 1.0, 0.6)  # a crash
 		2:
@@ -215,7 +261,12 @@ func binding_on(device: int, binding: String) -> bool:
 		axis = binding.left(-1)
 	if not AXES.has(axis):
 		return false
-	return Input.get_joy_axis(device, AXES[axis]) * sign > threshold
+	var value := Input.get_joy_axis(device, AXES[axis])
+	if absf(value) <= threshold:
+		if _devices.has(device):
+			_devices[device]["armed"][axis] = true
+		return false
+	return value * sign > threshold and (not _devices.has(device) or _devices[device]["armed"].has(axis))
 
 
 ## Everything controller `device` holds let go (InputRouter.release_source) and its bindings taken as
@@ -248,11 +299,12 @@ func _connect(device: int) -> void:
 		if entry.has("placeholder"):
 			log_warning("controller %d (%s): its mapping is a placeholder, see controllers.json" % [device, entry.get("name", "")])
 	log_info("controller %d: %s as %s (GUID %s, USB %04x:%04x)" % [device, Input.get_joy_name(device), entry.get("name", "?"), guid, ids.x, ids.y])
-	_devices[device] = {"entry": entry, "bindings": {}, "by_binding": {}, "state": {}, "timer": {}}
+	_devices[device] = {"entry": entry, "bindings": {}, "by_binding": {}, "state": {}, "timer": {}, "armed": {}}
 	_rebuild_device(device)
 
 
 func _rebuild() -> void:
+	_action_count = game.input.order.size()
 	for device: int in _devices:
 		_rebuild_device(device)
 

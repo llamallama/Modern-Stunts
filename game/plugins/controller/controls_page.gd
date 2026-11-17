@@ -7,8 +7,9 @@ extends RefCounted
 ##   group's actions, PER_PAGE at a time ("More" turns the page), each with what is bound to it, and
 ##   back to the defaults (every action's)
 ##   an action picked: a box asks for a button or a stick direction (or a key); the one pressed is
-##   added to the action, or taken off when it is there. Esc (or, for a controller, 5 seconds of
-##   nothing) leaves it as it was.
+##   added to the action, or taken off when it is there. Esc (a key, or a controller's button for
+##   it) or 5 seconds of nothing leaves it as it was. A key with modifiers is bound with them
+##   (Shift+F1); a modifier let go with no other key is bound alone (Ctrl).
 ## Controller bindings are kept by main.gd (settings.cfg [plugin.controller] bindings), keys by the
 ## game's InputRouter ([input]).
 
@@ -161,16 +162,33 @@ func _wait_button(action: String) -> void:
 
 func _wait_key(action: String) -> void:
 	var input: InputRouter = plugin.game.input
-	await Dialog.show(screen, 0, true, "%s]}Press a key: it is added, or taken off when it is there.]Esc: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a key: it is added, or taken off when it is there.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	while screen.read_key() != 0:
 		pass
 	input.last_key = 0
-	while input.last_key == 0:
+	var key := 0
+	var modifier := KEY_NONE
+	var waited := 0.0
+	screen.timer_get_delta()
+	while key == 0 and waited < WAIT_SECONDS:
 		await screen.frame()
-	var key := input.last_key
+		waited += screen.timer_get_delta() / 100.0
+		var last := input.last_key
+		input.last_key = 0
+		if last != 0 and (last & KEY_CODE_MASK) in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+			# a modifier: the key that comes with it, or itself when let go first
+			modifier = (last & KEY_CODE_MASK) as Key
+			waited = 0.0
+		elif last != 0:
+			key = last
+		elif modifier != KEY_NONE and not Input.is_key_pressed(modifier):
+			key = modifier
+		elif modifier == KEY_NONE and _esc():
+			# a controller's Esc (the menus' key queue); the keyboard's comes as last_key
+			key = KEY_ESCAPE
 	while screen.read_key() != 0:
 		pass
-	if (key & KEY_CODE_MASK) != KEY_ESCAPE:
+	if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE:
 		var name := InputRouter.binding_name(key)
 		var keys := input.bindings(action)
 		if name in keys:
