@@ -168,11 +168,11 @@ func _build_ui(car_id: String) -> void:
 	_opponent = CheckButton.new()
 	_opponent.text = "Opponent (OPP1)"
 	_opponent.toggled.connect(func(_on: bool) -> void:
-		await _stop_song()
+		_stop_song()
 		_new_race())
 	race_row.add_child(_opponent)
 	_add_button(race_row, "Restart race", func() -> void:
-		await _stop_song()
+		_stop_song()
 		_new_race())
 	box.add_child(race_row)
 
@@ -212,25 +212,14 @@ func _add_button(parent: Node, text: String, pressed: Callable, width := 180) ->
 	parent.add_child(b)
 
 
-## The menus' order (audio_unload, then file_load_audiores): the playing song fades out before the
-## next one loads.
+## A hard switch (not the menus' fade): the playing song stops at once, then the next one loads.
 func _play_song(part: String) -> void:
-	await _stop_song()
+	_stop_song()
 	_sound.play_song("skid" + part.to_lower(), "skidms", part)
 
 
-## audio_unload as Menus.audio_unload does it: the song stops and its fade runs out (3 s at most).
 func _stop_song() -> void:
-	if not _sound.song_loaded():
-		return
-	_sound.stop_song()
-	var waited := 0.0
-	while _sound.busy():
-		if waited > 3.0:
-			_sound.finish_waits()
-			break
-		await get_tree().process_frame
-		waited += get_process_delta_time()
+	_sound.stop_song_now()
 
 
 ## A new race: the car at the start line (as game/tools/sound_wav.gd places it), racing at once.

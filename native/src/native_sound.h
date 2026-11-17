@@ -79,6 +79,9 @@ public:
 	void set_timer_waits(bool on);
 	bool is_waiting() const;
 	void finish_waits();
+	// the soundboard's hard song switch: the MT-32 plays every queued MIDI message at once and the next
+	// bytes reach it now
+	void flush_midi();
 	void lock();
 	void unlock();
 	// the next frames samples, the timer callbacks run at their rate in between

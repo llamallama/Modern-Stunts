@@ -347,6 +347,13 @@ void NativeSound::finish_waits() {
 	core.finish_waits();
 }
 
+void NativeSound::flush_midi() {
+	if (synth) {
+		synth->flushMIDIQueue();
+	}
+	midi_time = double(produced);
+}
+
 void NativeSound::lock() {
 	mutex.lock();
 }
@@ -445,6 +452,7 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_timer_waits", "on"), &NativeSound::set_timer_waits);
 	ClassDB::bind_method(D_METHOD("is_waiting"), &NativeSound::is_waiting);
 	ClassDB::bind_method(D_METHOD("finish_waits"), &NativeSound::finish_waits);
+	ClassDB::bind_method(D_METHOD("flush_midi"), &NativeSound::flush_midi);
 	ClassDB::bind_method(D_METHOD("lock"), &NativeSound::lock);
 	ClassDB::bind_method(D_METHOD("unlock"), &NativeSound::unlock);
 	ClassDB::bind_method(D_METHOD("render", "frames"), &NativeSound::render);
