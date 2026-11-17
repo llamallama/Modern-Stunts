@@ -79,8 +79,7 @@ public:
 	void set_timer_waits(bool on);
 	bool is_waiting() const;
 	void finish_waits();
-	// the soundboard's hard song switch: the MT-32 plays every queued MIDI message at once and the next
-	// bytes reach it now
+	// the soundboard's hard song switch: the MT-32 plays every queued MIDI message at once
 	void flush_midi();
 	void lock();
 	void unlock();
@@ -114,10 +113,9 @@ private:
 	void port_out(int port, int value);
 	int pit_count() const;
 
-	// the MT-32: Munt and its MIDI input, and when the next byte reaches it (in samples)
+	// the MT-32: Munt and its MIDI input
 	std::unique_ptr<MT32Emu::Synth> synth;
 	std::unique_ptr<MT32Emu::DefaultMidiStreamParser> midi;
-	double midi_time = 0.0;
 	// the MPU-401: bytes to read at 330h (acknowledgements), UART mode
 	std::deque<int> mpu_in;
 	bool uart = false;

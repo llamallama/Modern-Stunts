@@ -246,7 +246,7 @@ func _stop_song() -> void:
 
 
 ## The soundboard's hard switch (not the original's): the song stops with its fade's steps at once,
-## and the MT-32 plays them now rather than spaced out by the driver's waits.
+## and the MT-32 plays the queued messages now.
 func stop_song_now() -> void:
 	if not ok or not _song:
 		return

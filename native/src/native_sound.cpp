@@ -116,7 +116,8 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 // (the driver's detection counts on it). The MPU-401 (status 331h: bit 7 clear when a byte waits at 330h,
 // bit 6 clear when it takes one; it acknowledges each command with FEh, in UART mode only a reset). The
 // timer chip's channel 2: each read of its count takes one of its clocks (about a microsecond, like the
-// AdLib's), which is the MT-32 driver's wait and the time its next MIDI byte reaches the MT-32.
+// AdLib's), so the MT-32 driver's waits end. Each MIDI byte reaches the MT-32 at the sample it is written
+// at: the driver's waits do not delay it, as on a PC the timer interrupt (the song) plays on during them.
 int NativeSound::port_in(int port) {
 	switch (port) {
 		case OPL_PORT:
@@ -136,7 +137,6 @@ int NativeSound::port_in(int port) {
 			int value = pit_read_high ? pit_latch >> 8 : pit_latch & 0xFF;
 			pit_read_high = !pit_read_high;
 			pit_clocks++;
-			midi_time += sample_rate() / PIT_HZ;
 			return value;
 		}
 		case 0x61:
@@ -158,9 +158,8 @@ void NativeSound::port_out(int port, int value) {
 			break;
 		case MPU_PORT:
 			if (midi) {
-				midi_time = std::max(midi_time, double(produced));
 				const MT32Emu::Bit8u byte = MT32Emu::Bit8u(value);
-				midi->setTimestamp(MT32Emu::Bit32u(int64_t(midi_time)));
+				midi->setTimestamp(MT32Emu::Bit32u(produced));
 				midi->parseStream(&byte, 1);
 			}
 			break;
@@ -351,7 +350,6 @@ void NativeSound::flush_midi() {
 	if (synth) {
 		synth->flushMIDIQueue();
 	}
-	midi_time = double(produced);
 }
 
 void NativeSound::lock() {
