@@ -26,8 +26,9 @@ extends RefCounted
 ## channel with an operator patch, or an MT-32 MIDI channel with a program; game.sound_card says which).
 ## Menu songs (play_song, the menu_song FILTER hook): Menus.file_load_audiores's song file, voice file
 ## and part go through the hook as a Dictionary {song, voice, part, stream}; a plugin changes the names
-## (other files of the game folder) or sets stream to an AudioStream, which then plays looped on the
-## music switch in the card's place until audio_unload. A key the hook's result lacks keeps its value.
+## (other songs of the game files, GameFiles: a plugin's own .KMS too; voices only the game folder's)
+## or sets stream to an AudioStream, which then plays looped on the music switch in the card's place
+## until audio_unload. A key the hook's result lacks keeps its value.
 
 ## At most this many plugin sounds at once; the oldest stops for a new one.
 const VOICES := 16

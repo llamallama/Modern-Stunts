@@ -65,7 +65,8 @@ func stopped() -> void:
 
 
 ## file_load_audiores: a menu song by the original's names (song file, voice file, part, e.g.
-## "skidtitl", "skidms", "TITL"), playing until stop_song.
+## "skidtitl", "skidms", "TITL"), playing until stop_song. A backend reads the song file through
+## GameFiles (as Sound._read_file does), so a plugin's song stands in for the original's.
 func play_song(_song: String, _voice: String, _part: String) -> void:
 	pass
 
