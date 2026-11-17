@@ -7,7 +7,7 @@ Faithful reimplementation of Stunts in Godot 4.4, loading the original's files f
 - Port the routine from `reference/restunts/src/restunts/asmorig/` (read-only; `grep -a`) with its exact numbers. Never use the restunts C, Chocolate Stunts or values tuned to screenshots. Flag any deviation when made and list it below.
 - Checks: none by default. When needed, take the shortest path (one `ONLY=` job, one tick with `FROM`, a car placed by hand), run only this area's checks, one fix round, then ask. No full test or render runs. No new tools without a yes.
 - Run the core check first; stop if it fails. Look at screenshots before judging them, side by side with the reference (ignore Chocolate's horizon, clouds and replay label).
-- Git: start sessions on main. Feature work goes in `git worktree add -b <f> scratch/<f> main`, never committed on main. Commit messages end with exactly `this code is AI slop not fit for human consumption`, never Co-Authored-By.
+- Git: start sessions on main. Feature work goes in `git worktree add -b <f> scratch/<f> main`, never committed on main; on merge, delete its worktree and branch (unless it has uncommitted changes). Commit messages end with exactly `this code is AI slop not fit for human consumption`, never Co-Authored-By.
 - The game: launch with `--window=1920x1440`; never comment on whether its window is open or has closed; never kill processes you didn't start. "record" means launch with `--record=FILE`. Delete captures once their issue is fixed.
 - Change nothing outside this folder without asking. Controls work with arrow keys only. The simulation stays fixed-rate with no scene tree. Screens stay swappable for later plugins.
 - Keep PROGRESS.md and this file current, in the same step, with no history.
