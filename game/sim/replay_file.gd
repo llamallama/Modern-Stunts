@@ -6,12 +6,14 @@ extends RefCounted
 ## track (td14_elem_map_main and td15_terr_map_main, 1802 bytes as in a .TRK), then td16_rpl_buffer:
 ## one byte per game tick, the input update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33,
 ## plus 0x10 and 0x20 for the gear keys).
-## A replay made with sim or track plugins on (PluginHost.sim_plugin_versions) has a sidecar beside it
+## A replay made with sim or track plugins on (TrackView.race_plugins) has a sidecar beside it
 ## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
 ## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
 ## each tick's action bits. The .RPL itself stays the original's; a vanilla replay has no sidecar, and
-## writing one without plugins removes a sidecar left there. A replay whose sidecar names a plugin that
-## is not running at that version is refused (plugin_problem; the menus say why).
+## writing one without plugins removes a sidecar left there. A replay is refused (plugin_problem; the
+## menus say why) when its sidecar names a plugin that is not running at that version (or failed, or
+## no longer failed), when a sim or track plugin is running that it does not name (a vanilla replay
+## with one on), or when its sidecar cannot be read or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -79,6 +81,11 @@ func read_sidecar(path: String) -> void:
 		push_warning("%s: its plugin sidecar cannot be read; refused." % file)
 		plugins = {"?": "an unreadable sidecar"}
 		return
+	var format := int(cfg.get_value("sidecar", "format", 0))
+	if format != SIDECAR_FORMAT:
+		push_warning("%s: a sidecar of format %d (this game reads %d); refused." % [file, format, SIDECAR_FORMAT])
+		plugins = {"?": "sidecar format %d" % format}
+		return
 	for id in (cfg.get_section_keys("plugins") if cfg.has_section("plugins") else PackedStringArray()):
 		plugins[id] = str(cfg.get_value("plugins", id, ""))
 	action_names = PackedStringArray(cfg.get_value("actions", "names", PackedStringArray()))
@@ -91,13 +98,12 @@ func read_sidecar(path: String) -> void:
 
 
 ## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
-## `versions` (PluginHost.sim_plugin_versions), the action names by bit and the first `frames` bits.
+## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
+## names by bit and the first `frames` bits. Returns 0, or the error of the write or removal.
 static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
-		if not old.is_empty():
-			DirAccess.remove_absolute(old)
-		return 0
+		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
 	var cfg := ConfigFile.new()
 	cfg.set_value("sidecar", "format", SIDECAR_FORMAT)
 	cfg.set_value("sidecar", "frames", frames)
@@ -113,16 +119,21 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 
 
 ## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
-## names that is not running, or at another version.
+## names that is not running, or at another version or failed state (PluginHost.replay_version), then
+## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name.
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
 		var want := str(plugins[id])
 		var info := host.info_of(id) if host != null else null
-		if info == null or info.plugin == null or not info.failed.is_empty():
+		if info == null or info.plugin == null:
 			lines.append("%s %s (not on)" % [id, want])
-		elif info.version != want:
-			lines.append("%s %s (on: %s)" % [id, want, info.version])
+		elif PluginHost.replay_version(info) != want:
+			lines.append("%s %s (on: %s)" % [id, want, PluginHost.replay_version(info)])
+	var now := host.sim_plugin_versions() if host != null else {}
+	for id: String in now:
+		if not plugins.has(id):
+			lines.append("%s %s (on, not in it)" % [id, now[id]])
 	return "\n".join(lines)
 
 

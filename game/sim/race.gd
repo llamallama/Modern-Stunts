@@ -83,11 +83,11 @@ func place(pos: Vector3, heading: float) -> void:
 
 ## init_game_state(-1) after the start sequence, or a start with no sequence: the car stands at the
 ## start line and the race waits for the first input.
-func start_waiting(pos: Vector3, heading: float) -> void:
+func start_waiting(pos: Vector3, heading: float, with_plugins := true) -> void:
 	_start_pos = pos
 	_start_heading = heading
 	state.set_input_mode(0)
-	_reset(pos, heading)
+	_reset(pos, heading, with_plugins)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
 	if opponent != null:
@@ -95,9 +95,11 @@ func start_waiting(pos: Vector3, heading: float) -> void:
 
 
 ## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car starts 240 units further
-## back and 0x580 (1/64 units) higher, on the truck's deck, and the ramp lowers.
+## back and 0x580 (1/64 units) higher, on the truck's deck, and the ramp lowers. The plugins' reset
+## (sim_reset) runs once the car stands on the deck, so what they attach stays through the sequence;
+## skip_intro's init_game_state runs it again.
 func begin_intro(pos: Vector3, heading: float) -> void:
-	start_waiting(pos, heading)
+	start_waiting(pos, heading, false)
 	var angle: int = map.vm.get_var("track_angle")
 	var x := pos.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), -240)
 	var z := pos.z + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), -240)
@@ -110,9 +112,11 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	state.intro_active = true
 	intro_stage = 1
 	ramp_angle = 0
+	if plugins != null:
+		plugins.reset(self)
 
 
-func _reset(pos: Vector3, heading: float) -> void:
+func _reset(pos: Vector3, heading: float, with_plugins := true) -> void:
 	state.reset(map.signs.size() if map != null else 0)
 	intro_stage = 0
 	ramp_angle = 0
@@ -120,7 +124,7 @@ func _reset(pos: Vector3, heading: float) -> void:
 	if opponent != null:
 		_place_opponent()
 	camera.reset(map)
-	if plugins != null:
+	if plugins != null and with_plugins:
 		plugins.reset(self)
 
 
@@ -237,16 +241,23 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 
 
 ## replay_unk2 while driving: the tick's input into td16_rpl_buffer (game_recordedframes on by one).
+## update_crash_state(4): the player leaves the race (the time limit, Esc, the full buffer's Yes, the
+## replay panel's Return to Evaluation and Main Menu), through the plugins' crash entry when there are
+## plugins.
+func leave() -> void:
+	if plugins == null:
+		player.crash(4)
+	else:
+		plugins.crash.call(player, 4, "")
+
+
 ## Returns 1 when the buffer is full for the first time (the "rbf" question, nothing recorded), 2 at
 ## the time limit (1500 seconds: update_crash_state(4)), else 0. When full again it moves on by 30
 ## seconds: the copies and the inputs move down, game_frame and elapsed_time1 by as much. With plugins
 ## the tick's plugin action `bits` go into rpl_bits beside it.
 func record(input: int, bits := 0) -> int:
 	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
-		if plugins == null:
-			player.crash(4)
-		else:
-			plugins.crash.call(player, 4, "")
+		leave()
 		return 2
 	if rpl.size() == ReplayFile.BUFFER_SIZE:
 		if state.elapsed_time1 == 0 and not buffer_asked:

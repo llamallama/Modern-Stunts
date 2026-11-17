@@ -42,10 +42,10 @@ extends RefCounted
 ## shutdown).
 ## Game files: a plugin's plugin.cfg `data` / `data_below` folders become GameFiles layers right
 ## before its _plugin_loaded; a layer that changes vanilla race data makes it a sim plugin.
-## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks and services
-## go, the Plugins page says why (PluginInfo.failed). Its object stays (PluginInfo.plugin), so what it
-## put in the core's registries (and its game files) still works, and it still counts for
-## any_sim_plugin_on.
+## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks, services and
+## sim routine layers go, the Plugins page says why (PluginInfo.failed). Its object stays
+## (PluginInfo.plugin), so its entity and attachment kinds, state and game files still work, and it
+## still counts for any_sim_plugin_on; a replay records it as failed (replay_version).
 ## Quit (shutdown, Game after game_quit): the hooks, services and plugin objects let go (a plugin
 ## and the host hold each other) and the temporary data folder removed.
 
@@ -233,16 +233,22 @@ func any_sim_plugin_on() -> bool:
 
 
 ## The sim and track plugins loaded (any_sim_plugin_on's plugins, and the "track" layer's): id ->
-## version, in load order; what a replay made now needs (ReplayFile's sidecar).
+## replay_version, in load order; what a replay made now needs (ReplayFile's sidecar).
 func sim_plugin_versions() -> Dictionary:
 	var out := {}
 	for info in loaded:
 		if _counts_for_replay(info):
-			out[info.id] = info.version
+			out[info.id] = replay_version(info)
 	for info in found:
 		if info.plugin != null and not out.has(info.id) and _counts_for_replay(info):
-			out[info.id] = info.version
+			out[info.id] = replay_version(info)
 	return out
+
+
+## What a replay records for plugin `info`: its version, with " failed" once it failed (its routine
+## layers and sim hooks gone, its kinds and game files still there: a race unlike the running one's).
+static func replay_version(info: PluginInfo) -> String:
+	return info.version + (" failed" if not info.failed.is_empty() else "")
 
 
 static func _counts_for_replay(info: PluginInfo) -> bool:
@@ -415,8 +421,9 @@ func data_dir(id: String) -> String:
 	return dir
 
 
-## Plugin `info` taken out: it cannot work (`why`, shown on the Plugins page). Its hooks and services
-## go; its object stays (info.plugin), so what it already put in the core's registries still works.
+## Plugin `info` taken out: it cannot work (`why`, shown on the Plugins page). Its hooks, services and
+## sim routine layers go (a race made from now on runs without them); its object stays (info.plugin),
+## so its entity and attachment kinds, state and game files still work.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
@@ -427,6 +434,7 @@ func fail(info: PluginInfo, why: String) -> void:
 	for id in _services.keys():
 		if _services[id][1] == info.id:
 			_services.erase(id)
+	sim.remove_owner(info.id)
 	loaded.erase(info)
 
 

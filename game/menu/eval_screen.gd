@@ -143,6 +143,8 @@ func _run(config: Dictionary) -> int:
 	# a race with a sim plugin on (or a replay's of one, which needs it on) never enters a .HIG table
 	if menus.game != null and menus.game.plugins != null and menus.game.plugins.any_sim_plugin_on():
 		table = 0xFF
+	if view != null and view.race != null and view.race.plugins != null and view.race.plugins.registry.changes_race():
+		table = 0xFF  # a registration no plugin owns (owner "") still changed this race
 	if table != 0xFF:
 		var hig := HighScores.file_for(screen.data_dir, str(config["track_dir"]), str(config["track"]))
 		if not _hs.load(hig) and not _hs.write_empty(hig):

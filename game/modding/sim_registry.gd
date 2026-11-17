@@ -281,12 +281,18 @@ func for_race() -> SimPlugins:
 
 ## Anything for the race: a routine layer, a kind, a state, a sim hook or sim_event joined.
 func active() -> bool:
+	return changes_race() or (host != null and host.joined("sim_event"))
+
+
+## Something that can change the race, whoever registered it: a routine layer, a kind, a state or a
+## sim hook joined (not sim_event, which only notifies). EvalScreen: no high score then.
+func changes_race() -> bool:
 	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty():
 		return true
 	if host == null:
 		return false
 	for hook: String in PluginHost.HOOKS:
-		if (PluginHost.HOOKS[hook].get("sim", false) or hook == "sim_event") and host.joined(hook):
+		if PluginHost.HOOKS[hook].get("sim", false) and host.joined(hook):
 			return true
 	return false
 

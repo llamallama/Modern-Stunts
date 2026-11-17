@@ -37,6 +37,8 @@ var _frame := {}
 var _alpha := 1.0
 ## Entity or attachment id -> its Node3D (sim kinds with a node).
 var _sim_nodes := {}
+## SimPlugins.generation when _sim_nodes were made.
+var _sim_generation := -1
 
 
 func _init(view: TrackView, plugin_host: PluginHost, views: ViewRegistry) -> void:
@@ -138,6 +140,12 @@ func frame(keep := true) -> Dictionary:
 ## The sim entities' and attachments' nodes placed for this picture (their kinds' `node`).
 func _place_sim_nodes(sp: SimPlugins) -> void:
 	var race := _view.race
+	if sp.generation != _sim_generation:
+		# a reset or a jump back: an id may now be another thing's
+		_sim_generation = sp.generation
+		for id in _sim_nodes:
+			(_sim_nodes[id] as Node).queue_free()
+		_sim_nodes.clear()
 	var seen := {}
 	for e: Dictionary in race.state.entities:
 		var node := _sim_node(e, sp.registry.entity_kinds.get(e["kind"], {}))

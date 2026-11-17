@@ -790,7 +790,7 @@ func _finish_check() -> void:
 ## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
 ## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
 ## towards the end of the race.
-## With plugins the callers (CarSim, CarWheels, Race, _finish_check) go through plugins.crash
+## With plugins the callers (CarSim, CarWheels, Race.leave for every crash(4), _finish_check) go through plugins.crash
 ## (SimRegistry's crash entry), whose default is this routine.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:

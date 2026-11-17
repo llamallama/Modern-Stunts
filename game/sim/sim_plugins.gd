@@ -52,6 +52,9 @@ var _last_piece := PackedInt32Array([0, 0])
 var _last_near := 0
 ## Plugin state objects the state copies keep (SimRegistry.register_state).
 var state_objects: Array = []
+## Counts the resets and state copies put back (resync): the ids of entities and attachments may be
+## given again after one (RaceState.entity_serial goes back), so PluginViews makes its nodes anew.
+var generation := 0
 
 # --- speed_steer_grip routines ---
 var update_car_speed: Callable
@@ -151,6 +154,7 @@ func reset(race: Race) -> void:
 ## After a state copy is put back (StateCopy.restore): the change trackers from the race as it is
 ## now, so the jump itself makes no event.
 func resync(race: Race) -> void:
+	generation += 1
 	_last_near = race.state.opponent_near
 	for i in mini(race.cars.size(), 2):
 		_last_penalty[i] = race.cars[i].guide.penalty
@@ -234,18 +238,20 @@ static func mount_point(car: CarSim, a: Dictionary) -> Vector3i:
 	return Mat14.mul_vector(a["mount"] as Vector3i, m) + car._pos64()
 
 
+## Each entity there when the step begins, in order, once (one spawned during the step waits for
+## the next tick; one removed before its turn is passed over): its tick, its move, its contacts, its ttl.
 func _step_entities(race: Race) -> void:
 	var list := race.state.entities
 	if list.is_empty():
 		return
-	var i := 0
-	while i < list.size():
-		var e: Dictionary = list[i]
+	for e: Dictionary in list.duplicate():
+		if _index_of(list, e) < 0:
+			continue  # removed by an earlier one's tick or contact
 		var spec: Dictionary = registry.entity_kinds.get(e["kind"], {})
 		var tick: Variant = spec.get("tick")
 		if tick is Callable and (tick as Callable).is_valid():
 			(tick as Callable).call(e, race)
-		if i >= list.size() or not is_same(list[i], e):
+		if _index_of(list, e) < 0:
 			continue  # its tick removed it
 		e["pos"] = (e["pos"] as Vector3i) + (e["vel"] as Vector3i)
 		var gone := false
@@ -260,22 +266,24 @@ func _step_entities(race: Race) -> void:
 			e["ttl"] = int(e["ttl"]) - 1
 			gone = int(e["ttl"]) == 0
 		if gone:
-			list.remove_at(i)
-		else:
-			i += 1
+			var at := _index_of(list, e)
+			if at >= 0:
+				list.remove_at(at)
 
 
+## Each car's attachments as _step_entities steps the entities: those there when the step begins,
+## each once.
 func _step_attachments(race: Race) -> void:
 	for car in race.cars:
 		var list := car.attachments
-		var i := 0
-		while i < list.size():
-			var a: Dictionary = list[i]
+		for a: Dictionary in list.duplicate():
+			if _index_of(list, a) < 0:
+				continue
 			var spec: Dictionary = registry.attachment_kinds.get(a["kind"], {})
 			var tick: Variant = spec.get("tick")
 			if tick is Callable and (tick as Callable).is_valid():
 				(tick as Callable).call(a, car, race)
-			if i >= list.size() or not is_same(list[i], a):
+			if _index_of(list, a) < 0:
 				continue
 			var gone := false
 			if int(a["radius"]) > 0:
@@ -287,9 +295,17 @@ func _step_attachments(race: Race) -> void:
 							gone = true
 							break
 			if gone:
-				list.remove_at(i)
-			else:
-				i += 1
+				var i := _index_of(list, a)
+				if i >= 0:
+					list.remove_at(i)
+
+
+## Where `thing` (this very Dictionary) is in `list`, -1 when it is not.
+static func _index_of(list: Array, thing: Dictionary) -> int:
+	for i in list.size():
+		if is_same(list[i], thing):
+			return i
+	return -1
 
 
 func _contact(race: Race, source: Dictionary, what: String, spec: Dictionary, car: CarSim, owner: CarSim) -> void:

@@ -101,6 +101,9 @@ var replay_stopped := true
 var replay_fast := false
 var replay_target := 0
 var replay_recorded := 0
+## The sim and track plugins this race runs with (PluginHost.sim_plugin_versions once its cars are
+## filtered and its plugin side made): what a replay saved from it names (ReplayFile's sidecar).
+var race_plugins := {}
 var replaybar_toggle := true
 var replay_ended := false
 ## The drive stopped to ask "rbf" (the replay buffer is full; byte_46467).
@@ -290,6 +293,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	race = Race.new(map, car, driver, opp_car)
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
+		race_plugins = plugins.sim_plugin_versions()
 	sim = race.player
 	if map != null:
 		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)
@@ -713,7 +717,7 @@ func view_replay() -> void:
 func answer_buffer_full(stop: bool) -> void:
 	buffer_full = false
 	if stop:
-		race.player.crash(4)
+		race.leave()
 		_escape_to_replay()
 		return
 	if race.sound != null:
@@ -867,7 +871,7 @@ func _race_action(action: String, keycode: Key) -> void:
 			# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
 			# goes on in replay mode under the replay panel (the menus' ReplayPanel)
 			if from_menu and not halted and race != null and not race.state.replaying:
-				race.player.crash(4)
+				race.leave()
 				_escape_to_replay()
 		"debug_reset":
 			if _drive and Debug.ENABLED and not _recorder.replaying:
