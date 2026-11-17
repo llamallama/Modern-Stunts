@@ -164,6 +164,11 @@ func refresh() -> void:
 	_layout()
 
 
+## The screen is see-through (set_see_through).
+func is_see_through() -> bool:
+	return _see_through
+
+
 ## The screen clear where `video`'s layer is set, so the race under it shows (no black around it).
 func set_see_through(on: bool) -> void:
 	_see_through = on

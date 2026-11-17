@@ -13,7 +13,8 @@ extends Node
 ## held action: the race's input bits, Ctrl in the replay panel, the mouse buttons, plugin actions).
 ## The race's held actions carry their input byte bit. A plugin's action with a code is pressable in
 ## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
-## any group, has a per-tick bit (plugin_bit).
+## any group, has a per-tick bit (plugin_bit), and may name default controller buttons (pad,
+## PAD_BUTTONS, pad_defaults) for a controller plugin to bind.
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
@@ -117,6 +118,15 @@ const ACTIONS := {
 	"debug_reset": {"group": "debug", "label": "Reset the car (debug)", "keys": ["Backspace"], "code": 0x08},
 }
 ## The race's held actions in the order race_input reads them: [action, the one it excludes].
+## A plugin action's default controller buttons (add_action's pad) by place, not by any controller's
+## labels: the four face buttons (bottom: Xbox A, PlayStation Cross, Nintendo B), the shoulders and
+## triggers, the sticks pressed and pushed, the d-pad, start, select (back, share) and guide. A
+## controller plugin turns them into its own bindings.
+const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "shoulder_left",
+	"shoulder_right", "trigger_left", "trigger_right", "stick_left", "stick_right", "dpad_up", "dpad_down",
+	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
+	"left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left",
+	"right_stick_right"]
 const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
 const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 
@@ -166,9 +176,11 @@ func _init(game_settings: GameSettings = null) -> void:
 
 ## A plugin's action `action` (best "<plugin id>.<name>"): spec {label, keys (default keys, may be
 ## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action,
-## its code going to the menus; in group "plugin" looked up after the menu_groups)}. Its keys are the
-## saved ones when settings.cfg has them; it gets the next per-tick bit (plugin_bit) whatever its
-## group. False, with a warning, when the name is taken or empty.
+## its code going to the menus; in group "plugin" looked up after the menu_groups), pad (default
+## controller buttons, PAD_BUTTONS' names such as "face_top": what a controller plugin binds the
+## action to until the user remaps it)}. Its keys are the saved ones when settings.cfg has them; it
+## gets the next per-tick bit (plugin_bit) whatever its group. False, with a warning, when the name
+## is taken or empty; a pad name not in PAD_BUTTONS warns and is left out.
 func add_action(action: String, spec := {}) -> bool:
 	if action.is_empty() or actions.has(action):
 		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
@@ -176,9 +188,22 @@ func add_action(action: String, spec := {}) -> bool:
 	var entry := spec.duplicate()
 	if not entry.has("group"):
 		entry["group"] = "plugin"
+	var pad := PackedStringArray()
+	for button in entry.get("pad", []):
+		if str(button) in PAD_BUTTONS:
+			pad.append(str(button))
+		else:
+			push_warning("InputRouter: action %s: no controller button named %s." % [action, button])
+	entry["pad"] = pad
 	_add(action, entry)
 	plugin_actions.append(action)
 	return true
+
+
+## The default controller buttons of `action` (add_action's pad, PAD_BUTTONS' names); none for the
+## core's actions, whose controller bindings are the controller plugin's own.
+func pad_defaults(action: String) -> PackedStringArray:
+	return actions[action].get("pad", PackedStringArray()) if actions.has(action) else PackedStringArray()
 
 
 func has_action(action: String) -> bool:

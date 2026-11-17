@@ -33,7 +33,14 @@ extends RefCounted
 ## a plugin camera.
 ## Post-process (add_pass): full-screen passes over the final picture (the race, its overlays and the
 ## menus), lowest order first: each a ShaderMaterial on a full-screen ColorRect reading the picture so
-## far (hint_screen_texture), on CanvasLayer POST_LAYER under Game. No pass: no layer at all.
+## far (hint_screen_texture), on CanvasLayer POST_LAYER under Game. No pass: no layer at all. A pass
+## runs where its scope says: SCOPE_RACE while a race's picture is on screen (the drive, the replay
+## panel over it, the idle demo), SCOPE_MENUS while it is not (the menus' own screens, the evaluation),
+## SCOPE_BOTH always (Game tells which, each frame). Each frame every pass's material gets the uniforms
+## original_size (vec2 320, 200: the original's screen), window_scale (vec2: window pixels per
+## original pixel, vh / 240 across and vh / 200 down, as the menus and the Hud draw) and original_rect
+## (vec4 x, y, width, height: where the 320x200 picture lies in the window, its middle 4:3 at the top);
+## a shader declares those it reads (original_rect), and gets nothing else from them.
 ## Layers of the picture, back to front: the sky (CanvasLayer -1, behind the 3D scene), the 3D scene
 ## (the track, cars and a plugin's nodes in PluginViews.root, by depth), the race's 2D overlay (Hud,
 ## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
@@ -41,6 +48,11 @@ extends RefCounted
 
 ## CanvasLayer of the post-process passes, over everything the game draws.
 const POST_LAYER := 100
+## A post-process pass's scope (add_pass): where it runs.
+const SCOPE_BOTH := "both"
+const SCOPE_RACE := "race"
+const SCOPE_MENUS := "menus"
+const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
 ## Game's registry (set when the menus start), which the menus' renderers come from; null on the
 ## direct way to a race.
 static var current: ViewRegistry
@@ -68,11 +80,13 @@ var _element_models := {}
 var _terrain_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
-## The post-process passes, sorted: {id, material, order, owner, seq}.
+## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
 var passes: Array[Dictionary] = []
 var _seq := 0
 var _post_parent: Node
 var _post_layer: CanvasLayer
+## Game's Callable() -> bool: a race's picture is on screen (the passes' scope).
+var _race_shown := Callable()
 
 
 func _init() -> void:
@@ -190,13 +204,30 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 
 ## A post-process pass `id` drawing `material` (a ShaderMaterial of a canvas_item shader that reads
 ## hint_screen_texture) over the picture at `order` (lower first; equal ones in the order added), for
-## plugin `owner`; an id already there is replaced.
-func add_pass(id: String, material: Material, order := 0, owner := "") -> void:
+## plugin `owner`, where `scope` says (SCOPE_BOTH, SCOPE_RACE or SCOPE_MENUS; another warns and is
+## both); an id already there is replaced.
+func add_pass(id: String, material: Material, order := 0, owner := "", scope := SCOPE_BOTH) -> void:
+	if not scope in SCOPES:
+		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [_tag(owner), id, scope])
+		scope = SCOPE_BOTH
 	remove_pass(id)
-	passes.append({"id": id, "material": material, "order": order, "owner": owner, "seq": _seq})
+	passes.append({"id": id, "material": material, "order": order, "owner": owner, "seq": _seq, "scope": scope})
 	_seq += 1
 	passes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["order"] < b["order"] or (a["order"] == b["order"] and a["seq"] < b["seq"]))
 	_build_post()
+
+
+## Pass `id` runs where `scope` says from now on; false when there is no such pass or scope.
+func set_pass_scope(id: String, scope: String) -> bool:
+	if not scope in SCOPES:
+		return false
+	for p in passes:
+		if p["id"] == id:
+			p["scope"] = scope
+			if _post_layer != null:
+				(_post_layer as PostLayer).update()
+			return true
+	return false
 
 
 func remove_pass(id: String) -> void:
@@ -206,10 +237,20 @@ func remove_pass(id: String) -> void:
 		_build_post()
 
 
-## Game: the passes go over `parent`'s picture (made now and whenever they change; none, no layer).
-func attach_post(parent: Node) -> void:
+## Game: the passes go over `parent`'s picture (made now and whenever they change; none, no layer);
+## `race_shown` () -> bool says whether a race's picture is on screen (the passes' scope).
+func attach_post(parent: Node, race_shown := Callable()) -> void:
 	_post_parent = parent
+	_race_shown = race_shown
 	_build_post()
+
+
+## Where the original's 320x200 picture lies in a window of `size`: its middle 4:3, the full height
+## (window_scale: vh / 240 across, vh / 200 down), as MenuScreen and the Hud place it.
+static func original_rect(size: Vector2) -> Rect2:
+	var px := Vector2(size.y / 240.0, size.y / 200.0)
+	var w := 320.0 * px.x
+	return Rect2((size.x - w) / 2.0, 0.0, w, 200.0 * px.y)
 
 
 func _build_post() -> void:
@@ -220,18 +261,52 @@ func _build_post() -> void:
 		_post_layer = null
 	if passes.is_empty():
 		return
-	_post_layer = CanvasLayer.new()
-	_post_layer.layer = POST_LAYER
+	var layer := PostLayer.new()
+	layer.layer = POST_LAYER
+	layer.registry = self
 	for p in passes:
 		var copy := BackBufferCopy.new()
 		copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-		_post_layer.add_child(copy)
+		layer.add_child(copy)
 		var rect := ColorRect.new()
 		rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rect.material = p["material"]
-		_post_layer.add_child(rect)
-	_post_parent.add_child(_post_layer)
+		layer.add_child(rect)
+		layer.nodes.append([copy, rect, p])
+	_post_layer = layer
+	_post_parent.add_child(layer)
+	layer.update()
+
+
+## The post-process passes' layer: each frame their scope (shown or not) and the screen's uniforms.
+class PostLayer extends CanvasLayer:
+	var registry: ViewRegistry
+	## [BackBufferCopy, ColorRect, the pass] per pass.
+	var nodes: Array = []
+	var _size := Vector2.ZERO
+
+	func _process(_delta: float) -> void:
+		update()
+
+	func update() -> void:
+		if not is_inside_tree():
+			return
+		var size := get_viewport().get_visible_rect().size
+		var race := registry._race_shown.is_valid() and bool(registry._race_shown.call())
+		var resized := size != _size
+		_size = size
+		var rect := ViewRegistry.original_rect(size)
+		for n: Array in nodes:
+			var p: Dictionary = n[2]
+			var on: bool = p["scope"] == ViewRegistry.SCOPE_BOTH or (p["scope"] == ViewRegistry.SCOPE_RACE) == race
+			(n[0] as CanvasItem).visible = on
+			(n[1] as CanvasItem).visible = on
+			var mat := p["material"] as ShaderMaterial
+			if mat != null and resized:
+				mat.set_shader_parameter("original_size", Vector2(320.0, 200.0))
+				mat.set_shader_parameter("window_scale", Vector2(size.y / 240.0, size.y / 200.0))
+				mat.set_shader_parameter("original_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 
 static func _tag(owner: String) -> String:

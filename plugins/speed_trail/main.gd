@@ -1,10 +1,13 @@
 extends StuntsPlugin
 ## A view plugin of the race_scene and race_frame hooks: a ribbon behind the player's car, drawn as
 ## an ImmediateMesh in the race's 3D scene (scene["root"]). Each picture (race_frame) adds the car's
-## rear at its drawn pose (cars[0]'s transform) to a list of points, kept for a time that its
-## "Length" setting sets; the ribbon lies flat just above the car's underside, as wide as the speed
+## rear (cars[0]'s rear, lowered to its rear wheels' ground contacts, its side along the rear axle)
+## to a list of points stamped with the race's clock (frame["time"]), kept for a race time that its
+## "Length" setting sets, so the trail stands still while the race does (a pause, a stopped replay)
+## and plays at the replay's speed; the ribbon lies flat just above the ground, as wide as the speed
 ## and fading towards its tail, from blue at 30 mph to white-hot past 150 (or a rainbow). It empties
-## under 20 mph, after a crash and when the car jumps (a replay's jump, a restart). View only.
+## under 20 mph, after a crash, when the car jumps and on a replay's jump or restart (replay_jump);
+## it hides in the player's cockpit (camera_changed: camera mode 0 following the player). View only.
 ## No flags or env vars.
 
 ## Below this the trail fades out.
@@ -34,6 +37,7 @@ func _race_scene(scene: Dictionary) -> void:
 	_node.material_override = material
 	(scene["root"] as Node3D).add_child(_node)
 	_points.clear()
+	_node.visible = true
 
 
 func _race_frame(frame: Dictionary) -> void:
@@ -41,12 +45,20 @@ func _race_frame(frame: Dictionary) -> void:
 		return
 	var car: Dictionary = frame["cars"][0]
 	var pose: Transform3D = car["transform"]
-	var now := Time.get_ticks_msec() / 1000.0
+	var now: float = frame["time"]
 	var mph: float = car["mph"]
-	# the car's rear, just above the ground (+z of the drawn car points backwards)
-	var rear := pose.origin + pose.basis.z.normalized() * 0.9 + pose.basis.y.normalized() * 0.08
+	# the car's rear, just above the ground under the rear wheels, across the rear axle
+	var up := pose.basis.y.normalized()
+	var rear: Vector3 = car["rear"]
 	var side := pose.basis.x.normalized()
-	if int(car["crash"]) != 0 or (not _points.is_empty() and rear.distance_to(_points[-1][0]) > JUMP):
+	var contacts: PackedVector3Array = car["wheel_contacts"]
+	if contacts.size() == 4:
+		var ground := (contacts[2] + contacts[3]) / 2.0
+		rear += up * (ground - rear).dot(up) + up * 0.08
+		side = (contacts[2] - contacts[3]).normalized() if contacts[2] != contacts[3] else side
+	else:
+		rear += up * 0.08
+	if int(car["crash"]) != 0 or (not _points.is_empty() and (rear.distance_to(_points[-1][0]) > JUMP or now < _points[-1][3])):
 		_points.clear()
 	if mph >= MIN_MPH and int(car["crash"]) == 0 and (_points.is_empty() or rear.distance_to(_points[-1][0]) > SPACING):
 		_points.append([rear, side, mph, now])
@@ -58,6 +70,15 @@ func _race_frame(frame: Dictionary) -> void:
 
 func _race_end(_race: Dictionary) -> void:
 	_points.clear()
+
+
+func _replay_jump(_jump: Dictionary) -> void:
+	_points.clear()
+
+
+func _camera_changed(camera: Dictionary) -> void:
+	if _node != null and is_instance_valid(_node):
+		_node.visible = not (int(camera["mode"]) == 0 and int(camera["followed"]) == 0)
 
 
 func _draw(now: float, keep: float) -> void:
