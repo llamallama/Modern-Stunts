@@ -1,0 +1,511 @@
+class_name InputRouter
+extends Node
+## Every input of the game as named actions (not in the original, which reads the keyboard, the
+## mouse and the joystick directly): Game makes one (Game.input) before the screen and the plugins,
+## gives it to MenuScreen and each TrackView; a TrackView launched on its own makes its own. No flags
+## or env vars. With the keyboard and mouse alone (no plugin feeding it), the menus' key codes, the
+## mouse buttons and the race's per-tick input byte are exactly what the original's keyboard gives.
+##
+## Actions (ACTIONS, then add_action's): name -> group, label, the keys bound by default (Godot key
+## names as OS.get_keycode_string writes them, such as "Up", "Kp Enter", "Shift+F1", or
+## "mouse:left" / "mouse:right" / "mouse:middle"), and either a code (a pressable action: the BIOS
+## key code the menus get, or a code past BIOS_END for one the original has no key for) or none (a
+## held action: the race's input bits, Ctrl in the replay panel, the mouse buttons, plugin actions).
+## The race's held actions carry their input byte bit.
+## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
+## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
+## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
+## Keyboard bindings: each action's keys, the defaults unless user://settings.cfg's [input] has the
+## action (GameSettings.input_bindings): bind() sets and saves them, reset() goes back to the
+## defaults. A key matches a binding with the same modifiers first, else one without modifiers.
+## Menus (menu_code, MenuScreen._input): a key gives its own BIOS code (bios_code) as the original's
+## keyboard buffer does, unless a pressable action of the menu_groups (in their order) binds it: then
+## its own code when it is one of that action's default keys, else the action's code; a default key
+## of a group's pressable action that the action no longer binds gives nothing (it was moved). While
+## text_entry (ReadLine) every key gives its own code. With the default bindings every key gives its
+## own code.
+## Devices (plugins: the controller plugin): set_held(action, source, on) holds an action for a
+## source; press_first(actions) is a button's press (and each repeat) for the actions it is bound
+## to: while the menus are up (menus_on) the code of the first pressable one of the first of the
+## menu_groups goes into the menus' key queue (take_codes), as one key gives one code; otherwise
+## device_pressed goes to the race (TrackView) for each. move_pointer moves the menus' pointer.
+## Each frame (_process, before the menus and the race read their input) the input_frame hook runs,
+## then the actions held now are compared with the last frame's: just_pressed / just_released and
+## the action_pressed / action_released hooks.
+## The race (TrackView): race_input() is the input byte held now (accelerate before brake, left before
+## right, as the original); tick_input() passes it through the race_input FILTER hook for each tick
+## and keeps the plugin actions held then (tick_plugin_bits, a bit per plugin action in the order
+## added: plugin_bit), so a recording can store them beside the .RPL. The .RPL keeps one byte per tick.
+
+## BIOS codes end here; codes from BIOS_END on are the router's own (actions with no key in the
+## original, such as the track editor's scroll bar steps).
+const BIOS_END := 0x10000
+const SCROLL_LEFT_CODE := BIOS_END
+const SCROLL_RIGHT_CODE := BIOS_END + 1
+const SCROLL_UP_CODE := BIOS_END + 2
+const SCROLL_DOWN_CODE := BIOS_END + 3
+## The modifiers a binding can have.
+const MODIFIERS := KEY_MASK_SHIFT | KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_META
+const GROUPS := ["race", "camera", "replay", "menu", "editor", "pointer", "debug", "plugin"]
+## The groups whose pressable actions the race takes keys for.
+const RACE_GROUPS := ["race", "camera", "debug"]
+const ACTIONS := {
+	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
+	"race_brake": {"group": "race", "label": "Brake / reverse", "keys": ["Down"], "bit": 0x02},
+	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": 0x08},
+	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": 0x04},
+	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": 0x10},
+	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": 0x20},
+	"race_escape": {"group": "race", "label": "End the drive", "keys": ["Escape"], "code": 0x1B},
+	"camera_cycle": {"group": "camera", "label": "Next camera", "keys": ["C"], "code": 0x63},
+	"camera_dashboard": {"group": "camera", "label": "Dashboard", "keys": ["D"], "code": 0x64},
+	"camera_follow": {"group": "camera", "label": "Follow opponent", "keys": ["T"], "code": 0x74},
+	"camera_1": {"group": "camera", "label": "Camera: inside", "keys": ["F1"], "code": 0x3B00},
+	"camera_2": {"group": "camera", "label": "Camera: tracking", "keys": ["F2"], "code": 0x3C00},
+	"camera_3": {"group": "camera", "label": "Camera: chase", "keys": ["F3"], "code": 0x3D00},
+	"camera_4": {"group": "camera", "label": "Camera: TV", "keys": ["F4"], "code": 0x3E00},
+	"replay_bar": {"group": "replay", "label": "Replay bar", "keys": ["R"], "code": 0x72},
+	"replay_zoom_in": {"group": "replay", "label": "Zoom in", "keys": ["Shift+Equal", "Plus", "Kp Add"], "code": 0x2B},
+	"replay_zoom_out": {"group": "replay", "label": "Zoom out", "keys": ["Minus", "Kp Subtract"], "code": 0x2D},
+	"replay_turn": {"group": "replay", "label": "Turn the camera (held)", "keys": ["Ctrl"]},
+	"menu_up": {"group": "menu", "label": "Up", "keys": ["Up"], "code": 0x4800},
+	"menu_down": {"group": "menu", "label": "Down", "keys": ["Down"], "code": 0x5000},
+	"menu_left": {"group": "menu", "label": "Left", "keys": ["Left"], "code": 0x4B00},
+	"menu_right": {"group": "menu", "label": "Right", "keys": ["Right"], "code": 0x4D00},
+	"menu_accept": {"group": "menu", "label": "Enter", "keys": ["Enter", "Kp Enter"], "code": 0x0D},
+	"menu_select": {"group": "menu", "label": "Space", "keys": ["Space"], "code": 0x20},
+	"menu_back": {"group": "menu", "label": "Esc", "keys": ["Escape"], "code": 0x1B},
+	"menu_home": {"group": "menu", "label": "Home", "keys": ["Home"], "code": 0x4700},
+	"menu_end": {"group": "menu", "label": "End", "keys": ["End"], "code": 0x4F00},
+	"editor_up": {"group": "editor", "label": "Cursor up", "keys": ["Up"], "code": 0x4800},
+	"editor_down": {"group": "editor", "label": "Cursor down", "keys": ["Down"], "code": 0x5000},
+	"editor_left": {"group": "editor", "label": "Cursor left", "keys": ["Left"], "code": 0x4B00},
+	"editor_right": {"group": "editor", "label": "Cursor right", "keys": ["Right"], "code": 0x4D00},
+	"editor_home": {"group": "editor", "label": "View corner", "keys": ["Home"], "code": 0x4700},
+	"editor_place": {"group": "editor", "label": "Place / pick", "keys": ["Enter", "Kp Enter"], "code": 0x0D},
+	"editor_switch": {"group": "editor", "label": "Map / box", "keys": ["Space", "Insert"], "code": 0x20},
+	"editor_check": {"group": "editor", "label": "Check the track", "keys": ["C"], "code": 0x63},
+	"editor_next_category": {"group": "editor", "label": "Next category", "keys": ["Shift+Equal", "Plus", "Kp Add"], "code": 0x2B},
+	"editor_prev_category": {"group": "editor", "label": "Category before", "keys": ["Minus", "Kp Subtract"], "code": 0x2D},
+	"editor_terrain": {"group": "editor", "label": "Terrain", "keys": ["Shift+F1"], "code": 0x5400},
+	"editor_category_1": {"group": "editor", "label": "Category 1", "keys": ["F1"], "code": 0x3B00},
+	"editor_category_2": {"group": "editor", "label": "Category 2", "keys": ["F2"], "code": 0x3C00},
+	"editor_category_3": {"group": "editor", "label": "Category 3", "keys": ["F3"], "code": 0x3D00},
+	"editor_category_4": {"group": "editor", "label": "Category 4", "keys": ["F4"], "code": 0x3E00},
+	"editor_category_5": {"group": "editor", "label": "Category 5", "keys": ["F5"], "code": 0x3F00},
+	"editor_category_6": {"group": "editor", "label": "Category 6", "keys": ["F6"], "code": 0x4000},
+	"editor_category_7": {"group": "editor", "label": "Category 7", "keys": ["F7"], "code": 0x4100},
+	"editor_category_8": {"group": "editor", "label": "Category 8", "keys": ["F8"], "code": 0x4200},
+	"editor_category_9": {"group": "editor", "label": "Category 9", "keys": ["F9"], "code": 0x4300},
+	"editor_category_10": {"group": "editor", "label": "Category 10", "keys": ["F10"], "code": 0x4400},
+	"editor_scroll_left": {"group": "editor", "label": "Scroll bar left", "keys": [], "code": SCROLL_LEFT_CODE},
+	"editor_scroll_right": {"group": "editor", "label": "Scroll bar right", "keys": [], "code": SCROLL_RIGHT_CODE},
+	"editor_scroll_up": {"group": "editor", "label": "Scroll bar up", "keys": [], "code": SCROLL_UP_CODE},
+	"editor_scroll_down": {"group": "editor", "label": "Scroll bar down", "keys": [], "code": SCROLL_DOWN_CODE},
+	"pointer_left": {"group": "pointer", "label": "Mouse left button", "keys": ["mouse:left"]},
+	"pointer_right": {"group": "pointer", "label": "Mouse right button", "keys": ["mouse:right"]},
+	"debug_free_camera": {"group": "debug", "label": "Free camera (debug)", "keys": ["F"], "code": 0x66},
+	"debug_reset": {"group": "debug", "label": "Reset the car (debug)", "keys": ["Backspace"], "code": 0x08},
+}
+## The race's held actions in the order race_input reads them: [action, the one it excludes].
+const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
+const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
+
+## A pressable action pressed by a device (not the keyboard, whose keys reach the race as events)
+## while the menus are not up.
+signal device_pressed(action: String)
+
+## Where the keyboard bindings are kept; null: the defaults, in memory.
+var settings: GameSettings
+## The plugins (their hooks); null: none.
+var host: PluginHost
+## The menus are up (Game._show_menus): device presses go to their key queue, not to the race.
+var menus_on := false
+## The groups whose pressable actions the menus' keys look up, in order (MenuScreen; the track editor
+## puts "editor" first, the replay panel "camera" and "replay").
+var menu_groups := PackedStringArray(["menu"])
+## A text field takes the keys (ReadLine): each key gives its own code.
+var text_entry := false
+## The last key pressed in the menus, with its modifiers (for a page that waits for a key to bind).
+var last_key := 0
+## The plugin actions held at the last tick_input (a bit per plugin action, plugin_bit).
+var tick_plugin_bits := 0
+## Every action: name -> {group, label, keys (defaults), code, bit, default (parsed), bound (parsed)}.
+var actions := {}
+## The actions in the order they were added.
+var order := PackedStringArray()
+## The plugin actions in the order added: their bits.
+var plugin_actions := PackedStringArray()
+## Action -> {source: true} while a device holds it.
+var _holds := {}
+var _was := {}
+var _pressed := {}
+var _released := {}
+var _codes: Array[int] = []
+var _pointer := Vector2.ZERO
+
+
+func _init(game_settings: GameSettings = null) -> void:
+	name = "InputRouter"
+	process_priority = -999  # after InputScript (-1000), before the menus and the race
+	settings = game_settings
+	for action: String in ACTIONS:
+		_add(action, ACTIONS[action])
+
+
+## A plugin's action `action` (best "<plugin id>.<name>"): spec {label, keys (default keys, may be
+## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action)}.
+## Its keys are the saved ones when settings.cfg has them. False, with a warning, when the name is
+## taken or empty.
+func add_action(action: String, spec := {}) -> bool:
+	if action.is_empty() or actions.has(action):
+		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
+		return false
+	var entry := spec.duplicate()
+	if not entry.has("group"):
+		entry["group"] = "plugin"
+	_add(action, entry)
+	if entry["group"] == "plugin":
+		plugin_actions.append(action)
+	return true
+
+
+func has_action(action: String) -> bool:
+	return actions.has(action)
+
+
+## The actions of `group` in order.
+func actions_in(group: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for action in order:
+		if actions[action]["group"] == group:
+			out.append(action)
+	return out
+
+
+func label(action: String) -> String:
+	return str(actions[action].get("label", action)) if actions.has(action) else action
+
+
+## The action's keyboard and mouse bindings as names ("Up", "Shift+F1", "mouse:left").
+func bindings(action: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if actions.has(action):
+		for b: int in actions[action]["bound"]:
+			out.append(binding_name(b))
+	return out
+
+
+## The action's keyboard and mouse bindings set to `keys` (names as bindings gives them; those that
+## are not keys are left out) and saved.
+func bind(action: String, keys: PackedStringArray) -> void:
+	if not actions.has(action):
+		return
+	var parsed: Array[int] = []
+	var names := PackedStringArray()
+	for k in keys:
+		var b := parse_binding(k)
+		if b != 0 and not b in parsed:
+			parsed.append(b)
+			names.append(binding_name(b))
+	actions[action]["bound"] = parsed
+	if settings != null:
+		settings.set_input_bindings(action, names)
+
+
+## The action's default bindings again (the saved ones forgotten).
+func reset(action: String) -> void:
+	if not actions.has(action):
+		return
+	actions[action]["bound"] = (actions[action]["default"] as Array[int]).duplicate()
+	if settings != null:
+		settings.set_input_bindings(action, null)
+
+
+## The action is held now: one of its keys or mouse buttons, or a device.
+func held(action: String) -> bool:
+	if not actions.has(action):
+		return false
+	if not (_holds.get(action, {}) as Dictionary).is_empty():
+		return true
+	for b: int in actions[action]["bound"]:
+		if _binding_held(b):
+			return true
+	return false
+
+
+## The action came down this frame (since the last _process).
+func just_pressed(action: String) -> bool:
+	return _pressed.has(action)
+
+
+func just_released(action: String) -> bool:
+	return _released.has(action)
+
+
+## `source` (a device's name, such as "joy0") holds `action` or lets it go (a hold, not a press:
+## press_first).
+func set_held(action: String, source: String, on: bool) -> void:
+	if not actions.has(action):
+		return
+	var by: Dictionary = _holds.get(action, {})
+	if on:
+		by[source] = true
+		_holds[action] = by
+	else:
+		by.erase(source)
+
+
+## Everything `source` holds let go (a device gone).
+func release_source(source: String) -> void:
+	for action in _holds:
+		(_holds[action] as Dictionary).erase(source)
+
+
+## A device's press of `action` (press_first of it alone).
+func press(action: String) -> void:
+	press_first(PackedStringArray([action]))
+
+
+## A device button's press for the actions it is bound to: in the menus the code of the first
+## pressable one, by the menu_groups' order, into their key queue; in the race device_pressed for each.
+func press_first(bound: PackedStringArray) -> void:
+	if menus_on:
+		for group in menu_groups:
+			for action in bound:
+				var entry: Dictionary = actions.get(action, {})
+				if not entry.is_empty() and entry["group"] == group and int(entry.get("code", 0)) != 0:
+					_codes.append(int(entry["code"]))
+					return
+		return
+	for action in bound:
+		if actions.has(action):
+			device_pressed.emit(action)
+
+
+## The menus' mouse pointer moved by `by` original pixels (a device's).
+func move_pointer(by: Vector2) -> void:
+	_pointer += by
+
+
+## The pointer's whole pixels moved since the last call (MenuScreen.input_checking).
+func take_pointer_motion() -> Vector2i:
+	var whole := Vector2i(int(_pointer.x), int(_pointer.y))
+	_pointer -= Vector2(whole)
+	return whole
+
+
+## The mouse buttons as mouse_get_state gives them: bit 0 left, bit 1 right.
+func pointer_buttons() -> int:
+	return (1 if held("pointer_left") else 0) | (2 if held("pointer_right") else 0)
+
+
+## The codes devices pressed for the menus, taken.
+func take_codes() -> Array[int]:
+	var out := _codes
+	_codes = []
+	return out
+
+
+## The menus' code for key event `event` (see the header): its own BIOS code with the default
+## bindings.
+func menu_code(event: InputEventKey) -> int:
+	var raw := bios_code(event)
+	var b := event_binding(event)
+	if event.pressed and not event.echo:
+		last_key = b
+	if text_entry:
+		return raw
+	var found := _lookup(b, menu_groups)
+	if found == "":
+		return raw
+	if found == "-":
+		return 0
+	return raw if _hits(b, actions[found]["default"]) else int(actions[found]["code"])
+
+
+## The race's pressable action of key event `event` (RACE_GROUPS), "" for another key.
+func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
+	var found := _lookup(event_binding(event), PackedStringArray(groups))
+	return "" if found == "-" else found
+
+
+## The race's input byte held now: accelerate, else brake; left, else right; 0x10 and 0x20.
+func race_input() -> int:
+	var input := 0
+	for pair: Array in _RACE_PAIRS:
+		if held(pair[0]):
+			input |= int(actions[pair[0]]["bit"])
+		elif held(pair[1]):
+			input |= int(actions[pair[1]]["bit"])
+	for action in ["race_shift_up", "race_shift_down"]:
+		if held(action):
+			input |= int(actions[action]["bit"])
+	return input
+
+
+## One tick's input byte: `input` through the race_input FILTER hook (tick: the tick it is for); the
+## plugin actions held kept in tick_plugin_bits.
+func tick_input(input: int, tick: int) -> int:
+	tick_plugin_bits = plugin_bits()
+	if host != null:
+		input = int(host.filter_hook("race_input", input, [tick])) & 0xFF
+	return input
+
+
+## The plugin actions held now, a bit each (plugin_bit).
+func plugin_bits() -> int:
+	var bits := 0
+	for i in mini(plugin_actions.size(), 63):
+		if held(plugin_actions[i]):
+			bits |= 1 << i
+	return bits
+
+
+## Plugin action `action`'s bit number in plugin_bits, -1 for another action.
+func plugin_bit(action: String) -> int:
+	return plugin_actions.find(action)
+
+
+func _process(delta: float) -> void:
+	if host != null:
+		host.call_hook("input_frame", [self, delta])
+	_pressed.clear()
+	_released.clear()
+	for action in order:
+		var on := held(action)
+		if on != bool(_was.get(action, false)):
+			_was[action] = on
+			if on:
+				_pressed[action] = true
+			else:
+				_released[action] = true
+	if host != null:
+		for action in _pressed:
+			host.call_hook("action_pressed", [action])
+		for action in _released:
+			host.call_hook("action_released", [action])
+
+
+## A key event as a binding: its keycode with its modifiers.
+static func event_binding(event: InputEventKey) -> int:
+	return event.keycode | (event.get_modifiers_mask() & MODIFIERS)
+
+
+## A binding from its name: a key (OS.find_keycode_from_string: "Up", "Shift+F1") as a positive
+## number, "mouse:left" / "mouse:right" / "mouse:middle" as the button's negative; 0 when it is
+## neither.
+static func parse_binding(text: String) -> int:
+	if text.begins_with("mouse:"):
+		return -int(_MOUSE_NAMES.get(text.substr(6), 0))
+	var key := OS.find_keycode_from_string(text)
+	return int(key) if (int(key) & KEY_CODE_MASK) != 0 else 0
+
+
+static func binding_name(b: int) -> String:
+	if b < 0:
+		for n: String in _MOUSE_NAMES:
+			if _MOUSE_NAMES[n] == -b:
+				return "mouse:" + n
+		return ""
+	return OS.get_keycode_string(b as Key)
+
+
+## The code the BIOS keyboard buffer gives for a key: ASCII, or the scan code << 8 (kb_get_char).
+static func bios_code(event: InputEventKey) -> int:
+	# F1-F10 give scan codes 3Bh-44h, with Shift 54h-5Dh (the track editor's categories)
+	if event.keycode >= KEY_F1 and event.keycode <= KEY_F10:
+		var n: int = event.keycode - KEY_F1
+		return (0x54 + n) << 8 if event.shift_pressed else (0x3B + n) << 8
+	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER:
+			return 0x0D
+		KEY_ESCAPE:
+			return 0x1B
+		KEY_UP:
+			return 0x4800
+		KEY_DOWN:
+			return 0x5000
+		KEY_LEFT:
+			return 0x4B00
+		KEY_RIGHT:
+			return 0x4D00
+		KEY_HOME:
+			return 0x4700
+		KEY_END:
+			return 0x4F00
+		KEY_INSERT:
+			return 0x5200
+		KEY_DELETE:
+			return 0x5300
+		KEY_BACKSPACE:
+			return 0x08
+		KEY_TAB:
+			return 0x09
+	if event.unicode > 0 and event.unicode < 128:
+		return event.unicode
+	return 0
+
+
+func _add(action: String, spec: Dictionary) -> void:
+	var entry := spec.duplicate()
+	var defaults: Array[int] = []
+	for k in entry.get("keys", []):
+		var b := parse_binding(str(k))
+		if b != 0:
+			defaults.append(b)
+		else:
+			push_warning("InputRouter: action %s: no key named %s." % [action, k])
+	entry["default"] = defaults
+	var bound := defaults.duplicate()
+	var saved: Variant = settings.input_bindings(action) if settings != null else null
+	if saved is Array or saved is PackedStringArray:
+		bound = []
+		for k in saved:
+			var b := parse_binding(str(k))
+			if b != 0:
+				bound.append(b)
+	entry["bound"] = bound
+	actions[action] = entry
+	order.append(action)
+
+
+## The pressable action of `groups` (in order) binding `b`: its name; "-" when a group's action has
+## `b` among its defaults but no longer binds it (moved: the key gives nothing); "" for none.
+func _lookup(b: int, groups: PackedStringArray) -> String:
+	for group in groups:
+		var moved := false
+		for exact in [true, false]:
+			for action in order:
+				var entry: Dictionary = actions[action]
+				if entry["group"] != group or int(entry.get("code", 0)) == 0:
+					continue
+				var bound: Array = entry["bound"]
+				if (exact and b in bound) or (not exact and (b & KEY_CODE_MASK) in bound):
+					return action
+				if exact and _hits(b, entry["default"]):
+					moved = true
+		if moved:
+			return "-"
+	return ""
+
+
+## `b` matches one of `list`: the same, or a binding without modifiers of its key.
+static func _hits(b: int, list: Array) -> bool:
+	return b in list or (b & KEY_CODE_MASK) in list
+
+
+static func _binding_held(b: int) -> bool:
+	if b < 0:
+		return Input.is_mouse_button_pressed(-b as MouseButton)
+	if not Input.is_key_pressed((b & KEY_CODE_MASK) as Key):
+		return false
+	if b & KEY_MASK_SHIFT and not Input.is_key_pressed(KEY_SHIFT):
+		return false
+	if b & KEY_MASK_CTRL and not Input.is_key_pressed(KEY_CTRL):
+		return false
+	if b & KEY_MASK_ALT and not Input.is_key_pressed(KEY_ALT):
+		return false
+	if b & KEY_MASK_META and not Input.is_key_pressed(KEY_META):
+		return false
+	return true

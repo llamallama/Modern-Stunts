@@ -73,6 +73,7 @@
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Settings
   - user://settings.cfg: Music, Sound effects, Sound card and the window (maximized, windowed with its size, fullscreen) kept between launches; --sound and --window override them for one launch; an unreadable file kept aside as settings.cfg.bad
+  - Keyboard and mouse bindings of every named action in [input] (the defaults when not listed)
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins, unless --settings=PATH / --plugins-dir=PATH
 - Plugins
   - Plugin host (PluginHost, API version 1): plugin.cfg manifests (id, name, version, api, entry, layers, requires, depends, after, before), StuntsPlugin entry scripts in GDScript; features (FEATURES: hooks, lifecycle, services, assets, plugin_data) a plugin requires or checks with has_feature; layers advisory
@@ -83,6 +84,9 @@
   - Services between plugins (provide, service); a data folder per plugin (user://plugin_data/<id>/, a temporary one in scripted launches); asset loaders without Godot's import (images, textures, WAV / Ogg Vorbis / MP3 sounds, text, JSON, glTF scenes, bytes); "[id]" log helpers; a plugin failing itself (fail) is taken out (its object and registry entries kept, still counted as a sim plugin) and the Plugins page shows why; at quit the plugins are let go and the temporary data folder removed, as it does a skipped plugin's reason
   - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start
   - Sample plugin (docs/plugin_sample/, outside the search paths)
+  - Input (InputRouter, Game.input; feature "input"): every key, mouse button and device as named actions (race bits, Esc, camera, replay panel, menu, track editor including the scroll bar steps, mouse buttons, debug keys; plugin actions with add_action), keyboard bindings remappable and saved; with the default bindings the menus' key codes and the race's per-tick byte are the original's keyboard's; devices hold and press actions and move the pointer; hooks input_frame, action_pressed, action_released (CALL) and race_input (FILTER, the tick's byte); per-tick plugin action bits for recordings
+  - Controller plugin (default, res://plugins/controller/, can be switched off): PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro (a placeholder mapping) from one data entry each (controllers.json); sticks as the digital actions, menu repeat, track editor (map/box, cursor, categories, scroll bars on the right stick); rumble service and rumble on a crash, water and the finish; the Options menu's Controls pages (controllers, rumble, each action's buttons and keys)
+  - Input example plugin (docs/plugin_examples/horn/: a horn action on H, outside the search paths)
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks

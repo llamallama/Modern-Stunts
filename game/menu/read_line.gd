@@ -17,7 +17,10 @@ const BLINK_TICKS := 20
 static func run(screen: MenuScreen, text: String, max_len: int, x: int, y: int, fg: int, bg: int) -> Array:
 	screen.pointer_hidden = true
 	var line := _Line.new(screen, text, max_len, x, y, fg, bg)
+	var was := screen.input.text_entry
+	screen.input.text_entry = true  # every key gives its own code (InputRouter)
 	var key := await line.loop()
+	screen.input.text_entry = was
 	screen.pointer_hidden = false
 	# call_read_line: the spaces at the end cut off
 	var end := line.strlen() - 1

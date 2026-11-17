@@ -2,9 +2,10 @@ class_name MenuScreen
 extends CanvasLayer
 ## The original's 320x200 screen for the menus: the visible picture (`video`), the mouse pointer
 ## drawn over it, the 100 Hz timer (timer_get_delta) and the keyboard and mouse as input_checking
-## reads them (asmorig/seg008.asm). The menus' loops `await frame()` once per pass, where the
-## original loops as fast as it can. Shown like the Hud: one original pixel vh/240 wide and vh/200 tall,
-## centred, black around it.
+## reads them (asmorig/seg008.asm), through the InputRouter (`input`: its key codes, its mouse
+## buttons and the pointer moves of devices; one of its own when none is given). The menus' loops
+## `await frame()` once per pass, where the original loops as fast as it can. Shown like the Hud: one
+## original pixel vh/240 wide and vh/200 tall, centred, black around it.
 
 ## The palette colour of each index; where the picture's 3D layer is set (Bitmap8.layer), the 3D
 ## picture (`scene_tex`, made for this 320x200 rectangle) over it.
@@ -47,6 +48,8 @@ const KEY_F1_CODE := 0x3B00
 const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
+## Where the keys, the mouse buttons and the devices' presses come from (Game.input; set before setup).
+var input: InputRouter
 var palette := PackedColorArray()
 var video := Bitmap8.new()
 ## FONTDEF.FNT, the font set by font_set_fontdef (dialogs, menus).
@@ -98,6 +101,8 @@ var pointer_hidden := false
 func setup(dir: String, game_palette: PackedColorArray) -> void:
 	data_dir = dir
 	palette = game_palette
+	if input == null:
+		input = InputRouter.new()
 	font = GameFont.load_file(dir.path_join("FONTDEF.FNT"))
 	var main := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if main != null:
@@ -266,7 +271,7 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed:
-		var code := _bios_code(event)
+		var code := input.menu_code(event)
 		if code != 0:
 			_keys.append(code)
 		get_viewport().set_input_as_handled()
@@ -286,53 +291,20 @@ func _update_mouse(pos: Vector2) -> void:
 	mouse_y = clampi(int(pos.y / px.y), 0, 199)
 
 
-## The code the BIOS keyboard buffer gives for a key: ASCII, or the scan code << 8.
-static func _bios_code(event: InputEventKey) -> int:
-	# F1-F10 give scan codes 3Bh-44h, with Shift 54h-5Dh (the track editor's categories)
-	if event.keycode >= KEY_F1 and event.keycode <= KEY_F10:
-		var n: int = event.keycode - KEY_F1
-		return ((KEY_SHIFT_F1_CODE >> 8) + n) << 8 if event.shift_pressed else ((KEY_F1_CODE >> 8) + n) << 8
-	match event.keycode:
-		KEY_ENTER, KEY_KP_ENTER:
-			return KEY_ENTER_CODE
-		KEY_ESCAPE:
-			return KEY_ESC_CODE
-		KEY_UP:
-			return KEY_UP_CODE
-		KEY_DOWN:
-			return KEY_DOWN_CODE
-		KEY_LEFT:
-			return KEY_LEFT_CODE
-		KEY_RIGHT:
-			return KEY_RIGHT_CODE
-		KEY_HOME:
-			return KEY_HOME_CODE
-		KEY_END:
-			return KEY_END_CODE
-		KEY_INSERT:
-			return KEY_INSERT_CODE
-		KEY_DELETE:
-			return KEY_DELETE_CODE
-		KEY_BACKSPACE:
-			return 0x08
-		KEY_TAB:
-			return 0x09
-	if event.unicode > 0 and event.unicode < 128:
-		return event.unicode
-	return 0
-
-
-## kb_call_readchar_callback: the next key of the keyboard buffer, or 0 (no mouse, no pointer).
+## kb_call_readchar_callback: the next key of the keyboard buffer (devices' presses after the keys),
+## or 0 (no mouse, no pointer).
 func read_key() -> int:
+	_keys.append_array(input.take_codes())
 	return _keys.pop_front() if not _keys.is_empty() else 0
 
 
-## get_kb_or_joy_flags: the held keys (0x10 Space, 0x20 Enter; the arrows' bits are not needed here).
+## get_kb_or_joy_flags: the held keys (0x10 Space, 0x20 Enter; the arrows' bits are not needed here),
+## as the actions menu_select and menu_accept.
 func kb_flags() -> int:
 	var flags := 0
-	if Input.is_key_pressed(KEY_SPACE):
+	if input.held("menu_select"):
 		flags |= 0x10
-	if Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER):
+	if input.held("menu_accept"):
 		flags |= 0x20
 	return flags
 
@@ -346,11 +318,18 @@ func input_checking(delta: int) -> int:
 		_input_framecount -= 10000
 		_input_framecount2 -= 10000
 	var si := 0
+	_keys.append_array(input.take_codes())
 	if not _keys.is_empty():
 		si = _keys.pop_front()
 		kbormouse = false
-	# mouse_get_state asks the driver for the buttons held now (no events, so a release during a race counts)
-	mouse_buttons = (1 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0) | (2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0)
+	# mouse_get_state asks the driver for the buttons held now (no events, so a release during a race
+	# counts); a device's pointer moves come on top
+	mouse_buttons = input.pointer_buttons()
+	var moved := input.take_pointer_motion()
+	if moved != Vector2i.ZERO:
+		mouse_x = clampi(mouse_x + moved.x, 0, 319)
+		mouse_y = clampi(mouse_y + moved.y, 0, 199)
+		_layout()
 	if mouse_x != _mouse_old.x or mouse_y != _mouse_old.y or mouse_buttons != _mouse_old.z:
 		_mouse_old.x = mouse_x
 		_mouse_old.y = mouse_y

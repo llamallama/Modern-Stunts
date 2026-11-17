@@ -17,6 +17,9 @@ extends Node
 ## race_start (run_game), race_restart (Re-Start Driving), race_resume (Continue Driving), race_end
 ## (the drive's end or the demo's), replay_start (Load Replay, View Replay, the demo); and game_quit,
 ## once, before the game quits, after which the plugins are let go (PluginHost.shutdown).
+## Input: one InputRouter (`input`, made with the settings before the screen; its keys kept in
+## settings.cfg) feeds the menus (MenuScreen) and every race (TrackView.router); its hooks run once
+## the plugins are loaded (they add their actions in _plugin_loaded).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
@@ -44,6 +47,8 @@ var settings := GameSettings.new()
 var plugins: PluginHost
 ## The window was given by --window: it is not saved.
 var _window_from_flag := false
+## Every input as named actions (InputRouter): the menus' and the races'.
+var input: InputRouter
 ## What the plugins are told about the race on screen (race_start ...), set when it is made.
 var _race_about := {}
 ## game_quit has run.
@@ -90,7 +95,10 @@ func _ready() -> void:
 	else:
 		_apply_window()
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
+	input = InputRouter.new(settings)
+	add_child(input)
 	_screen = MenuScreen.new()
+	_screen.input = input
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
 	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", settings.sound_card())))
@@ -106,6 +114,7 @@ func _ready() -> void:
 	elif not scripted:
 		plugins.discover(PluginHost.search_dirs())
 	plugins.load_enabled()
+	input.host = plugins
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
 	menus.config["music"] = music
@@ -213,6 +222,7 @@ func switch_card(card: String, music: int, effects: int) -> void:
 func _show_menus(on: bool) -> void:
 	_screen.visible = on
 	_screen.set_process_input(on)
+	input.menus_on = on
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
 
 
@@ -243,6 +253,7 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_race.from_menu = true
 	_race.sound = sound
+	_race.router = input
 	var opponent := int(config["opponent"])
 	_race_about = {
 		"track": str(config["track"]), "track_file": "" if config.get("track_data") is Track else _track_file(config),
@@ -299,6 +310,7 @@ func _new_replay_race(replay: ReplayFile) -> void:
 		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
 	_race.from_menu = true
 	_race.sound = sound
+	_race.router = input
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
 		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,

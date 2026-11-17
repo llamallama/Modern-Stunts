@@ -4,8 +4,13 @@ extends Node3D
 ## 20 ticks per second, drawn between ticks by interpolation and seen through the original's camera
 ## modes. The debug views (--free, --labels, --cams, --sequence, --gallery) use a free camera instead.
 ## Each part of the picture has its own helper in game/view/.
+## Input comes through `router` (InputRouter; Game's, else one of its own): the held race actions as
+## the input byte, each tick's through its race_input filter; the keys of the race's pressable actions
+## (Esc, the camera keys, the debug keys) and devices' presses of them (device_pressed).
 
 const TILE := TrackScenery.TILE
+## The camera actions and the codes DriveCamera.key takes.
+const CAMERA_KEYS := {"camera_cycle": "c", "camera_dashboard": "d", "camera_follow": "t", "camera_1": "1", "camera_2": "2", "camera_3": "3", "camera_4": "4"}
 
 var data: StuntsData
 var data_dir := ""
@@ -96,6 +101,9 @@ var replay_redraw := false
 ## setup_player_cars) to dialog_fnt_colour; until then the replay panel's LED times have the file's.
 var fontled_recoloured := false
 
+## Where the input comes from (set by Game; one of its own otherwise).
+var router: InputRouter
+
 signal left_race
 
 
@@ -108,6 +116,10 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	data_dir = dir
+	if router == null:
+		router = InputRouter.new()
+		add_child(router)
+	router.device_pressed.connect(_device_action)
 	if Debug.ENABLED and flags.has("window"):
 		# --window=WIDTHxHEIGHT: a normal window of that size instead of the maximized one
 		var size: PackedStringArray = str(flags["window"]).split("x")
@@ -415,23 +427,10 @@ func _after_step() -> void:
 		drive_camera.refresh_pose(false)
 
 
-## The car's controls held now, as CarSim input bits.
+## The car's controls held now, as CarSim input bits (InputRouter.race_input: the arrows, Space
+## 0x10 and Enter 0x20 by default, as get_kb_or_joy_flags; they also skip the start sequence).
 func _keyboard_input() -> int:
-	var input := 0
-	if Input.is_key_pressed(KEY_UP):
-		input |= CarSim.INPUT_ACCELERATE
-	elif Input.is_key_pressed(KEY_DOWN):
-		input |= CarSim.INPUT_BRAKE
-	if Input.is_key_pressed(KEY_LEFT):
-		input |= CarSim.INPUT_STEER_LEFT
-	elif Input.is_key_pressed(KEY_RIGHT):
-		input |= CarSim.INPUT_STEER_RIGHT
-	# get_kb_or_joy_flags: Space is 0x10, Enter 0x20 (they also skip the start sequence)
-	if Input.is_key_pressed(KEY_SPACE):
-		input |= 0x10
-	if Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER):
-		input |= 0x20
-	return input
+	return router.race_input()
 
 
 ## Steps the sim for the time gone by (the keys, or the replay's input and keys) and draws the drive view.
@@ -453,11 +452,12 @@ func _process_drive(delta: float) -> void:
 			get_tree().quit()
 		_accum = 0.0
 	while _accum >= tick:
+		var tick_input := input
 		if _recorder.replaying:
 			if _recorder.tick >= _recorder.replay_inputs.size():
 				_accum = 0.0
 				break
-			input = _recorder.replay_inputs[_recorder.tick]
+			tick_input = _recorder.replay_inputs[_recorder.tick]
 			for code in _recorder.replay_events.get(_recorder.tick, ""):
 				if _free:
 					continue
@@ -468,14 +468,17 @@ func _process_drive(delta: float) -> void:
 					_after_step()
 				else:
 					drive_camera.key(code)
-		elif Debug.ENABLED and _flags().has("record"):
-			_recorder.add_input(input)
-			if _recorder.tick % 20 == 19:
-				_rec_save()
+		else:
+			# the plugins' race_input filter (none: the keys as they are)
+			tick_input = router.tick_input(input, race.state.game_frame)
+			if Debug.ENABLED and _flags().has("record"):
+				_recorder.add_input(tick_input)
+				if _recorder.tick % 20 == 19:
+					_rec_save()
 		_recorder.tick += 1
-		if not race.state.intro_active and (race.state.input_mode != 0 or input != 0):
+		if not race.state.intro_active and (race.state.input_mode != 0 or tick_input != 0):
 			# replay_unk2: the tick's input into the replay buffer
-			var r := race.record(input)
+			var r := race.record(tick_input)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -494,7 +497,7 @@ func _process_drive(delta: float) -> void:
 				_escape_to_replay()
 				return
 		_remember_pose()
-		race.step(input)
+		race.step(tick_input)
 		game_frame += 1
 		_accum -= tick
 		_after_step()
@@ -790,30 +793,51 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	free_camera.input(event, _drive)
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_F:
-				if _drive and Debug.ENABLED:
-					_free = not _free
-					drive_camera.refresh_pose(true)
-				else:
-					_skip_intro_key(event.keycode)
-			KEY_C, KEY_D, KEY_T, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
-				if _drive and not _free and not _recorder.replaying:
-					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
-					_rec_event(code)
-					drive_camera.key(code)
-			KEY_ESCAPE:
-				# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
-				# goes on in replay mode under the replay panel (the menus' ReplayPanel)
-				if from_menu and not halted and race != null and not race.state.replaying:
-					race.player.crash(4)
-					_escape_to_replay()
-			KEY_BACKSPACE:
-				if _drive and Debug.ENABLED and not _recorder.replaying:
-					_rec_event("r")
-					_reset_car()
-			_:
-				_skip_intro_key(event.keycode)
+		_race_action(router.key_action(event), event.keycode)
+
+
+## A pressable action of the race (InputRouter.RACE_GROUPS) by its key `keycode`, or "" for another
+## key (which may end the start sequence).
+func _race_action(action: String, keycode: Key) -> void:
+	match action:
+		"debug_free_camera":
+			if _drive and Debug.ENABLED:
+				_free = not _free
+				drive_camera.refresh_pose(true)
+			else:
+				_skip_intro_key(keycode)
+		"camera_cycle", "camera_dashboard", "camera_follow", "camera_1", "camera_2", "camera_3", "camera_4":
+			if _drive and not _free and not _recorder.replaying:
+				var code: String = CAMERA_KEYS[action]
+				_rec_event(code)
+				drive_camera.key(code)
+		"race_escape":
+			# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
+			# goes on in replay mode under the replay panel (the menus' ReplayPanel)
+			if from_menu and not halted and race != null and not race.state.replaying:
+				race.player.crash(4)
+				_escape_to_replay()
+		"debug_reset":
+			if _drive and Debug.ENABLED and not _recorder.replaying:
+				_rec_event("r")
+				_reset_car()
+		_:
+			_skip_intro_key(keycode)
+
+
+## A device pressed `action` (InputRouter.device_pressed) while the race takes input: in the demo it
+## ends it, as a key does; a pressable race action acts as its key; a held race action ends the start
+## sequence, as any other key.
+func _device_action(action: String) -> void:
+	if not is_processing_unhandled_input() or not router.has_action(action):
+		return
+	if demo:
+		_end_demo()
+		return
+	var group := str(router.actions[action]["group"])
+	if not group in InputRouter.RACE_GROUPS:
+		return
+	_race_action(action if int(router.actions[action].get("code", 0)) != 0 else "", KEY_NONE)
 
 
 ## handle_ingame_kb_shortcuts: during the start sequence every key that is not a shortcut
