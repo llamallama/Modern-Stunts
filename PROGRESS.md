@@ -71,6 +71,7 @@
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game
 - Debug
+  - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
   - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps

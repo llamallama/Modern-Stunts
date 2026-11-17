@@ -13,7 +13,7 @@ Faithful reimplementation of Stunts in Godot 4.4, loading the original's files f
 - Keep PROGRESS.md and this file current, in the same step, with no history.
 
 ## Commands
-- `./build.sh Linux` (podman, no local Godot); `native/build.sh` builds `game/bin/` (sound, `vm_native`).
+- `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
 - `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `game/view/launch_flags.gd`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.4 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/inspection.sh` only when the user says "inspection time".
