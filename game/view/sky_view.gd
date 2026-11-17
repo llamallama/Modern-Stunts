@@ -111,7 +111,7 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	layer.add_child(rect)
 	_view.add_child(layer)
 	world_env.environment.background_mode = Environment.BG_CANVAS
-	world_env.environment.canvas_max_layer = -1
+	world_env.environment.background_canvas_max_layer = -1
 	for i in 8:
 		var cloud := MeshInstance3D.new()
 		cloud.visible = false
