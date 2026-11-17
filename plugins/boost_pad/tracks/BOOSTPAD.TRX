@@ -1,0 +1,37 @@
+[trx]
+
+format=2
+
+[plugins]
+
+versions={
+"boost_pad": "1.0"
+}
+
+[pieces]
+
+tiles=[{
+"col": 20,
+"piece": "boost_pad",
+"plugin": "boost_pad",
+"row": 12
+}, {
+"col": 20,
+"piece": "boost_pad",
+"plugin": "boost_pad",
+"row": 13
+}, {
+"col": 9,
+"piece": "boost_pad",
+"plugin": "boost_pad",
+"row": 16
+}, {
+"col": 15,
+"piece": "boost_pad_ew",
+"plugin": "boost_pad",
+"row": 23
+}]
+
+[options.boost_pad]
+
+strength=2
