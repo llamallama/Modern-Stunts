@@ -47,7 +47,7 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the native library is missing.")
 		return
 	if not _m.set_card(driver, roms):
-		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) beside the game or in the project folder: the AdLib instead.")
+		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
 		driver = "ad15"
 		if kind == GD:
 			_m = GdSoundMachine.new(driver)
@@ -66,19 +66,20 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
 
 
-## The MT-32's ROM files: every .rom and .bin of the first of these folders that has any: the
-## executable's, the project root (above build/<platform>/ or build/release/<platform>/, or res://.. in
-## the editor).
+## The MT-32's ROM files: every .rom and .bin in the first `roms/` folder that has any: beside the
+## executable, or in the project root (above build/<platform>/ or build/release/<platform>/, or
+## res://.. in the editor), as custom cars' `cars/`.
 static func mt32_roms() -> PackedStringArray:
 	var base := OS.get_executable_path().get_base_dir()
-	var dirs := PackedStringArray([base, base.path_join("../..").simplify_path(), base.path_join("../../..").simplify_path()])
+	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
 	if OS.has_feature("editor"):
-		dirs.append(ProjectSettings.globalize_path("res://..").simplify_path())
+		dirs.append(ProjectSettings.globalize_path("res://.."))
 	for dir in dirs:
+		var roms := dir.path_join("roms").simplify_path()
 		var found := PackedStringArray()
-		for f in DirAccess.get_files_at(dir):
+		for f in DirAccess.get_files_at(roms):
 			if f.get_extension().to_lower() in ["rom", "bin"]:
-				found.append(dir.path_join(f))
+				found.append(roms.path_join(f))
 		if not found.is_empty():
 			return found
 	return PackedStringArray()
