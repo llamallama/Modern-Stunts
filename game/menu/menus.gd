@@ -67,7 +67,8 @@ var main_picture: Variant = null
 ## run_menu's hit areas, one per menu_buttons entry in its order: x1, x2, y1, y2 (inclusive, the
 ## original's 320x200 pixels), left and right (the area Left and Right go to); the frame blinks
 ## round the one picked. A plugin with its own picture may move them or add one (with its screen id
-## appended to menu_buttons, and left / right of its neighbours changed to reach it).
+## appended to menu_buttons, and left / right of its neighbours changed to reach it); a left or
+## right outside the list stays put, and an empty list is the original's.
 var main_areas: Array[Dictionary] = []
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
@@ -461,11 +462,12 @@ func run_menu() -> int:
 	var wnd := Bitmap8.new()
 	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
 	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	var areas := _menu_areas()
 	var x1 := []
 	var x2 := []
 	var y1 := []
 	var y2 := []
-	for area in main_areas:
+	for area in areas:
 		x1.append(int(area["x1"]))
 		x2.append(int(area["x2"]))
 		y1.append(int(area["y1"]))
@@ -479,10 +481,10 @@ func run_menu() -> int:
 			_blink_time = 0
 			_blink_colour = 0
 			idle_counter = 0
-		var delta := _blink_frame(selected)
+		var delta := _blink_frame(areas[selected])
 		await screen.frame()
 		var key := screen.input_checking(delta)
-		var hit := screen.hit_test(main_areas.size(), x1, x2, y1, y2)
+		var hit := screen.hit_test(areas.size(), x1, x2, y1, y2)
 		if hit != -1:
 			selected = hit
 		idle_counter += delta
@@ -497,16 +499,30 @@ func run_menu() -> int:
 				return selected
 			MenuScreen.KEY_ESC_CODE:
 				return -1
-			MenuScreen.KEY_LEFT_CODE:
-				selected = int(main_areas[selected]["left"])
-			MenuScreen.KEY_RIGHT_CODE:
-				selected = int(main_areas[selected]["right"])
+			MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_RIGHT_CODE:
+				var to := int(areas[selected].get("left" if key == MenuScreen.KEY_LEFT_CODE else "right", selected))
+				if to >= 0 and to < areas.size():
+					selected = to
 	return -1
+
+
+## main_areas, each with all its keys (a missing one 0, left and right staying put); the
+## original's when a plugin left it empty.
+func _menu_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in main_areas.size():
+		var a: Dictionary = main_areas[i]
+		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
+	if out.is_empty():
+		push_warning("Menus.main_areas is empty: the original's buttons instead.")
+		for i in BUTTONS_X1.size():
+			out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+	return out
 
 
 ## mouse_timer_sprite_unk: the frame round the picked button, colour A for the second half of each
 ## 60 ticks and B for the first, drawn when the colour changes. Returns the ticks gone by.
-func _blink_frame(selected: int) -> int:
+func _blink_frame(area: Dictionary) -> int:
 	var delta := screen.timer_get_delta()
 	_blink_time += delta
 	while _blink_time > 60:
@@ -514,6 +530,5 @@ func _blink_frame(selected: int) -> int:
 	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
 	if _blink_colour != colour:
 		_blink_colour = colour
-		var area: Dictionary = main_areas[selected]
 		screen.video.frame(int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]), colour)
 	return delta

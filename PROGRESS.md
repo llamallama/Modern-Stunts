@@ -4,7 +4,7 @@
   - Packed files, resource archives, shapes, palette, fonts, 2D sprites
   - Tracks
   - Original cars, custom cars (3SH, H3D)
-  - Layered game files (GameFiles): every read of a game folder file through one lookup, plugins' folders above or below the original's, per file and per chunk of a .RES / .PRE / .PVS / .P3S; cars/ one of its levels; no plugins, the same bytes
+  - Layered game files (GameFiles): every read of a game folder file through one lookup, plugins' folders above or below the original's, per file and per chunk of a .RES / .PRE / .PVS / .P3S; cars/ one of its levels (only its cars' files); no plugins, the same bytes
 - Track
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
@@ -85,7 +85,7 @@
   - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start; one with settings asks Switch, Settings or Back
   - Plugin settings screen (PluginSettings) in the dialogs' look from plugin.cfg's [options] or declare_option: bool, choice, integer range, key binding; kept in settings.cfg (get_option gives the declared default), option_changed hook
   - Menu registries: Extras menu (Menus.extras, an Options button shown when a plugin adds an entry), the main menu's picture and hit areas (Menus.main_picture, main_areas; StuntsPlugin.load_sprite makes a picture in the game's palette)
-  - Plugin game files: plugin.cfg data / data_below folders, add_data, add_file, add_chunk, game_file, game_res; shapes, pictures, texts, fonts, songs, cars (in the car menus only while the plugin is on); the screen's palette, font and pointer read again after the plugins load; a layer changing an existing car's simd, GAME.PRE's wall / plan or a driver's file makes its plugin a sim plugin whatever its layers
+  - Plugin game files: plugin.cfg data / data_below folders, add_data, add_file, add_chunk, game_file, game_res; shapes, pictures, texts, fonts, songs (not the sound drivers or voices), cars (in the car menus only while the plugin is on), drivers (OPP<n>.RES standing for OPP<n>.PRE, single chunks reaching the race); the screen's palette, font and pointer read again whenever the game files change; a layer, above or below, changing what the race reads of an existing car's simd, GAME.PRE's wall / plan or a driver makes its plugin a sim plugin whatever its layers; settings declared from code shown while the plugin is loaded; main menu areas checked (an empty list is the original's)
   - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/: menus_data), outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags

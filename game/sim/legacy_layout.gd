@@ -48,6 +48,8 @@ static func _car_paragraphs(game_dir: String, id: String) -> int:
 		packed = GameFiles.exists(stem + ".P3S")  # a car only a plugin has
 	if packed:
 		var head := GameFiles.read_vanilla_first(stem + ".P3S")
+		if head.size() >= 6 and head.decode_u32(0) == head.size():
+			return PackLayout.paragraphs(head.size())  # a plugin's, given chunk by chunk (GameFiles.bytes)
 		if head.size() >= 4:
 			return PackLayout.paragraphs(head.decode_u16(1) | (head[3] << 16))
 	return PackLayout.paragraphs(GameFiles.read_vanilla_first(stem + ".3SH").size())

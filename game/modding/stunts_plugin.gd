@@ -36,8 +36,9 @@ extends RefCounted
 ## driver or the track pieces there without plugins (a "simd", GAME.PRE's "wall" / "plan", an OPP
 ## file) makes the plugin a sim plugin (PluginInfo.sim_reason). load_sprite makes a 2D picture of
 ## the game's palette from an image file (Menus.main_picture, a dialog's background ...).
-## Options: plugin.cfg's [options] (PluginInfo) or declare_option, shown on its settings screen (the
-## Plugins page's Settings); get_option without a default gives the declared one.
+## Options: plugin.cfg's [options] (PluginInfo) or declare_option (while the plugin is loaded),
+## shown on its settings screen (the Plugins page's Settings); get_option without a default gives
+## the declared one.
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
 
@@ -68,7 +69,8 @@ func get_option(key: String, default: Variant = null) -> Variant:
 
 ## Declares option `key` for the settings screen: spec {"type": "bool" | "choice" | "int" | "key",
 ## "label", "default", "choices" or "min", "max", "step"} (PluginInfo); false, with a warning, when
-## it cannot be.
+## it cannot be. It is there while the plugin is loaded: a plugin that is off runs no code, so its
+## settings screen then shows plugin.cfg's [options] only.
 func declare_option(key: String, spec: Dictionary) -> bool:
 	var why := info.add_option(key, spec)
 	if why != "":
@@ -123,10 +125,10 @@ func add_chunk(file: String, chunk: String, bytes: PackedByteArray) -> void:
 	GameFiles.add_chunk(info, file, chunk, bytes)
 
 
-## Game file `file`'s bytes as the levels give it now (empty when none has it).
+## Game file `file`'s bytes as the levels give it now (empty when none has it); a resource file
+## with single chunks in some layer as the plain archive of its chunks (GameFiles.bytes).
 func game_file(file: String) -> PackedByteArray:
-	var p := game.data_dir().path_join(file)
-	return GameFiles.read(p) if GameFiles.exists(p) else PackedByteArray()
+	return GameFiles.bytes(game.data_dir().path_join(file))
 
 
 ## Resource file `file` of the game as the levels give it now, null when none has it.

@@ -2,28 +2,30 @@ class_name GameFiles
 extends RefCounted
 ## The layered lookup of the original's files (not in the original): every read of a file of the
 ## game folder (ResFile.load_file, GameFont.load_file, StuntsData's cars, OpponentData, PackLayout,
-## Sound's file loader, so Horizon, the menus' pictures and texts and file_load_audiores' songs)
+## Sound's songs, so Horizon, the menus' pictures and texts and file_load_audiores' .KMS files)
 ## asks here instead of opening the path. No flags or env vars.
 ##
 ## Levels, top first: the plugins' "above" layers, the last loaded first; the game folder itself
 ## (`root`, set by Game, exact file names); the `cars/` folders (StuntsData.custom_car_dirs, exact
-## names; the custom car scan is this case of it); the plugins' "below" layers, in load order. A
-## layer is a plugin's folder (StuntsPlugin.add_data, plugin.cfg's `data` / `data_below`) or files
-## a plugin gives from code (add_bytes, add_chunk, always above). In a plugin's folder a file stands
+## names, only their cars' files: the custom car scan is this case of it); the plugins' "below"
+## layers, in load order. A layer is a plugin's folder (StuntsPlugin.add_data, plugin.cfg's `data` /
+## `data_below`) or files a plugin gives from code (add_bytes, add_chunk, always above). In a plugin's folder a file stands
 ## for the game folder's file of that name in any case (CARNEWC.RES, sdmsel.pvs); a folder named
 ## after a file (MAIN.RES/, SDMSEL.PVS/) holds single chunks of it, each file named by its chunk id
 ## (case kept) with any extension after it ("wai.txt" is chunk "wai"), in the bytes the unpacked
 ## file holds (a 2D shape's 16-byte header and pixels, a text without its 0). A resource file
 ## (ResFile) is the whole file of the highest level that has one, its chunks replaced by those of
 ## the levels above it (the higher wins) and given those of the levels below it that it lacks; a
-## file no level has whole is made of chunks alone. Other files (fonts, songs, voices) are whole
-## files only. Paths outside the game folder (tracks, replays, high scores) are never looked up,
-## and nothing is ever written to the game folder. Without a root (the direct race, the headless
-## tools) and with no plugin layer every lookup is the plain read of today, byte for byte.
-## A plugin layer that changes what the race reads from the files of a car, a driver or the track
-## pieces that are there without it (a CAR<id>.RES "simd", GAME.PRE "wall" / "plan", an OPP<n>
-## file or its "sped" / "path") makes its plugin a sim plugin (PluginInfo.sim_reason, counted by
-## PluginHost.any_sim_plugin_on) whatever its manifest says; a new car or driver does not.
+## file no level has whole is made of chunks alone (read gives such a file empty, bytes the plain
+## archive). Other files (fonts, songs) are whole files only; the sound drivers and voices are
+## never looked up. Paths outside the game folder (tracks, replays, high scores) are never looked
+## up, and nothing is ever written to the game folder. Without a root (the direct race, the headless
+## tools) and with no plugin layer and no custom car every lookup is the plain read of today.
+## A plugin layer, above or below, that changes what the race reads from the files of a car, a
+## driver or the track pieces that are there without it (a CAR<id>.RES "simd", GAME.PRE "wall" /
+## "plan", a driver's sped, path and the memory after sped, OPP<n>.RES and OPP<n>.PRE as one)
+## makes its plugin a sim plugin (PluginInfo.sim_reason, counted by PluginHost.any_sim_plugin_on)
+## whatever its manifest says; a new car or driver does not.
 
 ## The game folder, simplified; "" until setup.
 static var root := ""
@@ -33,6 +35,8 @@ static var _above: Array[Layer] = []
 static var _below: Array[Layer] = []
 ## Each plugin's layer of files given from code, by plugin id.
 static var _memory := {}
+## Goes up with every change of the levels (Game reads the palette, font and pointer again).
+static var version := 0
 
 
 ## One level: a plugin's folder (or files from code), or a cars/ folder.
@@ -53,21 +57,47 @@ class Layer:
 		return file.to_upper() if nocase else file
 
 
-## The game folder `dir` and its cars/ folders; every plugin layer gone.
+## The game folder `dir` and its cars/ folders; every plugin layer gone. A cars/ folder gives only
+## the files of its cars (CAR<id>.RES, ST<id>.*, STDA<id>.*, STDB<id>.*) that neither the game
+## folder nor an earlier cars/ folder has a CAR<id>.RES for, as StuntsData.car_dir picks them.
 static func setup(dir: String) -> void:
 	root = _norm(dir)
 	_above.clear()
 	_below.clear()
 	_memory.clear()
+	version += 1
+	var taken := {}
+	if DirAccess.dir_exists_absolute(root):
+		for f in DirAccess.get_files_at(root):
+			if _car_id(f) != "":
+				taken[_car_id(f).to_upper()] = true
 	for cars in StuntsData.custom_car_dirs():
-		if DirAccess.dir_exists_absolute(cars) and not _below.any(func(l: Layer) -> bool: return l.dir == cars):
-			var layer := Layer.new()
-			layer.dir = cars
-			layer.nocase = false
-			for f in DirAccess.get_files_at(cars):
-				layer.files[f] = cars.path_join(f)
-				layer.names[f] = f
+		if not DirAccess.dir_exists_absolute(cars) or _below.any(func(l: Layer) -> bool: return l.dir == cars):
+			continue
+		var all := DirAccess.get_files_at(cars)
+		var ids := {}
+		for f in all:
+			var id := _car_id(f).to_upper()
+			if id != "" and not taken.has(id):
+				ids[id] = true
+		var layer := Layer.new()
+		layer.dir = cars
+		layer.nocase = false
+		for f in all:
+			var stem := f.get_basename().to_upper()
+			for prefix in ["CAR", "STDA", "STDB", "ST"]:
+				if stem.begins_with(prefix) and ids.has(stem.substr(prefix.length())):
+					layer.files[f] = cars.path_join(f)
+					layer.names[f] = f
+					break
+		taken.merge(ids)
+		if not layer.files.is_empty():
 			_below.append(layer)
+
+
+## The car id of a CAR<id>.RES file name, "" for any other name.
+static func _car_id(file: String) -> String:
+	return file.substr(3, 4) if file.length() == 11 and file.begins_with("CAR") and file.ends_with(".RES") else ""
 
 
 ## `path` is a file of the game folder, looked up through the levels.
@@ -80,15 +110,59 @@ static func has_plugin_layers() -> bool:
 	return not _above.is_empty() or _below.any(func(l: Layer) -> bool: return l.owner != null)
 
 
-## The file's bytes from the highest level that has it whole; the plain read when none has it (or
-## the path is not the game folder's).
+## The file's bytes from the highest level that has it whole; empty for a file made of chunks
+## alone (bytes builds it); the plain read when none has it (or the path is not the game folder's).
 static func read(path: String) -> PackedByteArray:
 	if covers(path):
 		for level in _levels():
 			var src: Variant = _whole(level, path)
 			if src != null:
 				return _bytes(src)
+		if has_chunks(path):
+			return PackedByteArray()
 	return FileAccess.get_file_as_bytes(path)
+
+
+## Some level has single chunks of the file.
+static func has_chunks(path: String) -> bool:
+	if not covers(path):
+		return false
+	for level in _levels():
+		if not _chunks(level, path).is_empty():
+			return true
+	return false
+
+
+## The file as the levels give it: a resource file with single chunks in some level as the plain
+## (unpacked) archive load_res makes of it, any other the read; empty when no level has it.
+static func bytes(path: String) -> PackedByteArray:
+	if has_chunks(path):
+		var res := load_res(path)
+		return res.to_bytes() if res != null else PackedByteArray()
+	return read(path) if exists(path) else PackedByteArray()
+
+
+## The first of `paths` (one file under other names, such as OPP1.RES and OPP1.PRE) that the
+## highest level has whole, the earlier first within a level; else the first some level has as
+## chunks; "" when none. Not the game folder's: the first that exists.
+static func first_of(paths: PackedStringArray) -> String:
+	if paths.is_empty():
+		return ""
+	if not covers(paths[0]):
+		for p in paths:
+			if FileAccess.file_exists(p):
+				return p
+		return ""
+	var levels := _levels()
+	for level in levels:
+		for p in paths:
+			if _whole(level, p) != null:
+				return p
+	for level in levels:
+		for p in paths:
+			if not _chunks(level, p).is_empty():
+				return p
+	return ""
 
 
 ## Some level has the file, whole or as chunks.
@@ -102,7 +176,7 @@ static func exists(path: String) -> bool:
 
 
 ## read without the plugins' layers when the game folder or a cars/ folder has the file (what
-## the original's memory held: LegacyLayout), else read.
+## the original's memory held: LegacyLayout), else bytes.
 static func read_vanilla_first(path: String) -> PackedByteArray:
 	if covers(path):
 		for level in _levels():
@@ -111,7 +185,7 @@ static func read_vanilla_first(path: String) -> PackedByteArray:
 			var src: Variant = _whole(level, path)
 			if src != null:
 				return _bytes(src)
-	return read(path)
+	return bytes(path)
 
 
 ## The game folder or a cars/ folder has the file whole (exists without the plugins' layers).
@@ -213,9 +287,10 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 			layer.names[layer.key(folder)] = folder.to_upper()
 	if above:
 		_above.append(layer)
-		_check_sim(layer, layer.names.keys())
 	else:
 		_below.append(layer)
+	version += 1
+	_check_sim(layer, layer.names.keys())
 	return count
 
 
@@ -224,6 +299,7 @@ static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -
 	var layer := _memory_layer(owner)
 	layer.files[layer.key(file)] = bytes
 	layer.names[layer.key(file)] = file.to_upper()
+	version += 1
 	_check_sim(layer, [layer.key(file)])
 
 
@@ -234,6 +310,7 @@ static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: Pac
 	parts[chunk] = bytes
 	layer.chunks[layer.key(file)] = parts
 	layer.names[layer.key(file)] = file.to_upper()
+	version += 1
 	_check_sim(layer, [layer.key(file)])
 
 
@@ -242,6 +319,7 @@ static func clear_plugins() -> void:
 	_above.clear()
 	_below = _below.filter(func(l: Layer) -> bool: return l.owner == null)
 	_memory.clear()
+	version += 1
 
 
 ## The levels, top first: the above layers (the last loaded first), null for the game folder, then
@@ -285,61 +363,84 @@ static func _memory_layer(owner: PluginInfo) -> Layer:
 	return layer
 
 
-## The file as the levels below the plugins' have it whole (empty when none has it).
-static func _vanilla_raw(name: String) -> PackedByteArray:
-	var path := root.path_join(name)
-	for level in [null] + _below:
-		if level is Layer and (level as Layer).owner != null:
-			continue
-		var src: Variant = _whole(level, path)
-		if src != null:
-			return _bytes(src)
-	return PackedByteArray()
-
-
 ## The files of a car, a driver or the track pieces that are there without plugins whose race data
-## the plugin's layer changes: its owner is then a sim plugin.
+## the plugin's layer changes (what the race reads with every level differs from what it reads
+## without the plugins' layers and from what it reads without this one): its owner is then a sim
+## plugin. A driver is OPP<n>.RES or OPP<n>.PRE, whichever OpponentData picks.
 static func _check_sim(layer: Layer, keys: Array) -> void:
-	if layer.owner == null or not layer.owner.sim_reason.is_empty():
+	if root == "" or layer.owner == null or not layer.owner.sim_reason.is_empty():
 		return
 	for k: String in keys:
 		var name := str(layer.names.get(k, k)).to_upper()
-		var watch := PackedStringArray()
-		if name.length() == 11 and name.begins_with("CAR") and name.ends_with(".RES"):
-			watch = PackedStringArray(["simd"])
-		elif name == "GAME.PRE":
-			watch = PackedStringArray(["wall", "plan"])
-		elif name.begins_with("OPP") and (name.ends_with(".RES") or name.ends_with(".PRE")) and name.substr(3, name.length() - 7).is_valid_int():
-			watch = PackedStringArray(["sped", "path"])
-		else:
+		if _race_kind(name) == "":
 			continue
-		var vanilla_raw := _vanilla_raw(name)
-		if vanilla_raw.is_empty():
+		var vanilla: Array = _vanilla_levels(func() -> Array: return _race_data(name))
+		if vanilla.is_empty():
 			continue  # a new car or driver
-		var vanilla := ResFile.from_bytes(vanilla_raw)
-		if vanilla == null:
-			vanilla = ResFile.new()
-		var why := ""
-		var whole: Variant = layer.files.get(k)
-		if whole != null:
-			if name.begins_with("OPP"):
-				# load_opponent_data reads on past "sped" into the rest of the file
-				if _bytes(whole) != vanilla_raw:
-					why = "replaces %s" % name
-			else:
-				var raw := _bytes(whole)
-				var res := ResFile.from_bytes(raw) if not raw.is_empty() else null
-				for id in watch:
-					if res == null or res.chunks.get(id, PackedByteArray()) != vanilla.chunks.get(id, PackedByteArray()):
-						why = "replaces %s's %s" % [name, id]
-						break
-		var parts: Dictionary = layer.chunks.get(k, {})
-		for id in watch:
-			if why.is_empty() and parts.has(id) and _bytes(parts[id]) != vanilla.chunks.get(id, PackedByteArray()):
-				why = "replaces %s's %s" % [name, id]
-		if not why.is_empty():
-			layer.owner.sim_reason = why
-			return
+		var now := _race_data(name)
+		if now == vanilla or _without(layer, func() -> Array: return _race_data(name)) == now:
+			continue
+		layer.owner.sim_reason = "changes the race data of %s" % name.get_basename()
+		return
+
+
+## "car", "track" or "driver" for a file the race reads, else "".
+static func _race_kind(name: String) -> String:
+	if _car_id(name) != "":
+		return "car"
+	if name == "GAME.PRE":
+		return "track"
+	if name.begins_with("OPP") and (name.ends_with(".RES") or name.ends_with(".PRE")) and name.substr(3, name.length() - 7).is_valid_int():
+		return "driver"
+	return ""
+
+
+## What the race reads of file `name` with the levels as they are: a car's "simd", GAME.PRE's
+## "wall" and "plan", a driver's sped and path and the 256 bytes from sped on in its memory
+## (OpponentData); [] when there is none.
+static func _race_data(name: String) -> Array:
+	match _race_kind(name):
+		"car", "track":
+			var path := root.path_join(name)
+			if not exists(path):
+				return []
+			var res := load_res(path)
+			if res == null:
+				return []
+			if name == "GAME.PRE":
+				return [res.chunks.get("wall", PackedByteArray()), res.chunks.get("plan", PackedByteArray())]
+			return [res.chunks.get("simd", PackedByteArray())]
+		"driver":
+			var o := OpponentData.load_driver(root, name.substr(3, name.length() - 7).to_int())
+			if o == null:
+				return []
+			var window := o.memory.slice(o.sped_at, o.sped_at + 256) if o.sped_at >= 0 else PackedByteArray()
+			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < 0x3FFE]
+	return []
+
+
+## `f` called with only the game folder and the cars/ folders.
+static func _vanilla_levels(f: Callable) -> Array:
+	var above := _above
+	var below := _below
+	_above = []
+	_below = below.filter(func(l: Layer) -> bool: return l.owner == null)
+	var out: Array = f.call()
+	_above = above
+	_below = below
+	return out
+
+
+## `f` called without `layer`.
+static func _without(layer: Layer, f: Callable) -> Array:
+	var above := _above
+	var below := _below
+	_above = above.filter(func(l: Layer) -> bool: return l != layer)
+	_below = below.filter(func(l: Layer) -> bool: return l != layer)
+	var out: Array = f.call()
+	_above = above
+	_below = below
+	return out
 
 
 static func _norm(dir: String) -> String:

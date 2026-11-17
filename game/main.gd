@@ -5,7 +5,8 @@ extends Node
 ## as the debug tools and the flags that choose a car, opponent or track need.
 ## On the way to the menus: user://settings.cfg (GameSettings: music, sound effects, sound card,
 ## window), then the screen and the sound, then the plugins (PluginHost; the screen's palette, font
-## and pointer read again when their game files (GameFiles) are there), then the menus; the
+## and pointer read again whenever their game files (GameFiles) changed, after the plugins load,
+## after menus_ready and when a plugin asks for the palette), then the menus; the
 ## Extras button goes into the Options menu when a plugin added an entry to Menus.extras. --sound
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
 ## as it is at the end is saved otherwise. The direct race loads neither.
@@ -50,6 +51,8 @@ var _window_from_flag := false
 var _race_about := {}
 ## game_quit has run.
 var _quit_told := false
+## GameFiles.version when the screen's palette, font and pointer were last read.
+var _files_version := -1
 
 
 func _ready() -> void:
@@ -92,6 +95,7 @@ func _ready() -> void:
 	else:
 		_apply_window()
 	GameFiles.setup(dir)
+	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	_screen = MenuScreen.new()
 	add_child(_screen)
@@ -109,13 +113,13 @@ func _ready() -> void:
 	elif not scripted:
 		plugins.discover(PluginHost.search_dirs())
 	plugins.load_enabled()
-	if GameFiles.has_plugin_layers():
-		_screen.reload_files(StuntsData._parse_palette(ResFile.load_file(dir.path_join("SDMAIN.PVS")).chunks.get("!pal", PackedByteArray())))
+	_sync_files()
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
 	menus.config["music"] = music
 	menus.config["sound_effects"] = effects
 	await plugins.run_hook("menus_ready", [menus])
+	_sync_files()
 	if not plugins.found.is_empty() and menus.screens.has("plugins"):
 		menus.options_buttons.append({"id": "plugins"})
 	if not menus.extras.is_empty() and menus.screens.has("extras"):
@@ -150,9 +154,21 @@ func data_dir() -> String:
 	return _screen.data_dir if _screen != null else ""
 
 
-## The game's palette (SDMAIN.PVS "!pal", a plugin's once its game files are there).
+## The game's palette (SDMAIN.PVS "!pal", a plugin's as soon as its game files are there).
 func palette() -> PackedColorArray:
+	_sync_files()
 	return _screen.palette if _screen != null else PackedColorArray()
+
+
+## The screen's palette, font and pointer read again when the game files changed since (a
+## plugin's layer, GameFiles.version); a palette that cannot be read keeps the one before.
+func _sync_files() -> void:
+	if _screen == null or _files_version == GameFiles.version:
+		return
+	_files_version = GameFiles.version
+	var pvs := ResFile.load_file(_screen.data_dir.path_join("SDMAIN.PVS"))
+	var pal := StuntsData._parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
+	_screen.reload_files(pal)
 
 
 ## The plugins' game_quit, once, then the plugins let go.
