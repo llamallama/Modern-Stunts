@@ -809,7 +809,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					race.player.crash(4)
 					_escape_to_replay()
 			KEY_BACKSPACE:
-				if _drive and not _recorder.replaying:
+				if _drive and Debug.ENABLED and not _recorder.replaying:
 					_rec_event("r")
 					_reset_car()
 			_:
