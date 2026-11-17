@@ -3,8 +3,7 @@ extends Node3D
 ## The game scene: a track drawn in 3D and, in drive mode, the player's car stepped at the original's
 ## 20 ticks per second, drawn between ticks by interpolation and seen through the original's camera
 ## modes. The debug views (--free, --labels, --cams, --sequence, --gallery) use a free camera instead.
-## Each part of the picture has its own helper in game/view/, made by Game.views (ViewRegistry: today's
-## classes unless a plugin replaced one); the plugins' own drawing goes through plugin_views.
+## Each part of the picture has its own helper in game/view/.
 
 const TILE := TrackScenery.TILE
 
@@ -20,8 +19,9 @@ var sim: CarSim
 var dashboard: Dashboard
 var game_frame := 0  # state.game_frame
 
-## Set by Game before the race starts: the view entries (a default ViewRegistry without), the plugins
-## (null without) and the sound tables (null without).
+## Set by Game before the race starts: the view entries (a default ViewRegistry without), which make
+## each helper of the picture (today's classes unless a plugin replaced one), the plugins (null
+## without) and the sound tables (null without). The plugins' own drawing goes through plugin_views.
 var views: ViewRegistry
 var plugins: PluginHost
 var sounds: SoundRegistry
@@ -163,7 +163,8 @@ func _ready() -> void:
 	add_child(camera)
 	free_camera.camera = camera
 	_sky = views.make("sky_view", [self]) as SkyView
-	_sky.build(_world_env, flags)
+	if not _lighting.own_sky():
+		_sky.build(_world_env, flags)
 	free_camera.build_help(self)
 	free_camera.set_pose(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
@@ -351,6 +352,9 @@ func _carry(c: Dictionary) -> void:
 	race.camera.elevation = c["elevation"]
 	race.camera.path_height = c["path_height"]
 	drive_camera.set_mode(race.camera.mode)
+	var cam := drive_camera.plugin_camera_index(str(c.get("plugin_camera", "")))
+	if cam >= 0:
+		drive_camera.set_plugin_camera(cam)  # a plugin camera stays as the mode does
 	replaybar_toggle = c["replaybar"]
 	fontled_recoloured = c["fontled"]
 	# followOpponentFlag stays; without an opponent there is none to follow
@@ -362,7 +366,7 @@ func replay_globals() -> Dictionary:
 	return {"mode": race.camera.mode, "distance": race.camera.distance, "azimuth": race.camera.azimuth,
 		"elevation": race.camera.elevation, "path_height": race.camera.path_height,
 		"replaybar": replaybar_toggle, "fontled": fontled_recoloured,
-		"follow": race.state.follow_opponent}
+		"follow": race.state.follow_opponent, "plugin_camera": drive_camera.plugin_camera_id()}
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -391,6 +395,7 @@ func _reset_car(intro := false, sound := true) -> void:
 		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
 		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+	_sounds_tick = -1
 	if replay == null and not race.state.replaying:
 		race.clear_recording()  # init_game_state(-1)
 	_remember_pose()
@@ -623,6 +628,7 @@ func replay_restore(frame: int) -> void:
 	var follow := race.state.follow_opponent
 	var plugin_camera := drive_camera.plugin_camera
 	race.restore_gamestate(frame, func() -> void: _reset_car(false, false))
+	_sounds_tick = -1  # the ticks after it are heard again
 	race.camera.mode = mode
 	race.camera.dashboard_on = dash
 	race.state.follow_opponent = follow

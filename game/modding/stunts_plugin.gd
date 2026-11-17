@@ -19,20 +19,13 @@ extends RefCounted
 ##                           game.sound (and its menu screen) up; no Menus yet
 ##   _menus_ready(menus)     AWAIT: the menus made, before the title: their registries and config
 ##   _game_quit()            CALL: the game about to quit, once: save here
-##   _race_start(race), _race_restart(race), _race_resume(race), _race_end(race), _replay_start(race)
-##                           CALL notifications with a read-only Dictionary about the race
-##                           (PluginHost.HOOKS has its keys); nothing done there changes the race
 ##   _race_scene(scene), _race_frame(frame)
 ##                           CALL: a race's scene built, each picture drawn (PluginViews: nodes of
 ##                           its own in the 3D scene and 2D overlays, the interpolated cars, the camera)
 ##   _menu_song(song)        FILTER: a menu song's names, or a stream to play instead (SoundRegistry)
-##
-## Views and sound (before the first race, in _plugin_loaded or _menus_ready; pass info.id as owner):
-## game.views (ViewRegistry): the race's picture entries replaced or wrapped (sky_view, hud, dashboard,
-## track_scenery, car_view, debris_view, track_mesh, shape_mesh, lighting), models per track element
-## and terrain id, cameras after the original's four, post-process passes. game.sounds
-## (SoundRegistry): sound cards for the Options menu, sound event kinds and their listeners, streams
-## and the card's effects mixed over the game's sound. None of it reaches the simulation.
+##   _race_start(race), _race_restart(race), _race_resume(race), _race_end(race), _replay_start(race)
+##                           CALL notifications with a read-only Dictionary about the race
+##                           (PluginHost.HOOKS has its keys); nothing done there changes the race
 ##
 ## Assets: a plugin's files are not imported by Godot (a folder, or an archive's raw files), so
 ## load() does not read them; the loaders here do, by a path relative to plugin.cfg's folder (or a
@@ -41,6 +34,14 @@ extends RefCounted
 ## decode bytes. Each returns null ("" for text) with a tagged warning when the file cannot be read.
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
+##
+## Views and sound (before the first race, in _plugin_loaded or _menus_ready; pass info.id as owner):
+## game.views (ViewRegistry): the race's picture entries replaced or wrapped (sky_view, hud, dashboard,
+## track_scenery, car_view, debris_view, track_mesh, shape_mesh, lighting; the two renderers draw the
+## menus' 3D too), models per track element and terrain id, cameras after the original's four,
+## post-process passes. game.sounds (SoundRegistry): sound cards for the Options menu, sound event
+## kinds, their listeners and emit, streams, the card's effects and notes on the card's own voices
+## mixed over the game's sound. None of it reaches the simulation.
 
 ## The plugin host (PluginHost): the other plugins (host.loaded), has_hook, has_feature, service.
 var host: PluginHost

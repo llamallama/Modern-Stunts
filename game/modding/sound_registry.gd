@@ -10,28 +10,31 @@ extends RefCounted
 ## when no other is there (the AdLib without MT-32 ROMs and no plugin's). A backend's make(data_dir)
 ## returns a SoundBackend (Game.switch_card; one that fails, ok false, gives the AdLib). The pick is kept
 ## in settings.cfg; a plugin's is made once the plugins are loaded (the AdLib until then).
-## Events (event_kind, on_event): RaceState.sound_events holds the sounds of each tick, the original's
-## kinds (SOUND_CRASH, SOUND_HIT) in the original's order; a plugin's sim code appends its own events
-## after them, [kind, car, ...], with kinds from event_kind(name) (RaceState.SOUND_PLUGIN and up),
-## which the original's sound passes over. After each tick (TrackView) every event goes to the
-## listeners of its kind, fn(event: Array), the original's kinds too (to hear a crash, say); not while
-## a replay is stopped or catching up (is_in_replay), as the original's sound.
-## Mixing (play, play_effect): a plugin's sound over the race's or the menus': an AudioStream (from
-## StuntsPlugin.load_sound) on its own player, while the sound effects are on; or one of the original's
-## sound effects (audio_unk3's number, as a car's hit or landing plays it) on a car's voice of the
-## current card (SoundBackend.play_effect: during a race, the AdLib or the MT-32 as chosen).
+## Events (event_kind, on_event, emit): RaceState.sound_events holds the sounds of each tick, the
+## original's kinds (SOUND_CRASH, SOUND_HIT) in the original's order; kinds from event_kind(name)
+## (RaceState.SOUND_PLUGIN and up) are plugins', which the original's sound passes over. After each
+## tick (TrackView) every event of the tick goes to the listeners of its kind, fn(event: Array), the
+## original's kinds too (to hear a crash, say); not while a replay is stopped or catching up
+## (is_in_replay), as the original's sound. No plugin code runs inside a tick, so a plugin sends its
+## own events with emit([kind, car, ...]) from anywhere (race_frame, a listener, a timer): they go to
+## the listeners at once, and never into the race's state.
+## Mixing (play, play_effect, note_on): a plugin's sound over the race's or the menus', while the sound
+## effects are on: an AudioStream (from StuntsPlugin.load_sound) on its own player; one of the
+## original's sound effects (audio_unk3's number, as a car's hit or landing plays it) on a car's voice
+## of the current card (SoundBackend.play_effect: during a race only, the cars' engine voices being the
+## race's); or a note on the current card's own voice, in the menus too (SoundBackend.note_on: an AdLib
+## channel with an operator patch, or an MT-32 MIDI channel with a program; game.sound_card says which).
 ## Menu songs (play_song, the menu_song FILTER hook): Menus.file_load_audiores's song file, voice file
 ## and part go through the hook as a Dictionary {song, voice, part, stream}; a plugin changes the names
 ## (other files of the game folder) or sets stream to an AudioStream, which then plays looped on the
-## music switch in the card's place until audio_unload.
+## music switch in the card's place until audio_unload. A key the hook's result lacks keeps its value.
 
 ## At most this many plugin sounds at once; the oldest stops for a new one.
 const VOICES := 16
 
 ## The backends: {id, label, make, available, owner}.
 var backends: Array[Dictionary] = []
-## Set by Game: the plugins (the menu_song hook) and the program (its sound and settings).
-var host: PluginHost
+## Set by Game: the program (its sound, settings and plugins: the menu_song hook).
 var game: Game
 var _kinds := {}
 ## kind -> [[fn, owner], ...] in the order added.
@@ -78,6 +81,12 @@ func find(id: String) -> Dictionary:
 	return {}
 
 
+## Backend `id` is there and can be picked now (its available()).
+func available(id: String) -> bool:
+	var b := find(id)
+	return not b.is_empty() and bool((b["available"] as Callable).call())
+
+
 ## Backend `id`'s label ("AdLib" for one not there).
 func label(id: String) -> String:
 	return str(find(id).get("label", "AdLib"))
@@ -108,10 +117,10 @@ func make(id: String, data_dir: String) -> SoundBackend:
 	return null
 
 
-## The id of `backend`, made for `asked`: the game's own Sound by the driver it runs (the MT-32 without
-## its ROMs runs the AdLib's), a plugin's as asked.
+## The id of `backend`, made for `asked`: the game's own cards ("ad", "mt") by the driver the Sound
+## runs (the MT-32 without its ROMs runs the AdLib's); any other as asked, a plugin's Sound too.
 static func id_of(backend: SoundBackend, asked: String) -> String:
-	if backend is Sound:
+	if asked in GameSettings.CARDS and backend is Sound:
 		return "mt" if (backend as Sound).driver == "mt15" else "ad"
 	return asked
 
@@ -142,6 +151,16 @@ func after_tick(race: Race, silent: bool) -> void:
 				fn.call(e.duplicate())
 
 
+## A plugin's event `event` ([kind, car, ...]) to the listeners of its kind now.
+func emit(event: Array) -> void:
+	if event.is_empty():
+		return
+	for listener: Array in _listeners.get(event[0], []):
+		var fn: Callable = listener[0]
+		if fn.is_valid():
+			fn.call(event.duplicate())
+
+
 ## `stream` played over the game's sound at `volume_db` and `pitch`, while the sound effects are on;
 ## its player (freed when it ends), null when it does not play.
 func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
@@ -163,17 +182,45 @@ func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPla
 
 
 ## The original's sound effect `effect` (audio_unk3's number) on car `car`'s voice (0 the player, 1
-## the opponent) of the current card; false when it cannot play (no race, a replay stopped).
+## the opponent) of the current card, while the sound effects are on; false when it cannot play (no
+## race, no such car, a replay stopped).
 func play_effect(effect: int, car := 0) -> bool:
-	return game != null and game.sound != null and game.sound.play_effect(effect, car)
+	return game != null and game.sound != null and game.settings.effects() != 0 and game.sound.play_effect(effect, car)
+
+
+## A note on the current card's voice `channel` (SoundBackend.note_on: the AdLib's channel 0-8 with
+## `instrument` an 11-byte operator patch, the MT-32's MIDI channel 0-15 with `instrument` a program),
+## MIDI note `note` at `velocity`, while the sound effects are on, until note_off or after
+## `seconds` when it is above 0; false when it does not play.
+func note_on(channel: int, note: int, velocity := 100, instrument: Variant = null, seconds := 0.0) -> bool:
+	if game == null or game.sound == null or game.settings.effects() == 0:
+		return false
+	var backend := game.sound
+	if not backend.note_on(channel, note, velocity, instrument):
+		return false
+	if seconds > 0.0:
+		var off := func() -> void:
+			if game.sound == backend:  # a card switched meanwhile has let go of it already
+				backend.note_off(channel, note)
+		game.get_tree().create_timer(seconds).timeout.connect(off)
+	return true
+
+
+## The note `note` on `channel` let go.
+func note_off(channel: int, note: int) -> void:
+	if game != null and game.sound != null:
+		game.sound.note_off(channel, note)
 
 
 ## file_load_audiores through the menu_song hook: the card's song, or a plugin's stream instead.
 func play_song(names: PackedStringArray) -> void:
 	stop_song()
 	var wanted := {"song": names[0], "voice": names[1], "part": names[2], "stream": null}
+	var host := game.plugins if game != null else null
 	if host != null and host.joined("menu_song"):
-		wanted = host.filter_hook("menu_song", wanted)
+		var out: Variant = host.filter_hook("menu_song", wanted.duplicate())
+		if out is Dictionary:
+			wanted.merge(out, true)  # a key it leaves out keeps its value
 	if wanted.get("stream") is AudioStream:
 		_song_player = AudioStreamPlayer.new()
 		_song_player.stream = wanted["stream"]

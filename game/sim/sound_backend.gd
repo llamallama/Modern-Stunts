@@ -31,6 +31,18 @@ func play_effect(_effect: int, _car: int) -> bool:
 	return false
 
 
+## A plugin's note (SoundRegistry.note_on) on the card's own voice `channel` (the AdLib's chip
+## channel 0-8, the MT-32's MIDI channel 0-15), MIDI note number `note` at `velocity` (1-127), with
+## `instrument` (the card's: see Sound.note_on; null keeps the channel's); false when it cannot.
+func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
+	return false
+
+
+## The note `note` on `channel` let go.
+func note_off(_channel: int, _note: int) -> void:
+	pass
+
+
 ## A replay stopped or playing (is_in_replay then audio_carstate): stopped, the cars are silent and the
 ## ticks run to catch up make no sound.
 func set_stopped(_on: bool) -> void:

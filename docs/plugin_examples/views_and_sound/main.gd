@@ -11,7 +11,9 @@ extends StuntsPlugin
 ##   post_process   a vignette over the whole picture
 ##   race_frame     the followed car's speed and gear in an overlay
 ##   sound          a "Silent" card on the Options menu's Sound card button; a beep, and the card's wall
-##                  hit, on every crash; a "ping" event kind for sim plugins to append (none here)
+##                  hit, on every crash; a "ping" event kind, emitted when the followed car passes
+##                  100 mph, heard as a beep and a note on the card's own voice (an AdLib channel or
+##                  an MT-32 MIDI channel)
 ##   menu_song      the title song replaced by title.ogg beside this file, when there
 
 const VIGNETTE := """
@@ -26,6 +28,7 @@ void fragment() {
 var beep: AudioStreamWAV
 var ping_kind := -1
 var _speed_label: Label
+var _fast := false
 var _frames := 0
 
 
@@ -48,7 +51,7 @@ func _plugin_loaded() -> void:
 	beep = _tone(880.0, 0.15)
 	sounds.on_event(RaceState.SOUND_CRASH, _crashed, info.id)
 	ping_kind = sounds.event_kind("views_and_sound.ping")
-	sounds.on_event(ping_kind, func(_event: Array) -> void: sounds.play(beep, -6.0, 2.0), info.id)
+	sounds.on_event(ping_kind, _pinged, info.id)
 
 
 func _race_scene(scene: Dictionary) -> void:
@@ -57,12 +60,17 @@ func _race_scene(scene: Dictionary) -> void:
 	_speed_label.add_theme_font_size_override("font_size", 32)
 	(scene["overlay"] as Callable).call(5).add_child(_speed_label)
 	_frames = 0
+	_fast = false
 	log_info("race scene: %d cars" % scene["cars"])
 
 
 func _race_frame(frame: Dictionary) -> void:
 	_frames += 1
 	var car: Dictionary = frame["cars"][frame["followed"]]
+	if (car["mph"] >= 100.0) != _fast:
+		_fast = not _fast
+		if _fast:
+			game.sounds.emit([ping_kind, frame["followed"]])
 	_speed_label.text = "%d mph  gear %d%s" % [int(car["mph"]), car["gear"], "  (%s)" % frame["plugin_camera"] if frame["plugin_camera"] != "" else ""]
 
 
@@ -84,6 +92,16 @@ func _helicopter(frame: Dictionary) -> Transform3D:
 	var at := car.origin
 	var eye := at + car.basis.z * 6.0 + Vector3(0, 14, 0)
 	return Transform3D(Basis.looking_at(at - eye, Vector3.UP), eye)
+
+
+## A ping: a beep, and C6 for a fifth of a second on the card's voice (AdLib channel 8 with the
+## default patch, or the MT-32's MIDI channel 2 as program 11, a vibraphone).
+func _pinged(_event: Array) -> void:
+	game.sounds.play(beep, -6.0, 2.0)
+	if game.sound_card == "mt":
+		game.sounds.note_on(1, 84, 100, 11, 0.2)
+	else:
+		game.sounds.note_on(8, 84, 100, null, 0.2)
 
 
 func _crashed(event: Array) -> void:

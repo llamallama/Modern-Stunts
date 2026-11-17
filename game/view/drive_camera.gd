@@ -97,6 +97,15 @@ func plugin_camera_id() -> String:
 	return str(_plugin_cameras()[plugin_camera]["id"]) if plugin_camera >= 0 else ""
 
 
+## The index of plugin camera `id` in ViewRegistry.cameras, -1 when there is none.
+func plugin_camera_index(id: String) -> int:
+	var cams := _plugin_cameras()
+	for i in cams.size():
+		if id != "" and str(cams[i]["id"]) == id:
+			return i
+	return -1
+
+
 ## run_game: the rows set_projection(0x23, h / 6, 0x140, h) is set with: the dashboard's top, or 0x97
 ## above the replay panel (replaybar_enabled) without the dashboard, else the whole screen.
 func projection_rows() -> int:
@@ -167,6 +176,7 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
 	if plugin_camera >= 0:
-		var pose: Variant = (_plugin_cameras()[plugin_camera]["place"] as Callable).call(_view.plugin_views.frame())
+		# the frame as it stands before the camera (the cars placed); race_frame gets it after the picture
+		var pose: Variant = (_plugin_cameras()[plugin_camera]["place"] as Callable).call(_view.plugin_views.frame(false))
 		if pose is Transform3D:
 			camera.global_transform = pose

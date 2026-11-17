@@ -12,7 +12,12 @@ extends RefCounted
 ## object and change it, or return its own. What it returns must be the entry's class or extend it (a
 ## plugin's car renderer `extends CarView`, its sky `extends SkyView`); anything else warns and the
 ## default is used. TrackMesh and ShapeMesh themselves are never changed: a plugin swaps the whole
-## entry ("track_mesh", "shape_mesh") for a class of its own.
+## entry ("track_mesh", "shape_mesh") for a class of its own. The renderers draw the menus' 3D too
+## (the car menus' car, the track menu's preview, the title's shapes: renderer()); the other entries
+## are the race's.
+## A plugin's car (car_view) extends CarView: its setup() calls super.setup(), which sets node (a
+## MeshInstance3D the race places and hides) and shape (the explosion's), and then may clear node.mesh
+## and the wheels' and lines' children and hang its own model under node.
 ## Track models (set_element_model, set_terrain_model): a plugin's own 3D model for a track element id
 ## (the id the original draws, after a slope's substitution) or a terrain id; that tile's original
 ## drawing is left out, every other id keeps it. make(info) returns a Node3D, placed where the
@@ -36,6 +41,9 @@ extends RefCounted
 
 ## CanvasLayer of the post-process passes, over everything the game draws.
 const POST_LAYER := 100
+## Game's registry (set when the menus start), which the menus' renderers come from; null on the
+## direct way to a race.
+static var current: ViewRegistry
 ## The entries: name -> its class, what its Callable gets, what it is.
 const ENTRIES := {
 	"sky_view": {"base": "SkyView", "args": "view: TrackView", "doc": "the horizon and clouds (skybox_op)"},
@@ -91,6 +99,13 @@ func replace(entry: String, make: Callable, owner := "") -> bool:
 	_entries[entry] = make.bind(_entries[entry])
 	_owners[entry] = owner
 	return true
+
+
+## Renderer `entry` ("shape_mesh" or "track_mesh") for `data` from Game's registry, today's without one.
+static func renderer(entry: String, data: StuntsData) -> Object:
+	if current != null:
+		return current.make(entry, [data])
+	return ShapeMesh.new(data) if entry == "shape_mesh" else TrackMesh.new(data)
 
 
 ## Entry `entry` is not today's.

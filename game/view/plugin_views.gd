@@ -4,10 +4,11 @@ extends RefCounted
 ## scene, drawn by depth with the track and the cars), their 2D overlays (overlay(order): above the Hud,
 ## below the menus and the replay panel, lower order further back), and each drawn picture's read-only
 ## frame for the race_frame hook and the plugin cameras. Nothing is made until a plugin asks for it,
-## so a race without plugins has none of it. Nothing here changes the race: the frame is a copy.
+## so a race without plugins has none of it. Nothing here changes the race: the frame's values are copies.
 ## No flags or env vars.
 ##
-## frame(), a read-only Dictionary for the picture being drawn:
+## frame(), a read-only Dictionary for the picture being drawn (race_frame's once the picture is drawn:
+## the cars' wheels, the debris and the Hud updated; a plugin camera's place() gets one made before):
 ##   alpha (0-1, how far from the last tick to the next), tick (state.game_frame), fps, replaying,
 ##   demo, followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
 ##   placed once the cameras have run), camera_mode (the original's 0-3, a plugin camera's `like`),
@@ -18,6 +19,9 @@ extends RefCounted
 ##   per mph), mph, rpm, gear, steering (the wheel, +-240, positive right), wheel_angle (the front
 ##   wheels' turn, radians), crash (0 running, 1 crashed, 2 in water), braking, on_ground, drawn (not
 ##   hidden: the car the cockpit camera sits in is not).
+## The Dictionaries are read-only; camera and the cars' nodes are the live ones, to read (unproject a
+## point, a node's place): moving them changes only that picture (the next places them again), never
+## the race, and is the plugin's own doing.
 
 var _view: TrackView
 var host: PluginHost
@@ -87,9 +91,10 @@ func end() -> void:
 		host.call_hook("race_frame", [frame()])
 
 
-## The picture's read-only frame (see the header), made once per picture.
-func frame() -> Dictionary:
-	if not _frame.is_empty():
+## The picture's read-only frame (see the header), made once per picture; with `keep` false made
+## anew and not kept (a plugin camera's, before the rest of the picture is updated).
+func frame(keep := true) -> Dictionary:
+	if keep and not _frame.is_empty():
 		return _frame
 	var race := _view.race
 	var cars := []
@@ -111,11 +116,13 @@ func frame() -> Dictionary:
 		cars.append(car_info)
 	cars.make_read_only()
 	var cam := _view.drive_camera
-	_frame = {
+	var made := {
 		"alpha": _alpha, "tick": race.state.game_frame, "fps": race.state.fps, "replaying": race.state.replaying,
 		"demo": _view.demo, "followed": 1 if _view.followed() != _view.sim else 0, "camera": _view.camera,
 		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"root": root(), "overlay": overlay, "cars": cars,
 	}
-	_frame.make_read_only()
-	return _frame
+	made.make_read_only()
+	if keep:
+		_frame = made
+	return made

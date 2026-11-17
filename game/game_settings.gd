@@ -74,9 +74,10 @@ func sound_card() -> String:
 	return card if card in CARDS else "ad"
 
 
-## The sound card kept, as it is: also a plugin's (SoundRegistry), which sound_card() reads as "ad".
+## The sound card kept, as it is (a plugin's id keeps its case; SoundRegistry), which sound_card()
+## reads as "ad" when it is not the game's own.
 func sound_backend() -> String:
-	return str(_cfg.get_value("sound", "card", "ad")).to_lower()
+	return str(_cfg.get_value("sound", "card", "ad"))
 
 
 func set_sound_card(card: String) -> void:

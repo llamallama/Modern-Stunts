@@ -66,23 +66,19 @@ const FILTER := "filter"
 const HOOKS := {
 	"menus_ready": {"kind": AWAIT, "args": "menus: Menus", "doc": "the menus made, before the title: their registries and config"},
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
+	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)"},
+	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
+	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)"},
 	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
 	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
 	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
-	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)"},
-	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
-	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
 const FEATURES := {
 	"hooks": "the AWAIT, CALL and FILTER hooks of HOOKS",
-	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
-	"services": "provide and service: objects plugins publish for each other",
-	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
-	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
 	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped",
 	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
@@ -90,8 +86,12 @@ const FEATURES := {
 	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture",
 	"cameras": "ViewRegistry.add_camera: plugin cameras after the original's four on the camera key",
 	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
-	"plugin_sounds": "SoundRegistry: plugin sound event kinds, listeners, streams and the card's effects mixed over the race",
+	"plugin_sounds": "SoundRegistry: plugin sound event kinds, listeners and emit; streams, the card's effects and notes on its voices mixed over the game's sound",
 	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream",
+	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
+	"services": "provide and service: objects plugins publish for each other",
+	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
+	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
 const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]

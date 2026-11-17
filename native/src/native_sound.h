@@ -81,6 +81,9 @@ public:
 	void finish_waits();
 	// the soundboard's hard song switch: the MT-32 plays every queued MIDI message at once
 	void flush_midi();
+	// a plugin's note (Sound.note_on, not the original's): `value` written to the card's port `port`
+	// (388h/389h the AdLib's chip, 330h the MT-32's MIDI data), as the driver's out instruction does
+	void write_port(int port, int value);
 	void lock();
 	void unlock();
 	// the next frames samples, the timer callbacks run at their rate in between

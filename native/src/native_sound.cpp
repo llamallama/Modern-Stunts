@@ -352,6 +352,10 @@ void NativeSound::flush_midi() {
 	}
 }
 
+void NativeSound::write_port(int port, int value) {
+	port_out(port, value & 0xFF);
+}
+
 void NativeSound::lock() {
 	mutex.lock();
 }
@@ -451,6 +455,7 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_waiting"), &NativeSound::is_waiting);
 	ClassDB::bind_method(D_METHOD("finish_waits"), &NativeSound::finish_waits);
 	ClassDB::bind_method(D_METHOD("flush_midi"), &NativeSound::flush_midi);
+	ClassDB::bind_method(D_METHOD("write_port", "port", "value"), &NativeSound::write_port);
 	ClassDB::bind_method(D_METHOD("lock"), &NativeSound::lock);
 	ClassDB::bind_method(D_METHOD("unlock"), &NativeSound::unlock);
 	ClassDB::bind_method(D_METHOD("render", "frames"), &NativeSound::render);
