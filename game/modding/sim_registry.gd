@@ -75,40 +75,35 @@ const CRASH_FINISH := {
 }
 ## wheels_planes: CarWheels' wheel pass, the plane moves and crossings, the suspension, the landing.
 const WHEELS_PLANES := {
-	# TODO(wheels_planes): wire at CarWheels.move's _wheel_pass call (plugins.wheel_pass).
 	"wheel_pass": {
-		"args": "w: CarWheels, i: int", "returns": "bool (a wall moved the wheels: the pass starts again)", "wired": false,
-		"doc": "one wheel of update_player_state's pass (CarWheels._wheel_pass): probe, wall, fall, below the plane",
+		"args": "w: CarWheels, i: int", "returns": "bool (a wall moved the wheels: the pass starts again)", "wired": true,
+		"doc": "one wheel of update_player_state's pass (CarWheels._wheel_pass, called by CarWheels.move for each wheel until one returns true): probe, wall, fall, below the plane; its plane moves, crossing and landings go through those entries",
 		"reads": "w._wp[i], w._wprev[i], w.whl1[i], w._f0, w._e4, w._speed_scaled, w._wheel_ang[i], sim.wheel_fall[i], sim.state.fps, sim.track_map",
 		"writes": "sim.surface_whl[i], w._wp, w._ip[i], sim.wheel_fall[i], w.stale_angle_used, crash, state.residue_opp (the rotation words)",
 	},
-	# TODO(wheels_planes): wire at CarWheels.move's and _wheel_pass's _plane_move calls (plugins.plane_move).
 	"plane_move": {
-		"args": "w: CarWheels, plane: int, length: int, wheel_angle: int", "returns": "Vector3 (1/64 units)", "wired": false,
-		"doc": "plane_rotate_op (CarWheels._plane_move): a move of `length` along the car's direction bent onto plane `plane` (-1: the car's tilt)",
+		"args": "w: CarWheels, plane: int, length: int, wheel_angle: int", "returns": "Vector3 (1/64 units)", "wired": true,
+		"doc": "plane_rotate_op (CarWheels._plane_move; called by CarWheels.move with -1 for each moving wheel, by _wheel_pass below the plane and by _cross_plane): a move of `length` along the car's direction bent onto plane `plane` (-1: the car's tilt)",
 		"reads": "plane, length, wheel_angle, w._mat_unk, w._rot_x2, w._rot_z2, w._rot_y2, sim.track_map.planes",
 		"writes": "nothing (the move it returns)",
 	},
-	# TODO(wheels_planes): wire at CarWheels._wheel_pass's _cross_plane call (plugins.cross_plane).
 	"cross_plane": {
-		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3", "returns": "void", "wired": false,
-		"doc": "loc_15A30 (CarWheels._cross_plane): the wheel to where it crossed the plane, the rest along it",
+		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3", "returns": "void", "wired": true,
+		"doc": "loc_15A30 (CarWheels._cross_plane; called by _wheel_pass for a wheel that went from above the plane to below it, before push_out): the wheel to where it crossed the plane, the rest along it (through plane_move)",
 		"reads": "w._wp[i], w._wprev[i], sim.wheel_fall[i], w._speed_scaled, w._wheel_ang[i], hit.plane",
 		"writes": "w._wp[i]",
 	},
-	# TODO(wheels_planes): wire at CarWheels.move's _suspension call (plugins.suspension).
 	"suspension": {
-		"args": "w: CarWheels, ip: int, i: int", "returns": "int (the travel added to the wheel's height)", "wired": false,
-		"doc": "carState_rc_op (CarWheels._suspension): the wheel's travel from its height above the plane",
+		"args": "w: CarWheels, ip: int, i: int", "returns": "int (the travel added to the wheel's height)", "wired": true,
+		"doc": "carState_rc_op (CarWheels._suspension; called by CarWheels.move for each wheel after the passes, ip = w._ip[i]): the wheel's travel from its height above the plane",
 		"reads": "ip, w.rc2[i], w.rc5[i]",
 		"writes": "w.rc2[i], w.rc4[i], w.rc5[i]",
 	},
-	# TODO(wheels_planes): wire at CarWheels._wheel_pass's _land calls (plugins.land).
 	"land": {
-		"args": "w: CarWheels, i: int", "returns": "void", "wired": false,
-		"doc": "a wheel on the plane (CarWheels._land): a hard landing's sound bit, the too-fast fall's crash, the fall ended",
+		"args": "w: CarWheels, i: int", "returns": "void", "wired": true,
+		"doc": "a wheel on the plane (CarWheels._land; called by _wheel_pass when the wheel is on the plane and at the end of the below-the-plane branch): a hard landing's sound bit, the too-fast fall's crash, the fall ended",
 		"reads": "sim.wheel_fall[i]",
-		"writes": "sim.skid (0x20), crash(1), sim.wheel_fall[i] = 0",
+		"writes": "sim.skid (0x20), crash(1), sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)",
 	},
 }
 ## walls_cars: the wall crossing, the push out of a plane, and the car-car collision steps.
