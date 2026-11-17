@@ -11,7 +11,9 @@ extends RefCounted
 ## the cars' wheels, the debris and the Hud updated; a plugin camera's place() gets one made before):
 ##   alpha (0-1, how far from the last tick to the next), tick (state.game_frame), time (the race's
 ##   clock at this picture, in seconds: (tick - 1 + alpha) / fps, never the wall clock: it stands
-##   while the race stands and goes back with a replay's jump), fps, replaying,
+##   while the race stands, holds until it is passed when a stopped race moves again (the picture
+##   drawn last stood at alpha 1, the next starts near 0) and goes back with a replay's jump), fps,
+##   replaying,
 ##   demo, followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
 ##   placed once the cameras have run), camera_mode (the original's 0-3, a plugin camera's `like`),
 ##   plugin_camera (its id, "" none), dashboard (shown), root (Node3D), overlay (Callable(order) ->
@@ -29,7 +31,8 @@ extends RefCounted
 ##   steering_wheel: the cockpit dashboard's wheel for the player's car, {} without a dashboard:
 ##   centre (often below the picture: a big wheel shows only its top), hub (the centre, or the
 ##   picture's bottom row under it when it is below), mark (the steering mark now; all Vector2 in
-##   window pixels), radius (window pixels), shown
+##   window pixels), radius (Vector2: the wheel's half width and half height in window pixels, an
+##   original pixel not being square), shown
 ##   (the dashboard is drawn this picture) and original (the centre in the 320x200 picture;
 ##   Dashboard.wheel_centre).
 ## View notifications (CALL hooks, a read-only Dictionary each): camera_changed (a picture's
@@ -37,8 +40,9 @@ extends RefCounted
 ## first: mode, plugin_camera, followed, dashboard and the old ones as from_mode ...), race_pause
 ## (the race stands still or moves again: paused, tick, replaying; it stands while the drive has
 ## left (its end, Esc to the replay panel), a full replay buffer asks, or a replay is stopped) and
-## replay_jump (the replay panel or View Replay put the race back to a tick: from, to, restart (to
-## 0)), each once the race's state says so, before the next picture's race_frame.
+## replay_jump (the replay panel or View Replay put the race's state at another tick, back or, from
+## a later saved copy, forward past ticks not run: from, to (the tick put back to, not the panel's
+## target, which the next ticks run on to), restart (to 0)), each once the race's state says so, before the next picture's race_frame.
 ## The Dictionaries are read-only; camera and the cars' nodes are the live ones, to read (unproject a
 ## point, a node's place): moving them changes only that picture (the next places them again), never
 ## the race, and is the plugin's own doing.
@@ -54,6 +58,9 @@ var _frame := {}
 var _alpha := 1.0
 ## The last picture's camera (camera_changed), [] before the first.
 var _camera: Array = []
+## The last kept frame's time (frame's time never goes back by less than a tick but at a jump), -1
+## after a jump.
+var _time := -1.0
 ## The race stood still at the last watch (race_pause).
 var _paused := false
 ## Car view -> [the shape's lowest z, its highest z] (original units).
@@ -144,8 +151,9 @@ func watch() -> void:
 	host.call_hook("race_pause", [about])
 
 
-## The race put back from tick `from` to tick `to` (TrackView.replay_restore): replay_jump.
+## The race's state put from tick `from` to tick `to` (TrackView.replay_restore): replay_jump.
 func jumped(from: int, to: int) -> void:
+	_time = -1.0
 	if host == null or not host.joined("replay_jump"):
 		return
 	var about := {"from": from, "to": to, "restart": to == 0}
@@ -180,9 +188,15 @@ func frame(keep := true) -> Dictionary:
 		cars.append(car_info)
 	cars.make_read_only()
 	var cam := _view.drive_camera
+	var fps := race.state.fps
+	var time := maxf(0.0, race.state.game_frame - 1 + _alpha) / fps
+	if time < _time and _time - time < 1.0 / fps:
+		time = _time  # a stopped race's last picture stood at alpha 1, its first moving one near 0
+	if keep:
+		_time = time
 	var made := {
-		"alpha": _alpha, "tick": race.state.game_frame, "fps": race.state.fps,
-		"time": maxf(0.0, race.state.game_frame - 1 + _alpha) / race.state.fps, "replaying": race.state.replaying,
+		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
+		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "followed": 1 if _view.followed() != _view.sim else 0, "camera": _view.camera,
 		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
@@ -242,7 +256,7 @@ func _steering_wheel() -> Dictionary:
 	var hub := Vector2(centre.x, minf(centre.y, Dashboard.HEIGHT - 1))
 	var wheel := {
 		"centre": rect.position + centre * px, "hub": rect.position + hub * px, "mark": rect.position + Vector2(dash.mark_at(_view.sim.steering_angle)) * px,
-		"radius": (top - centre).length() * px.y, "shown": _view.drive_camera.dash_visible(), "original": centre,
+		"radius": (top - centre).length() * px, "shown": _view.drive_camera.dash_visible(), "original": centre,
 	}
 	wheel.make_read_only()
 	return wheel

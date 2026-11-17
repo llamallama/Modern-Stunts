@@ -208,7 +208,7 @@ func _race_frame(frame: Dictionary) -> void:
 	if shown and cockpit:
 		glow = 0.6 + 0.4 * sin(since * 30.0) if _held else clampf(1.0 - (now - _release_at) / LINGER, 0.0, 1.0)
 	if cockpit:
-		_flash.place(wheel["hub"], float(wheel["radius"]))
+		_flash.place(wheel["hub"], (wheel["radius"] as Vector2).y)
 	_flash.set_glow(glow)
 
 
@@ -252,7 +252,7 @@ static func _now() -> float:
 
 ## The cockpit's wheel flash: a yellow glow on the steering wheel's hub (the frame's steering_wheel:
 ## its centre, or the bottom of the picture under it for a wheel whose centre is below), a fifth of
-## its radius wide.
+## its height's radius wide.
 class WheelFlash extends Control:
 	var _glow := 0.0
 	var _centre := Vector2.ZERO

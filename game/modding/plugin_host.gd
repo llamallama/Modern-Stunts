@@ -74,7 +74,7 @@ const HOOKS := {
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
 	"camera_changed": {"kind": CALL, "args": "camera: Dictionary", "doc": "a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from_* (PluginViews)"},
 	"race_pause": {"kind": CALL, "args": "pause: Dictionary", "doc": "the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)"},
-	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay put back to a tick by the replay panel or View Replay: from, to, restart (to 0) (PluginViews)"},
+	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)"},
 	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)"},
 	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
 	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},

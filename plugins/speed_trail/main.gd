@@ -7,7 +7,8 @@ extends StuntsPlugin
 ## and plays at the replay's speed; the ribbon lies flat just above the ground, as wide as the speed
 ## and fading towards its tail, from blue at 30 mph to white-hot past 150 (or a rainbow). It empties
 ## under 20 mph, after a crash, when the car jumps and on a replay's jump or restart (replay_jump);
-## it hides in the player's cockpit (camera_changed: camera mode 0 following the player). View only.
+## it hides in the player's cockpit (each frame's camera_mode 0 following the player, no plugin
+## camera). View only.
 ## No flags or env vars.
 
 ## Below this the trail fades out.
@@ -37,12 +38,12 @@ func _race_scene(scene: Dictionary) -> void:
 	_node.material_override = material
 	(scene["root"] as Node3D).add_child(_node)
 	_points.clear()
-	_node.visible = true
 
 
 func _race_frame(frame: Dictionary) -> void:
 	if _node == null or not is_instance_valid(_node):
 		return
+	_node.visible = not (int(frame["camera_mode"]) == 0 and int(frame["followed"]) == 0 and str(frame["plugin_camera"]) == "")
 	var car: Dictionary = frame["cars"][0]
 	var pose: Transform3D = car["transform"]
 	var now: float = frame["time"]
@@ -74,11 +75,6 @@ func _race_end(_race: Dictionary) -> void:
 
 func _replay_jump(_jump: Dictionary) -> void:
 	_points.clear()
-
-
-func _camera_changed(camera: Dictionary) -> void:
-	if _node != null and is_instance_valid(_node):
-		_node.visible = not (int(camera["mode"]) == 0 and int(camera["followed"]) == 0)
 
 
 func _draw(now: float, keep: float) -> void:

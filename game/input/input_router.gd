@@ -117,7 +117,6 @@ const ACTIONS := {
 	"debug_free_camera": {"group": "debug", "label": "Free camera (debug)", "keys": ["F"], "code": 0x66},
 	"debug_reset": {"group": "debug", "label": "Reset the car (debug)", "keys": ["Backspace"], "code": 0x08},
 }
-## The race's held actions in the order race_input reads them: [action, the one it excludes].
 ## A plugin action's default controller buttons (add_action's pad) by place, not by any controller's
 ## labels: the four face buttons (bottom: Xbox A, PlayStation Cross, Nintendo B), the shoulders and
 ## triggers, the sticks pressed and pushed, the d-pad, start, select (back, share) and guide. A
@@ -127,6 +126,7 @@ const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "sho
 	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
 	"left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left",
 	"right_stick_right"]
+## The race's held actions in the order race_input reads them: [action, the one it excludes].
 const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
 const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 

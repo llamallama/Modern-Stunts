@@ -644,7 +644,8 @@ func replay_restore(frame: int) -> void:
 	replay_target = frame
 	replay_ended = false
 	replay_redraw = true
-	plugin_views.jumped(from, frame)
+	if frame == 0 or race.state.game_frame != from:
+		plugin_views.jumped(from, race.state.game_frame)
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
