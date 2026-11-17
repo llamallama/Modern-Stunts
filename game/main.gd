@@ -69,6 +69,26 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+## The Options menu's sound card (a deviation: the original picks it only at launch, with /s): the
+## sound stopped, Sound with `card` ("ad" or "mt"; the AdLib when that fails) in Game.sound, the
+## music and sound effect switches `music` and `effects` (1 on) set on it, then playing.
+func switch_card(card: String, music: int, effects: int) -> void:
+	_sound_player.stop()
+	if sound != null:
+		sound.end_race()
+	var next := Sound.new(_screen.data_dir, Sound.NATIVE, false, card)
+	if not next.ok and card != "ad":
+		push_error("No sound with %s (see the warning above)." % card)
+		next = Sound.new(_screen.data_dir)
+	sound = next
+	if music == 0:
+		sound.toggle_music()
+	if effects == 0:
+		sound.toggle_effects()
+	if sound.ok:
+		_sound_player.build(self, sound)
+
+
 func _show_menus(on: bool) -> void:
 	_screen.visible = on
 	_screen.set_process_input(on)
