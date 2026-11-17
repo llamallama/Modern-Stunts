@@ -59,6 +59,8 @@ var idle_counter := 0
 var idle_expired := 0
 ## Set by exit_to_dos: run() returns and the program ends.
 var quitting := false
+## The last file_load_audiores's song, voices and part, which a sound card switch starts again.
+var song := PackedStringArray()
 ## The race just over (its last picture still shown), for the evaluation screen.
 var race_view: TrackView
 ## end_hiscore's last picks of the opponent's texts (word_40D40, end_hiscore_random, word_40D44).
@@ -131,15 +133,17 @@ func run() -> void:
 								await play_replay(result)  # run_option_menu's Load Replay
 
 
-## file_load_audiores: the song `song` with the voices `voice` from its part `part`, e.g. "skidtitl",
+## file_load_audiores: the song `song_file` with the voices `voice` from its part `part`, e.g. "skidtitl",
 ## "skidms", "TITL" (the game's sound: Game.sound; none without it).
-func file_load_audiores(song: String, voice: String, part: String) -> void:
+func file_load_audiores(song_file: String, voice: String, part: String) -> void:
+	song = PackedStringArray([song_file, voice, part])
 	if game.sound != null:
-		game.sound.play_song(song, voice, part)
+		game.sound.play_song(song_file, voice, part)
 
 
 ## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
+	song = PackedStringArray()
 	if game.sound == null:
 		return
 	game.sound.stop_song()
