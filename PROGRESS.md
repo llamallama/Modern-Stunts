@@ -75,10 +75,12 @@
   - user://settings.cfg: Music, Sound effects, Sound card and the window (maximized, windowed with its size, fullscreen) kept between launches; --sound and --window override them for one launch; an unreadable file kept aside as settings.cfg.bad
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins, unless --settings=PATH / --plugins-dir=PATH
 - Plugins
-  - Plugin host (PluginHost, API version 1): plugin.cfg manifests (id, name, version, api, entry, layers, depends, after, before), StuntsPlugin entry scripts in GDScript
+  - Plugin host (PluginHost, API version 1): plugin.cfg manifests (id, name, version, api, entry, layers, requires, depends, after, before), StuntsPlugin entry scripts in GDScript; features (FEATURES: hooks, lifecycle, services, assets, plugin_data) a plugin requires or checks with has_feature; layers advisory
   - Found in the game's pack (res://plugins/, default ones), plugins/ beside the executable and user://plugins/ (or --plugins-dir): folders, .pck and .zip (an archive whose plugins/<folder>/ is already there not mounted)
   - Load order by dependencies, after and before (a circle's plugins skipped, the rest without that order); another API version, a missing dependency, a broken manifest (no id taken), a taken id or a broken script skipped with a warning
-  - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons; plugin labels sanitised, greyed without a run); ordered hooks (menus_ready); per-plugin options in settings.cfg
+  - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons; plugin labels sanitised, greyed without a run); per-plugin options in settings.cfg
+  - Hooks declared in one table (HOOKS) with their arguments, run by order then load order: awaited (menus_ready), called without await (game_quit; race_start, race_restart, race_end, replay_start notifications from Game with read-only race info) and filters (a value through each plugin, a bool's false a veto); unknown hook names and near-miss methods warn; has_hook
+  - Services between plugins (provide, service); a data folder per plugin (user://plugin_data/<id>/, a temporary one in scripted launches); asset loaders without Godot's import (images, textures, WAV / Ogg Vorbis / MP3 sounds, text, JSON, glTF scenes, bytes); "[id]" log helpers; a plugin failing itself (fail) is taken out and the Plugins page shows why, as it does a skipped plugin's reason
   - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start
   - Sample plugin (docs/plugin_sample/, outside the search paths)
 - Debug

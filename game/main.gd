@@ -12,6 +12,10 @@ extends Node
 ## in memory only, unless --settings=PATH names a file to use instead; no plugins unless
 ## --plugins-dir=PATH names a folder. --plugins-dir=PATH on any launch searches that folder (and
 ## the game's own res://plugins/) instead of plugins/ beside the executable and user://plugins/.
+## A scripted launch's plugins keep their data in a temporary folder (PluginHost.use_temp_data).
+## The plugins hear of the races (PluginHost.HOOKS, CALL notifications with a read-only Dictionary):
+## race_start (run_game), race_restart (Re-Start Driving), race_end (the drive's end or the demo's),
+## replay_start (Load Replay, View Replay, the demo); and game_quit, once, before the game quits.
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
@@ -39,6 +43,10 @@ var settings := GameSettings.new()
 var plugins: PluginHost
 ## The window was given by --window: it is not saved.
 var _window_from_flag := false
+## What the plugins are told about the race on screen (race_start ...), set when it is made.
+var _race_about := {}
+## game_quit has run.
+var _quit_told := false
 
 
 func _ready() -> void:
@@ -90,6 +98,8 @@ func _ready() -> void:
 	if sound.ok:
 		_sound_player.build(self, sound)
 	plugins = PluginHost.new(self, settings)
+	if scripted:
+		plugins.use_temp_data()
 	if flags.get("plugins-dir") is String:
 		plugins.discover(PackedStringArray([str(flags["plugins-dir"])]))
 	elif not scripted:
@@ -112,12 +122,38 @@ func _ready() -> void:
 	await menus.run()
 	_sound_player.stop()
 	_remember_window()
+	_tell_quit()
 	get_tree().quit()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and plugins != null:
 		_remember_window()
+		_tell_quit()
+
+
+## The plugins' game_quit, once.
+func _tell_quit() -> void:
+	if plugins != null and not _quit_told:
+		_quit_told = true
+		plugins.call_hook("game_quit")
+
+
+## The plugins' race notification `hook` (race_start ...): _race_about with `extra`, read-only.
+func _tell(hook: String, extra := {}) -> void:
+	if plugins == null:
+		return
+	var about := _race_about.duplicate()
+	about.merge(extra, true)
+	about.make_read_only()
+	plugins.call_hook(hook, [about])
+
+
+## race_end: the drive's end, or the demo's.
+func _tell_end() -> void:
+	var state: RaceState = _race.race.state if _race.race != null else null
+	var kind := state.end_kind if state != null else 0
+	_tell("race_end", {"replay": _race.demo, "end_kind": kind, "finished": kind == 3, "ticks": state.game_frame if state != null else 0})
 
 
 ## The saved window (GameSettings): maximized as the project starts it, windowed at its size, or
@@ -200,7 +236,14 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_race.from_menu = true
 	_race.sound = sound
+	var opponent := int(config["opponent"])
+	_race_about = {
+		"track": str(config["track"]), "track_file": "" if config.get("track_data") is Track else _track_file(config),
+		"car": str(config["car"]), "opponent": opponent, "opponent_car": str(config["opp_car"]) if opponent != 0 else "",
+		"replay": false, "demo": false,
+	}
 	add_child(_race)
+	_tell("race_start")
 	return await _until_left()
 
 
@@ -211,6 +254,7 @@ func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
 	_new_replay_race(replay)
 	_race.replay_carry = carry
 	add_child(_race)
+	_tell("replay_start")
 	_race.set_process_unhandled_input(false)
 	_screen.video.reset_clip()
 	_screen.video.show_layer(0, 0, 320, 200)
@@ -225,7 +269,9 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 	_new_replay_race(replay)
 	_race.demo = true
 	_race.demo_camera = camera_mode
+	_race_about["demo"] = true
 	add_child(_race)
+	_tell("replay_start")
 	return await _until_left()
 
 
@@ -246,6 +292,10 @@ func _new_replay_race(replay: ReplayFile) -> void:
 		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
 	_race.from_menu = true
 	_race.sound = sound
+	_race_about = {
+		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
+		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,
+	}
 
 
 ## The Replay Menu's Load REPLAY (loc_2450A): the file's track, cars and opponent in place of the
@@ -268,6 +318,7 @@ func answer_buffer_full(stop: bool) -> TrackView:
 	_show_menus(false)
 	_race.answer_buffer_full(stop)
 	if stop:
+		_tell_end()
 		_after_left()
 		return _race
 	return await _until_left()
@@ -280,6 +331,7 @@ func view_replay() -> TrackView:
 	_screen.video.show_layer(0, 0, 320, 200)
 	_screen.set_see_through(true)
 	_race.view_replay()
+	_tell("replay_start", {"replay": true, "demo": false})
 	return _race
 
 
@@ -287,12 +339,16 @@ func view_replay() -> TrackView:
 func resume_race(restart: bool) -> TrackView:
 	_screen.set_see_through(false)
 	_race.resume_drive(restart)
+	if restart:
+		_tell("race_restart", {"replay": false, "demo": false})
 	return await _until_left()
 
 
 func _until_left() -> TrackView:
 	_show_menus(false)
 	await _race.left_race
+	if not _race.buffer_full:
+		_tell_end()
 	_after_left()
 	return _race
 

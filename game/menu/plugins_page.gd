@@ -5,7 +5,8 @@ extends RefCounted
 ## PluginHost found, PER_PAGE at a time ("More" turns the page), each "name version: On" or "Off";
 ## a pick switches it in user://settings.cfg (saved at once), which takes effect at the next start
 ## ("at next start" until then). A plugin that can never load (PluginInfo.problem) is greyed with why;
-## one on that did not load says "not loaded". Done or Esc goes back.
+## one on that did not load says "not loaded" and why (PluginInfo.skipped), one that took itself out
+## "failed" and why (PluginInfo.failed). Done or Esc goes back.
 
 const PER_PAGE := 10
 ## The widest label in pixels, so the box stays on the 320-pixel screen.
@@ -66,8 +67,10 @@ static func _label(host: PluginHost, info: PluginInfo) -> String:
 	var on := host.is_enabled(info.id)
 	if on != info.was_on:
 		return "%s: %s at next start" % [info.title(), "On" if on else "Off"]
+	if on and not info.failed.is_empty():
+		return "%s: failed, %s" % [info.title(), info.failed]
 	if on and info.plugin == null:
-		return "%s: On, not loaded" % info.title()
+		return "%s: On, not loaded%s" % [info.title(), "" if info.skipped.is_empty() else ", " + info.skipped]
 	return "%s: %s" % [info.title(), "On" if on else "Off"]
 
 
