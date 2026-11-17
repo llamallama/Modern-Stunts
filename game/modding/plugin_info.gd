@@ -7,8 +7,12 @@ extends RefCounted
 ##   version  any text (default "")
 ##   api      required: the plugin API version it was written for (PluginHost.API_VERSION)
 ##   entry    required: its script, relative to the folder of plugin.cfg; it extends StuntsPlugin
-##   layers   what it touches, from PluginHost.LAYERS: input, menu, data, view, sound, sim, track
-##            (a race with a "sim" plugin on never enters the high score tables)
+##   layers   what it touches, from PluginHost.LAYERS: input, menu, data, view, sound, sim, track;
+##            advisory labels, not enforced: recording (which plugins a replay needs) and the
+##            high-score rule (a race with a "sim" plugin on never enters the high score tables) go
+##            by them; a sim plugin's hooks stay deterministic and run at the fixed 20 Hz tick
+##   requires features it needs, from PluginHost.FEATURES (such as "assets"); it does not load in a
+##            game without one, whatever its api
 ##   depends  ids of plugins it needs; it loads after them, and not at all without them
 ##   after, before  ids it loads after or before when those are on (load order only)
 ##   description  one line about it (default "")
@@ -26,6 +30,7 @@ var layers := PackedStringArray()
 var depends := PackedStringArray()
 var after := PackedStringArray()
 var before := PackedStringArray()
+var requires := PackedStringArray()
 var description := ""
 ## The folder of plugin.cfg (res://plugins/<folder> for default plugins and archives).
 var dir := ""
@@ -38,9 +43,12 @@ var is_default := false
 var problem := ""
 ## Why it did not load this launch ("" when it did, or was off).
 var skipped := ""
+## Why it took itself out after loading (StuntsPlugin.fail: missing assets ...); "" when it did not.
+var failed := ""
 ## On in the settings when the game started.
 var was_on := false
-## Its entry script's object while it is loaded, else null.
+## Its entry script's object once made, kept when it fails (its registry entries still call it);
+## null when it did not load, and after PluginHost.shutdown.
 var plugin: StuntsPlugin
 
 
@@ -70,6 +78,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.depends = _list(cfg.get_value("plugin", "depends", []))
 	info.after = _list(cfg.get_value("plugin", "after", []))
 	info.before = _list(cfg.get_value("plugin", "before", []))
+	info.requires = _list(cfg.get_value("plugin", "requires", []))
 	var api: Variant = cfg.get_value("plugin", "api", 0)
 	if api is String and (api as String).strip_edges().is_valid_int():
 		api = (api as String).strip_edges().to_int()
@@ -78,6 +87,10 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
+	else:
+		var missing := Array(info.requires).filter(func(f: String) -> bool: return not PluginHost.FEATURES.has(f))
+		if not missing.is_empty():
+			info.problem = "needs %s, which the game does not have" % ", ".join(PackedStringArray(missing))
 	for layer in info.layers:
 		if not layer in PluginHost.LAYERS:
 			push_warning("Plugin %s: unknown layer \"%s\" in %s." % [info.id, layer, cfg_path])
