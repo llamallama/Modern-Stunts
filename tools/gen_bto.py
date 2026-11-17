@@ -221,6 +221,14 @@ for line in seg:
 drv_lines, drv_offsets = listing(os.path.join(root, 'reference/restunts/stunts/AD15.DRV'))
 bodies['ad15_drv'] = drv_lines
 mt_lines, mt_offsets = listing(MT15_PATH, 'mt_')
+# DEVIATION (the user's choice): the 1991 MT15.DRV's instrument routine (entry 21h) sends the bend
+# range SysEx from cs:191h first, which leaves es:bx there, so its check of the instrument's volume byte
+# (+45h) reads its own code (cs:1D6h, never 0) and sends that volume even when it is 0, which silences
+# sounds such as the wall hit and crash. The earlier MT15.DRV checks the instrument's byte; so does this,
+# by reloading the instrument pointer first as the routine does a few instructions later.
+at = mt_lines.index('mt_059F:')
+assert mt_lines[at + 1].strip() == 'mov al,byte ptr es:[bx+45h]', mt_lines[at + 1]
+mt_lines.insert(at + 1, '    les bx,dword ptr [bp+0Ch]')
 bodies['mt15_drv'] = mt_lines
 
 # update_frame_camera: the camera part of update_frame (seg003.asm, from `cmp followOpponentFlag, 0`
