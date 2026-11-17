@@ -64,14 +64,6 @@ PackedByteArray NativeTrack::merge_writes(const PackedByteArray &into) {
 	return out;
 }
 
-bool NativeTrack::has_writes() const {
-	return !core.writes.empty();
-}
-
-int NativeTrack::peek(int at) {
-	return core.peek(at);
-}
-
 void NativeTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_memory", "bytes"), &NativeTrack::set_memory);
 	ClassDB::bind_method(D_METHOD("set_program", "program", "natives"), &NativeTrack::set_program);
@@ -80,6 +72,4 @@ void NativeTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_results", "spec"), &NativeTrack::set_results);
 	ClassDB::bind_method(D_METHOD("build_track_object", "entry", "args_at", "pos_prev"), &NativeTrack::build_track_object);
 	ClassDB::bind_method(D_METHOD("merge_writes", "into"), &NativeTrack::merge_writes);
-	ClassDB::bind_method(D_METHOD("has_writes"), &NativeTrack::has_writes);
-	ClassDB::bind_method(D_METHOD("peek", "at"), &NativeTrack::peek);
 }

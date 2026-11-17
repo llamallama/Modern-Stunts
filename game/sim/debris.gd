@@ -45,15 +45,6 @@ func clear() -> void:
 	offset.fill(Vector3i.ZERO)
 
 
-## get_kevinrandom_seed / init_kevinrandom.
-func seed() -> PackedByteArray:
-	return _seed.duplicate()
-
-
-func set_seed(s: PackedByteArray) -> void:
-	_seed = s.duplicate()
-
-
 ## get_kevinrandom: a byte.
 func random() -> int:
 	_seed[4] = (_seed[4] + _seed[5]) & 0xFF
@@ -100,12 +91,12 @@ func spawn(who: int, angle: int, base_speed: int) -> void:
 		owner[i] = who
 		shape[i] = (made & 3) + first_shape
 		offset[i] = Vector3i.ZERO
-		roll[i] = _word(random() << 2)
-		pitch[i] = _word(random() << 2)
+		roll[i] = CarSim._s16(random() << 2)
+		pitch[i] = CarSim._s16(random() << 2)
 		heading[i] = ((spread * made) / count + start) & 0x3FF
 		var v := ((random() * 6) >> 2) + base_speed + 0x180
-		speed[i] = _word(v)
-		rise[i] = _word(lift * speed[i]) >> 2
+		speed[i] = CarSim._s16(v)
+		rise[i] = CarSim._s16(lift * speed[i]) >> 2
 		made += 1
 
 
@@ -117,21 +108,15 @@ func update(car_y64: int, fps: int) -> void:
 		if speed[i] == 0:
 			continue
 		var step := CarWheels._mul(CarWheels._rot_zxy(0, 0, heading[i]), Vector3(0, 0, speed[i]))
-		rise[i] = _word(rise[i] - 0x13)
+		rise[i] = CarSim._s16(rise[i] - 0x13)
 		offset[i] += Vector3i(int(step.x), rise[i], int(step.z))
 		if fps == 10:  # the fall twice in a tick twice as long
-			rise[i] = _word(rise[i] - 0x13)
+			rise[i] = CarSim._s16(rise[i] - 0x13)
 			offset[i].y += rise[i]
 		if offset[i].y + car_y64 < 0:
 			speed[i] = 0
 			continue
 		flying = true
-		roll[i] = _word(roll[i] + 0x10)
-		pitch[i] = _word(pitch[i] + 0x10)
+		roll[i] = CarSim._s16(roll[i] + 0x10)
+		pitch[i] = CarSim._s16(pitch[i] + 0x10)
 	active = flying
-
-
-## A signed 16 bit word, as the original's arithmetic keeps it.
-static func _word(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v

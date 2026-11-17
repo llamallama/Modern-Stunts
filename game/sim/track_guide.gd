@@ -9,9 +9,8 @@ extends RefCounted
 ## follows the guide point. `detect_penalty` and `sub_18D60` run in `BtoVm`, translated
 ## from the asm; this is the glue between them, written label by label.
 ##
-## Not ported from player_op's surroundings: the penalty is counted but nothing shows it,
-## and `update_crash_state(3)` (crossing the start line backwards after a finished
-## lap) is `CarSim.crash(3)`, which only sets the state.
+## `update_crash_state(3)` (crossing the start line backwards after a finished lap) is
+## `CarSim.crash(3)`.
 
 const NONE := -1
 
@@ -127,7 +126,7 @@ func tail(sim: CarSim) -> void:
 	var body := sim.wheels.body
 	var lx := floori(body.x)
 	var lz := floori(body.z)
-	var car := Vector3i(lx >> 6, floori(body.y) >> 6, lz >> 6)
+	var car := CameraRig.car_position(sim)
 	# mat_rot_zxy(vz, vy, vx, 1): the car's matrix inverted, world to car axes
 	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.heading_units, 1)
 	var old45b := state45b

@@ -1,11 +1,13 @@
 class_name BtoVm
 extends RefCounted
-## Interpreter for routines translated from the original assembly by
-## tools/gen_bto.py into BtoData: build_track_object, subst_hillroad_track,
-## bto_auxiliary1 and track_setup. 16 bit registers, the data segment at its
-## real offsets, the track tables in a far segment laid out like the original's
-## "trakdata" block, and the few runtime helpers (sin, cos, polar angles, 32 bit
-## multiply and divide, memory manager) implemented natively.
+## Interpreter for the routines tools/gen_bto.py translated from the original assembly into BtoData:
+## the track's (track_setup, build_track_object, subst_hillroad_track, bto_auxiliary1), the path's
+## (detect_penalty, sub_18D60, load_opponent_data, setup_aero_trackdata), the sound engine's and its
+## driver's (Sound), and for the tools' checks update_player_state, opponent_op, the rest of player_op
+## and the camera's. 16 bit registers, the data segment at its real offsets, the track tables in a far
+## segment laid out like the original's "trakdata" block, and the runtime helpers the routines call
+## (sin, cos, polar angles, 32 bit multiply and divide, matrices, memory manager, files, timer)
+## implemented natively. With a NativeTrack attached, call sync() before reading `mem`.
 
 const END := 0xFFFF
 const STACK_TOP := 0xFE00
@@ -144,7 +146,6 @@ var _heap := HEAP_SEG
 var _far := {}  # trakdata table name -> linear address
 var trace: Array[int] = []
 var camera_bp := 0
-var trace_sp: Array[int] = []
 var tracing := false
 ## The instructions being run: the translated routines, or a few instructions set by game/tools/test_vm.gd.
 var program: Array = BtoData.PROGRAM
@@ -174,8 +175,7 @@ const PROBE_RESULTS := [
 func _init() -> void:
 	mem = Marshalls.base64_to_raw(BtoData.IMAGE)
 	if _atan_table.is_empty():  # here, not on first use: the sound's interpreter runs on another thread
-		var at: int = BtoData.SYMBOLS["atantable"]
-		_atan_table = mem.slice(at, at + 257)
+		_load_atan_table(mem)
 	mem.resize(FAR_LINEAR + FAR_SIZE)
 	var offset := 0
 	for entry in TRAKDATA:
@@ -325,18 +325,6 @@ func auxiliary_objects(col: int, tile_south: int) -> Array[Vector3i]:
 	return result
 
 
-## lookahead_tiles_tables: the 23 tiles drawn for a view heading (1/1024 turns),
-## each (east offset, south offset, detail level).
-func lookahead_tiles(heading: int) -> Array[Vector3i]:
-	if _native_writes:
-		sync()
-	var table := _r16(_sym("lookahead_tiles_tables") + ((heading & 0x3FF) >> 7) * 2)
-	var result: Array[Vector3i] = []
-	for i in 23:
-		result.append(Vector3i(_to_signed(mem[table + i * 3], 8), _to_signed(mem[table + i * 3 + 1], 8), mem[table + i * 3 + 2]))
-	return result
-
-
 func far_byte(table: String, index: int) -> int:
 	if _native_writes:
 		sync()
@@ -384,13 +372,6 @@ func get_byte(name: String) -> int:
 	if _native_writes:
 		sync()
 	return mem[_sym(name)]
-
-
-## Byte `index` of the data segment table `name` (e.g. atantable).
-func table_byte(name: String, index: int) -> int:
-	if _native_writes:
-		sync()
-	return mem[_sym(name) + index]
 
 
 ## Signed word `index` of the data segment table `name` (e.g. trackpos).
@@ -525,7 +506,6 @@ func _run() -> void:
 		var ins: Array = program[pc]
 		if tracing:
 			trace.append(pc)
-			trace_sp.append(regs[4] | (regs[5] << 16))
 			if watches.has(pc):
 				var seen := [pc]
 				for off in watches[pc]:
@@ -857,7 +837,7 @@ func _call(target: Array) -> void:
 			crash_calls.append(_r16s(regs[4] + 2))  # the kind; the routine itself is not run
 			crash_flags.append(_r16s(regs[4] + 4))  # MplayerFlag: 0 the player, 1 the opponent
 		"state_op_unk":
-			debris_calls.append([_r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16(regs[4] + 6)])
+			pass  # the debris is Debris's; the routine itself is not run
 		"mmgr_alloc_resbytes":
 			regs[0] = TCOMP_OFFSET
 			regs[2] = FAR_SEGMENT
@@ -916,7 +896,7 @@ func _call(target: Array) -> void:
 				timer_callbacks.append([_r16(regs[4]), _r16(regs[4] + 2)])
 		"timer_remove_callback":
 			timer_callbacks.erase([_r16(regs[4]), _r16(regs[4] + 2)])
-		"add_exit_handler", "nopsub_3219D", "flush_stdin", "mmgr_release", "replay_unk2":
+		"add_exit_handler", "nopsub_3219D", "flush_stdin", "replay_unk2":
 			pass
 		"timer_copy_counter":  # timer_copy_unk = timer_callback_counter + the ticks given
 			var count := _r16(_sym("timer_callback_counter")) | (_r16(_sym("timer_callback_counter") + 2) << 16)
@@ -1047,10 +1027,10 @@ func call_far_proc(offset: int, segment: int, args: Array) -> void:
 	_run()
 
 
-## update_crash_state and state_op_unk calls of the last update_player_state run.
+## update_crash_state calls of the last translated update_player_state, opponent_op or player_op tail
+## run: the kind and MplayerFlag of each.
 var crash_calls: Array[int] = []
 var crash_flags: Array[int] = []
-var debris_calls: Array = []
 
 
 ## sub_18D60 for the opponent (opponent_op, init_game_state): the guide point `step` of path piece
@@ -1077,7 +1057,6 @@ func _vec(at: int) -> Vector3i:
 func run_opponent_op() -> void:
 	crash_calls.clear()
 	crash_flags.clear()
-	debris_calls.clear()
 	_start("opponent_op", [])
 
 
@@ -1131,7 +1110,6 @@ func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam:
 func run_player_tick() -> void:
 	crash_calls.clear()
 	crash_flags.clear()
-	debris_calls.clear()
 	_start("update_player_state", [_sym("state.playerstate"), _sym("simd_player"), _sym("state.opponentstate"), _sym("simd_opponent"), 0])
 
 
@@ -1141,14 +1119,7 @@ var planes: Array = []
 
 ## plane_origin_op (seg001.asm): height above plane `index` at (x, y, z), along its normal.
 func _plane_origin(index: int, x: int, y: int, z: int) -> int:
-	var p = planes[index]
-	var oy: int = p.origin.y + get_var("terrainHeight")
-	if index < 4:
-		return y - oy
-	var dx: int = x - (p.origin.x + get_var("elem_xCenter"))
-	var dz: int = z - (p.origin.z + get_var("elem_zCenter"))
-	var sum: int = p.normal.x * dx + p.normal.z * dz + p.normal.y * (y - oy)
-	return int(sum / 0x2000)
+	return TrackMap.plane_origin_op(planes[index], index, get_var("terrainHeight"), get_var("elem_xCenter"), get_var("elem_zCenter"), x, y, z)
 
 
 ## plane_rotate_op for a vector on the Y axis with no extra rotation (all the camera needs): the
@@ -1192,12 +1163,17 @@ static var _atan_table := PackedByteArray()
 static var _sintab := PackedInt32Array(SINTAB)  # packed: safe to read from the sound's thread too
 
 
+## polarAngle's atantable from the data segment image `image`.
+static func _load_atan_table(image: PackedByteArray) -> void:
+	var at: int = BtoData.SYMBOLS["atantable"]
+	_atan_table = image.slice(at, at + 257)
+
+
 ## polarAngle (seg012.asm): the original's table lookup (atantable) with its octant
 ## fix-ups. Arguments in the original's order (first = x or z, second = the other axis).
 static func polar_angle(z: int, y: int) -> int:
 	if _atan_table.is_empty():
-		var at: int = BtoData.SYMBOLS["atantable"]
-		_atan_table = Marshalls.base64_to_raw(BtoData.IMAGE).slice(at, at + 257)
+		_load_atan_table(Marshalls.base64_to_raw(BtoData.IMAGE))
 	var flags := 0
 	var a := z
 	var b := y
@@ -1398,7 +1374,6 @@ func _shift(op: int, ins: Array) -> void:
 	_wr(ins[2], bits, r)
 
 
-## The original's sub_2298C (seg005.asm): moves state.game_vec1 and picks field_3F7.
 ## player_op after update_player_state (seg001.asm, `mov al, state.field_45B` to the end): the
 ## path piece, guide point, wrong way and penalty state; update_crash_state calls land in crash_calls.
 func run_player_op_tail() -> void:
@@ -1406,6 +1381,7 @@ func run_player_op_tail() -> void:
 	_start("player_op_tail", [0])
 
 
+## The original's sub_2298C (seg005.asm): moves state.game_vec1 and picks field_3F7.
 func run_camera_follow() -> void:
 	_start("sub_2298C", [])
 

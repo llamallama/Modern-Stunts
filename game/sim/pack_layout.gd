@@ -15,19 +15,19 @@ static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	var raw := FileAccess.get_file_as_bytes(path)
 	if path.to_upper().ends_with(".RES") or raw.size() < 4:
 		var plain := raw.duplicate()
-		plain.resize((_paras(raw.size()) + _paras(tail)) * PARAGRAPH)
+		plain.resize((paragraphs(raw.size()) + paragraphs(tail)) * PARAGRAPH)
 		return plain
 	return unpack_with_tail(raw, tail)
 
 
 static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
 	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
-	var decomp := _paras(size)
-	var retained := decomp + _paras(tail)
+	var decomp := paragraphs(size)
+	var retained := decomp + paragraphs(tail)
 	decomp += 4
 	var buf := PackedByteArray()
 	buf.resize(maxi(retained, decomp) * PARAGRAPH)
-	var src := (decomp - _paras(raw.size())) * PARAGRAPH
+	var src := (decomp - paragraphs(raw.size())) * PARAGRAPH
 	for i in raw.size():
 		buf[src + i] = raw[i]
 	var passes := buf[src]
@@ -52,13 +52,14 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 	return buf
 
 
-static func _paras(length: int) -> int:
+## file_paras: whole paragraphs for `length` bytes (LegacyLayout uses it too).
+static func paragraphs(length: int) -> int:
 	return (length + PARAGRAPH - 1) / PARAGRAPH
 
 
 ## file_relocate_decomp_output: the pass's output, whole paragraphs, moved to the buffer's end.
 static func _relocate(buf: PackedByteArray, decomp: int, length: int) -> int:
-	var paras := _paras(length)
+	var paras := paragraphs(length)
 	var to := (decomp - paras) * PARAGRAPH
 	var copy := buf.slice(0, paras * PARAGRAPH)
 	for i in copy.size():

@@ -45,11 +45,6 @@ func start_game() -> void:
 	dashboard_on = true
 
 
-## `handle_ingame_kb_shortcuts` C key: next mode, 3 goes back to 0.
-func cycle() -> void:
-	mode = (mode + 1) % MODES
-
-
 ## init_game_state (seg001.asm, the part that sets game_vec1 and field_3F7): the
 ## trackside camera starts 0x1000 behind and 0x200 beside the start tile's
 ## corner, 0x3C0 above the ground level of the start.

@@ -9,7 +9,7 @@ extends RefCounted
 ## piece (0x7FFF). Chocolate Stunts' setup_legacy_penalty_route_word (car/carsetup.c), checked against
 ## the original's own state dumps.
 
-const PARAGRAPH := 16
+const PARAGRAPH := PackLayout.PARAGRAPH
 const TRAKDATA_PARAGRAPHS := 1728
 const CVX_PARAGRAPHS := 1401
 const ALIAS_OFFSET := 0xFFFE
@@ -29,7 +29,7 @@ static func penalty_route_word(game_dir: String, player_car: String, opponent_ca
 			cursor += _car_paragraphs(game_dir, opponent_car) * PARAGRAPH
 	for file in ["%sENG1.VCE" % card.to_upper(), "GEENG.SFX", "FONTLED.FNT"]:
 		var bytes := FileAccess.get_file_as_bytes(game_dir.path_join(file))
-		var length := _paragraphs(bytes.size()) * PARAGRAPH
+		var length := PackLayout.paragraphs(bytes.size()) * PARAGRAPH
 		if ALIAS_OFFSET >= cursor and ALIAS_OFFSET + 1 < cursor + length:
 			var at := ALIAS_OFFSET - cursor
 			return bytes.decode_u16(at) if at + 1 < bytes.size() else NO_PIECE
@@ -44,9 +44,5 @@ static func _car_paragraphs(game_dir: String, id: String) -> int:
 	if FileAccess.file_exists(stem + ".P3S"):
 		var head := FileAccess.get_file_as_bytes(stem + ".P3S")
 		if head.size() >= 4:
-			return _paragraphs(head.decode_u16(1) | (head[3] << 16))
-	return _paragraphs(FileAccess.get_file_as_bytes(stem + ".3SH").size())
-
-
-static func _paragraphs(length: int) -> int:
-	return (length + PARAGRAPH - 1) / PARAGRAPH
+			return PackLayout.paragraphs(head.decode_u16(1) | (head[3] << 16))
+	return PackLayout.paragraphs(FileAccess.get_file_as_bytes(stem + ".3SH").size())

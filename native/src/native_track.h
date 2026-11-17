@@ -31,8 +31,6 @@ public:
 	// `into` with the bytes written since the last merge or set_memory; a byte `into` has changed
 	// since then (written straight into the BtoVm's memory) keeps its value
 	PackedByteArray merge_writes(const PackedByteArray &into);
-	bool has_writes() const;
-	int peek(int at);
 
 protected:
 	static void _bind_methods();

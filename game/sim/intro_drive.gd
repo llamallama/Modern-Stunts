@@ -86,8 +86,7 @@ func step() -> void:
 
 ## The car's body in world units (car_posWorld1 >> 6).
 func car_position() -> Vector3i:
-	var b := car.wheels.body
-	return Vector3i(floori(b.x) >> 6, floori(b.y) >> 6, floori(b.z) >> 6)
+	return CameraRig.car_position(car)
 
 
 ## The picture's view as setup_intro picks it before intro_op: {"eye", "yaw", "pitch" (1/1024 turns,
@@ -107,12 +106,7 @@ func view() -> Dictionary:
 		eye = Vector3i(0x400, 0x5A, 0x400)
 		target = at
 	if yaw == -1:
-		yaw = (-BtoVm.polar_angle(_s16(target.x - eye.x), _s16(target.z - eye.z))) & 0x3FF
-		var flat := BtoVm.polar_radius(_s16(target.x - eye.x), _s16(target.z - eye.z))
-		pitch = BtoVm.polar_angle(_s16(target.y - eye.y), flat) & 0x3FF
+		yaw = (-BtoVm.polar_angle(CarSim._s16(target.x - eye.x), CarSim._s16(target.z - eye.z))) & 0x3FF
+		var flat := BtoVm.polar_radius(CarSim._s16(target.x - eye.x), CarSim._s16(target.z - eye.z))
+		pitch = BtoVm.polar_angle(CarSim._s16(target.y - eye.y), flat) & 0x3FF
 	return {"eye": eye, "yaw": yaw, "pitch": pitch, "car": show_car}
-
-
-static func _s16(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v
