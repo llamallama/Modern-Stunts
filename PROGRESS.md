@@ -4,6 +4,7 @@
   - Packed files, resource archives, shapes, palette, fonts, 2D sprites
   - Tracks
   - Original cars, custom cars (3SH, H3D)
+  - Layered game files (GameFiles): every read of a game folder file through one lookup, plugins' folders above or below the original's, per file and per chunk of a .RES / .PRE / .PVS / .P3S; cars/ one of its levels (only its cars' files); no plugins, the same bytes
 - Track
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
@@ -24,12 +25,12 @@
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
   - Dialogs (show_dialog), "Please Wait..."
   - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
-  - Car menu lists every car of the game folder and cars/
+  - Car menu lists every car of the game folder and cars/, and those of the plugins on
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
   - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
   - Track editor: map with scroll bars, piece box by category (F1-F10, +/-, Shift+F1 terrain), placing and undo on the same tile, pieces that cannot stand on their terrain taken off, track check with the path shown to its break, Horizon, Load, Save (.HIG reset), New (terrain presets), Done; the race and the menu use the edited track; Drive with a track the check rejects opens the editor, then the track menu
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), a Sound card button switching AdLib / MT-32 live (a deviation; greyed on AdLib without ROMs), Load Replay, Exit to DOS, Done; Graphics greyed, Controls too unless a plugin opens pages there (the controller plugin's), the selection starting on Controls, else Music; the buttons a list plugins add to
+  - Options menu: title and version, Music and Sound effects toggles (audio_toggle_flag2/6), a Sound card button switching AdLib / MT-32 live (a deviation; greyed on AdLib without ROMs), Load Replay, Exit to DOS, Done; Graphics greyed, Controls too unless a plugin opens pages there (the controller plugin's), the selection starting on Controls, else Music; the buttons a list plugins add to; Extras (plugins' entries) and Plugins when there are any
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: after a minute on the main or track menu DEFAULT.RPL plays in the next camera mode (two minutes on the car menu go back to the main menu) with "Professional Driver", until a key or its end, then the title
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
@@ -82,11 +83,13 @@
   - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons; plugin labels sanitised, greyed without a run); per-plugin options in settings.cfg
   - Hooks declared in one table (HOOKS) with their arguments, run by order then load order: awaited (menus_ready), called without await (game_quit; race_start, race_restart, race_resume, race_end, replay_start notifications from Game with read-only race info) and filters (a value through each plugin, a bool turned from true to false a veto); a method already joined with add_hook not joined again; unknown hook names and near-miss methods warn; has_hook
   - Services between plugins (provide, service); a data folder per plugin (user://plugin_data/<id>/, a temporary one in scripted launches); asset loaders without Godot's import (images, textures, WAV / Ogg Vorbis / MP3 sounds, text, JSON, glTF scenes, bytes); "[id]" log helpers; a plugin failing itself (fail) is taken out (its object and registry entries kept, still counted as a sim plugin) and the Plugins page shows why; at quit the plugins are let go and the temporary data folder removed, as it does a skipped plugin's reason
-  - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start
-  - Sample plugin (docs/plugin_sample/, outside the search paths)
+  - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start; one with settings asks Switch, Settings or Back
+  - Plugin settings screen (PluginSettings) in the dialogs' look from plugin.cfg's [options] or declare_option: bool, choice, integer range, key binding; kept in settings.cfg (get_option gives the declared default), option_changed hook
+  - Menu registries: Extras menu (Menus.extras, an Options button shown when a plugin adds an entry), the main menu's picture and hit areas (Menus.main_picture, main_areas; StuntsPlugin.load_sprite makes a picture in the game's palette)
+  - Plugin game files: plugin.cfg data / data_below folders, add_data, add_file, add_chunk, game_file, game_res; shapes, pictures, texts, fonts, songs (not the sound drivers or voices), cars (in the car menus only while the plugin is on), drivers (OPP<n>.RES standing for OPP<n>.PRE, single chunks reaching the race); the screen's palette, font and pointer read again whenever the game files change; a layer, above or below, changing what the race reads of an existing car's simd, GAME.PRE's wall / plan or a driver makes its plugin a sim plugin whatever its layers; settings declared from code shown while the plugin is loaded; main menu areas checked (an empty list is the original's)
   - Input (InputRouter, Game.input; feature "input"): every key, mouse button and device as named actions (race bits, Esc, camera, replay panel, menu, track editor including the scroll bar steps, mouse buttons, debug keys; plugin actions with add_action), keyboard bindings remappable and saved; with the default bindings the menus' key codes and the race's per-tick byte are the original's keyboard's; devices hold and press actions and move the pointer; hooks input_frame (before the menus and the race read input), action_pressed, action_released (CALL) and race_input (FILTER, the tick's byte; changing it counts as a sim plugin); per-tick bits of add_action's actions for recordings; plugin actions with a code pressable in the menus; the track editor's and replay panel's dialogs on the menus' keys; the demo end and the start-sequence skip by pointer_left / pointer_right
   - Controller plugin (default, res://plugins/controller/, can be switched off): PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro (a placeholder mapping) from one data entry each (controllers.json); sticks as the digital actions, menu repeat, track editor (map/box, cursor, categories, scroll bars on the right stick); rumble service and rumble at a crash, water and the finish as they happen; new actions of later plugins picked up; an axis counts once seen at rest; the Options menu's Controls pages (controllers, rumble, each action's buttons and keys)
-  - Input example plugin (docs/plugin_examples/horn/: a horn action on H, outside the search paths)
+  - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/: horn, menus_data), outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks

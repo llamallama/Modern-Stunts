@@ -316,7 +316,7 @@ static func _copy_rows(dst: Bitmap8, src: Bitmap8, top: int) -> void:
 static func load_shape2d(dir: String, name: String) -> Dictionary:
 	var out := {}
 	var pvs_path := dir.path_join(name.to_upper() + ".PVS")
-	var pvs := ResFile.load_file(pvs_path) if FileAccess.file_exists(pvs_path) else null
+	var pvs := ResFile.load_file(pvs_path) if GameFiles.exists(pvs_path) else null
 	if pvs != null:
 		for id in pvs.chunks:
 			if not id.begins_with("!"):

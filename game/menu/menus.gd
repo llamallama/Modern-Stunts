@@ -50,7 +50,26 @@ var screens := {
 	"intro": func() -> Object: return Intro.new(self),
 	# the Options menu's Plugins button (not in the original; PluginHost)
 	"plugins": func() -> Object: return PluginsPage.new(self),
+	# the Options menu's Extras button, shown when `extras` has an entry (not in the original)
+	"extras": func() -> Object: return ExtrasMenu.new(self),
+	# a plugin's settings from the Plugins page; the object's `plugin` (PluginInfo) is set before run
+	"plugin_settings": func() -> Object: return PluginSettings.new(self),
 }
+## The Extras menu's entries (ExtrasMenu; not in the original), which plugins add to: as a plugin's
+## Options button, {"id", "label": String or Callable() -> String, "greyed" (optional), "run":
+## Callable(menu: ExtrasMenu, config: Dictionary)}; run is awaited, and what it returns other than
+## null is what the Options menu returns (a ReplayFile is played). Game adds the Extras button to the
+## Options menu, before Plugins, when this has any entry after menus_ready. add_extra puts one in.
+var extras: Array[Dictionary] = []
+## The main menu's picture (run_menu's SDMSEL "scrn"): null for that, else a Callable() ->
+## StuntsSprite that a plugin sets (StuntsPlugin.load_sprite) to draw its own, buttons and all.
+var main_picture: Variant = null
+## run_menu's hit areas, one per menu_buttons entry in its order: x1, x2, y1, y2 (inclusive, the
+## original's 320x200 pixels), left and right (the area Left and Right go to); the frame blinks
+## round the one picked. A plugin with its own picture may move them or add one (with its screen id
+## appended to menu_buttons, and left / right of its neighbours changed to reach it); a left or
+## right outside the list stays put, and an empty list is the original's.
+var main_areas: Array[Dictionary] = []
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
@@ -101,6 +120,8 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
 	main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+	for i in BUTTONS_X1.size():
+		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
 
 ## locate_text_res: text resource "e" + id of `res`.
@@ -196,6 +217,15 @@ func add_option(entry: Dictionary, before := "") -> void:
 			options_buttons.insert(i, entry)
 			return
 	options_buttons.append(entry)
+
+
+## Puts `entry` into extras before the entry with id `before` (at the end without one).
+func add_extra(entry: Dictionary, before := "") -> void:
+	for i in extras.size():
+		if before != "" and extras[i]["id"] == before:
+			extras.insert(i, entry)
+			return
+	extras.append(entry)
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
@@ -421,8 +451,9 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	return await screen.input_repeat_check(400)
 
 
-## run_menu: SDMSEL's "scrn" dissolved in, the picked button framed in a blinking colour; Left and
-## Right (BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
+## run_menu: SDMSEL's "scrn" (or main_picture) dissolved in, the picked button (main_areas, the
+## original's BUTTONS_* by default) framed in a blinking colour; Left and Right (its left and right,
+## BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
 func run_menu() -> int:
 	var drawn_mode := -1
 	var selected := 0
@@ -430,7 +461,18 @@ func run_menu() -> int:
 	show_waiting()
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
-	wnd.put_shape(StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
+	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	var areas := _menu_areas()
+	var x1 := []
+	var x2 := []
+	var y1 := []
+	var y2 := []
+	for area in areas:
+		x1.append(int(area["x1"]))
+		x2.append(int(area["x2"]))
+		y1.append(int(area["y1"]))
+		y2.append(int(area["y2"]))
 	while true:
 		if drawn != selected:
 			drawn = selected
@@ -440,10 +482,10 @@ func run_menu() -> int:
 			_blink_time = 0
 			_blink_colour = 0
 			idle_counter = 0
-		var delta := _blink_frame(selected)
+		var delta := _blink_frame(areas[selected])
 		await screen.frame()
 		var key := screen.input_checking(delta)
-		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		var hit := screen.hit_test(areas.size(), x1, x2, y1, y2)
 		if hit != -1:
 			selected = hit
 		idle_counter += delta
@@ -458,16 +500,30 @@ func run_menu() -> int:
 				return selected
 			MenuScreen.KEY_ESC_CODE:
 				return -1
-			MenuScreen.KEY_LEFT_CODE:
-				selected = BUTTON_LEFT[selected]
-			MenuScreen.KEY_RIGHT_CODE:
-				selected = BUTTON_RIGHT[selected]
+			MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_RIGHT_CODE:
+				var to := int(areas[selected].get("left" if key == MenuScreen.KEY_LEFT_CODE else "right", selected))
+				if to >= 0 and to < areas.size():
+					selected = to
 	return -1
+
+
+## main_areas, each with all its keys (a missing one 0, left and right staying put); the
+## original's when a plugin left it empty.
+func _menu_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in main_areas.size():
+		var a: Dictionary = main_areas[i]
+		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
+	if out.is_empty():
+		push_warning("Menus.main_areas is empty: the original's buttons instead.")
+		for i in BUTTONS_X1.size():
+			out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+	return out
 
 
 ## mouse_timer_sprite_unk: the frame round the picked button, colour A for the second half of each
 ## 60 ticks and B for the first, drawn when the colour changes. Returns the ticks gone by.
-func _blink_frame(selected: int) -> int:
+func _blink_frame(area: Dictionary) -> int:
 	var delta := screen.timer_get_delta()
 	_blink_time += delta
 	while _blink_time > 60:
@@ -475,5 +531,5 @@ func _blink_frame(selected: int) -> int:
 	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
 	if _blink_colour != colour:
 		_blink_colour = colour
-		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+		screen.video.frame(int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]), colour)
 	return delta
