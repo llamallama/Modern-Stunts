@@ -153,7 +153,7 @@ func _ready() -> void:
 		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
 		# --rpl-play plays it from its start at once
 		var replay := ReplayFile.load_file(str(flags["rpl"]))
-		if replay != null:
+		if replay != null and not await menus.replay_refused(replay):
 			menus.replay_play_at_once = flags.has("rpl-play")
 			await menus.play_replay(replay)
 	await menus.run()

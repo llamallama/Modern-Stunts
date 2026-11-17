@@ -39,6 +39,10 @@ var setup_error := 0
 var signs: Array[Dictionary] = []
 ## Sign index per tile (row * SIZE + col), 0xFF for none (trackdata19).
 var sign_tiles := PackedByteArray()
+## The race's plugin side when a plugin joined the track_point hook (SimPlugins), else null: each
+## probe's result goes through it after build_track_object, so a plugin changes a point's surface,
+## plane or walls (ice grip, wall heights) without touching the translated asm.
+var plugins: SimPlugins
 
 
 ## One of the 536 planes of GAME.PRE's `plan` chunk.
@@ -173,6 +177,8 @@ func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
 	hit.low_flag = r[8] != 0
 	hit.wall_orientation = r[9] & 0x3FF
 	hit.wall_start = Vector2(r[10], r[11])
+	if plugins != null:
+		plugins.track_point(hit, pos, prev)
 	return hit
 
 

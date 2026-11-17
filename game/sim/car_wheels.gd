@@ -186,7 +186,10 @@ func move(other: CarSim = null) -> void:
 				if s.is_opponent:
 					res.residue_opp[i] = CarSim._s16(ang)
 			if _speed_scaled != 0:
-				p += _plane_move(-1, _speed_scaled, ang)
+				if sim.plugins == null:
+					p += _plane_move(-1, _speed_scaled, ang)
+				else:
+					p += sim.plugins.plane_move.call(self, -1, _speed_scaled, ang)
 		_wp.append(p)
 	if _speed_scaled == 0 and res != null:
 		# stopped: the angles are whatever an earlier call left in that stack slot
@@ -205,11 +208,18 @@ func move(other: CarSim = null) -> void:
 		passes = pass_no
 		if pass_no == 5:
 			s.wheel_angle36 = 0x200
-			s.crash(1, "5 passes")
+			if s.plugins == null:
+				s.crash(1, "5 passes")
+			else:
+				s.plugins.crash.call(s, 1, "5 passes")
 			break
 		var wall_hit := false
 		for i in 4:
-			if _wheel_pass(i):
+			if sim.plugins == null:
+				if _wheel_pass(i):
+					wall_hit = true
+					break
+			elif sim.plugins.wheel_pass.call(self, i):
 				wall_hit = true
 				break
 		if not wall_hit:
@@ -219,12 +229,19 @@ func move(other: CarSim = null) -> void:
 		if s.surface_whl[i] != TrackMap.WATER:
 			water = false
 	if water:
-		s.crash(2, "water")
+		if s.plugins == null:
+			s.crash(2, "water")
+		else:
+			s.plugins.crash.call(s, 2, "water")
 
 	# Stage 3: record contact points, let the suspension settle, rebuild the pose.
 	for i in 4:
 		whl1[i] = Vector3(_w(_wp[i]))
-		var ee := _suspension(_ip[i], i)
+		var ee: int
+		if sim.plugins == null:
+			ee = _suspension(_ip[i], i)
+		else:
+			ee = sim.plugins.suspension.call(self, _ip[i], i)
 		if rot_z == 0 and rot_x == 0:
 			_wp[i].y += ee + 0x180
 		else:
@@ -314,7 +331,10 @@ func _wheel_pass(i: int) -> bool:
 	if debug:
 		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
-		if _wall(hit, i):
+		if s.plugins == null:
+			if _wall(hit, i):
+				return true
+		elif s.plugins.wall.call(self, hit, i):
 			return true
 	while true:
 		if ip > 0:
@@ -335,7 +355,10 @@ func _wheel_pass(i: int) -> bool:
 		if ip > 0:
 			return false
 		if ip == 0:
-			_land(i)
+			if sim.plugins == null:
+				_land(i)
+			else:
+				sim.plugins.land.call(self, i)
 			return false
 		# Below the plane.
 		var p: TrackMap.TrackPlane = map.planes[hit.plane]
@@ -356,20 +379,41 @@ func _wheel_pass(i: int) -> bool:
 				pos = _w(_wp[i])
 				ip = map.height_above(hit, pos.x, pos.y, pos.z)
 				continue
-			s.crash(5, "under structure")
+			if s.plugins == null:
+				s.crash(5, "under structure")
+			else:
+				s.plugins.crash.call(s, 5, "under structure")
 			penalty = true
 		if floorf(new_rel.y) == 0.0:
-			_wp[i] -= _plane_move(hit.plane, 0x40, _wheel_ang[i])
+			if sim.plugins == null:
+				_wp[i] -= _plane_move(hit.plane, 0x40, _wheel_ang[i])
+			else:
+				_wp[i] -= sim.plugins.plane_move.call(self, hit.plane, 0x40, _wheel_ang[i])
 		elif old_rel.y > 0.0 and new_rel.y < 0.0:
-			_cross_plane(i, hit, old_rel, new_rel)
-			_push_out(i, hit, penalty)
+			if sim.plugins == null:
+				_cross_plane(i, hit, old_rel, new_rel)
+			else:
+				sim.plugins.cross_plane.call(self, i, hit, old_rel, new_rel)
+			if s.plugins == null:
+				_push_out(i, hit, penalty)
+			else:
+				s.plugins.push_out.call(self, i, hit, penalty)
 		else:
 			# asmorig `loc_159AD`: from the start-of-tick position again, also after a wall moved the wheels
-			_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
-			_push_out(i, hit, penalty)
+			if sim.plugins == null:
+				_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
+			else:
+				_wp[i] = _wprev[i] + sim.plugins.plane_move.call(self, hit.plane, _speed_scaled, _wheel_ang[i])
+			if s.plugins == null:
+				_push_out(i, hit, penalty)
+			else:
+				s.plugins.push_out.call(self, i, hit, penalty)
 		if debug:
 			print("  port after: wheel %d wp %s" % [i, _wp[i]])
-		_land(i)
+		if sim.plugins == null:
+			_land(i)
+		else:
+			sim.plugins.land.call(self, i)
 		return false
 	return false
 
@@ -405,7 +449,10 @@ func _cross_plane(i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3)
 	var f2 := CarSim._s16(f4 - travelled)
 	var delta := Vector3i(_wp[i]) - Vector3i(_wprev[i])
 	var part := Vector3i(CarSim._s16(_muldiv32(delta.x, f2, f4)), CarSim._s16(_muldiv32(delta.y, f2, f4)), CarSim._s16(_muldiv32(delta.z, f2, f4)))
-	_wp[i] = _wprev[i] + Vector3(part) + _plane_move(hit.plane, travelled, _wheel_ang[i])
+	if sim.plugins == null:
+		_wp[i] = _wprev[i] + Vector3(part) + _plane_move(hit.plane, travelled, _wheel_ang[i])
+	else:
+		_wp[i] = _wprev[i] + Vector3(part) + sim.plugins.plane_move.call(self, hit.plane, travelled, _wheel_ang[i])
 
 
 ## Lifts a wheel that is still under the plane straight out along the normal.
@@ -422,10 +469,15 @@ func _push_out(i: int, hit: TrackMap.Hit, penalty: bool) -> void:
 
 func _land(i: int) -> void:
 	var s := sim
+	if s.plugins != null and s.wheel_fall[i] > 0:
+		s.plugins.event("landing", s, {"wheel": i, "fall": s.wheel_fall[i]})
 	if s.wheel_fall[i] > 0xFA:
 		s.skid |= 0x20  # field_CF, for the sound
 	if s.wheel_fall[i] > 0x5AEB:
-		s.crash(1, "fall too fast")
+		if s.plugins == null:
+			s.crash(1, "fall too fast")
+		else:
+			s.plugins.crash.call(s, 1, "fall too fast")
 	s.wheel_fall[i] = 0
 
 
@@ -489,8 +541,13 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	var limit := ((0x64 - ((angle * 0x46) >> 8)) & 0xFF) << 8
 	if s.speed2 > limit:
 		s.wheel_angle36 = -angle * 2 if negative else angle * 2
-		s.crash(1, "wall")
+		if s.plugins == null:
+			s.crash(1, "wall")
+		else:
+			s.plugins.crash.call(s, 1, "wall")
 	s.skid |= 0x10  # field_CF, for the sound
+	if s.plugins != null:
+		s.plugins.event("wall", s, {"wheel": i, "speed": s.speed2})
 	for j in 4:
 		var part := Vector3i.ZERO
 		if f4 != 0:
@@ -617,7 +674,10 @@ func _check_top_points() -> void:
 		var here := map.height_above(hit, pos.x, pos.y, pos.z)
 		if hit.plane < 4:
 			if here <= 0:
-				s.crash(5, "top point under ground")
+				if s.plugins == null:
+					s.crash(5, "top point under ground")
+				else:
+					s.plugins.crash.call(s, 5, "top point under ground")
 		else:
 			var plane := hit.plane
 			var before_pos := Vector3i(whl2[i])
@@ -626,7 +686,10 @@ func _check_top_points() -> void:
 			if hit2.plane == plane and not s.state.intro_active:
 				var was := map.height_above(hit2, before_pos.x, before_pos.y, before_pos.z)
 				if (here < 0 and was > 0) or (here > 0 and was < 0):
-					s.crash(5, "top point crossed plane")
+					if s.plugins == null:
+						s.crash(5, "top point crossed plane")
+					else:
+						s.plugins.crash.call(s, 5, "top point crossed plane")
 		whl2[i] = Vector3(pos)
 
 

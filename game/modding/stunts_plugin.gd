@@ -31,6 +31,12 @@ extends RefCounted
 ##                           _plugin_loaded, held, just_pressed, set_held / press for a device)
 ##   _race_input(input, tick) FILTER: the player's input byte for each race tick; changing it makes
 ##                           the launch count as a sim plugin's (no high scores)
+##   _sim_reset(race), _sim_before_player(race), _sim_after_opponent(race), _sim_after_camera(race),
+##   _sim_tick_end(race)     CALL in the race's fixed tick (SimPlugins), the race (Race: its cars,
+##                           state, state.plugin_bits) to read and change; joining one makes a sim plugin
+##   _car_data(data, car_id, role) FILTER: a race's car values (CarData) as loaded; a change is sim
+##   _track_point(hit, pos, prev) CALL: each build_track_object result, which it may change (sim)
+##   _sim_event(event)       CALL: read-only events after each tick (SimPlugins.EVENTS)
 ##
 ## Assets: a plugin's files are not imported by Godot (a folder, or an archive's raw files), so
 ## load() does not read them; the loaders here do, by a path relative to plugin.cfg's folder (or a
@@ -58,6 +64,15 @@ extends RefCounted
 ## post-process passes. game.sounds (SoundRegistry): sound cards for the Options menu, sound event
 ## kinds, their listeners and emit, streams, the card's effects and notes on the card's own voices
 ## mixed over the game's sound. None of it reaches the simulation.
+##
+## Simulation (host.sim, SimRegistry; feature "sim"): replace_routine / wrap_routine a ported routine
+## (SimRegistry.ROUTINES has each one's args and what it reads and writes), add_entity_kind and
+## add_attachment_kind (the race's SimPlugins spawns and attaches them), register_sim_state for an
+## object whose variables rewinds and Restart keep. Any of these makes the plugin a sim plugin: its
+## races enter no high score table, and replays made with it record its id and version (a sidecar
+## beside the .RPL) and are refused without it. Plugin actions that change the race read
+## race.state.plugin_bits (bit game.input.plugin_bit(action)), never the keys, so replays play them back;
+## an action that changes nothing in the race is added with "cosmetic": true.
 
 ## The plugin host (PluginHost): the other plugins (host.loaded), has_hook, has_feature, service.
 var host: PluginHost
@@ -108,6 +123,31 @@ func add_hook(hook_name: String, fn: Callable, order := 0) -> bool:
 
 func remove_hook(hook_name: String, fn: Callable) -> void:
 	host.remove_hook(hook_name, fn)
+
+
+## Routine `routine` (SimRegistry.ROUTINES) replaced by `fn` (its args, returns its result).
+func replace_routine(routine: String, fn: Callable, order := 0) -> bool:
+	return host.sim.replace(routine, fn, order, info.id)
+
+
+## Routine `routine` wrapped by `fn` (its args, then the original as a Callable of them).
+func wrap_routine(routine: String, fn: Callable, order := 0) -> bool:
+	return host.sim.wrap(routine, fn, order, info.id)
+
+
+## An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, tick, hit, node).
+func add_entity_kind(kind: String, spec: Dictionary) -> bool:
+	return host.sim.add_entity_kind(kind, spec, info.id)
+
+
+## A car attachment kind (SimRegistry.add_attachment_kind: mount, radius, damage, once, tick, hit, node).
+func add_attachment_kind(kind: String, spec: Dictionary) -> bool:
+	return host.sim.add_attachment_kind(kind, spec, info.id)
+
+
+## `object`'s script variables kept by the race's state copies (rewinds, replay jumps, Restart).
+func register_sim_state(object: Object) -> void:
+	host.sim.register_state(object, info.id)
 
 
 ## Publishes `object` as service `id` for the other plugins (PluginHost.provide).

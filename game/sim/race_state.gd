@@ -71,6 +71,15 @@ var jump_count := 0
 var stats := {}
 ## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
 var eval_replay := false
+## The plugins' race-wide entities (SimPlugins.spawn: projectiles, oil slicks), plain Dictionaries
+## kept by the state copies, and the last id given to an entity or attachment. Empty without plugins.
+var entities: Array = []
+var entity_serial := 0
+## This tick's plugin action bits (InputRouter.plugin_bit's order; Race.step), what a plugin action
+## that changes the race reads, so replays play it back; 0 without plugins. Not part of a state copy.
+var plugin_bits := 0
+## The race's plugin side (SimPlugins), null without (vanilla).
+var plugins: SimPlugins
 var _vm: BtoVm
 
 
@@ -100,6 +109,9 @@ func reset(sign_count: int) -> void:
 	signs_hit.clear()
 	signs_hit.resize(sign_count)
 	debris.clear()
+	if not entities.is_empty():
+		entities.clear()
+	entity_serial = 0
 
 
 ## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation

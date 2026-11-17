@@ -33,16 +33,19 @@ extends RefCounted
 ## Order: lower `order` first, then load order (the order joined); nothing else, so it is the same
 ## every launch. A plugin checks what the game has with has_hook and has_feature (FEATURES; also
 ## plugin.cfg's `requires`, PluginInfo).
+## Simulation (sim: SimRegistry): routine layers, entity and attachment kinds, plugin race state; a
+## hook marked `sim` in HOOKS, a layer, a kind or a state makes its plugin a sim plugin (mark_sim,
+## sim_reason); sim_plugin_versions is what a replay made now records (ReplayFile's sidecar).
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
 ## shutdown).
 ## Game files: a plugin's plugin.cfg `data` / `data_below` folders become GameFiles layers right
 ## before its _plugin_loaded; a layer that changes vanilla race data makes it a sim plugin.
-## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks and services
-## go, the Plugins page says why (PluginInfo.failed). Its object stays (PluginInfo.plugin), so what it
-## put in the core's registries (and its game files) still works, and it still counts for
-## any_sim_plugin_on.
+## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks, services and
+## sim routine layers go, the Plugins page says why (PluginInfo.failed). Its object stays
+## (PluginInfo.plugin), so its entity and attachment kinds, state and game files still work, and it
+## still counts for any_sim_plugin_on; a replay records it as failed (replay_version).
 ## Quit (shutdown, Game after game_quit): the hooks, services and plugin objects let go (a plugin
 ## and the host hold each other) and the temporary data folder removed.
 
@@ -83,6 +86,16 @@ const HOOKS := {
 	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame"},
 	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)"},
 	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed on its settings screen (PluginSettings), saved already"},
+	# The race's simulation (SimPlugins; feature "sim"): run in the fixed tick, in order then load
+	# order, deterministic. `sim` true: joining makes the plugin a sim plugin (sim_reason).
+	"sim_reset": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here"},
+	"sim_before_player": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the frame is counted, before player_op (race.state.plugin_bits: this tick's recorded plugin actions)"},
+	"sim_after_opponent": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after opponent_op (after player_op without an opponent)"},
+	"sim_after_camera": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the camera's follow step (sub_2298C)"},
+	"sim_tick_end": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the debris, the entities and the attachments, before audio_carstate"},
+	"car_data": {"kind": FILTER, "args": "data: CarData, car_id: String, role: String", "doc": "a race's car values (simd) just loaded, role \"player\" or \"opponent\": returned changed or as they were; one that changes them is a sim plugin"},
+	"track_point": {"kind": CALL, "sim": true, "args": "hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i", "doc": "each build_track_object result (surface, plane, walls) for a point, which the callable may change"},
+	"sim_event": {"kind": CALL, "args": "event: Dictionary", "doc": "read-only, after each tick: crash, wall, landing, finish, opponent_near, penalty, piece, contact, damage (SimPlugins.EVENTS)"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
@@ -107,6 +120,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and declare_option: bool, choice, int and key settings on the plugin's settings screen",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
+	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
 const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
@@ -118,6 +132,8 @@ const _NONE := []
 
 var game: Game
 var settings: GameSettings
+## The simulation's plugin registry: routines, entity and attachment kinds, plugin state (SimRegistry).
+var sim := SimRegistry.new(self)
 ## Every plugin found, in the order found.
 var found: Array[PluginInfo] = []
 ## The plugins running, in load order; one that fails leaves it.
@@ -216,6 +232,55 @@ func any_sim_plugin_on() -> bool:
 	return false
 
 
+## The sim and track plugins loaded (any_sim_plugin_on's plugins, and the "track" layer's): id ->
+## replay_version, in load order; what a replay made now needs (ReplayFile's sidecar).
+func sim_plugin_versions() -> Dictionary:
+	var out := {}
+	for info in loaded:
+		if _counts_for_replay(info):
+			out[info.id] = replay_version(info)
+	for info in found:
+		if info.plugin != null and not out.has(info.id) and _counts_for_replay(info):
+			out[info.id] = replay_version(info)
+	return out
+
+
+## What a replay records for plugin `info`: its version, with " failed" once it failed (its routine
+## layers and sim hooks gone, its kinds and game files still there: a race unlike the running one's).
+static func replay_version(info: PluginInfo) -> String:
+	return info.version + (" failed" if not info.failed.is_empty() else "")
+
+
+static func _counts_for_replay(info: PluginInfo) -> bool:
+	return "sim" in info.layers or "track" in info.layers or not info.sim_reason.is_empty()
+
+
+## Plugin `id` is running (loaded, not failed) at `version` ("" any).
+func running(id: String, version := "") -> bool:
+	var info := _find(id)
+	return info != null and info.plugin != null and info.failed.is_empty() and (version.is_empty() or info.version == version)
+
+
+## Plugin `id`'s manifest, null when none was found.
+func info_of(id: String) -> PluginInfo:
+	return _find(id)
+
+
+## Marks plugin `owner` a sim plugin (`why` on its sim_reason, when it has none yet).
+func mark_sim(owner: String, why: String) -> void:
+	var info := _find(owner)
+	if info != null and info.sim_reason.is_empty():
+		info.sim_reason = why
+
+
+## Hook `hook_name`'s callables in order, each [Callable, owner id] (SimRegistry's car_data filter).
+func hook_entries(hook_name: String) -> Array:
+	var out := []
+	for entry: Array in _hooks.get(hook_name, _NONE):
+		out.append([entry[2], entry[3]])
+	return out
+
+
 ## Switches plugin `id` on or off for the next start (user://settings.cfg).
 func set_enabled(id: String, on: bool) -> void:
 	settings.set_plugin_enabled(id, on)
@@ -255,6 +320,8 @@ func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	_sequence += 1
 	entries.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	_hooks[hook_name] = entries
+	if HOOKS[hook_name].get("sim", false) and owner != "":
+		mark_sim(owner, "joins the %s hook" % hook_name)
 	return true
 
 
@@ -354,8 +421,9 @@ func data_dir(id: String) -> String:
 	return dir
 
 
-## Plugin `info` taken out: it cannot work (`why`, shown on the Plugins page). Its hooks and services
-## go; its object stays (info.plugin), so what it already put in the core's registries still works.
+## Plugin `info` taken out: it cannot work (`why`, shown on the Plugins page). Its hooks, services and
+## sim routine layers go (a race made from now on runs without them); its object stays (info.plugin),
+## so its entity and attachment kinds, state and game files still work.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
@@ -366,6 +434,7 @@ func fail(info: PluginInfo, why: String) -> void:
 	for id in _services.keys():
 		if _services[id][1] == info.id:
 			_services.erase(id)
+	sim.remove_owner(info.id)
 	loaded.erase(info)
 
 
@@ -373,6 +442,7 @@ func fail(info: PluginInfo, why: String) -> void:
 ## the host hold each other), the temporary data folder and what is in it removed. Nothing runs after.
 func shutdown() -> void:
 	_hooks = {}
+	sim.clear()
 	_services = {}
 	loaded.clear()
 	for info in found:

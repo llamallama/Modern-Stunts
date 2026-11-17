@@ -442,7 +442,7 @@ func _menu() -> String:
 	await screen.check_input()
 	match pick:
 		RETURN_TO_EVALUATION:
-			race.player.crash(4)  # loc_24748: update_crash_state(4, 0), byte_449DA 2 (run_game ends)
+			race.leave()  # loc_24748: update_crash_state(4, 0), byte_449DA 2 (run_game ends)
 			return "evaluation"
 		RESTART:
 			return "restart"
@@ -455,7 +455,7 @@ func _menu() -> String:
 					return ""
 			return "continue"
 		MAIN_MENU:
-			race.player.crash(4)  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
+			race.leave()  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
 			return "main_menu"
 		LOAD:
 			await _load()
@@ -491,6 +491,8 @@ func _load() -> void:
 	menus.show_waiting()
 	await screen.frame()
 	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
+	if replay != null and await menus.replay_refused(replay):
+		replay = null
 	if replay != null:
 		Menus.take_replay(_config, replay)
 		_view = menus.game.load_replay(replay)
@@ -524,5 +526,11 @@ func _save() -> void:
 			path = FileSelect.folder(screen.data_dir, str(picked["path"])).path_join(str(picked["name"]) + ".rpl")
 		var race := _view.race
 		if ReplayFile.write_file(path, _config, _view.track, race.rpl, race.state.fps, _view.replay_recorded) == 0:
-			return
+			# the plugins' sidecar beside it: those the race ran with (none without a sim or track
+			# plugin: one left there goes); a sidecar that cannot be written takes the .RPL with it
+			var versions := _view.race_plugins
+			var names := menus.game.input.plugin_actions if not versions.is_empty() else PackedStringArray()
+			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded) == OK:
+				return
+			DirAccess.remove_absolute(path)
 		await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, Dialog.GREY_COLOUR, [], 0)

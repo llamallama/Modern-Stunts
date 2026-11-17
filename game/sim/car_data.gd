@@ -1,6 +1,7 @@
 class_name CarData
 extends RefCounted
-## Car definition from the `simd` chunk of a CAR*.RES file (restunts SIMD struct).
+## Car definition from the `simd` chunk of a CAR*.RES file (restunts SIMD struct). A race's cars are
+## parsed anew for it, so a plugin's car_data filter (SimRegistry.filter_car) may change them in place.
 
 var num_gears := 0
 var mass := 0
@@ -79,3 +80,20 @@ static func load_car(dir: String, id: String) -> CarData:
 	if res == null or not res.chunks.has("simd"):
 		return null
 	return parse(res.chunks["simd"])
+
+
+## Every value as bytes, to tell whether a plugin's car_data filter changed any (SimRegistry).
+func fingerprint() -> PackedByteArray:
+	var values := []
+	for p in get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			values.append(get(p.name))
+	return var_to_bytes(values)
+
+
+## aero_table again from aero_resistance, as parse builds it (a car_data filter that changes the air
+## resistance calls this).
+func rebuild_tables() -> void:
+	aero_table = PackedInt32Array()
+	for i in 64:
+		aero_table.append((aero_resistance * i * i) >> 9)

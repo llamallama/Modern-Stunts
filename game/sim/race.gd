@@ -5,6 +5,10 @@ extends RefCounted
 ## end, player_op, opponent_op, the camera's follow step (sub_2298C), the flying debris (sub_19BA0),
 ## the sound (audio_carstate). Also the start sequence (the truck's ramp, the car driving off), the
 ## waiting at the start line, the replay buffer and the state copies. No scene tree.
+## Plugins (set_plugins; SimPlugins, null without: vanilla): their stages run in each racing tick
+## before player_op, after opponent_op, after the camera step and at the end before audio_carstate,
+## and sim_reset at init_game_state; state.plugin_bits is the tick's recorded plugin actions
+## (InputRouter's tick_plugin_bits while driving, rpl_bits in a replay).
 
 var map: TrackMap
 var state: RaceState
@@ -34,6 +38,10 @@ var cvx: Array = []
 var buffer_asked := false
 ## Set when the car was moved by the end of the start sequence; the view clears it.
 var teleported := false
+## The race's plugin side (SimPlugins), null without plugins.
+var plugins: SimPlugins
+## Each recorded tick's plugin action bits beside `rpl` (kept only with plugins; ReplayFile's sidecar).
+var rpl_bits := PackedInt64Array()
 var _start_pos := Vector3.ZERO
 var _start_heading := 0.0
 
@@ -60,6 +68,13 @@ func _add_car(data: CarData, opponent: bool) -> CarSim:
 	return car
 
 
+## The race's plugin side (SimRegistry.for_race; null: none), given before the race is placed.
+func set_plugins(sim_plugins: SimPlugins) -> void:
+	if sim_plugins == null:
+		return
+	sim_plugins.attach_to(self)
+
+
 ## Racing at once from `pos`, `heading` (radians): no start sequence, no waiting (tools, --place).
 func place(pos: Vector3, heading: float) -> void:
 	_reset(pos, heading)
@@ -68,11 +83,11 @@ func place(pos: Vector3, heading: float) -> void:
 
 ## init_game_state(-1) after the start sequence, or a start with no sequence: the car stands at the
 ## start line and the race waits for the first input.
-func start_waiting(pos: Vector3, heading: float) -> void:
+func start_waiting(pos: Vector3, heading: float, with_plugins := true) -> void:
 	_start_pos = pos
 	_start_heading = heading
 	state.set_input_mode(0)
-	_reset(pos, heading)
+	_reset(pos, heading, with_plugins)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
 	if opponent != null:
@@ -80,9 +95,11 @@ func start_waiting(pos: Vector3, heading: float) -> void:
 
 
 ## The start sequence (restunts.c: game_replay_mode 1, byte_4393C 1): the car starts 240 units further
-## back and 0x580 (1/64 units) higher, on the truck's deck, and the ramp lowers.
+## back and 0x580 (1/64 units) higher, on the truck's deck, and the ramp lowers. The plugins' reset
+## (sim_reset) runs once the car stands on the deck, so what they attach stays through the sequence;
+## skip_intro's init_game_state runs it again.
 func begin_intro(pos: Vector3, heading: float) -> void:
-	start_waiting(pos, heading)
+	start_waiting(pos, heading, false)
 	var angle: int = map.vm.get_var("track_angle")
 	var x := pos.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), -240)
 	var z := pos.z + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), -240)
@@ -95,9 +112,11 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	state.intro_active = true
 	intro_stage = 1
 	ramp_angle = 0
+	if plugins != null:
+		plugins.reset(self)
 
 
-func _reset(pos: Vector3, heading: float) -> void:
+func _reset(pos: Vector3, heading: float, with_plugins := true) -> void:
 	state.reset(map.signs.size() if map != null else 0)
 	intro_stage = 0
 	ramp_angle = 0
@@ -105,6 +124,8 @@ func _reset(pos: Vector3, heading: float) -> void:
 	if opponent != null:
 		_place_opponent()
 	camera.reset(map)
+	if plugins != null and with_plugins:
+		plugins.reset(self)
 
 
 ## init_game_state: the opponent stands 0xD2 behind the start tile's centre and 0x24 to the side
@@ -120,9 +141,12 @@ func _place_opponent() -> void:
 	opponent.stand_at_start()
 
 
-## One game tick (update_gamestate).
-func step(input: int) -> void:
+## One game tick (update_gamestate); `bits` the plugins' recorded actions for it.
+func step(input: int, bits := 0) -> void:
 	state.sound_events.clear()
+	if plugins != null:
+		state.plugin_bits = bits
+		plugins.begin_tick()
 	if state.intro_active:
 		_step_intro(input)
 		return
@@ -142,6 +166,8 @@ func step(input: int) -> void:
 		return
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
+	if plugins != null:
+		plugins.before_player(self)
 	player.player_op(input, opponent, caller_si)
 	if opponent != null:
 		if opponent_hook.is_valid():
@@ -149,16 +175,26 @@ func step(input: int) -> void:
 		opponent.opponent_op(player)
 		if opponent_hook.is_valid():
 			opponent_hook.call(1)
+	if plugins != null:
+		plugins.after_opponent(self)
 	camera.step(cars)  # sub_2298C, after player_op and opponent_op while game_inputmode is not 0
+	if plugins != null:
+		plugins.after_camera(self)
 	if state.debris.active:
 		state.debris.update(int(player.wheels.body.y), state.fps)
+	if plugins != null:
+		plugins.tick_end(self)
 	if sound != null:
 		sound.tick(self)  # update_gamestate ends with audio_carstate
 
 
 ## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer.
 func step_replay() -> void:
-	step(rpl[state.game_frame] if state.game_frame < rpl.size() else 0)
+	var f := state.game_frame
+	if plugins == null:
+		step(rpl[f] if f < rpl.size() else 0)
+	else:
+		step(rpl[f] if f < rpl.size() else 0, rpl_bits[f] if f < rpl_bits.size() else 0)
 
 
 ## word_45A00: framespersec * 30.
@@ -178,6 +214,8 @@ func _keep_copy() -> void:
 func clear_recording() -> void:
 	cvx.clear()
 	rpl = PackedByteArray()
+	if not rpl_bits.is_empty():
+		rpl_bits = PackedInt64Array()
 	state.elapsed_time1 = 0
 	buffer_asked = false
 
@@ -203,12 +241,23 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 
 
 ## replay_unk2 while driving: the tick's input into td16_rpl_buffer (game_recordedframes on by one).
+## update_crash_state(4): the player leaves the race (the time limit, Esc, the full buffer's Yes, the
+## replay panel's Return to Evaluation and Main Menu), through the plugins' crash entry when there are
+## plugins.
+func leave() -> void:
+	if plugins == null:
+		player.crash(4)
+	else:
+		plugins.crash.call(player, 4, "")
+
+
 ## Returns 1 when the buffer is full for the first time (the "rbf" question, nothing recorded), 2 at
 ## the time limit (1500 seconds: update_crash_state(4)), else 0. When full again it moves on by 30
-## seconds: the copies and the inputs move down, game_frame and elapsed_time1 by as much.
-func record(input: int) -> int:
+## seconds: the copies and the inputs move down, game_frame and elapsed_time1 by as much. With plugins
+## the tick's plugin action `bits` go into rpl_bits beside it.
+func record(input: int, bits := 0) -> int:
 	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
-		player.crash(4)
+		leave()
 		return 2
 	if rpl.size() == ReplayFile.BUFFER_SIZE:
 		if state.elapsed_time1 == 0 and not buffer_asked:
@@ -226,9 +275,14 @@ func record(input: int) -> int:
 		if last < cvx.size():
 			cvx[last] = null
 		rpl = rpl.slice(shift)
+		if plugins != null:
+			rpl_bits = rpl_bits.slice(shift)
 		state.elapsed_time1 += shift
 		state.game_frame -= shift
 	rpl.append(input)
+	if plugins != null:
+		rpl_bits.resize(rpl.size() - 1)
+		rpl_bits.append(bits)
 	return 0
 
 
@@ -276,6 +330,8 @@ func _step_intro(input: int) -> void:
 				player.player_op(CarSim.INPUT_ACCELERATE, null, ahead)
 			else:
 				player.player_op(0, null, ahead)
+	if plugins != null:
+		plugins.flush()  # the start sequence's events (no stages run in it)
 	if intro_stage == 0 or (input & 0x30) != 0:
 		skip_intro()
 

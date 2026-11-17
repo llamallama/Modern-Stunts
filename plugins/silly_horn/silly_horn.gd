@@ -42,7 +42,7 @@ extends StuntsPlugin
 ##   _option_changed(plugin_id, key, value)
 ##                      CALL, a setting changed on a settings screen (any plugin's: check the id)
 ## Nothing here is a FILTER on the race (race_input), so the race's input and the replays stay the
-## original's; the Horn action's per-tick bit (every plugin action has one) is not used.
+## original's; the Horn action is cosmetic (add_action's cosmetic: no per-tick bit, never recorded).
 
 const ACTION := "silly_horn.honk"
 const HORNS := ["Clown honk", "Goose honk", "Slide whistle", "La Cucaracha"]
@@ -76,7 +76,7 @@ var _flash: WheelFlash
 
 
 func _plugin_loaded() -> void:
-	if not game.input.add_action(ACTION, {"label": "Horn", "keys": ["H"]}):
+	if not game.input.add_action(ACTION, {"label": "Horn", "keys": ["H"], "cosmetic": true}):
 		fail("the action %s is taken" % ACTION)
 		return
 	var loops: Variant = read_json("sounds/loops.json")
