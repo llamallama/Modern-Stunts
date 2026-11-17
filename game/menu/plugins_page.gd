@@ -32,7 +32,7 @@ func run(_config: Dictionary) -> Variant:
 		var text := "Plugins]}Changes take effect at the next start.]}"
 		var greyed := []
 		for info in infos:
-			text += "[%s]" % _fit(_label(host, info))
+			text += "[%s]" % fit(screen.font, _label(host, info))
 			greyed.append(0 if info.problem.is_empty() else 1)
 		text += "}"
 		var more := -1
@@ -71,12 +71,13 @@ static func _label(host: PluginHost, info: PluginInfo) -> String:
 	return "%s: %s" % [info.title(), "On" if on else "Off"]
 
 
-## The label cut to LABEL_WIDTH pixels; dialog control characters taken out.
-func _fit(label: String) -> String:
+## A button's label from a plugin or its manifest: dialog control characters taken out, cut to
+## LABEL_WIDTH pixels (also the Options menu's plugin buttons).
+static func fit(font: GameFont, label: String) -> String:
 	for c in ["[", "]", "{", "}", "@"]:
 		label = label.replace(c, " ")
-	if screen.font.text_width(label) <= LABEL_WIDTH:
+	if font.text_width(label) <= LABEL_WIDTH:
 		return label
-	while label.length() > 1 and screen.font.text_width(label + "...") > LABEL_WIDTH:
+	while label.length() > 1 and font.text_width(label + "...") > LABEL_WIDTH:
 		label = label.left(-1)
 	return label + "..."

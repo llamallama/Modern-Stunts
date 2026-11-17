@@ -60,7 +60,8 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
 ## awaited, then the menu shows again, unless it returned something: the menu then returns that
-## (a ReplayFile is played). add_option puts one in.
+## (a ReplayFile is played). The label is shown without dialog control characters and cut to fit
+## (PluginsPage.fit); one without a run Callable is greyed. add_option puts one in.
 var options_buttons: Array[Dictionary] = [
 	{"id": "controls", "mop": 0, "greyed": true},
 	{"id": "music", "mop": 1},

@@ -1,14 +1,15 @@
 class_name StuntsPlugin
 extends RefCounted
 ## The base of every plugin's entry script (plugin.cfg's `entry`, see PluginInfo). PluginHost makes
-## one object of it per launch when the plugin is on, in load order (dependencies first), before
-## the first screen. A plugin never edits the game's files: it adds to or replaces entries of the
+## one object of it per launch when the plugin is on, in load order (dependencies first), once the
+## screen and the sound are up and before the menus are made. A plugin never edits the game's files: it adds to or replaces entries of the
 ## core's registries (tables such as Menus.screens, Menus.menu_buttons, Menus.options_buttons) and
 ## joins its hooks.
 ##
 ## Hooks: a method named "_" + a hook's name (PluginHost.HOOKS) joins that hook at order 0; add_hook
 ## joins with another order or callable. Each hook runs its callables by order, then load order.
-##   _plugin_loaded()        right after the object is made: host, info, game and options are there
+##   _plugin_loaded()        right after the object is made: host, info, options and game are there,
+##                           with game.settings, game.sound (and its menu screen) up; no Menus yet
 ##   _menus_ready(menus)     the menus made, before the title: their registries and config
 
 ## The plugin host (PluginHost): the other plugins (host.loaded), add_hook, any_sim_plugin_on.

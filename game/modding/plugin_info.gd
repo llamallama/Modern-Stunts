@@ -12,7 +12,10 @@ extends RefCounted
 ##   depends  ids of plugins it needs; it loads after them, and not at all without them
 ##   after, before  ids it loads after or before when those are on (load order only)
 ##   description  one line about it (default "")
-## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string.
+## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
+## a string of one ("1").
+## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
+## name the folder's, and problem says why. So is an archive PluginHost would not mount (broken()).
 
 var id := ""
 var name := ""
@@ -30,7 +33,8 @@ var dir := ""
 var source := ""
 ## Shipped in the game's own pack (res://plugins/): it can be switched off but not removed.
 var is_default := false
-## Why it can never load (a bad manifest, another API version, a taken id); "" when it can.
+## Why it can never load (a bad manifest, another API version, a taken id, an archive not mounted);
+## "" when it can.
 var problem := ""
 ## Why it did not load this launch ("" when it did, or was off).
 var skipped := ""
@@ -46,14 +50,18 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.dir = cfg_path.get_base_dir()
 	info.source = from
 	info.is_default = default
-	info.id = info.dir.get_file()
-	info.name = info.id
+	info.name = info.dir.get_file()
 	var cfg := ConfigFile.new()
 	var err := cfg.load(cfg_path)
 	if err != OK:
 		info.problem = "plugin.cfg unreadable (error %d)" % err
 		return info
-	info.id = str(cfg.get_value("plugin", "id", ""))
+	var id := str(cfg.get_value("plugin", "id", "")).strip_edges()
+	if id.is_empty() or not _valid_id(id):
+		info.name = str(cfg.get_value("plugin", "name", info.name))
+		info.problem = "no valid id in plugin.cfg"
+		return info
+	info.id = id
 	info.name = str(cfg.get_value("plugin", "name", info.id))
 	info.version = str(cfg.get_value("plugin", "version", ""))
 	info.entry = str(cfg.get_value("plugin", "entry", ""))
@@ -63,17 +71,25 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.after = _list(cfg.get_value("plugin", "after", []))
 	info.before = _list(cfg.get_value("plugin", "before", []))
 	var api: Variant = cfg.get_value("plugin", "api", 0)
+	if api is String and (api as String).strip_edges().is_valid_int():
+		api = (api as String).strip_edges().to_int()
 	info.api = int(api) if api is int or api is float else 0
-	if info.id.is_empty() or not _valid_id(info.id):
-		info.id = info.dir.get_file() if info.id.is_empty() else info.id
-		info.problem = "no valid id in plugin.cfg"
-	elif info.api < PluginHost.API_OLDEST or info.api > PluginHost.API_VERSION:
+	if info.api < PluginHost.API_OLDEST or info.api > PluginHost.API_VERSION:
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
 	for layer in info.layers:
 		if not layer in PluginHost.LAYERS:
 			push_warning("Plugin %s: unknown layer \"%s\" in %s." % [info.id, layer, cfg_path])
+	return info
+
+
+## A broken entry for `from` (an archive) that is never loaded: `why` its problem.
+static func broken(from: String, why: String) -> PluginInfo:
+	var info := PluginInfo.new()
+	info.source = from
+	info.name = from.get_file()
+	info.problem = why
 	return info
 
 

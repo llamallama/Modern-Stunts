@@ -7,8 +7,11 @@ extends RefCounted
 ##   [plugins] <plugin id> = true or false (a plugin found and not listed is on)
 ##   [plugin.<plugin id>] that plugin's own options (StuntsPlugin.get_option / set_option)
 ## For one launch --sound=ad|mt overrides the card and --window=WxH (debug) the window; neither is
-## saved. A missing or unreadable file gives the defaults (vanilla: music and effects on, the AdLib,
-## the window maximized, every plugin found on).
+## saved. A missing file gives the defaults (vanilla: music and effects on, the AdLib, the window
+## maximized, every plugin found on). A file that cannot be read is never written over: it is renamed
+## to settings.cfg.bad (.bad.1, .bad.2 ... when that is taken) and the defaults start a new one; when
+## it cannot be renamed nothing is saved this launch. `path` "" keeps the settings in memory only
+## (Game: scripted and headless launches without --settings=PATH).
 
 const PATH := "user://settings.cfg"
 const CARDS := ["ad", "mt"]
@@ -16,16 +19,33 @@ const WINDOW_MODES := ["maximized", "windowed", "fullscreen"]
 
 var path := PATH
 var _cfg := ConfigFile.new()
+## Nothing is written this launch (the file there could not be read nor moved aside).
+var _no_save := false
 
 
 func load_file() -> void:
+	if path.is_empty():
+		return
 	var err := _cfg.load(path)
-	if err != OK and err != ERR_FILE_NOT_FOUND:
-		push_warning("%s could not be read (error %d): the default settings." % [path, err])
-		_cfg = ConfigFile.new()
+	if err == OK or err == ERR_FILE_NOT_FOUND:
+		return
+	_cfg = ConfigFile.new()
+	var aside := path + ".bad"
+	var n := 0
+	while FileAccess.file_exists(aside):
+		n += 1
+		aside = "%s.bad.%d" % [path, n]
+	var moved := DirAccess.rename_absolute(path, aside)
+	if moved == OK:
+		push_warning("%s could not be read (error %d): kept as %s; the default settings." % [path, err, aside])
+	else:
+		_no_save = true
+		push_warning("%s could not be read (error %d) nor renamed (error %d): the default settings, not saved." % [path, err, moved])
 
 
 func save() -> void:
+	if path.is_empty() or _no_save:
+		return
 	var err := _cfg.save(path)
 	if err != OK:
 		push_warning("%s could not be written (error %d)." % [path, err])

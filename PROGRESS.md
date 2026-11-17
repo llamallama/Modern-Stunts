@@ -72,12 +72,13 @@
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Settings
-  - user://settings.cfg: Music, Sound effects, Sound card and the window (maximized, windowed with its size, fullscreen) kept between launches; --sound and --window override them for one launch
+  - user://settings.cfg: Music, Sound effects, Sound card and the window (maximized, windowed with its size, fullscreen) kept between launches; --sound and --window override them for one launch; an unreadable file kept aside as settings.cfg.bad
+  - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins, unless --settings=PATH / --plugins-dir=PATH
 - Plugins
   - Plugin host (PluginHost, API version 1): plugin.cfg manifests (id, name, version, api, entry, layers, depends, after, before), StuntsPlugin entry scripts in GDScript
-  - Found in the game's pack (res://plugins/, default ones), plugins/ beside the executable and user://plugins/: folders, .pck and .zip
-  - Load order by dependencies; another API version, a missing dependency, a taken id or a broken script skipped with a warning
-  - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons); ordered hooks (menus_ready); per-plugin options in settings.cfg
+  - Found in the game's pack (res://plugins/, default ones), plugins/ beside the executable and user://plugins/ (or --plugins-dir): folders, .pck and .zip (an archive whose plugins/<folder>/ is already there not mounted)
+  - Load order by dependencies, after and before (a circle's plugins skipped, the rest without that order); another API version, a missing dependency, a broken manifest (no id taken), a taken id or a broken script skipped with a warning
+  - Registries: Menus.screens, Menus.menu_buttons, Menus.options_buttons (the Options menu's buttons; plugin labels sanitised, greyed without a run); ordered hooks (menus_ready); per-plugin options in settings.cfg
   - Plugins page from the Options menu (its Plugins button, last, only when any plugin is found): each plugin on or off for the next start
   - Sample plugin (docs/plugin_sample/, outside the search paths)
 - Debug

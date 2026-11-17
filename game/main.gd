@@ -4,13 +4,22 @@ extends Node
 ## with any flag besides --data-dir and --window it goes straight to TrackView with those flags,
 ## as the debug tools and the flags that choose a car, opponent or track need.
 ## On the way to the menus: user://settings.cfg (GameSettings: music, sound effects, sound card,
-## window) and the plugins (PluginHost), set up before the first screen. --sound overrides the
-## saved card and --window (debug) the saved window, for that launch only; the window as it is at
-## the end is saved otherwise. The direct race loads neither.
+## window), then the screen and the sound, then the plugins (PluginHost), then the menus. --sound
+## overrides the saved card and --window (debug) the saved window, for that launch only; the window
+## as it is at the end is saved otherwise. The direct race loads neither.
+## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
+## headless display) reads and writes no settings file and loads no plugins: the default settings,
+## in memory only, unless --settings=PATH names a file to use instead; no plugins unless
+## --plugins-dir=PATH names a folder. --plugins-dir=PATH on any launch searches that folder (and
+## the game's own res://plugins/) instead of plugins/ beside the executable and user://plugins/.
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir"]
+## Flags of a scripted launch (no user settings, no plugins).
+const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
+## Godot's own command line options of a scripted launch (captures).
+const SCRIPTED_ENGINE_ARGS := ["--write-movie", "--fixed-fps"]
 
 var _screen: MenuScreen
 var _race: TrackView
@@ -53,6 +62,15 @@ func _ready() -> void:
 		push_error("Give the original Stunts game folder: --data-dir=PATH (or env STUNTS_DIR).")
 		get_tree().quit(1)
 		return
+	var scripted := DisplayServer.get_name() == "headless"
+	for name in SCRIPTED_FLAGS:
+		scripted = scripted or flags.has(name)
+	for arg in OS.get_cmdline_args():
+		scripted = scripted or arg in SCRIPTED_ENGINE_ARGS
+	if flags.get("settings") is String:
+		settings.path = str(flags["settings"])
+	elif scripted:
+		settings.path = ""
 	settings.load_file()
 	if Debug.ENABLED and flags.has("window"):
 		_window_from_flag = true
@@ -62,9 +80,6 @@ func _ready() -> void:
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
 		_apply_window()
-	plugins = PluginHost.new(self, settings)
-	plugins.discover()
-	plugins.load_enabled()
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	_screen = MenuScreen.new()
 	add_child(_screen)
@@ -74,6 +89,12 @@ func _ready() -> void:
 	var effects := sound.toggle_effects() if settings.effects() == 0 else 1
 	if sound.ok:
 		_sound_player.build(self, sound)
+	plugins = PluginHost.new(self, settings)
+	if flags.get("plugins-dir") is String:
+		plugins.discover(PackedStringArray([str(flags["plugins-dir"])]))
+	elif not scripted:
+		plugins.discover(PluginHost.search_dirs())
+	plugins.load_enabled()
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
 	menus.config["music"] = music

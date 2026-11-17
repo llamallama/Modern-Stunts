@@ -49,7 +49,7 @@ func run(config: Dictionary) -> Variant:
 		var pick := await Dialog.show(screen, 2, true, text, -1, _top(text, mop), Dialog.BORDER_COLOUR, greyed, initial)
 		initial = -1
 		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}
-		if button.has("run"):
+		if button.get("run") is Callable:
 			var result: Variant = await (button["run"] as Callable).call(self, config)
 			if result != null:
 				return result
@@ -92,8 +92,10 @@ func run(config: Dictionary) -> Variant:
 					await menus.open("plugins", config)
 				_draw_back(misc)
 				initial = pick
-			_:
+			"done", "":
 				return null  # Done, Esc
+			_:
+				initial = pick  # a plugin's button without a run (greyed): nothing
 	return null
 
 
@@ -134,7 +136,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 			segment = "[Plugins]"
 		else:
 			var label: Variant = button.get("label", "")
-			segment = "[%s]" % ((label as Callable).call() if label is Callable else str(label))
+			segment = "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
 		shown.append(button)
 		out += segment
 	return out
@@ -150,11 +152,20 @@ func _top(text: String, mop: String) -> int:
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
 
+## A button greyed: as it says, the sound card's on AdLib without MT-32 ROMs, and a plugin's one
+## without a run Callable always.
 func _greyed(button: Dictionary) -> bool:
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return not _mt32() and Sound.mt32_roms().is_empty()
+	if not _core(button) and not (button.get("run") is Callable):
+		return true
 	var greyed: Variant = button.get("greyed", false)
 	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
+
+
+## One of the game's own buttons (mop's, the sound card's, Plugins), which need no run.
+static func _core(button: Dictionary) -> bool:
+	return button.has("mop") or button.get("id", "") in ["card", "plugins"]
 
 
 static func _index(buttons: Array[Dictionary], id: String) -> int:
