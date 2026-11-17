@@ -67,10 +67,11 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 
 
 ## The MT-32's ROM files: every .rom and .bin of the first of these folders that has any: the
-## executable's, the project root (two levels above build/<platform>/, or res://.. in the editor).
+## executable's, the project root (above build/<platform>/ or build/release/<platform>/, or res://.. in
+## the editor).
 static func mt32_roms() -> PackedStringArray:
 	var base := OS.get_executable_path().get_base_dir()
-	var dirs := PackedStringArray([base, base.path_join("../..").simplify_path()])
+	var dirs := PackedStringArray([base, base.path_join("../..").simplify_path(), base.path_join("../../..").simplify_path()])
 	if OS.has_feature("editor"):
 		dirs.append(ProjectSettings.globalize_path("res://..").simplify_path())
 	for dir in dirs:
