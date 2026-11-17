@@ -48,10 +48,30 @@ var screens := {
 	"track_editor": func() -> Object: return TrackEditor.new(self),
 	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
 	"intro": func() -> Object: return Intro.new(self),
+	# the Options menu's Plugins button (not in the original; PluginHost)
+	"plugins": func() -> Object: return PluginsPage.new(self),
 }
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
+## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
+## their index ("mop"), Controls and Graphics greyed (a deviation); "card" is the sound card button
+## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
+## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
+## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
+## awaited, then the menu shows again, unless it returned something: the menu then returns that
+## (a ReplayFile is played). The label is shown without dialog control characters and cut to fit
+## (PluginsPage.fit); one without a run Callable is greyed. add_option puts one in.
+var options_buttons: Array[Dictionary] = [
+	{"id": "controls", "mop": 0, "greyed": true},
+	{"id": "music", "mop": 1},
+	{"id": "sound", "mop": 2},
+	{"id": "card"},
+	{"id": "replay", "mop": 3},
+	{"id": "graphics", "mop": 4, "greyed": true},
+	{"id": "dos", "mop": 5},
+	{"id": "done", "mop": 6},
+]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
@@ -166,6 +186,15 @@ func is_audioloaded() -> bool:
 ## call_exitlist2: the program ends once the screen running returns.
 func exit_to_dos() -> void:
 	quitting = true
+
+
+## Puts `entry` into options_buttons before the button with id `before` (at the end without one).
+func add_option(entry: Dictionary, before := "") -> void:
+	for i in options_buttons.size():
+		if before != "" and options_buttons[i]["id"] == before:
+			options_buttons.insert(i, entry)
+			return
+	options_buttons.append(entry)
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.

@@ -6,6 +6,16 @@ extends RefCounted
 ## --window=WxH (otherwise maximized), --car=ID, --sound=ad|mt (the original's /s switch: AdLib, the
 ## default, or MT-32, which needs its ROMs: Sound.mt32_roms). With no flags but --data-dir, --window and
 ## --sound the game starts at the title; any other flag starts the race directly.
+## On the way to the title --sound and --window override user://settings.cfg's card and window
+## (GameSettings) for that launch only; without them the saved ones are used.
+## --settings=PATH: that settings file instead of user://settings.cfg (read and written).
+## --plugins-dir=PATH: plugins from that folder (and the game's own res://plugins/) instead of
+## plugins/ beside the executable and user://plugins/.
+## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or
+## --headless) reads and writes no settings file and loads no plugins, so tools/input.sh and
+## tools/render_check.sh never depend on the user's: the default settings, in memory only, and no
+## plugins, unless --settings=PATH or --plugins-dir=PATH says otherwise. The direct race (any other
+## flag) uses neither.
 ## Debug: --opponent=N (OPPn.PRE/.RES), --opp-car=ID, --free, --labels (hex id and shape name over
 ## every element, T.. for terrain), --camera=N, --dash=0, --no-intro, --cloud-random=N, --near=N,
 ## --place=tile_x,tile_row,heading_degrees (0 = north, positive turns left),

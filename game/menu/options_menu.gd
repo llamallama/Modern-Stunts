@@ -16,20 +16,12 @@ extends RefCounted
 ## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
 ## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms).
+## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
+## The buttons are Menus.options_buttons, which plugins add to; when any plugin is found the last is
+## Plugins (PluginsPage, screen "plugins"; not in the original), and the box then keeps the top of
+## the original's box. With the original's buttons alone the menu is as above.
 
 const BACK_COLOUR := 9  # word_407FA
-
-## mop's buttons as show_dialog numbers them, with the sound card button (a deviation) inserted.
-const CONTROLS := 0
-const MUSIC := 1
-const SOUND := 2
-const CARD := 3
-const REPLAY := 4
-const GRAPHICS := 5
-const DOS := 6
-const DONE := 7
-## Controls and Graphics greyed (a deviation); the selection starts on Music instead of Controls.
-const GREYED := [1, 0, 0, 0, 0, 1, 0, 0]
 
 var screen: MenuScreen
 var menus: Menus
@@ -42,36 +34,49 @@ func _init(owner: Menus) -> void:
 
 func run(config: Dictionary) -> Variant:
 	var misc := ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
-	var video := screen.video
-	video.reset_clip()
-	video.clear(BACK_COLOUR)
-	for line in [["gstu", 6], ["gver", 0x10]]:
-		var text := _chunk_text(misc, line[0])
-		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
-	var initial := MUSIC
+	var mop := Menus.text(misc, "mop")
+	_draw_back(misc)
+	var initial := -1
 	while true:
-		var greyed := GREYED.duplicate()
-		greyed[CARD] = 1 if not _mt32() and Sound.mt32_roms().is_empty() else 0
-		var pick := await Dialog.show(screen, 2, true, _with_card(Menus.text(misc, "mop")), -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
-		initial = MUSIC
-		match pick:
-			CARD:
+		# the buttons of Menus.options_buttons that are there, as show_dialog numbers them
+		var shown: Array[Dictionary] = []
+		var text := _text(mop, shown)
+		var greyed := []
+		for button in shown:
+			greyed.append(1 if _greyed(button) else 0)
+		if initial < 0:
+			initial = maxi(_index(shown, "music"), 0)  # Music, not Controls (a deviation)
+		var pick := await Dialog.show(screen, 2, true, text, -1, _top(text, mop), Dialog.BORDER_COLOUR, greyed, initial)
+		initial = -1
+		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}
+		if button.get("run") is Callable:
+			var result: Variant = await (button["run"] as Callable).call(self, config)
+			if result != null:
+				return result
+			_draw_back(misc)
+			initial = pick
+			continue
+		match button.get("id", ""):
+			"card":
 				menus.game.switch_card("ad" if _mt32() else "mt", int(config["music"]), int(config["sound_effects"]))
+				menus.game.settings.set_sound_card("mt" if _mt32() else "ad")
 				if menus.song.size() == 3:
 					menus.game.sound.play_song(menus.song[0], menus.song[1], menus.song[2])
-				initial = CARD
-			MUSIC:
+				initial = pick
+			"music":
 				config["music"] = menus.game.sound.toggle_music() if menus.game.sound != null else int(config["music"]) ^ 1
+				menus.game.settings.set_music(int(config["music"]))
 				await Dialog.show(screen, 4, true, Menus.text(menus.main_res, "mon" if int(config["music"]) != 0 else "mof"), -1, -1, Dialog.BORDER_COLOUR)
-			SOUND:
+			"sound":
 				config["sound_effects"] = menus.game.sound.toggle_effects() if menus.game.sound != null else int(config["sound_effects"]) ^ 1
+				menus.game.settings.set_effects(int(config["sound_effects"]))
 				await Dialog.show(screen, 4, true, Menus.text(menus.main_res, "son" if int(config["sound_effects"]) != 0 else "sof"), -1, -1, Dialog.BORDER_COLOUR)
-			DOS:
+			"dos":
 				var r := await Dialog.show(screen, 2, true, Menus.text(menus.main_res, "dos"), -1, -1, Dialog.BORDER_COLOUR)
 				if r == 1:
 					menus.exit_to_dos()
 					return null
-			REPLAY:
+			"replay":
 				var picked := await FileSelect.run(screen, menus.main_res, str(config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
 				config["replay_dir"] = picked["path"]
 				if picked["ok"]:
@@ -82,9 +87,92 @@ func run(config: Dictionary) -> Variant:
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 					if replay != null:
 						return replay
-			_:
+			"plugins":
+				if menus.screens.has("plugins"):
+					await menus.open("plugins", config)
+				_draw_back(misc)
+				initial = pick
+			"done", "":
 				return null  # Done, Esc
+			_:
+				initial = pick  # a plugin's button without a run (greyed): nothing
 	return null
+
+
+## The screen cleared to BACK_COLOUR, MISC's "gstu" and "gver" shadowed at rows 6 and 16.
+func _draw_back(misc: ResFile) -> void:
+	var video := screen.video
+	video.reset_clip()
+	video.clear(BACK_COLOUR)
+	for line in [["gstu", 6], ["gver", 0x10]]:
+		var text := _chunk_text(misc, line[0])
+		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
+
+
+## The dialog's text: mop's text up to its first button, then each of Menus.options_buttons (those
+## there are appended to `shown`): mop's own by index, the sound card's, the Plugins button, a
+## plugin's label. With the original's buttons alone it is _with_card's text.
+func _text(mop: String, shown: Array[Dictionary]) -> String:
+	var parts := mop.split("[")
+	var out := parts[0]
+	var segments := PackedStringArray()
+	for i in range(1, parts.size()):
+		segments.append("[" + parts[i])
+	var buttons := menus.options_buttons
+	for i in buttons.size():
+		var button: Dictionary = buttons[i]
+		var segment := ""
+		if button.has("mop"):
+			var k := int(button["mop"])
+			if k < 0 or k >= segments.size():
+				continue
+			segment = segments[k]
+			# mop's last button followed by another: its line ended
+			if k == segments.size() - 1 and i < buttons.size() - 1 and not (segment.ends_with("]") or segment.ends_with("}")):
+				segment += "]"
+		elif button.get("id", "") == "card" and not button.has("label"):
+			segment = "[Sound card: %s]" % ("MT-32" if _mt32() else "AdLib")
+		elif button.get("id", "") == "plugins" and not button.has("label"):
+			segment = "[Plugins]"
+		else:
+			var label: Variant = button.get("label", "")
+			segment = "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
+		shown.append(button)
+		out += segment
+	return out
+
+
+## The dialog's top: centred (show_dialog's -1), except that with buttons other than the original's
+## the box keeps their box's top, so those stay where they are (centred if it would not fit).
+func _top(text: String, mop: String) -> int:
+	var plain := _with_card(mop)
+	if text == plain:
+		return -1
+	var y := Dialog._trunc_half(200 - Dialog.box_height(screen.font, plain))
+	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
+
+
+## A button greyed: as it says, the sound card's on AdLib without MT-32 ROMs, and a plugin's one
+## without a run Callable always.
+func _greyed(button: Dictionary) -> bool:
+	if button.get("id", "") == "card" and not button.has("greyed"):
+		return not _mt32() and Sound.mt32_roms().is_empty()
+	if not _core(button) and not (button.get("run") is Callable):
+		return true
+	var greyed: Variant = button.get("greyed", false)
+	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
+
+
+## One of the game's own buttons (mop's, the sound card's, Plugins), which need no run.
+static func _core(button: Dictionary) -> bool:
+	return button.has("mop") or button.get("id", "") in ["card", "plugins"]
+
+
+static func _index(buttons: Array[Dictionary], id: String) -> int:
+	for i in buttons.size():
+		if buttons[i].get("id", "") == id:
+			return i
+	return -1
 
 
 ## The game's sound is the MT-32's.
@@ -92,10 +180,10 @@ func _mt32() -> bool:
 	return menus.game.sound is Sound and (menus.game.sound as Sound).driver == "mt15"
 
 
-## mop with the sound card button after its third one (Sound effects).
+## mop with the sound card button after its third one (Sound effects): the original's buttons' text.
 func _with_card(text: String) -> String:
 	var at := -1
-	for i in SOUND + 2:
+	for i in 4:
 		at = text.find("[", at + 1)
 		if at < 0:
 			return text
