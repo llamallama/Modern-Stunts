@@ -39,18 +39,16 @@ const SPEED_STEER_GRIP := {
 		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), state.fps, state.top_speed",
 		"writes": "speed, speed2, last_speed, last_rpm, currpm, current_gear, changing_gear, gear_ratio, gear_ratio_shr8, knob, knob_target, gear_timer, engine_limiter_timer, is_braking, is_accelerating, speed_diff, state.top_speed (player_op then copies last_rpm, speed, gear_ratio to state.residue_grip[0..2])",
 	},
-	# TODO(speed_steer_grip): wire at CarSim.player_op's _update_steering call (plugins.upd_statef20_from_steer_input).
 	"upd_statef20_from_steer_input": {
-		"args": "car: CarSim, steer: int", "returns": "void", "wired": false,
+		"args": "car: CarSim, steer: int", "returns": "void", "wired": true,
 		"doc": "upd_statef20_from_steer_input (CarSim._update_steering): the steering wheel towards the pressed side (steer: 1 right, 2 left, (input >> 2) & 3) and back",
 		"reads": "steer, steering_angle, speed2, state.fps (SteerTable.TABLE / TABLE_10)",
 		"writes": "steering_angle",
 	},
-	# TODO(speed_steer_grip): wire at CarSim.player_op's and opponent_op's _update_grip calls (plugins.update_grip).
 	"update_grip": {
-		"args": "car: CarSim", "returns": "void", "wired": false,
+		"args": "car: CarSim", "returns": "void", "wired": true,
 		"doc": "update_grip (CarSim._update_grip): grass slowdown, demanded against given grip, the front wheel angle, the slide",
-		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements)",
+		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept), slip, skid",
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
 }
