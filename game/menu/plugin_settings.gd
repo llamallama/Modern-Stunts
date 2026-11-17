@@ -10,8 +10,8 @@ extends RefCounted
 ##   choice  the next choice (round to the first after the last)
 ##   int     a kind 2 dialog "label: value" with Lower, Higher (by its step, kept to min and max)
 ##           and Done
-##   key     a box asks for a key; the next key pressed is kept by its name (OS.get_keycode_string),
-##           Esc keeps the one there
+##   key     a box asks for a key; the next key pressed is kept by its name (OS.get_keycode_string,
+##           as InputRouter's bindings name keys), Esc or a device's menu Esc keeps the one there
 ## Done or Esc goes back. No flags.
 
 const PER_PAGE := 10
@@ -117,6 +117,9 @@ func _change(spec: Dictionary, v: Variant) -> Variant:
 			screen.add_child(catcher)
 			while catcher.code < 0:
 				await screen.frame()
+				# a device's menu Esc (InputRouter: the controller plugin's cancel) keeps the key too
+				if screen.input != null and MenuScreen.KEY_ESC_CODE in screen.input.take_codes():
+					catcher.code = KEY_ESCAPE
 			var key := catcher.code
 			catcher.queue_free()
 			Dialog.restore_saved(screen)
