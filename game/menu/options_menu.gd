@@ -12,7 +12,9 @@ extends RefCounted
 ## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
 ## for the menus to play, else null.
 ## Greyed (a deviation, the user's rule): the controls (MISC "mid" and do_key/joy/mou_restext; arrow keys
-## only) and the graphics levels (show_graphic_levels_menu; the game has no detail settings).
+## only), unless a plugin opens pages there (the default controller plugin does), and the graphics
+## levels (show_graphic_levels_menu; the game has no detail settings). The selection starts on
+## Controls, as the original's, or on Music while Controls is greyed.
 ## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
 ## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms).
@@ -45,7 +47,9 @@ func run(config: Dictionary) -> Variant:
 		for button in shown:
 			greyed.append(1 if _greyed(button) else 0)
 		if initial < 0:
-			initial = maxi(_index(shown, "music"), 0)  # Music, not Controls (a deviation)
+			# show_dialog's 0, Controls; Music while Controls is greyed (a deviation)
+			var controls := _index(shown, "controls")
+			initial = controls if controls >= 0 and greyed[controls] == 0 else maxi(_index(shown, "music"), 0)
 		var pick := await Dialog.show(screen, 2, true, text, -1, _top(text, mop), Dialog.BORDER_COLOUR, greyed, initial)
 		initial = -1
 		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}

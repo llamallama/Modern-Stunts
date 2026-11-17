@@ -17,6 +17,8 @@ extends RefCounted
 ## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu"; Display
 ## Options switches the dashboard, the replay bar, the camera and following the opponent; Load REPLAY
 ## puts a replay file in place of the replay (Game.load_replay) and Save REPLAY writes this one.
+## The keys are InputRouter's actions: its "camera" and "replay" groups before "menu" while the panel
+## runs, Ctrl the held replay_turn; with the default keys each gives its own code as above.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
 ## modes 2 and 3) over the camera picture.
@@ -88,6 +90,14 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> String:
+	var groups := screen.input.menu_groups
+	screen.input.menu_groups = PackedStringArray(["camera", "replay", "menu"])
+	var picked := await _run(config)
+	screen.input.menu_groups = groups
+	return picked
+
+
+func _run(config: Dictionary) -> String:
 	_config = config
 	_view = menus.race_view
 	var sdgame := screen.load_pvs("sdgame")
@@ -142,7 +152,7 @@ func run(config: Dictionary) -> String:
 		if _view.replay_stopped and (_lit == PLAY_BUTTON or _lit == FAST_BUTTON):
 			_lit = STOP_BUTTON
 		_layout()
-		var turn := Input.is_key_pressed(KEY_CTRL) or (menus.replay_focus == PAN_BUTTON and (screen.kbjoyflags & 0x30) != 0)
+		var turn := screen.input.held("replay_turn") or (menus.replay_focus == PAN_BUTTON and (screen.kbjoyflags & 0x30) != 0)
 		if turn:
 			if key in [MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE]:
 				_turn(key)

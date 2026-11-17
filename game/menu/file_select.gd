@@ -9,6 +9,7 @@ extends RefCounted
 ## takes the name, Esc gives up. Up from the first name, a click on the path, or a folder with no such
 ## files edits the path (read_line); after that the folder is read again.
 ## The folder: "" is the game folder; a path is taken from the game folder unless it starts with "/".
+## Its keys are the menus' (InputRouter.MENU_GROUPS), also over the track editor or the replay panel.
 
 const MAX_FILES := 0x80
 const ROWS := 7
@@ -20,6 +21,14 @@ const NAME_LEN := 8
 
 ## Returns {"ok": bool, "path": the path as edited, "name": the name picked, without its extension}.
 static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
+	var groups := screen.input.menu_groups
+	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
+	var result := await _run(screen, main_res, path, ext, title)
+	screen.input.menu_groups = groups
+	return result
+
+
+static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
 	var result := {"ok": false, "path": path, "name": ""}
 	var fields := []
 	fields.resize(20)
@@ -155,6 +164,14 @@ static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String
 ## ends the line (Up, Down, Tab) edits the path (18 characters; Esc gives up), then the name again.
 ## Returns {"ok": Enter, "path", "name"}: the buffers as edited, given up or not.
 static func save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
+	var groups := screen.input.menu_groups
+	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
+	var result := await _save(screen, main_res, path, name, title)
+	screen.input.menu_groups = groups
+	return result
+
+
+static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
 	var result := {"ok": false, "path": path, "name": name}
 	var fields := []
 	fields.resize(6)

@@ -49,7 +49,8 @@ const API_VERSION := 1
 const API_OLDEST := 1
 ## What a plugin says it touches (plugin.cfg's layers): advisory labels, not enforced; recording
 ## (which plugins a replay needs) and the high-score rule (a race with a "sim" plugin on never enters
-## the high score tables) go by them.
+## the high score tables) go by them, and the high-score rule also by a race_input filter that
+## changed the input (input_changed).
 const LAYERS := ["input", "menu", "data", "view", "sound", "sim", "track"]
 ## The hook kinds (HOOKS).
 const AWAIT := "await"
@@ -71,6 +72,10 @@ const HOOKS := {
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
 	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
+	"input_frame": {"kind": CALL, "args": "input: InputRouter, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)"},
+	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device"},
+	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame"},
+	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
@@ -80,6 +85,7 @@ const FEATURES := {
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
 	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
+	"input": "Game.input (InputRouter): named actions with remappable keys, plugin actions, devices holding and pressing actions and moving the pointer, the input_frame, action_pressed, action_released and race_input hooks, per-tick plugin action bits",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
 const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
@@ -95,6 +101,9 @@ var settings: GameSettings
 var found: Array[PluginInfo] = []
 ## The plugins running, in load order; one that fails leaves it.
 var loaded: Array[PluginInfo] = []
+## A race_input filter changed a tick's input byte (InputRouter.tick_input): from then on the launch
+## counts as one with a sim plugin (any_sim_plugin_on), whatever the plugin's layers say.
+var input_changed := false
 ## Hook name -> [[order, sequence, Callable, owner id, warned], ...], sorted; replaced, never changed
 ## in place, so a hook running while one joins or leaves goes on with the list it began with.
 var _hooks := {}
@@ -173,9 +182,12 @@ func load_enabled() -> void:
 		print("Plugins: ", ", ".join(titles))
 
 
-## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay):
-## the race is not vanilla, no high scores.
+## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay), or
+## a race_input filter has changed the race's input (input_changed): the race is not vanilla, no
+## high scores.
 func any_sim_plugin_on() -> bool:
+	if input_changed:
+		return true
 	for info in found:
 		if info.plugin != null and "sim" in info.layers:
 			return true
@@ -521,7 +533,8 @@ func _instantiate(info: PluginInfo) -> void:
 		if d == null or d.plugin == null or not d.failed.is_empty():
 			_skip(info, "needs plugin %s, which did not load" % dep)
 			return
-	if not FileAccess.file_exists(info.entry_path()):
+	# an exported pack's script is there as a compiled one behind a remap (ResourceLoader finds it)
+	if not FileAccess.file_exists(info.entry_path()) and not ResourceLoader.exists(info.entry_path()):
 		_skip(info, "its entry script %s is not there" % info.entry_path())
 		return
 	var script := load(info.entry_path()) as GDScript

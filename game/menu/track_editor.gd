@@ -16,6 +16,11 @@ extends RefCounted
 ## picks the box's piece or button, F1-F10 / + / - the category, Shift+F1 terrain, C checks the track
 ## (track_setup; on an error the cursor follows the path to where it breaks). The mouse: the cursor
 ## follows it over the map and the box, a click acts as Enter there and Space elsewhere, the bars drag.
+## The keys are InputRouter's editor actions (its "editor" group before "menu" while the editor runs),
+## remappable; with the default keys each gives its own code as above. Four of them have no key in
+## the original and none by default: the scroll bars' steps (editor_scroll_left/right/up/down, codes
+## from InputRouter.BIOS_END on), each as a click beside the bar's thumb (the map's view one tile on,
+## the cursor with it), for devices (the controller plugin).
 ## Each change is checked by sub_2C81C: pieces that cannot stand on their terrain are taken off.
 ##
 ## td14 (items, then the skybox) and td15 (terrain, then the file's last byte) are kept as the
@@ -133,6 +138,8 @@ func run(config: Dictionary) -> void:
 	_row = _start_row
 	_wnd = Bitmap8.new()
 	_wnd.clear(0)
+	var groups := screen.input.menu_groups
+	screen.input.menu_groups = PackedStringArray(["editor", "menu"])
 	var font := screen.font
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "bti"), 0xD9, 3, 0x66, 0x16, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	EvalScreen.draw_bevel(_wnd, 5, 0, 0xCE, 0xBE, BEVEL_LIGHT, BEVEL_INNER, BEVEL_DARK)
@@ -144,6 +151,7 @@ func run(config: Dictionary) -> void:
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "bex"), 0x10D, 0xAC, 0x2E, 0x0E, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	while _running != 0:
 		await _pass()
+	screen.input.menu_groups = groups
 	var bytes := _td14.duplicate()
 	bytes.append_array(_td15)
 	config["track_data"] = Track.from_bytes(bytes)
@@ -417,6 +425,33 @@ func _pass() -> void:
 		MenuScreen.KEY_SHIFT_F1_CODE:
 			_cat = 0
 			_elem = 0
+		InputRouter.SCROLL_LEFT_CODE, InputRouter.SCROLL_RIGHT_CODE, InputRouter.SCROLL_UP_CODE, InputRouter.SCROLL_DOWN_CODE:
+			_scroll(key)
+
+
+## A scroll bar's step without the mouse (editor_scroll_*): as _hit's bars after a click beside the
+## thumb, the view one tile on and the cursor with it, on the map; it stops where the view shows the
+## map's last column or row (the mouse's goes on to total - 1, past the map).
+func _scroll(code: int) -> void:
+	_palette = 0
+	_last_col = 0xFF
+	match code:
+		InputRouter.SCROLL_LEFT_CODE:
+			if _view_col != 0:
+				_view_col -= 1
+				_col -= 1
+		InputRouter.SCROLL_RIGHT_CODE:
+			if 0x1E - 12 > _view_col:
+				_view_col += 1
+				_col += 1
+		InputRouter.SCROLL_UP_CODE:
+			if _view_row != 0:
+				_view_row -= 1
+				_row -= 1
+		InputRouter.SCROLL_DOWN_CODE:
+			if 0x1E - 11 > _view_row:
+				_view_row += 1
+				_row += 1
 
 
 ## The mouse over rectangle `hit` (loc_2AF70 ... loc_2B2A6); returns var_C8.

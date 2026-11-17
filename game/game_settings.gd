@@ -4,6 +4,8 @@ extends RefCounted
 ## user://settings.cfg, a ConfigFile, read at launch (Game) and written whenever one changes.
 ##   [sound]   music, effects (1 on, 0 off: audioflag2 and audioflag6), card ("ad" AdLib or "mt" MT-32)
 ##   [window]  mode ("maximized", the default, "windowed" with size, or "fullscreen"), size (Vector2i)
+##   [input]   <action> = the keys bound to it (InputRouter.bindings' names); an action not listed
+##             has its default keys
 ##   [plugins] <plugin id> = true or false (a plugin found and not listed is on)
 ##   [plugin.<plugin id>] that plugin's own options (StuntsPlugin.get_option / set_option)
 ## For one launch --sound=ad|mt overrides the card and --window=WxH (debug) the window; neither is
@@ -96,6 +98,21 @@ func set_window(mode: String, size: Vector2i) -> void:
 	if mode == "windowed":
 		_cfg.set_value("window", "size", size)
 	save()
+
+
+## The keys saved for InputRouter action `action` (a PackedStringArray), null when it has its defaults.
+func input_bindings(action: String) -> Variant:
+	return _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
+
+
+## The keys of `action` saved; null forgets them (the defaults again).
+func set_input_bindings(action: String, keys: Variant) -> void:
+	if keys == null:
+		if _cfg.has_section_key("input", action):
+			_cfg.erase_section_key("input", action)
+			save()
+		return
+	_put("input", action, PackedStringArray(keys))
 
 
 func plugin_enabled(id: String) -> bool:

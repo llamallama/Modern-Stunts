@@ -22,6 +22,11 @@ extends RefCounted
 ##   _race_start(race), _race_restart(race), _race_resume(race), _race_end(race), _replay_start(race)
 ##                           CALL notifications with a read-only Dictionary about the race
 ##                           (PluginHost.HOOKS has its keys); nothing done there changes the race
+##   _input_frame(input, delta), _action_pressed(action), _action_released(action)
+##                           CALL: each frame's input (InputRouter, game.input: add_action in
+##                           _plugin_loaded, held, just_pressed, set_held / press for a device)
+##   _race_input(input, tick) FILTER: the player's input byte for each race tick; changing it makes
+##                           the launch count as a sim plugin's (no high scores)
 ##
 ## Assets: a plugin's files are not imported by Godot (a folder, or an archive's raw files), so
 ## load() does not read them; the loaders here do, by a path relative to plugin.cfg's folder (or a
