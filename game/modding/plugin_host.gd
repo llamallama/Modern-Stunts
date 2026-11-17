@@ -26,17 +26,22 @@ extends RefCounted
 ## AWAIT (run_hook: each awaited in turn; one-off moments such as setting up the menus), CALL
 ## (call_hook: each called, never awaited; cheap enough for the 20 Hz tick, each frame and the
 ## notifications) or FILTER (filter_hook: a value passed through each in turn, each returning it
-## changed or as it was; a bool hook's false ends the chain, a veto). Every hook is declared in HOOKS
-## with its kind and arguments; add_hook with any other name warns and joins nothing. A plugin's
-## method "_<hook>" joins at order 0 (one only a letter or two from a hook's name warns: a typo).
+## changed or as it was; in a bool hook, a callable that turns true to false ends the chain, a veto).
+## Every hook is declared in HOOKS with its kind and arguments; add_hook with any other name warns and
+## joins nothing. A plugin's method "_<hook>" joins at order 0 unless the plugin joined it itself with
+## add_hook in _plugin_loaded (one only a letter or two from a hook's name warns: a typo).
 ## Order: lower `order` first, then load order (the order joined); nothing else, so it is the same
 ## every launch. A plugin checks what the game has with has_hook and has_feature (FEATURES; also
 ## plugin.cfg's `requires`, PluginInfo).
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
-## nothing there (Game: use_temp_data, a temporary folder removed when the game ends).
+## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
+## shutdown).
 ## Failure (fail): a plugin that cannot work (missing assets) is taken out: its hooks and services
-## go, the Plugins page says why (PluginInfo.failed).
+## go, the Plugins page says why (PluginInfo.failed). Its object stays (PluginInfo.plugin), so what it
+## put in the core's registries still works, and it still counts for any_sim_plugin_on.
+## Quit (shutdown, Game after game_quit): the hooks, services and plugin objects let go (a plugin
+## and the host hold each other) and the temporary data folder removed.
 
 ## The plugin API this game offers; a plugin's manifest names the one it was written for.
 const API_VERSION := 1
@@ -55,21 +60,23 @@ const FILTER := "filter"
 ## path, "" for one only in memory), car (id), opponent (0 none, else the driver), opponent_car (id,
 ## "" without an opponent), replay (a replay plays) and demo (the idle demo plays); race_end adds
 ## end_kind (the player's end: 1 crash, 2 into water, 3 finish, 4 Esc, the time limit or a full
-## replay buffer; 0 none), finished (end_kind 3) and ticks (the ticks run). The race ones only
+## replay buffer; 0 none), finished (end_kind 3) and ticks (the ticks run); race_resume adds ticks
+## (the tick it goes on from). The race ones only
 ## notify: nothing a plugin does with them changes the race.
 const HOOKS := {
 	"menus_ready": {"kind": AWAIT, "args": "menus: Menus", "doc": "the menus made, before the title: their registries and config"},
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
 	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
 	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
-	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; again after each Continue Driving"},
+	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
+	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
 }
 ## What the game offers plugins (plugin.cfg's `requires`, has_feature): name -> what it is. Features
 ## come and go without a new API version.
 const FEATURES := {
 	"hooks": "the AWAIT, CALL and FILTER hooks of HOOKS",
-	"lifecycle": "the game_quit, race_start, race_restart, race_end and replay_start notifications",
+	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
 	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
@@ -86,7 +93,7 @@ var game: Game
 var settings: GameSettings
 ## Every plugin found, in the order found.
 var found: Array[PluginInfo] = []
-## The plugins running, in load order.
+## The plugins running, in load order; one that fails leaves it.
 var loaded: Array[PluginInfo] = []
 ## Hook name -> [[order, sequence, Callable, owner id, warned], ...], sorted; replaced, never changed
 ## in place, so a hook running while one joins or leaves goes on with the list it began with.
@@ -95,7 +102,9 @@ var _hooks := {}
 var _services := {}
 ## Where the plugins' data folders go: DATA_ROOT, or a temporary folder (use_temp_data); "" none.
 var data_root := DATA_ROOT
-## The temporary folder of use_temp_data; removed with it when the host goes.
+## use_temp_data: data_root is a temporary folder, made when first asked for.
+var _use_temp := false
+## The temporary folder of use_temp_data; removed with it by shutdown.
 var _temp_dir: DirAccess
 var _sequence := 0
 ## The folders of res://plugins/ there before any archive and those each archive brought: folder ->
@@ -164,10 +173,11 @@ func load_enabled() -> void:
 		print("Plugins: ", ", ".join(titles))
 
 
-## A plugin with the "sim" layer is running (the race is not vanilla: no high scores).
+## A plugin with the "sim" layer is running, or failed after loading (its registry entries stay):
+## the race is not vanilla, no high scores.
 func any_sim_plugin_on() -> bool:
-	for info in loaded:
-		if "sim" in info.layers:
+	for info in found:
+		if info.plugin != null and "sim" in info.layers:
 			return true
 	return false
 
@@ -198,7 +208,7 @@ func has_feature(feature: String) -> bool:
 
 ## Joins hook `hook_name` with `fn` at `order` (lower first; equal orders in the order joined), for
 ## plugin `owner` (its id; the callable's plugin when ""). A name not in HOOKS warns and joins nothing
-## (false).
+## (false). The same callable may join twice and then runs twice.
 func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	if owner.is_empty() and fn.get_object() is StuntsPlugin:
 		owner = (fn.get_object() as StuntsPlugin).info.id
@@ -239,15 +249,17 @@ func call_hook(hook_name: String, args := []) -> void:
 
 
 ## FILTER hook `hook_name`: `value` through each callable in turn (fn(value, args...) returns the
-## value, changed or not); the last one's. A bool hook stops at the first false (a veto). A callable
-## that returns nothing, or a value of another type, is passed over (warned once); a number comes
-## back as the type it went in as.
+## value, changed or not); the last one's. A bool hook stops at once with false when a callable turns
+## true to false (a veto); a false kept false goes on to the next. A callable that returns nothing, or
+## a value of another type, is passed over (warned once); a number comes back as the type it went in
+## as.
 func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 	assert(hook_kind(hook_name) == FILTER, "filter_hook of %s, not a FILTER hook" % hook_name)
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if not fn.is_valid():
 			continue
+		var before: Variant = value
 		var out: Variant = fn.callv([value] + args)
 		var t := typeof(value)
 		var u := typeof(out)
@@ -258,7 +270,7 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 		elif not entry[4]:
 			entry[4] = true
 			push_warning("%sfilter hook %s: returned %s for a %s; passed over." % ["[%s] " % entry[3] if entry[3] != "" else "", hook_name, type_string(u), type_string(t)])
-		if t == TYPE_BOOL and not value:
+		if t == TYPE_BOOL and before and not value:
 			return false
 	return value
 
@@ -279,14 +291,19 @@ func service(id: String) -> Object:
 	return entry[0] if not entry.is_empty() else null
 
 
-## The plugins' data folders in a temporary folder that goes when the game ends (a scripted launch).
+## The plugins' data folders in a temporary folder (a scripted launch), made when a plugin first
+## asks for its folder and removed by shutdown.
 func use_temp_data() -> void:
-	_temp_dir = DirAccess.create_temp("stunts_plugin_data")
-	data_root = _temp_dir.get_current_dir() if _temp_dir != null else ""
+	_use_temp = true
+	data_root = ""
 
 
 ## Plugin `id`'s own folder (data_root/<id>), made when not there; "" when there is none.
 func data_dir(id: String) -> String:
+	if _use_temp and _temp_dir == null and not id.is_empty():
+		_use_temp = false
+		_temp_dir = DirAccess.create_temp("stunts_plugin_data")
+		data_root = _temp_dir.get_current_dir() if _temp_dir != null else ""
 	if data_root.is_empty() or id.is_empty():
 		return ""
 	var dir := data_root.path_join(id)
@@ -299,7 +316,7 @@ func data_dir(id: String) -> String:
 
 
 ## Plugin `info` taken out: it cannot work (`why`, shown on the Plugins page). Its hooks and services
-## go; what it already put in the core's registries stays.
+## go; its object stays (info.plugin), so what it already put in the core's registries still works.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
@@ -311,7 +328,21 @@ func fail(info: PluginInfo, why: String) -> void:
 		if _services[id][1] == info.id:
 			_services.erase(id)
 	loaded.erase(info)
-	info.plugin = null
+
+
+## The game quits (after game_quit): the hooks and services gone, each plugin's object let go (it and
+## the host hold each other), the temporary data folder and what is in it removed. Nothing runs after.
+func shutdown() -> void:
+	_hooks = {}
+	_services = {}
+	loaded.clear()
+	for info in found:
+		if info.plugin != null:
+			info.plugin.host = null
+			info.plugin = null
+	_temp_dir = null  # DirAccess.create_temp's folder goes with its DirAccess
+	_use_temp = false
+	data_root = ""
 
 
 func _add(cfg_path: String, from: String, default: bool) -> void:
@@ -487,7 +518,7 @@ func _reaches(preds: Dictionary, waiting: Dictionary, from: String, to: String) 
 func _instantiate(info: PluginInfo) -> void:
 	for dep in info.depends:
 		var d := _find(dep)
-		if d == null or d.plugin == null:
+		if d == null or d.plugin == null or not d.failed.is_empty():
 			_skip(info, "needs plugin %s, which did not load" % dep)
 			return
 	if not FileAccess.file_exists(info.entry_path()):
@@ -514,7 +545,10 @@ func _instantiate(info: PluginInfo) -> void:
 		return
 	for hook in HOOKS:
 		if plugin.has_method("_" + hook):
-			add_hook(hook, Callable(plugin, "_" + hook), 0, info.id)
+			var fn := Callable(plugin, "_" + hook)
+			# joined already with add_hook (another order): not again
+			if not _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[2] == fn):
+				add_hook(hook, fn, 0, info.id)
 	for method in script.get_script_method_list():
 		var method_name := str(method["name"])
 		if method_name.begins_with("_") and not HOOKS.has(method_name.substr(1)) and not method_name in NOT_HOOKS:

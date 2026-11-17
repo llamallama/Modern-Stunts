@@ -14,8 +14,9 @@ extends Node
 ## the game's own res://plugins/) instead of plugins/ beside the executable and user://plugins/.
 ## A scripted launch's plugins keep their data in a temporary folder (PluginHost.use_temp_data).
 ## The plugins hear of the races (PluginHost.HOOKS, CALL notifications with a read-only Dictionary):
-## race_start (run_game), race_restart (Re-Start Driving), race_end (the drive's end or the demo's),
-## replay_start (Load Replay, View Replay, the demo); and game_quit, once, before the game quits.
+## race_start (run_game), race_restart (Re-Start Driving), race_resume (Continue Driving), race_end
+## (the drive's end or the demo's), replay_start (Load Replay, View Replay, the demo); and game_quit,
+## once, before the game quits, after which the plugins are let go (PluginHost.shutdown).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
@@ -132,11 +133,17 @@ func _notification(what: int) -> void:
 		_tell_quit()
 
 
-## The plugins' game_quit, once.
+func _exit_tree() -> void:
+	if plugins != null:
+		plugins.shutdown()
+
+
+## The plugins' game_quit, once, then the plugins let go.
 func _tell_quit() -> void:
 	if plugins != null and not _quit_told:
 		_quit_told = true
 		plugins.call_hook("game_quit")
+		plugins.shutdown()
 
 
 ## The plugins' race notification `hook` (race_start ...): _race_about with `extra`, read-only.
@@ -341,6 +348,8 @@ func resume_race(restart: bool) -> TrackView:
 	_race.resume_drive(restart)
 	if restart:
 		_tell("race_restart", {"replay": false, "demo": false})
+	else:
+		_tell("race_resume", {"replay": false, "demo": false, "ticks": _race.race.state.game_frame})
 	return await _until_left()
 
 

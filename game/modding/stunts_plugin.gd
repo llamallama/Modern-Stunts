@@ -8,7 +8,8 @@ extends RefCounted
 ## of its own, no frame callback but the hooks.
 ##
 ## Hooks (PluginHost.HOOKS, each with its kind and arguments): a method named "_" + a hook's name
-## joins that hook at order 0; add_hook joins with another order or callable. Each hook runs its
+## joins that hook at order 0, unless _plugin_loaded joined it with add_hook already (that order
+## kept); add_hook joins with another order or callable. Each hook runs its
 ## callables by order, then load order. A CALL or FILTER hook's callable returns at once (no await);
 ## a FILTER's gets the value first and returns it, changed or as it was. Hooks of the race's
 ## simulation run at its fixed 20 Hz tick and stay deterministic (no clock, no unseeded randomness,
@@ -18,7 +19,7 @@ extends RefCounted
 ##                           game.sound (and its menu screen) up; no Menus yet
 ##   _menus_ready(menus)     AWAIT: the menus made, before the title: their registries and config
 ##   _game_quit()            CALL: the game about to quit, once: save here
-##   _race_start(race), _race_restart(race), _race_end(race), _replay_start(race)
+##   _race_start(race), _race_restart(race), _race_resume(race), _race_end(race), _replay_start(race)
 ##                           CALL notifications with a read-only Dictionary about the race
 ##                           (PluginHost.HOOKS has its keys); nothing done there changes the race
 ##
@@ -84,7 +85,7 @@ func data_dir() -> String:
 
 
 ## This plugin cannot work (`why`, such as "no horn.wav"): taken out, its hooks and services gone,
-## the Plugins page shows why. What it already put in the core's registries stays.
+## the Plugins page shows why. Its object and what it already put in the core's registries stay.
 func fail(why: String) -> void:
 	host.fail(info, why)
 

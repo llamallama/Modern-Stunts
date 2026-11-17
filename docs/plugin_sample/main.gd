@@ -15,8 +15,9 @@ extends StuntsPlugin
 ##                         arguments); one a letter off a hook's name warns
 ##   _menus_ready(menus)   the "menus_ready" hook (AWAIT): the menus exist, the title is not up yet;
 ##                         the place to add to Menus.screens, Menus.menu_buttons, Menus.options_buttons
-##   _race_start(race)     a CALL notification, as are _race_restart, _race_end, _replay_start and
-##                         _game_quit: it returns at once and changes nothing in the race
+##   _race_start(race)     a CALL notification, as are _race_restart, _race_resume, _race_end,
+##                         _replay_start and _game_quit: it returns at once and changes nothing in
+##                         the race
 ## A hook of the race's simulation stays deterministic and runs at the fixed 20 Hz tick (no clock,
 ## no unseeded randomness, nothing from the frame rate), so replays play the same with it.
 

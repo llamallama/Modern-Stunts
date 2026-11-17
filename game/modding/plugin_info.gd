@@ -11,7 +11,7 @@ extends RefCounted
 ##            advisory labels, not enforced: recording (which plugins a replay needs) and the
 ##            high-score rule (a race with a "sim" plugin on never enters the high score tables) go
 ##            by them; a sim plugin's hooks stay deterministic and run at the fixed 20 Hz tick
-##   requires features it needs, from PluginHost.FEATURES (such as "view"); it does not load in a
+##   requires features it needs, from PluginHost.FEATURES (such as "assets"); it does not load in a
 ##            game without one, whatever its api
 ##   depends  ids of plugins it needs; it loads after them, and not at all without them
 ##   after, before  ids it loads after or before when those are on (load order only)
@@ -47,7 +47,8 @@ var skipped := ""
 var failed := ""
 ## On in the settings when the game started.
 var was_on := false
-## Its entry script's object while it is loaded, else null.
+## Its entry script's object once made, kept when it fails (its registry entries still call it);
+## null when it did not load, and after PluginHost.shutdown.
 var plugin: StuntsPlugin
 
 
