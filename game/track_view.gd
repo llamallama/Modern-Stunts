@@ -643,6 +643,7 @@ func replay_restore(frame: int) -> void:
 	var dash := race.camera.dashboard_on
 	var follow := race.state.follow_opponent
 	var plugin_camera := drive_camera.plugin_camera
+	var from := race.state.game_frame
 	race.restore_gamestate(frame, func() -> void: _reset_car(false, false))
 	_sounds_tick = -1  # the ticks after it are heard again
 	race.camera.mode = mode
@@ -656,6 +657,8 @@ func replay_restore(frame: int) -> void:
 	replay_target = frame
 	replay_ended = false
 	replay_redraw = true
+	if frame == 0 or race.state.game_frame != from:
+		plugin_views.jumped(from, race.state.game_frame)
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
@@ -811,6 +814,8 @@ func resume_drive(restart: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if plugin_views != null:
+		plugin_views.watch()  # race_pause, while halted too
 	if _scripted or halted:
 		return
 	if _drive and not _free:

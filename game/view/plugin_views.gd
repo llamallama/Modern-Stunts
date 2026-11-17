@@ -9,7 +9,11 @@ extends RefCounted
 ##
 ## frame(), a read-only Dictionary for the picture being drawn (race_frame's once the picture is drawn:
 ## the cars' wheels, the debris and the Hud updated; a plugin camera's place() gets one made before):
-##   alpha (0-1, how far from the last tick to the next), tick (state.game_frame), fps, replaying,
+##   alpha (0-1, how far from the last tick to the next), tick (state.game_frame), time (the race's
+##   clock at this picture, in seconds: (tick - 1 + alpha) / fps, never the wall clock: it stands
+##   while the race stands, holds until it is passed when a stopped race moves again (the picture
+##   drawn last stood at alpha 1, the next starts near 0) and goes back with a replay's jump), fps,
+##   replaying,
 ##   demo, followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
 ##   placed once the cameras have run), camera_mode (the original's 0-3, a plugin camera's `like`),
 ##   plugin_camera (its id, "" none), dashboard (shown), root (Node3D), overlay (Callable(order) ->
@@ -18,7 +22,27 @@ extends RefCounted
 ##   >> 6: original units and axes), heading (radians, from the original's 1/1024 turns), speed (256
 ##   per mph), mph, rpm, gear, steering (the wheel, +-240, positive right), wheel_angle (the front
 ##   wheels' turn, radians), crash (0 running, 1 crashed, 2 in water), braking, on_ground, drawn (not
-##   hidden: the car the cockpit camera sits in is not).
+##   hidden: the car the cockpit camera sits in is not), wheels (the four drawn wheels' centres in the
+##   scene, the front two first, as the car's shape orders them, steering and suspension included),
+##   wheel_contacts (where each touches the ground: its centre less its radius along the car's down),
+##   wheel_radius (scene units), rear (the middle of the car's back, at the rear wheels' height; the
+##   lowest z of its shape), front (the same at the nose); the wheels empty and rear and front the
+##   car's origin for a shape without the original's 24 wheel vertices.
+##   steering_wheel: the cockpit dashboard's wheel for the player's car, {} without a dashboard:
+##   centre (often below the picture: a big wheel shows only its top), hub (the centre, or the
+##   picture's bottom row under it when it is below), mark (the steering mark now; all Vector2 in
+##   window pixels), radius (Vector2: the wheel's half width and half height in window pixels, an
+##   original pixel not being square), shown
+##   (the dashboard is drawn this picture) and original (the centre in the 320x200 picture;
+##   Dashboard.wheel_centre).
+## View notifications (CALL hooks, a read-only Dictionary each): camera_changed (a picture's
+## camera_mode, plugin_camera, followed or dashboard differs from the picture before; not for the
+## first: mode, plugin_camera, followed, dashboard and the old ones as from_mode ...), race_pause
+## (the race stands still or moves again: paused, tick, replaying; it stands while the drive has
+## left (its end, Esc to the replay panel), a full replay buffer asks, or a replay is stopped) and
+## replay_jump (the replay panel or View Replay put the race's state at another tick, back or, from
+## a later saved copy, forward past ticks not run: from, to (the tick put back to, not the panel's
+## target, which the next ticks run on to), restart (to 0)), each once the race's state says so, before the next picture's race_frame.
 ## The Dictionaries are read-only; camera and the cars' nodes are the live ones, to read (unproject a
 ## point, a node's place): moving them changes only that picture (the next places them again), never
 ## the race, and is the plugin's own doing.
@@ -39,6 +63,15 @@ var _alpha := 1.0
 var _sim_nodes := {}
 ## SimPlugins.generation when _sim_nodes were made.
 var _sim_generation := -1
+## The last picture's camera (camera_changed), [] before the first.
+var _camera: Array = []
+## The last kept frame's time (frame's time never goes back by less than a tick but at a jump), -1
+## after a jump.
+var _time := -1.0
+## The race stood still at the last watch (race_pause).
+var _paused := false
+## Car view -> [the shape's lowest z, its highest z] (original units).
+var _ends := {}
 
 
 func _init(view: TrackView, plugin_host: PluginHost, views: ViewRegistry) -> void:
@@ -92,12 +125,49 @@ func begin(alpha: float) -> void:
 	_frame = {}
 
 
-## The picture is drawn: the race_frame hook.
+## The picture is drawn: camera_changed when it did, then the race_frame hook.
 func end() -> void:
 	if _view.race != null and _view.race.plugins != null:
 		_place_sim_nodes(_view.race.plugins)
-	if host != null and host.joined("race_frame"):
+	if host == null:
+		return
+	if host.joined("camera_changed"):
+		var race := _view.race
+		var now := [race.camera.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
+		if not _camera.is_empty() and now != _camera:
+			var about := {"mode": now[0], "plugin_camera": now[1], "followed": now[2], "dashboard": now[3],
+				"from_mode": _camera[0], "from_plugin_camera": _camera[1], "from_followed": _camera[2], "from_dashboard": _camera[3]}
+			about.make_read_only()
+			_camera = now
+			host.call_hook("camera_changed", [about])
+		_camera = now
+	if host.joined("race_frame"):
 		host.call_hook("race_frame", [frame()])
+
+
+## Each frame of the race (TrackView._process, a stopped race too): race_pause when the race began or
+## stopped standing still.
+func watch() -> void:
+	if host == null or _view.race == null or not host.joined("race_pause"):
+		return
+	var state := _view.race.state
+	var paused := _view.halted or (state.replaying and _view.replay_stopped)
+	if paused == _paused:
+		return
+	_paused = paused
+	var about := {"paused": paused, "tick": state.game_frame, "replaying": state.replaying}
+	about.make_read_only()
+	host.call_hook("race_pause", [about])
+
+
+## The race's state put from tick `from` to tick `to` (TrackView.replay_restore): replay_jump.
+func jumped(from: int, to: int) -> void:
+	_time = -1.0
+	if host == null or not host.joined("replay_jump"):
+		return
+	var about := {"from": from, "to": to, "restart": to == 0}
+	about.make_read_only()
+	host.call_hook("replay_jump", [about])
 
 
 ## The picture's read-only frame (see the header), made once per picture; with `keep` false made
@@ -113,23 +183,32 @@ func frame(keep := true) -> Dictionary:
 	for i in views.size():
 		var car := race.cars[i]
 		var node := views[i].node
+		var pose := node.transform if node != null else Transform3D.IDENTITY
 		var car_info := {
-			"node": node, "transform": node.transform if node != null else Transform3D.IDENTITY,
+			"node": node, "transform": pose,
 			"body": _view.car_body_at(i, _alpha), "heading": car.heading_units * CarWheels.UNIT,
 			"speed": car.speed, "mph": car.speed / 256.0, "rpm": car.currpm, "gear": car.current_gear,
 			"steering": car.steering_angle, "wheel_angle": car.front_wheel_angle / 4.0 * CarWheels.UNIT,
 			"crash": car.crash_state, "braking": car.is_braking, "on_ground": car.on_ground,
 			"drawn": node != null and node.visible,
 		}
+		car_info.merge(_wheels(views[i], pose))
 		car_info.make_read_only()
 		cars.append(car_info)
 	cars.make_read_only()
 	var cam := _view.drive_camera
+	var fps := race.state.fps
+	var time := maxf(0.0, race.state.game_frame - 1 + _alpha) / fps
+	if time < _time and _time - time < 1.0 / fps:
+		time = _time  # a stopped race's last picture stood at alpha 1, its first moving one near 0
+	if keep:
+		_time = time
 	var made := {
-		"alpha": _alpha, "tick": race.state.game_frame, "fps": race.state.fps, "replaying": race.state.replaying,
+		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
+		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "followed": 1 if _view.followed() != _view.sim else 0, "camera": _view.camera,
 		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
-		"root": root(), "overlay": overlay, "cars": cars,
+		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	made.make_read_only()
 	if keep:
@@ -184,3 +263,58 @@ func _sim_node(thing: Dictionary, spec: Dictionary) -> Node3D:
 	root().add_child(node)
 	_sim_nodes[id] = node
 	return node
+
+
+## The drawn wheels, their ground contacts and radius, the rear and the front of car view `view` at
+## `pose` (frame's cars).
+func _wheels(view: CarView, pose: Transform3D) -> Dictionary:
+	var shape := view.shape
+	var wheels := PackedVector3Array()
+	var contacts := PackedVector3Array()
+	var out := {"wheels": wheels, "wheel_contacts": contacts, "wheel_radius": 0.0, "rear": pose.origin, "front": pose.origin}
+	const FIRST := CarWheelShape.FIRST_VERT
+	const PER := CarWheelShape.VERTS_PER_WHEEL
+	if shape == null or shape.verts.size() < FIRST + CarWheelShape.TOTAL_VERTS:
+		return out
+	if not _ends.has(view):
+		var lo := INF
+		var hi := -INF
+		for v in shape.verts:
+			lo = minf(lo, v.z)
+			hi = maxf(hi, v.z)
+		_ends[view] = [lo, hi]
+	var down := -pose.basis.y.normalized()
+	var radius := 0.0
+	var heights := [0.0, 0.0]
+	for w in CarWheelShape.WHEELS:
+		var a := shape.verts[FIRST + w * PER]
+		var centre := (a + shape.verts[FIRST + w * PER + 3]) / 2.0
+		var r := (shape.verts[FIRST + w * PER + 1] - a).length() * ShapeMesh.SCALE
+		radius = maxf(radius, r)
+		heights[0 if w < 2 else 1] += centre.y / 2.0
+		var at := pose * (Vector3(centre.x, centre.y, -centre.z) * ShapeMesh.SCALE)
+		wheels.append(at)
+		contacts.append(at + down * r)
+	var ends: Array = _ends[view]
+	out["wheel_radius"] = radius
+	out["rear"] = pose * (Vector3(0.0, heights[1], -float(ends[0])) * ShapeMesh.SCALE)
+	out["front"] = pose * (Vector3(0.0, heights[0], -float(ends[1])) * ShapeMesh.SCALE)
+	return out
+
+
+## The cockpit's steering wheel on screen (frame's steering_wheel), {} without a dashboard.
+func _steering_wheel() -> Dictionary:
+	var dash := _view.dashboard
+	if dash == null or dash.car == null or dash.car.steering_dots.size() < 2:
+		return {}
+	var rect := ViewRegistry.original_rect(_view.get_viewport().get_visible_rect().size)
+	var px := rect.size / Vector2(Dashboard.WIDTH, Dashboard.HEIGHT)
+	var centre := dash.wheel_centre()
+	var top := Vector2(dash.car.steering_dots[0], dash.car.steering_dots[1])
+	var hub := Vector2(centre.x, minf(centre.y, Dashboard.HEIGHT - 1))
+	var wheel := {
+		"centre": rect.position + centre * px, "hub": rect.position + hub * px, "mark": rect.position + Vector2(dash.mark_at(_view.sim.steering_angle)) * px,
+		"radius": (top - centre).length() * px, "shown": _view.drive_camera.dash_visible(), "original": centre,
+	}
+	wheel.make_read_only()
+	return wheel

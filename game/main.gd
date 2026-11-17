@@ -121,7 +121,7 @@ func _ready() -> void:
 	sound_card = SoundRegistry.id_of(sound, "ad")
 	sounds.game = self
 	ViewRegistry.current = views
-	views.attach_post(self)
+	views.attach_post(self, _race_on_screen)
 	var music := sound.toggle_music() if settings.music() == 0 else 1
 	var effects := sound.toggle_effects() if settings.effects() == 0 else 1
 	if sound.ok:
@@ -285,6 +285,12 @@ func _show_menus(on: bool) -> void:
 	_screen.set_process_input(on)
 	input.menus_on = on
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+
+
+## A race's picture is on screen: driven, or under the menus' see-through screen (the replay panel);
+## the post-process passes' scope.
+func _race_on_screen() -> bool:
+	return _race != null and (not _screen.visible or _screen.is_see_through())
 
 
 ## The config's track file (FileSelect.file_path), else the name in the game folder.

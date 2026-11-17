@@ -51,6 +51,9 @@ extends RefCounted
 ## driver or the track pieces there without plugins (a "simd", GAME.PRE's "wall" / "plan", an OPP
 ## file) makes the plugin a sim plugin (PluginInfo.sim_reason). load_sprite makes a 2D picture of
 ## the game's palette from an image file (Menus.main_picture, a dialog's background ...).
+## Cars: cars lists every car there (id, names, the plugin that added it); copy_car makes a new car
+## of an existing one's files under a new id; repaint_car and recolor_car change its shape's
+## materials (CarPaint: by part, by paint job; new colours with CarPaint.add_color).
 ## Options: plugin.cfg's [options] (PluginInfo) or declare_option (while the plugin is loaded),
 ## shown on its settings screen (the Plugins page's Settings); get_option without a default gives
 ## the declared one.
@@ -192,6 +195,92 @@ func game_file(file: String) -> PackedByteArray:
 func game_res(file: String) -> ResFile:
 	var p := game.data_dir().path_join(file)
 	return ResFile.load_file(p) if GameFiles.exists(p) else null
+
+
+## Every car the game has now (StuntsData.car_ids: the game folder's, the cars/ folders' and those of
+## the plugins loaded so far), sorted by id: one Dictionary each: id (four letters, upper case as the
+## files have it), name (CAR<id>.RES's gnam), short_name (gsna), source ("game", "cars" or "plugin":
+## who gives its CAR<id>.RES, GameFiles.giver) and plugin (the id of the plugin that added it, "" for
+## the others).
+func cars() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var dir := game.data_dir()
+	for id in StuntsData.car_ids(dir):
+		var car_dir := StuntsData.car_dir(dir, id)
+		var file := car_dir.path_join("CAR%s.RES" % id)
+		var from := GameFiles.giver(file) if car_dir == dir else {"source": "cars", "plugin": ""}
+		var res := ResFile.load_file(file) if GameFiles.exists(file) else null
+		out.append({"id": id, "name": _text(res, "gnam"), "short_name": _text(res, "gsna"),
+			"source": from.get("source", "game"), "plugin": from.get("plugin", "")})
+	return out
+
+
+## Car `from` copied as the new car `to` (four letters), above the original's from this plugin, with
+## every file a car has: CAR<to>.RES (its race data as `from`'s; a new car, so not a sim plugin),
+## ST<to> (.P3S, or .3SH as a cars/ car has it, and its .H3D model when there is one: repaint_car
+## does not reach that), STDA<to> and STDB<to> (.PVS or .VSH: the cockpit). `texts` sets CAR<to>.RES's
+## name (key name: gnam), short name (short_name: gsna) and car-menu text (text: edes, its lines
+## ended by "]"). False, with a warning, when `from` has no CAR or ST file or `to` is not four
+## letters or is a car already there.
+func copy_car(from: String, to: String, texts := {}) -> bool:
+	var dir := game.data_dir()
+	from = from.to_upper()
+	to = to.to_upper()
+	if to.length() != 4 or from.length() != 4:
+		log_warning("copy_car: car ids are four letters (%s, %s)" % [from, to])
+		return false
+	if GameFiles.exists(dir.path_join("CAR%s.RES" % to)):
+		log_warning("copy_car: car %s is there already" % to)
+		return false
+	var car := game_file("CAR%s.RES" % from)
+	var shape := StuntsData.car_file(dir, "ST" + from, ".P3S", ".3SH")
+	if car.is_empty() or not GameFiles.exists(shape):
+		log_warning("copy_car: no CAR%s.RES or ST%s shape in the game files" % [from, from])
+		return false
+	add_file("CAR%s.RES" % to, car)
+	var names := {"name": "gnam", "short_name": "gsna", "text": "edes"}
+	for key: String in names:
+		if texts.has(key):
+			add_chunk("CAR%s.RES" % to, names[key], str(texts[key]).to_ascii_buffer())
+	var files := [shape]
+	for prefix in ["STDA", "STDB"]:
+		files.append(StuntsData.car_file(dir, prefix + from, ".PVS", ".VSH"))
+	files.append(dir.path_join("ST%s.H3D" % from))
+	for f: String in files:
+		if GameFiles.exists(f):
+			var name := f.get_file()
+			var stem := name.get_basename()
+			add_file(stem.left(stem.length() - 4) + to + "." + name.get_extension(), GameFiles.bytes(f))
+	return true
+
+
+## Car `id`'s shape (ST<id>.P3S or .3SH) repainted: in each chunk named in `chunks` (default every
+## car* one: car0-car2, the menu's, the race's and the far one; not the crash pieces exp0-exp3) each
+## primitive's materials become what `fn(prim) -> PackedByteArray` returns (CarPaint.repaint: prim
+## has index, type, flags, materials one per paint job, part), given above as chunks from this
+## plugin. The number of primitives changed in all; -1, with a warning, when the car has no shape.
+func repaint_car(id: String, fn: Callable, chunks := PackedStringArray()) -> int:
+	var file := StuntsData.car_file(game.data_dir(), "ST" + id.to_upper(), ".P3S", ".3SH")
+	var res := ResFile.load_file(file) if GameFiles.exists(file) else null
+	if res == null:
+		log_warning("repaint_car: car %s has no shape" % id)
+		return -1
+	var changed := 0
+	for chunk: String in res.chunks:
+		if (chunks.is_empty() and not chunk.begins_with("car")) or (not chunks.is_empty() and not chunk in chunks):
+			continue
+		var out := CarPaint.repaint(res.chunks[chunk], fn)
+		if int(out["changed"]) > 0:
+			add_chunk(file.get_file(), chunk, out["bytes"])
+			changed += int(out["changed"])
+	return changed
+
+
+## Car `id`'s materials of `map` (old -> new, a new one from CarPaint.add_color) changed on its shape's
+## primitives of `part` (CarPaint.PARTS: "paint" the body colour, "trim", "lights", "wheels" ...) in
+## paint job `paint` (-1: every one); the number of primitives changed, -1 without a shape.
+func recolor_car(id: String, map: Dictionary, part := "paint", paint := -1) -> int:
+	return repaint_car(id, CarPaint.recolor_fn(map, part, paint))
 
 
 ## The image file as a 2D picture in the game's palette (each pixel the nearest colour, see-through
@@ -340,6 +429,13 @@ static func sound_from_buffer(bytes: PackedByteArray, extension: String, loop :=
 				mp3.loop = loop
 			return mp3
 	return null
+
+
+## A resource text chunk without its 0, "" when there is none.
+static func _text(res: ResFile, chunk: String) -> String:
+	if res == null or not res.chunks.has(chunk):
+		return ""
+	return (res.chunks[chunk] as PackedByteArray).get_string_from_ascii().strip_edges()
 
 
 ## A path relative to plugin.cfg's folder; a res://, user:// or absolute one as it is.

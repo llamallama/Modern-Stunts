@@ -190,6 +190,9 @@ void fragment() {
 
 var _data: StuntsData
 var _cache := {}
+## Plugins' colours of the materials past the original's list (CarPaint.add_colors): material -> Color.
+## Empty without plugins: every material then the palette's colour, as before.
+static var plugin_colors := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _decal_shader := Shader.new()
@@ -346,8 +349,11 @@ func _poly_normal(poly: PackedVector3Array) -> Vector3:
 	return n.normalized() if n.length() > 1e-6 else Vector3.ZERO
 
 
-## Palette color of a shape material; materials map through the game's color list.
+## Palette color of a shape material; materials map through the game's color list. A material past
+## the list that a plugin gave a colour (CarPaint.add_color) is drawn in that colour.
 func material_color(material: int) -> Color:
+	if material >= MaterialColors.PALETTE_INDEX.size() and plugin_colors.has(material):
+		return plugin_colors[material]
 	var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
 	return _data.palette[index & 0xFF]
 

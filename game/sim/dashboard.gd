@@ -194,6 +194,36 @@ func _gear_window(knob: Vector2i) -> Image:
 	return img
 
 
+## The steering mark's place for `steering` (+-240) in the 320x200 picture, as _draw_dot puts it.
+func mark_at(steering: int) -> Vector2i:
+	var turn := absi(steering) >> 3
+	var dots := car.steering_dots
+	var at := mini(turn, dots.size() / 2 - 1) * 2
+	var x := dots[at]
+	if steering < 0 and turn != 0:
+		x = (x - ((x - dots[0]) * 2 & 0xFF)) & 0xFF
+	return Vector2i(x, dots[at + 1])
+
+
+## The steering wheel's centre in the 320x200 picture (for plugins; the original keeps none): on
+## the straight-ahead mark's column, about which the marks mirror, where the circle through that mark
+## and the last one (a full turn) has its centre; the middle of the straight wheel's picture (whl2)
+## when they make no circle below the mark. Its radius is the distance to the straight-ahead mark.
+func wheel_centre() -> Vector2:
+	var dots := car.steering_dots
+	var last := (dots.size() / 2 - 1) * 2
+	var top := Vector2(dots[0], dots[1])
+	var side := Vector2(dots[last], dots[last + 1])
+	if side.y > top.y:
+		var y := (pow(side.x - top.x, 2.0) + side.y * side.y - top.y * top.y) / (2.0 * (side.y - top.y))
+		if y > top.y and y < HEIGHT * 2:
+			return Vector2(top.x, y)
+	var whl: StuntsSprite = shapes.get("whl2")
+	if whl != null:
+		return Vector2(whl.pos_x + whl.width / 2.0, whl.pos_y + whl.height / 2.0)
+	return Vector2(top.x, view_bottom)
+
+
 ## The mark on the steering wheel: from the steeringdots pair for |turn|, mirrored
 ## about the straight-ahead mark for a left turn (byte arithmetic as in the original).
 func _draw_dot(img: Image, turn: int) -> void:

@@ -16,7 +16,8 @@ extends StuntsPlugin
 ## the menus' key code, the race's camera keys, Esc, the start sequence), repeated while held in the
 ## menus for the actions in "repeat" (moving through menus, the editor's cursor and scroll bars).
 ## The actions are read from game.input when a controller connects and again whenever their number
-## changes (plugins loaded after this one add theirs). A stick or trigger counts only once it has
+## changes (plugins loaded after this one add theirs); a plugin's action is bound to the buttons its
+## add_action names (pad: InputRouter.PAD_BUTTONS, through PAD) until the Controls pages change it. A stick or trigger counts only once it has
 ## been seen near its rest (within the threshold), so a raw axis resting at -1 on a controller
 ## Godot has no mapping for holds nothing.
 ## Rumble: the service "controller.rumble" (rumble(weak, strong, seconds, device = -1: the controller
@@ -39,6 +40,16 @@ const BUTTONS := {
 const AXES := {
 	"leftx": JOY_AXIS_LEFT_X, "lefty": JOY_AXIS_LEFT_Y, "rightx": JOY_AXIS_RIGHT_X, "righty": JOY_AXIS_RIGHT_Y,
 	"lefttrigger": JOY_AXIS_TRIGGER_LEFT, "righttrigger": JOY_AXIS_TRIGGER_RIGHT,
+}
+## InputRouter.PAD_BUTTONS (a plugin action's default buttons, add_action's pad) -> the binding names.
+const PAD := {
+	"face_bottom": "a", "face_right": "b", "face_left": "x", "face_top": "y", "shoulder_left": "leftshoulder",
+	"shoulder_right": "rightshoulder", "trigger_left": "lefttrigger", "trigger_right": "righttrigger",
+	"stick_left": "leftstick", "stick_right": "rightstick", "dpad_up": "dpup", "dpad_down": "dpdown",
+	"dpad_left": "dpleft", "dpad_right": "dpright", "start": "start", "select": "back", "guide": "guide",
+	"left_stick_up": "lefty-", "left_stick_down": "lefty+", "left_stick_left": "leftx-",
+	"left_stick_right": "leftx+", "right_stick_up": "righty-", "right_stick_down": "righty+",
+	"right_stick_left": "rightx-", "right_stick_right": "rightx+",
 }
 ## Every binding name, buttons then stick directions and triggers.
 const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick",
@@ -220,14 +231,20 @@ func binding_label(binding: String, entry: Dictionary) -> String:
 
 
 ## The bindings of `action` on a controller of `entry`: the Controls pages' choice, the entry's own,
-## else the defaults.
+## the defaults, else the buttons a plugin's action names (InputRouter.pad_defaults, through PAD).
 func bindings_of(action: String, entry: Dictionary) -> Array:
 	if user_bindings.has(action):
 		return Array(user_bindings[action])
 	var own: Dictionary = entry.get("bindings", {})
 	if own.has(action):
 		return Array(own[action])
-	return Array((data.get("default_bindings", {}) as Dictionary).get(action, []))
+	var defaults: Dictionary = data.get("default_bindings", {})
+	if defaults.has(action):
+		return Array(defaults[action])
+	var out := []
+	for button in game.input.pad_defaults(action):
+		out.append(PAD[button])
+	return out
 
 
 ## `binding` added to `action`'s bindings, or taken off when it is there (for every controller),

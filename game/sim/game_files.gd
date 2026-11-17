@@ -218,6 +218,28 @@ static func names(dir: String) -> PackedStringArray:
 	return out
 
 
+## Who gives game file `path` now: the highest level that has it whole, else (made of chunks alone)
+## the highest with a chunk of it, as {source: "game" (the game folder), "cars" (a cars/ folder) or
+## "plugin", plugin: the plugin's id ("" for the others)}; {} when no level has it.
+static func giver(path: String) -> Dictionary:
+	if not covers(path):
+		return {"source": "game", "plugin": ""} if FileAccess.file_exists(path) else {}
+	for level in _levels():
+		if _whole(level, path) != null:
+			return _giver_of(level)
+	for level in _levels():
+		if not _chunks(level, path).is_empty():
+			return _giver_of(level)
+	return {}
+
+
+static func _giver_of(level: Variant) -> Dictionary:
+	if level == null:
+		return {"source": "game", "plugin": ""}
+	var owner := (level as Layer).owner
+	return {"source": "plugin", "plugin": owner.id} if owner != null else {"source": "cars", "plugin": ""}
+
+
 ## ResFile.load_file of a game folder file: see the header.
 static func load_res(path: String) -> ResFile:
 	var levels := _levels()

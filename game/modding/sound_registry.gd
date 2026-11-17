@@ -19,7 +19,8 @@ extends RefCounted
 ## own events with emit([kind, car, ...]) from anywhere (race_frame, a listener, a timer): they go to
 ## the listeners at once, and never into the race's state.
 ## Mixing (play, play_effect, note_on): a plugin's sound over the race's or the menus', while the sound
-## effects are on: an AudioStream (from StuntsPlugin.load_sound) on its own player; one of the
+## effects are on: an AudioStream (from StuntsPlugin.load_sound) on its own player, which stop,
+## fade_out and stop_looping end (playing says whether it still plays); one of the
 ## original's sound effects (audio_unk3's number, as a car's hit or landing plays it) on a car's voice
 ## of the current card (SoundBackend.play_effect: during a race only, the cars' engine voices being the
 ## race's); or a note on the current card's own voice, in the menus too (SoundBackend.note_on: an AdLib
@@ -40,7 +41,8 @@ var game: Game
 var _kinds := {}
 ## kind -> [[fn, owner], ...] in the order added.
 var _listeners := {}
-var _players: Array[AudioStreamPlayer] = []
+## The plugin sounds' players playing, oldest first (untyped: a freed one is never read as a player).
+var _players: Array = []
 var _song_player: AudioStreamPlayer
 
 
@@ -163,23 +165,106 @@ func emit(event: Array) -> void:
 
 
 ## `stream` played over the game's sound at `volume_db` and `pitch`, while the sound effects are on;
-## its player (freed when it ends), null when it does not play.
+## its player, null when it does not play. A looping stream (AudioStreamWAV's loop_mode, an Ogg's or
+## MP3's loop) plays a copy of its own, so that stop_looping lets this one play out alone. The player
+## is the plugin's to read or change (volume_db, pitch_scale) until it ends: it is freed when its
+## sound has played out, stop or fade_out has ended it, or a new sound took its place (VOICES); keep
+## it only to pass to the calls below (they take it untyped: an ended, freed one is nothing to do).
 func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
 	if stream == null or game == null or game.settings.effects() == 0:
 		return null
-	_players = _players.filter(func(p: AudioStreamPlayer) -> bool: return is_instance_valid(p))
+	_players = _players.filter(func(p: Variant) -> bool: return is_instance_valid(p) and not (p as AudioStreamPlayer).is_queued_for_deletion())
 	if _players.size() >= VOICES:
-		_players[0].queue_free()
-		_players.remove_at(0)
+		_end(_players[0])
 	var player := AudioStreamPlayer.new()
-	player.stream = stream
+	player.stream = stream.duplicate() if _loops(stream) else stream
 	player.volume_db = volume_db
 	player.pitch_scale = pitch
-	player.finished.connect(player.queue_free)
+	player.finished.connect(_end.bind(player))
 	game.add_child(player)
 	player.play()
 	_players.append(player)
 	return player
+
+
+## `player` (one play gave) is still playing: not ended, faded out or taken over.
+func playing(player: Variant) -> bool:
+	return _ours(player) and (player as AudioStreamPlayer).playing
+
+
+## `player`'s sound stops at once (after `delay` seconds when above 0) and the player is freed.
+func stop(player: Variant, delay := 0.0) -> void:
+	if not _ours(player):
+		return
+	if delay > 0.0:
+		_fade(player, delay, 0.0)
+	else:
+		_end(player)
+
+
+## `player`'s sound fades out over `seconds`, starting after `delay`, and the player is then freed.
+## A second fade_out or stop of the same player replaces this one.
+func fade_out(player: Variant, seconds := 0.1, delay := 0.0) -> void:
+	if _ours(player):
+		_fade(player, delay, maxf(seconds, 0.0))
+
+
+## `player`'s looping sound stops looping: it plays on from where it is to the stream's end (a WAV's
+## part after its loop end), and the player is then freed. No change for a stream that does not loop.
+func stop_looping(player: Variant) -> void:
+	if not _ours(player) or not _loops((player as AudioStreamPlayer).stream):
+		return
+	var s := (player as AudioStreamPlayer).stream
+	if s is AudioStreamWAV:
+		(s as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = false
+	elif s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = false
+
+
+## Every plugin sound playing (play's, of any plugin) stops.
+func stop_all() -> void:
+	for p: Variant in _players.duplicate():
+		if is_instance_valid(p):
+			_end(p)
+	_players.clear()
+
+
+## `player` is one of the plugin sounds' players that has not ended.
+func _ours(player: Variant) -> bool:
+	return player != null and is_instance_valid(player) and player in _players and not (player as AudioStreamPlayer).is_queued_for_deletion()
+
+
+func _fade(player: AudioStreamPlayer, delay: float, seconds: float) -> void:
+	var old: Variant = player.get_meta("sound_registry_fade", null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+	var tween := player.create_tween()
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	if seconds > 0.0:
+		tween.tween_property(player, "volume_db", -60.0, seconds)
+	tween.tween_callback(_end.bind(player))
+	player.set_meta("sound_registry_fade", tween)
+
+
+## The player stopped, out of the list and freed.
+func _end(player: Variant) -> void:
+	_players.erase(player)
+	if is_instance_valid(player) and not (player as Node).is_queued_for_deletion():
+		(player as AudioStreamPlayer).stop()
+		(player as Node).queue_free()
+
+
+static func _loops(stream: AudioStream) -> bool:
+	if stream is AudioStreamWAV:
+		return (stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED
+	if stream is AudioStreamOggVorbis:
+		return (stream as AudioStreamOggVorbis).loop
+	if stream is AudioStreamMP3:
+		return (stream as AudioStreamMP3).loop
+	return false
 
 
 ## The original's sound effect `effect` (audio_unk3's number) on car `car`'s voice (0 the player, 1
