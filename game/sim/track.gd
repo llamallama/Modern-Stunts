@@ -4,7 +4,8 @@ extends RefCounted
 ## Both grids are stored in file order; index with row * SIZE + col.
 ## Plugin pieces (not in the original; TrackRegistry): a .TRX sidecar beside the .TRK (TRX beside TRK,
 ## trx beside trk), a ConfigFile (docs/formats.md) naming the plugins and their versions and each piece
-## placed (plugin, piece, col, row: its anchor tile in file order). The .TRK holds each piece's
+## placed (plugin, piece, col, row: its anchor tile in file order), and those plugins' race options'
+## values (TrackRegistry; [options.<id>] as a replay's .RPX has them). The .TRK holds each piece's
 ## stand-in original piece, so it opens in DOS Stunts; with no sidecar the track is exactly the .TRK.
 
 const SIZE := 30
@@ -20,7 +21,10 @@ var tail := 0
 var pieces: Array[Dictionary] = []
 var plugins := {}
 var sidecar_problem := ""
-const SIDECAR_FORMAT := 1
+## The race option values of those plugins: id -> {key: value} (PluginHost.option_values_of).
+var options := {}
+## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
+const SIDECAR_FORMAT := 2
 
 
 static func load_file(path: String) -> Track:
@@ -74,21 +78,30 @@ static func find_sidecar(path: String) -> String:
 	return ""
 
 
-## The sidecar beside `path` into pieces and plugins (none: both empty).
+## The sidecar beside `path` into pieces, plugins and options (none: all empty).
 func read_sidecar(path: String) -> void:
 	pieces = []
 	plugins = {}
+	options = {}
 	sidecar_problem = ""
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
 	var cfg := ConfigFile.new()
-	if cfg.load(file) != OK:
+	var loaded := cfg.load(file) == OK
+	var format := int(cfg.get_value("trx", "format", 0)) if loaded else 0
+	if not loaded:
 		sidecar_problem = "%s cannot be read" % file.get_file()
-	elif int(cfg.get_value("trx", "format", 0)) != SIDECAR_FORMAT:
-		sidecar_problem = "%s is of format %d" % [file.get_file(), int(cfg.get_value("trx", "format", 0))]
+	elif format < 1 or format > SIDECAR_FORMAT:
+		sidecar_problem = "%s is of format %d" % [file.get_file(), format]
 	else:
 		take_pieces(cfg.get_value("plugins", "versions", {}), cfg.get_value("pieces", "tiles", []))
+		for section in cfg.get_sections():
+			if section.begins_with("options.") and section.length() > 8:
+				var values := {}
+				for key in cfg.get_section_keys(section):
+					values[key] = cfg.get_value(section, key)
+				options[section.substr(8)] = values
 	if not sidecar_problem.is_empty():
 		push_warning("%s: %s; the track is refused." % [path, sidecar_problem])
 
@@ -131,7 +144,10 @@ func write_sidecar(path: String) -> int:
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
 	var cfg := ConfigFile.new()
 	var value := pieces_value()
-	cfg.set_value("trx", "format", SIDECAR_FORMAT)
+	cfg.set_value("trx", "format", SIDECAR_FORMAT if not options.is_empty() else 1)
 	cfg.set_value("plugins", "versions", value[0])
 	cfg.set_value("pieces", "tiles", value[1])
+	for id: String in options:
+		for key: String in options[id]:
+			cfg.set_value("options." + id, key, options[id][key])
 	return cfg.save(old if not old.is_empty() else sidecar_path(path))

@@ -57,7 +57,9 @@ extends RefCounted
 ## Options: plugin.cfg's [options] (PluginInfo) or declare_option (while the plugin is loaded),
 ## shown on its settings screen (the Plugins page's Settings); get_option without a default gives
 ## the declared one. An option that changes the race ("race", by default every one but a key binding
-## of a sim or track plugin) is recorded in the replays made with it and played back with them.
+## of a sim or track plugin or one with track pieces) is recorded in the replays made with it and
+## played back with them, and a piece plugin's in the .TRX of a track with its pieces, whose races
+## use the track's values.
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
 ##
@@ -71,7 +73,7 @@ extends RefCounted
 ##
 ## Track pieces (host.track, TrackRegistry; feature "track_pieces"): add_piece in _plugin_loaded, a
 ## piece standing on an original stand-in of its footprint; a race on a track with one records the
-## plugin in its replays and enters no high score table.
+## plugin and its race options in its replays and enters no high score table.
 ## Simulation (host.sim, SimRegistry; feature "sim"): replace_routine / wrap_routine a ported routine
 ## (SimRegistry.ROUTINES has each one's args and what it reads and writes), add_entity_kind and
 ## add_attachment_kind (the race's SimPlugins spawns and attaches them), register_sim_state for an
@@ -102,7 +104,8 @@ func path(relative: String) -> String:
 ## the declared default). An option that changes the race (PluginInfo.affects_race) gives a value
 ## the option takes (PluginInfo.fit_value: an int clamped, else the default for one it does not),
 ## and during a race the race's (PluginHost.race_option: a replay's recorded one while it plays, else
-## the one at the race's start, so a set_option then changes the next race), the settings untouched.
+## the one at the race's start, the track's .TRX's for a piece plugin, so a set_option then changes
+## the next race), the settings untouched.
 ## Without a Game (a headless check) the default.
 func get_option(key: String, default: Variant = null) -> Variant:
 	if info == null:

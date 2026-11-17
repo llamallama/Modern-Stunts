@@ -1290,7 +1290,8 @@ func _take_pieces(track: Track) -> void:
 				break
 
 
-## `track` with the map's plugin pieces and their plugins' versions (its .TRX's).
+## `track` with the map's plugin pieces, their plugins' versions and those plugins' race options'
+## values, the settings' now (PluginHost.option_values_of): its .TRX's.
 func _with_pieces(track: Track) -> Track:
 	var host: PluginHost = menus.game.plugins if menus.game != null else null
 	var keys := _placed.keys()
@@ -1300,6 +1301,8 @@ func _with_pieces(track: Track) -> Track:
 		track.pieces.append({"plugin": spec["plugin"], "piece": spec["name"], "col": i % 30, "row": i / 30})
 		var info := host.info_of(str(spec["plugin"])) if host != null else null
 		track.plugins[spec["plugin"]] = info.version if info != null else ""
+	if host != null:
+		track.options = host.option_values_of(track.plugins)
 	return track
 
 

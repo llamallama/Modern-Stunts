@@ -40,7 +40,8 @@ extends RefCounted
 ## replay's own while it plays, else the settings' at its start) stand in for the settings until it
 ## ends (use_race_options; StuntsPlugin.get_option), so Restart and a replay saved from it agree.
 ## Track pieces (track: TrackRegistry): pieces on an original stand-in, a .TRX beside the .TRK; a race
-## on a track with them records their plugins (PieceMap.plugin_versions) as sim plugins are.
+## on a track with them records their plugins (PieceMap.plugin_versions) and their race options
+## (option_values_of) as sim plugins are, the .TRX's values standing in for the settings'.
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
@@ -133,7 +134,7 @@ const FEATURES := {
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
-	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, without changing the settings",
+	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
 	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
@@ -271,12 +272,18 @@ static func replay_version(info: PluginInfo) -> String:
 
 
 ## The values of the options that change the race (PluginInfo.race_options) of each plugin
-## sim_plugin_versions names, as get_option gives them now (fitted to the option, PluginInfo.
-## fit_value, as get_option gives a race option; the race's while one runs): id -> {key: value},
-## plugins without such options left out. What a replay made now records.
+## sim_plugin_versions names (option_values_of). What a replay made now records.
 func race_option_values() -> Dictionary:
+	return option_values_of(sim_plugin_versions())
+
+
+## The race options' values of each plugin `ids` names (id -> anything: a sidecar's plugins, a .TRX's),
+## as get_option gives them now (fitted to the option, PluginInfo.fit_value, as get_option gives a
+## race option; the race's while one runs): id -> {key: value}, plugins without such options or not
+## running left out.
+func option_values_of(ids: Dictionary) -> Dictionary:
 	var out := {}
-	for id: String in sim_plugin_versions():
+	for id: String in ids:
 		var info := _find(id)
 		if info == null or info.plugin == null:
 			continue

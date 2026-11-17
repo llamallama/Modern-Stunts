@@ -10,7 +10,7 @@ extends RefCounted
 ## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
 ## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
 ## each tick's action bits, the values of their options that change the race (PluginHost.
-## race_option_values), which stand in for the settings while it plays, and the track's plugin
+## option_values_of), which stand in for the settings while it plays, and the track's plugin
 ## pieces (Track's .TRX values; the .RPL holds their stand-ins). The .RPL itself stays the original's;
 ## a vanilla replay has no sidecar, and writing one without plugins removes a sidecar left there. A
 ## replay is refused (plugin_problem; the menus say why) when its sidecar names a plugin that is not
@@ -38,7 +38,8 @@ var inputs := PackedByteArray()
 var plugins := {}
 var action_names := PackedStringArray()
 var bits := PackedInt64Array()
-## The sidecar's race option values: plugin id -> {key: value}.
+## The sidecar's race option values: plugin id -> {key: value}; those of the track's pieces' plugins
+## are its track's Track.options too.
 var options := {}
 ## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
 const SIDECAR_FORMAT := 2
@@ -112,12 +113,16 @@ func read_sidecar(path: String) -> void:
 		track.take_pieces(cfg.get_value("track", "versions", {}), cfg.get_value("track", "tiles", []))
 		if not track.sidecar_problem.is_empty():
 			plugins["?"] = track.sidecar_problem
+		track.options = {}  # its pieces' plugins' race options: the replay's (a race on its track uses them)
+		for id: String in track.plugins:
+			if options.has(id):
+				track.options[id] = (options[id] as Dictionary).duplicate()
 
 
 ## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
 ## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
 ## names by bit, the first `frames` bits, `track`'s plugin pieces and `option_values` (TrackView.
-## race_options: PluginHost.race_option_values as the race began). Returns 0, or the error of the
+## race_options: PluginHost.option_values_of as the race began). Returns 0, or the error of the
 ## write or removal.
 static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}) -> int:
 	var old := find_sidecar(path)

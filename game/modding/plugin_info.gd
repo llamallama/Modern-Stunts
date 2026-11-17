@@ -29,8 +29,9 @@ extends RefCounted
 ##   "key"     a key binding, kept as its name (OS.get_keycode_string: "H", "Space", "F5"); default ""
 ## label defaults to the key. StuntsPlugin.declare_option adds one from code.
 ## "race" (bool): the option changes the race, so a replay's sidecar records its value and plays
-## with it (PluginHost.race_option_values); without it, every option but a "key" one of a plugin
-## that counts for replays (layers sim or track, or a sim_reason) does (affects_race).
+## with it (PluginHost.race_option_values; a track's .TRX records those of its pieces' plugins);
+## without it, every option but a "key" one of a plugin that counts for replays (layers sim or track,
+## or a sim_reason) or adds track pieces (has_pieces) does (affects_race).
 ## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
 ## a string of one ("1").
 ## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
@@ -55,6 +56,9 @@ var options: Array[Dictionary] = []
 ## Why its game files make it a sim plugin whatever its layers say (GameFiles: they change a car's,
 ## a driver's or the track pieces' race data); "" when they do not.
 var sim_reason := ""
+## It added a track piece (TrackRegistry.add_piece): its options change the race by default, as a
+## sim plugin's do (affects_race).
+var has_pieces := false
 ## The folder of plugin.cfg (res://plugins/<folder> for default plugins and archives).
 var dir := ""
 ## Where it came from: its folder, or the .pck / .zip it was in.
@@ -187,11 +191,11 @@ func option_spec(key: String) -> Dictionary:
 
 
 ## Option `spec` changes the race (its "race", else any but a key binding of a plugin with the sim
-## or track layer or a sim_reason).
+## or track layer, a sim_reason or track pieces).
 func affects_race(spec: Dictionary) -> bool:
 	if spec.has("race"):
 		return bool(spec["race"])
-	return str(spec.get("type", "")) != "key" and ("sim" in layers or "track" in layers or not sim_reason.is_empty())
+	return str(spec.get("type", "")) != "key" and ("sim" in layers or "track" in layers or not sim_reason.is_empty() or has_pieces)
 
 
 ## The options that change the race (affects_race), in order.

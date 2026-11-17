@@ -104,9 +104,10 @@ var replay_recorded := 0
 ## The sim and track plugins this race runs with (PluginHost.sim_plugin_versions once its cars are
 ## filtered and its plugin side made): what a replay saved from it names (ReplayFile's sidecar).
 var race_plugins := {}
-## Their options' values that change the race (PluginHost.race_option_values; a replay's own while
-## it plays, else the settings' at the start; use_race_options keeps them for the race, Restart
-## included): what a replay saved from it records.
+## Their options' values that change the race (PluginHost.option_values_of; a replay's own while
+## it plays, else the settings' at the start, the .TRX's for the track's pieces' plugins:
+## _start_options; use_race_options keeps them for the race, Restart included): what a replay saved
+## from it records.
 var race_options := {}
 ## The track's plugin pieces (PieceMap.create), null for a track without: drawn by the scenery, its
 ## TrackMap's probes and the player's guide through them; the race then never enters a .HIG table.
@@ -266,6 +267,24 @@ func _notification(what: int) -> void:
 		_rec_save()
 
 
+## The race options of a race that is not a replay: the settings' values (PluginHost.
+## option_values_of) of the sim plugins and of `piece_plugins` (its track's pieces'), each value the
+## track's .TRX records (Track.options; TrackRegistry.problem refused one an option does not take) in
+## place of the settings' one.
+func _start_options(piece_plugins: Dictionary) -> Dictionary:
+	var ids := plugins.sim_plugin_versions()
+	ids.merge(piece_plugins)
+	var values := plugins.option_values_of(ids)
+	for id: String in piece_plugins:
+		var info := plugins.info_of(id)
+		var recorded: Dictionary = track.options.get(id, {}) if track != null else {}
+		for key: String in recorded:
+			var spec := info.option_spec(key) if info != null else {}
+			if values.has(id) and (values[id] as Dictionary).has(key) and PluginInfo.takes_value(spec, recorded[key]):
+				values[id][key] = recorded[key]
+	return values
+
+
 ## Drive mode: the car, its track map (walls, planes, signs), the start truck, the dashboard and the
 ## overlays, then the car at the start line.
 func _setup_drive(dir: String, car_id: String) -> void:
@@ -297,11 +316,12 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if driver == null or opp_car == null or opp_shape == null:
 			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
 			driver = null
+	var piece_plugins := piece_map.plugin_versions(plugins) if piece_map != null else {}
 	if plugins != null:
-		# the race's options (a replay's recorded ones, else the settings' now) stand in for the
-		# settings while this race lasts, Restart included
+		# the race's options (a replay's recorded ones, else the settings' now, the .TRX's for its
+		# pieces' plugins) stand in for the settings while this race lasts, Restart included
 		plugins.use_race_options({}, self)
-		plugins.use_race_options(replay.options if replay != null else plugins.race_option_values(), self)
+		plugins.use_race_options(replay.options if replay != null else _start_options(piece_plugins), self)
 		# the plugins' car_data filter: the race's car values, for every car or one
 		car = plugins.sim.filter_car(car, car_id, "player")
 		if opp_car != null:
@@ -310,9 +330,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
 		race_plugins = plugins.sim_plugin_versions()
-		if piece_map != null:
-			race_plugins.merge(piece_map.plugin_versions(plugins))
-		race_options = plugins.race_option_values()
+		race_plugins.merge(piece_plugins)
+		race_options = plugins.option_values_of(race_plugins)
 	sim = race.player
 	if map != null:
 		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)

@@ -7,7 +7,9 @@ extends StuntsPlugin
 ##   icy_turn     stand-in 0x0A (a large turn, 2 x 2): ice on its road, the turn's own drawing and
 ##                icon, and no penalty while on it (its path callable)
 ## The opponent follows the stand-ins' route (the original's, from track_setup). point and path run in
-## the race's fixed tick: integers only, no clock.
+## the race's fixed tick: integers only, no clock. The Surface option (Ice or Dirt) is a race option:
+## a track's .TRX records the value it was saved with and get_option gives that one in its races (a
+## replay's own while one plays).
 
 
 func _plugin_loaded() -> void:
@@ -17,10 +19,10 @@ func _plugin_loaded() -> void:
 	add_piece("icy_turn", {"stand_in": 0x0A, "label": "Icy Large Turn", "point": _icy, "path": _forgiving})
 
 
-## build_track_object's result on the piece's tiles: its road (and only the road) as ice.
+## build_track_object's result on the piece's tiles: its road (and only the road) as ice (or dirt).
 func _icy(hit: TrackMap.Hit, _pos: Vector3i, _prev: Vector3i, _tile: Dictionary) -> void:
 	if hit.surface == TrackMap.ROAD:
-		hit.surface = TrackMap.ICE
+		hit.surface = TrackMap.DIRT if str(get_option("surface")) == "Dirt" else TrackMap.ICE
 
 
 ## detect_penalty on the turn: a shortcut across it costs nothing.

@@ -39,8 +39,12 @@ extends RefCounted
 ## the southmost), span, center (Vector2i: the element centre build_track_object's plane origins are
 ## relative to). point, path and solids run in the race's fixed tick: deterministic, integers, no clock.
 ## A race on a track with plugin pieces (PieceMap) records their plugins in a replay's sidecar and
-## never enters a .HIG table. A track whose sidecar names a plugin not running at its version, or a
-## piece it does not have, is refused (problem; the menus say why). A failed plugin's pieces stay
+## never enters a .HIG table. Their plugins' options that change the race (PluginInfo.affects_race;
+## by default all but key bindings) are recorded in the .TRX (Track.options: the settings' values when
+## the editor leaves or saves the track) and stand in for the settings in a race on it, as a replay's
+## do (TrackView; a replay's own values first). A track whose sidecar names a plugin not running at
+## its version, a piece it does not have, or a recorded option value that cannot be applied
+## (PluginHost.race_option_problem, the replay sidecar's rules) is refused (problem; the menus say why). A failed plugin's pieces stay
 ## registered but its tracks are refused and its pieces leave the editor.
 
 ## The element ids a stand-in may be: an original piece, not a filler.
@@ -83,6 +87,9 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 	entry["label"] = str(spec.get("label", piece_name))
 	entry["category"] = int(spec.get("category", 0))
 	pieces[key(owner, piece_name)] = entry
+	var info := host.info_of(owner) if host != null else null
+	if info != null:
+		info.has_pieces = true  # its options change the race by default (PluginInfo.affects_race)
 	var model: Variant = spec.get("model")
 	if model is Callable and host != null and host.game != null:
 		host.game.views.set_piece_model(key(owner, piece_name), model, owner)  # ViewRegistry's, which renderers see
@@ -121,7 +128,8 @@ func editor_pieces() -> Array[Dictionary]:
 
 
 ## Why `track` cannot be used with the plugins running ("" it can): its sidecar unreadable, each plugin
-## it names that is not running at its version, each piece its plugin does not have.
+## it names that is not running at its version; with none, each piece its plugin does not have and
+## each recorded race option value that cannot be applied (PluginHost.race_option_problem).
 static func problem(plugin_host: PluginHost, track: Track) -> String:
 	if track == null:
 		return ""
@@ -137,6 +145,8 @@ static func problem(plugin_host: PluginHost, track: Track) -> String:
 			lines.append("%s %s (on: %s)" % [id, want, info.version])
 	if lines.is_empty():
 		lines = missing_pieces(plugin_host, track)
+		if plugin_host != null:
+			lines.append_array(plugin_host.race_option_problem(track.options, track.plugins))
 	return "\n".join(lines)
 
 
