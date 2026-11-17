@@ -118,37 +118,32 @@ const WHEELS_PLANES := {
 }
 ## walls_cars: the wall crossing, the push out of a plane, and the car-car collision steps.
 const WALLS_CARS := {
-	# TODO(walls_cars): wire at CarWheels._wheel_pass's _wall call (plugins.wall).
 	"wall": {
-		"args": "w: CarWheels, hit: TrackMap.Hit, i: int", "returns": "bool (it stopped the wheels: the pass starts again)", "wired": false,
+		"args": "w: CarWheels, hit: TrackMap.Hit, i: int", "returns": "bool (it stopped the wheels: the pass starts again)", "wired": true,
 		"doc": "loc_1527C (CarWheels._wall): a wheel across a wall line, every wheel pushed off and slid along it, a crash above the angle's speed",
 		"reads": "hit.wall_start, hit.wall_orientation, w.whl1[i], w._wp, w._wprev, w._speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.speed2",
-		"writes": "w._wp (all four), sim.wheel_angle36, sim.skid (0x10), crash(1), state.residue_opp",
+		"writes": "w._wp (all four), sim.wheel_angle36, sim.skid (0x10), crash(1), state.residue_opp, the wall event",
 	},
-	# TODO(walls_cars): wire at CarWheels._wheel_pass's _push_out calls (plugins.push_out).
 	"push_out": {
-		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, penalty: bool", "returns": "void", "wired": false,
+		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, penalty: bool", "returns": "void", "wired": true,
 		"doc": "a wheel still under the plane lifted out along its normal (CarWheels._push_out; penalty: 6 more)",
 		"reads": "w._wp[i], hit, sim.track_map",
 		"writes": "w._wp[i]",
 	},
-	# TODO(walls_cars): wire at CarSim._hit_objects's _touches call (plugins.touches).
 	"touches": {
-		"args": "car: CarSim, other: CarSim", "returns": "bool", "wired": false,
+		"args": "car: CarSim, other: CarSim", "returns": "bool", "wired": true,
 		"doc": "car_car_coll_detect_maybe (CarSim._touches): the two cars' turned boxes overlap",
 		"reads": "both cars' body positions, wheels.rot_x / rot_z, heading_units, car.collide_box",
 		"writes": "nothing",
 	},
-	# TODO(walls_cars): wire at CarSim._hit_objects's _car_car_speed_adjust call (plugins.car_car_speed_adjust).
 	"car_car_speed_adjust": {
-		"args": "car: CarSim, other: CarSim", "returns": "bool (a hard impact: both crash)", "wired": false,
+		"args": "car: CarSim, other: CarSim", "returns": "bool (a hard impact: both crash)", "wired": true,
 		"doc": "car_car_speed_adjust_maybe (CarSim._car_car_speed_adjust): speed lost by the difference, each car's slide turned",
 		"reads": "both cars' speed2 and heading_units",
 		"writes": "touching (both), speed2, speed (both), wheel_angle36 (both)",
 	},
-	# TODO(walls_cars): wire at CarSim._hit_objects's _collides calls (plugins.collides).
 	"collides": {
-		"args": "car: CarSim, p: Vector3i, box: Vector4, o: Vector3i", "returns": "bool", "wired": false,
+		"args": "car: CarSim, p: Vector3i, box: Vector4, o: Vector3i", "returns": "bool", "wired": true,
 		"doc": "car_car_coll_detect_maybe against an unturned box (CarSim._collides): objects, signs, gate posts",
 		"reads": "p, box, o, car.collide_box, wheels.rot_x / rot_z, heading_units",
 		"writes": "nothing",

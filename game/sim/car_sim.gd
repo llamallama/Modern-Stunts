@@ -597,13 +597,12 @@ static func _s16(v: int) -> int:
 ## the car's tile, the warning sign there and the start gate posts. A hit returns before the new pose
 ## is stored (and before field_C8 is cleared).
 func _hit_objects(other: CarSim = null) -> void:
-	# TODO(walls_cars): plugins.touches, plugins.car_car_speed_adjust, plugins.collides (below)
-	if other != null and _touches(other):
+	if other != null and (_touches(other) if plugins == null else plugins.touches.call(self, other)):
 		# car_car_coll_detect_maybe: the first tick of a touch (field_C8 still clear) trades speed and
 		# direction (car_car_speed_adjust_maybe, on the stored pose: car_rotate is not updated yet), and a
 		# hard one wrecks both cars
 		wheels.undo_pose()
-		if not touching and _car_car_speed_adjust(other):
+		if not touching and (_car_car_speed_adjust(other) if plugins == null else plugins.car_car_speed_adjust.call(self, other)):
 			crash(1, "car")
 			other.crash(1, "car")
 		return
@@ -614,20 +613,20 @@ func _hit_objects(other: CarSim = null) -> void:
 		touching = false
 		return
 	for o in track_map.objects_near(col, tile_south):
-		if _collides(p, TrackMap.OBJECT_BOX, o):
+		if (_collides(p, TrackMap.OBJECT_BOX, o) if plugins == null else plugins.collides.call(self, p, TrackMap.OBJECT_BOX, o)):
 			wheel_angle36 -= 0x200
 			crash(1, "object")
 			wheels.undo_pose()
 			return
 	var index := track_map.sign_tiles[(29 - tile_south) * TrackMap.SIZE + col]
 	if index != 0xFF and not state.signs_hit[index]:
-		if _collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos):
+		if (_collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos) if plugins == null else plugins.collides.call(self, p, TrackMap.SIGN_BOX, track_map.signs[index].pos)):
 			state.signs_hit[index] = true
 			# state_op_unk(sign + 2, -car_rotate.x, speed2 * 0x580 / 0x3C00); our heading is -car_rotate.x
 			state.debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
-			if _collides(p, TrackMap.GATE_BOX, post):
+			if (_collides(p, TrackMap.GATE_BOX, post) if plugins == null else plugins.collides.call(self, p, TrackMap.GATE_BOX, post)):
 				crash(1, "gate")
 				wheels.undo_pose()
 				return

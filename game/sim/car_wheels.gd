@@ -317,8 +317,10 @@ func _wheel_pass(i: int) -> bool:
 	if debug:
 		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
-		# TODO(walls_cars): plugins.wall
-		if _wall(hit, i):
+		if s.plugins == null:
+			if _wall(hit, i):
+				return true
+		elif s.plugins.wall.call(self, hit, i):
 			return true
 	while true:
 		if ip > 0:
@@ -363,16 +365,22 @@ func _wheel_pass(i: int) -> bool:
 				continue
 			s.crash(5, "under structure")
 			penalty = true
-		# TODO(wheels_planes): plugins.plane_move, plugins.cross_plane; TODO(walls_cars): plugins.push_out
+		# TODO(wheels_planes): plugins.plane_move, plugins.cross_plane
 		if floorf(new_rel.y) == 0.0:
 			_wp[i] -= _plane_move(hit.plane, 0x40, _wheel_ang[i])
 		elif old_rel.y > 0.0 and new_rel.y < 0.0:
 			_cross_plane(i, hit, old_rel, new_rel)
-			_push_out(i, hit, penalty)
+			if s.plugins == null:
+				_push_out(i, hit, penalty)
+			else:
+				s.plugins.push_out.call(self, i, hit, penalty)
 		else:
 			# asmorig `loc_159AD`: from the start-of-tick position again, also after a wall moved the wheels
 			_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
-			_push_out(i, hit, penalty)
+			if s.plugins == null:
+				_push_out(i, hit, penalty)
+			else:
+				s.plugins.push_out.call(self, i, hit, penalty)
 		if debug:
 			print("  port after: wheel %d wp %s" % [i, _wp[i]])
 		_land(i)
