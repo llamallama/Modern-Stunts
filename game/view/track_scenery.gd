@@ -17,11 +17,12 @@ var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _sign_nodes: Array[MeshInstance3D] = []
-## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): [node, shape name].
-var _animated: Array = []
+## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): their `placed` entries.
+var _animated: Array[Dictionary] = []
 var _shown_paint := 0
-## Placed shapes with lines: {node, name, rotation, unk, groups: [[mask, node]]}.
-var line_objects: Array[Dictionary] = []
+## Placed shapes: {node, name, rotation, unk, groups: [[line mask, node]], sector: the view sector its
+## polygons were last given, -1 near, -2 none yet}.
+var placed: Array[Dictionary] = []
 
 
 ## The shapes are added to `parent`.
@@ -146,7 +147,7 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 		z -= 0.5
 	var node := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
 	if obj[3] < 0 and node != null:
-		_animated.append([node, obj[0]])
+		_animated.append(placed[-1])
 
 
 ## Places a shape at tile coordinates (tile units; +row is north) and a height
@@ -161,15 +162,13 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
 	node.rotation.y = -TAU * float(rotation) / 1024.0
 	_parent.add_child(node)
-	var masks := _meshes.line_masks(shape_name)
-	if not masks.is_empty():
-		var groups := []
-		for mask in masks:
-			var lines := MeshInstance3D.new()
-			lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
-			node.add_child(lines)
-			groups.append([mask, lines])
-		line_objects.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups})
+	var groups := []
+	for mask in _meshes.line_masks(shape_name):
+		var lines := MeshInstance3D.new()
+		lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
+		node.add_child(lines)
+		groups.append([mask, lines])
+	placed.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
 	return node
 
 
@@ -180,30 +179,36 @@ func update_animated(frame: int) -> void:
 		return
 	_shown_paint = paint
 	for entry in _animated:
-		entry[0].mesh = _meshes.get_mesh(entry[1], paint)
-	for object in line_objects:
-		if _animated.any(func(entry): return entry[0] == object.node):
-			for group in object.groups:
-				group[1].mesh = _meshes.line_mesh(object.name, paint, group[0])
+		entry.node.mesh = _meshes.get_mesh(entry.name, paint)
+		entry.sector = -2
+		for group in entry.groups:
+			group[1].mesh = _meshes.line_mesh(entry.name, paint, group[0])
 
 
-## Which lines show from this view (transformed_shape_op): beyond 2 * unk from the
-## camera only those whose cull mask has the bit of the view sector, closer all.
-func update_line_visibility(camera: Camera3D) -> void:
+## The view sector of each placed shape (transformed_shape_op): beyond 2 * unk from the camera only
+## the lines whose cull mask has its bit show, closer all; its polygons get it for their cull2 test
+## (TrackMesh.SHADER_CODE), -1 when near.
+func update_view_sectors(camera: Camera3D) -> void:
 	var view := camera.global_transform
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
-	for object in line_objects:
+	for object in placed:
 		var p: Vector3 = object.node.position
 		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
 		var limit: int = object.unk * 2
 		var in_object: Vector3 = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
-		var mask := 0xFFFFFFFF
+		var sector := -1
 		if (in_object.y <= 0.0 or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
-			mask = 0x80000000 >> _view_sector(in_object)
+			sector = _view_sector(in_object)
+		var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
 		for group in object.groups:
 			group[1].visible = (group[0] & mask) != 0
+		if sector != object.sector:
+			object.sector = sector
+			var node: MeshInstance3D = object.node
+			for i in node.mesh.get_surface_count():
+				node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
 
 
 ## vector_op_unk2: the 0-31 sector a view direction falls in.
