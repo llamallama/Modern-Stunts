@@ -293,8 +293,10 @@ func _update_player_state(other: CarSim) -> void:
 		if tick_hook.is_valid():
 			tick_hook.call(1)
 		return
-	# TODO(crash_finish): plugins.hit_objects
-	_hit_objects(other)
+	if plugins == null:
+		_hit_objects(other)
+	else:
+		plugins.hit_objects.call(self, other)
 	if skid & 0x30 != 0:  # a wall or a hard landing: audio_unk3 (bump, scrape)
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
 	if tick_hook.is_valid():
@@ -400,16 +402,10 @@ func opponent_op(player: CarSim) -> void:
 		var v := Vector3i(_s16(guide.point.x - now.x), _s16(guide.point.y - now.y), _s16(guide.point.z - now.z))
 		var r := Mat14.mul_vector(v, Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1))
 		guide.direction = BtoVm.polar_angle(-r.x, r.z) & 0x3FF  # field_48
-	if guide.crossings != 0 and track_map != null:
-		# past the start line: in front of the start tile's centre along the track's direction
-		var vm := track_map.vm
-		var now := _pos64()
-		var angle: int = vm.get_var("track_angle")
-		var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), _s16(vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - now.z))
-		ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), _s16(vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - now.x))
-		# TODO(crash_finish): plugins.finish_check (the opponent's)
-		if _s16(ahead) < 0:
-			crash(3, "finish")
+	if plugins == null:
+		_finish_check()
+	else:
+		plugins.finish_check.call(self)
 
 
 ## opponent_op from loc_148B3 to loc_148C7: what the opponent steers at. Its guide point, unless the
@@ -604,8 +600,12 @@ func _hit_objects(other: CarSim = null) -> void:
 		# hard one wrecks both cars
 		wheels.undo_pose()
 		if not touching and _car_car_speed_adjust(other):
-			crash(1, "car")
-			other.crash(1, "car")
+			if plugins == null:
+				crash(1, "car")
+				other.crash(1, "car")
+			else:
+				plugins.crash.call(self, 1, "car")
+				plugins.crash.call(other, 1, "car")
 		return
 	var p := Vector3i((wheels.body / 64.0).floor())
 	var col := p.x >> 10
@@ -616,7 +616,10 @@ func _hit_objects(other: CarSim = null) -> void:
 	for o in track_map.objects_near(col, tile_south):
 		if _collides(p, TrackMap.OBJECT_BOX, o):
 			wheel_angle36 -= 0x200
-			crash(1, "object")
+			if plugins == null:
+				crash(1, "object")
+			else:
+				plugins.crash.call(self, 1, "object")
 			wheels.undo_pose()
 			return
 	var index := track_map.sign_tiles[(29 - tile_south) * TrackMap.SIZE + col]
@@ -628,7 +631,10 @@ func _hit_objects(other: CarSim = null) -> void:
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
 			if _collides(p, TrackMap.GATE_BOX, post):
-				crash(1, "gate")
+				if plugins == null:
+					crash(1, "gate")
+				else:
+					plugins.crash.call(self, 1, "gate")
 				wheels.undo_pose()
 				return
 	touching = false  # field_C8, cleared with the new pose
@@ -740,11 +746,47 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	return false
 
 
+## The start / finish line once the car has crossed it (guide.crossings, field_CD): update_crash_state(3)
+## when the car is in front of the start tile's centre along track_angle. The player's is player_op's
+## label 0x17771 (TrackGuide.tail: car_posWorld1 >> 6 and the sum as long words), the opponent's
+## opponent_op's own (the differences and the sum cut to words). With plugins it is plugins.finish_check
+## (SimRegistry's finish_check entry), whose default is this routine.
+func _finish_check() -> void:
+	if is_opponent:
+		if guide.crossings != 0 and track_map != null:
+			# past the start line: in front of the start tile's centre along the track's direction
+			var vm := track_map.vm
+			var now := _pos64()
+			var angle: int = vm.get_var("track_angle")
+			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), _s16(vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - now.z))
+			ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), _s16(vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - now.x))
+			if _s16(ahead) < 0:
+				if plugins == null:
+					crash(3, "finish")
+				else:
+					plugins.crash.call(self, 3, "finish")
+		return
+	# TrackGuide.tail reaches label 0x17771 only with its map (track_map, set up without error)
+	if guide.crossings == 0:
+		return
+	var vm := track_map.vm
+	var car := CameraRig.car_position(self)
+	var ta := vm.get_var("track_angle")
+	var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(ta), vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - car.z)
+	ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(ta), vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - car.x)
+	if ahead < 0:
+		if plugins == null:
+			crash(3, "start line backwards")
+		else:
+			plugins.crash.call(self, 3, "start line backwards")
+
+
 ## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
 ## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
 ## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
 ## towards the end of the race.
-# TODO(crash_finish): the callers go through plugins.crash (CarSim, CarWheels, TrackGuide, Race).
+## With plugins the callers (CarSim, CarWheels, Race, _finish_check) go through plugins.crash
+## (SimRegistry's crash entry), whose default is this routine.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
