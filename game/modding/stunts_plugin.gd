@@ -56,7 +56,8 @@ extends RefCounted
 ## materials (CarPaint: by part, by paint job; new colours with CarPaint.add_color).
 ## Options: plugin.cfg's [options] (PluginInfo) or declare_option (while the plugin is loaded),
 ## shown on its settings screen (the Plugins page's Settings); get_option without a default gives
-## the declared one.
+## the declared one. An option that changes the race ("race", by default every one but a key binding
+## of a sim or track plugin) is recorded in the replays made with it and played back with them.
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
 ##
@@ -95,10 +96,20 @@ func path(relative: String) -> String:
 
 
 ## This plugin's option `key` from user://settings.cfg ([plugin.<id>]), else `default` (without one
-## the declared default).
+## the declared default). While a replay plays, an option that changes the race (PluginInfo.
+## affects_race) gives the replay's recorded value (PluginHost.race_option) and the settings stay as
+## they are. Without a Game (a headless check) the default.
 func get_option(key: String, default: Variant = null) -> Variant:
+	if info == null:
+		return default
 	if default == null:
 		default = info.option_spec(key).get("default")
+	if host != null:
+		var recorded := host.race_option(info.id, key)
+		if not recorded.is_empty():
+			return recorded[0]
+	if game == null or game.settings == null:
+		return default
 	return game.settings.plugin_option(info.id, key, default)
 
 
@@ -113,9 +124,10 @@ func declare_option(key: String, spec: Dictionary) -> bool:
 	return why == ""
 
 
-## This plugin's option `key` set and saved.
+## This plugin's option `key` set and saved (nothing without a Game).
 func set_option(key: String, value: Variant) -> void:
-	game.settings.set_plugin_option(info.id, key, value)
+	if game != null and game.settings != null:
+		game.settings.set_plugin_option(info.id, key, value)
 
 
 ## Joins hook `hook_name` (PluginHost.HOOKS) with `fn` at `order` (lower runs first); false, with a
@@ -138,7 +150,8 @@ func wrap_routine(routine: String, fn: Callable, order := 0) -> bool:
 	return host.sim.wrap(routine, fn, order, info.id)
 
 
-## An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, tick, hit, node).
+## An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, ignore_owner,
+## tick, hit, node, update).
 func add_entity_kind(kind: String, spec: Dictionary) -> bool:
 	return host.sim.add_entity_kind(kind, spec, info.id)
 

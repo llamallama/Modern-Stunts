@@ -105,6 +105,13 @@ var plugins: SimPlugins
 var plugin_data := {}
 var attachments: Array = []
 var damage := 0
+## A plugin's scale of the grip the tyres give (update_grip's car_surfacegrip_sum), 256 = 1x: the
+## original's path (no other arithmetic) unless a plugin sets it (set_grip); with grip_ticks > 0
+## it goes back to grip_back once that many racing ticks have ended (SimPlugins.tick_end). Kept by the
+## state copies, back to 1x at reset.
+var grip_scale := 256
+var grip_ticks := 0
+var grip_back := 256
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
 # The heading is in 1/1024 turns; 0 faces north and positive turns right.
@@ -160,6 +167,9 @@ func reset(pos: Vector3, heading: float) -> void:
 	if not attachments.is_empty():
 		attachments.clear()
 	damage = 0
+	grip_scale = 256
+	grip_ticks = 0
+	grip_back = 256
 	is_accelerating = false
 	speed_diff = 0
 	demanded_grip = 0
@@ -205,6 +215,21 @@ func body_basis() -> Basis:
 
 func mph() -> float:
 	return speed2 / 256.0
+
+
+## The grip the tyres give scaled by `scale` / 256 (0 none, 256 the original's, 512 twice): for
+## `ticks` racing ticks then back to the scale before (a skid on oil), or with ticks 0 from now on (and
+## what a passing one goes back to). For plugins (SimPlugins counts the ticks).
+func set_grip(scale: int, ticks := 0) -> void:
+	scale = maxi(0, scale)
+	if ticks > 0:
+		if grip_ticks == 0:
+			grip_back = grip_scale
+		grip_ticks = ticks
+	else:
+		grip_back = scale
+		grip_ticks = 0
+	grip_scale = scale
 
 
 ## Plugin `id`'s Dictionary of values for this car (plugin_data), made when first asked for.
@@ -491,6 +516,8 @@ func _update_grip() -> void:
 	var turn := _s16(absi(wheel)) >> 3
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
 	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
+	if grip_scale != 256:  # a plugin's (set_grip); never in a vanilla race
+		combined = _s16((combined * grip_scale) >> 8)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent:

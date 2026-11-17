@@ -9,11 +9,13 @@ extends RefCounted
 ## A replay made with sim or track plugins on (TrackView.race_plugins) has a sidecar beside it
 ## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
 ## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
-## each tick's action bits. The .RPL itself stays the original's; a vanilla replay has no sidecar, and
+## each tick's action bits, and the values of their options that change the race (PluginHost.
+## race_option_values), which stand in for the settings while it plays. The .RPL itself stays the original's; a vanilla replay has no sidecar, and
 ## writing one without plugins removes a sidecar left there. A replay is refused (plugin_problem; the
 ## menus say why) when its sidecar names a plugin that is not running at that version (or failed, or
 ## no longer failed), when a sim or track plugin is running that it does not name (a vanilla replay
-## with one on), or when its sidecar cannot be read or is of another format.
+## with one on), when a recorded option value cannot be applied (PluginHost.race_option_problem), or
+## when its sidecar cannot be read or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -34,7 +36,10 @@ var inputs := PackedByteArray()
 var plugins := {}
 var action_names := PackedStringArray()
 var bits := PackedInt64Array()
-const SIDECAR_FORMAT := 1
+## The sidecar's race option values: plugin id -> {key: value}.
+var options := {}
+## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
+const SIDECAR_FORMAT := 2
 
 
 ## file_load_replay; null when the file is shorter than its header and track.
@@ -82,12 +87,18 @@ func read_sidecar(path: String) -> void:
 		plugins = {"?": "an unreadable sidecar"}
 		return
 	var format := int(cfg.get_value("sidecar", "format", 0))
-	if format != SIDECAR_FORMAT:
+	if format < 1 or format > SIDECAR_FORMAT:
 		push_warning("%s: a sidecar of format %d (this game reads %d); refused." % [file, format, SIDECAR_FORMAT])
 		plugins = {"?": "sidecar format %d" % format}
 		return
 	for id in (cfg.get_section_keys("plugins") if cfg.has_section("plugins") else PackedStringArray()):
 		plugins[id] = str(cfg.get_value("plugins", id, ""))
+	for section in cfg.get_sections():
+		if section.begins_with("options.") and section.length() > 8:
+			var values := {}
+			for key in cfg.get_section_keys(section):
+				values[key] = cfg.get_value(section, key)
+			options[section.substr(8)] = values
 	action_names = PackedStringArray(cfg.get_value("actions", "names", PackedStringArray()))
 	var packed := Marshalls.base64_to_raw(str(cfg.get_value("ticks", "bits", "")))
 	var count := int(cfg.get_value("ticks", "count", 0))
@@ -99,16 +110,20 @@ func read_sidecar(path: String) -> void:
 
 ## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
 ## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
-## names by bit and the first `frames` bits. Returns 0, or the error of the write or removal.
-static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int) -> int:
+## names by bit, the first `frames` bits and `option_values` (TrackView.race_options: PluginHost.
+## race_option_values as the race began). Returns 0, or the error of the write or removal.
+static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, option_values := {}) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
 	var cfg := ConfigFile.new()
-	cfg.set_value("sidecar", "format", SIDECAR_FORMAT)
+	cfg.set_value("sidecar", "format", SIDECAR_FORMAT if not option_values.is_empty() else 1)
 	cfg.set_value("sidecar", "frames", frames)
 	for id: String in versions:
 		cfg.set_value("plugins", id, str(versions[id]))
+	for id: String in option_values:
+		for key: String in option_values[id]:
+			cfg.set_value("options." + id, key, option_values[id][key])
 	cfg.set_value("actions", "names", names)
 	var kept := tick_bits.slice(0, frames)
 	kept.resize(frames)
@@ -120,7 +135,8 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 
 ## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
 ## names that is not running, or at another version or failed state (PluginHost.replay_version), then
-## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name.
+## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name, then
+## each recorded race option value that cannot be applied (PluginHost.race_option_problem).
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
@@ -134,6 +150,8 @@ func plugin_problem(host: PluginHost) -> String:
 	for id: String in now:
 		if not plugins.has(id):
 			lines.append("%s %s (on, not in it)" % [id, now[id]])
+	if host != null and lines.is_empty():
+		lines.append_array(host.race_option_problem(options, plugins))
 	return "\n".join(lines)
 
 

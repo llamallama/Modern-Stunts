@@ -48,7 +48,10 @@ extends RefCounted
 ## the race, and is the plugin's own doing.
 ## Sim entities and attachments (SimPlugins) whose kind gives a `node` Callable get its Node3D under
 ## root(), made when first seen and freed when gone: an entity at its pos, an attachment at its mount
-## on its car's drawn node, each picture before race_frame.
+## on its car's drawn node, each picture before race_frame; then the kind's `update` Callable (entity,
+## node, frame) with a read-only copy, to fade or shrink the node by its data. The frame has them
+## too: entities (read-only copies of RaceState.entities, each with node: its Node3D or null) and
+## attachments (each car's, with car: 0 the player, 1 the opponent, and node); empty without plugins.
 
 var _view: TrackView
 var host: PluginHost
@@ -210,6 +213,9 @@ func frame(keep := true) -> Dictionary:
 		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
+	var sim_lists := _sim_lists()
+	made["entities"] = sim_lists[0]
+	made["attachments"] = sim_lists[1]
 	made.make_read_only()
 	if keep:
 		_frame = made
@@ -226,12 +232,14 @@ func _place_sim_nodes(sp: SimPlugins) -> void:
 			(_sim_nodes[id] as Node).queue_free()
 		_sim_nodes.clear()
 	var seen := {}
+	var updates := []
 	for e: Dictionary in race.state.entities:
 		var node := _sim_node(e, sp.registry.entity_kinds.get(e["kind"], {}))
 		if node != null:
 			seen[e["id"]] = true
 			var p: Vector3i = e["pos"]
 			node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
+			_pending_update(updates, e, node, sp.registry.entity_kinds.get(e["kind"], {}))
 	var views: Array[CarView] = [_view.car_view]
 	if _view.opponent_view != null:
 		views.append(_view.opponent_view)
@@ -244,10 +252,48 @@ func _place_sim_nodes(sp: SimPlugins) -> void:
 				var m: Vector3i = a["mount"]
 				node.transform = car_node.transform * Transform3D(Basis.IDENTITY, Vector3(m.x, m.y, -m.z) * ShapeMesh.SCALE)
 				node.visible = car_node.visible
+				_pending_update(updates, a, node, sp.registry.attachment_kinds.get(a["kind"], {}))
 	for id in _sim_nodes.keys():
 		if not seen.has(id):
 			(_sim_nodes[id] as Node).queue_free()
 			_sim_nodes.erase(id)
+	if not updates.is_empty():
+		var made := frame()  # once every node is there, so the frame's entities have theirs
+		for u: Array in updates:
+			(u[0] as Callable).call(u[1], u[2], made)
+
+
+## The kind's update callable for a placed node, with a read-only copy of the thing, kept for the
+## end of _place_sim_nodes.
+static func _pending_update(updates: Array, thing: Dictionary, node: Node3D, spec: Dictionary) -> void:
+	var fn: Variant = spec.get("update")
+	if fn is Callable and (fn as Callable).is_valid():
+		var copy := thing.duplicate(true)
+		copy.make_read_only()
+		updates.append([fn, copy, node])
+
+
+## The frame's entities and attachments: read-only copies with their nodes ([[], []] without plugins).
+func _sim_lists() -> Array:
+	var race := _view.race
+	var entities := []
+	var attachments := []
+	if race.plugins != null:
+		for e: Dictionary in race.state.entities:
+			var copy := e.duplicate(true)
+			copy["node"] = _sim_nodes.get(e["id"])
+			copy.make_read_only()
+			entities.append(copy)
+		for i in race.cars.size():
+			for a: Dictionary in race.cars[i].attachments:
+				var copy := a.duplicate(true)
+				copy["car"] = i
+				copy["node"] = _sim_nodes.get(a["id"])
+				copy.make_read_only()
+				attachments.append(copy)
+	entities.make_read_only()
+	attachments.make_read_only()
+	return [entities, attachments]
 
 
 func _sim_node(thing: Dictionary, spec: Dictionary) -> Node3D:

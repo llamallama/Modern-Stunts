@@ -35,7 +35,9 @@ extends RefCounted
 ## plugin.cfg's `requires`, PluginInfo).
 ## Simulation (sim: SimRegistry): routine layers, entity and attachment kinds, plugin race state; a
 ## hook marked `sim` in HOOKS, a layer, a kind or a state makes its plugin a sim plugin (mark_sim,
-## sim_reason); sim_plugin_versions is what a replay made now records (ReplayFile's sidecar).
+## sim_reason); sim_plugin_versions is what a replay made now records (ReplayFile's sidecar), with
+## race_option_values (the values of their options that change the race); a replay's own values
+## stand in for the settings while it plays (use_race_options; StuntsPlugin.get_option).
 ## Services (provide, service): objects plugins publish by id for each other; the first wins.
 ## Data (data_dir): user://plugin_data/<id>/, made when first asked for; a scripted launch writes
 ## nothing there (Game: use_temp_data, a temporary folder made when first asked for and removed by
@@ -127,6 +129,8 @@ const FEATURES := {
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
+	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, without changing the settings",
+	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
 const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
@@ -162,6 +166,9 @@ var _sequence := 0
 ## The folders of res://plugins/ there before any archive and those each archive brought: folder ->
 ## where from.
 var _folder_source := {}
+## A replay's race option values standing in for the settings' (use_race_options), and who set them.
+var _race_options := {}
+var _race_options_by := 0
 
 
 func _init(owner: Game, game_settings: GameSettings) -> void:
@@ -255,6 +262,68 @@ func sim_plugin_versions() -> Dictionary:
 ## layers and sim hooks gone, its kinds and game files still there: a race unlike the running one's).
 static func replay_version(info: PluginInfo) -> String:
 	return info.version + (" failed" if not info.failed.is_empty() else "")
+
+
+## The values of the options that change the race (PluginInfo.race_options) of each plugin
+## sim_plugin_versions names, as get_option gives them now (a replay's while it plays): id -> {key:
+## value}, plugins without such options left out. What a replay made now records.
+func race_option_values() -> Dictionary:
+	var out := {}
+	for id: String in sim_plugin_versions():
+		var info := _find(id)
+		if info == null or info.plugin == null:
+			continue
+		var values := {}
+		for spec in info.race_options():
+			values[spec["key"]] = PluginInfo.fit_value(spec, info.plugin.get_option(spec["key"]))
+		if not values.is_empty():
+			out[id] = values
+	return out
+
+
+## `values` (a replay's race_option_values) stand in for the settings' (get_option) until
+## end_race_options(by) with the same `by` (the race's view); {} for none.
+func use_race_options(values: Dictionary, by: Object) -> void:
+	_race_options = values.duplicate(true)
+	_race_options_by = by.get_instance_id() if by != null else 0
+
+
+func end_race_options(by: Object) -> void:
+	if by != null and by.get_instance_id() == _race_options_by:
+		_race_options = {}
+		_race_options_by = 0
+
+
+## The value standing in for option `key` of plugin `id` while a replay plays: [value], [] none.
+func race_option(id: String, key: String) -> Array:
+	if _race_options.is_empty() or not _race_options.has(id) or not (_race_options[id] as Dictionary).has(key):
+		return _NONE
+	return [_race_options[id][key]]
+
+
+## Why recorded race option values `values` (id -> {key: value}) of a replay naming `named` (id ->
+## version) cannot be played with the plugins running: a value an option does not take, an option
+## not there or not changing the race, a race option of a named plugin without a value.
+func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for id: String in values:
+		var info := _find(id)
+		if info == null or info.plugin == null or not named.has(id):
+			continue  # plugin_problem names the plugin itself
+		for key: String in values[id]:
+			var spec := info.option_spec(key)
+			if spec.is_empty() or not info.affects_race(spec):
+				lines.append("%s: no race option %s" % [id, key])
+			elif not PluginInfo.takes_value(spec, values[id][key]):
+				lines.append("%s: %s %s not taken" % [id, key, str(values[id][key])])
+	for id: String in named:
+		var info := _find(id)
+		if info == null or info.plugin == null:
+			continue
+		for spec in info.race_options():
+			if not values.has(id) or not (values[id] as Dictionary).has(spec["key"]):
+				lines.append("%s: no %s in it" % [id, spec["key"]])
+	return lines
 
 
 static func _counts_for_replay(info: PluginInfo) -> bool:

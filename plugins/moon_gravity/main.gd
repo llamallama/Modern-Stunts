@@ -9,7 +9,9 @@ extends StuntsPlugin
 ## kept by the state copies), so it stays deterministic and replays play the same. Falls that end
 ## (a landing, the fall set back to 0) and slowing falls are left as the original made them.
 ## The setting is read at each race's start (sim_reset), so a change on the settings screen never
-## changes a race half-way. No flags or env vars; option in settings.cfg [plugin.moon_gravity]: world.
+## changes a race half-way. It changes the race, so a replay's sidecar records it and get_option
+## gives the replay's value while it plays (a Mars replay plays on Mars whatever the setting says).
+## No flags or env vars; option in settings.cfg [plugin.moon_gravity]: world.
 
 ## Gravity's share per world, as [numerator, denominator].
 const WORLDS := {"Moon": [1, 6], "Mars": [3, 8], "Pluto": [1, 16], "Half": [1, 2], "Earth": [1, 1]}
