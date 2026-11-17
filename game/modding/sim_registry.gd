@@ -54,23 +54,20 @@ const SPEED_STEER_GRIP := {
 }
 ## crash_finish: update_crash_state, the start / finish line checks, the solid objects, signs and gate.
 const CRASH_FINISH := {
-	# TODO(crash_finish): wire at every CarSim.crash call (CarSim, CarWheels, TrackGuide, Race; plugins.crash).
 	"crash": {
-		"args": "car: CarSim, kind: int, why: String", "returns": "void", "wired": false,
+		"args": "car: CarSim, kind: int, why: String", "returns": "void", "wired": true,
 		"doc": "update_crash_state (CarSim.crash): kind 1 hit, 2 water, 3 finish, 4 the player leaves, 5 a hard hit that stops the car",
 		"reads": "kind, crash_state, is_opponent, speed2, heading_units, guide.penalty, state.game_frame, state.elapsed_time1, state.fps, state.end_kind",
 		"writes": "crash_state, crash_why, speed, speed2, crash_frame, finish_frame, state.debris, state.sound_events, state.impact_speed, state.end_ticks, state.end_ticks_needed, state.end_kind, state.p_end_frame / o_end_frame, state.total_finish / field_144, state.stats",
 	},
-	# TODO(crash_finish): wire at TrackGuide.tail's label 0x17771 (the player) and opponent_op's start line check (plugins.finish_check).
 	"finish_check": {
-		"args": "car: CarSim", "returns": "void", "wired": false,
-		"doc": "the start / finish line after a lap (TrackGuide.tail 0x17771, opponent_op): crash(3) once the car is ahead of the start tile's centre along track_angle",
-		"reads": "guide.crossings, the body position (car_posWorld1 >> 6), track_map.vm (track_angle, trackcenterpos, startrow2, startcol2)",
+		"args": "car: CarSim", "returns": "void", "wired": true,
+		"doc": "the start / finish line after a lap (CarSim._finish_check: TrackGuide.tail 0x17771 for the player, opponent_op for the opponent, each its own word sizes): crash(3) once the car is ahead of the start tile's centre along track_angle",
+		"reads": "is_opponent, guide.crossings, the body position (wheels.body: car_posWorld1 >> 6), track_map.vm (track_angle, trackcenterpos, trackcenterpos2, startrow2, startcol2)",
 		"writes": "through crash(3): crash_state, finish_frame and the race's end",
 	},
-	# TODO(crash_finish): wire at CarSim._update_player_state's _hit_objects call (plugins.hit_objects).
 	"hit_objects": {
-		"args": "car: CarSim, other: CarSim", "returns": "void", "wired": false,
+		"args": "car: CarSim, other: CarSim (null without an opponent)", "returns": "void", "wired": true,
 		"doc": "the end of update_player_state (CarSim._hit_objects): the other car, the tile's solid objects, its warning sign, the start gate's posts",
 		"reads": "wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other",
 		"writes": "touching, wheel_angle36, state.signs_hit, state.debris, the pose (wheels.undo_pose), crash; the car-car steps (walls_cars) for a touch",
@@ -361,10 +358,8 @@ func _default_crash(car: CarSim, kind: int, why: String) -> void:
 	car.crash(kind, why)
 
 
-## TODO(crash_finish): the port has the check inline (TrackGuide.tail, CarSim.opponent_op); move it
-## into a CarSim method this default calls when wiring.
-func _default_finish_check(_car: CarSim) -> void:
-	pass
+func _default_finish_check(car: CarSim) -> void:
+	car._finish_check()
 
 
 func _default_hit_objects(car: CarSim, other: CarSim) -> void:

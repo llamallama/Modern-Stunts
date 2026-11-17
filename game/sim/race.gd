@@ -243,7 +243,10 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 ## the tick's plugin action `bits` go into rpl_bits beside it.
 func record(input: int, bits := 0) -> int:
 	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
-		player.crash(4)
+		if plugins == null:
+			player.crash(4)
+		else:
+			plugins.crash.call(player, 4, "")
 		return 2
 	if rpl.size() == ReplayFile.BUFFER_SIZE:
 		if state.elapsed_time1 == 0 and not buffer_asked:
