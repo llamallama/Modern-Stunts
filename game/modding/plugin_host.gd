@@ -64,8 +64,9 @@ extends RefCounted
 ## (SimRegistry.unload_owner), track pieces (TrackRegistry), view entries, models, cameras and passes
 ## (ViewRegistry), sound cards, listeners and sounds playing (SoundRegistry; the AdLib or MT-32 back
 ## when its card was on), input actions and their holds (InputRouter), new car colours (CarPaint),
-## game files and so its cars (GameFiles), and what it changed in the menus' tables (MenuChanges: a
-## core entry it replaced put back); PluginInfo.reset_runtime, its object let go. Every registry keeps
+## game files and so its cars (GameFiles), and what it changed in the menus' tables (MenuChanges, taken
+## around its _plugin_loaded, menus_ready and hooks' callables but the per-frame ones: a core entry it
+## replaced put back); PluginInfo.reset_runtime, its object let go. Every registry keeps
 ## each entry's owner: the one given, else the plugin whose code runs now (acting: set while the host
 ## runs a plugin's _plugin_loaded, _plugin_unloading or a hook's callable). A plugin that counts for
 ## replays (sim or track layers, a sim_reason, track pieces) switches only outside a race
@@ -163,6 +164,9 @@ const DEFAULT_DIR := "res://plugins"
 ## A .pck's first four bytes ("GDPC").
 const PCK_MAGIC := 0x43504447
 const _NONE := []
+## The hooks run each frame or tick, around which what a plugin changes in the menus' tables is not
+## recorded (_menus_before): a snapshot each time would cost the frame; the sim hooks (`sim`) too.
+const _UNRECORDED := ["race_frame", "input_frame", "race_input", "sim_event", "track_point"]
 ## The id of the plugin whose code the host runs now (its _plugin_loaded, _plugin_unloading or a
 ## hook's callable), "" for none: the owner a registry records when none is given (owner_or).
 static var acting := ""
@@ -521,11 +525,17 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 	if not made.is_empty() and game != null:
 		game.plugins_changed()
 		var card := settings.sound_backend()
+		var song_again := false
 		for info in made:
 			if not card in GameSettings.CARDS and game.sound_card != card and str(game.sounds.find(card).get("owner", "")) == info.id and game.sounds.available(card):
 				game.switch_card(card, int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
-				if menus != null and menus.song.size() == 3:
-					game.sounds.play_song(menus.song)
+				song_again = true
+			# a menu_song hook: the song playing now through it, as a launch with it on plays it
+			# (and as _unload plays it again without it)
+			if _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id):
+				song_again = true
+		if song_again and menus != null and menus.song.size() == 3:
+			game.sounds.play_song(menus.song)
 
 
 ## The plugins loaded that depend on `info`, directly or through others: the last loaded first.
@@ -611,8 +621,22 @@ func _run_owned(entry: Array, args: Array) -> void:
 	acting = entry[3]
 	await fn.callv(args)
 	acting = was
-	if menus != null:
-		menu_changes.record(menus, before, entry[3])
+	_menus_after(before, entry[3])
+
+
+## The menus' tables before a callable of hook `hook_name` runs (MenuChanges.snapshot), so that what
+## it changes there is its plugin's (_menus_after); {} before the menus are made, without an owner,
+## and for the hooks of each frame or tick (_UNRECORDED, the sim ones).
+func _menus_before(hook_name: String, owner: String) -> Dictionary:
+	if menus == null or owner.is_empty() or hook_name in _UNRECORDED or HOOKS[hook_name].get("sim", false):
+		return {}
+	return MenuChanges.snapshot(menus)
+
+
+## What changed in the menus' tables since `before` (_menus_before) recorded as `owner`'s.
+func _menus_after(before: Dictionary, owner: String) -> void:
+	if menus != null and not before.is_empty():
+		menu_changes.record(menus, before, owner)
 
 
 func is_enabled(id: String) -> bool:
@@ -635,11 +659,13 @@ func has_feature(feature: String) -> bool:
 
 
 ## Joins hook `hook_name` with `fn` at `order` (lower first; equal orders in the order joined), for
-## plugin `owner` (its id; the callable's plugin when ""). A name not in HOOKS warns and joins nothing
-## (false). The same callable may join twice and then runs twice.
+## plugin `owner` (its id; the callable's plugin when "", else the plugin whose code runs now,
+## owner_or). A name not in HOOKS warns and joins nothing (false). The same callable may join twice
+## and then runs twice.
 func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	if owner.is_empty() and fn.get_object() is StuntsPlugin:
 		owner = (fn.get_object() as StuntsPlugin).info.id
+	owner = owner_or(owner)
 	if not HOOKS.has(hook_name):
 		var near := _nearest_hook(hook_name)
 		push_warning("%sno hook named \"%s\"%s; not joined." % ["[%s] " % owner if owner != "" else "", hook_name, " (did you mean %s?)" % near if near != "" else ""])
@@ -671,10 +697,12 @@ func run_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
+			var before := _menus_before(hook_name, entry[3])
 			var was := acting
 			acting = entry[3]
 			await fn.callv(args)
 			acting = was
+			_menus_after(before, entry[3])
 
 
 ## Runs CALL hook `hook_name`'s callables with `args`, none awaited.
@@ -683,10 +711,12 @@ func call_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
+			var before := _menus_before(hook_name, entry[3])
 			var was := acting
 			acting = entry[3]
 			fn.callv(args)
 			acting = was
+			_menus_after(before, entry[3])
 
 
 ## FILTER hook `hook_name`: `value` through each callable in turn (fn(value, args...) returns the
@@ -701,10 +731,12 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 		if not fn.is_valid():
 			continue
 		var before: Variant = value
+		var tables := _menus_before(hook_name, entry[3])
 		var was := acting
 		acting = entry[3]
 		var out: Variant = fn.callv([value] + args)
 		acting = was
+		_menus_after(tables, entry[3])
 		var t := typeof(value)
 		var u := typeof(out)
 		if u == t:
@@ -720,8 +752,10 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 
 
 ## Publishes `object` as service `id` for the other plugins, for plugin `owner`; the first to provide
-## an id keeps it (false, with a warning, for the others).
+## an id keeps it (false, with a warning, for the others). `owner` "": the plugin whose code runs now
+## (owner_or).
 func provide(id: String, object: Object, owner := "") -> bool:
+	owner = owner_or(owner)
 	if _services.has(id):
 		push_warning("%sservice %s is already provided by %s; not replaced." % ["[%s] " % owner if owner != "" else "", id, _services[id][1]])
 		return false

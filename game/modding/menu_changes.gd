@@ -3,7 +3,8 @@ extends RefCounted
 ## What each plugin changed in the menus' plain tables (not in the original; PluginHost): Menus.screens,
 ## menu_buttons, options_buttons, extras, main_picture and main_areas, which plugins change directly
 ## rather than through a call that names them. PluginHost takes a snapshot before a plugin's code
-## that may change them runs (its _plugin_loaded once the menus are there, its menus_ready) and
+## that may change them runs (its _plugin_loaded once the menus are there, its menus_ready, each of its
+## hooks' callables but those of each frame or tick, PluginHost._UNRECORDED and the sim ones) and
 ## records the difference afterwards as that plugin's (record); undo(owner) puts back what it changed,
 ## its own changes in reverse: an entry it added taken out, one it replaced or removed put back, a
 ## field it set on an entry of another's (the controller plugin's Controls button) set back. When a

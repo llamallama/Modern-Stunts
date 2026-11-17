@@ -21,8 +21,16 @@ const IDLE_TICKS := 6000
 
 var screen: MenuScreen
 var game: Game
-## MAIN.RES: the dialogs' texts.
-var main_res: ResFile
+## MAIN.RES: the dialogs' texts; read again when the game files changed since (a plugin's layer
+## switched on or off live, GameFiles.version), so the menus show what a launch would read.
+var main_res: ResFile:
+	get:
+		if _main_res_version != GameFiles.version:
+			_main_res_version = GameFiles.version
+			_main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+		return _main_res
+var _main_res: ResFile
+var _main_res_version := -1
 ## gameconfig as set_default_car sets it.
 ## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
 ## is game_opponentcarid 0xFF (none chosen).
@@ -119,7 +127,6 @@ var _blink_colour := 0
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
-	main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
 	for i in BUTTONS_X1.size():
 		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
