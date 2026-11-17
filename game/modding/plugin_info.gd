@@ -53,6 +53,8 @@ var data_below := PackedStringArray()
 ## The settings it declares (plugin.cfg's [options], declare_option), in order: each with key,
 ## type, label, default (and choices, or min, max and step).
 var options: Array[Dictionary] = []
+## plugin.cfg's [options] alone, which options goes back to when the plugin is switched off.
+var manifest_options: Array[Dictionary] = []
 ## Why its game files make it a sim plugin whatever its layers say (GameFiles: they change a car's,
 ## a driver's or the track pieces' race data); "" when they do not.
 var sim_reason := ""
@@ -72,7 +74,7 @@ var problem := ""
 var skipped := ""
 ## Why it took itself out after loading (StuntsPlugin.fail: missing assets ...); "" when it did not.
 var failed := ""
-## On in the settings when the game started.
+## On in the settings when the game started, or when last switched (the Plugins page).
 var was_on := false
 ## Its entry script's object once made, kept when it fails (its registry entries still call it);
 ## null when it did not load, and after PluginHost.shutdown.
@@ -129,7 +131,32 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	for layer in info.layers:
 		if not layer in PluginHost.LAYERS:
 			push_warning("Plugin %s: unknown layer \"%s\" in %s." % [info.id, layer, cfg_path])
+	info.manifest_options = info.options.duplicate(true)
 	return info
+
+
+## Its plugin.cfg read again (switching it on: PluginHost.switch): the manifest's fields and problem
+## as read now (another API version, a feature the game lacks); an id that changed is a problem
+## (until the next start). Only while it is not loaded.
+func refresh() -> void:
+	if plugin != null or id.is_empty():
+		return
+	var again := PluginInfo.read(dir.path_join("plugin.cfg"), source, is_default)
+	if again.id != id:
+		problem = "its id changed to %s (restart the game)" % again.id if again.problem.is_empty() else again.problem
+		return
+	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "data", "data_below", "options", "manifest_options", "problem"]:
+		set(field, again.get(field))
+
+
+## What a launch gave it, gone once it is switched off (PluginHost.switch): why it failed or was
+## skipped, its sim_reason, its pieces, the options its code declared.
+func reset_runtime() -> void:
+	failed = ""
+	skipped = ""
+	sim_reason = ""
+	has_pieces = false
+	options = manifest_options.duplicate(true)
 
 
 ## A broken entry for `from` (an archive) that is never loaded: `why` its problem.

@@ -69,6 +69,15 @@ func _race_frame(frame: Dictionary) -> void:
 	_draw(now, keep)
 
 
+## Switched off on the Plugins page: the ribbon leaves the race's scene (the host takes the hooks).
+func _plugin_unloading() -> void:
+	if _node != null and is_instance_valid(_node):
+		_node.queue_free()
+	_node = null
+	_mesh = null
+	_points.clear()
+
+
 func _race_end(_race: Dictionary) -> void:
 	_points.clear()
 

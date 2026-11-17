@@ -154,7 +154,8 @@ var tick_plugin_bits := 0
 var actions := {}
 ## The actions in the order they were added.
 var order := PackedStringArray()
-## The plugin actions in the order added: their bits.
+## The plugin actions in the order added: their bits ("" a bit free again: its action's plugin was
+## switched off, so the others keep theirs; a later add_action takes it).
 var plugin_actions := PackedStringArray()
 ## Action -> {source: true} while a device holds it.
 var _holds := {}
@@ -180,7 +181,8 @@ func _init(game_settings: GameSettings = null) -> void:
 ## its code going to the menus; in group "plugin" looked up after the menu_groups), cosmetic (true:
 ## it changes nothing in the race, such as a horn: no per-tick bit, never recorded), pad (default
 ## controller buttons, PAD_BUTTONS' names such as "face_top": what a controller plugin binds the
-## action to until the user remaps it)}. Its keys are the saved ones when settings.cfg has them; any
+## action to until the user remaps it), owner (its plugin; default the one whose code runs,
+## PluginHost.acting)}. Its keys are the saved ones when settings.cfg has them; any
 ## other than a cosmetic one gets the next per-tick bit (plugin_bit) whatever its group, which a
 ## replay's sidecar records. False, with a warning, when the name is taken or empty; a pad name not in
 ## PAD_BUTTONS warns and is left out.
@@ -198,10 +200,35 @@ func add_action(action: String, spec := {}) -> bool:
 		else:
 			push_warning("InputRouter: action %s: no controller button named %s." % [action, button])
 	entry["pad"] = pad
+	entry["owner"] = PluginHost.owner_or(str(spec.get("owner", "")))
 	_add(action, entry)
 	if not bool(spec.get("cosmetic", false)):
-		plugin_actions.append(action)
+		var free := plugin_actions.find("")
+		if free >= 0:
+			plugin_actions[free] = action
+		else:
+			plugin_actions.append(action)
 	return true
+
+
+## The actions plugin `owner` added gone (switched off, PluginHost.switch), with what holds them; their
+## bits free (plugin_actions), the other actions' bits as they were. Their saved keys stay in
+## settings.cfg for when it comes back.
+func remove_owner(owner: String) -> void:
+	if owner.is_empty():
+		return
+	for action: String in actions.keys():
+		if str(actions[action].get("owner", "")) != owner:
+			continue
+		actions.erase(action)
+		order.remove_at(order.find(action))
+		var bit := plugin_actions.find(action)
+		if bit >= 0:
+			plugin_actions[bit] = ""
+		for table: Dictionary in [_holds, _was, _pressed, _released]:
+			table.erase(action)
+	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
+		plugin_actions.remove_at(plugin_actions.size() - 1)
 
 
 ## The default controller buttons of `action` (add_action's pad, PAD_BUTTONS' names); none for the

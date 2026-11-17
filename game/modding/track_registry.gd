@@ -164,6 +164,13 @@ static func missing_pieces(plugin_host: PluginHost, track: Track) -> PackedStrin
 	return lines
 
 
+## Plugin `owner`'s pieces gone (switched off; their models go with ViewRegistry.remove_owner).
+func remove_owner(owner: String) -> void:
+	for k: String in pieces.keys():
+		if pieces[k]["plugin"] == owner:
+			pieces.erase(k)
+
+
 ## Everything let go (PluginHost.shutdown).
 func clear() -> void:
 	pieces = {}

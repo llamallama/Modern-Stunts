@@ -43,6 +43,8 @@ var _kinds := {}
 var _listeners := {}
 ## The plugin sounds' players playing, oldest first (untyped: a freed one is never read as a player).
 var _players: Array = []
+## A plugin sound's player (its instance id) -> the plugin that played it (PluginHost.acting).
+var _player_owner := {}
 var _song_player: AudioStreamPlayer
 
 
@@ -71,7 +73,7 @@ func add_backend(backend: Dictionary, owner := "") -> bool:
 	entry["label"] = str(backend.get("label", id))
 	if not (entry.get("available") is Callable):
 		entry["available"] = func() -> bool: return true
-	entry["owner"] = owner
+	entry["owner"] = PluginHost.owner_or(owner)
 	backends.append(entry)
 	return true
 
@@ -140,7 +142,21 @@ func event_kind(event_name: String) -> int:
 func on_event(kind: int, fn: Callable, owner := "") -> void:
 	if not _listeners.has(kind):
 		_listeners[kind] = []
-	_listeners[kind].append([fn, owner])
+	_listeners[kind].append([fn, PluginHost.owner_or(owner)])
+
+
+## Everything plugin `owner` put here gone (switched off, PluginHost.switch): its sound cards (Game
+## puts the game's own card back when its was on), its listeners, its sounds playing. The event kinds
+## stay: a name keeps its number all launch.
+func remove_owner(owner: String) -> void:
+	backends = backends.filter(func(b: Dictionary) -> bool: return b["owner"] != owner or str(b["owner"]).is_empty())
+	for kind: int in _listeners.keys():
+		_listeners[kind] = _listeners[kind].filter(func(l: Array) -> bool: return l[1] != owner)
+		if _listeners[kind].is_empty():
+			_listeners.erase(kind)
+	for p: Variant in _players.duplicate():
+		if is_instance_valid(p) and _player_owner.get((p as Object).get_instance_id(), "") == owner:
+			_end(p)
 
 
 ## TrackView after a tick: the tick's events to their listeners, unless `silent` (is_in_replay).
@@ -170,7 +186,9 @@ func emit(event: Array) -> void:
 ## is the plugin's to read or change (volume_db, pitch_scale) until it ends: it is freed when its
 ## sound has played out, stop or fade_out has ended it, or a new sound took its place (VOICES); keep
 ## it only to pass to the calls below (they take it untyped: an ended, freed one is nothing to do).
-func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer:
+## `owner` is the plugin it is of (default the one whose code runs, PluginHost.acting): switched off,
+## its sounds stop (remove_owner).
+func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0, owner := "") -> AudioStreamPlayer:
 	if stream == null or game == null or game.settings.effects() == 0:
 		return null
 	_players = _players.filter(func(p: Variant) -> bool: return is_instance_valid(p) and not (p as AudioStreamPlayer).is_queued_for_deletion())
@@ -184,6 +202,9 @@ func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPla
 	game.add_child(player)
 	player.play()
 	_players.append(player)
+	owner = PluginHost.owner_or(owner)
+	if owner != "":
+		_player_owner[player.get_instance_id()] = owner
 	return player
 
 
@@ -229,6 +250,7 @@ func stop_all() -> void:
 		if is_instance_valid(p):
 			_end(p)
 	_players.clear()
+	_player_owner.clear()
 
 
 ## `player` is one of the plugin sounds' players that has not ended.
@@ -252,6 +274,8 @@ func _fade(player: AudioStreamPlayer, delay: float, seconds: float) -> void:
 ## The player stopped, out of the list and freed.
 func _end(player: Variant) -> void:
 	_players.erase(player)
+	if is_instance_valid(player):
+		_player_owner.erase((player as Object).get_instance_id())
 	if is_instance_valid(player) and not (player as Node).is_queued_for_deletion():
 		(player as AudioStreamPlayer).stop()
 		(player as Node).queue_free()

@@ -28,6 +28,9 @@ extends RefCounted
 const LIGHTS := 0x2D
 ## The first material past the original's list: the first new colour.
 const FIRST_NEW := 129
+## The plugins of each new colour (add_colors; PluginHost.acting): material -> {plugin id: true}; a
+## colour goes when the last of them is switched off (remove_owner).
+static var color_owners := {}
 ## Every part name; "all" is every primitive.
 const PARTS := ["paint", "trim", "lights", "wheels", "lines", "spheres", "points", "all"]
 
@@ -118,6 +121,7 @@ static func add_colors(colors: Array) -> int:
 		for k in colors.size():
 			same = same and have.get(start + k) == colors[k]
 		if same:
+			_own(start, colors.size())
 			return start
 	var next := FIRST_NEW
 	for m: int in have:
@@ -127,7 +131,29 @@ static func add_colors(colors: Array) -> int:
 		return -1
 	for k in colors.size():
 		have[next + k] = colors[k]
+	_own(next, colors.size())
 	return next
+
+
+static func _own(start: int, count: int) -> void:
+	var owner := PluginHost.acting
+	for m in range(start, start + count):
+		var by: Dictionary = color_owners.get(m, {})
+		by[owner] = true
+		color_owners[m] = by
+
+
+## Plugin `owner`'s new colours given up (switched off, PluginHost.switch): each that no other plugin
+## added too gone from ShapeMesh.plugin_colors, its material free again.
+static func remove_owner(owner: String) -> void:
+	for m: int in color_owners.keys():
+		var by: Dictionary = color_owners[m]
+		if not by.has(owner):
+			continue
+		by.erase(owner)
+		if by.is_empty():
+			color_owners.erase(m)
+			ShapeMesh.plugin_colors.erase(m)
 
 
 ## [index, type, flags, materials' offset, paint jobs] per primitive of `bytes`; [] for no shape.

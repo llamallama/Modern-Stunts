@@ -43,6 +43,9 @@ extends StuntsPlugin
 ##                      sits on the wheel in the cockpit
 ##   _option_changed(plugin_id, key, value)
 ##                      CALL, a setting changed on a settings screen (any plugin's: check the id)
+##   _plugin_unloading() switched off live on the Plugins page: what the host does not hold goes
+##                      (the honk playing, the race's label and flash); its action, hooks and
+##                      options the host takes away
 ## Nothing here is a FILTER on the race (race_input), so the race's input and the replays stay the
 ## original's; the Horn action is cosmetic (add_action's cosmetic: no per-tick bit, never recorded).
 
@@ -210,6 +213,18 @@ func _race_frame(frame: Dictionary) -> void:
 	if cockpit:
 		_flash.place(wheel["hub"], (wheel["radius"] as Vector2).y)
 	_flash.set_glow(glow)
+
+
+## Switched off on the Plugins page: the honk stops and the race's label and flash go (the host takes
+## the Horn action, the hooks and the declared horns away itself).
+func _plugin_unloading() -> void:
+	_driving = false
+	_stop(-1.0)
+	for node: Node in [_label, _flash]:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_label = null
+	_flash = null
 
 
 func _option_changed(plugin_id: String, key: String, value: Variant) -> void:

@@ -336,6 +336,17 @@ static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: Pac
 	_check_sim(layer, [layer.key(file)])
 
 
+## Plugin `owner`'s layers gone, above and below, its files from code too (switched off,
+## PluginHost.switch): its cars leave the car menus.
+static func remove_plugin(owner: PluginInfo) -> void:
+	var before := _above.size() + _below.size()
+	_above = _above.filter(func(l: Layer) -> bool: return l.owner != owner)
+	_below = _below.filter(func(l: Layer) -> bool: return l.owner != owner)
+	if _above.size() + _below.size() != before or _memory.has(owner.id):
+		_memory.erase(owner.id)
+		version += 1
+
+
 ## Every plugin layer gone (PluginHost.shutdown); the cars/ folders stay.
 static func clear_plugins() -> void:
 	_above.clear()

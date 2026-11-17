@@ -17,7 +17,11 @@ extends RefCounted
 ##   _plugin_loaded()        right after the object is made: host, info and game are there (the
 ##                           options through get_option / set_option), with game.settings,
 ##                           game.sound (and its menu screen) up; no Menus yet
-##   _menus_ready(menus)     AWAIT: the menus made, before the title: their registries and config
+##   _menus_ready(menus)     AWAIT: the menus made, before the title (or at once when switched on
+##                           live, the menus there): their registries and config
+##   _plugin_unloading()     switched off live on the Plugins page: let go of what the host does not
+##                           hold (a signal connected, a node of its own, a rumble); the host then takes
+##                           every registry entry it owns away and lets the object go (PluginHost)
 ##   _game_quit()            CALL: the game about to quit, once: save here
 ##   _race_scene(scene), _race_frame(frame)
 ##                           CALL: a race's scene built, each picture drawn (PluginViews: nodes of
@@ -47,7 +51,7 @@ extends RefCounted
 ## `data_below` ones below, before _plugin_loaded; add_data adds another folder, add_file and
 ## add_chunk give a whole file or one chunk of a resource file from code (above); game_file reads a
 ## game file as the levels give it (the original's under the plugins'), game_res as a ResFile. They
-## stay while the game runs (a plugin that fails keeps them). Changing the race data of a car,
+## stay while the plugin is on (a plugin that fails keeps them; switched off, they go). Changing the race data of a car,
 ## driver or the track pieces there without plugins (a "simd", GAME.PRE's "wall" / "plan", an OPP
 ## file) makes the plugin a sim plugin (PluginInfo.sim_reason). load_sprite makes a 2D picture of
 ## the game's palette from an image file (Menus.main_picture, a dialog's background ...).
@@ -63,6 +67,10 @@ extends RefCounted
 ## Logs: log_info, log_warning and log_error put "[<id>] " before the text (tag). A plugin that
 ## cannot work calls fail(why): the host takes it out and the Plugins page says why.
 ##
+## Switching (PluginHost.switch): the Plugins page loads and unloads a plugin live. Every entry it put
+## in a registry is its own (the owner it gave, else the plugin whose code ran: PluginHost.acting) and
+## goes with it, what it changed in the menus' tables (Menus.screens, options_buttons ...) is put back;
+## anything else it made (a signal connection, a node, a timer) is _plugin_unloading's to undo.
 ## Views and sound (before the first race, in _plugin_loaded or _menus_ready; pass info.id as owner):
 ## game.views (ViewRegistry): the race's picture entries replaced or wrapped (sky_view, hud, dashboard,
 ## track_scenery, car_view, debris_view, track_mesh, shape_mesh, lighting; the two renderers draw the
@@ -92,6 +100,11 @@ var game: Game
 
 
 func _plugin_loaded() -> void:
+	pass
+
+
+## Switched off live (the Plugins page): undo what the host does not know of (see the header).
+func _plugin_unloading() -> void:
 	pass
 
 

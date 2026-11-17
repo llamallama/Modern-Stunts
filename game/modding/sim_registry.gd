@@ -234,6 +234,7 @@ func wrap(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
 func _join(routine_name: String, fn: Callable, order: int, owner: String, is_replace: bool) -> bool:
 	if owner.is_empty() and fn.get_object() is StuntsPlugin:
 		owner = (fn.get_object() as StuntsPlugin).info.id
+	owner = PluginHost.owner_or(owner)
 	var entry := routine(routine_name)
 	if entry.is_empty():
 		push_warning("%sno sim routine named \"%s\"; not joined." % [_tag(owner), routine_name])
@@ -253,6 +254,19 @@ func _join(routine_name: String, fn: Callable, order: int, owner: String, is_rep
 func remove_owner(owner: String) -> void:
 	for routine_name in _layers.keys():
 		_layers[routine_name] = _layers[routine_name].filter(func(e: Array) -> bool: return e[3] != owner)
+		if _layers[routine_name].is_empty():
+			_layers.erase(routine_name)
+
+
+## Everything plugin `owner` registered gone (switched off, PluginHost.switch): its layers, its entity
+## and attachment kinds, its state objects.
+func unload_owner(owner: String) -> void:
+	remove_owner(owner)
+	for table: Dictionary in [entity_kinds, attachment_kinds]:
+		for kind in table.keys():
+			if table[kind].get("owner", "") == owner:
+				table.erase(kind)
+	states = states.filter(func(e: Array) -> bool: return e[1] != owner)
 
 
 ## Routine `routine_name` as the race calls it: the default, or the plugins' layers over it.
@@ -299,6 +313,7 @@ func add_attachment_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 
 
 func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, owner: String) -> bool:
+	owner = PluginHost.owner_or(owner)
 	if kind.is_empty() or table.has(kind):
 		push_warning("%s%s kind %s %s; not added." % [_tag(owner), what, kind, "is taken" if not kind.is_empty() else "has no name"])
 		return false
@@ -312,6 +327,7 @@ func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, 
 ## `object`'s script variables kept by the race's state copies (StateCopy) beside the race's own, in
 ## the order registered: plain values (numbers, vectors, arrays and dictionaries of them).
 func register_state(object: Object, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
 	for entry: Array in states:
 		if entry[0] == object:
 			return

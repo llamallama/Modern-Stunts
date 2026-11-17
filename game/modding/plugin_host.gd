@@ -54,6 +54,25 @@ extends RefCounted
 ## still counts for any_sim_plugin_on; a replay records it as failed (replay_version).
 ## Quit (shutdown, Game after game_quit): the hooks, services and plugin objects let go (a plugin
 ## and the host hold each other) and the temporary data folder removed.
+## Live switching (switch, from the Plugins page; saved in settings.cfg at once, so the next launch
+## loads the same ones): on, its plugin.cfg is read again (PluginInfo.refresh: the API and the
+## features it requires checked), it and any plugin on that waited for it (its `depends`) are made,
+## _plugin_loaded run, then their menus_ready for the menus already made. Off, the plugins loaded that
+## depend on it go first, the last loaded first; each gets _plugin_unloading (to let go of what the
+## host does not hold: a signal, a node of its own, a rumble), then every entry it owns goes from every
+## registry: hooks, services, sim routine layers, entity and attachment kinds and state
+## (SimRegistry.unload_owner), track pieces (TrackRegistry), view entries, models, cameras and passes
+## (ViewRegistry), sound cards, listeners and sounds playing (SoundRegistry; the AdLib or MT-32 back
+## when its card was on), input actions and their holds (InputRouter), new car colours (CarPaint),
+## game files and so its cars (GameFiles), and what it changed in the menus' tables (MenuChanges: a
+## core entry it replaced put back); PluginInfo.reset_runtime, its object let go. Every registry keeps
+## each entry's owner: the one given, else the plugin whose code runs now (acting: set while the host
+## runs a plugin's _plugin_loaded, _plugin_unloading or a hook's callable). A plugin that counts for
+## replays (sim or track layers, a sim_reason, track pieces) switches only outside a race
+## (switch_problem): a race holds its routines. A plugin loaded live comes last in load order and its
+## hooks after the others' of the same order. An archive stays mounted when its plugins go off (Godot
+## cannot unmount), so switching one on again reuses it; discover_new finds plugins put in the search
+## folders since the launch (new archives mounted then).
 
 ## The plugin API this game offers; a plugin's manifest names the one it was written for.
 const API_VERSION := 1
@@ -138,12 +157,15 @@ const FEATURES := {
 	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
-const NOT_HOOKS := ["_plugin_loaded", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
+const NOT_HOOKS := ["_plugin_loaded", "_plugin_unloading", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
 const DATA_ROOT := "user://plugin_data"
 const DEFAULT_DIR := "res://plugins"
 ## A .pck's first four bytes ("GDPC").
 const PCK_MAGIC := 0x43504447
 const _NONE := []
+## The id of the plugin whose code the host runs now (its _plugin_loaded, _plugin_unloading or a
+## hook's callable), "" for none: the owner a registry records when none is given (owner_or).
+static var acting := ""
 
 var game: Game
 var settings: GameSettings
@@ -176,6 +198,13 @@ var _folder_source := {}
 ## A replay's race option values standing in for the settings' (use_race_options), and who set them.
 var _race_options := {}
 var _race_options_by := 0
+## The menus (set by menus_ready), which plugins switched on live get; null before.
+var menus: Menus
+## What each plugin changed in the menus' tables (MenuChanges).
+var menu_changes := MenuChanges.new()
+## The folders discover searched, for discover_new; the archives it saw (mounted or not).
+var _dirs := PackedStringArray()
+var _archives := {}
 
 
 func _init(owner: Game, game_settings: GameSettings) -> void:
@@ -190,6 +219,7 @@ static func search_dirs() -> PackedStringArray:
 
 ## The plugins of the game's own pack, then those in `dirs` (search_dirs, or --plugins-dir's).
 func discover(dirs: PackedStringArray) -> void:
+	_dirs = dirs
 	for folder in _folders(DEFAULT_DIR):
 		_folder_source[folder] = "the game's own files"
 		if FileAccess.file_exists(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg")):
@@ -203,7 +233,34 @@ func discover(dirs: PackedStringArray) -> void:
 		var archives := Array(DirAccess.get_files_at(base)).filter(func(f: String) -> bool: return f.get_extension().to_lower() in ["pck", "zip"])
 		archives.sort()
 		for file in archives:
+			_archives[base.path_join(file)] = true
 			_mount(base.path_join(file))
+
+
+## The plugins put in discover's folders since (folders with a plugin.cfg not found yet, archives not
+## seen yet: mounted as discover mounts them), found as discover finds them; the new ones.
+func discover_new() -> Array[PluginInfo]:
+	var before := found.size()
+	for base in _dirs:
+		for folder in _folders(base):
+			var dir := base.path_join(folder)
+			if FileAccess.file_exists(dir.path_join("plugin.cfg")) and not found.any(func(i: PluginInfo) -> bool: return i.dir == dir):
+				_add(dir.path_join("plugin.cfg"), dir, false)
+		if not DirAccess.dir_exists_absolute(base):
+			continue
+		var archives := Array(DirAccess.get_files_at(base)).filter(func(f: String) -> bool: return f.get_extension().to_lower() in ["pck", "zip"] and not _archives.has(base.path_join(f)))
+		archives.sort()
+		for file in archives:
+			_archives[base.path_join(file)] = true
+			_mount(base.path_join(file))
+	var out: Array[PluginInfo] = []
+	for i in range(before, found.size()):
+		var info := found[i]
+		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id)
+		if not info.problem.is_empty():
+			_skip(info, info.problem)
+		out.append(info)
+	return out
 
 
 ## Loads the plugins that are on, in order.
@@ -374,9 +431,188 @@ func hook_entries(hook_name: String) -> Array:
 	return out
 
 
-## Switches plugin `id` on or off for the next start (user://settings.cfg).
+## Switches plugin `id` on or off for the next start (user://settings.cfg), nothing loaded or
+## unloaded now (switch does both).
 func set_enabled(id: String, on: bool) -> void:
 	settings.set_plugin_enabled(id, on)
+
+
+## `owner`, or the plugin whose code runs now when it is "" (acting).
+static func owner_or(owner: String) -> String:
+	return owner if owner != "" else acting
+
+
+## Plugin `info` counts for replays and races (sim or track layers, a sim_reason, track pieces): it
+## switches only outside a race.
+static func changes_races(info: PluginInfo) -> bool:
+	return _counts_for_replay(info) or info.has_pieces
+
+
+## Why plugin `info` cannot be switched now, "" when it can: a race is there (Game.in_race) and it
+## changes races (changes_races).
+func switch_problem(info: PluginInfo) -> String:
+	if game != null and game.in_race() and changes_races(info):
+		return "switches only outside a race"
+	return ""
+
+
+## Plugin `info` switched on or off now, and so in settings.cfg for the next start (saved at once).
+## On: read again, made with any plugin on that waited for it, _plugin_loaded, then menus_ready with
+## the menus there. Off: the plugins depending on it first, the last loaded first, each unloaded (see
+## the header). Then Game.plugins_changed (the screen's files, the Options menu's buttons, the cars
+## picked). Nothing when switch_problem says why not.
+func switch(info: PluginInfo, on: bool) -> void:
+	if not switch_problem(info).is_empty() or info.id.is_empty():
+		return
+	settings.set_plugin_enabled(info.id, on)
+	info.was_on = on
+	if on:
+		if info.plugin == null:
+			info.refresh()
+			info.skipped = ""
+			info.failed = ""
+			if not info.problem.is_empty():
+				_skip(info, info.problem)
+			else:
+				var wanted: Array[PluginInfo] = [info]
+				await load_waiting(wanted)
+	else:
+		for other in _dependents(info):
+			_unload(other)
+			# still on: back with it (load_waiting), as the next launch skips it without it
+			other.skipped = "needs plugin %s, which is not loading" % info.id
+		_unload(info)
+		if game != null:
+			game.plugins_changed()
+
+
+## `wanted` and the plugins waiting for a dependency (skipped "needs plugin ..."), those on, not
+## loaded and without a problem that can load now (their dependencies loaded), loaded as load_enabled
+## orders them, then each one's menus_ready; again until no more load.
+func load_waiting(wanted: Array[PluginInfo]) -> void:
+	var made: Array[PluginInfo] = []
+	var changed := true
+	while changed:
+		changed = false
+		var pool := {}
+		for info in found:
+			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id) and (info in wanted or info.skipped.begins_with("needs plugin")):
+				pool[info.id] = info
+		for id in pool.keys():
+			var info: PluginInfo = pool[id]
+			for dep in info.depends:
+				var d := _find(dep)
+				if (d == null or d.plugin == null or not d.failed.is_empty()) and not pool.has(dep):
+					info.skipped = "needs plugin %s, %s" % [dep, "which is not loading" if d != null else "which is not there"]
+					pool.erase(id)
+					break
+		for info in _ordered(pool):
+			info.skipped = ""
+			wanted.erase(info)
+			_instantiate(info)
+			if info.plugin != null:
+				made.append(info)
+				changed = true
+	if menus != null:
+		for info in made:
+			for entry: Array in _hooks.get("menus_ready", _NONE).duplicate():
+				if entry[3] == info.id:
+					await _run_owned(entry, [menus])
+	if not made.is_empty() and game != null:
+		game.plugins_changed()
+		var card := settings.sound_backend()
+		for info in made:
+			if not card in GameSettings.CARDS and game.sound_card != card and str(game.sounds.find(card).get("owner", "")) == info.id and game.sounds.available(card):
+				game.switch_card(card, int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
+				if menus != null and menus.song.size() == 3:
+					game.sounds.play_song(menus.song)
+
+
+## The plugins loaded that depend on `info`, directly or through others: the last loaded first.
+func _dependents(info: PluginInfo) -> Array[PluginInfo]:
+	var off := {info.id: true}
+	var out: Array[PluginInfo] = []
+	var grew := true
+	while grew:
+		grew = false
+		for other in found:
+			if other.plugin != null and not off.has(other.id) and Array(other.depends).any(func(d: String) -> bool: return off.has(d)):
+				off[other.id] = true
+				out.append(other)
+				grew = true
+	out.sort_custom(func(a: PluginInfo, b: PluginInfo) -> bool: return _load_index(a) > _load_index(b))
+	return out
+
+
+## Where `info` is in load order (a failed one, out of loaded, by the order found after them).
+func _load_index(info: PluginInfo) -> int:
+	var at := loaded.find(info)
+	return at if at >= 0 else loaded.size() + found.find(info)
+
+
+## Plugin `info` taken out (switch's off; see the header): _plugin_unloading, then everything it
+## owns, its menu changes put back, its object let go.
+func _unload(info: PluginInfo) -> void:
+	var plugin := info.plugin
+	if plugin == null:
+		return
+	var was := acting
+	acting = info.id
+	plugin._plugin_unloading()
+	acting = was
+	var song_hook: bool = _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id)
+	if menus != null:
+		menu_changes.undo(menus, info.id)
+	for hook_name in _hooks.keys():
+		_hooks[hook_name] = _hooks[hook_name].filter(func(e: Array) -> bool: return e[3] != info.id)
+	if not joined("race_input"):
+		input_changed = false
+	for id in _services.keys():
+		if _services[id][1] == info.id:
+			_services.erase(id)
+	sim.unload_owner(info.id)
+	track.remove_owner(info.id)
+	if game != null:
+		game.views.remove_owner(info.id)
+		game.sounds.remove_owner(info.id)
+		if game.input != null:
+			game.input.remove_owner(info.id)
+	CarPaint.remove_owner(info.id)
+	GameFiles.remove_plugin(info)
+	loaded.erase(info)
+	plugin.host = null
+	info.plugin = null
+	info.reset_runtime()
+	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
+		# its card was on: the game's own, as the next launch picks it
+		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
+		song_hook = true
+	if song_hook and game != null and menus != null and menus.song.size() == 3:
+		game.sounds.play_song(menus.song)
+	print("Plugin %s switched off." % info.id)
+
+
+## menus_ready with `the_menus`: each plugin's callable awaited in turn, what it changes in the menus'
+## tables recorded as its own (MenuChanges). Game, before the title.
+func menus_ready(the_menus: Menus) -> void:
+	menus = the_menus
+	for entry: Array in _hooks.get("menus_ready", _NONE):
+		await _run_owned(entry, [menus])
+
+
+## A hook entry's callable awaited with `args` as its plugin's code (acting), its menu changes
+## recorded.
+func _run_owned(entry: Array, args: Array) -> void:
+	var fn: Callable = entry[2]
+	if not fn.is_valid():
+		return
+	var before := MenuChanges.snapshot(menus) if menus != null else {}
+	var was := acting
+	acting = entry[3]
+	await fn.callv(args)
+	acting = was
+	if menus != null:
+		menu_changes.record(menus, before, entry[3])
 
 
 func is_enabled(id: String) -> bool:
@@ -435,7 +671,10 @@ func run_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
+			var was := acting
+			acting = entry[3]
 			await fn.callv(args)
+			acting = was
 
 
 ## Runs CALL hook `hook_name`'s callables with `args`, none awaited.
@@ -444,7 +683,10 @@ func call_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
+			var was := acting
+			acting = entry[3]
 			fn.callv(args)
+			acting = was
 
 
 ## FILTER hook `hook_name`: `value` through each callable in turn (fn(value, args...) returns the
@@ -459,7 +701,10 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 		if not fn.is_valid():
 			continue
 		var before: Variant = value
+		var was := acting
+		acting = entry[3]
 		var out: Variant = fn.callv([value] + args)
+		acting = was
 		var t := typeof(value)
 		var u := typeof(out)
 		if u == t:
@@ -538,6 +783,8 @@ func shutdown() -> void:
 	sim.clear()
 	track.clear()
 	_services = {}
+	menu_changes.clear()
+	menus = null
 	loaded.clear()
 	for info in found:
 		if info.plugin != null:
@@ -749,7 +996,13 @@ func _instantiate(info: PluginInfo) -> void:
 		GameFiles.add_folder(info, info.dir.path_join(folder), true)
 	for folder in info.data_below:
 		GameFiles.add_folder(info, info.dir.path_join(folder), false)
+	var before := MenuChanges.snapshot(menus) if menus != null else {}
+	var was := acting
+	acting = info.id
 	plugin._plugin_loaded()
+	acting = was
+	if menus != null:
+		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
 		return
 	for hook in HOOKS:

@@ -79,9 +79,13 @@ var _entries := {}
 var _defaults := {}
 ## name -> the plugin that replaced it last ("" the game).
 var _owners := {}
+## name -> [[make, owner], ...]: the replacements in the order made, each wrapping the one before.
+var _layers := {}
+## Element and terrain id -> [[make, owner], ...]: the last set is drawn, an earlier one back when the
+## last one's plugin is switched off.
 var _element_models := {}
 var _terrain_models := {}
-## "plugin/piece" (TrackRegistry.key) -> [make, owner]: plugin track pieces' models.
+## "plugin/piece" (TrackRegistry.key) -> [[make, owner], ...]: plugin track pieces' models.
 var _piece_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
@@ -115,9 +119,44 @@ func replace(entry: String, make: Callable, owner := "") -> bool:
 	if not ENTRIES.has(entry):
 		push_warning("%sno view entry named \"%s\"; not replaced." % [_tag(owner), entry])
 		return false
-	_entries[entry] = make.bind(_entries[entry])
-	_owners[entry] = owner
+	var layers: Array = _layers.get(entry, [])
+	layers.append([make, PluginHost.owner_or(owner)])
+	_layers[entry] = layers
+	_rebuild(entry)
 	return true
+
+
+## Entry `entry`'s Callable: today's, wrapped by each replacement in turn.
+func _rebuild(entry: String) -> void:
+	var fn: Callable = _defaults[entry]
+	var layers: Array = _layers.get(entry, _NONE)
+	for layer: Array in layers:
+		fn = (layer[0] as Callable).bind(fn)
+	_entries[entry] = fn
+	if layers.is_empty():
+		_owners.erase(entry)
+		_layers.erase(entry)
+	else:
+		_owners[entry] = layers[-1][1]
+
+
+## Everything plugin `owner` put here gone (switched off, PluginHost.switch): its replacements (the
+## entries rebuilt from today's with the others' wraps), its models (an earlier one drawn again), its
+## cameras and its passes.
+func remove_owner(owner: String) -> void:
+	for entry: String in _layers.keys():
+		_layers[entry] = _layers[entry].filter(func(l: Array) -> bool: return l[1] != owner)
+		_rebuild(entry)
+	for table: Dictionary in [_element_models, _terrain_models, _piece_models]:
+		for k: Variant in table.keys():
+			table[k] = table[k].filter(func(m: Array) -> bool: return m[1] != owner)
+			if table[k].is_empty():
+				table.erase(k)
+	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
+	var before := passes.size()
+	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
+	if passes.size() != before:
+		_build_post()
 
 
 ## Renderer `entry` ("shape_mesh" or "track_mesh") for `data` from Game's registry, today's without one.
@@ -158,23 +197,35 @@ func _fits(entry: String, obj: Variant) -> bool:
 
 ## Track element `id`'s drawing made by `make(info) -> Node3D` (see the header), for plugin `owner`.
 func set_element_model(id: int, make: Callable, owner := "") -> void:
-	_element_models[id] = [make, owner]
+	_push(_element_models, id, make, owner)
 
 
 ## Terrain `id`'s drawing made by `make(info) -> Node3D`, for plugin `owner`.
 func set_terrain_model(id: int, make: Callable, owner := "") -> void:
-	_terrain_models[id] = [make, owner]
+	_push(_terrain_models, id, make, owner)
 
 
 ## Plugin track piece `piece_key` ("plugin/piece")'s drawing made by `make(info) -> Node3D`, for
 ## plugin `owner`.
 func set_piece_model(piece_key: String, make: Callable, owner := "") -> void:
-	_piece_models[piece_key] = [make, owner]
+	_push(_piece_models, piece_key, make, owner)
+
+
+func _push(table: Dictionary, key: Variant, make: Callable, owner: String) -> void:
+	var list: Array = table.get(key, [])
+	list.append([make, PluginHost.owner_or(owner)])
+	table[key] = list
+
+
+## The model drawn of `table`'s `key`: [make, owner] (the last set), [] none.
+static func _top(table: Dictionary, key: Variant) -> Array:
+	var list: Array = table.get(key, _NONE)
+	return list[-1] if not list.is_empty() else _NONE
 
 
 ## The make callable of piece `piece_key`'s model (to wrap it), an empty Callable for none.
 func piece_model_of(piece_key: String) -> Callable:
-	var entry: Array = _piece_models.get(piece_key, _NONE)
+	var entry: Array = _top(_piece_models, piece_key)
 	return entry[0] if not entry.is_empty() else Callable()
 
 
@@ -185,14 +236,14 @@ func has_models() -> bool:
 ## The plugin's node for element (`terrain` false) or terrain `id` at `info`, null when it has none
 ## (the original's drawing then).
 func model(terrain: bool, id: int, info: Dictionary) -> Node3D:
-	var entry: Array = (_terrain_models if terrain else _element_models).get(id, _NONE)
+	var entry: Array = _top(_terrain_models if terrain else _element_models, id)
 	return _make(entry, info, "%s model %d" % ["terrain" if terrain else "element", id])
 
 
 ## The node of plugin track piece `piece_key`'s model at `info`, null when it has none (its stand-in's
 ## drawing then).
 func piece_model(piece_key: String, info: Dictionary) -> Node3D:
-	return _make(_piece_models.get(piece_key, _NONE), info, "track piece %s" % piece_key)
+	return _make(_top(_piece_models, piece_key), info, "track piece %s" % piece_key)
 
 
 func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
@@ -224,7 +275,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 	var entry := camera.duplicate()
 	entry["like"] = clampi(int(camera.get("like", 2)), 0, CameraRig.MODES - 1)
 	entry["label"] = str(camera.get("label", id))
-	entry["owner"] = owner
+	entry["owner"] = PluginHost.owner_or(owner)
 	cameras.append(entry)
 	return true
 
@@ -238,7 +289,7 @@ func add_pass(id: String, material: Material, order := 0, owner := "", scope := 
 		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [_tag(owner), id, scope])
 		scope = SCOPE_BOTH
 	remove_pass(id)
-	passes.append({"id": id, "material": material, "order": order, "owner": owner, "seq": _seq, "scope": scope})
+	passes.append({"id": id, "material": material, "order": order, "owner": PluginHost.owner_or(owner), "seq": _seq, "scope": scope})
 	_seq += 1
 	passes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["order"] < b["order"] or (a["order"] == b["order"] and a["seq"] < b["seq"]))
 	_build_post()

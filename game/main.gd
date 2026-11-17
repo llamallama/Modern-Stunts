@@ -143,12 +143,9 @@ func _ready() -> void:
 	var saved_card := settings.sound_backend()
 	if not flags.has("sound") and not saved_card in GameSettings.CARDS and sounds.available(saved_card):
 		switch_card(saved_card, music, effects)  # a plugin's card, kept
-	await plugins.run_hook("menus_ready", [menus])
+	await plugins.menus_ready(menus)
 	_sync_files()
-	if not plugins.found.is_empty() and menus.screens.has("plugins"):
-		menus.options_buttons.append({"id": "plugins"})
-	if not menus.extras.is_empty() and menus.screens.has("extras"):
-		menus.add_option({"id": "extras", "label": "Extras", "run": func(_menu: OptionsMenu, cfg: Dictionary) -> Variant: return await menus.open("extras", cfg)}, "plugins")
+	_plugin_buttons(menus)
 	if Debug.ENABLED and flags.has("rpl"):
 		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
 		# --rpl-play plays it from its start at once
@@ -194,6 +191,44 @@ func _sync_files() -> void:
 	var pvs := ResFile.load_file(_screen.data_dir.path_join("SDMAIN.PVS"))
 	var pal := StuntsData._parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
 	_screen.reload_files(pal)
+
+
+## Plugins switched on or off live (PluginHost.switch): the screen's files read again, the Options
+## menu's Plugins and Extras buttons as there are plugins and Extras entries, and a car picked that is
+## no longer there (a plugin's) back to the default one (config's).
+func plugins_changed() -> void:
+	_sync_files()
+	var menus := plugins.menus if plugins != null else null
+	if menus == null:
+		return
+	_plugin_buttons(menus)
+	var ids := StuntsData.car_ids(data_dir())
+	if not str(menus.config["car"]) in ids:
+		menus.config["car"] = "COUN"
+		menus.config["paint"] = 0
+	if str(menus.config["opp_car"]) != "" and not str(menus.config["opp_car"]) in ids:
+		menus.config["opp_car"] = menus.config["car"]
+		menus.config["opp_paint"] = 0
+
+
+## The Options menu's Plugins button (last) when any plugin is found, and its Extras button (before
+## Plugins) while Menus.extras has an entry.
+func _plugin_buttons(menus: Menus) -> void:
+	var at := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "plugins" and not b.has("run"))
+	if at < 0 and not plugins.found.is_empty() and menus.screens.has("plugins"):
+		menus.options_buttons.append({"id": "plugins"})
+	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
+	var want := not menus.extras.is_empty() and menus.screens.has("extras")
+	if want and extras < 0:
+		menus.add_option({"id": "extras", "core": true, "label": "Extras", "run": func(_menu: OptionsMenu, cfg: Dictionary) -> Variant: return await menus.open("extras", cfg)}, "plugins")
+	elif not want and extras >= 0:
+		menus.options_buttons.remove_at(extras)
+
+
+## A race is there (driven, its replay panel, or kept for View Replay after it): plugins that change
+## races do not switch then (PluginHost.switch_problem).
+func in_race() -> bool:
+	return _race != null and is_instance_valid(_race)
 
 
 ## The plugins' game_quit, once, then the plugins let go.

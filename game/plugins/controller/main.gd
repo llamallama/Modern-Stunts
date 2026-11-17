@@ -113,6 +113,15 @@ func _game_quit() -> void:
 	stop_rumble()
 
 
+## Switched off on the Plugins page: as at quit, and every controller's held actions let go (the host
+## takes its service and the Controls button's pages away).
+func _plugin_unloading() -> void:
+	_game_quit()
+	for device: int in _devices:
+		game.input.release_source("joy%d" % device)
+	_devices.clear()
+
+
 func _input_frame(input: InputRouter, delta: float) -> void:
 	_watch_end()
 	if input.order.size() != _action_count:
