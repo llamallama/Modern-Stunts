@@ -15,7 +15,8 @@ extends RefCounted
 ## only) and the graphics levels (show_graphic_levels_menu; the game has no detail settings).
 ## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
 ## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
-## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms).
+## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
+## plugins add to: the button goes to the next one there (SoundRegistry.next_backend), greyed when none.
 ## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
 ## The buttons are Menus.options_buttons, which plugins add to; when any plugin is found the last is
 ## Plugins (PluginsPage, screen "plugins"; not in the original), and the box then keeps the top of
@@ -58,14 +59,17 @@ func run(config: Dictionary) -> Variant:
 			continue
 		match button.get("id", ""):
 			"card":
-				menus.game.switch_card("ad" if _mt32() else "mt", int(config["music"]), int(config["sound_effects"]))
-				menus.game.settings.set_sound_card("mt" if _mt32() else "ad")
-				if menus.song.size() == 3:
-					menus.game.sound.play_song(menus.song[0], menus.song[1], menus.song[2])
+				var next := menus.game.sounds.next_backend(menus.game.sound_card)
+				if next != "":
+					menus.game.switch_card(next, int(config["music"]), int(config["sound_effects"]))
+					menus.game.settings.set_sound_card(menus.game.sound_card)
+					if menus.song.size() == 3:
+						menus.game.sounds.play_song(menus.song)
 				initial = pick
 			"music":
 				config["music"] = menus.game.sound.toggle_music() if menus.game.sound != null else int(config["music"]) ^ 1
 				menus.game.settings.set_music(int(config["music"]))
+				menus.game.sounds.set_music(int(config["music"]))
 				await Dialog.show(screen, 4, true, Menus.text(menus.main_res, "mon" if int(config["music"]) != 0 else "mof"), -1, -1, Dialog.BORDER_COLOUR)
 			"sound":
 				config["sound_effects"] = menus.game.sound.toggle_effects() if menus.game.sound != null else int(config["sound_effects"]) ^ 1
@@ -131,7 +135,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 			if k == segments.size() - 1 and i < buttons.size() - 1 and not (segment.ends_with("]") or segment.ends_with("}")):
 				segment += "]"
 		elif button.get("id", "") == "card" and not button.has("label"):
-			segment = "[Sound card: %s]" % ("MT-32" if _mt32() else "AdLib")
+			segment = "[Sound card: %s]" % _card_label()
 		elif button.get("id", "") == "plugins" and not button.has("label"):
 			segment = "[Plugins]"
 		else:
@@ -156,7 +160,7 @@ func _top(text: String, mop: String) -> int:
 ## without a run Callable always.
 func _greyed(button: Dictionary) -> bool:
 	if button.get("id", "") == "card" and not button.has("greyed"):
-		return not _mt32() and Sound.mt32_roms().is_empty()
+		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
 	if not _core(button) and not (button.get("run") is Callable):
 		return true
 	var greyed: Variant = button.get("greyed", false)
@@ -175,9 +179,9 @@ static func _index(buttons: Array[Dictionary], id: String) -> int:
 	return -1
 
 
-## The game's sound is the MT-32's.
-func _mt32() -> bool:
-	return menus.game.sound is Sound and (menus.game.sound as Sound).driver == "mt15"
+## The sound card's label: "AdLib", "MT-32" or a plugin's.
+func _card_label() -> String:
+	return menus.game.sounds.label(menus.game.sound_card)
 
 
 ## mop with the sound card button after its third one (Sound effects): the original's buttons' text.
@@ -187,7 +191,7 @@ func _with_card(text: String) -> String:
 		at = text.find("[", at + 1)
 		if at < 0:
 			return text
-	return text.insert(at, "[Sound card: %s]" % ("MT-32" if _mt32() else "AdLib"))
+	return text.insert(at, "[Sound card: %s]" % _card_label())
 
 
 ## locate_shape_alt + copy_string: a resource chunk as text (up to its first 0).

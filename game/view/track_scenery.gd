@@ -23,6 +23,10 @@ var _shown_paint := 0
 ## Placed shapes: {node, name, rotation, unk, groups: [[line mask, node]], sector: the view sector its
 ## polygons were last given, -1 near, -2 none yet}.
 var placed: Array[Dictionary] = []
+## Set by TrackView: the plugins' track models (ViewRegistry.model), null or empty for none; and the
+## nodes they made (not in `placed`: no view sectors, no animated paint).
+var models: ViewRegistry
+var plugin_models: Array[Node3D] = []
 
 
 ## The shapes are added to `parent`.
@@ -60,6 +64,8 @@ func _build_terrain() -> void:
 			if item_at(col, row) != 0 and (t == 6 or (t >= 7 and t <= 10)):
 				continue
 			var entry: Array = TrackObjects.TERRAIN[t]
+			if _plugin_model(true, t, t, t, col, row, entry[1], HILL_HEIGHT if t == 6 else 0.0, 0):
+				continue
 			place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0)
 
 
@@ -111,12 +117,33 @@ func _build_items() -> void:
 			var height := HILL_HEIGHT if terrain == 6 else 0.0
 			if terrain == 6:
 				_build_hill_base(obj[4], col, row)
+			if _plugin_model(false, id, item_at(col, row), terrain, col, row, obj[1], height, obj[4]):
+				continue  # the element and its overlay are the plugin's
 			_add_object(obj, col, row, height)
 			var overlay: int = obj[2]
 			if overlay != 0:
 				# the overlay (a road under the finish line or a span, a slope under a span)
 				# must sit at the same height as its neighbours or seams show at tile joins
 				_add_object(_overlay_object(overlay), col, row, height)
+
+
+## A plugin's model for element or terrain `id` (ViewRegistry.model) put where the original's shape
+## would be (a multi-tile element on its tiles' shared corner); false when it has none.
+func _plugin_model(terrain: bool, id: int, track_id: int, terrain_id: int, col: int, row: int, rotation: int, height: float, span: int) -> bool:
+	if models == null or not models.has_models():
+		return false
+	var x := col + 0.5 + (0.5 if span & 2 else 0.0)
+	var z := row + 0.5 - (0.5 if span & 1 else 0.0)
+	var pos := Vector3(x * TILE, height * ShapeMesh.SCALE, -z * TILE)
+	var node := models.model(terrain, id, {"id": id, "track_id": track_id, "terrain": terrain_id, "col": col, "row": row,
+		"rotation": rotation, "height": height, "position": pos, "span": span})
+	if node == null:
+		return false
+	node.position = pos
+	node.rotation.y = -TAU * float(rotation) / 1024.0
+	_parent.add_child(node)
+	plugin_models.append(node)
+	return true
 
 
 ## Overlay indexes at or past the end of the element table address the terrain

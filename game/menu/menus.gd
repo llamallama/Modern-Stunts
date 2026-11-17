@@ -157,13 +157,13 @@ func run() -> void:
 ## "skidms", "TITL" (the game's sound: Game.sound; none without it).
 func file_load_audiores(song_file: String, voice: String, part: String) -> void:
 	song = PackedStringArray([song_file, voice, part])
-	if game.sound != null:
-		game.sound.play_song(song_file, voice, part)
+	game.sounds.play_song(song)  # the card's (Game.sound), or a plugin's (the menu_song hook)
 
 
 ## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
 	song = PackedStringArray()
+	game.sounds.stop_song()
 	if game.sound == null:
 		return
 	game.sound.stop_song()
@@ -180,7 +180,7 @@ func audio_unload() -> void:
 
 ## is_audioloaded.
 func is_audioloaded() -> bool:
-	return game.sound != null and game.sound.song_loaded()
+	return (game.sound != null and game.sound.song_loaded()) or game.sounds.song_playing()
 
 
 ## call_exitlist2: the program ends once the screen running returns.

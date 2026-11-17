@@ -25,6 +25,12 @@ func end_race() -> void:
 	pass
 
 
+## A plugin's sound (SoundRegistry.play_effect): the original's sound effect `effect` (audio_unk3's
+## number) on car `car`'s voice now; false when it cannot (the original never calls this).
+func play_effect(_effect: int, _car: int) -> bool:
+	return false
+
+
 ## A replay stopped or playing (is_in_replay then audio_carstate): stopped, the cars are silent and the
 ## ticks run to catch up make no sound.
 func set_stopped(_on: bool) -> void:

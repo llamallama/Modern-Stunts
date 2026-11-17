@@ -17,6 +17,10 @@ extends Node
 ## race_start (run_game), race_restart (Re-Start Driving), race_resume (Continue Driving), race_end
 ## (the drive's end or the demo's), replay_start (Load Replay, View Replay, the demo); and game_quit,
 ## once, before the game quits, after which the plugins are let go (PluginHost.shutdown).
+## Plugins fill `views` (ViewRegistry: the race's picture, cameras, post-process passes, put over the
+## whole picture once the menus are made) and `sounds` (SoundRegistry: the sound cards, plugin sounds,
+## menu songs); every race gets them. A sound card a plugin brings, kept in settings.cfg, is made once
+## the plugins are loaded (the AdLib until then).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 ## Flags that still show the menus.
@@ -42,6 +46,11 @@ var _sound_player := SoundPlayer.new()
 var settings := GameSettings.new()
 ## The plugins found and running; null on the direct way to a race.
 var plugins: PluginHost
+## The race's picture as tables plugins add to (ViewRegistry), and the sound's (SoundRegistry).
+var views := ViewRegistry.new()
+var sounds := SoundRegistry.new()
+## The id of `sound` in `sounds` ("ad", "mt" or a plugin's).
+var sound_card := "ad"
 ## The window was given by --window: it is not saved.
 var _window_from_flag := false
 ## What the plugins are told about the race on screen (race_start ...), set when it is made.
@@ -94,6 +103,8 @@ func _ready() -> void:
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
 	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", settings.sound_card())))
+	sound_card = SoundRegistry.id_of(sound, "ad")
+	sounds.game = self
 	var music := sound.toggle_music() if settings.music() == 0 else 1
 	var effects := sound.toggle_effects() if settings.effects() == 0 else 1
 	if sound.ok:
@@ -106,6 +117,10 @@ func _ready() -> void:
 	elif not scripted:
 		plugins.discover(PluginHost.search_dirs())
 	plugins.load_enabled()
+	sounds.host = plugins
+	var saved_card := settings.sound_backend()
+	if not flags.has("sound") and not saved_card in GameSettings.CARDS and not sounds.find(saved_card).is_empty():
+		switch_card(saved_card, music, effects)
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
 	menus.config["music"] = music
@@ -113,6 +128,7 @@ func _ready() -> void:
 	await plugins.run_hook("menus_ready", [menus])
 	if not plugins.found.is_empty() and menus.screens.has("plugins"):
 		menus.options_buttons.append({"id": "plugins"})
+	views.attach_post(self)
 	if Debug.ENABLED and flags.has("rpl"):
 		# --rpl=FILE (debug): the replay as the options' Load Replay plays it, then the menus;
 		# --rpl-play plays it from its start at once
@@ -191,17 +207,20 @@ func _remember_window() -> void:
 
 
 ## The Options menu's sound card (a deviation: the original picks it only at launch, with /s): the
-## sound stopped, Sound with `card` ("ad" or "mt"; the AdLib when that fails) in Game.sound, the
+## sound stopped, backend `card` of `sounds` ("ad", "mt" or a plugin's; the AdLib when that fails) in
+## Game.sound (its id in sound_card), the
 ## music and sound effect switches `music` and `effects` (1 on) set on it, then playing.
 func switch_card(card: String, music: int, effects: int) -> void:
 	_sound_player.stop()
 	if sound != null:
 		sound.end_race()
-	var next := Sound.new(_screen.data_dir, Sound.NATIVE, false, card)
-	if not next.ok and card != "ad":
+	var next := sounds.make(card, _screen.data_dir)
+	if (next == null or not next.ok) and card != "ad":
 		push_error("No sound with %s (see the warning above)." % card)
 		next = Sound.new(_screen.data_dir)
+		card = "ad"
 	sound = next
+	sound_card = SoundRegistry.id_of(sound, card)
 	if music == 0:
 		sound.toggle_music()
 	if effects == 0:
@@ -243,6 +262,7 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_race.from_menu = true
 	_race.sound = sound
+	_give_tables(_race)
 	var opponent := int(config["opponent"])
 	_race_about = {
 		"track": str(config["track"]), "track_file": "" if config.get("track_data") is Track else _track_file(config),
@@ -299,6 +319,7 @@ func _new_replay_race(replay: ReplayFile) -> void:
 		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
 	_race.from_menu = true
 	_race.sound = sound
+	_give_tables(_race)
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
 		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,
@@ -351,6 +372,14 @@ func resume_race(restart: bool) -> TrackView:
 	else:
 		_tell("race_resume", {"replay": false, "demo": false, "ticks": _race.race.state.game_frame})
 	return await _until_left()
+
+
+## A race gets the plugins' tables; a plugin's menu song stops, as begin_race stops the card's.
+func _give_tables(race: TrackView) -> void:
+	race.views = views
+	race.plugins = plugins
+	race.sounds = sounds
+	sounds.stop_song()
 
 
 func _until_left() -> TrackView:

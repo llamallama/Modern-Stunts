@@ -194,6 +194,8 @@ func tick(race: Race) -> void:
 	# the sounds started during the tick: update_crash_state and update_player_state play them only
 	# outside replays and once audio_carstate has run (byte_459D8)
 	for e in race.state.sound_events:
+		if e[0] >= RaceState.SOUND_PLUGIN:
+			continue  # a plugin's (SoundRegistry), not the original's
 		var handle := _get_var("word_43964" if e[1] == 0 else "word_4408C")
 		if _get_byte("is_in_replay") != 0:
 			continue
@@ -204,6 +206,19 @@ func tick(race: Race) -> void:
 			_call("audio_unk3", [e[2] & 0xFF, handle])  # it checks byte_459D8 itself
 	_call("audio_carstate", [])
 	_m.unlock()
+
+
+## A plugin's sound: audio_unk3(effect, the car's engine handle) during a race outside a stopped
+## replay, as update_player_state plays a hit (it checks byte_459D8 itself). Not the original's.
+func play_effect(effect: int, car: int) -> bool:
+	if not _racing or (car == 1 and _race_ref.opponent == null):
+		return false
+	_m.lock()
+	var played := _get_byte("is_in_replay") == 0
+	if played:
+		_call("audio_unk3", [effect & 0xFF, _get_var("word_43964" if car == 0 else "word_4408C")])
+	_m.unlock()
+	return played
 
 
 ## file_load_audiores (seg008): the voice file `voice` (load_voice_file: e.g. "skidms", ADSKIDMS.VCE for
