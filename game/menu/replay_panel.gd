@@ -61,7 +61,8 @@ const MAIN_MENU := 7
 ## (dashb_toggle), the replay bar while driving (replaybar_toggle), the next camera mode, the graphic
 ## levels (show_graphic_levels_menu; greyed, a deviation: the game has no detail settings) and following the
 ## opponent (followOpponentFlag, greyed without one); then the plugins' Menus.display_options (none:
-## the original's dialog).
+## the original's dialog), whose entries with "stay" show the dialog again on them once the race is
+## drawn with their change; the original's items close it.
 const DISPLAY_KEYS := ["d", "r", "c", "", "t"]
 const FOLLOW_ITEM := 4
 const GRAPHICS_ITEM := 3
@@ -464,19 +465,30 @@ func _menu() -> String:
 			await _save()
 		DISPLAY_OPTIONS:
 			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
-			var off := [0, 0, 0, 0, 0]
-			off[GRAPHICS_ITEM] = 1  # a deviation: no detail settings
-			if race.opponent == null:
-				off[FOLLOW_ITEM] = 1
-			var entries := menus.display_options.duplicate()
-			for entry: Dictionary in entries:
-				off.append(1 if _greyed(entry) else 0)
-			var item := await Dialog.show(screen, 2, true, _display_text(Menus.text(_game_res, "mdo"), entries), -1, -1, Dialog.BORDER_COLOUR, off, 0)
-			await screen.check_input()
-			if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
-				_view.replay_key(DISPLAY_KEYS[item])
-			elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
-				await entries[item - DISPLAY_KEYS.size()]["run"].call(self, _config)
+			# a plugin entry with "stay" shows the dialog again on it, the race drawn with its change first
+			var focus := 0
+			while true:
+				var off := [0, 0, 0, 0, 0]
+				off[GRAPHICS_ITEM] = 1  # a deviation: no detail settings
+				if race.opponent == null:
+					off[FOLLOW_ITEM] = 1
+				var entries := menus.display_options.duplicate()
+				for entry: Dictionary in entries:
+					off.append(1 if _greyed(entry) else 0)
+				var item := await Dialog.show(screen, 2, true, _display_text(Menus.text(_game_res, "mdo"), entries), -1, -1, Dialog.BORDER_COLOUR, off, focus)
+				await screen.check_input()
+				if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
+					_view.replay_key(DISPLAY_KEYS[item])
+				elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
+					var picked: Dictionary = entries[item - DISPLAY_KEYS.size()]
+					await picked["run"].call(self, _config)
+					if picked.get("stay", false):
+						_view.replay_redraw = true
+						await screen.frame()
+						await screen.frame()
+						focus = item
+						continue
+				break
 			_view.replay_redraw = true
 	return ""  # Return to REPLAY, Esc, Load and Save REPLAY
 

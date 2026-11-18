@@ -72,8 +72,9 @@ var screens := {
 var extras: Array[Dictionary] = []
 ## The in-race Display Options' plugin entries (ReplayPanel; not in the original), buttons after
 ## GAME.PRE "mdo"'s own, in order: {"id", "label": String or Callable() -> String, "greyed" (optional:
-## bool or Callable() -> bool), "run": Callable(panel: ReplayPanel, config: Dictionary)}; run is
-## awaited once the dialog has closed, then the race is drawn again. The label is shown without dialog
+## bool or Callable() -> bool), "run": Callable(panel: ReplayPanel, config: Dictionary), "stay"
+## (optional bool)}; run is awaited once the dialog has closed, then the race is drawn again, and with
+## stay the dialog shows again on that entry (labels and greying read anew). The label is shown without dialog
 ## control characters and cut to fit (PluginsPage.fit); one without a run Callable is greyed. With
 ## none the dialog is the original's. add_display_option puts one in.
 var display_options: Array[Dictionary] = []
