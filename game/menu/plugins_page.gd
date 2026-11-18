@@ -8,8 +8,6 @@ extends RefCounted
 ## plugins put in the search folders since the launch (PluginHost.discover_new) and loads those on. A
 ## plugin that can never load (PluginInfo.problem) is greyed with why; one that changes races (sim or
 ## track) is greyed while a race is there (PluginHost.switch_problem: "switches only outside a race");
-## one always on (PluginInfo.always_on, the controller plugin) has no switch: a pick opens its settings,
-## greyed without any;
 ## one on that did not load says "not loaded" and why (PluginInfo.skipped), one that took itself out
 ## "failed" and why (PluginInfo.failed). Done or Esc goes back. A plugin with settings
 ## (PluginInfo.options) asks first: Switch On / Off, Settings (its settings screen, screen
@@ -45,9 +43,7 @@ func run(_config: Dictionary) -> Variant:
 		var greyed := []
 		for info in infos:
 			text += "[%s]" % fit(screen.font, _label(host, info))
-			# an always-on plugin: only its settings, when it has any
-			var open: bool = host.switch_problem(info).is_empty() or (info.always_on and not info.options.is_empty() and menus.screens.has("plugin_settings"))
-			greyed.append(0 if info.problem.is_empty() and open else 1)
+			greyed.append(0 if info.problem.is_empty() and host.switch_problem(info).is_empty() else 1)
 		text += "}"
 		var more := -1
 		if pages > 1:
@@ -70,9 +66,6 @@ func run(_config: Dictionary) -> Variant:
 			initial = -2
 		elif greyed[pick] == 0:
 			var info: PluginInfo = infos[pick]
-			if info.always_on:
-				await _settings(info, _config)
-				continue
 			if info.options.is_empty() or not menus.screens.has("plugin_settings"):
 				await host.switch(info, not host.is_enabled(info.id))
 				continue
@@ -81,25 +74,16 @@ func run(_config: Dictionary) -> Variant:
 			if r == 0:
 				await host.switch(info, not host.is_enabled(info.id))
 			elif r == 1:
-				await _settings(info, _config)
+				var settings: Object = menus.screens["plugin_settings"].call()
+				settings.set("plugin", info)
+				await settings.run(_config)
 	return null
-
-
-## Plugin `info`'s settings screen (screen "plugin_settings").
-func _settings(info: PluginInfo, config: Dictionary) -> void:
-	var settings: Object = menus.screens["plugin_settings"].call()
-	settings.set("plugin", info)
-	await settings.run(config)
 
 
 static func _label(host: PluginHost, info: PluginInfo) -> String:
 	if not info.problem.is_empty():
 		return "%s: %s" % [info.title(), info.problem]
 	var on := host.is_enabled(info.id)
-	if info.always_on and info.plugin == null:
-		return "%s: not loaded%s" % [info.title(), "" if info.skipped.is_empty() else ", " + info.skipped]
-	if info.always_on and not info.failed.is_empty():
-		return "%s: failed, %s" % [info.title(), info.failed]
 	var why := host.switch_problem(info)
 	if not why.is_empty():
 		return "%s: %s, %s" % [info.title(), "On" if on else "Off", why]

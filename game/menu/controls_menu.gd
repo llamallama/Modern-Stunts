@@ -1,0 +1,229 @@
+class_name ControlsMenu
+extends RefCounted
+## The Options menu's Controls pages (not in the original, whose Controls picks keyboard, joystick or
+## mouse: MISC "mid", do_key/joy/mou_restext; a deviation): kind 2 dialogs in the original's look
+## (Dialog.show), screen "controls". No flags or env vars.
+##   Controls      Menus.controls' entries (plugins'; the controller plugin's controllers, rumble,
+##                 analog steering, dead zone and Controller buttons), Keyboard keys, Done
+##   bindings (edit, for the keyboard here and for any binding source a plugin gives): a list of groups
+##   (race, camera, replay panel, menus, track editor, plugins' actions) and all back to the
+##   defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
+##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
+##   action picked: its bindings one a line (PER_PAGE at a time, "More"), Add, Done; a binding picked
+##   is taken off. Add (the set's capture): a box asks for a key (or a button); the one pressed is
+##   added to the action, or taken off when it is there. Esc (a key, or a device's button for it) or
+##   WAIT_SECONDS of nothing leaves it as it was. A key with modifiers is bound with them (Shift+F1);
+##   a modifier let go with no other key is bound alone (Ctrl). The action's page comes back after
+##   each change.
+## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
+## remove(action, binding), capture(menu: ControlsMenu, action) (awaited) and reset_all(). The
+## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
+## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
+
+const PER_PAGE := 8
+const WAIT_SECONDS := 5.0
+const GROUPS := [["race", "Race"], ["camera", "Cameras"], ["replay", "Replay panel"], ["menu", "Menus"], ["editor", "Track editor"], ["plugin", "Plugins' actions"]]
+
+var screen: MenuScreen
+var menus: Menus
+var input: InputRouter
+
+
+func _init(owner: Menus) -> void:
+	menus = owner
+	screen = owner.screen
+	input = owner.game.input
+
+
+func run(config: Dictionary) -> Variant:
+	var initial := -1
+	while true:
+		var entries: Array[Dictionary] = menus.controls.duplicate()
+		var text := "Controls]}"
+		var greyed := []
+		for entry in entries:
+			var label: Variant = entry.get("label", entry.get("id", ""))
+			text += "[%s]" % fit(str((label as Callable).call()) if label is Callable else str(label))
+			var g: Variant = entry.get("greyed", false)
+			greyed.append(1 if not (entry.get("run") is Callable) or (bool((g as Callable).call()) if g is Callable else bool(g)) else 0)
+		var keys := entries.size()
+		text += "[Keyboard keys]}[Done]"
+		greyed.append_array([0, 0])
+		if initial < 0 or initial >= greyed.size() or greyed[initial] != 0:
+			initial = greyed.find(0)
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+		initial = pick
+		if pick < 0 or pick == keys + 1:
+			return null
+		if pick == keys:
+			await edit(KeyBindings.new(input))
+		else:
+			var result: Variant = await (entries[pick]["run"] as Callable).call(self, config)
+			if result != null:
+				return result
+	return null
+
+
+## Binding source `source`'s pages (untyped: its methods are its own): the groups of actions, then a group's, then an action's.
+func edit(source) -> void:
+	var initial := 0
+	while true:
+		var shown := []
+		var text := fit(str(source.title)) + "]}"
+		for g: Array in GROUPS:
+			if not input.actions_in(g[0]).is_empty():
+				shown.append(g[0])
+				text += "[%s]" % g[1]
+		text += "}[All back to the defaults][Done]"
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], initial)
+		initial = maxi(pick, 0)
+		if pick < 0 or pick == shown.size() + 1:
+			return
+		if pick == shown.size():
+			source.reset_all()
+			continue
+		await _actions(shown[pick], source)
+
+
+## The group's actions, PER_PAGE at a time, each with how many bindings it has.
+func _actions(group: String, source) -> void:
+	var all := input.actions_in(group)
+	var pages := maxi(1, ceili(all.size() / float(PER_PAGE)))
+	var page := 0
+	var initial := 0
+	while true:
+		var list := all.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var text := ""
+		for action in list:
+			var n: int = (source.bound(action) as Array).size()
+			var count_text := "none" if n == 0 else ("1 binding" if n == 1 else "%d bindings" % n)
+			text += "[%s]" % fit("%s: %s" % [input.label(action), count_text])
+		var more := -1
+		var count := list.size()
+		if pages > 1:
+			more = count
+			count += 1
+			text += "}[More (page %d of %d)]" % [page + 1, pages]
+		text += "}[Done]"
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], initial)
+		if pick < 0 or pick == count:
+			return
+		initial = pick
+		if pick == more:
+			page = (page + 1) % pages
+			continue
+		await _action(list[pick], source)
+
+
+## One action's bindings, one a line (PER_PAGE at a time): one picked is taken off, Add waits for a
+## press (the set's capture), and the page comes back after each change.
+func _action(action: String, source) -> void:
+	var page := 0
+	var initial := 0
+	while true:
+		var bound: Array = source.bound(action)
+		var pages := maxi(1, ceili(bound.size() / float(PER_PAGE)))
+		page = mini(page, pages - 1)
+		var list := bound.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var text := fit(input.label(action)) + "]}"
+		if list.is_empty():
+			text += "Nothing bound]"
+		for binding: String in list:
+			text += "[%s]" % fit(str(source.name(binding)))
+		var more := -1
+		var count := list.size()
+		if pages > 1:
+			more = count
+			count += 1
+			text += "}[More (page %d of %d)]" % [page + 1, pages]
+		var add := count
+		text += "}[Add][Done]"
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], mini(initial, add + 1))
+		if pick < 0 or pick == add + 1:
+			return
+		initial = pick
+		if pick == more:
+			page = (page + 1) % pages
+		elif pick == add:
+			await source.capture(self, action)
+		else:
+			source.remove(action, list[pick])
+
+
+## Esc on the keyboard, or a device's button for it: the menus' key queue emptied.
+func esc_pressed() -> bool:
+	var esc := false
+	var key := screen.read_key()
+	while key != 0:
+		esc = esc or key == MenuScreen.KEY_ESC_CODE
+		key = screen.read_key()
+	return esc
+
+
+## A label without dialog control characters, cut to fit (PluginsPage.fit).
+func fit(label: String) -> String:
+	return PluginsPage.fit(screen.font, label)
+
+
+## The keyboard's binding source: every action's keys (InputRouter.bindings, bind, reset).
+class KeyBindings extends RefCounted:
+	var title := "Keyboard keys"
+	var router: InputRouter
+
+	func _init(input_router: InputRouter) -> void:
+		router = input_router
+
+	func bound(action: String) -> Array:
+		return Array(router.bindings(action))
+
+	func name(binding: String) -> String:
+		return binding
+
+	func remove(action: String, binding: String) -> void:
+		var keys := router.bindings(action)
+		keys.remove_at(keys.find(binding))
+		router.bind(action, keys)
+
+	func reset_all() -> void:
+		for action in router.order:
+			router.reset(action)
+
+	## A box asks for a key; the one pressed is added, or taken off when it is there.
+	func capture(menu: ControlsMenu, action: String) -> void:
+		var screen := menu.screen
+		var input := menu.input
+		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+		while screen.read_key() != 0:
+			pass
+		input.last_key = 0
+		var key := 0
+		var modifier := KEY_NONE
+		var waited := 0.0
+		screen.timer_get_delta()
+		while key == 0 and waited < WAIT_SECONDS:
+			await screen.frame()
+			waited += screen.timer_get_delta() / 100.0
+			var last := input.last_key
+			input.last_key = 0
+			if last != 0 and (last & KEY_CODE_MASK) in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+				# a modifier: the key that comes with it, or itself when let go first
+				modifier = (last & KEY_CODE_MASK) as Key
+				waited = 0.0
+			elif last != 0:
+				key = last
+			elif modifier != KEY_NONE and not Input.is_key_pressed(modifier):
+				key = modifier
+			elif modifier == KEY_NONE and menu.esc_pressed():
+				# a device's Esc (the menus' key queue); the keyboard's comes as last_key
+				key = KEY_ESCAPE
+		while screen.read_key() != 0:
+			pass
+		if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE:
+			var key_name := InputRouter.binding_name(key)
+			var keys := input.bindings(action)
+			if key_name in keys:
+				keys.remove_at(keys.find(key_name))
+			else:
+				keys.append(key_name)
+			input.bind(action, keys)
+		Dialog.restore_saved(screen)

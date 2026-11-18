@@ -56,6 +56,8 @@ var screens := {
 	"track_editor": func() -> Object: return TrackEditor.new(self),
 	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
 	"intro": func() -> Object: return Intro.new(self),
+	# the Options menu's Controls pages (not in the original's form: ControlsMenu)
+	"controls": func() -> Object: return ControlsMenu.new(self),
 	# the Options menu's Plugins button (not in the original; PluginHost)
 	"plugins": func() -> Object: return PluginsPage.new(self),
 	# the Options menu's Extras button, shown when extras_entries has one (not in the original)
@@ -70,6 +72,13 @@ var screens := {
 ## Options menu, before Plugins, when this or options_overflow has any entry after menus_ready and
 ## each live switch. add_extra puts one in; the menu shows extras_entries.
 var extras: Array[Dictionary] = []
+## The Controls page's entries before Keyboard keys (ControlsMenu; not in the original), which plugins
+## add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
+## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary)}; run is awaited, then the page
+## shows again, unless it returned something (the Options menu then returns that). One without a run
+## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source (the controller
+## plugin's buttons) as the keyboard's keys are. add_control puts one in.
+var controls: Array[Dictionary] = []
 ## The main menu's picture (run_menu's SDMSEL "scrn"): null for that, else a Callable() ->
 ## StuntsSprite that a plugin sets (StuntsPlugin.load_sprite) to draw its own, buttons and all.
 var main_picture: Variant = null
@@ -83,8 +92,8 @@ var main_areas: Array[Dictionary] = []
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
-## their index ("mop"), Controls (until a plugin runs it: the controller plugin) and Graphics greyed
-## (a deviation); "card" is the sound card button
+## their index ("mop"), Controls opening the Controls pages (ControlsMenu, screen "controls"; a
+## deviation) and Graphics greyed (a deviation); "card" is the sound card button
 ## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
 ## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
@@ -94,7 +103,7 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## OPTIONS_CAP plugin buttons show there (options_shown); the rest are the Extras menu's first
 ## entries (extras_entries), worked out each time either menu is drawn.
 var options_buttons: Array[Dictionary] = [
-	{"id": "controls", "mop": 0, "greyed": true},
+	{"id": "controls", "mop": 0},
 	{"id": "music", "mop": 1},
 	{"id": "sound", "mop": 2},
 	{"id": "card"},
@@ -291,6 +300,15 @@ func add_extra(entry: Dictionary, before := "") -> void:
 			extras.insert(i, entry)
 			return
 	extras.append(entry)
+
+
+## Puts `entry` into controls before the entry with id `before` (at the end without one).
+func add_control(entry: Dictionary, before := "") -> void:
+	for i in controls.size():
+		if before != "" and controls[i]["id"] == before:
+			controls.insert(i, entry)
+			return
+	controls.append(entry)
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.

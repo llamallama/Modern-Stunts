@@ -5,7 +5,7 @@ extends RefCounted
 ## game (vanilla). A scripted launch searches nowhere (Game: no plugins unless --plugins-dir=PATH).
 ##
 ## Where (discover): res://plugins/<folder>/plugin.cfg in the game's own pack (default plugins: the
-## same loader, they can be switched off but not removed; one with always_on never goes off), then the folders Game gives: `plugins/`
+## same loader, they can be switched off but not removed), then the folders Game gives: `plugins/`
 ## beside the executable, then user://plugins/ (search_dirs), or --plugins-dir's. In each: folders
 ## with a plugin.cfg, and .pck / .zip files, whose plugins sit under plugins/<folder>/ inside
 ## (res://plugins/<folder>/ once mounted). Godot mounts an archive at res:// itself, so its listing
@@ -149,8 +149,9 @@ const FEATURES := {
 	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
 	"car_list": "StuntsPlugin.cars: every car there with its id, names and the plugin that added it",
 	"car_paint": "StuntsPlugin.copy_car and repaint_car, CarPaint: a car copied under a new id, its paint and parts recoloured, new colours for the cars' drawing",
-	"options": "plugin.cfg's [options] and declare_option: bool, choice, int and key settings on the plugin's settings screen",
+	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
+	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
@@ -260,7 +261,7 @@ func discover_new() -> Array[PluginInfo]:
 	var out: Array[PluginInfo] = []
 	for i in range(before, found.size()):
 		var info := found[i]
-		info.was_on = info.problem.is_empty() and enabled(info)
+		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
 		if not info.problem.is_empty():
 			_skip(info, info.problem)
 		out.append(info)
@@ -271,11 +272,9 @@ func discover_new() -> Array[PluginInfo]:
 func load_enabled() -> void:
 	var pool := {}
 	for info in found:
-		if info.always_on:
-			settings.forget("plugins", info.id)  # a switch from before it was always on
-		info.was_on = info.problem.is_empty() and enabled(info)
+		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
 		if not info.problem.is_empty():
-			if info.id.is_empty() or enabled(info):
+			if info.id.is_empty() or settings.plugin_enabled(info.id, info.default_on):
 				_skip(info, info.problem)
 			else:
 				info.skipped = info.problem
@@ -481,11 +480,9 @@ static func changes_races(info: PluginInfo) -> bool:
 	return _counts_for_replay(info) or info.has_pieces
 
 
-## Why plugin `info` cannot be switched now, "" when it can: it is always on (always_on), or a race
-## is there (Game.in_race) and it changes races (changes_races).
+## Why plugin `info` cannot be switched now, "" when it can: a race is there (Game.in_race) and it
+## changes races (changes_races).
 func switch_problem(info: PluginInfo) -> String:
-	if info.always_on:
-		return "always on"
 	if game != null and game.in_race() and changes_races(info):
 		return "switches only outside a race"
 	return ""
@@ -531,7 +528,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and enabled(info) and (info in wanted or info.skipped.begins_with("needs plugin")):
+			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on) and (info in wanted or info.skipped.begins_with("needs plugin")):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]
@@ -673,13 +670,8 @@ func _menus_after(before: Dictionary, owner: String) -> void:
 func is_enabled(id: String) -> bool:
 	for info in found:
 		if info.id == id:
-			return enabled(info)
+			return settings.plugin_enabled(id, info.default_on)
 	return settings.plugin_enabled(id)
-
-
-## Plugin `info` is on: always when always_on, else as settings.cfg has it (its default_on).
-func enabled(info: PluginInfo) -> bool:
-	return info.always_on or settings.plugin_enabled(info.id, info.default_on)
 
 
 ## The game has hook `hook_name` (HOOKS).

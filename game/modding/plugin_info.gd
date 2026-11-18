@@ -17,8 +17,6 @@ extends RefCounted
 ##   after, before  ids it loads after or before when those are on (load order only)
 ##   description  one line about it (default "")
 ##   default_on   false: a plugin found stays off until switched on on the Plugins page (default true)
-##   always_on    true: on whatever the settings say, with no switch on the Plugins page; only for a
-##            plugin of the game's own pack (is_default; elsewhere ignored, with a warning)
 ##   data     folders (relative to plugin.cfg's) of game files it puts above the original's
 ##            (GameFiles: a file stands in for the game folder's of that name, a folder named after
 ##            a resource file holds single chunks of it); data_below: folders below the original's,
@@ -34,7 +32,7 @@ extends RefCounted
 ## with it (PluginHost.race_option_values; a track's .TRX records those of its pieces' plugins);
 ## without it, every option of a plugin that counts for replays (layers sim or track, or a
 ## sim_reason) or adds track pieces (has_pieces) does (affects_race). Keys are no option: a plugin
-## adds an action (InputRouter.add_action), bound on the controller plugin's Controls pages.
+## adds an action (InputRouter.add_action), bound on the Options menu's Controls pages (ControlsMenu).
 ## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
 ## a string of one ("1").
 ## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
@@ -52,8 +50,6 @@ var before := PackedStringArray()
 var requires := PackedStringArray()
 var description := ""
 var default_on := true
-## On always, not switchable (always_on, a default plugin's only).
-var always_on := false
 var data := PackedStringArray()
 var data_below := PackedStringArray()
 ## The settings it declares (plugin.cfg's [options], declare_option), in order: each with key,
@@ -110,10 +106,6 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.entry = str(cfg.get_value("plugin", "entry", ""))
 	info.description = str(cfg.get_value("plugin", "description", ""))
 	info.default_on = cfg.get_value("plugin", "default_on", true) != false
-	info.always_on = cfg.get_value("plugin", "always_on", false) == true
-	if info.always_on and not default:
-		info.always_on = false
-		push_warning("Plugin %s: always_on in %s is only for the game's own plugins; left out." % [id, cfg_path])
 	info.layers = _list(cfg.get_value("plugin", "layers", []))
 	info.depends = _list(cfg.get_value("plugin", "depends", []))
 	info.after = _list(cfg.get_value("plugin", "after", []))
@@ -156,7 +148,7 @@ func refresh() -> void:
 	if again.id != id:
 		problem = "its id changed to %s (restart the game)" % again.id if again.problem.is_empty() else again.problem
 		return
-	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "always_on", "data", "data_below", "options", "manifest_options", "problem"]:
+	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]:
 		set(field, again.get(field))
 
 
