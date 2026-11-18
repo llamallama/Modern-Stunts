@@ -78,6 +78,21 @@ func capture(menu: ControlsMenu, action: String) -> String:
 	return str(got[1]) if not got.is_empty() else ""
 
 
+## Actions `a` and `b` on one button clash only when some connected controller gives both
+## (InputRouter.routed_action: a split screen's controllers each give one player's actions); with
+## none connected they do.
+func clashes(a: String, b: String) -> bool:
+	var input: InputRouter = plugin.game.input
+	var devices: Array = plugin.devices()
+	if devices.is_empty():
+		return true
+	for device: int in devices:
+		var source := "joy%d" % device
+		if input.routed_action(source, a) != "" and input.routed_action(source, b) != "":
+			return true
+	return false
+
+
 func _entry() -> Dictionary:
 	var devices: Array = plugin.devices()
 	return plugin.entry_of(devices[0]) if not devices.is_empty() else {}

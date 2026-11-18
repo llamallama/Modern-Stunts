@@ -18,7 +18,8 @@ extends RefCounted
 ##   each change.
 ## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
 ## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
-## binding pressed, "" for none) and reset_all(). The
+## binding pressed, "" for none) and reset_all(), and may have clashes(a, b) -> bool (two actions read
+## at the same time on one binding of it are a clash; without it they always are). The
 ## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
 ## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
 
@@ -164,7 +165,8 @@ func _add(action: String, source) -> void:
 			return
 		var others := []
 		for other in input.order:
-			if other != action and input.share_context(action, other) and binding in (source.bound(other) as Array):
+			if other != action and input.share_context(action, other) and binding in (source.bound(other) as Array) \
+					and (not source.has_method("clashes") or source.clashes(action, other)):
 				others.append(other)
 		if others.is_empty():
 			source.add(action, binding)
