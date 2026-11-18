@@ -83,7 +83,8 @@ extends RefCounted
 ## piece standing on an original stand-in of its footprint; a race on a track with one records the
 ## plugin and its race options in its replays and enters no high score table.
 ## Simulation (host.sim, SimRegistry; feature "sim"): replace_routine / wrap_routine a ported routine
-## (SimRegistry.ROUTINES has each one's args and what it reads and writes), add_entity_kind and
+## (SimRegistry.ROUTINES has each one's args and what it reads and writes; unjoin_routine takes one
+## off again outside a race), add_entity_kind and
 ## add_attachment_kind (the race's SimPlugins spawns and attaches them), register_sim_state for an
 ## object whose variables rewinds and Restart keep. Any of these makes the plugin a sim plugin: its
 ## races enter no high score table, and replays made with it record its id and version (a sidecar
@@ -171,6 +172,16 @@ func replace_routine(routine: String, fn: Callable, order := 0) -> bool:
 ## Routine `routine` wrapped by `fn` (its args, then the original as a Callable of them).
 func wrap_routine(routine: String, fn: Callable, order := 0) -> bool:
 	return host.sim.wrap(routine, fn, order, info.id)
+
+
+## Layer `fn` (replace_routine's or wrap_routine's) taken off routine `routine`, for a plugin that
+## changes the race only while an option says so: outside a race (the next one goes without it). With
+## no layer, kind, state or sim hook of it left and a routine its sim_reason, it is no sim plugin again.
+func unjoin_routine(routine: String, fn: Callable) -> bool:
+	if not host.sim.unjoin(routine, fn):
+		return false
+	host.unmark_sim(info.id)
+	return true
 
 
 ## An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, ignore_owner,

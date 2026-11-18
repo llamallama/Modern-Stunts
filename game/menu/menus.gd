@@ -336,7 +336,7 @@ func replay_refused(replay: ReplayFile) -> bool:
 	var text := "This replay does not match]the plugins running:]}"
 	for line in problem.split("\n"):
 		text += line.left(38) + "]"
-	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
 
@@ -353,7 +353,7 @@ func track_refused(track: Track) -> bool:
 	var text := "This track needs plugin]pieces that are not here:]}"
 	for line in problem.split("\n"):
 		text += line.left(38) + "]"
-	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
 

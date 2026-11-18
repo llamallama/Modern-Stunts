@@ -43,6 +43,10 @@ extends Node
 ## and keeps the plugin actions held then (tick_plugin_bits, a bit per plugin action in the order
 ## added, cosmetic ones left out: plugin_bit), which the race takes for the tick (Race.plugin_bits) and
 ## a replay's sidecar records beside the .RPL. The .RPL keeps one byte per tick.
+## Tick values (add_tick_value: a number a device gives, such as a stick's position): `width` of the
+## plugin bits, named "<name>#<bit>" (low bit first) in plugin_actions as an action's bit is, so a
+## replay's sidecar records and maps them by name; set_tick_value sets the number each frame (no
+## action, nothing on the Controls pages), tick_value reads it back from a tick's bits.
 ## A filter that changes a tick's byte makes the launch count as one with a sim plugin
 ## (PluginHost.input_changed, any_sim_plugin_on).
 
@@ -157,6 +161,9 @@ var order := PackedStringArray()
 ## The plugin actions in the order added: their bits ("" a bit free again: its action's plugin was
 ## switched off, so the others keep theirs; a later add_action takes it).
 var plugin_actions := PackedStringArray()
+## Tick value name -> {width, value, owner} (add_tick_value); "<name>#<bit>" -> [name, bit].
+var _tick_values := {}
+var _tick_bits := {}
 ## Action -> {source: true} while a device holds it.
 var _holds := {}
 var _was := {}
@@ -227,8 +234,70 @@ func remove_owner(owner: String) -> void:
 			plugin_actions[bit] = ""
 		for table: Dictionary in [_holds, _was, _pressed, _released]:
 			table.erase(action)
+	for value_name: String in _tick_values.keys():
+		if str(_tick_values[value_name]["owner"]) == owner:
+			remove_tick_value(value_name)
+	_trim_plugin_actions()
+
+
+func _trim_plugin_actions() -> void:
 	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
 		plugin_actions.remove_at(plugin_actions.size() - 1)
+
+
+## A tick value `value_name` (best "<plugin id>.<name>") of `width` bits (1 to 32; an unsigned number,
+## 0 until set_tick_value), for `owner` (default the plugin whose code runs, PluginHost.acting); its
+## bits are the next free plugin bits, recorded as the plugin actions' are. False, with a warning,
+## when the name is taken or empty, or the width is out of range.
+func add_tick_value(value_name: String, width: int, owner := "") -> bool:
+	if value_name.is_empty() or _tick_values.has(value_name) or width < 1 or width > 32:
+		push_warning("InputRouter: tick value %s (%d bits) not added: %s." % [value_name, width, "a bad width" if value_name != "" and not _tick_values.has(value_name) else "a name taken or empty"])
+		return false
+	_tick_values[value_name] = {"width": width, "value": 0, "owner": PluginHost.owner_or(owner)}
+	for i in width:
+		var bit_name := "%s#%d" % [value_name, i]
+		_tick_bits[bit_name] = [value_name, i]
+		var free := plugin_actions.find("")
+		if free >= 0:
+			plugin_actions[free] = bit_name
+		else:
+			plugin_actions.append(bit_name)
+	return true
+
+
+## Tick value `value_name` gone, its bits free (the others' kept).
+func remove_tick_value(value_name: String) -> void:
+	if not _tick_values.has(value_name):
+		return
+	for i in int(_tick_values[value_name]["width"]):
+		var bit_name := "%s#%d" % [value_name, i]
+		_tick_bits.erase(bit_name)
+		var bit := plugin_actions.find(bit_name)
+		if bit >= 0:
+			plugin_actions[bit] = ""
+	_tick_values.erase(value_name)
+	_trim_plugin_actions()
+
+
+func has_tick_value(value_name: String) -> bool:
+	return _tick_values.has(value_name)
+
+
+## Tick value `value_name` set to `value` (masked to its width) for the ticks from now on.
+func set_tick_value(value_name: String, value: int) -> void:
+	if _tick_values.has(value_name):
+		_tick_values[value_name]["value"] = value & ((1 << int(_tick_values[value_name]["width"])) - 1)
+
+
+## Tick value `value_name` (`width` bits) in a tick's plugin bits (Race.plugin_bits: this launch's
+## bit order, a replay's mapped to it); 0 for a bit not there.
+func tick_value(value_name: String, width: int, bits: int) -> int:
+	var v := 0
+	for i in width:
+		var bit := plugin_actions.find("%s#%d" % [value_name, i])
+		if bit >= 0 and bit < 63 and bits & (1 << bit) != 0:
+			v |= 1 << i
+	return v
 
 
 ## The default controller buttons of `action` (add_action's pad, PAD_BUTTONS' names); none for the
@@ -443,11 +512,15 @@ func tick_input(input: int, tick: int) -> int:
 	return input
 
 
-## The plugin actions held now, a bit each (plugin_bit).
+## The plugin actions held now, a bit each (plugin_bit), and the tick values' bits.
 func plugin_bits() -> int:
 	var bits := 0
 	for i in mini(plugin_actions.size(), 63):
-		if held(plugin_actions[i]):
+		var tick_bit: Array = _tick_bits.get(plugin_actions[i], [])
+		if not tick_bit.is_empty():
+			if int(_tick_values[tick_bit[0]]["value"]) & (1 << int(tick_bit[1])) != 0:
+				bits |= 1 << i
+		elif held(plugin_actions[i]):
 			bits |= 1 << i
 	return bits
 
