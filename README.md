@@ -1,0 +1,67 @@
+# Stunts Improved
+
+A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 1990) in Godot 4.4. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply; no game data is bundled.
+
+## What it adds
+
+- **Full resolution.** No pixelation and no detail levels; the cars are drawn with Chocolate Stunts' render rules.
+- **Live sound card switch.** AdLib (emulated YM3812) and MT-32 (Munt, with your own ROMs) can be swapped from the Options menu.
+- **Settings that stick.** Music, sound, sound card, window mode and key bindings are saved in `user://settings.cfg`.
+- **No 32-car limit.** The car menu also lists custom cars from `cars/` (3SH, H3D).
+- **Plugins.** They can add menus, views, cameras, sounds, cars, physics hooks and track pieces, and can be switched on or off live under Options → Plugins. Tracks and replays that use plugins get `.TRX` / `.RPX` sidecars, so the original can still open them. Plugins shipped with the game:
+  - **Controller**: PS4/PS5, Xbox, Switch Pro pads, rumble, optional analog steering (on by default).
+  - **Wide dashboard**: fills the window's sides beside the cockpit (on by default).
+  - **Boost**: stunts fill a meter, and Shift or Circle spends it (off by default).
+
+Writing your own plugin: see `docs/plugin_sample/` and `docs/plugin_examples/`. The full feature list is in `PROGRESS.md`, and the file formats are in `docs/formats.md`.
+
+## Build
+
+You need podman. No local Godot install is required.
+
+```sh
+./build.sh Linux            # debug export → build/linux/stunts (includes the native library)
+RELEASE=1 ./build.sh Linux  # release export → build/release/linux/stunts
+native/build.sh             # only the native library (sound, C++ interpreter) → game/bin/
+```
+
+Debug exports include the debug flags and keys; release exports leave them out. Windows exports build too, but without the native library, so they have no AdLib or MT-32 sound and use a slower interpreter.
+
+## Run
+
+```sh
+./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
+```
+
+`--data-dir` can also be given as the `STUNTS_DIR` environment variable. Add `--sound=mt` for the MT-32; it needs its ROMs in `roms/` (in the project root or beside the executable). Plugins go in `plugins/` beside the executable or in `user://plugins/`. All flags are listed at the top of `game/view/launch_flags.gd`.
+
+The controls are the original's: the arrow keys drive, and C cycles the camera.
+
+## Debugging (debug builds)
+
+- **Free camera** with F, **car reset** with Backspace.
+- `--place=x,row,deg`, `--camera=N`, `--opponent=N`, `--labels` (element ids over the track), `--soundboard` (every sound on demand).
+- **Pictures:** `--cams="x,h,row,yaw,pitch;..." --out=DIR` for fixed views, and `--drive-shots=T1,T2 --input=BITS --out=DIR` for frames from a scripted drive.
+- **Recording:** `--record=FILE` saves a session's keys per tick, and `--replay=FILE` plays it back.
+- **Scripted input:** `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots (commands are in `game/input_script.gd`).
+
+## Tests and regression checks
+
+All checks run headless in the Godot container against the original's game folder (`STUNTS_DIR`, default `~/Downloads/stunts`).
+
+| Command | What it checks |
+|---|---|
+| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code. The default run takes minutes; `full` takes hours. |
+| `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps, which are downloaded on first use. All must match. |
+| `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures. Compare two builds with `tools/compare_pictures.sh A B`. |
+| `tools/editor_compare/runner.py` + `compare.py` | Runs the track editor's scenarios in the original (DOSBox) and in ours, then shows them side by side. |
+| `tools/inspection.sh` | Eight views of each of 20 random cars, for checking the drawing by eye. |
+
+A single headless script runs with:
+
+```sh
+podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game \
+  docker.io/barichello/godot-ci:4.4 godot --headless --script res://tools/NAME.gd
+```
+
+`res://tools/check_scripts.gd` catches script errors that the export hides.
