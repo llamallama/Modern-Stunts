@@ -152,9 +152,10 @@ func _action_released(action: String) -> void:
 	var shortest := (wav.loop_begin / float(wav.mix_rate) + MIN_LOOP) / _pitch
 	var wait := maxf(0.0, shortest - (_release_at - _press_at))
 	if _has_tail(wav):
-		# the honk's end part after its loop plays out
-		var player: Variant = _player
-		game.get_tree().create_timer(wait).timeout.connect(func() -> void: game.sounds.stop_looping(player))
+		# the honk's end part after its loop plays out; its id, not the player, so that a player a
+		# new honk has freed meanwhile is nothing to do (instance_from_id: null)
+		var id: int = (_player as Object).get_instance_id() if is_instance_valid(_player) else 0
+		game.get_tree().create_timer(wait).timeout.connect(func() -> void: game.sounds.stop_looping(instance_from_id(id) if id != 0 else null))
 	else:
 		game.sounds.fade_out(_player, 0.08, wait)
 

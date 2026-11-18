@@ -231,11 +231,15 @@ func in_race() -> bool:
 	return _race != null and is_instance_valid(_race)
 
 
-## The plugins' game_quit, once, then the plugins let go.
+## The plugins' game_quit, once, then the plugins let go; a race still there (the window closed during
+## one) stops first, so that no tick before the quit calls a routine of a plugin let go.
 func _tell_quit() -> void:
 	if plugins != null and not _quit_told:
 		_quit_told = true
 		plugins.call_hook("game_quit")
+		if in_race():
+			_race.process_mode = Node.PROCESS_MODE_DISABLED
+			free_race()
 		plugins.shutdown()
 
 
