@@ -16,7 +16,10 @@ extends StuntsPlugin
 ##           one is see-through).
 ## Each picture (race_frame, after the Hud): the race's TrackView found above frame.root, the
 ## dashboard picture uploaded when it changed (it follows the car, the wheel and the gauges, and any
-## plugin's Dashboard), and one full-window ColorRect on overlay(ORDER) drawing the sides in a shader.
+## plugin's Dashboard), but not while the gear box shows (Dashboard.update's gear_shown: a shift and
+## 1.5 s after), which covers edge columns, and one full-window ColorRect on overlay(ORDER) drawing
+## the sides in a shader, from the 4:3 area's edges rounded outward to whole window pixels (the
+## Hud's sprite leaves a pixel its fractional edge cuts uncovered).
 ## Nothing is drawn without a dashboard (it is off, the opponent is followed, a replay) or in a window
 ## 4:3 or narrower; an option changed takes effect at the next picture.
 
@@ -63,8 +66,8 @@ vec4 edge(int side, int row) {
 
 void fragment() {
 	vec2 p = UV * size;
-	bool left = p.x < rect.x;
-	bool right = p.x >= rect.x + rect.z;
+	bool left = p.x < ceil(rect.x);
+	bool right = p.x >= floor(rect.x + rect.z);
 	int row = clamp(int(p.y / rect.w * 200.0), 0, 199);
 	int side = left ? 0 : 1;
 	if (!left && !right) {
@@ -127,7 +130,8 @@ func _race_frame(frame: Dictionary) -> void:
 		return
 	if not is_instance_valid(_rect):
 		_build(frame, view)
-	if _image != view.dashboard.image:
+	var gear_shown := view.sim != null and (view.sim.changing_gear or view.sim.gear_timer != 0)
+	if _image != view.dashboard.image and (_texture == null or not gear_shown):
 		_image = view.dashboard.image
 		if _texture == null:
 			_texture = ImageTexture.create_from_image(_image)
