@@ -35,6 +35,7 @@ fi
 VIEWS=(front_right_45 front_left_45 rear_right_45 rear_left_45 front_right_28 front_left_28 rear_right_28 rear_left_28)
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
+cap_game_threads
 render() {  # the gallery's eight views of car $1
   local id=$1
   rm -rf "$OUT/g_$id"
@@ -50,6 +51,7 @@ TODO=$IDS
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
+  cap_game_threads
   for id in $TODO; do wait_slot; render "$id" & done
   wait
   RETRY=""

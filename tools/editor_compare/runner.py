@@ -45,10 +45,12 @@ TRACKS = os.path.join(SCRATCH, "tracks")
 GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "stunts"))
 
 # tools/headroom.sh's limit: a scenario starts only while the busier of the 1-minute load and the processes
-# running now is below LOAD_MAX (all threads but HEADROOM, default a quarter of them, at least 2), except the first
+# running now is below LOAD_MAX (all threads but HEADROOM, default a quarter of them, at least 2), except the
+# first, and SETTLE seconds after the last start; each game window gets its share of LOAD_MAX's threads
 NPROC = len(os.sched_getaffinity(0))
 LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
-_running, _slots = 0, threading.Lock()
+SETTLE = float(os.environ.get("SETTLE", 3))
+_running, _last_start, _slots = 0, 0.0, threading.Lock()
 
 
 def busy():
@@ -59,11 +61,12 @@ def busy():
 
 @contextmanager
 def slot():
-    global _running
+    global _running, _last_start
     while True:
         with _slots:
-            if _running == 0 or busy() < LOAD_MAX:
+            if _running == 0 or (time.time() - _last_start >= SETTLE and busy() < LOAD_MAX):
                 _running += 1
+                _last_start = time.time()
                 break
         time.sleep(1)
     try:
@@ -486,7 +489,7 @@ def run_godot(num, sc, outdir):
         if os.path.exists(f):
             os.remove(f)
     open(cmds, "w").write("\n".join(lines) + "\n")
-    env = dict(os.environ, DISPLAY=f":{num}", LP_NUM_THREADS="2")
+    env = dict(os.environ, DISPLAY=f":{num}")
     try:
         p = subprocess.run([GODOT_BUILD, "--rendering-driver", "opengl3", "--fixed-fps", "60", "--disable-vsync", "--",
                             f"--data-dir={game}", "--window=640x480", f"--input-script={cmds}"],
@@ -556,6 +559,7 @@ def main():
     outdir = os.path.join(SCRATCH, "out", run, side)
     os.makedirs(outdir, exist_ok=True)
     workers = max(1, min(workers, len(scenarios)))
+    os.environ["LP_NUM_THREADS"] = str(max(1, LOAD_MAX // workers))  # each game window's rendering threads
     t0 = time.time()
     shares = [scenarios[k::workers] for k in range(workers)]
     fn, base = (dosbox_worker, 91) if side == "dosbox" else (godot_worker, 121)

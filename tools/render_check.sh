@@ -18,6 +18,7 @@ OUT=$2
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
+cap_game_threads
 W=1920x1440
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -165,6 +166,7 @@ for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
+  cap_game_threads
   for r in "${TODO[@]}"; do wait_slot; run "$r" & done
   wait
   RETRY=()
