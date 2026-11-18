@@ -20,8 +20,8 @@ extends RefCounted
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
 ## plugins add to: the button goes to the next one there (SoundRegistry.next_backend), greyed when none.
 ## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
-## The buttons are Menus.options_buttons, which plugins add to; when any plugin is found the last is
-## Plugins (PluginsPage, screen "plugins"; not in the original), and the box then keeps the top of
+## The buttons are Menus.options_buttons, which plugins add to; when any plugin is found Plugins
+## (PluginsPage, screen "plugins"; not in the original) sits just above Done, and the box keeps the top of
 ## the original's box. With the original's buttons alone the menu is as above.
 
 const BACK_COLOUR := 9  # word_407FA

@@ -211,12 +211,12 @@ func plugins_changed() -> void:
 		menus.config["opp_paint"] = 0
 
 
-## The Options menu's Plugins button (last) when any plugin is found, and its Extras button (before
-## Plugins) while Menus.extras has an entry.
+## The Options menu's Plugins button (just above Done) when any plugin is found, and its Extras button
+## (before Plugins) while Menus.extras has an entry.
 func _plugin_buttons(menus: Menus) -> void:
 	var at := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "plugins" and not b.has("run"))
 	if at < 0 and not plugins.found.is_empty() and menus.screens.has("plugins"):
-		menus.options_buttons.append({"id": "plugins"})
+		menus.add_option({"id": "plugins"}, "done")
 	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
 	var want := not menus.extras.is_empty() and menus.screens.has("extras")
 	if want and extras < 0:
