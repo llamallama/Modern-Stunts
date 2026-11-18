@@ -37,8 +37,8 @@ extends StuntsPlugin
 ## zone goes before the keys. A change of setting during a race applies once it is over.
 ## The Options menu's Controls button (greyed in the game without it) opens its pages (controls_page.gd):
 ## the controllers connected, rumble on or off, the steering and its dead zone, each action's
-## controller buttons and keyboard keys (a press adds a button or key, or takes it off when it is
-## there), all back to the defaults.
+## controller buttons and keyboard keys one a line (a pick takes one off; Add: a press adds a button
+## or key, or takes it off when it is there), all back to the defaults.
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -387,7 +387,7 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	else:
 		list.append(binding)
 	user_bindings[action] = list
-	set_option("bindings", user_bindings)
+	set_option("bindings", user_bindings.duplicate(true))  # a copy: the settings would keep this very dictionary, and a later change would then look saved already
 	_rebuild()
 
 

@@ -1,5 +1,5 @@
 {
-	"_doc": "The controller plugin's data (main.gd). Godot names the buttons by position (SDL's: a is the bottom face button, b the right, x the left, y the top), so one binding table serves every controller. Bindings: button names (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1 paddle2 paddle3 paddle4 touchpad) and axis names (leftx- leftx+ lefty- lefty+ rightx- rightx+ righty- righty+ lefttrigger righttrigger), held past threshold. A controller: id, name, match (vendor and product as hex USB ids, product empty for any of the vendor's; or a part of the name Godot gives the controller, any case), mapping (an SDL mapping string's body after the GUID and the name, added with Input.add_joy_mapping under the controller's own GUID only when Godot's database does not know it; empty when it does), names (what the Controls pages call its buttons, over common_names), bindings (actions bound otherwise than default_bindings). The first controller that matches is the one; generic matches any. To add a controller, add one entry before generic.",
+	"_doc": "The controller plugin's data (main.gd). Godot names the buttons by position (SDL's: a is the bottom face button, b the right, x the left, y the top), so one binding table serves every controller. Bindings: button names (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1 paddle2 paddle3 paddle4 touchpad) and axis names (leftx- leftx+ lefty- lefty+ rightx- rightx+ righty- righty+ lefttrigger righttrigger), held past threshold. A controller: id, name, match (vendor and product as hex USB ids, product empty for any of the vendor's; or a part of the name Godot gives the controller, any case), mapping (an SDL mapping string's body after the GUID and the name, added with Input.add_joy_mapping under the controller's own GUID only when Godot's database does not know it; empty when it does), names (what the Controls pages call its buttons, over common_names, which names every binding; plain ASCII, as the menu font is drawn: FONTDEF.FNT has arrows at 0x81 to 0x84, but text past 0x7F reaches it as spaces), bindings (actions bound otherwise than default_bindings). The first controller that matches is the one; generic matches any. To add a controller, add one entry before generic.",
 	"threshold": 0.5,
 	"repeat_delay": 0.4,
 	"repeat_rate": 0.08,
@@ -43,9 +43,11 @@
 		"editor_scroll_down": ["righty+"]
 	},
 	"common_names": {
-		"dpup": "D-pad up", "dpdown": "D-pad down", "dpleft": "D-pad left", "dpright": "D-pad right",
-		"leftx-": "Left stick left", "leftx+": "Left stick right", "lefty-": "Left stick up", "lefty+": "Left stick down",
-		"rightx-": "Right stick left", "rightx+": "Right stick right", "righty-": "Right stick up", "righty+": "Right stick down",
+		"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Back", "start": "Start", "guide": "Guide",
+		"leftstick": "LS", "rightstick": "RS", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT",
+		"dpup": "Pad up", "dpdown": "Pad down", "dpleft": "Pad left", "dpright": "Pad right",
+		"leftx-": "LS left", "leftx+": "LS right", "lefty-": "LS up", "lefty+": "LS down",
+		"rightx-": "RS left", "rightx+": "RS right", "righty-": "RS up", "righty+": "RS down",
 		"paddle1": "Paddle 1", "paddle2": "Paddle 2", "paddle3": "Paddle 3", "paddle4": "Paddle 4", "touchpad": "Touchpad", "misc1": "Misc"
 	},
 	"controllers": [

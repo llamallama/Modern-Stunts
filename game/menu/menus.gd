@@ -58,7 +58,7 @@ var screens := {
 	"intro": func() -> Object: return Intro.new(self),
 	# the Options menu's Plugins button (not in the original; PluginHost)
 	"plugins": func() -> Object: return PluginsPage.new(self),
-	# the Options menu's Extras button, shown when `extras` has an entry (not in the original)
+	# the Options menu's Extras button, shown when extras_entries has one (not in the original)
 	"extras": func() -> Object: return ExtrasMenu.new(self),
 	# a plugin's settings from the Plugins page; the object's `plugin` (PluginInfo) is set before run
 	"plugin_settings": func() -> Object: return PluginSettings.new(self),
@@ -67,7 +67,8 @@ var screens := {
 ## Options button, {"id", "label": String or Callable() -> String, "greyed" (optional), "run":
 ## Callable(menu: ExtrasMenu, config: Dictionary)}; run is awaited, and what it returns other than
 ## null is what the Options menu returns (a ReplayFile is played). Game adds the Extras button to the
-## Options menu, before Plugins, when this has any entry after menus_ready. add_extra puts one in.
+## Options menu, before Plugins, when this or options_overflow has any entry after menus_ready and
+## each live switch. add_extra puts one in; the menu shows extras_entries.
 var extras: Array[Dictionary] = []
 ## The main menu's picture (run_menu's SDMSEL "scrn"): null for that, else a Callable() ->
 ## StuntsSprite that a plugin sets (StuntsPlugin.load_sprite) to draw its own, buttons and all.
@@ -89,7 +90,9 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
 ## awaited, then the menu shows again, unless it returned something: the menu then returns that
 ## (a ReplayFile is played). The label is shown without dialog control characters and cut to fit
-## (PluginsPage.fit); one without a run Callable is greyed. add_option puts one in.
+## (PluginsPage.fit); one without a run Callable is greyed. add_option puts one in. Only the first
+## OPTIONS_CAP plugin buttons show there (options_shown); the rest are the Extras menu's first
+## entries (extras_entries), worked out each time either menu is drawn.
 var options_buttons: Array[Dictionary] = [
 	{"id": "controls", "mop": 0, "greyed": true},
 	{"id": "music", "mop": 1},
@@ -100,6 +103,15 @@ var options_buttons: Array[Dictionary] = [
 	{"id": "dos", "mop": 5},
 	{"id": "done", "mop": 6},
 ]
+## The plugin buttons the Options menu shows (plugin_option), in options_buttons' order; those past
+## it go to the Extras menu, whose button Game then adds. The original's box (MISC "mop": "Options",
+## its gap and 7 buttons, 14 + 7 * 10 pixels of text with FONTDEF's 8-pixel lines plus 2) with the
+## sound card's line is 94 high, so show_dialog centres it at y = (200 - 94) / 2 = 53 and the box
+## runs from 45, below the title and version (gstu, gver at rows 6 and 16), to y + h + 8. The box
+## keeps that top with more buttons (OptionsMenu._top); Extras and Plugins make h 114, and each
+## plugin button 10 more: 53 + 114 + 10n + 8 <= 200 for n <= 2. So the box never leaves the screen
+## nor moves, and it is at most the original's with four more lines.
+const OPTIONS_CAP := 2
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
@@ -226,6 +238,50 @@ func add_option(entry: Dictionary, before := "") -> void:
 			options_buttons.insert(i, entry)
 			return
 	options_buttons.append(entry)
+
+
+## A plugin's button of options_buttons: not mop's, the sound card's, Plugins (without a run) or
+## Game's Extras ("core").
+static func plugin_option(button: Dictionary) -> bool:
+	var id: Variant = button.get("id", "")
+	return not (button.has("mop") or button.get("core", false) or id == "card" or (id == "plugins" and not button.has("run")))
+
+
+## The Options menu's buttons: options_buttons without the plugin buttons past OPTIONS_CAP.
+func options_shown() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var plugin := 0
+	for button in options_buttons:
+		if plugin_option(button):
+			plugin += 1
+			if plugin > OPTIONS_CAP:
+				continue
+		out.append(button)
+	return out
+
+
+## The plugin buttons past OPTIONS_CAP, in options_buttons' order.
+func options_overflow() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for button in options_buttons:
+		if plugin_option(button):
+			out.append(button)
+	return out.slice(OPTIONS_CAP)
+
+
+## The Extras menu's entries: options_overflow's buttons first, each as an entry with its label and
+## greying ("option" the button itself) that awaits its run with an OptionsMenu (what it would get
+## on the Options menu), then extras. Made anew each time: a plugin switched off takes its buttons with it.
+func extras_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for button in options_overflow():
+		var entry := {"id": button.get("id", ""), "label": button.get("label", ""), "greyed": button.get("greyed", false), "option": button}
+		if button.get("run") is Callable:
+			var run: Callable = button["run"]
+			entry["run"] = func(_menu: Object, cfg: Dictionary) -> Variant: return await run.call(OptionsMenu.new(self), cfg)
+		out.append(entry)
+	out.append_array(extras)
+	return out
 
 
 ## Puts `entry` into extras before the entry with id `before` (at the end without one).
