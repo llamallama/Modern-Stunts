@@ -220,7 +220,7 @@ func _race_frame(frame: Dictionary) -> void:
 func _plugin_unloading() -> void:
 	_driving = false
 	_stop(-1.0)
-	for node: Node in [_label, _flash]:
+	for node in [_label, _flash]:
 		if node != null and is_instance_valid(node):
 			node.queue_free()
 	_label = null
