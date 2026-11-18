@@ -155,6 +155,7 @@ const FEATURES := {
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
+	"split_screen": "StuntsPlugin.drive_opponent (a second player in the opponent's car, CarSim.human) and set_split_screen (the race drawn twice, SplitView); InputRouter.route_source for a controller of its own",
 	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".

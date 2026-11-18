@@ -24,6 +24,8 @@ extends RefCounted
 ## attachment's mount point that of another car's: the kind's hit callable (an entity's with its
 ## owner's CarSim, or null, as a 4th argument when it takes one), the damage added to CarSim.damage,
 ## the events, then a `once` one goes.
+## A second player (SimRegistry.drive_opponent): attach_to makes the opponent's car human (CarSim) and
+## opponent_input gives its byte for each racing tick.
 ## Grip (CarSim.set_grip): tick_end counts a car's grip_ticks down and puts grip_back at the end.
 ## Queries for placing things (build_track_object keeps nothing between calls, so a query changes no
 ## later probe): surface_at (the road under a point: surface, height, plane), on_road (a point put on
@@ -65,6 +67,8 @@ var state_objects: Array = []
 ## Counts the resets and state copies put back (resync): the ids of entities and attachments may be
 ## given again after one (RaceState.entity_serial goes back), so PluginViews makes its nodes anew.
 var generation := 0
+## SimRegistry.drive_opponent's callable, invalid without.
+var _opponent_driver := Callable()
 
 # --- speed_steer_grip routines ---
 var update_car_speed: Callable
@@ -95,6 +99,8 @@ func _init(sim_registry: SimRegistry) -> void:
 		set(routine_name, registry.resolve(routine_name))
 	for entry: Array in registry.states:
 		state_objects.append(entry[0])
+	if registry.drives_opponent():
+		_opponent_driver = registry.opponent_driver["fn"]
 	if host != null:
 		track_point_on = host.joined("track_point")
 		_events_on = host.joined("sim_event")
@@ -106,8 +112,16 @@ func attach_to(race: Race) -> void:
 	race.state.plugins = self
 	for car in race.cars:
 		car.plugins = self
+	if race.opponent != null and _opponent_driver.is_valid():
+		race.opponent.human = true
 	if race.map != null:
 		race.map.plugins = self if track_point_on else null
+
+
+## The second player's input byte for this tick (Race.step), 0 when its callable gives none.
+func opponent_input(race: Race) -> int:
+	var out: Variant = _opponent_driver.call(race) if _opponent_driver.is_valid() else 0
+	return int(out) & 0xFF if out is int else 0
 
 
 # --- stages (Race.step) ---

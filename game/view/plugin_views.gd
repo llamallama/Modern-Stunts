@@ -136,7 +136,7 @@ func end() -> void:
 		return
 	if host.joined("camera_changed"):
 		var race := _view.race
-		var now := [race.camera.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
+		var now := [_view.rig.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
 		if not _camera.is_empty() and now != _camera:
 			var about := {"mode": now[0], "plugin_camera": now[1], "followed": now[2], "dashboard": now[3],
 				"from_mode": _camera[0], "from_plugin_camera": _camera[1], "from_followed": _camera[2], "from_dashboard": _camera[3]}
@@ -210,7 +210,7 @@ func frame(keep := true) -> Dictionary:
 		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
 		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "followed": 1 if _view.followed() != _view.sim else 0, "camera": _view.camera,
-		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
+		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()

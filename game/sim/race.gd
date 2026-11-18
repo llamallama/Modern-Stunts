@@ -9,6 +9,9 @@ extends RefCounted
 ## before player_op, after opponent_op, after the camera step and at the end before audio_carstate,
 ## and sim_reset at init_game_state; state.plugin_bits is the tick's recorded plugin actions
 ## (InputRouter's tick_plugin_bits while driving, rpl_bits in a replay).
+## A second player (a plugin's SimRegistry.drive_opponent; never in the original): the opponent's car
+## is `human` (CarSim) and runs player_op in opponent_op's place on the plugin's input byte for the
+## tick (SimPlugins.opponent_input); the race is over only once both cars have ended.
 
 var map: TrackMap
 var state: RaceState
@@ -172,7 +175,10 @@ func step(input: int, bits := 0) -> void:
 	if opponent != null:
 		if opponent_hook.is_valid():
 			opponent_hook.call(0)
-		opponent.opponent_op(player)
+		if opponent.human:
+			opponent.player_op(plugins.opponent_input(self), player, caller_si)
+		else:
+			opponent.opponent_op(player)
 		if opponent_hook.is_valid():
 			opponent_hook.call(1)
 	if plugins != null:
@@ -289,15 +295,27 @@ func record(input: int, bits := 0) -> int:
 ## update_gamestate after counting the frame: once the player's crash or finish has set end_kind, the
 ## ticks since are counted up to end_ticks_needed; a crashed car (kind 1) still moving gets one tick
 ## more each time, otherwise the race is over (byte_449DA; only outside replays, game_replay_mode 0).
+## With a second player (CarSim.human) it is over once that car has ended too (crashed and come to
+## rest, in the water or finished), on the first tick after both.
 func _count_to_race_end() -> void:
 	if state.end_kind == 0 or state.end_ticks >= state.end_ticks_needed:
+		if state.end_kind != 0 and opponent != null and opponent.human and not state.race_over \
+				and not state.replaying and not _second_driving():
+			state.race_over = true
 		return
 	state.end_ticks += 1
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
 		if player.crash_state == 1 and player.speed2 != 0:
 			state.end_ticks_needed += 1
-		elif not state.replaying:
+		elif not state.replaying and not _second_driving():
 			state.race_over = true
+
+
+## A second player's car is still racing (or sliding after a crash).
+func _second_driving() -> bool:
+	if opponent == null or not opponent.human:
+		return false
+	return opponent.crash_state == 0 or (opponent.crash_state == 1 and opponent.speed2 != 0)
 
 
 ## update_gamestate's branch for game_inputmode 0 with game_replay_mode 1, then the main loop's checks:

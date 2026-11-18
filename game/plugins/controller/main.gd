@@ -26,9 +26,9 @@ extends StuntsPlugin
 ## (Game.race_end_kind turning from 0, watched each frame).
 ## Analog steering (option "steering", a race option, a bool: off by default; "dead_zone", 0 to 50 % of
 ## the stick's travel): while it is on the plugin is a sim plugin (no high scores, its replays need it
-## on) and wraps upd_statef20_from_steer_input. Each frame the
-## stick bound to Steer right (its "<axis>+" binding; "-" turns it round) of the controller moved
-## furthest gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
+## on) and wraps upd_statef20_from_steer_input (the player's car; a second player's steers by its
+## buttons). Each frame the stick bound to Steer right (its "<axis>+" binding; "-" turns it round) of
+## the controller moved furthest, of those not routed to another player (InputRouter.is_routed), gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
 ## 0 no stick (none connected, bound or seen at rest), else 128 + the stick's place out of its dead
 ## zone, -127 to 127, which makes the target angle place * 240 / 127 (truncated). The wheel
 ## moves towards the target as the original moves it while the key that way is held (the speed's step
@@ -165,7 +165,7 @@ func _input_frame(input: InputRouter, delta: float) -> void:
 			var on := binding_on(device, binding)
 			if on and not state.get(binding, false):
 				last_device = device
-				input.press_first(bound)
+				input.press_first(bound, "joy%d" % device)
 				timer[binding] = float(data.get("repeat_delay", 0.4))
 			elif on and input.menus_on:
 				var repeats := PackedStringArray(Array(bound).filter(func(a: String) -> bool: return _repeat.has(a)))
@@ -173,7 +173,7 @@ func _input_frame(input: InputRouter, delta: float) -> void:
 					timer[binding] = float(timer.get(binding, 0.0)) - delta
 					if timer[binding] <= 0.0:
 						timer[binding] += rate
-						input.press_first(repeats)
+						input.press_first(repeats, "joy%d" % device)
 			state[binding] = on
 		var source := "joy%d" % device
 		for action: String in dev["bindings"]:
@@ -237,6 +237,8 @@ func _stick_value() -> int:
 	var found := false
 	var best := 0.0
 	for device: int in _devices:
+		if game.input.is_routed("joy%d" % device):
+			continue  # another player's controller (InputRouter.route_source: split screen)
 		var dev: Dictionary = _devices[device]
 		var axis := ""
 		var sign := 1.0
@@ -262,6 +264,9 @@ func _stick_value() -> int:
 ## upd_statef20_from_steer_input wrapped (the player's car, each tick): the tick's stick (its
 ## recorded tick value) as the header says, else the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
+	if car.is_opponent:  # a second player's car (CarSim.human) steers by its own keys
+		original.call(car, steer)
+		return
 	var raw := game.input.tick_value(STEER_VALUE, STEER_BITS, car.state.plugin_bits) if game != null and game.input != null else 0
 	if not bool(get_option(STEERING)) or raw == 0 or raw == 128:
 		original.call(car, steer)

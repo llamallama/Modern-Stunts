@@ -12,8 +12,8 @@ const TICKS_PER_FRAME := 400
 
 static func run(screen: MenuScreen, data_dir: String, view: TrackView) -> void:
 	var race := view.race
-	if race.opponent == null or race.opponent.crash_state != 0:
-		return
+	if race.opponent == null or race.opponent.crash_state != 0 or race.opponent.human:
+		return  # a second player's car (CarSim.human) has no computer to drive it on
 	var game_res := ResFile.load_file(data_dir.path_join("GAME.PRE"))
 	var fields := [0, 0]
 	await Dialog.show(screen, 3, false, Menus.text(game_res, "cop"), -1, 0x50, Dialog.GREY_COLOUR, fields)

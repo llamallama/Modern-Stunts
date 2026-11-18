@@ -160,8 +160,10 @@ func update_timer() -> void:
 		return
 	# elapsed_time1 + elapsed_time2, which is game_frame here. DEVIATION (user's decision, until the
 	# evaluation screen exists): once the race is over after the finish, where the original leaves
-	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays.
-	var frames := _view.sim.finish_frame if _view.race.state.race_over and _view.sim.crash_state == 3 else _view.race.state.game_frame + _view.race.state.elapsed_time1
+	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays. With a
+	# second player (CarSim.human, split screen) a car that has finished shows its time at once.
+	var done := _view.race.state.race_over or (_view.race.opponent != null and _view.race.opponent.human)
+	var frames := _view.sim.finish_frame if done and _view.sim.crash_state == 3 else _view.race.state.game_frame + _view.race.state.elapsed_time1
 	var text := GameFont.format_time(frames, _view.race.state.fps)
 	_view.fontled_recoloured = true  # intro_draw_text's font_set_unk: FONTLED's colour is dialog_fnt_colour from now on
 	_show_text(_timer_sprite, _timer_font, text, 0x8C, (_view.dashboard.roof_height if _view.dashboard != null else 0) + 2)
@@ -185,7 +187,7 @@ func update_messages() -> void:
 	_penalty_sprite.visible = false
 	var sim := _view.sim
 	var race := _view.race
-	if race.state.replaying or race.state.input_mode == 0 or race.state.follow_opponent or race.camera.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
+	if race.state.replaying or race.state.input_mode == 0 or _view.following_other() or _view.rig.mode != 0 or sim.crash_state != 0 or _seatbelt_font == null:
 		return
 	var guide := sim.guide
 	if guide.state45d == 1 or guide.state45d == 2:
@@ -323,7 +325,7 @@ func update_crack() -> void:
 		return
 	_crack_sprite.visible = false
 	var car := _view.followed()  # frame.c: game_oEndFrame and the opponent's state while following it
-	if _view.race.camera.mode != 0 or crack == null or car.crash_state != 1:
+	if _view.rig.mode != 0 or crack == null or car.crash_state != 1:
 		return
 	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, _view.race.state.fps)
 	if count != _crack_shown:
@@ -346,7 +348,7 @@ func update_sinking() -> void:
 		return
 	_sink_rect.visible = false
 	var car := _view.followed()
-	if _view.race.camera.mode != 0 or car.crash_state != 2:
+	if _view.rig.mode != 0 or car.crash_state != 2:
 		return
 	var limit := _view.race.state.fps * 4
 	var frames := mini(_view.race.state.game_frame - car.crash_frame, limit)

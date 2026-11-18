@@ -27,6 +27,10 @@ var automatic := true
 var state: RaceState
 ## update_crash_state's / update_player_state's MplayerFlag: 0 the player, 1 the opponent.
 var is_opponent := false
+## A second player drives the opponent's car (a plugin's SimRegistry.drive_opponent; never in the
+## original): player_op with the player's rules (its guide, penalties, finish check, grip and
+## brakes), its times kept as the opponent's (field_144, game_oEndFrame) plus its own penalty.
+var human := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -176,7 +180,7 @@ func reset(pos: Vector3, heading: float) -> void:
 	grip_sum = 0x3E8
 	slip = 0
 	skid = 1
-	if is_opponent:
+	if is_opponent and not human:
 		guide.reset_opponent(track_map)
 	else:
 		guide.reset(track_map)
@@ -523,7 +527,7 @@ func _update_grip() -> void:
 		combined = _s16((combined * grip_scale) >> 8)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
-	if not is_opponent:
+	if not is_opponent or human:
 		# with the wheel straight the heading eases onto the nearest quarter turn
 		# (the low byte of car_rotate.x, which is minus our heading)
 		if steering_angle == 0:
@@ -800,7 +804,7 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 ## opponent_op's own (the differences and the sum cut to words). With plugins it is plugins.finish_check
 ## (SimRegistry's finish_check entry), whose default is this routine.
 func _finish_check() -> void:
-	if is_opponent:
+	if is_opponent and not human:
 		if guide.crossings != 0 and track_map != null:
 			# past the start line: in front of the start tile's centre along the track's direction
 			var vm := track_map.vm
@@ -866,6 +870,8 @@ func crash(kind: int, why := "") -> void:
 			# (framespersec ticks)
 			if is_opponent:
 				finish_frame = state.game_frame + state.elapsed_time1  # state.field_144
+				if human:
+					finish_frame += guide.penalty
 				state.field_144 = finish_frame
 			else:
 				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1  # state.game_total_finish
@@ -963,7 +969,7 @@ func _update_speed(input: int) -> void:
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
 			# __aFlmul(delta, 0x19), __aFuldiv by the mass: an unsigned division of the 32 bit product
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
-			if is_opponent:
+			if is_opponent and not human:
 				var weaker := (((0xC8 - opponent_sped0) & 0xFFFF) >> 1) & 0xFF
 				if weaker != 0:
 					delta = _s16(delta - int((weaker * delta) / 0xC8))
@@ -973,7 +979,7 @@ func _update_speed(input: int) -> void:
 		is_accelerating = false
 		engine_limiter_timer = 0
 		is_braking = true
-		delta = _s16(delta - (_s16(car.braking_eff << 1) if is_opponent else car.braking_eff))
+		delta = _s16(delta - (_s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff))
 	else:
 		is_accelerating = false
 		is_braking = false
@@ -1029,7 +1035,7 @@ func _crash_event(kind: int, why: String) -> void:
 	if kind == 1 or kind == 2 or kind == 5:
 		plugins.event("crash", self, {"crash_kind": kind, "why": why})
 	elif kind == 3:
-		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent else guide.penalty)
+		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent and not human else guide.penalty)
 		plugins.event("finish", self, {"frame": frame})
 
 

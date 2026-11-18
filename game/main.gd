@@ -39,6 +39,8 @@ const SCRIPTED_ENGINE_ARGS := ["--write-movie", "--fixed-fps"]
 
 var _screen: MenuScreen
 var _race: TrackView
+## The split screen holding _race (SplitView), null while the race is alone in the window.
+var _split: SplitView
 ## The program's sound (audio_load_driver at the start, as main does): the menus' songs and every
 ## race's sounds, so the music and sound effect switches last; null without the native library.
 var sound: SoundBackend
@@ -368,7 +370,7 @@ func run_game(config: Dictionary) -> TrackView:
 		"car": str(config["car"]), "opponent": opponent, "opponent_car": str(config["opp_car"]) if opponent != 0 else "",
 		"replay": false, "demo": false,
 	}
-	add_child(_race)
+	_add_race(opponent != 0)
 	_tell("race_start")
 	return await _until_left()
 
@@ -379,7 +381,7 @@ func run_game(config: Dictionary) -> TrackView:
 func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
 	_new_replay_race(replay)
 	_race.replay_carry = carry
-	add_child(_race)
+	_add_race(replay.opponent != 0)
 	_tell("replay_start")
 	_race.set_process_unhandled_input(false)
 	_screen.video.reset_clip()
@@ -396,7 +398,7 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 	_race.demo = true
 	_race.demo_camera = camera_mode
 	_race_about["demo"] = true
-	add_child(_race)
+	_add_race(replay.opponent != 0)
 	_tell("replay_start")
 	return await _until_left()
 
@@ -433,9 +435,11 @@ func _new_replay_race(replay: ReplayFile) -> void:
 func load_replay(replay: ReplayFile) -> TrackView:
 	var carry := _race.replay_globals()
 	# the race before goes at once, so the new one's camera is the only one
-	remove_child(_race)
-	_race.queue_free()
+	var shown := _race_node()
+	remove_child(shown)
+	shown.queue_free()
 	_race = null
+	_split = null
 	return run_replay(replay, carry)
 
 
@@ -472,6 +476,22 @@ func resume_race(restart: bool) -> TrackView:
 	else:
 		_tell("race_resume", {"replay": false, "demo": false, "ticks": _race.race.state.game_frame})
 	return await _until_left()
+
+
+## _race into the window: in a split screen (SplitView) when a plugin draws one (ViewRegistry.split)
+## and drives the opponent's car (SimRegistry.drive_opponent) of a race `with_opponent`, else alone.
+func _add_race(with_opponent: bool) -> void:
+	_split = null
+	if with_opponent and views.split_layout() != "" and plugins != null and plugins.sim.drives_opponent():
+		_split = SplitView.new(_race, views.split_layout(), views.split.get("keys", {}))
+		add_child(_split)
+	else:
+		add_child(_race)
+
+
+## The node _race went into the window as (its SplitView, else itself).
+func _race_node() -> Node:
+	return _split if _split != null and is_instance_valid(_split) else _race
 
 
 ## A race gets the plugins' tables; a plugin's menu song stops, as begin_race stops the card's.
@@ -511,6 +531,7 @@ func free_race() -> void:
 		backlights = 0x2E  # update_frame's last setting while the cars were drawn (2Fh when braking)
 		if _race.race != null:
 			cameramode = _race.race.camera.mode
-		_race.queue_free()
+		_race_node().queue_free()
 		_race = null
+		_split = null
 	_screen.set_see_through(false)
