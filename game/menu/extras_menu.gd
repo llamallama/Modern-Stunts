@@ -1,9 +1,11 @@
 class_name ExtrasMenu
 extends RefCounted
 ## The Extras menu (not in the original): the Options menu's Extras button, which Game puts before
-## Plugins when a plugin has added an entry to Menus.extras (the main menu's five buttons are hit
-## areas on a fixed picture, so plugin screens are reached from here; or a plugin replaces the
-## main menu's picture and areas, Menus.main_picture / main_areas). A kind 2 dialog (show_dialog,
+## Plugins when a plugin has added an entry to Menus.extras or added more Options buttons than the
+## Options menu shows (Menus.OPTIONS_CAP); its entries are Menus.extras_entries, those buttons first
+## (each run as on the Options menu, with an OptionsMenu), then Menus.extras (the main menu's five
+## buttons are hit areas on a fixed picture, so plugin screens are reached from here; or a plugin
+## replaces the main menu's picture and areas, Menus.main_picture / main_areas). A kind 2 dialog (show_dialog,
 ## the original's look) titled "Extras" over the Options menu's background, PER_PAGE entries at a
 ## time ("More" turns the page), then Done; labels as the Options menu's plugin buttons
 ## (PluginsPage.fit), an entry without a run Callable greyed. A pick awaits the entry's run(menu,
@@ -22,11 +24,12 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> Variant:
-	var entries := menus.extras
-	var pages := maxi(1, ceili(entries.size() / float(PER_PAGE)))
 	var page := 0
 	var initial := 0
 	while true:
+		var entries := menus.extras_entries()  # anew each time: an entry's run may switch plugins
+		var pages := maxi(1, ceili(entries.size() / float(PER_PAGE)))
+		page = mini(page, pages - 1)
 		var shown := entries.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
 		var text := "Extras]}"
 		var greyed := []
