@@ -98,9 +98,11 @@ static func _unflip(src: PackedByteArray, width: int, height: int, unk5: int, un
 		for j in range(0, height, 2):
 			for i in width:
 				out[i + j * width] = src[(j >> 1) + i * height]
-		for j in range(0, height, 2):
+		# the odd rows below height only (loc_32BBA: dx from 1 while dx < height), so an odd height ends
+		# on the even pass
+		for j in range(1, height, 2):
 			for i in width:
-				out[width + i + j * width] = src[((height + j + 1) >> 1) + i * height]
+				out[i + j * width] = src[((height + j) >> 1) + i * height]
 	return out
 
 
