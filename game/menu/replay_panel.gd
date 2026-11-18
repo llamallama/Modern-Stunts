@@ -60,7 +60,9 @@ const MAIN_MENU := 7
 ## Display Options' items (GAME.PRE "mdo") and what each does (loc_247E8 ...): the dashboard
 ## (dashb_toggle), the replay bar while driving (replaybar_toggle), the next camera mode, the graphic
 ## levels (show_graphic_levels_menu; greyed, a deviation: the game has no detail settings) and following the
-## opponent (followOpponentFlag, greyed without one).
+## opponent (followOpponentFlag, greyed without one); then the plugins' Menus.display_options (none:
+## the original's dialog), whose entries with "stay" show the dialog again on them once the race is
+## drawn with their change; the original's items close it.
 const DISPLAY_KEYS := ["d", "r", "c", "", "t"]
 const FOLLOW_ITEM := 4
 const GRAPHICS_ITEM := 3
@@ -463,16 +465,54 @@ func _menu() -> String:
 			await _save()
 		DISPLAY_OPTIONS:
 			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
-			var off := [0, 0, 0, 0, 0]
-			off[GRAPHICS_ITEM] = 1  # a deviation: no detail settings
-			if race.opponent == null:
-				off[FOLLOW_ITEM] = 1
-			var item := await Dialog.show(screen, 2, true, Menus.text(_game_res, "mdo"), -1, -1, Dialog.BORDER_COLOUR, off, 0)
-			await screen.check_input()
-			if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
-				_view.replay_key(DISPLAY_KEYS[item])
+			# a plugin entry with "stay" shows the dialog again on it, the race drawn with its change first
+			var focus := 0
+			while true:
+				var off := [0, 0, 0, 0, 0]
+				off[GRAPHICS_ITEM] = 1  # a deviation: no detail settings
+				if race.opponent == null:
+					off[FOLLOW_ITEM] = 1
+				var entries := menus.display_options.duplicate()
+				for entry: Dictionary in entries:
+					off.append(1 if _greyed(entry) else 0)
+				var item := await Dialog.show(screen, 2, true, _display_text(Menus.text(_game_res, "mdo"), entries), -1, -1, Dialog.BORDER_COLOUR, off, focus)
+				await screen.check_input()
+				if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":
+					_view.replay_key(DISPLAY_KEYS[item])
+				elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
+					var picked: Dictionary = entries[item - DISPLAY_KEYS.size()]
+					await picked["run"].call(self, _config)
+					if picked.get("stay", false):
+						_view.replay_redraw = true
+						await screen.frame()
+						await screen.frame()
+						focus = item
+						continue
+				break
 			_view.replay_redraw = true
 	return ""  # Return to REPLAY, Esc, Load and Save REPLAY
+
+
+## mdo's text with a button for each plugin entry after its own, each line ended (its own last one
+## first); mdo itself without entries.
+func _display_text(mdo: String, entries: Array) -> String:
+	if entries.is_empty():
+		return mdo
+	var out := mdo
+	if not (out.ends_with("]") or out.ends_with("}")):
+		out += "]"
+	for entry: Dictionary in entries:
+		var label: Variant = entry.get("label", "")
+		out += "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
+	return out
+
+
+## A plugin entry greyed: as it says, and always without a run Callable.
+static func _greyed(entry: Dictionary) -> bool:
+	if not (entry.get("run") is Callable):
+		return true
+	var greyed: Variant = entry.get("greyed", false)
+	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
 
 
 ## loc_2450A, Load REPLAY: no evaluation after this (byte_43966 0, even when no file is taken); the

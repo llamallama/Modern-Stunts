@@ -4,7 +4,7 @@ extends RefCounted
 ## one object of it per launch when the plugin is on, in load order (dependencies first), once the
 ## screen and the sound are up and before the menus are made. A plugin never edits the game's files:
 ## it adds to or replaces entries of the core's registries (tables such as Menus.screens,
-## Menus.menu_buttons, Menus.options_buttons) and joins its hooks. It stays a plain object: no node
+## Menus.menu_buttons, Menus.options_buttons, Menus.display_options) and joins its hooks. It stays a plain object: no node
 ## of its own, no frame callback but the hooks.
 ##
 ## Hooks (PluginHost.HOOKS, each with its kind and arguments): a method named "_" + a hook's name

@@ -150,6 +150,7 @@ const FEATURES := {
 	"car_list": "StuntsPlugin.cars: every car there with its id, names and the plugin that added it",
 	"car_paint": "StuntsPlugin.copy_car and repaint_car, CarPaint: a car copied under a new id, its paint and parts recoloured, new colours for the cars' drawing",
 	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
+	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",

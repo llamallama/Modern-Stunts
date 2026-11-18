@@ -79,6 +79,14 @@ var extras: Array[Dictionary] = []
 ## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source (the controller
 ## plugin's buttons) as the keyboard's keys are. add_control puts one in.
 var controls: Array[Dictionary] = []
+## The in-race Display Options' plugin entries (ReplayPanel; not in the original), buttons after
+## GAME.PRE "mdo"'s own, in order: {"id", "label": String or Callable() -> String, "greyed" (optional:
+## bool or Callable() -> bool), "run": Callable(panel: ReplayPanel, config: Dictionary), "stay"
+## (optional bool)}; run is awaited once the dialog has closed, then the race is drawn again, and with
+## stay the dialog shows again on that entry (labels and greying read anew). The label is shown without dialog
+## control characters and cut to fit (PluginsPage.fit); one without a run Callable is greyed. With
+## none the dialog is the original's. add_display_option puts one in.
+var display_options: Array[Dictionary] = []
 ## The main menu's picture (run_menu's SDMSEL "scrn"): null for that, else a Callable() ->
 ## StuntsSprite that a plugin sets (StuntsPlugin.load_sprite) to draw its own, buttons and all.
 var main_picture: Variant = null
@@ -291,6 +299,15 @@ func extras_entries() -> Array[Dictionary]:
 		out.append(entry)
 	out.append_array(extras)
 	return out
+
+
+## Puts `entry` into display_options before the entry with id `before` (at the end without one).
+func add_display_option(entry: Dictionary, before := "") -> void:
+	for i in display_options.size():
+		if before != "" and display_options[i]["id"] == before:
+			display_options.insert(i, entry)
+			return
+	display_options.append(entry)
 
 
 ## Puts `entry` into extras before the entry with id `before` (at the end without one).
