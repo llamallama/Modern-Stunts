@@ -272,6 +272,20 @@ func unroute_source(source: String) -> void:
 		release_source(source)
 
 
+## Some action is another player's copy of one (add_action's "mirrors"): the Controls pages then
+## name the player's own pages Player 1 keys and Player 1 buttons and leave the copies to theirs.
+func has_mirrors() -> bool:
+	for action: String in order:
+		if is_mirror(action):
+			return true
+	return false
+
+
+## `action` is another player's copy of one (add_action's "mirrors").
+func is_mirror(action: String) -> bool:
+	return actions.has(action) and str(actions[action].get("mirrors", "")) != ""
+
+
 ## `action` as `source` gives it (its route's, "" for none; itself without a route): a controller
 ## plugin leaves a stick whose race_right goes elsewhere out of the player's steering.
 func routed_action(source: String, action: String) -> String:

@@ -19,8 +19,12 @@ extends RefCounted
 ## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
 ## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
 ## binding pressed, "" for none) and reset_all(), and may have clashes(a, b) -> bool (two actions read
-## at the same time on one binding of it are a clash; without it they always are) and actions_in(group)
-## -> PackedStringArray (the group's actions on its pages; without it InputRouter.actions_in's). The
+## at the same time on one binding of it are a clash; without it they always are), actions_in(group)
+## -> PackedStringArray (the group's actions on its pages; without it InputRouter.actions_in's),
+## reset_actions(actions) (only those back to their defaults) and real(action) with `inner` (a page
+## whose entries stand for other actions, kept by the source `inner`: a split screen's player 2,
+## add_action's "mirrors"; its clashes are looked for in `inner` under the real names). With another
+## player's copies of actions there, the keyboard's pages are Player 1 keys and leave the copies out. The
 ## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
 ## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
 
@@ -51,7 +55,7 @@ func run(config: Dictionary) -> Variant:
 			var g: Variant = entry.get("greyed", false)
 			greyed.append(1 if not (entry.get("run") is Callable) or (bool((g as Callable).call()) if g is Callable else bool(g)) else 0)
 		var keys := entries.size()
-		text += "[Keyboard keys]}[Done]"
+		text += "[%s]}[Done]" % KeyBindings.page_title(input)
 		greyed.append_array([0, 0])
 		if initial < 0 or initial >= greyed.size() or greyed[initial] != 0:
 			initial = greyed.find(0)
@@ -159,6 +163,10 @@ func _action(action: String, source) -> void:
 ## (taken off them, added here), Pick another (capture again) or Cancel (Esc too).
 func _add(action: String, source) -> void:
 	var binding: String = await source.capture(self, action)
+	# a page whose entries stand for other actions (real) looks for clashes in its `inner` source
+	var mirrored: bool = source.has_method("real")
+	var base = source.inner if mirrored else source
+	var real := str(source.real(action)) if mirrored else action
 	while binding != "":
 		var bound: Array = source.bound(action)
 		if binding in bound:
@@ -166,8 +174,8 @@ func _add(action: String, source) -> void:
 			return
 		var others := []
 		for other in input.order:
-			if other != action and input.share_context(action, other) and binding in (source.bound(other) as Array) \
-					and (not source.has_method("clashes") or source.clashes(action, other)):
+			if other != real and input.share_context(real, other) and binding in (base.bound(other) as Array) \
+					and (not base.has_method("clashes") or base.clashes(real, other)):
 				others.append(other)
 		if others.is_empty():
 			source.add(action, binding)
@@ -182,7 +190,7 @@ func _add(action: String, source) -> void:
 		match pick:
 			0:
 				for other: String in others:
-					source.remove(other, binding)
+					base.remove(other, binding)
 				source.add(action, binding)
 				return
 			1:
@@ -227,6 +235,19 @@ class KeyBindings extends RefCounted:
 
 	func _init(input_router: InputRouter) -> void:
 		router = input_router
+		title = page_title(router)
+
+	## "Player 1 keys" while another player's copies of actions are there, else "Keyboard keys".
+	static func page_title(input_router: InputRouter) -> String:
+		return "Player 1 keys" if input_router.has_mirrors() else "Keyboard keys"
+
+	## The group's actions but another player's copies (their own pages edit them).
+	func actions_in(group: String) -> PackedStringArray:
+		var out := PackedStringArray()
+		for action in router.actions_in(group):
+			if not router.is_mirror(action):
+				out.append(action)
+		return out
 
 	func bound(action: String) -> Array:
 		return Array(router.bindings(action))
@@ -244,8 +265,14 @@ class KeyBindings extends RefCounted:
 		keys.remove_at(keys.find(binding))
 		router.bind(action, keys)
 
+	## The actions these pages show back to their default keys (another player's copies kept).
 	func reset_all() -> void:
 		for action in router.order:
+			if not router.is_mirror(action):
+				router.reset(action)
+
+	func reset_actions(actions: PackedStringArray) -> void:
+		for action in actions:
 			router.reset(action)
 
 	## A box asks for a key; the one pressed by its name ("" for Esc or none in time).

@@ -42,7 +42,7 @@ func actions_in(group: String) -> PackedStringArray:
 	var input: InputRouter = plugin.game.input
 	var out := PackedStringArray()
 	for action in input.actions_in(group):
-		if str(input.actions[action].get("mirrors", "")) == "":
+		if not input.is_mirror(action):
 			out.append(action)
 	return out
 
@@ -52,8 +52,12 @@ func reset_all() -> void:
 	var input: InputRouter = plugin.game.input
 	var actions := PackedStringArray()
 	for action: String in plugin.user_bindings:
-		if not input.actions.has(action) or str(input.actions[action].get("mirrors", "")) == "":
+		if not input.is_mirror(action):
 			actions.append(action)
+	plugin.reset_bindings(actions)
+
+
+func reset_actions(actions: PackedStringArray) -> void:
 	plugin.reset_bindings(actions)
 
 

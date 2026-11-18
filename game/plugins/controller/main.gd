@@ -146,10 +146,7 @@ func _menus_ready(menus: Menus) -> void:
 ## actions are there (add_action's "mirrors": the split screen plugin's player 2), which pages of their
 ## own edit.
 func buttons_title() -> String:
-	for action: String in game.input.order:
-		if str(game.input.actions[action].get("mirrors", "")) != "":
-			return "Player 1 buttons"
-	return "Controller buttons"
+	return "Player 1 buttons" if game.input.has_mirrors() else "Controller buttons"
 
 
 ## The Controls page's line of the controllers connected.

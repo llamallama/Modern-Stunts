@@ -11,11 +11,11 @@ extends StuntsPlugin
 ## No flags or env vars; its options are in user://settings.cfg's [plugin.split_screen]: controller (the
 ## second player's: "Second controller", "First controller" (the player then on the keyboard) or
 ## "None", the controllers counted in the order Godot numbers them) and gears (a race option: "Automatic" or "Manual", the second player's gearbox).
-## Second player's keys (actions, remappable on the Controls pages): I accelerate, K brake, J left, L
+## Second player's keys (actions, remappable on the Controls pages' Player 2 keys): I accelerate, K brake, J left, L
 ## right, U shift up, O shift down (recorded: plugin action bits); P next camera, Semicolon dashboard,
 ## Apostrophe follow the other car (cosmetic). Their controller buttons are their own too (the
 ## controller plugin's bindings of these actions, by default the same buttons as the player's), set on
-## the Controls pages' Player 2 buttons (p2_buttons.gd: player 1's Race and Cameras groups standing for
+## the Controls pages' Player 2 buttons (p2_bindings.gd: player 1's Race and Cameras groups standing for
 ## these copies, add_action's "mirrors", which the Controller buttons pages leave out): their
 ## controller gives only these, the player's controllers only the player's (InputRouter.route_source:
 ## the other player's actions and F1-F4 to none).
@@ -62,9 +62,13 @@ func _plugin_loaded() -> void:
 	set_split_screen("columns", keys)
 
 
-## The Controls pages' Player 2 buttons (p2_buttons.gd over the controller plugin's source; greyed
-## without the controller plugin).
+## The Controls pages' Player 2 keys (p2_bindings.gd over the keyboard's source) and Player 2 buttons
+## (over the controller plugin's; greyed without it).
 func _menus_ready(menus: Menus) -> void:
+	menus.add_control({"id": "split_screen.keys", "label": "Player 2 keys",
+		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+			await menu.edit((load(path("p2_bindings.gd")) as GDScript).new(ControlsMenu.KeyBindings.new(game.input), game.input, "Player 2 keys"))
+			return null})
 	menus.add_control({"id": "split_screen.buttons", "label": "Player 2 buttons",
 		"greyed": func() -> bool: return service("controller.rumble") == null,
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
@@ -73,7 +77,7 @@ func _menus_ready(menus: Menus) -> void:
 				return null
 			# made for each visit, so that they and the plugins do not hold each other
 			var pads: Object = (load(controller.path("pad_bindings.gd")) as GDScript).new(controller)
-			await menu.edit((load(path("p2_buttons.gd")) as GDScript).new(pads, game.input))
+			await menu.edit((load(path("p2_bindings.gd")) as GDScript).new(pads, game.input, "Player 2 buttons"))
 			return null})
 
 
