@@ -4,13 +4,16 @@ extends RefCounted
 ##   Controls      the controllers connected (greyed), Rumble on or off, Analog steering on or off,
 ##                 Stick dead zone (0 to 50 % in fives, in turn), Controller buttons,
 ##                 Keyboard keys, Done
-##   a list of groups (race, camera, replay panel, menus, track editor, plugins' actions), then the
-##   group's actions, PER_PAGE at a time ("More" turns the page), each with what is bound to it, and
-##   back to the defaults (every action's)
-##   an action picked: a box asks for a button or a stick direction (or a key); the one pressed is
-##   added to the action, or taken off when it is there. Esc (a key, or a controller's button for
-##   it) or 5 seconds of nothing leaves it as it was. A key with modifiers is bound with them
-##   (Shift+F1); a modifier let go with no other key is bound alone (Ctrl).
+##   a list of groups (race, camera, replay panel, menus, track editor, plugins' actions) and all back
+##   to the defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
+##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none")
+##   an action picked: its bindings one a line (PER_PAGE at a time, "More"), Add, Done; a binding
+##   picked is taken off. Add: a box asks for a button or a stick direction (or a key); the one
+##   pressed is added to the action, or taken off when it is there. Esc (a key, or a controller's
+##   button for it) or 5 seconds of nothing leaves it as it was. A key with modifiers is bound with
+##   them (Shift+F1); a modifier let go with no other key is bound alone (Ctrl). The action's page
+##   comes back after each change. Controller bindings are named as the first connected
+##   controller's entry names them (main.gd binding_label: its names, then common_names).
 ## Controller bindings are kept by main.gd (settings.cfg [plugin.controller] bindings), keys by the
 ## game's InputRouter ([input]).
 
@@ -79,6 +82,7 @@ func _groups(pad: bool) -> void:
 		await _actions(shown[pick], pad)
 
 
+## The group's actions, PER_PAGE at a time, each with how many bindings it has.
 func _actions(group: String, pad: bool) -> void:
 	var input: InputRouter = plugin.game.input
 	var all := input.actions_in(group)
@@ -89,7 +93,9 @@ func _actions(group: String, pad: bool) -> void:
 		var list := all.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
 		var text := ""
 		for action in list:
-			text += "[%s]" % _fit("%s: %s" % [input.label(action), _bound(action, pad)])
+			var n := _bound(action, pad).size()
+			var count_text := "none" if n == 0 else ("1 binding" if n == 1 else "%d bindings" % n)
+			text += "[%s]" % _fit("%s: %s" % [input.label(action), count_text])
 		var more := -1
 		var count := list.size()
 		if pages > 1:
@@ -104,22 +110,62 @@ func _actions(group: String, pad: bool) -> void:
 		if pick == more:
 			page = (page + 1) % pages
 			continue
-		if pad:
-			await _wait_button(list[pick])
+		await _action(list[pick], pad)
+
+
+## One action's bindings, one a line (PER_PAGE at a time): one picked is taken off, Add waits for a
+## press (_wait_button, _wait_key), and the page comes back after each change.
+func _action(action: String, pad: bool) -> void:
+	var input: InputRouter = plugin.game.input
+	var page := 0
+	var initial := 0
+	while true:
+		var bound := _bound(action, pad)
+		var pages := maxi(1, ceili(bound.size() / float(PER_PAGE)))
+		page = mini(page, pages - 1)
+		var list := bound.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var text := _fit(input.label(action)) + "]}"
+		if list.is_empty():
+			text += "Nothing bound]"
+		for binding in list:
+			text += "[%s]" % _fit(_name(binding, pad))
+		var more := -1
+		var count := list.size()
+		if pages > 1:
+			more = count
+			count += 1
+			text += "}[More (page %d of %d)]" % [page + 1, pages]
+		var add := count
+		text += "}[Add][Done]"
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], mini(initial, add + 1))
+		if pick < 0 or pick == add + 1:
+			return
+		initial = pick
+		if pick == more:
+			page = (page + 1) % pages
+		elif pick == add:
+			if pad:
+				await _wait_button(action)
+			else:
+				await _wait_key(action)
+		elif pad:
+			plugin.toggle_binding(action, list[pick], _entry())
 		else:
-			await _wait_key(list[pick])
+			var keys := input.bindings(action)
+			keys.remove_at(keys.find(list[pick]))
+			input.bind(action, keys)
 
 
-## What is bound to `action`: the controller's buttons (named as the first connected one's), or the keys.
-func _bound(action: String, pad: bool) -> String:
-	var out := PackedStringArray()
+## What is bound to `action`: the controller's binding names (as main.gd keeps them), or the keys.
+func _bound(action: String, pad: bool) -> Array:
 	if pad:
-		var entry := _entry()
-		for binding in plugin.bindings_of(action, entry):
-			out.append(plugin.binding_label(binding, entry))
-	else:
-		out = plugin.game.input.bindings(action)
-	return ", ".join(out) if not out.is_empty() else "-"
+		return plugin.bindings_of(action, _entry())
+	return Array(plugin.game.input.bindings(action))
+
+
+## A binding as the pages show it: a controller's named as the first connected one's names it.
+func _name(binding: String, pad: bool) -> String:
+	return plugin.binding_label(binding, _entry()) if pad else binding
 
 
 func _entry() -> Dictionary:
@@ -129,7 +175,7 @@ func _entry() -> Dictionary:
 
 func _wait_button(action: String) -> void:
 	var input: InputRouter = plugin.game.input
-	await Dialog.show(screen, 0, true, "%s]}Press a controller button or move a stick:]it is added, or taken off when it is there.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	plugin.capturing = true
 	for device in plugin.devices():
 		input.release_source("joy%d" % device)
@@ -167,7 +213,7 @@ func _wait_button(action: String) -> void:
 
 func _wait_key(action: String) -> void:
 	var input: InputRouter = plugin.game.input
-	await Dialog.show(screen, 0, true, "%s]}Press a key: it is added, or taken off when it is there.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	while screen.read_key() != 0:
 		pass
 	input.last_key = 0
