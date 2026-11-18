@@ -391,15 +391,14 @@ func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringA
 		if info == null or info.plugin == null:
 			continue  # plugin_problem names the plugin itself
 		if not changes_races(info):
-			# a setting turned off since it was recorded (the controller's steering): each recorded value
-			# the settings no longer have, "<id>: <key> <recorded>, now <setting>"
+			# a setting turned off since it was recorded (the controller's steering): what to set, each
+			# recorded value the settings no longer have ("Set <label> to <recorded>")
 			var before := lines.size()
 			for key: String in values[id]:
-				var now: Variant = info.plugin.get_option(key)
-				if str(now) != str(values[id][key]):
-					lines.append("%s: %s %s, now %s" % [id, key, values[id][key], now])
+				if str(info.plugin.get_option(key)) != str(values[id][key]):
+					lines.append("Set %s to %s" % [str(info.option_spec(key).get("label", key)), values[id][key]])
 			if lines.size() == before:
-				lines.append("%s: needs its settings as recorded" % id)
+				lines.append("Set %s's settings as recorded" % info.name)
 			continue
 		for key: String in values[id]:
 			var spec := info.option_spec(key)
