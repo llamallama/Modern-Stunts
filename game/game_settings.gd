@@ -122,9 +122,10 @@ func set_input_bindings(action: String, keys: Variant) -> void:
 	_put("input", action, PackedStringArray(keys))
 
 
-func plugin_enabled(id: String) -> bool:
-	var on: Variant = _cfg.get_value("plugins", id, true)
-	return on if on is bool else true
+## Plugin `id` is on: as switched on the Plugins page, else `default` (its manifest's default_on).
+func plugin_enabled(id: String, default := true) -> bool:
+	var on: Variant = _cfg.get_value("plugins", id, default)
+	return on if on is bool else default
 
 
 func set_plugin_enabled(id: String, on: bool) -> void:
