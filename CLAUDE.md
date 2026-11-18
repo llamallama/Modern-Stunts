@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Faithful reimplementation of Stunts in Godot 4.4, loading the original's files from a user-supplied folder (never bundled). `PROGRESS.md`: feature list. `docs/formats.md`: file formats. Each script's header says what it ports and its flags or env vars.
+Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `PROGRESS.md`: feature list. `docs/formats.md`: file formats. Each script's header says what it ports and its flags or env vars.
 
 ## Rules
 - Above all: replies are at most three sentences, no run-ons; otherwise only "It's complicated". Answer questions and stop; act only when told.
@@ -15,7 +15,7 @@ Faithful reimplementation of Stunts in Godot 4.4, loading the original's files f
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
 - `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `game/view/launch_flags.gd`.
-- Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.4 godot --headless --script res://tools/NAME.gd`.
+- Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.

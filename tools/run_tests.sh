@@ -13,7 +13,7 @@
 # STUNTS_DIR is the original game folder (default ~/Downloads/stunts). Run from anywhere.
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.4
+IMAGE=docker.io/barichello/godot-ci:4.7.2
 OUT=scratch/tests
 JOBS=${JOBS:-$(( $(nproc) * 3 / 4 ))}
 mkdir -p "$OUT"

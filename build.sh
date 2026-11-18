@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IMAGE=${GODOT_IMAGE:-docker.io/barichello/godot-ci:4.4}
+IMAGE=${GODOT_IMAGE:-docker.io/barichello/godot-ci:4.7.2}
 presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux Windows)
 
