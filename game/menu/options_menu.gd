@@ -93,7 +93,11 @@ func run(config: Dictionary) -> Variant:
 					menus.show_waiting()
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-					if replay != null and not await menus.replay_refused(replay):
+					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
+						_draw_back(misc)  # "Please Wait..." gone before the refusal (not in the original, which has none)
+						await menus.replay_refused(replay)
+						_draw_back(misc)
+					elif replay != null:
 						return replay
 			"plugins":
 				if menus.screens.has("plugins"):
