@@ -66,7 +66,7 @@ const RACE_GROUPS := ["race", "camera", "debug"]
 const MENU_GROUPS := ["menu"]
 const ACTIONS := {
 	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
-	"race_brake": {"group": "race", "label": "Brake / reverse", "keys": ["Down"], "bit": 0x02},
+	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": 0x02},
 	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": 0x08},
 	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": 0x04},
 	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": 0x10},

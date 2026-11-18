@@ -175,7 +175,7 @@ func _entry() -> Dictionary:
 
 func _wait_button(action: String) -> void:
 	var input: InputRouter = plugin.game.input
-	await Dialog.show(screen, 0, true, "%s]}Press a controller button or move a stick:]it is added, or taken off when it is there.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	plugin.capturing = true
 	for device in plugin.devices():
 		input.release_source("joy%d" % device)
@@ -213,7 +213,7 @@ func _wait_button(action: String) -> void:
 
 func _wait_key(action: String) -> void:
 	var input: InputRouter = plugin.game.input
-	await Dialog.show(screen, 0, true, "%s]}Press a key: it is added, or taken off when it is there.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % _fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	while screen.read_key() != 0:
 		pass
 	input.last_key = 0
