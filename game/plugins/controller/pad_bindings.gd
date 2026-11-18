@@ -8,13 +8,14 @@ extends RefCounted
 ## leaves it as it was. Another player's copies of an action (add_action's "mirrors") are left to a
 ## page of their own (the split screen plugin's Player 2 buttons). No flags or env vars.
 
-var title := "Controller buttons"
+var title := "Controller buttons"  # "Player 1 buttons" with a player 2 (main.gd buttons_title)
 ## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
 var plugin
 
 
 func _init(owner: StuntsPlugin) -> void:
 	plugin = owner
+	title = plugin.buttons_title()
 
 
 func bound(action: String) -> Array:
