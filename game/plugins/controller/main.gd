@@ -24,18 +24,17 @@ extends StuntsPlugin
 ## used last), stop_rumble(device = -1)) for other plugins; here a crash, a fall into water and a
 ## finish of the player's drive (not a replay or the demo) rumble at the moment they happen
 ## (Game.race_end_kind turning from 0, watched each frame).
-## Analog steering (option "steering", a race option: Off by default, Gradual or Direct; "dead_zone",
-## 0 to 50 % of the stick's travel): while it is not Off the plugin is a sim plugin (no high scores,
-## its replays need it and the same setting) and wraps upd_statef20_from_steer_input. Each frame the
+## Analog steering (option "steering", a race option, a bool: off by default; "dead_zone", 0 to 50 % of
+## the stick's travel): while it is on the plugin is a sim plugin (no high scores, its replays need it
+## on) and wraps upd_statef20_from_steer_input. Each frame the
 ## stick bound to Steer right (its "<axis>+" binding; "-" turns it round) of the controller moved
 ## furthest gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
 ## 0 no stick (none connected, bound or seen at rest), else 128 + the stick's place out of its dead
-## zone, -127 to 127, which makes the target angle place * 240 / 127 (truncated). Gradual: the wheel
+## zone, -127 to 127, which makes the target angle place * 240 / 127 (truncated). The wheel
 ## moves towards the target as the original moves it while the key that way is held (the speed's step
 ## from SteerTable, four times across the centre, the original's clamps) and stops on it; the stick in
-## its dead zone leaves the tick to the original (the keys, the wheel's return). Direct: the wheel is on
-## the target each tick, and in the dead zone at 0 unless a key steers. A stick out of its dead zone
-## goes before the keys. A change of setting during a race applies once it is over.
+## its dead zone leaves the tick to the original (the keys, the wheel's return). A stick out of its dead
+## zone goes before the keys. A change of setting during a race applies once it is over.
 ## The Options menu's Controls button (greyed in the game without it) opens its pages (controls_page.gd):
 ## the controllers connected, rumble on or off, the steering and its dead zone, each action's
 ## controller buttons and keyboard keys (a press adds a button or key, or takes it off when it is
@@ -64,9 +63,8 @@ const PAD := {
 	"left_stick_right": "leftx+", "right_stick_up": "righty-", "right_stick_down": "righty+",
 	"right_stick_left": "rightx-", "right_stick_right": "rightx+",
 }
-## Analog steering: the option, its choices, the dead zone option, the tick value and its width.
+## Analog steering: the option, the dead zone option, the tick value and its width.
 const STEERING := "steering"
-const STEERING_CHOICES := ["Off", "Gradual", "Direct"]
 const DEAD_ZONE := "dead_zone"
 const STEER_VALUE := "controller.steer"
 const STEER_BITS := 8
@@ -113,7 +111,7 @@ func _plugin_loaded() -> void:
 	var saved: Variant = get_option("bindings", {})
 	user_bindings = (saved as Dictionary).duplicate() if saved is Dictionary else {}
 	rumble_on = bool(get_option("rumble", true))
-	declare_option(STEERING, {"type": "choice", "label": "Analog steering", "choices": STEERING_CHOICES, "default": "Off", "race": true})
+	declare_option(STEERING, {"type": "bool", "label": "Analog steering", "default": false, "race": true})
 	declare_option(DEAD_ZONE, {"type": "int", "label": "Stick dead zone %", "min": 0, "max": 50, "step": 5, "default": 15, "race": false})
 	_apply_steering()
 	provide("controller.rumble", self)
@@ -193,13 +191,13 @@ func _option_changed(plugin_id: String, key: String, _value: Variant) -> void:
 
 
 ## The steering setting (settings.cfg's, not a race's) and its dead zone, for the Controls pages.
-func steering() -> String:
-	var v := str(game.settings.plugin_option(info.id, STEERING, "Off")) if game != null and game.settings != null else "Off"
-	return v if v in STEERING_CHOICES else "Off"
+func steering() -> bool:
+	var v: Variant = game.settings.plugin_option(info.id, STEERING, false) if game != null and game.settings != null else false
+	return v is bool and v
 
 
-func set_steering(mode: String) -> void:
-	set_option(STEERING, mode)
+func set_steering(on: bool) -> void:
+	set_option(STEERING, on)
 	_apply_steering()
 
 
@@ -218,7 +216,7 @@ func _apply_steering() -> void:
 		_steer_pending = true
 		return
 	_steer_pending = false
-	var on := steering() != "Off"
+	var on := steering()
 	if on == _steer_wrapped:
 		return
 	_steer_wrapped = on
@@ -264,22 +262,11 @@ func _stick_value() -> int:
 ## upd_statef20_from_steer_input wrapped (the player's car, each tick): the tick's stick (its
 ## recorded tick value) as the header says, else the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
-	var mode := str(get_option(STEERING))
 	var raw := game.input.tick_value(STEER_VALUE, STEER_BITS, car.state.plugin_bits) if game != null and game.input != null else 0
-	if mode == "Off" or raw == 0:
+	if not bool(get_option(STEERING)) or raw == 0 or raw == 128:
 		original.call(car, steer)
 		return
-	var place := raw - 128
-	if place == 0:
-		if mode == "Direct" and steer == 0:
-			car.steering_angle = 0
-		else:
-			original.call(car, steer)
-		return
-	var target := place * 0xF0 / 127
-	if mode == "Direct":
-		car.steering_angle = target
-		return
+	var target := (raw - 128) * 0xF0 / 127
 	var di := car.steering_angle
 	if di == target:
 		return

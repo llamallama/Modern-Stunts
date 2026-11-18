@@ -396,7 +396,8 @@ func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringA
 			var before := lines.size()
 			for key: String in values[id]:
 				if str(info.plugin.get_option(key)) != str(values[id][key]):
-					lines.append("Set %s to %s" % [str(info.option_spec(key).get("label", key)), values[id][key]])
+					var v: Variant = values[id][key]
+					lines.append("Set %s to %s" % [str(info.option_spec(key).get("label", key)), ("On" if v else "Off") if v is bool else str(v)])
 			if lines.size() == before:
 				lines.append("Set %s's settings as recorded" % info.name)
 			continue
