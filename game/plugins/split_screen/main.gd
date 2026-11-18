@@ -14,28 +14,30 @@ extends StuntsPlugin
 ## Second player's keys (actions, remappable on the Controls pages): I accelerate, K brake, J left, L
 ## right, U shift up, O shift down (recorded: plugin action bits); P next camera, Semicolon dashboard,
 ## Apostrophe follow the other car (cosmetic). Their controller buttons are their own too (the
-## controller plugin's bindings of these actions, set on the Controls pages; by default the same
-## buttons as the player's): their controller gives only these, the player's controllers only the
-## player's (InputRouter.route_source: the other player's actions and F1-F4 to none).
+## controller plugin's bindings of these actions, by default the same buttons as the player's), set on
+## the Controls pages' Player 2 buttons (p2_buttons.gd: player 1's Race and Cameras groups standing for
+## these copies, add_action's "mirrors", which the Controller buttons pages leave out): their
+## controller gives only these, the player's controllers only the player's (InputRouter.route_source:
+## the other player's actions and F1-F4 to none).
 
 ## The second player's driving actions and the input byte bit each gives (CarSim's).
 const DRIVE := {
-	"split.p2_accelerate": {"label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
+	"split.p2_accelerate": {"mirrors": "race_accelerate", "label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
 		"pad": ["face_bottom", "trigger_right", "dpad_up", "left_stick_up"]},
-	"split.p2_brake": {"label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE,
+	"split.p2_brake": {"mirrors": "race_brake", "label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE,
 		"pad": ["face_left", "trigger_left", "dpad_down", "left_stick_down"]},
-	"split.p2_left": {"label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT,
+	"split.p2_left": {"mirrors": "race_left", "label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT,
 		"pad": ["dpad_left", "left_stick_left"]},
-	"split.p2_right": {"label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT,
+	"split.p2_right": {"mirrors": "race_right", "label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT,
 		"pad": ["dpad_right", "left_stick_right"]},
-	"split.p2_shift_up": {"label": "Player 2: shift up", "keys": ["U"], "bit": 0x10, "pad": ["shoulder_right"]},
-	"split.p2_shift_down": {"label": "Player 2: shift down", "keys": ["O"], "bit": 0x20, "pad": ["shoulder_left"]},
+	"split.p2_shift_up": {"mirrors": "race_shift_up", "label": "Player 2: shift up", "keys": ["U"], "bit": 0x10, "pad": ["shoulder_right"]},
+	"split.p2_shift_down": {"mirrors": "race_shift_down", "label": "Player 2: shift down", "keys": ["O"], "bit": 0x20, "pad": ["shoulder_left"]},
 }
 ## The second view's camera actions and their DriveCamera.key codes.
 const CAMERA := {
-	"split.p2_camera": {"label": "Player 2: next camera", "keys": ["P"], "code": "c", "pad": ["face_top"]},
-	"split.p2_dashboard": {"label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d", "pad": ["select"]},
-	"split.p2_follow": {"label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t", "pad": ["stick_right"]},
+	"split.p2_camera": {"mirrors": "camera_cycle", "label": "Player 2: next camera", "keys": ["P"], "code": "c", "pad": ["face_top"]},
+	"split.p2_dashboard": {"mirrors": "camera_dashboard", "label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d", "pad": ["select"]},
+	"split.p2_follow": {"mirrors": "camera_follow", "label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t", "pad": ["stick_right"]},
 }
 ## What the second player's controller does not give: the player's driving and camera actions.
 const NOT_P1 := ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down",
@@ -49,15 +51,30 @@ var _pads := []
 func _plugin_loaded() -> void:
 	for action: String in DRIVE:
 		var spec: Dictionary = DRIVE[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"]})
+		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]})
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "cosmetic": true})
+		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
 	drive_opponent(_opponent_input)
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
 	set_split_screen("columns", keys)
+
+
+## The Controls pages' Player 2 buttons (p2_buttons.gd over the controller plugin's source; greyed
+## without the controller plugin).
+func _menus_ready(menus: Menus) -> void:
+	menus.add_control({"id": "split_screen.buttons", "label": "Player 2 buttons",
+		"greyed": func() -> bool: return service("controller.rumble") == null,
+		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+			var controller := service("controller.rumble")
+			if controller == null:
+				return null
+			# made for each visit, so that they and the plugins do not hold each other
+			var pads: Object = (load(controller.path("pad_bindings.gd")) as GDScript).new(controller)
+			await menu.edit((load(path("p2_buttons.gd")) as GDScript).new(pads, game.input))
+			return null})
 
 
 func _plugin_unloading() -> void:

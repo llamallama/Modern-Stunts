@@ -416,10 +416,14 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	_rebuild()
 
 
-## Every action's controller bindings back to the controllers' own.
-func reset_bindings() -> void:
-	user_bindings = {}
-	set_option("bindings", {})
+## Every action's controller bindings back to the controllers' own, or only those of `actions`.
+func reset_bindings(actions: Variant = null) -> void:
+	if actions == null:
+		user_bindings = {}
+	else:
+		for action: String in actions:
+			user_bindings.erase(action)
+	set_option("bindings", user_bindings.duplicate(true))
 	_rebuild()
 
 

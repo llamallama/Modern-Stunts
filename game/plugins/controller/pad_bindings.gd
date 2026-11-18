@@ -5,7 +5,8 @@ extends RefCounted
 ## connected controller's entry names them (main.gd binding_label: its names, then common_names).
 ## Add: a box asks for a button or a stick direction (ControlsMenu adds it, or takes it off, or asks
 ## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
-## leaves it as it was. No flags or env vars.
+## leaves it as it was. Another player's copies of an action (add_action's "mirrors") are left to a
+## page of their own (the split screen plugin's Player 2 buttons). No flags or env vars.
 
 var title := "Controller buttons"
 ## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
@@ -34,8 +35,25 @@ func remove(action: String, binding: String) -> void:
 		plugin.toggle_binding(action, binding, _entry())
 
 
+## The group's actions on these pages: all but another player's copies of an action (add_action's
+## "mirrors": a split screen's player 2), which a page of their own edits.
+func actions_in(group: String) -> PackedStringArray:
+	var input: InputRouter = plugin.game.input
+	var out := PackedStringArray()
+	for action in input.actions_in(group):
+		if str(input.actions[action].get("mirrors", "")) == "":
+			out.append(action)
+	return out
+
+
+## The actions these pages show back to their default buttons (another player's copies kept).
 func reset_all() -> void:
-	plugin.reset_bindings()
+	var input: InputRouter = plugin.game.input
+	var actions := PackedStringArray()
+	for action: String in plugin.user_bindings:
+		if not input.actions.has(action) or str(input.actions[action].get("mirrors", "")) == "":
+			actions.append(action)
+	plugin.reset_bindings(actions)
 
 
 ## The button or stick direction pressed ("" for Esc or none in time), once let go.

@@ -14,7 +14,8 @@ extends Node
 ## The race's held actions carry their input byte bit. A plugin's action with a code is pressable in
 ## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
 ## any group, has a per-tick bit (plugin_bit) unless it is cosmetic, and may name default controller buttons (pad,
-## PAD_BUTTONS, pad_defaults) for a controller plugin to bind.
+## PAD_BUTTONS, pad_defaults) for a controller plugin to bind, and the action it is another player's
+## copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.

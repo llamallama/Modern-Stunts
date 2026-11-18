@@ -19,7 +19,8 @@ extends RefCounted
 ## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
 ## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
 ## binding pressed, "" for none) and reset_all(), and may have clashes(a, b) -> bool (two actions read
-## at the same time on one binding of it are a clash; without it they always are). The
+## at the same time on one binding of it are a clash; without it they always are) and actions_in(group)
+## -> PackedStringArray (the group's actions on its pages; without it InputRouter.actions_in's). The
 ## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
 ## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
 
@@ -74,7 +75,7 @@ func edit(source) -> void:
 		var shown := []
 		var text := fit(str(source.title)) + "]}"
 		for g: Array in GROUPS:
-			if not input.actions_in(g[0]).is_empty():
+			if not _actions_of(source, g[0]).is_empty():
 				shown.append(g[0])
 				text += "[%s]" % g[1]
 		text += "}[All back to the defaults][Done]"
@@ -90,7 +91,7 @@ func edit(source) -> void:
 
 ## The group's actions, PER_PAGE at a time, each with how many bindings it has.
 func _actions(group: String, source) -> void:
-	var all := input.actions_in(group)
+	var all := _actions_of(source, group)
 	var pages := maxi(1, ceili(all.size() / float(PER_PAGE)))
 	var page := 0
 	var initial := 0
@@ -188,6 +189,11 @@ func _add(action: String, source) -> void:
 				binding = await source.capture(self, action)
 			_:
 				return
+
+
+## The group's actions on `source`'s pages (its actions_in, else all of them).
+func _actions_of(source, group: String) -> PackedStringArray:
+	return source.actions_in(group) if source.has_method("actions_in") else input.actions_in(group)
 
 
 ## The Controls pages' name of the group of `action`.
