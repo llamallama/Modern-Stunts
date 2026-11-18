@@ -20,9 +20,11 @@ extends RefCounted
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
 ## plugins add to: the button goes to the next one there (SoundRegistry.next_backend), greyed when none.
 ## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
-## The buttons are Menus.options_buttons, which plugins add to; when any plugin is found Plugins
-## (PluginsPage, screen "plugins"; not in the original) sits just above Done, and the box keeps the top of
-## the original's box. With the original's buttons alone the menu is as above.
+## The buttons are Menus.options_shown: Menus.options_buttons, which plugins add to, with only the first
+## Menus.OPTIONS_CAP plugin buttons (the rest in the Extras menu, Menus.extras_entries, so the box never
+## leaves the screen); when any plugin is found Plugins (PluginsPage, screen "plugins"; not in the
+## original) sits just above Done, and the box keeps the top of the original's box. With the
+## original's buttons alone the menu is as above.
 
 const BACK_COLOUR := 9  # word_407FA
 
@@ -41,7 +43,7 @@ func run(config: Dictionary) -> Variant:
 	_draw_back(misc)
 	var initial := -1
 	while true:
-		# the buttons of Menus.options_buttons that are there, as show_dialog numbers them
+		# the buttons of Menus.options_shown that are there, as show_dialog numbers them
 		var shown: Array[Dictionary] = []
 		var text := _text(mop, shown)
 		var greyed := []
@@ -121,7 +123,7 @@ func _draw_back(misc: ResFile) -> void:
 		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 
 
-## The dialog's text: mop's text up to its first button, then each of Menus.options_buttons (those
+## The dialog's text: mop's text up to its first button, then each of Menus.options_shown (those
 ## there are appended to `shown`): mop's own by index, the sound card's, the Plugins button, a
 ## plugin's label. With the original's buttons alone it is _with_card's text.
 func _text(mop: String, shown: Array[Dictionary]) -> String:
@@ -130,7 +132,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 	var segments := PackedStringArray()
 	for i in range(1, parts.size()):
 		segments.append("[" + parts[i])
-	var buttons := menus.options_buttons
+	var buttons := menus.options_shown()
 	for i in buttons.size():
 		var button: Dictionary = buttons[i]
 		var segment := ""

@@ -7,7 +7,8 @@ extends Node
 ## window), then the screen and the sound, then the plugins (PluginHost; the screen's palette, font
 ## and pointer read again whenever their game files (GameFiles) changed, after the plugins load,
 ## after menus_ready and when a plugin asks for the palette), then the menus; the
-## Extras button goes into the Options menu when a plugin added an entry to Menus.extras. --sound
+## Extras button goes into the Options menu when a plugin added an entry to Menus.extras or more
+## Options buttons than it shows (Menus.options_overflow). --sound
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
 ## as it is at the end is saved otherwise. The direct race loads neither.
 ## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
@@ -212,13 +213,13 @@ func plugins_changed() -> void:
 
 
 ## The Options menu's Plugins button (just above Done) when any plugin is found, and its Extras button
-## (before Plugins) while Menus.extras has an entry.
+## (before Plugins) while Menus.extras or Menus.options_overflow has an entry.
 func _plugin_buttons(menus: Menus) -> void:
 	var at := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "plugins" and not b.has("run"))
 	if at < 0 and not plugins.found.is_empty() and menus.screens.has("plugins"):
 		menus.add_option({"id": "plugins"}, "done")
 	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
-	var want := not menus.extras.is_empty() and menus.screens.has("extras")
+	var want := not menus.extras_entries().is_empty() and menus.screens.has("extras")
 	if want and extras < 0:
 		menus.add_option({"id": "extras", "core": true, "label": "Extras", "run": func(_menu: OptionsMenu, cfg: Dictionary) -> Variant: return await menus.open("extras", cfg)}, "plugins")
 	elif not want and extras >= 0:
