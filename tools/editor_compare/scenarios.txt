@@ -1,0 +1,422 @@
+# Track editor scenarios (runner.py): the same steps in the original (DOSBox) and in ours (Godot).
+# Screen coordinates are the 320x200 picture's. Editor layout: map tiles 16x16 from (8,4), 12 x 11
+# visible; box 6x6 tiles from (220,36); Horizon 260,146; Load 235,162; New 285,162; Save 235,178;
+# Done 285,178. DEFAULT opens with the cursor on the start line (column 7, row 24), the view on rows
+# 14-24 and columns 0-11: tile (col, row) is at x = col*16+16, y = (row-14)*16+12.
+# Only the editor is captured: screens outside it (track menu, race) are not recorded.
+# {tracks} is the folder of gen_tracks.py's tracks.
+
+== 1 Opening from New/Edit Tracks
+editor
+shot
+
+== 2 Cursor movement, scrolling, piece name
+editor
+key Up Up Up
+shot 3
+key Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right
+shot 3
+
+== 3 Home after scrolling
+editor
+key Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right
+key Home
+shot 3
+
+== 4 Categories: F-keys, + and -, Shift+F1, Left/Right on row 6
+editor
+key space F2
+shot
+type +
+shot
+type -
+shot
+key shift+F1
+shot
+key F1 Up Right
+shot
+
+== 5 Placing, and undo on the same tile
+editor
+click 228 60
+click 40 40
+shot 2
+click 40 40
+shot 2
+
+== 6 Two-tile pieces, kept inside the map's edge
+editor
+click 228 76
+click 40 40
+shot 2
+key Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down Right Down
+key Return
+shot 2
+
+== 7 Terrain rule: water under a road
+editor
+click 228 60
+click 40 40
+key shift+F1
+click 244 44
+click 40 40
+shot
+
+== 8 New with a preset, then C on the empty track
+editor
+click 285 162
+shot
+key Down Down Return
+shot
+type c
+shot
+
+== 9 C on a broken track: where the path walk stops
+editor
+click 228 44
+click 128 92
+shot
+type c
+shot
+key Escape
+wait 5
+shot
+
+== 10 C on a valid track
+editor
+type c
+shot
+
+== 11 Horizon, and Esc
+editor
+click 260 146
+shot
+key Down Down Return
+click 260 146
+shot
+key Down Escape
+click 260 146
+shot
+key Escape
+
+== 13 Save, overwrite question, files written
+editor
+click 260 146
+key Down Down Return
+click 235 178
+shot
+type ZZT
+key Return
+settle
+file ZZT.TRK
+file ZZT.HIG
+click 235 178
+key Return
+shot
+key Right Return
+settle
+
+== 14 Load with the "save first?" question
+editor
+click 228 60
+click 40 40
+click 235 162
+shot
+key Right Return
+shot
+key Down Down Down Down Down Down Return
+shot 2
+
+== 15 Done with the question
+editor
+click 228 60
+click 40 40
+click 285 178
+shot
+key Right Return
+settle
+
+== 16 Mouse: both scroll bars dragged, the category bar clicked
+editor
+move 20 184
+down
+move 90 184
+move 150 184
+up
+shot
+move 204 20
+down
+move 204 70
+move 204 120
+up
+shot
+click 290 135
+shot
+
+== 17 Drive with an unfinished track (Test) opens the editor
+menu
+key Right Return
+settle
+key Return
+settle
+key Down Down Down Down Down Down Return
+settle
+key Right Right Return
+settle
+key Return
+wait 2
+key Return
+settle
+shot
+
+== 18 Insert switches between map and box
+editor
+key Insert
+shot 3
+key Insert
+shot 3
+
+== 19 The box by keyboard: rows, limits, row 6, buttons
+editor
+key space Up
+shot 2
+key Up Up Up Up Up Up
+shot 2
+key Up
+shot 2
+key Right Right Right Right Right Right
+shot 2
+key Down Down Down Down Down Down Down Down Down
+shot 2
+key Down
+shot 2
+key Left
+shot 2
+
+== 20 The map's edges
+editor
+key Left Left Left Left Left Left Left Left Left Left Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up Up
+shot 3
+key Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Down Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right Right
+shot 3
+
+== 21 The right button acts as Enter
+editor
+rclick 228 60
+shot
+rclick 40 40
+shot 2
+rclick 40 40
+shot 2
+
+== 22 The pointer hides after a while
+keep pointer
+editor
+move 100 100
+shot
+wait 3
+shot
+wait 3
+shot
+wait 3
+shot
+
+== 23 A long path walk: where it stops
+edit i 4 7 0
+editor
+type c
+shot
+key Escape
+wait 20
+shot
+
+== 24 A key during the walk ends it
+edit i 4 7 0
+editor
+type c
+settle
+key Escape
+wait 0.5
+key Right
+shot
+
+== 25 A 2x2 piece: undo, and a piece over its lower-right quarter
+editor
+click 228 76
+click 40 40
+shot
+click 40 40
+shot
+click 40 40
+click 228 60
+click 56 56
+shot 2
+
+== 26 A 2x2 piece clicked on the view's last column and row
+editor
+click 228 76
+move 192 172
+shot 2
+click 192 172
+shot 2
+
+== 27 A corner on a straight terrain edge
+editor
+click 228 60
+click 80 28
+shot
+
+== 28 A corner on an angled terrain edge
+editor
+click 228 60
+click 64 12
+shot
+
+# track check messages from one-tile edits of DEFAULT.TRK (file rows and columns)
+== 29 Two start lines
+edit i 6 7 0x01
+editor
+key Escape
+type c
+shot
+
+== 30 A piece that does not join
+edit i 5 17 0x34
+editor
+key Escape
+type c
+shot
+
+== 31 A jump over two tiles
+edit i 6 22 0
+edit i 7 22 0
+edit i 8 22 0x27
+editor
+key Escape
+type c
+shot
+
+== 32 A hole in a hill
+edit t 15 10 0
+editor
+key Escape
+type c
+shot
+
+== 33 A loop's lower half replaced (its other half left)
+edit i 10 22 0x04
+editor
+key Escape
+type c
+shot
+
+== 34 Load after a change: Save First
+editor
+click 228 60
+click 40 40
+click 235 162
+shot
+key Return
+shot
+key Escape
+shot
+
+== 35 Done after a change: Save First
+editor
+click 228 60
+click 40 40
+click 285 178
+shot
+key Return
+shot
+key Escape
+shot
+
+== 36 File Exists: Rename File
+editor
+click 235 178
+key Return
+shot
+key Return
+shot
+key Escape
+shot
+
+== 37 Esc in the save box and the file list; New's Cancel and Esc
+editor
+click 235 178
+key Escape
+shot
+click 235 162
+shot
+key Escape
+shot
+click 285 162
+key Down Down Down Down Down Return
+shot
+click 285 162
+key Escape
+shot
+
+== 38 The file list scrolls
+editor
+click 235 162
+key Down Down Down Down Down Down Down
+shot
+key Down
+shot
+key Down Down Down
+shot
+
+== 40 A scenery piece (F10) placed beside the road
+editor
+key F10
+click 228 60
+key space Up Right Return
+move 300 5
+shot
+
+== 42 A failed write (DEFAULT.TRK read-only)
+prep chmod 444 DEFAULT.TRK
+editor
+click 235 178
+key Return
+settle
+key Right Return
+shot
+
+# generated tracks (gen_tracks.py)
+== 43 Straightaway before a jump too short
+prep cp {tracks}/runway.trk DEFAULT.TRK
+editor
+key Escape
+type c
+shot
+
+== 44 Too many track pieces (901 path steps)
+prep cp {tracks}/many.trk DEFAULT.TRK
+editor
+key Escape
+type c
+shot
+
+== 45 Path stack overflow (91 splits)
+prep cp {tracks}/stack.trk DEFAULT.TRK
+editor
+key Escape
+type c
+shot
+
+== 46 Two splits, a valid loop ("Track ok.")
+prep cp {tracks}/twosplit.trk DEFAULT.TRK
+editor
+key Escape
+type c
+shot
+
+== 47 Track allows travelling wrong way
+prep cp {tracks}/wrongway.trk DEFAULT.TRK
+editor
+key Escape
+type c
+shot
