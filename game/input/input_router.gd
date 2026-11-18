@@ -271,13 +271,9 @@ func unroute_source(source: String) -> void:
 		release_source(source)
 
 
-## `source` has a route (route_source): a controller plugin leaves its stick out of the player's steering.
-func is_routed(source: String) -> bool:
-	return _routes.has(source)
-
-
-## `action` as `source` gives it (its route's, "" for none; itself without a route).
-func _routed(source: String, action: String) -> String:
+## `action` as `source` gives it (its route's, "" for none; itself without a route): a controller
+## plugin leaves a stick whose race_right goes elsewhere out of the player's steering.
+func routed_action(source: String, action: String) -> String:
 	if source == "" or not _routes.has(source):
 		return action
 	var map: Dictionary = _routes[source]["map"]
@@ -438,7 +434,7 @@ func just_released(action: String) -> bool:
 ## `source` (a device's name, such as "joy0") holds `action` or lets it go (a hold, not a press:
 ## press_first).
 func set_held(action: String, source: String, on: bool) -> void:
-	action = _routed(source, action)
+	action = routed_action(source, action)
 	if not actions.has(action):
 		return
 	var by: Dictionary = _holds.get(action, {})
@@ -467,7 +463,7 @@ func press_first(bound: PackedStringArray, source := "") -> void:
 	if _routes.has(source):
 		var routed := PackedStringArray()
 		for action in bound:
-			var to := _routed(source, action)
+			var to := routed_action(source, action)
 			if to != "" and not to in routed:
 				routed.append(to)
 		bound = routed

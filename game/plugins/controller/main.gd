@@ -28,7 +28,7 @@ extends StuntsPlugin
 ## the stick's travel): while it is on the plugin is a sim plugin (no high scores, its replays need it
 ## on) and wraps upd_statef20_from_steer_input (the player's car; a second player's steers by its
 ## buttons). Each frame the stick bound to Steer right (its "<axis>+" binding; "-" turns it round) of
-## the controller moved furthest, of those not routed to another player (InputRouter.is_routed), gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
+## the controller moved furthest, of those whose Steer right is not routed away (InputRouter.routed_action: another player's), gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
 ## 0 no stick (none connected, bound or seen at rest), else 128 + the stick's place out of its dead
 ## zone, -127 to 127, which makes the target angle place * 240 / 127 (truncated). The wheel
 ## moves towards the target as the original moves it while the key that way is held (the speed's step
@@ -257,7 +257,7 @@ func _stick_value() -> int:
 	var found := false
 	var best := 0.0
 	for device: int in _devices:
-		if game.input.is_routed("joy%d" % device):
+		if game.input.routed_action("joy%d" % device, "race_right") != "race_right":
 			continue  # another player's controller (InputRouter.route_source: split screen)
 		var dev: Dictionary = _devices[device]
 		var axis := ""

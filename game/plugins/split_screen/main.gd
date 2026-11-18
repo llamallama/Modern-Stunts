@@ -13,43 +13,46 @@ extends StuntsPlugin
 ## "None", the controllers counted in the order Godot numbers them) and gears (a race option: "Automatic" or "Manual", the second player's gearbox).
 ## Second player's keys (actions, remappable on the Controls pages): I accelerate, K brake, J left, L
 ## right, U shift up, O shift down (recorded: plugin action bits); P next camera, Semicolon dashboard,
-## Apostrophe follow the other car (cosmetic). Their controller routes the race's and the camera's
-## actions to these (InputRouter.route_source), F1-F4 to none.
+## Apostrophe follow the other car (cosmetic). Their controller buttons are their own too (the
+## controller plugin's bindings of these actions, set on the Controls pages; by default the same
+## buttons as the player's): their controller gives only these, the player's controllers only the
+## player's (InputRouter.route_source: the other player's actions and F1-F4 to none).
 
 ## The second player's driving actions and the input byte bit each gives (CarSim's).
 const DRIVE := {
-	"split.p2_accelerate": {"label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE},
-	"split.p2_brake": {"label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE},
-	"split.p2_left": {"label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT},
-	"split.p2_right": {"label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT},
-	"split.p2_shift_up": {"label": "Player 2: shift up", "keys": ["U"], "bit": 0x10},
-	"split.p2_shift_down": {"label": "Player 2: shift down", "keys": ["O"], "bit": 0x20},
+	"split.p2_accelerate": {"label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
+		"pad": ["face_bottom", "trigger_right", "dpad_up", "left_stick_up"]},
+	"split.p2_brake": {"label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE,
+		"pad": ["face_left", "trigger_left", "dpad_down", "left_stick_down"]},
+	"split.p2_left": {"label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT,
+		"pad": ["dpad_left", "left_stick_left"]},
+	"split.p2_right": {"label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT,
+		"pad": ["dpad_right", "left_stick_right"]},
+	"split.p2_shift_up": {"label": "Player 2: shift up", "keys": ["U"], "bit": 0x10, "pad": ["shoulder_right"]},
+	"split.p2_shift_down": {"label": "Player 2: shift down", "keys": ["O"], "bit": 0x20, "pad": ["shoulder_left"]},
 }
 ## The second view's camera actions and their DriveCamera.key codes.
 const CAMERA := {
-	"split.p2_camera": {"label": "Player 2: next camera", "keys": ["P"], "code": "c"},
-	"split.p2_dashboard": {"label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d"},
-	"split.p2_follow": {"label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t"},
+	"split.p2_camera": {"label": "Player 2: next camera", "keys": ["P"], "code": "c", "pad": ["face_top"]},
+	"split.p2_dashboard": {"label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d", "pad": ["select"]},
+	"split.p2_follow": {"label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t", "pad": ["stick_right"]},
 }
-## What the second player's controller gives in place of the race's and the camera's actions.
-const ROUTE := {
-	"race_accelerate": "split.p2_accelerate", "race_brake": "split.p2_brake", "race_left": "split.p2_left",
-	"race_right": "split.p2_right", "race_shift_up": "split.p2_shift_up", "race_shift_down": "split.p2_shift_down",
-	"camera_cycle": "split.p2_camera", "camera_dashboard": "split.p2_dashboard", "camera_follow": "split.p2_follow",
-	"camera_1": "", "camera_2": "", "camera_3": "", "camera_4": "",
-}
+## What the second player's controller does not give: the player's driving and camera actions.
+const NOT_P1 := ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down",
+	"camera_cycle", "camera_dashboard", "camera_follow", "camera_1", "camera_2", "camera_3", "camera_4"]
 
-## The controller routed to the second player ("joy<n>", "" none).
-var _routed := ""
+## The second player's controller ("joy<n>", "" none) and the controllers routed for it.
+var _p2_pad := ""
+var _pads := []
 
 
 func _plugin_loaded() -> void:
 	for action: String in DRIVE:
 		var spec: Dictionary = DRIVE[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"]})
+		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"]})
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "cosmetic": true})
+		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "cosmetic": true})
 	drive_opponent(_opponent_input)
 	var keys := {}
 	for action: String in CAMERA:
@@ -58,11 +61,13 @@ func _plugin_loaded() -> void:
 
 
 func _plugin_unloading() -> void:
-	_routed = ""  # the host takes the actions and the route away
+	_p2_pad = ""  # the host takes the actions and the routes away
+	_pads = []
 
 
-## Each frame: the second player's controller routed to their actions (again when the controllers or
-## the option change).
+## Each frame: each controller gives one player's actions only (again when the controllers or the
+## option change): the second player's none of the player's, every other one none of the second
+## player's.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	var pads := Input.get_connected_joypads()
 	pads.sort()
@@ -74,13 +79,21 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 		"First controller":
 			if pads.size() > 0:
 				want = "joy%d" % pads[0]
-	if want == _routed:
+	if want == _p2_pad and pads == _pads:
 		return
-	if _routed != "":
-		input.unroute_source(_routed)
-	_routed = want
-	if want != "":
-		input.route_source(want, ROUTE, info.id)
+	for pad: int in _pads:
+		input.unroute_source("joy%d" % pad)
+	_p2_pad = want
+	_pads = pads
+	var not_p1 := {}
+	for action: String in NOT_P1:
+		not_p1[action] = ""
+	var not_p2 := {}
+	for action: String in DRIVE.keys() + CAMERA.keys():
+		not_p2[action] = ""
+	for pad: int in pads:
+		var source := "joy%d" % pad
+		input.route_source(source, not_p1 if source == want else not_p2, info.id)
 
 
 ## The second player's gearbox (a race option), at each start of the race.
