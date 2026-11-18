@@ -39,7 +39,7 @@ func run(_config: Dictionary) -> Variant:
 	while true:
 		var infos := host.found.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
 		pages = maxi(1, ceili(host.found.size() / float(PER_PAGE)))
-		var text := "Plugins]}Switching takes effect at once.]}"
+		var text := "Plugins]}"
 		var greyed := []
 		for info in infos:
 			text += "[%s]" % fit(screen.font, _label(host, info))
