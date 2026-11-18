@@ -141,7 +141,15 @@ run() {  # one entry of RUNS
   if [ "${flags%% *}" = "@gallery" ]; then
     GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
+    # Godot 4.7 records a movie at the window size override (project.godot), not at the window's size: an
+    # override.cfg beside the build sets this run's (the other runs' --resolution ignores it); one already there
+    # is put back after
+    local cfg; cfg="$(dirname "$BIN")/override.cfg"
+    [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
+    printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
+      "${size%x*}" "${size#*x}" > "$cfg"
     timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
+    rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}

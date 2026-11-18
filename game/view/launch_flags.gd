@@ -29,7 +29,9 @@ extends RefCounted
 ## --record=FILE (a session's keys per tick), --replay=FILE (plays it back with its flags),
 ## --input-script=FILE (input_script.gd; driven by tools/input.sh start|send|stop).
 ## A capture: stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
-## (3 frames per tick; large, delete it after cutting frames).
+## (3 frames per tick; large, delete it after cutting frames). Movie Maker records at project.godot's window size override, 1920x1440 (a window of
+## another shape cropped to it); for another size, an override.cfg beside the executable with [display]
+## window/size/window_width_override and window_height_override.
 
 
 ## Flags that name a file or folder. Godot 4.7 reads a relative path from res:// (the executable's folder)
