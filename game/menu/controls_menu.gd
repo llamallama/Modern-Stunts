@@ -10,13 +10,15 @@ extends RefCounted
 ##   defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
 ##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
 ##   action picked: its bindings one a line (PER_PAGE at a time, "More"), Add, Done; a binding picked
-##   is taken off. Add (the set's capture): a box asks for a key (or a button); the one pressed is
-##   added to the action, or taken off when it is there. Esc (a key, or a device's button for it) or
+##   is taken off. Add (the source's capture): a box asks for a key (or a button); the one pressed is
+##   added to the action, or taken off when it is there; one an action read at the same time has
+##   (InputRouter.CONTEXTS) asks first: Replace, Pick another or Cancel (_add). Esc (a key, or a device's button for it) or
 ##   WAIT_SECONDS of nothing leaves it as it was. A key with modifiers is bound with them (Shift+F1);
 ##   a modifier let go with no other key is bound alone (Ctrl). The action's page comes back after
 ##   each change.
 ## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
-## remove(action, binding), capture(menu: ControlsMenu, action) (awaited) and reset_all(). The
+## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
+## binding pressed, "" for none) and reset_all(). The
 ## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
 ## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
 
@@ -145,9 +147,54 @@ func _action(action: String, source) -> void:
 		if pick == more:
 			page = (page + 1) % pages
 		elif pick == add:
-			await source.capture(self, action)
+			await _add(action, source)
 		else:
 			source.remove(action, list[pick])
+
+
+## Add: the source's capture; a binding the action has is taken off, a new one added, unless actions
+## read at the same time (InputRouter.share_context) have it: then a box names them and asks Replace
+## (taken off them, added here), Pick another (capture again) or Cancel (Esc too).
+func _add(action: String, source) -> void:
+	var binding: String = await source.capture(self, action)
+	while binding != "":
+		var bound: Array = source.bound(action)
+		if binding in bound:
+			source.remove(action, binding)
+			return
+		var others := []
+		for other in input.order:
+			if other != action and input.share_context(action, other) and binding in (source.bound(other) as Array):
+				others.append(other)
+		if others.is_empty():
+			source.add(action, binding)
+			return
+		var text := "%s is already bound to]" % fit(str(source.name(binding)))
+		for i in mini(others.size(), 3):
+			text += "%s]" % fit("%s (%s)" % [input.label(others[i]), _group_name(others[i])])
+		if others.size() > 3:
+			text += "and %d more]" % (others.size() - 3)
+		text += "}[Replace][Pick another][Cancel]"
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 1)
+		match pick:
+			0:
+				for other: String in others:
+					source.remove(other, binding)
+				source.add(action, binding)
+				return
+			1:
+				binding = await source.capture(self, action)
+			_:
+				return
+
+
+## The Controls pages' name of the group of `action`.
+func _group_name(action: String) -> String:
+	var group: String = input.actions[action]["group"]
+	for g: Array in GROUPS:
+		if g[0] == group:
+			return g[1]
+	return group
 
 
 ## Esc on the keyboard, or a device's button for it: the menus' key queue emptied.
@@ -179,6 +226,11 @@ class KeyBindings extends RefCounted:
 	func name(binding: String) -> String:
 		return binding
 
+	func add(action: String, binding: String) -> void:
+		var keys := router.bindings(action)
+		keys.append(binding)
+		router.bind(action, keys)
+
 	func remove(action: String, binding: String) -> void:
 		var keys := router.bindings(action)
 		keys.remove_at(keys.find(binding))
@@ -188,8 +240,8 @@ class KeyBindings extends RefCounted:
 		for action in router.order:
 			router.reset(action)
 
-	## A box asks for a key; the one pressed is added, or taken off when it is there.
-	func capture(menu: ControlsMenu, action: String) -> void:
+	## A box asks for a key; the one pressed by its name ("" for Esc or none in time).
+	func capture(menu: ControlsMenu, action: String) -> String:
 		var screen := menu.screen
 		var input := menu.input
 		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
@@ -218,12 +270,5 @@ class KeyBindings extends RefCounted:
 				key = KEY_ESCAPE
 		while screen.read_key() != 0:
 			pass
-		if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE:
-			var key_name := InputRouter.binding_name(key)
-			var keys := input.bindings(action)
-			if key_name in keys:
-				keys.remove_at(keys.find(key_name))
-			else:
-				keys.append(key_name)
-			input.bind(action, keys)
 		Dialog.restore_saved(screen)
+		return InputRouter.binding_name(key) if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE else ""

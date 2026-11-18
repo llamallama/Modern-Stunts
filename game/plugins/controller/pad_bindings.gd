@@ -3,8 +3,8 @@ extends RefCounted
 ## opens it from its "Controller buttons" entry): each action's controller buttons and stick
 ## directions, kept by main.gd (settings.cfg [plugin.controller] bindings) and named as the first
 ## connected controller's entry names them (main.gd binding_label: its names, then common_names).
-## Add: a box asks for a button or a stick direction; the one pressed is added to the action, or
-## taken off when it is there; Esc (a key, or a controller's button for it) or 5 seconds of nothing
+## Add: a box asks for a button or a stick direction (ControlsMenu adds it, or takes it off, or asks
+## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
 ## leaves it as it was. No flags or env vars.
 
 var title := "Controller buttons"
@@ -24,15 +24,22 @@ func name(binding: String) -> String:
 	return plugin.binding_label(binding, _entry())
 
 
+func add(action: String, binding: String) -> void:
+	if not binding in bound(action):
+		plugin.toggle_binding(action, binding, _entry())
+
+
 func remove(action: String, binding: String) -> void:
-	plugin.toggle_binding(action, binding, _entry())
+	if binding in bound(action):
+		plugin.toggle_binding(action, binding, _entry())
 
 
 func reset_all() -> void:
 	plugin.reset_bindings()
 
 
-func capture(menu: ControlsMenu, action: String) -> void:
+## The button or stick direction pressed ("" for Esc or none in time), once let go.
+func capture(menu: ControlsMenu, action: String) -> String:
 	var screen := menu.screen
 	var input := menu.input
 	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
@@ -61,7 +68,6 @@ func capture(menu: ControlsMenu, action: String) -> void:
 			if not got.is_empty():
 				break
 	if not got.is_empty():
-		plugin.toggle_binding(action, got[1], plugin.entry_of(got[0]))
 		# until it is let go, so that it presses nothing
 		while plugin.binding_on(got[0], got[1]):
 			await screen.frame()
@@ -69,6 +75,7 @@ func capture(menu: ControlsMenu, action: String) -> void:
 		plugin.settle(device)
 	plugin.capturing = false
 	Dialog.restore_saved(screen)
+	return str(got[1]) if not got.is_empty() else ""
 
 
 func _entry() -> Dictionary:
