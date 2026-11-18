@@ -2,7 +2,8 @@
 """The original's and our pictures of a run (runner.py) compared: a checklist page with every picture
 side by side and its differing pixels in red, and a text report.
 
-  compare.py [RUN]   (default "latest") -> scratch/editor_compare/out/<RUN>/index.html and report.txt
+  compare.py [RUN]   (default "latest") -> scratch/editor_compare/out/<RUN>/index.html and report.txt;
+                     the page opens in the web browser (xdg-open) unless NO_OPEN is set
 
 A pair of pictures matches when fewer than LIMIT pixels differ beyond a 6% colour tolerance (palette
 rounding). Each shot is a burst of frames and the closest pair is compared, so a blinking cursor is not a
@@ -117,8 +118,11 @@ def main():
             h.append(f'<div class="lbl">picture {k + 1}' + (f': {n} pixels differ' if n is not None else '')
                      + (' <span class="f">FAIL</span>' if bad else '') + '</div><div class="pair">'
                      + "".join(f'<img src="{x}">' if x else '<div class="n">missing</div>' for x in (a, b, c)) + '</div>')
-    open(os.path.join(base, "index.html"), "w").write("\n".join(h))
+    page = os.path.join(base, "index.html")
+    open(page, "w").write("\n".join(h))
     print(summary)
+    if not os.environ.get("NO_OPEN"):
+        subprocess.Popen(["xdg-open", page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
