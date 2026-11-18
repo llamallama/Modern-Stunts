@@ -378,8 +378,9 @@ func race_option(id: String, key: String) -> Array:
 
 ## Why recorded race option values `values` (id -> {key: value}) of a replay naming `named` (id ->
 ## version) cannot be played with the plugins running: values for a plugin it does not name, a value
-## an option does not take, an option not there or not changing the race, a race option of a named
-## plugin without a value.
+## an option does not take, an option not there or not changing the race, values for a plugin that
+## changes no race now (changes_races: its routine taken off since, unjoin_routine), a race option of
+## a named plugin without a value.
 func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for id: String in values:
@@ -389,6 +390,10 @@ func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringA
 		var info := _find(id)
 		if info == null or info.plugin == null:
 			continue  # plugin_problem names the plugin itself
+		if not changes_races(info):
+			# its race options were on when recorded (a setting turned off since: the controller's steering)
+			lines.append("%s: on, but its settings change no race now" % id)
+			continue
 		for key: String in values[id]:
 			var spec := info.option_spec(key)
 			if spec.is_empty() or not info.affects_race(spec):
@@ -425,6 +430,21 @@ func mark_sim(owner: String, why: String) -> void:
 	var info := _find(owner)
 	if info != null and info.sim_reason.is_empty():
 		info.sim_reason = why
+
+
+## Plugin `owner` no longer a sim plugin when its sim_reason is a routine layer's (SimRegistry's
+## "wraps the ..." / "replaces the ...") and nothing of it is left in the sim registry or a sim hook
+## (StuntsPlugin.unjoin_routine).
+func unmark_sim(owner: String) -> void:
+	var info := _find(owner)
+	if info == null or not (info.sim_reason.begins_with("wraps the ") or info.sim_reason.begins_with("replaces the ")):
+		return
+	if sim.owns(owner):
+		return
+	for hook: String in HOOKS:
+		if HOOKS[hook].get("sim", false) and _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[3] == owner):
+			return
+	info.sim_reason = ""
 
 
 ## Hook `hook_name`'s callables in order, each [Callable, owner id] (SimRegistry's car_data filter).

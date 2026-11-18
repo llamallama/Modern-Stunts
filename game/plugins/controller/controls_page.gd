@@ -1,8 +1,9 @@
 extends RefCounted
 ## The controller plugin's Controls pages (main.gd puts them on the Options menu's Controls button):
 ## kind 2 dialogs in the original's look (Dialog.show). No flags or env vars.
-##   Controls      the controllers connected (greyed), Rumble on or off, Controller buttons, Keyboard
-##                 keys, Done
+##   Controls      the controllers connected (greyed), Rumble on or off, Analog steering (Off, Gradual,
+##                 Direct in turn), Stick dead zone (0 to 50 % in fives, in turn), Controller buttons,
+##                 Keyboard keys, Done
 ##   a list of groups (race, camera, replay panel, menus, track editor, plugins' actions), then the
 ##   group's actions, PER_PAGE at a time ("More" turns the page), each with what is bound to it, and
 ##   back to the defaults (every action's)
@@ -34,16 +35,21 @@ func run(menu_screen: MenuScreen) -> void:
 		for device in plugin.devices():
 			names.append(str(plugin.entry_of(device).get("name", "Controller")))
 		var connected := "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
-		var text := "Controls]}[%s]}[Rumble: %s][Controller buttons][Keyboard keys]}[Done]" % [_fit(connected), "On" if plugin.rumble_on else "Off"]
-		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [1, 0, 0, 0, 0], initial)
+		var text := "Controls]}[%s]}[Rumble: %s][Analog steering: %s][Stick dead zone: %d%%][Controller buttons][Keyboard keys]}[Done]" % [_fit(connected), "On" if plugin.rumble_on else "Off", plugin.steering(), plugin.dead_zone()]
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [1, 0, 0, 0, 0, 0, 0], initial)
 		initial = pick
 		match pick:
 			1:
 				plugin.set_rumble(not plugin.rumble_on)
 				plugin.rumble(0.3, 0.6, 0.3)
 			2:
-				await _groups(true)
+				var modes: Array = plugin.STEERING_CHOICES
+				plugin.set_steering(modes[(modes.find(plugin.steering()) + 1) % modes.size()])
 			3:
+				plugin.set_dead_zone((plugin.dead_zone() + 5) % 55)
+			4:
+				await _groups(true)
+			5:
 				await _groups(false)
 			_:
 				return

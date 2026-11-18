@@ -250,6 +250,31 @@ func _join(routine_name: String, fn: Callable, order: int, owner: String, is_rep
 	return true
 
 
+## Layer `fn` taken off routine `routine_name` (the others kept); false when it has no such layer.
+func unjoin(routine_name: String, fn: Callable) -> bool:
+	var layers: Array = _layers.get(routine_name, [])
+	var kept := layers.filter(func(e: Array) -> bool: return e[2] != fn)
+	if kept.size() == layers.size():
+		return false
+	if kept.is_empty():
+		_layers.erase(routine_name)
+	else:
+		_layers[routine_name] = kept
+	return true
+
+
+## Plugin `owner` has a routine layer, an entity or attachment kind or a state object here.
+func owns(owner: String) -> bool:
+	for routine_name: String in _layers:
+		if _layers[routine_name].any(func(e: Array) -> bool: return e[3] == owner):
+			return true
+	for table: Dictionary in [entity_kinds, attachment_kinds]:
+		for kind: String in table:
+			if table[kind].get("owner", "") == owner:
+				return true
+	return states.any(func(e: Array) -> bool: return e[1] == owner)
+
+
 ## Takes plugin `owner`'s layers off every routine (its kinds and state stay, as registry entries do).
 func remove_owner(owner: String) -> void:
 	for routine_name in _layers.keys():
