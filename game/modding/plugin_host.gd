@@ -271,6 +271,8 @@ func discover_new() -> Array[PluginInfo]:
 func load_enabled() -> void:
 	var pool := {}
 	for info in found:
+		if info.always_on:
+			settings.forget("plugins", info.id)  # a switch from before it was always on
 		info.was_on = info.problem.is_empty() and enabled(info)
 		if not info.problem.is_empty():
 			if info.id.is_empty() or enabled(info):

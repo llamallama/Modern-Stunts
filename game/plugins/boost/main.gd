@@ -62,6 +62,8 @@ var _fill: ColorRect
 
 func _plugin_loaded() -> void:
 	game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_right"]})
+	if game.settings != null:
+		game.settings.forget("plugin." + info.id, "key")  # its key option from before the Controls pages bound it
 	register_sim_state(state)
 	wrap_routine("update_car_speed", _speed)
 

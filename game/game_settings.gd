@@ -140,6 +140,13 @@ func set_plugin_option(id: String, key: String, value: Variant) -> void:
 	_put("plugin." + id, key, value)
 
 
+## Entry `key` of `section` taken out of settings.cfg (saved) when it is there: one no longer read.
+func forget(section: String, key: String) -> void:
+	if _cfg.has_section_key(section, key):
+		_cfg.erase_section_key(section, key)
+		save()
+
+
 func _put(section: String, key: String, value: Variant) -> void:
 	if _cfg.has_section_key(section, key) and typeof(_cfg.get_value(section, key)) == typeof(value) and _cfg.get_value(section, key) == value:
 		return
