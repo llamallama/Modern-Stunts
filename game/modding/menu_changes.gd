@@ -1,7 +1,7 @@
 class_name MenuChanges
 extends RefCounted
 ## What each plugin changed in the menus' plain tables (not in the original; PluginHost): Menus.screens,
-## menu_buttons, options_buttons, extras, controls, main_picture and main_areas, which plugins change directly
+## menu_buttons, options_buttons, extras, controls, display_options, main_picture and main_areas, which plugins change directly
 ## rather than through a call that names them. PluginHost takes a snapshot before a plugin's code
 ## that may change them runs (its _plugin_loaded once the menus are there, its menus_ready, each of its
 ## hooks' callables but those of each frame or tick, PluginHost._UNRECORDED and the sim ones) and
@@ -17,12 +17,12 @@ extends RefCounted
 ## owner id -> [change, ...] in the order made. A change is an Array: [kind, ...]:
 ##   ["screen", key, before (null: none), after (null: removed)]
 ##   ["value", field, before, after]    menu_buttons, main_picture, main_areas as whole values
-##   ["entry_add", table, entry]        an entry (by identity) of options_buttons or extras
+##   ["entry_add", table, entry]        an entry (by identity) of options_buttons, extras, controls or display_options
 ##   ["entry_del", table, entry, index]
 ##   ["entry_set", table, entry, key, before, after, had]   a field of an entry there before
 var changes := {}
 
-const _TABLES := ["options_buttons", "extras", "controls"]
+const _TABLES := ["options_buttons", "extras", "controls", "display_options"]
 const _VALUES := ["menu_buttons", "main_picture", "main_areas"]
 
 
