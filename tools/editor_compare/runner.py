@@ -5,6 +5,7 @@ side.
 
   runner.py calibrate                                   save the screen signatures (once, or after DOSBox changes)
   runner.py dosbox [--workers N] [--run NAME] [ID ...]  the scenarios (default: all) in the original
+                                                        (--workers: default 8, at most LOAD_MAX below)
   runner.py godot  [--workers N] [--run NAME] [ID ...]  the same in ours (GODOT_BUILD, default build/linux/stunts)
 
 Needs Xvfb, xdotool, xwd, ImageMagick, the DOSBox Staging Flatpak (io.github.dosbox-staging) and the game
@@ -31,7 +32,8 @@ scenarios.txt: "== ID title" starts a scenario; one step per line; "#" starts a 
   file NAME                note the game folder's file NAME (size, first bytes)
   keep pointer             compare.py compares the mouse pointer too (otherwise it is blanked)
 """
-import json, os, shutil, struct, subprocess, sys, time
+import json, os, shutil, struct, subprocess, sys, threading, time
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,6 +43,34 @@ SCRATCH = os.path.join(ROOT, "scratch", "editor_compare")
 SIG_DIR = os.path.join(SCRATCH, "signatures")
 TRACKS = os.path.join(SCRATCH, "tracks")
 GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "stunts"))
+
+# tools/headroom.sh's limit: a scenario starts only while the busier of the 1-minute load and the processes
+# running now is below LOAD_MAX (all threads but HEADROOM, default a quarter of them, at least 2), except the first
+NPROC = len(os.sched_getaffinity(0))
+LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
+_running, _slots = 0, threading.Lock()
+
+
+def busy():
+    with open("/proc/stat") as f:
+        now = next(int(l.split()[1]) for l in f if l.startswith("procs_running")) - 1
+    return max(int(os.getloadavg()[0]), now)
+
+
+@contextmanager
+def slot():
+    global _running
+    while True:
+        with _slots:
+            if _running == 0 or busy() < LOAD_MAX:
+                _running += 1
+                break
+        time.sleep(1)
+    try:
+        yield
+    finally:
+        with _slots:
+            _running -= 1
 
 SCALE = 2            # DOSBox's window: 320x200 at 2x
 STABLE_DIFF = 1500   # pixels two frames may differ by and count as still (a blinking cursor)
@@ -348,7 +378,8 @@ def dosbox_worker(num, scenarios, outdir):
     results = []
     try:
         for sc in scenarios:
-            results.append(report(num, run_dosbox(box, sc, outdir)))
+            with slot():
+                results.append(report(num, run_dosbox(box, sc, outdir)))
     finally:
         box.close()
     return results
@@ -485,7 +516,8 @@ def godot_worker(num, scenarios, outdir):
     results = []
     try:
         for sc in scenarios:
-            results.append(report(num, run_godot(num, sc, outdir)))
+            with slot():
+                results.append(report(num, run_godot(num, sc, outdir)))
     finally:
         display.terminate()
     return results
@@ -512,7 +544,7 @@ def main():
         sys.exit("no signatures: run `runner.py calibrate` first")
     if side == "godot" and not os.path.exists(GODOT_BUILD):
         sys.exit(f"no build at {GODOT_BUILD} (GODOT_BUILD)")
-    workers, run, ids, i = 8, "latest", [], 1
+    workers, run, ids, i = min(8, LOAD_MAX), "latest", [], 1
     while i < len(args):
         if args[i] == "--workers":
             workers = int(args[i + 1]); i += 2
