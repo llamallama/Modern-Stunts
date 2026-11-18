@@ -2,16 +2,15 @@ extends StuntsPlugin
 ## The split screen plugin (res://plugins/split_screen/, off until switched on: plugin.cfg's default_on;
 ## not in the original): two players. The opponent picked in the opponent menu races in the car picked
 ## there, driven by a second player instead of the computer (drive_opponent: CarSim.human, player_op
-## with the player's rules and penalties), and the race is drawn twice (set_split_screen: SplitView),
-## the player's view first (above, or on the left), the second player's in the other half, each with
-## its own camera and dashboard. The race is over once both cars have ended; the evaluation shows the
+## with the player's rules and penalties), and the race is drawn twice side by side (set_split_screen:
+## SplitView; above and below would squeeze the dashboards), the player's view on the left, the second
+## player's on the right, each with its own camera and dashboard. The race is over once both cars have ended; the evaluation shows the
 ## second player's time as the opponent's (with its penalty). A race without an opponent is the
 ## player's alone, in the whole window. A sim plugin: its races enter no high score table, its replays
 ## need it (the second player's input is recorded beside the .RPL as plugin action bits).
-## No flags or env vars; its options are in user://settings.cfg's [plugin.split_screen]: layout ("Above
-## and below" or "Side by side"), controller (the second player's: "Second controller", "First
-## controller" (the player then on the keyboard) or "None", the controllers counted in the order
-## Godot numbers them) and gears (a race option: "Automatic" or "Manual", the second player's gearbox).
+## No flags or env vars; its options are in user://settings.cfg's [plugin.split_screen]: controller (the
+## second player's: "Second controller", "First controller" (the player then on the keyboard) or
+## "None", the controllers counted in the order Godot numbers them) and gears (a race option: "Automatic" or "Manual", the second player's gearbox).
 ## Second player's keys (actions, remappable on the Controls pages): I accelerate, K brake, J left, L
 ## right, U shift up, O shift down (recorded: plugin action bits); P next camera, Semicolon dashboard,
 ## Apostrophe follow the other car (cosmetic). Their controller routes the race's and the camera's
@@ -39,7 +38,6 @@ const ROUTE := {
 	"camera_cycle": "split.p2_camera", "camera_dashboard": "split.p2_dashboard", "camera_follow": "split.p2_follow",
 	"camera_1": "", "camera_2": "", "camera_3": "", "camera_4": "",
 }
-const LAYOUTS := {"Above and below": "rows", "Side by side": "columns"}
 
 ## The controller routed to the second player ("joy<n>", "" none).
 var _routed := ""
@@ -53,23 +51,14 @@ func _plugin_loaded() -> void:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "cosmetic": true})
 	drive_opponent(_opponent_input)
-	_apply_layout()
+	var keys := {}
+	for action: String in CAMERA:
+		keys[action] = CAMERA[action]["code"]
+	set_split_screen("columns", keys)
 
 
 func _plugin_unloading() -> void:
 	_routed = ""  # the host takes the actions and the route away
-
-
-func _option_changed(plugin_id: String, key: String, _value: Variant) -> void:
-	if plugin_id == info.id and key == "layout":
-		_apply_layout()
-
-
-func _apply_layout() -> void:
-	var keys := {}
-	for action: String in CAMERA:
-		keys[action] = CAMERA[action]["code"]
-	set_split_screen(str(LAYOUTS.get(str(get_option("layout")), "rows")), keys)
 
 
 ## Each frame: the second player's controller routed to their actions (again when the controllers or
