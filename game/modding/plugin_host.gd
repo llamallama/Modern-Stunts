@@ -5,7 +5,7 @@ extends RefCounted
 ## game (vanilla). A scripted launch searches nowhere (Game: no plugins unless --plugins-dir=PATH).
 ##
 ## Where (discover): res://plugins/<folder>/plugin.cfg in the game's own pack (default plugins: the
-## same loader, they can be switched off but not removed), then the folders Game gives: `plugins/`
+## same loader, they can be switched off but not removed; one with always_on never goes off), then the folders Game gives: `plugins/`
 ## beside the executable, then user://plugins/ (search_dirs), or --plugins-dir's. In each: folders
 ## with a plugin.cfg, and .pck / .zip files, whose plugins sit under plugins/<folder>/ inside
 ## (res://plugins/<folder>/ once mounted). Godot mounts an archive at res:// itself, so its listing
@@ -260,7 +260,7 @@ func discover_new() -> Array[PluginInfo]:
 	var out: Array[PluginInfo] = []
 	for i in range(before, found.size()):
 		var info := found[i]
-		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
+		info.was_on = info.problem.is_empty() and enabled(info)
 		if not info.problem.is_empty():
 			_skip(info, info.problem)
 		out.append(info)
@@ -271,9 +271,9 @@ func discover_new() -> Array[PluginInfo]:
 func load_enabled() -> void:
 	var pool := {}
 	for info in found:
-		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
+		info.was_on = info.problem.is_empty() and enabled(info)
 		if not info.problem.is_empty():
-			if info.id.is_empty() or settings.plugin_enabled(info.id, info.default_on):
+			if info.id.is_empty() or enabled(info):
 				_skip(info, info.problem)
 			else:
 				info.skipped = info.problem
@@ -479,9 +479,11 @@ static func changes_races(info: PluginInfo) -> bool:
 	return _counts_for_replay(info) or info.has_pieces
 
 
-## Why plugin `info` cannot be switched now, "" when it can: a race is there (Game.in_race) and it
-## changes races (changes_races).
+## Why plugin `info` cannot be switched now, "" when it can: it is always on (always_on), or a race
+## is there (Game.in_race) and it changes races (changes_races).
 func switch_problem(info: PluginInfo) -> String:
+	if info.always_on:
+		return "always on"
 	if game != null and game.in_race() and changes_races(info):
 		return "switches only outside a race"
 	return ""
@@ -527,7 +529,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on) and (info in wanted or info.skipped.begins_with("needs plugin")):
+			if info.plugin == null and info.problem.is_empty() and enabled(info) and (info in wanted or info.skipped.begins_with("needs plugin")):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]
@@ -669,8 +671,13 @@ func _menus_after(before: Dictionary, owner: String) -> void:
 func is_enabled(id: String) -> bool:
 	for info in found:
 		if info.id == id:
-			return settings.plugin_enabled(id, info.default_on)
+			return enabled(info)
 	return settings.plugin_enabled(id)
+
+
+## Plugin `info` is on: always when always_on, else as settings.cfg has it (its default_on).
+func enabled(info: PluginInfo) -> bool:
+	return info.always_on or settings.plugin_enabled(info.id, info.default_on)
 
 
 ## The game has hook `hook_name` (HOOKS).

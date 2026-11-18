@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## An example of the menus and resources layer: an Extras menu entry (Menus.extras) that greets as
-## its settings say, the settings themselves (plugin.cfg's [options]: bool, choice, int, key) heard
+## its settings say, the settings themselves (plugin.cfg's [options]: bool, choice, int) heard
 ## through option_changed, MAIN.RES's "wai" text from data/ (plugin.cfg's data), and the car
 ## "XCOU" made from code: the Countach's files from the game folder (game_file) under a new id,
 ## with its own description chunk (add_chunk). A new car leaves the plugin out of the sim plugins;
@@ -38,7 +38,6 @@ func _menus_ready(menus: Menus) -> void:
 			var text := ""
 			for i in int(get_option("times")):
 				text += "%s from a plugin!]" % get_option("greeting")
-			text += "Horn key: %s]" % get_option("horn")
 			await Dialog.show(menu.screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
 			return null,
 	})

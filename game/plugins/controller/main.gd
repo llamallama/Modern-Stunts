@@ -136,7 +136,7 @@ func _game_quit() -> void:
 	stop_rumble()
 
 
-## Switched off on the Plugins page: as at quit, and every controller's held actions let go (the host
+## Unloaded (always on, so only by the host itself): as at quit, and every controller's held actions let go (the host
 ## takes its service and the Controls button's pages away).
 func _plugin_unloading() -> void:
 	_game_quit()

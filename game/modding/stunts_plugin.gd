@@ -137,7 +137,7 @@ func get_option(key: String, default: Variant = null) -> Variant:
 	return PluginInfo.fit_value(spec, v) if not spec.is_empty() and info.affects_race(spec) else v
 
 
-## Declares option `key` for the settings screen: spec {"type": "bool" | "choice" | "int" | "key",
+## Declares option `key` for the settings screen: spec {"type": "bool" | "choice" | "int",
 ## "label", "default", "choices" or "min", "max", "step"} (PluginInfo); false, with a warning, when
 ## it cannot be. It is there while the plugin is loaded: a plugin that is off runs no code, so its
 ## settings screen then shows plugin.cfg's [options] only.
