@@ -14,6 +14,8 @@ extends StuntsPlugin
 ##   fade    what Gradient fades to at the window's edge: "Darker" (DARKER of the edge colour),
 ##           "Black", or "Opposite edge" (the same row's colour at the other edge, Darker when that
 ##           one is see-through).
+## The in-race Display Options (Menus.display_options) get "Sides: <method>" and "Fade: <fade>" (greyed
+## but in Gradient), each pick setting the next choice; the race is drawn again with it at once.
 ## Each picture (race_frame, after the Hud): the race's TrackView found above frame.root, the
 ## dashboard picture uploaded when it changed (it follows the car, the wheel and the gauges, and any
 ## plugin's Dashboard), but not while the gear box shows (Dashboard.update's gear_shown: a shift and
@@ -106,6 +108,22 @@ var _rect: ColorRect
 var _material: ShaderMaterial
 var _image: Image
 var _texture: ImageTexture
+
+
+func _menus_ready(menus: Menus) -> void:
+	menus.add_display_option({"id": "wide_dash.method", "label": func() -> String: return "Sides: %s" % get_option("method"),
+		"run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("method")})
+	menus.add_display_option({"id": "wide_dash.fade", "label": func() -> String: return "Fade: %s" % get_option("fade"),
+		"greyed": func() -> bool: return str(get_option("method")) != "Gradient",
+		"run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("fade")})
+
+
+## Option `key` set to its next choice (after the last, the first).
+func _cycle(key: String) -> void:
+	var choices: Array = info.option_spec(key).get("choices", [])
+	if choices.is_empty():
+		return
+	set_option(key, choices[(choices.find(str(get_option(key))) + 1) % choices.size()])
 
 
 func _plugin_unloading() -> void:

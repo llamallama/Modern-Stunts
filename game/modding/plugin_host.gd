@@ -150,6 +150,7 @@ const FEATURES := {
 	"car_list": "StuntsPlugin.cars: every car there with its id, names and the plugin that added it",
 	"car_paint": "StuntsPlugin.copy_car and repaint_car, CarPaint: a car copied under a new id, its paint and parts recoloured, new colours for the cars' drawing",
 	"options": "plugin.cfg's [options] and declare_option: bool, choice, int and key settings on the plugin's settings screen",
+	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
