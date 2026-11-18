@@ -13,7 +13,7 @@ extends StuntsPlugin
 ##                      BIG_AIR units or more
 ##   clean landing      CLEAN_FILL CLEAN units after such a touchdown with no crash in between
 ## Boost: update_car_speed wrapped; while the action's bit is set in state.plugin_bits (game.input:
-## the key, R1 through the controller plugin's pad binding "shoulder_right"), the meter is not empty,
+## the key, Circle (the right face button) through the controller plugin's pad binding "face_right"), the meter is not empty,
 ## the car runs, is not in reverse and has a rear wheel on the ground, the speed the original left is
 ## kept from falling (the rev limiter's and the air's cut; not under the brake) and raised by the push
 ## (1st gear's ratio and the torque curve's peak through the original's force formula, times strength
@@ -60,7 +60,7 @@ var _fill: ColorRect
 
 
 func _plugin_loaded() -> void:
-	game.input.add_action(ACTION, {"label": "Boost", "keys": [str(get_option("key"))], "pad": ["shoulder_right"]})
+	game.input.add_action(ACTION, {"label": "Boost", "keys": [str(get_option("key"))], "pad": ["face_right"]})
 	register_sim_state(state)
 	wrap_routine("update_car_speed", _speed)
 
