@@ -7,7 +7,9 @@ extends RefCounted
 ## car), the engine voice (<card>ENG1.VCE), the engine effects (GEENG.SFX) and the LED font (FONTLED.FNT).
 ## A word inside one of the last three is read from its file; inside a car shape it is treated as no valid
 ## piece (0x7FFF). Chocolate Stunts' setup_legacy_penalty_route_word (car/carsetup.c), checked against
-## the original's own state dumps.
+## the original's own state dumps. A car's shape file is the one the game folder or cars/ has, a plugin's
+## only for a car that only a plugin has (GameFiles.read_vanilla_first): a plugin's new look for a car
+## leaves the race as it is.
 
 const PARAGRAPH := PackLayout.PARAGRAPH
 const TRAKDATA_PARAGRAPHS := 1728
@@ -41,8 +43,13 @@ static func penalty_route_word(game_dir: String, player_car: String, opponent_ca
 static func _car_paragraphs(game_dir: String, id: String) -> int:
 	var dir := StuntsData.car_dir(game_dir, id)
 	var stem := dir.path_join("ST%s" % id.to_upper())
-	if FileAccess.file_exists(stem + ".P3S"):
-		var head := FileAccess.get_file_as_bytes(stem + ".P3S")
+	var packed := GameFiles.vanilla_has(stem + ".P3S")
+	if not packed and not GameFiles.vanilla_has(stem + ".3SH"):
+		packed = GameFiles.exists(stem + ".P3S")  # a car only a plugin has
+	if packed:
+		var head := GameFiles.read_vanilla_first(stem + ".P3S")
+		if head.size() >= 6 and head.decode_u32(0) == head.size():
+			return PackLayout.paragraphs(head.size())  # a plugin's, given chunk by chunk (GameFiles.bytes)
 		if head.size() >= 4:
 			return PackLayout.paragraphs(head.decode_u16(1) | (head[3] << 16))
-	return PackLayout.paragraphs(FileAccess.get_file_as_bytes(stem + ".3SH").size())
+	return PackLayout.paragraphs(GameFiles.read_vanilla_first(stem + ".3SH").size())

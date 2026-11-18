@@ -21,8 +21,16 @@ const IDLE_TICKS := 6000
 
 var screen: MenuScreen
 var game: Game
-## MAIN.RES: the dialogs' texts.
-var main_res: ResFile
+## MAIN.RES: the dialogs' texts; read again when the game files changed since (a plugin's layer
+## switched on or off live, GameFiles.version), so the menus show what a launch would read.
+var main_res: ResFile:
+	get:
+		if _main_res_version != GameFiles.version:
+			_main_res_version = GameFiles.version
+			_main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+		return _main_res
+var _main_res: ResFile
+var _main_res_version := -1
 ## gameconfig as set_default_car sets it.
 ## Plain data, so a screen (or a plugin's) reads and writes it without knowing the others; opp_car ""
 ## is game_opponentcarid 0xFF (none chosen).
@@ -48,10 +56,50 @@ var screens := {
 	"track_editor": func() -> Object: return TrackEditor.new(self),
 	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
 	"intro": func() -> Object: return Intro.new(self),
+	# the Options menu's Plugins button (not in the original; PluginHost)
+	"plugins": func() -> Object: return PluginsPage.new(self),
+	# the Options menu's Extras button, shown when `extras` has an entry (not in the original)
+	"extras": func() -> Object: return ExtrasMenu.new(self),
+	# a plugin's settings from the Plugins page; the object's `plugin` (PluginInfo) is set before run
+	"plugin_settings": func() -> Object: return PluginSettings.new(self),
 }
+## The Extras menu's entries (ExtrasMenu; not in the original), which plugins add to: as a plugin's
+## Options button, {"id", "label": String or Callable() -> String, "greyed" (optional), "run":
+## Callable(menu: ExtrasMenu, config: Dictionary)}; run is awaited, and what it returns other than
+## null is what the Options menu returns (a ReplayFile is played). Game adds the Extras button to the
+## Options menu, before Plugins, when this has any entry after menus_ready. add_extra puts one in.
+var extras: Array[Dictionary] = []
+## The main menu's picture (run_menu's SDMSEL "scrn"): null for that, else a Callable() ->
+## StuntsSprite that a plugin sets (StuntsPlugin.load_sprite) to draw its own, buttons and all.
+var main_picture: Variant = null
+## run_menu's hit areas, one per menu_buttons entry in its order: x1, x2, y1, y2 (inclusive, the
+## original's 320x200 pixels), left and right (the area Left and Right go to); the frame blinks
+## round the one picked. A plugin with its own picture may move them or add one (with its screen id
+## appended to menu_buttons, and left / right of its neighbours changed to reach it); a left or
+## right outside the list stays put, and an empty list is the original's.
+var main_areas: Array[Dictionary] = []
 ## The main menu's buttons in run_menu's order (0 drive, 1 car, 2 opponent, 3 track, 4 options);
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
+## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
+## their index ("mop"), Controls (until a plugin runs it: the controller plugin) and Graphics greyed
+## (a deviation); "card" is the sound card button
+## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
+## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
+## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
+## awaited, then the menu shows again, unless it returned something: the menu then returns that
+## (a ReplayFile is played). The label is shown without dialog control characters and cut to fit
+## (PluginsPage.fit); one without a run Callable is greyed. add_option puts one in.
+var options_buttons: Array[Dictionary] = [
+	{"id": "controls", "mop": 0, "greyed": true},
+	{"id": "music", "mop": 1},
+	{"id": "sound", "mop": 2},
+	{"id": "card"},
+	{"id": "replay", "mop": 3},
+	{"id": "graphics", "mop": 4, "greyed": true},
+	{"id": "dos", "mop": 5},
+	{"id": "done", "mop": 6},
+]
 ## show_waiting's y (waitflag).
 var waitflag := 0xB4
 var idle_counter := 0
@@ -79,7 +127,8 @@ var _blink_colour := 0
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
-	main_res = ResFile.load_file(screen.data_dir.path_join("MAIN.RES"))
+	for i in BUTTONS_X1.size():
+		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
 
 ## locate_text_res: text resource "e" + id of `res`.
@@ -114,6 +163,8 @@ func run() -> void:
 						if idle_expired != 0:
 							await demo()  # then _do_intro0 (or _prepare_intro without the editor)
 							state = "intro"
+						elif await track_refused(config_track()):
+							pass  # not in the original: a track needing plugin pieces that are not here is not raced or edited
 						elif _track_setup_error() != 0 and screens.has("track"):
 							# _do_game1: a track track_setup rejects goes to run_tracks_menu(1), the
 							# editor first, then the track menu, then the main menu
@@ -137,13 +188,13 @@ func run() -> void:
 ## "skidms", "TITL" (the game's sound: Game.sound; none without it).
 func file_load_audiores(song_file: String, voice: String, part: String) -> void:
 	song = PackedStringArray([song_file, voice, part])
-	if game.sound != null:
-		game.sound.play_song(song_file, voice, part)
+	game.sounds.play_song(song)  # the card's (Game.sound), or a plugin's (the menu_song hook)
 
 
 ## audio_unload: the song stops, fading out first (the original waits on its timer meanwhile).
 func audio_unload() -> void:
 	song = PackedStringArray()
+	game.sounds.stop_song()
 	if game.sound == null:
 		return
 	game.sound.stop_song()
@@ -160,12 +211,30 @@ func audio_unload() -> void:
 
 ## is_audioloaded.
 func is_audioloaded() -> bool:
-	return game.sound != null and game.sound.song_loaded()
+	return (game.sound != null and game.sound.song_loaded()) or game.sounds.song_playing()
 
 
 ## call_exitlist2: the program ends once the screen running returns.
 func exit_to_dos() -> void:
 	quitting = true
+
+
+## Puts `entry` into options_buttons before the button with id `before` (at the end without one).
+func add_option(entry: Dictionary, before := "") -> void:
+	for i in options_buttons.size():
+		if before != "" and options_buttons[i]["id"] == before:
+			options_buttons.insert(i, entry)
+			return
+	options_buttons.append(entry)
+
+
+## Puts `entry` into extras before the entry with id `before` (at the end without one).
+func add_extra(entry: Dictionary, before := "") -> void:
+	for i in extras.size():
+		if before != "" and extras[i]["id"] == before:
+			extras.insert(i, entry)
+			return
+	extras.append(entry)
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
@@ -257,6 +326,37 @@ func play_replay(replay: ReplayFile) -> void:
 	await _drive_with(cfg, view)
 
 
+## A replay made with sim or track plugins that are not running at its versions, or without one
+## that is running (ReplayFile's sidecar, plugin_problem): a dialog in the original's look says
+## which, until a key; true then (the replay is not loaded). False for a replay that plays.
+func replay_refused(replay: ReplayFile) -> bool:
+	var problem := replay.plugin_problem(game.plugins if game != null else null)
+	if problem.is_empty():
+		return false
+	var text := "This replay does not match]the plugins running:]}"
+	for line in problem.split("\n"):
+		text += line.left(38) + "]"
+	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
+## A track whose .TRX sidecar names plugins not running at its versions, or pieces they do not have,
+## or cannot be read (TrackRegistry.problem): a dialog in the original's look says which, until a
+## key; true then (the track is not taken, raced or edited: Select Track, Drive, the editor's entry
+## and Load). False for a track without a sidecar or one that loads.
+func track_refused(track: Track) -> bool:
+	if track == null or (track.pieces.is_empty() and track.sidecar_problem.is_empty()):
+		return false
+	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
+	if problem.is_empty():
+		return false
+	var text := "This track needs plugin]pieces that are not here:]}"
+	for line in problem.split("\n"):
+		text += line.left(38) + "]"
+	await Dialog.show(screen, 1, true, text.trim_suffix("]"), -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## file_load_replay's copy of the file's 13 words into gameconfig (`cfg`), and its track in td14/td15
 ## (config "track_data", which stands for the track's file until another track is picked).
 static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
@@ -285,20 +385,26 @@ func demo() -> void:
 	await screen.frame()
 	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
 	var replay := ReplayFile.load_file(path) if path != "" else null
-	if replay == null:
+	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
 	race_view = null
 
 
+## The config's track as the race loads it: track_data (the editor's, a replay's), else from its
+## file (with its .TRX); null without one.
+func config_track() -> Track:
+	if config.get("track_data") is Track:
+		return config["track_data"]
+	var path := track_file(screen.data_dir, config)
+	return Track.load_file(path) if path != "" else null
+
+
 ## _do_game1's track_setup (not for the idle demo): the config's track in td14 / td15 as the race
 ## loads it; returns the result's low byte (0: the race starts). No track file: 0 (the race's own).
 func _track_setup_error() -> int:
-	var track: Track = config["track_data"] if config.get("track_data") is Track else null
-	if track == null:
-		var path := track_file(screen.data_dir, config)
-		track = Track.load_file(path) if path != "" else null
+	var track := config_track()
 	if track == null:
 		return 0
 	var vm := BtoVm.new()
@@ -391,8 +497,9 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	return await screen.input_repeat_check(400)
 
 
-## run_menu: SDMSEL's "scrn" dissolved in, the picked button framed in a blinking colour; Left and
-## Right (BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
+## run_menu: SDMSEL's "scrn" (or main_picture) dissolved in, the picked button (main_areas, the
+## original's BUTTONS_* by default) framed in a blinking colour; Left and Right (its left and right,
+## BUTTON_LEFT/RIGHT) or the mouse pick, Enter or Space returns the button, Esc -1.
 func run_menu() -> int:
 	var drawn_mode := -1
 	var selected := 0
@@ -400,7 +507,18 @@ func run_menu() -> int:
 	show_waiting()
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
-	wnd.put_shape(StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
+	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	var areas := _menu_areas()
+	var x1 := []
+	var x2 := []
+	var y1 := []
+	var y2 := []
+	for area in areas:
+		x1.append(int(area["x1"]))
+		x2.append(int(area["x2"]))
+		y1.append(int(area["y1"]))
+		y2.append(int(area["y2"]))
 	while true:
 		if drawn != selected:
 			drawn = selected
@@ -410,10 +528,10 @@ func run_menu() -> int:
 			_blink_time = 0
 			_blink_colour = 0
 			idle_counter = 0
-		var delta := _blink_frame(selected)
+		var delta := _blink_frame(areas[selected])
 		await screen.frame()
 		var key := screen.input_checking(delta)
-		var hit := screen.hit_test(5, BUTTONS_X1, BUTTONS_X2, BUTTONS_Y1, BUTTONS_Y2)
+		var hit := screen.hit_test(areas.size(), x1, x2, y1, y2)
 		if hit != -1:
 			selected = hit
 		idle_counter += delta
@@ -428,16 +546,30 @@ func run_menu() -> int:
 				return selected
 			MenuScreen.KEY_ESC_CODE:
 				return -1
-			MenuScreen.KEY_LEFT_CODE:
-				selected = BUTTON_LEFT[selected]
-			MenuScreen.KEY_RIGHT_CODE:
-				selected = BUTTON_RIGHT[selected]
+			MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_RIGHT_CODE:
+				var to := int(areas[selected].get("left" if key == MenuScreen.KEY_LEFT_CODE else "right", selected))
+				if to >= 0 and to < areas.size():
+					selected = to
 	return -1
+
+
+## main_areas, each with all its keys (a missing one 0, left and right staying put); the
+## original's when a plugin left it empty.
+func _menu_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in main_areas.size():
+		var a: Dictionary = main_areas[i]
+		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
+	if out.is_empty():
+		push_warning("Menus.main_areas is empty: the original's buttons instead.")
+		for i in BUTTONS_X1.size():
+			out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+	return out
 
 
 ## mouse_timer_sprite_unk: the frame round the picked button, colour A for the second half of each
 ## 60 ticks and B for the first, drawn when the colour changes. Returns the ticks gone by.
-func _blink_frame(selected: int) -> int:
+func _blink_frame(area: Dictionary) -> int:
 	var delta := screen.timer_get_delta()
 	_blink_time += delta
 	while _blink_time > 60:
@@ -445,5 +577,5 @@ func _blink_frame(selected: int) -> int:
 	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
 	if _blink_colour != colour:
 		_blink_colour = colour
-		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
+		screen.video.frame(int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]), colour)
 	return delta

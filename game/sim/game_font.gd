@@ -12,11 +12,17 @@ extends RefCounted
 var bytes := PackedByteArray()
 
 
+## A font file; one of the game folder through GameFiles (a plugin's stands in for it).
 static func load_file(path: String) -> GameFont:
+	var font := GameFont.new()
+	if GameFiles.covers(path):
+		if not GameFiles.exists(path):
+			return null
+		font.bytes = GameFiles.read(path)
+		return font if font.bytes.size() >= 0x216 else null
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return null
-	var font := GameFont.new()
 	font.bytes = file.get_buffer(file.get_length())
 	return font if font.bytes.size() >= 0x216 else null
 

@@ -96,6 +96,22 @@ var wheel_fall: Array[int] = [0, 0, 0, 0]
 ## (negative when the left side is higher).
 var pitch := 0.0
 var roll := 0.0
+## The race's plugin side (SimPlugins; null without plugins: the routines run directly). Wired
+## routines go through its Callables (SimRegistry.ROUTINES).
+var plugins: SimPlugins
+## Plugins' own values for this car: plugin id -> its Dictionary (data_of), its attachments
+## (SimPlugins.attach) and the damage contacts added (SimPlugins); plain values, kept by the state
+## copies, cleared by reset. The original never reads them.
+var plugin_data := {}
+var attachments: Array = []
+var damage := 0
+## A plugin's scale of the grip the tyres give (update_grip's car_surfacegrip_sum), 256 = 1x: the
+## original's path (no other arithmetic) unless a plugin sets it (set_grip); with grip_ticks > 0
+## it goes back to grip_back once that many racing ticks have ended (SimPlugins.tick_end). Kept by the
+## state copies, back to 1x at reset.
+var grip_scale := 256
+var grip_ticks := 0
+var grip_back := 256
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
 # The heading is in 1/1024 turns; 0 faces north and positive turns right.
@@ -146,6 +162,14 @@ func reset(pos: Vector3, heading: float) -> void:
 	crash_frame = 0
 	finish_frame = 0
 	touching = false
+	if not plugin_data.is_empty():
+		plugin_data.clear()
+	if not attachments.is_empty():
+		attachments.clear()
+	damage = 0
+	grip_scale = 256
+	grip_ticks = 0
+	grip_back = 256
 	is_accelerating = false
 	speed_diff = 0
 	demanded_grip = 0
@@ -193,6 +217,30 @@ func mph() -> float:
 	return speed2 / 256.0
 
 
+## The grip the tyres give scaled by `scale` / 256 (0 none, 256 the original's, 512 twice): for
+## `ticks` racing ticks then back to the scale before (a skid on oil), or with ticks 0 lasting: from
+## now on, or, while a timed one runs, once it has passed (what it goes back to). For plugins
+## (SimPlugins counts the ticks); the opponent slides under it too (update_grip).
+func set_grip(scale: int, ticks := 0) -> void:
+	scale = maxi(0, scale)
+	if ticks > 0:
+		if grip_ticks == 0:
+			grip_back = grip_scale
+		grip_ticks = ticks
+		grip_scale = scale
+	else:
+		grip_back = scale
+		if grip_ticks == 0:  # a timed one running keeps its scale until it passes
+			grip_scale = scale
+
+
+## Plugin `id`'s Dictionary of values for this car (plugin_data), made when first asked for.
+func data_of(id: String) -> Dictionary:
+	if not plugin_data.has(id):
+		plugin_data[id] = {}
+	return plugin_data[id]
+
+
 ## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
 ## `caller_si`: the SI update_gamestate holds when it calls player_op (80; a state copy's index on the tick
 ## it keeps one; the distance to the start line in the start sequence), which update_grip leaves on the stack.
@@ -210,15 +258,24 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 	tick_input = input
 	if tick_hook.is_valid():
 		tick_hook.call(-1)
-	_update_speed(input)
+	if plugins == null:
+		_update_speed(input)
+	else:
+		plugins.update_car_speed.call(self, input)
 	if state != null:  # update_car_speed's words left where update_player_state's contact distances go
 		state.residue_grip[0] = _s16(last_rpm)
 		state.residue_grip[1] = _s16(speed)
 		state.residue_grip[2] = _s16(gear_ratio)
-	_update_steering((input >> 2) & 3)
+	if plugins == null:
+		_update_steering((input >> 2) & 3)
+	else:
+		plugins.upd_statef20_from_steer_input.call(self, (input >> 2) & 3)
 	var speed_before_grip := speed
 	var speed2_before_grip := speed2
-	_update_grip()
+	if plugins == null:
+		_update_grip()
+	else:
+		plugins.update_grip.call(self)
 	if state != null:
 		_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
 	if tick_hook.is_valid():
@@ -267,7 +324,10 @@ func _update_player_state(other: CarSim) -> void:
 		if tick_hook.is_valid():
 			tick_hook.call(1)
 		return
-	_hit_objects(other)
+	if plugins == null:
+		_hit_objects(other)
+	else:
+		plugins.hit_objects.call(self, other)
 	if skid & 0x30 != 0:  # a wall or a hard landing: audio_unk3 (bump, scrape)
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
 	if tick_hook.is_valid():
@@ -359,8 +419,14 @@ func opponent_op(player: CarSim) -> void:
 				input = INPUT_ACCELERATE
 			elif ((want + 0x300) & 0xFFFF) < speed:
 				input = INPUT_BRAKE
-	_update_speed(input)
-	_update_grip()
+	if plugins == null:
+		_update_speed(input)
+	else:
+		plugins.update_car_speed.call(self, input)
+	if plugins == null:
+		_update_grip()
+	else:
+		plugins.update_grip.call(self)
 	if tick_hook.is_valid():
 		tick_hook.call(0)
 	_update_player_state(player)
@@ -369,15 +435,10 @@ func opponent_op(player: CarSim) -> void:
 		var v := Vector3i(_s16(guide.point.x - now.x), _s16(guide.point.y - now.y), _s16(guide.point.z - now.z))
 		var r := Mat14.mul_vector(v, Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1))
 		guide.direction = BtoVm.polar_angle(-r.x, r.z) & 0x3FF  # field_48
-	if guide.crossings != 0 and track_map != null:
-		# past the start line: in front of the start tile's centre along the track's direction
-		var vm := track_map.vm
-		var now := _pos64()
-		var angle: int = vm.get_var("track_angle")
-		var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), _s16(vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - now.z))
-		ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), _s16(vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - now.x))
-		if _s16(ahead) < 0:
-			crash(3, "finish")
+	if plugins == null:
+		_finish_check()
+	else:
+		plugins.finish_check.call(self)
 
 
 ## opponent_op from loc_148B3 to loc_148C7: what the opponent steers at. Its guide point, unless the
@@ -441,7 +502,8 @@ func _update_steering(steer_input: int) -> void:
 ## update_grip (seg001.asm): grass slows the car; the grip the turn asks for (car_demandedGrip) against
 ## what the tyres give (car_surfacegrip_sum). For the player (the routine's flag 1) the steering wheel
 ## becomes the front wheel angle, cut back while sliding, and the slide turns the body (car_angle_z);
-## the opponent's front wheels follow its steering angle directly.
+## the opponent's front wheels follow its steering angle directly (and it slides only under a
+## plugin's grip scale, set_grip: not the original's, never in a vanilla race).
 func _update_grip() -> void:
 	if not on_ground:  # car_sumSurfAllWheels
 		front_wheel_angle = 0
@@ -457,6 +519,8 @@ func _update_grip() -> void:
 	var turn := _s16(absi(wheel)) >> 3
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
 	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
+	if grip_scale != 256:  # a plugin's (set_grip); never in a vanilla race
+		combined = _s16((combined * grip_scale) >> 8)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent:
@@ -470,12 +534,7 @@ func _update_grip() -> void:
 				heading_units = (heading_units - signi(off)) & 0x3FF
 		if _s16(demanded) > combined:
 			sliding = true
-			# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
-			var square := speed8 * speed8
-			wheel = _s16(int((combined << 8) / square) if square != 0 else 0)
-			if initial < 0:
-				wheel = _s16(-wheel)
-			wheel = _s16(_s16(wheel * 3) + initial) >> 2
+			wheel = _slide_wheel(initial, combined, speed8)
 			slip = _s16(initial - wheel)  # field_42
 		else:
 			sliding = false
@@ -508,6 +567,13 @@ func _update_grip() -> void:
 					speed2 = 0
 				wheel_angle36 = 0
 	else:
+		if grip_scale != 256 or sliding:
+			# not the original's: under a plugin's grip (set_grip) the opponent slides as the player
+			# does (the slip's speed loss and skid bits); its sliding is never set in a vanilla race,
+			# so this branch never runs there, and it goes back to false with the 1x grip
+			sliding = grip_scale != 256 and _s16(demanded) > combined
+			if sliding:
+				slip = _s16(initial - _slide_wheel(initial, combined, speed8))
 		front_wheel_angle = _s16(steering_angle << 2)
 		if angle_z != 0:
 			angle_z = _s16(angle_z * 15) >> 4
@@ -530,6 +596,17 @@ func _update_grip() -> void:
 			speed = 0
 			speed2 = 0
 	slip = 0
+
+
+## update_grip's wheel angle while sliding: what the given grip allows at this speed, a quarter of
+## the way back to the turn asked for.
+static func _slide_wheel(initial: int, combined: int, speed8: int) -> int:
+	# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
+	var square := speed8 * speed8
+	var wheel := _s16(int((combined << 8) / square) if square != 0 else 0)
+	if initial < 0:
+		wheel = _s16(-wheel)
+	return _s16(_s16(wheel * 3) + initial) >> 2
 
 
 ## update_grip's count of the wheels on grass.
@@ -565,14 +642,18 @@ static func _s16(v: int) -> int:
 ## the car's tile, the warning sign there and the start gate posts. A hit returns before the new pose
 ## is stored (and before field_C8 is cleared).
 func _hit_objects(other: CarSim = null) -> void:
-	if other != null and _touches(other):
+	if other != null and (_touches(other) if plugins == null else plugins.touches.call(self, other)):
 		# car_car_coll_detect_maybe: the first tick of a touch (field_C8 still clear) trades speed and
 		# direction (car_car_speed_adjust_maybe, on the stored pose: car_rotate is not updated yet), and a
 		# hard one wrecks both cars
 		wheels.undo_pose()
-		if not touching and _car_car_speed_adjust(other):
-			crash(1, "car")
-			other.crash(1, "car")
+		if not touching and (_car_car_speed_adjust(other) if plugins == null else plugins.car_car_speed_adjust.call(self, other)):
+			if plugins == null:
+				crash(1, "car")
+				other.crash(1, "car")
+			else:
+				plugins.crash.call(self, 1, "car")
+				plugins.crash.call(other, 1, "car")
 		return
 	var p := Vector3i((wheels.body / 64.0).floor())
 	var col := p.x >> 10
@@ -581,21 +662,27 @@ func _hit_objects(other: CarSim = null) -> void:
 		touching = false
 		return
 	for o in track_map.objects_near(col, tile_south):
-		if _collides(p, TrackMap.OBJECT_BOX, o):
+		if (_collides(p, TrackMap.OBJECT_BOX, o) if plugins == null else plugins.collides.call(self, p, TrackMap.OBJECT_BOX, o)):
 			wheel_angle36 -= 0x200
-			crash(1, "object")
+			if plugins == null:
+				crash(1, "object")
+			else:
+				plugins.crash.call(self, 1, "object")
 			wheels.undo_pose()
 			return
 	var index := track_map.sign_tiles[(29 - tile_south) * TrackMap.SIZE + col]
 	if index != 0xFF and not state.signs_hit[index]:
-		if _collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos):
+		if (_collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos) if plugins == null else plugins.collides.call(self, p, TrackMap.SIGN_BOX, track_map.signs[index].pos)):
 			state.signs_hit[index] = true
 			# state_op_unk(sign + 2, -car_rotate.x, speed2 * 0x580 / 0x3C00); our heading is -car_rotate.x
 			state.debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
-			if _collides(p, TrackMap.GATE_BOX, post):
-				crash(1, "gate")
+			if (_collides(p, TrackMap.GATE_BOX, post) if plugins == null else plugins.collides.call(self, p, TrackMap.GATE_BOX, post)):
+				if plugins == null:
+					crash(1, "gate")
+				else:
+					plugins.crash.call(self, 1, "gate")
 				wheels.undo_pose()
 				return
 	touching = false  # field_C8, cleared with the new pose
@@ -707,14 +794,53 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	return false
 
 
+## The start / finish line once the car has crossed it (guide.crossings, field_CD): update_crash_state(3)
+## when the car is in front of the start tile's centre along track_angle. The player's is player_op's
+## label 0x17771 (TrackGuide.tail: car_posWorld1 >> 6 and the sum as long words), the opponent's
+## opponent_op's own (the differences and the sum cut to words). With plugins it is plugins.finish_check
+## (SimRegistry's finish_check entry), whose default is this routine.
+func _finish_check() -> void:
+	if is_opponent:
+		if guide.crossings != 0 and track_map != null:
+			# past the start line: in front of the start tile's centre along the track's direction
+			var vm := track_map.vm
+			var now := _pos64()
+			var angle: int = vm.get_var("track_angle")
+			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), _s16(vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - now.z))
+			ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), _s16(vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - now.x))
+			if _s16(ahead) < 0:
+				if plugins == null:
+					crash(3, "finish")
+				else:
+					plugins.crash.call(self, 3, "finish")
+		return
+	# TrackGuide.tail reaches label 0x17771 only with its map (track_map, set up without error)
+	if guide.crossings == 0:
+		return
+	var vm := track_map.vm
+	var car := CameraRig.car_position(self)
+	var ta := vm.get_var("track_angle")
+	var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(ta), vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - car.z)
+	ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(ta), vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - car.x)
+	if ahead < 0:
+		if plugins == null:
+			crash(3, "start line backwards")
+		else:
+			plugins.crash.call(self, 3, "start line backwards")
+
+
 ## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
 ## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
 ## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
 ## towards the end of the race.
+## With plugins the callers (CarSim, CarWheels, Race.leave for every crash(4), _finish_check) go through plugins.crash
+## (SimRegistry's crash entry), whose default is this routine.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
 	crash_why = why
+	if plugins != null:
+		_crash_event(kind, why)
 	var stop := false
 	if kind == 1 or kind == 2 or kind == 5:  # update_crash_state: audio_function2_wrap
 		state.sound_events.append([RaceState.SOUND_CRASH, 1 if is_opponent else 0])
@@ -896,6 +1022,15 @@ func _update_speed(input: int) -> void:
 	# loc_17FBF: game_topSpeed, for either car
 	if state != null and speed2 > state.top_speed:
 		state.top_speed = speed2
+
+
+## update_crash_state's sim event (SimPlugins.EVENTS): crash, or finish with its time.
+func _crash_event(kind: int, why: String) -> void:
+	if kind == 1 or kind == 2 or kind == 5:
+		plugins.event("crash", self, {"crash_kind": kind, "why": why})
+	elif kind == 3:
+		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent else guide.penalty)
+		plugins.event("finish", self, {"frame": frame})
 
 
 func _begin_gear_change() -> void:

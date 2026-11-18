@@ -110,6 +110,11 @@ func finish_waits() -> void:
 	vm.finish_waits()
 
 
+## A plugin's note (Sound.note_on): `value` written to the card's port `port`, as NativeSound's.
+func write_port(port: int, value: int) -> void:
+	_port_out(port, value & 0xFF)
+
+
 func lock() -> void:
 	_lock.lock()
 

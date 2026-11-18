@@ -1,6 +1,9 @@
 class_name StuntsData
 extends RefCounted
-## Loads the original game's files from a user-supplied directory.
+## Loads the original game's files from a user-supplied directory. In the game (GameFiles.setup)
+## every file of it comes through GameFiles: the cars/ folders and the plugins' layers are levels
+## of it, so car_dir is the game folder and car_ids lists every level's cars; without that (the
+## direct race, the tools) the game folder, then the cars/ folders, as they are.
 
 var shapes := {}  # four-character name -> StuntsShape
 var palette := PackedColorArray()
@@ -52,8 +55,11 @@ static func custom_car_dirs() -> PackedStringArray:
 
 
 ## The folder that holds car `id`: the game folder if it has CAR<id>.RES (the
-## original cars win), else the first custom car folder that does.
+## original cars win), else the first custom car folder that does. In the game: the game folder,
+## whose lookup (GameFiles) finds the car in its levels.
 static func car_dir(game_dir: String, id: String) -> String:
+	if GameFiles.covers(game_dir.path_join("CAR.RES")):
+		return game_dir
 	var file := "CAR%s.RES" % id.to_upper()
 	if FileAccess.file_exists(game_dir.path_join(file)):
 		return game_dir
@@ -63,13 +69,15 @@ static func car_dir(game_dir: String, id: String) -> String:
 	return game_dir
 
 
-## Every car id in the game folder and the custom car folders.
+## Every car id in the game folder and the custom car folders (in the game, every level of
+## GameFiles: the cars of the plugins on too).
 static func car_ids(game_dir: String) -> PackedStringArray:
 	var ids := PackedStringArray()
-	for dir in PackedStringArray([game_dir]) + custom_car_dirs():
-		if not DirAccess.dir_exists_absolute(dir):
+	var covered := GameFiles.covers(game_dir.path_join("CAR.RES"))
+	for dir in PackedStringArray([game_dir]) + (PackedStringArray() if covered else custom_car_dirs()):
+		if not covered and not DirAccess.dir_exists_absolute(dir):
 			continue
-		for f in DirAccess.get_files_at(dir):
+		for f in GameFiles.names(dir):
 			if f.begins_with("CAR") and f.ends_with(".RES") and f.length() == 11 and not f.substr(3, 4) in ids:
 				ids.append(f.substr(3, 4))
 	ids.sort()
@@ -80,7 +88,7 @@ static func car_ids(game_dir: String) -> PackedStringArray:
 ## cars come with (.3SH, .VSH; same chunks, ResFile reads both).
 static func car_file(dir: String, stem: String, packed_ext: String, plain_ext: String) -> String:
 	var path := dir.path_join(stem + packed_ext)
-	return path if FileAccess.file_exists(path) else dir.path_join(stem + plain_ext)
+	return path if GameFiles.exists(path) else dir.path_join(stem + plain_ext)
 
 
 ## The world-scale car body shape ("car1"): the ST*.H3D model when the car ships one (Chocolate Stunts'
@@ -105,9 +113,9 @@ static func load_car_chunk(dir: String, id: String, chunk: String) -> StuntsShap
 ## version 3 a scale numerator and denominator u16, then count entries of name[4], offset u32, length u32.
 static func load_h3d_shape(dir: String, id: String, name: String, classic: StuntsShape) -> StuntsShape:
 	var path := dir.path_join("ST%s.H3D" % id.to_upper())
-	if classic == null or not FileAccess.file_exists(path):
+	if classic == null or not GameFiles.exists(path):
 		return null
-	var data := FileAccess.get_file_as_bytes(path)
+	var data := GameFiles.read(path)
 	if data.size() < 12 or data.slice(0, 3).get_string_from_ascii() != "H3D":
 		return null
 	var version := data.decode_u16(4)

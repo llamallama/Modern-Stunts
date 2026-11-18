@@ -39,6 +39,13 @@ var setup_error := 0
 var signs: Array[Dictionary] = []
 ## Sign index per tile (row * SIZE + col), 0xFF for none (trackdata19).
 var sign_tiles := PackedByteArray()
+## The race's plugin side when a plugin joined the track_point hook (SimPlugins), else null: each
+## probe's result goes through it after build_track_object, so a plugin changes a point's surface,
+## plane or walls (ice grip, wall heights) without touching the translated asm.
+var plugins: SimPlugins
+## The track's plugin pieces (PieceMap; TrackView), null for a track without: a probe on one of their
+## tiles goes through its piece's point callable after build_track_object (the stand-in's results).
+var pieces: PieceMap
 
 
 ## One of the 536 planes of GAME.PRE's `plan` chunk.
@@ -158,8 +165,10 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same with full 3D positions in world units (x east, y up, z north).
-func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
+## Same with full 3D positions in world units (x east, y up, z north); `hooks` false leaves out the
+## plugin pieces' point callables and the plugins' track_point hook (a query from the view:
+## SimPlugins.surface_at), so a piece's tiles give its stand-in's results.
+func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()
 	hit.surface = r[0]
@@ -173,6 +182,10 @@ func probe3(pos: Vector3i, prev: Vector3i) -> Hit:
 	hit.low_flag = r[8] != 0
 	hit.wall_orientation = r[9] & 0x3FF
 	hit.wall_start = Vector2(r[10], r[11])
+	if pieces != null and hooks:
+		pieces.point(hit, pos, prev)
+	if plugins != null and hooks:
+		plugins.track_point(hit, pos, prev)
 	return hit
 
 
@@ -233,6 +246,10 @@ func gate_posts() -> Array[Vector3i]:
 	return posts
 
 
-## Solid objects on a tile (the original's bto_auxiliary1).
+## Solid objects on a tile (the original's bto_auxiliary1), then a plugin piece's solids callable on
+## its tiles (PieceMap).
 func objects_near(col: int, tile_south: int) -> Array[Vector3i]:
-	return vm.auxiliary_objects(col, tile_south)
+	var out := vm.auxiliary_objects(col, tile_south)
+	if pieces != null:
+		pieces.solids(out, col, (SIZE - 1) - tile_south)
+	return out

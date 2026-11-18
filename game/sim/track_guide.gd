@@ -9,8 +9,8 @@ extends RefCounted
 ## follows the guide point. `detect_penalty` and `sub_18D60` run in `BtoVm`, translated
 ## from the asm; this is the glue between them, written label by label.
 ##
-## `update_crash_state(3)` (crossing the start line backwards after a finished lap) is
-## `CarSim.crash(3)`.
+## Label 0x17771's `update_crash_state(3)` (the start line after a lap) is `CarSim._finish_check`
+## (plugins.finish_check with plugins).
 
 const NONE := -1
 
@@ -132,6 +132,8 @@ func tail(sim: CarSim) -> void:
 	var old45b := state45b
 	var piece := piece_now
 	var found := vm.detect_penalty(lx, lz, piece)
+	if _map.pieces != null:
+		_map.pieces.guide(found, lx, lz)  # a plugin piece's path callable on its tiles
 	piece = found.piece
 	var counter: int = found.counter
 	var fps := sim.state.fps
@@ -320,13 +322,11 @@ func tail(sim: CarSim) -> void:
 							state45d = 0
 					label = 0x17771
 			0x17771:
-				if crossings == 0:
-					return
-				var ta := vm.get_var("track_angle")
-				var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(ta), vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - car.z)
-				ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(ta), vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - car.x)
-				if ahead < 0:
-					sim.crash(3, "start line backwards")
+				# the start / finish line (CarSim._finish_check)
+				if sim.plugins == null:
+					sim._finish_check()
+				else:
+					sim.plugins.finish_check.call(sim)
 				return
 			_:
 				push_error("TrackGuide: bad label %x" % label)

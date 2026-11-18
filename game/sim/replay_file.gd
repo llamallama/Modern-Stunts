@@ -6,6 +6,18 @@ extends RefCounted
 ## track (td14_elem_map_main and td15_terr_map_main, 1802 bytes as in a .TRK), then td16_rpl_buffer:
 ## one byte per game tick, the input update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33,
 ## plus 0x10 and 0x20 for the gear keys).
+## A replay made with sim or track plugins on (TrackView.race_plugins) has a sidecar beside it
+## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
+## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
+## each tick's action bits, the values of their options that change the race (PluginHost.
+## option_values_of), which stand in for the settings while it plays, and the track's plugin
+## pieces (Track's .TRX values; the .RPL holds their stand-ins). The .RPL itself stays the original's;
+## a vanilla replay has no sidecar, and writing one without plugins removes a sidecar left there. A
+## replay is refused (plugin_problem; the menus say why) when its sidecar names a plugin that is not
+## running at that version (or failed, or no longer failed), when a sim or track plugin is running
+## that it does not name (a vanilla replay with one on), when its track places a piece its plugin
+## does not have or a recorded option value cannot be applied (PluginHost.race_option_problem), or
+## when its sidecar cannot be read or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -22,6 +34,15 @@ var fps := 20
 var frames := 0
 var track: Track
 var inputs := PackedByteArray()
+## The sidecar's: plugin id -> version (empty: a vanilla replay), the action names by bit, each tick's bits.
+var plugins := {}
+var action_names := PackedStringArray()
+var bits := PackedInt64Array()
+## The sidecar's race option values: plugin id -> {key: value}; those of the track's pieces' plugins
+## are its track's Track.options too.
+var options := {}
+## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
+const SIDECAR_FORMAT := 2
 
 
 ## file_load_replay; null when the file is shorter than its header and track.
@@ -30,7 +51,151 @@ static func load_file(path: String) -> ReplayFile:
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
 		push_error("%s: not a replay (%d bytes)" % [path, bytes.size()])
 		return null
-	return from_bytes(bytes)
+	var r := from_bytes(bytes)
+	if r != null:
+		r.read_sidecar(path)
+	return r
+
+
+## The sidecar's path for the replay at `path`: RPX beside an RPL (rpx beside rpl), else ".rpx" added.
+static func sidecar_path(path: String) -> String:
+	var ext := path.get_extension()
+	if ext.to_lower() != "rpl":
+		return path + ".rpx"
+	return path.get_basename() + "." + ("RPX" if ext == ext.to_upper() else "rpx")
+
+
+## The sidecar beside `path`, found in either case (a DOS name), "" when there is none.
+static func find_sidecar(path: String) -> String:
+	var own := sidecar_path(path)
+	if FileAccess.file_exists(own):
+		return own
+	var dir := path.get_base_dir()
+	var want := own.get_file().to_lower()
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			if f.to_lower() == want:
+				return dir.path_join(f)
+	return ""
+
+
+## The sidecar beside `path` read into plugins, action_names and bits (none: as they are, empty).
+func read_sidecar(path: String) -> void:
+	var file := find_sidecar(path)
+	if file.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(file) != OK:
+		push_warning("%s: its plugin sidecar cannot be read; refused." % file)
+		plugins = {"?": "an unreadable sidecar"}
+		return
+	var format := int(cfg.get_value("sidecar", "format", 0))
+	if format < 1 or format > SIDECAR_FORMAT:
+		push_warning("%s: a sidecar of format %d (this game reads %d); refused." % [file, format, SIDECAR_FORMAT])
+		plugins = {"?": "sidecar format %d" % format}
+		return
+	for id in (cfg.get_section_keys("plugins") if cfg.has_section("plugins") else PackedStringArray()):
+		plugins[id] = str(cfg.get_value("plugins", id, ""))
+	for section in cfg.get_sections():
+		if section.begins_with("options.") and section.length() > 8:
+			var values := {}
+			for key in cfg.get_section_keys(section):
+				values[key] = cfg.get_value(section, key)
+			options[section.substr(8)] = values
+	action_names = PackedStringArray(cfg.get_value("actions", "names", PackedStringArray()))
+	var packed := Marshalls.base64_to_raw(str(cfg.get_value("ticks", "bits", "")))
+	var count := int(cfg.get_value("ticks", "count", 0))
+	if count > 0 and not packed.is_empty():
+		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+	if bits.size() < frames:
+		bits.resize(frames)
+	if cfg.has_section("track") and track != null:
+		track.take_pieces(cfg.get_value("track", "versions", {}), cfg.get_value("track", "tiles", []))
+		if not track.sidecar_problem.is_empty():
+			plugins["?"] = track.sidecar_problem
+		track.options = {}  # its pieces' plugins' race options: the replay's (a race on its track uses them)
+		for id: String in track.plugins:
+			if options.has(id):
+				track.options[id] = (options[id] as Dictionary).duplicate()
+
+
+## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
+## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
+## names by bit, the first `frames` bits, `track`'s plugin pieces and `option_values` (TrackView.
+## race_options: PluginHost.option_values_of as the race began). Returns 0, or the error of the
+## write or removal.
+static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}) -> int:
+	var old := find_sidecar(path)
+	if versions.is_empty():
+		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
+	var cfg := ConfigFile.new()
+	cfg.set_value("sidecar", "format", SIDECAR_FORMAT if not option_values.is_empty() else 1)
+	cfg.set_value("sidecar", "frames", frames)
+	for id: String in versions:
+		cfg.set_value("plugins", id, str(versions[id]))
+	for id: String in option_values:
+		for key: String in option_values[id]:
+			cfg.set_value("options." + id, key, option_values[id][key])
+	cfg.set_value("actions", "names", names)
+	var kept := tick_bits.slice(0, frames)
+	kept.resize(frames)
+	cfg.set_value("ticks", "count", frames)
+	cfg.set_value("ticks", "bits", Marshalls.raw_to_base64(kept.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE)))
+	if track != null and not track.pieces.is_empty():
+		var value := track.pieces_value()
+		cfg.set_value("track", "versions", value[0])
+		cfg.set_value("track", "tiles", value[1])
+	var target := old if not old.is_empty() else sidecar_path(path)
+	return cfg.save(target)
+
+
+## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
+## names that is not running, or at another version or failed state (PluginHost.replay_version), then
+## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name; with
+## none, each piece of its track its plugin does not have (TrackRegistry.missing_pieces) and each
+## recorded race option value that cannot be applied (PluginHost.race_option_problem).
+func plugin_problem(host: PluginHost) -> String:
+	var lines := PackedStringArray()
+	for id: String in plugins:
+		var want := str(plugins[id])
+		var info := host.info_of(id) if host != null else null
+		if info == null or info.plugin == null:
+			lines.append("%s %s (not on)" % [id, want])
+		elif PluginHost.replay_version(info) != want:
+			lines.append("%s %s (on: %s)" % [id, want, PluginHost.replay_version(info)])
+	var now := host.sim_plugin_versions() if host != null else {}
+	for id: String in now:
+		if not plugins.has(id):
+			lines.append("%s %s (on, not in it)" % [id, now[id]])
+	if host != null and lines.is_empty():
+		lines.append_array(TrackRegistry.missing_pieces(host, track))  # its [track] pieces, which the plugins must have
+		lines.append_array(host.race_option_problem(options, plugins))
+	return "\n".join(lines)
+
+
+## The sidecar's bits in this launch's bit order (InputRouter.plugin_bit by name; an action not
+## there now is dropped).
+func bits_for(router: InputRouter) -> PackedInt64Array:
+	if bits.is_empty():
+		return PackedInt64Array()
+	var map := PackedInt32Array()
+	var same := true
+	for i in action_names.size():
+		var now := router.plugin_bit(action_names[i])
+		map.append(now)
+		same = same and now == i
+	if same:
+		return bits.duplicate()
+	var out := PackedInt64Array()
+	out.resize(bits.size())
+	for t in bits.size():
+		var b := bits[t]
+		var v := 0
+		for i in map.size():
+			if map[i] >= 0 and b & (1 << i):
+				v |= 1 << map[i]
+		out[t] = v
+	return out
 
 
 ## A replay from its file's bytes (null when too short).

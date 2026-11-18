@@ -42,6 +42,9 @@ var follow_opponent := false
 var sound_events: Array = []
 const SOUND_CRASH := 0
 const SOUND_HIT := 1
+## Kinds from here on are plugins' (SoundRegistry.event_kind), appended after the original's; the
+## original's sound passes over them.
+const SOUND_PLUGIN := 0x100
 ## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
 ## residue, checked against the original's state dumps): the contact distances update_player_state starts
 ## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car
@@ -68,6 +71,15 @@ var jump_count := 0
 var stats := {}
 ## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
 var eval_replay := false
+## The plugins' race-wide entities (SimPlugins.spawn: projectiles, oil slicks), plain Dictionaries
+## kept by the state copies, and the last id given to an entity or attachment. Empty without plugins.
+var entities: Array = []
+var entity_serial := 0
+## This tick's plugin action bits (InputRouter.plugin_bit's order; Race.step), what a plugin action
+## that changes the race reads, so replays play it back; 0 without plugins. Not part of a state copy.
+var plugin_bits := 0
+## The race's plugin side (SimPlugins), null without (vanilla).
+var plugins: SimPlugins
 var _vm: BtoVm
 
 
@@ -97,6 +109,9 @@ func reset(sign_count: int) -> void:
 	signs_hit.clear()
 	signs_hit.resize(sign_count)
 	debris.clear()
+	if not entities.is_empty():
+		entities.clear()
+	entity_serial = 0
 
 
 ## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation

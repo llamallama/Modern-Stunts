@@ -4,8 +4,13 @@ extends Node3D
 ## 20 ticks per second, drawn between ticks by interpolation and seen through the original's camera
 ## modes. The debug views (--free, --labels, --cams, --sequence, --gallery) use a free camera instead.
 ## Each part of the picture has its own helper in game/view/.
+## Input comes through `router` (InputRouter; Game's, else one of its own): the held race actions as
+## the input byte, each tick's through its race_input filter; the keys of the race's pressable actions
+## (Esc, the camera keys, the debug keys) and devices' presses of them (device_pressed).
 
 const TILE := TrackScenery.TILE
+## The camera actions and the codes DriveCamera.key takes.
+const CAMERA_KEYS := {"camera_cycle": "c", "camera_dashboard": "d", "camera_follow": "t", "camera_1": "1", "camera_2": "2", "camera_3": "3", "camera_4": "4"}
 
 var data: StuntsData
 var data_dir := ""
@@ -19,23 +24,34 @@ var sim: CarSim
 var dashboard: Dashboard
 var game_frame := 0  # state.game_frame
 
+## Set by Game before the race starts: the view entries (a default ViewRegistry without), which make
+## each helper of the picture (today's classes unless a plugin replaced one), the plugins (null
+## without) and the sound tables (null without). The plugins' own drawing goes through plugin_views.
+var views: ViewRegistry
+var plugins: PluginHost
+var sounds: SoundRegistry
+## The plugins' nodes, overlays and frame (PluginViews).
+var plugin_views: PluginViews
 ## The track's shapes placed in the scene.
-var scenery := TrackScenery.new(self)
+var scenery: TrackScenery
 ## The debug views' camera (and their key list).
 var free_camera := FreeCamera.new()
 ## The drive view's camera in the original's modes.
 var drive_camera := DriveCamera.new(self)
-var car_view := CarView.new()
+var car_view: CarView
 ## The opponent's car (with an opponent in the race).
 var opponent_view: CarView
 ## The 2D picture over the 3D view: dashboard, timer, texts, windscreen cracks, water, explosion.
-var hud := Hud.new(self)
+var hud: Hud
 var _truck := StartTruck.new()
 ## The pieces of a crashed car or a hit sign.
-var _debris := DebrisView.new()
+var _debris: DebrisView
 ## The horizon and clouds (skybox_op).
 var _sky: SkyView
 var _world_env: WorldEnvironment
+var _lighting: RaceLighting
+## The tick whose sound events went to the plugins' listeners last (SoundRegistry.after_tick).
+var _sounds_tick := -1
 
 ## Drive mode (otherwise a debug view), and the free camera switched on in it (F, debug).
 var _drive := false
@@ -85,6 +101,17 @@ var replay_stopped := true
 var replay_fast := false
 var replay_target := 0
 var replay_recorded := 0
+## The sim and track plugins this race runs with (PluginHost.sim_plugin_versions once its cars are
+## filtered and its plugin side made): what a replay saved from it names (ReplayFile's sidecar).
+var race_plugins := {}
+## Their options' values that change the race (PluginHost.option_values_of; a replay's own while
+## it plays, else the settings' at the start, the .TRX's for the track's pieces' plugins:
+## _start_options; use_race_options keeps them for the race, Restart included): what a replay saved
+## from it records.
+var race_options := {}
+## The track's plugin pieces (PieceMap.create), null for a track without: drawn by the scenery, its
+## TrackMap's probes and the player's guide through them; the race then never enters a .HIG table.
+var piece_map: PieceMap
 var replaybar_toggle := true
 var replay_ended := false
 ## The drive stopped to ask "rbf" (the replay buffer is full; byte_46467).
@@ -95,6 +122,9 @@ var replay_redraw := false
 ## The race timer has been drawn, which sets the colour of this run_game's FONTLED (loaded by
 ## setup_player_cars) to dialog_fnt_colour; until then the replay panel's LED times have the file's.
 var fontled_recoloured := false
+
+## Where the input comes from (set by Game; one of its own otherwise).
+var router: InputRouter
 
 signal left_race
 
@@ -108,6 +138,10 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	data_dir = dir
+	if router == null:
+		router = InputRouter.new()
+		add_child(router)
+	router.device_pressed.connect(_device_action)
 	if Debug.ENABLED and flags.has("window"):
 		# --window=WIDTHxHEIGHT: a normal window of that size instead of the maximized one
 		var size: PackedStringArray = str(flags["window"]).split("x")
@@ -120,18 +154,27 @@ func _ready() -> void:
 		queue_free()
 		return
 	data = StuntsData.load_dir(dir)
+	if views == null:
+		views = ViewRegistry.new()
+	plugin_views = PluginViews.new(self, plugins, views)
+	scenery = views.make("track_scenery", [self]) as TrackScenery
+	scenery.models = views
+	car_view = views.make("car_view", [self, 0]) as CarView
+	hud = views.make("hud", [self]) as Hud
+	_debris = views.make("debris_view", [self]) as DebrisView
 	if replay != null:
 		track_data = replay.track
 	track = track_data if track_data != null else Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
-	meshes = ShapeMesh.new(data)
-	track_meshes = TrackMesh.new(data)
+	meshes = views.make("shape_mesh", [data]) as ShapeMesh
+	track_meshes = views.make("track_mesh", [data]) as TrackMesh
 	scenery.setup(track, track_meshes)
+	piece_map = PieceMap.create(plugins.track, track) if plugins != null else null
+	scenery.pieces = piece_map
 
 	var env := WorldEnvironment.new()
 	_world_env = env
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = meshes.material_color(17)
+	_lighting = views.make("lighting", [self]) as RaceLighting
+	env.environment = _lighting.environment(self)
 	add_child(env)
 
 	scenery.build()
@@ -144,14 +187,16 @@ func _ready() -> void:
 	camera.far = 1500.0
 	add_child(camera)
 	free_camera.camera = camera
-	_sky = SkyView.new(self)
-	_sky.build(_world_env, flags)
+	_sky = views.make("sky_view", [self]) as SkyView
+	if not _lighting.own_sky():
+		_sky.build(_world_env, flags)
 	free_camera.build_help(self)
 	free_camera.set_pose(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
 		free_camera.set_pose(Vector3(14 * TILE, 200, -14 * TILE), 0.0, -PI / 2)
 	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence") or flags.has("gallery")):
 		_setup_drive(dir, flags.get("car", "COUN"))
+	_lighting.finish(self, _world_env)
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false  # captures for review show only the picture
 	if Debug.ENABLED and flags.has("gallery"):
@@ -212,12 +257,32 @@ func _rec_save() -> void:
 
 func _exit_tree() -> void:
 	_rec_save()
+	if plugins != null:
+		plugins.end_race_options(self)
 	_sound_player.stop()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		_rec_save()
+
+
+## The race options of a race that is not a replay: the settings' values (PluginHost.
+## option_values_of) of the sim plugins and of `piece_plugins` (its track's pieces'), each value the
+## track's .TRX records (Track.options; TrackRegistry.problem refused one an option does not take) in
+## place of the settings' one.
+func _start_options(piece_plugins: Dictionary) -> Dictionary:
+	var ids := plugins.sim_plugin_versions()
+	ids.merge(piece_plugins)
+	var values := plugins.option_values_of(ids)
+	for id: String in piece_plugins:
+		var info := plugins.info_of(id)
+		var recorded: Dictionary = track.options.get(id, {}) if track != null else {}
+		for key: String in recorded:
+			var spec := info.option_spec(key) if info != null else {}
+			if values.has(id) and (values[id] as Dictionary).has(key) and PluginInfo.takes_value(spec, recorded[key]):
+				values[id][key] = recorded[key]
+	return values
 
 
 ## Drive mode: the car, its track map (walls, planes, signs), the start truck, the dashboard and the
@@ -233,6 +298,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var map: TrackMap = null
 	if pre != null and pre.chunks.has("wall"):
 		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+		map.pieces = piece_map
 	var flags := _flags()
 	# the opponent menu's driver N (or --opponent=N, debug): driver N of the game folder's OPPn files races
 	# too, in its car (--opp-car=ID) or by default the player's car, in the other paint
@@ -250,7 +316,22 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if driver == null or opp_car == null or opp_shape == null:
 			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
 			driver = null
+	var piece_plugins := piece_map.plugin_versions(plugins) if piece_map != null else {}
+	if plugins != null:
+		# the race's options (a replay's recorded ones, else the settings' now, the .TRX's for its
+		# pieces' plugins) stand in for the settings while this race lasts, Restart included
+		plugins.use_race_options({}, self)
+		plugins.use_race_options(replay.options if replay != null else _start_options(piece_plugins), self)
+		# the plugins' car_data filter: the race's car values, for every car or one
+		car = plugins.sim.filter_car(car, car_id, "player")
+		if opp_car != null:
+			opp_car = plugins.sim.filter_car(opp_car, opp_id, "opponent")
 	race = Race.new(map, car, driver, opp_car)
+	if plugins != null:
+		race.set_plugins(plugins.sim.for_race())
+		race_plugins = plugins.sim_plugin_versions()
+		race_plugins.merge(piece_plugins)
+		race_options = plugins.option_values_of(race_plugins)
 	sim = race.player
 	if map != null:
 		# the word detect_penalty reads past a path's end, from the original's memory layout (AdLib driver)
@@ -260,6 +341,8 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		race.state.fps = replay.fps
 		race.state.replaying = true
 		race.rpl = replay.inputs
+		if race.plugins != null and router != null:
+			race.rpl_bits = replay.bits_for(router)  # the sidecar's plugin actions, by name
 		replay_recorded = replay.frames
 	# game_playermaterial and game_playertransmission (1 automatic), from the car menu
 	var paint := int(flags.get("paint", "0"))
@@ -276,7 +359,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_truck.build(self, data, race, meshes)
 	car_view.setup(self, shape, meshes, paint)
 	if race.opponent != null:
-		opponent_view = CarView.new()
+		opponent_view = views.make("car_view", [self, 1]) as CarView
 		# game_opponentmaterial from the menus; otherwise (--opponent, debug) game_playermaterial xor 1
 		var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
 		if opp_paint >= opp_shape.num_paints:
@@ -289,7 +372,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		# --place=tile_x,tile_row_north,heading_degrees (0 = north, positive turns left): start there instead
 		_start_place = flags["place"].split_floats(",")
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
-	dashboard = Dashboard.load_for(car_dir, car_id, car)
+	dashboard = views.make("dashboard", [car_dir, car_id, car]) as Dashboard
 	hud.build()
 	drive_camera.apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
@@ -315,6 +398,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 			_replay_catch_up(replay_recorded)
 		else:
 			_carry(replay_carry)
+	plugin_views.scene_ready()
 	_update_drive_view(1.0)
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
 
@@ -331,6 +415,9 @@ func _carry(c: Dictionary) -> void:
 	race.camera.elevation = c["elevation"]
 	race.camera.path_height = c["path_height"]
 	drive_camera.set_mode(race.camera.mode)
+	var cam := drive_camera.plugin_camera_index(str(c.get("plugin_camera", "")))
+	if cam >= 0:
+		drive_camera.set_plugin_camera(cam)  # a plugin camera stays as the mode does
 	replaybar_toggle = c["replaybar"]
 	fontled_recoloured = c["fontled"]
 	# followOpponentFlag stays; without an opponent there is none to follow
@@ -342,7 +429,7 @@ func replay_globals() -> Dictionary:
 	return {"mode": race.camera.mode, "distance": race.camera.distance, "azimuth": race.camera.azimuth,
 		"elevation": race.camera.elevation, "path_height": race.camera.path_height,
 		"replaybar": replaybar_toggle, "fontled": fontled_recoloured,
-		"follow": race.state.follow_opponent}
+		"follow": race.state.follow_opponent, "plugin_camera": drive_camera.plugin_camera_id()}
 
 
 ## Puts the car where the original does: 210 units behind the start/finish tile's
@@ -371,6 +458,7 @@ func _reset_car(intro := false, sound := true) -> void:
 		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
 	else:
 		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+	_sounds_tick = -1
 	if replay == null and not race.state.replaying:
 		race.clear_recording()  # init_game_state(-1)
 	_remember_pose()
@@ -396,6 +484,12 @@ func followed() -> CarSim:
 	return race.opponent if race != null and race.state.follow_opponent and race.opponent != null else sim
 
 
+## Car `i`'s body position (car_posWorld1 >> 6, original units and axes) `alpha` of the way from the
+## last tick to the current one, as it is drawn.
+func car_body_at(i: int, alpha: float) -> Vector3:
+	return _prev_body[i].lerp(_car_body(race.cars[i]), alpha)
+
+
 ## Remembers the cars' poses before a tick (or after a jump), so that pictures between ticks interpolate from them.
 func _remember_pose() -> void:
 	for i in race.cars.size():
@@ -407,6 +501,10 @@ func _remember_pose() -> void:
 
 ## Called after every sim tick: the end of the start sequence moves the car.
 func _after_step() -> void:
+	if sounds != null and race.state.game_frame != _sounds_tick:
+		# the tick's sound events to the plugins' listeners, silent as the cars while is_in_replay
+		_sounds_tick = race.state.game_frame
+		sounds.after_tick(race, race.state.replaying and replay_stopped)
 	if race.teleported:
 		race.teleported = false
 		_remember_pose()
@@ -415,30 +513,17 @@ func _after_step() -> void:
 		drive_camera.refresh_pose(false)
 
 
-## The car's controls held now, as CarSim input bits.
+## The car's controls held now, as CarSim input bits (InputRouter.race_input: the arrows, Space
+## 0x10 and Enter 0x20 by default, as get_kb_or_joy_flags; they also skip the start sequence).
 func _keyboard_input() -> int:
-	var input := 0
-	if Input.is_key_pressed(KEY_UP):
-		input |= CarSim.INPUT_ACCELERATE
-	elif Input.is_key_pressed(KEY_DOWN):
-		input |= CarSim.INPUT_BRAKE
-	if Input.is_key_pressed(KEY_LEFT):
-		input |= CarSim.INPUT_STEER_LEFT
-	elif Input.is_key_pressed(KEY_RIGHT):
-		input |= CarSim.INPUT_STEER_RIGHT
-	# get_kb_or_joy_flags: Space is 0x10, Enter 0x20 (they also skip the start sequence)
-	if Input.is_key_pressed(KEY_SPACE):
-		input |= 0x10
-	if Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER):
-		input |= 0x20
-	return input
+	return router.race_input()
 
 
 ## Steps the sim for the time gone by (the keys, or the replay's input and keys) and draws the drive view.
 func _process_drive(delta: float) -> void:
 	if demo:
 		# loc_2217D: a held key or mouse button, or the replay at its end, ends the demo
-		if _keyboard_input() != 0 or Input.get_mouse_button_mask() != 0 or replay_ended:
+		if _keyboard_input() != 0 or router.pointer_buttons() != 0 or replay_ended:
 			_end_demo()
 			return
 	if race.state.replaying:
@@ -453,11 +538,12 @@ func _process_drive(delta: float) -> void:
 			get_tree().quit()
 		_accum = 0.0
 	while _accum >= tick:
+		var tick_input := input
 		if _recorder.replaying:
 			if _recorder.tick >= _recorder.replay_inputs.size():
 				_accum = 0.0
 				break
-			input = _recorder.replay_inputs[_recorder.tick]
+			tick_input = _recorder.replay_inputs[_recorder.tick]
 			for code in _recorder.replay_events.get(_recorder.tick, ""):
 				if _free:
 					continue
@@ -468,14 +554,17 @@ func _process_drive(delta: float) -> void:
 					_after_step()
 				else:
 					drive_camera.key(code)
-		elif Debug.ENABLED and _flags().has("record"):
-			_recorder.add_input(input)
-			if _recorder.tick % 20 == 19:
-				_rec_save()
+		else:
+			# the plugins' race_input filter (none: the keys as they are)
+			tick_input = router.tick_input(input, race.state.game_frame)
+			if Debug.ENABLED and _flags().has("record"):
+				_recorder.add_input(tick_input)
+				if _recorder.tick % 20 == 19:
+					_rec_save()
 		_recorder.tick += 1
-		if not race.state.intro_active and (race.state.input_mode != 0 or input != 0):
+		if not race.state.intro_active and (race.state.input_mode != 0 or tick_input != 0):
 			# replay_unk2: the tick's input into the replay buffer
-			var r := race.record(input)
+			var r := race.record(tick_input, router.tick_plugin_bits)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -494,7 +583,7 @@ func _process_drive(delta: float) -> void:
 				_escape_to_replay()
 				return
 		_remember_pose()
-		race.step(input)
+		race.step(tick_input, router.tick_plugin_bits)
 		game_frame += 1
 		_accum -= tick
 		_after_step()
@@ -591,16 +680,23 @@ func replay_restore(frame: int) -> void:
 	var mode := race.camera.mode
 	var dash := race.camera.dashboard_on
 	var follow := race.state.follow_opponent
+	var plugin_camera := drive_camera.plugin_camera
+	var from := race.state.game_frame
 	race.restore_gamestate(frame, func() -> void: _reset_car(false, false))
+	_sounds_tick = -1  # the ticks after it are heard again
 	race.camera.mode = mode
 	race.camera.dashboard_on = dash
 	race.state.follow_opponent = follow
 	drive_camera.set_mode(mode)
+	if plugin_camera >= 0:
+		drive_camera.set_plugin_camera(plugin_camera)
 	_remember_pose()
 	drive_camera.refresh_pose(true)
 	replay_target = frame
 	replay_ended = false
 	replay_redraw = true
+	if frame == 0 or race.state.game_frame != from:
+		plugin_views.jumped(from, race.state.game_frame)
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
@@ -662,7 +758,7 @@ func view_replay() -> void:
 func answer_buffer_full(stop: bool) -> void:
 	buffer_full = false
 	if stop:
-		race.player.crash(4)
+		race.leave()
 		_escape_to_replay()
 		return
 	if race.sound != null:
@@ -681,33 +777,35 @@ func leave_replay() -> void:
 func _update_drive_view(alpha: float) -> void:
 	if race.state.replaying:
 		drive_camera.apply_view()  # run_game sets the projection when the panel or the dashboard came or went
-	var views: Array[CarView] = [car_view]
+	plugin_views.begin(alpha)
+	var cars: Array[CarView] = [car_view]
 	if opponent_view != null:
-		views.append(opponent_view)
+		cars.append(opponent_view)
 	var follow := 1 if followed() != sim else 0
 	var nodes: Array[MeshInstance3D] = []
 	var found: Array[bool] = []
-	for i in views.size():
+	for i in cars.size():
 		var car := race.cars[i]
-		views[i].place(_prev_body[i].lerp(_car_body(car), alpha), _prev_basis[i].slerp(car.body_basis(), alpha), car)
+		cars[i].place(_prev_body[i].lerp(_car_body(car), alpha), _prev_basis[i].slerp(car.body_basis(), alpha), car)
 		# frame.c, camera mode 0: the car the camera sits in is not drawn (nor its tile looked up)
 		var inside := race.camera.mode == 0 and i == follow
 		if inside:
-			views[i].node.visible = false
-		nodes.append(views[i].node)
+			cars[i].node.visible = false
+		nodes.append(cars[i].node)
 		found.append(not inside)
 	var sim_pos := _prev_pos[follow].lerp(race.cars[follow].position, alpha)
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
-	drive_camera.place(alpha, pos, views[follow].node.basis)
+	drive_camera.place(alpha, pos, cars[follow].node.basis)
 	scenery.update_signs(race.state.signs_hit)
 	_debris.update(race, nodes, found, track_meshes)
-	for i in views.size():
-		views[i].update_wheels(race.cars[i], camera)
+	for i in cars.size():
+		cars[i].update_wheels(race.cars[i], camera)
 	hud.update()
 	scenery.update_animated(game_frame)
 	_truck.update(race)
 	scenery.update_view_sectors(camera)
 	free_camera.sync_from_camera()
+	plugin_views.end()
 
 
 ## The race over or left: the menus take over (their evaluation screen), the picture stays.
@@ -734,6 +832,8 @@ func resume_drive(restart: bool) -> void:
 	else:
 		# loc_244A7: elapsed_time2 = game_recordedframes = game_frame (the replay after it is dropped)
 		race.rpl.resize(race.state.game_frame)
+		if race.plugins != null:
+			race.rpl_bits.resize(race.state.game_frame)
 		race.state.end_kind = 0
 		race.state.end_ticks = 0
 		race.state.end_ticks_needed = 1
@@ -752,6 +852,8 @@ func resume_drive(restart: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if plugin_views != null:
+		plugin_views.watch()  # race_pause, while halted too
 	if _scripted or halted:
 		return
 	if _drive and not _free:
@@ -779,41 +881,66 @@ func _unhandled_input(event: InputEvent) -> void:
 		# mouse button, ends the demo
 		if event is InputEventKey and event.pressed and not event.echo and not event.keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK]:
 			_end_demo()
-		elif event is InputEventMouseButton and event.pressed:
+		elif event is InputEventMouseButton and router.pointer_pressed(event):
 			_end_demo()
 		return
 	if _drive and not _free and event is InputEventMouse:
 		# the mouse only flies the free camera, never the car's view; run_game's left or right
 		# button (mouse_butstate & 3) ends the start sequence
-		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if event is InputEventMouseButton and router.pointer_pressed(event):
 			_skip_intro_key(KEY_NONE)
 		return
 	free_camera.input(event, _drive)
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_F:
-				if _drive and Debug.ENABLED:
-					_free = not _free
-					drive_camera.refresh_pose(true)
-				else:
-					_skip_intro_key(event.keycode)
-			KEY_C, KEY_D, KEY_T, KEY_F1, KEY_F2, KEY_F3, KEY_F4:
-				if _drive and not _free and not _recorder.replaying:
-					var code: String = {KEY_C: "c", KEY_D: "d", KEY_T: "t", KEY_F1: "1", KEY_F2: "2", KEY_F3: "3", KEY_F4: "4"}[event.keycode]
-					_rec_event(code)
-					drive_camera.key(code)
-			KEY_ESCAPE:
-				# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
-				# goes on in replay mode under the replay panel (the menus' ReplayPanel)
-				if from_menu and not halted and race != null and not race.state.replaying:
-					race.player.crash(4)
-					_escape_to_replay()
-			KEY_BACKSPACE:
-				if _drive and Debug.ENABLED and not _recorder.replaying:
-					_rec_event("r")
-					_reset_car()
-			_:
-				_skip_intro_key(event.keycode)
+		_race_action(router.key_action(event), event.keycode)
+
+
+## A pressable action of the race (InputRouter.RACE_GROUPS) by its key `keycode`, or "" for another
+## key (which may end the start sequence).
+func _race_action(action: String, keycode: Key) -> void:
+	match action:
+		"debug_free_camera":
+			if _drive and Debug.ENABLED:
+				_free = not _free
+				drive_camera.refresh_pose(true)
+			else:
+				_skip_intro_key(keycode)
+		"camera_cycle", "camera_dashboard", "camera_follow", "camera_1", "camera_2", "camera_3", "camera_4":
+			if _drive and not _free and not _recorder.replaying:
+				var code: String = CAMERA_KEYS[action]
+				_rec_event(code)
+				drive_camera.key(code)
+		"race_escape":
+			# handle_ingame_kb_shortcuts: Esc ends the drive (update_crash_state(4, 0)); run_game then
+			# goes on in replay mode under the replay panel (the menus' ReplayPanel)
+			if from_menu and not halted and race != null and not race.state.replaying:
+				race.leave()
+				_escape_to_replay()
+		"debug_reset":
+			if _drive and Debug.ENABLED and not _recorder.replaying:
+				_rec_event("r")
+				_reset_car()
+		_:
+			_skip_intro_key(keycode)
+
+
+## A device pressed `action` (InputRouter.device_pressed) while the race takes input: in the demo it
+## ends it, as a key does; a pressable race action acts as its key; a held race action ends the start
+## sequence, as any other key; pointer_left / pointer_right end it as the mouse's buttons do.
+func _device_action(action: String) -> void:
+	if not is_processing_unhandled_input() or not router.has_action(action):
+		return
+	if demo:
+		_end_demo()
+		return
+	var group := str(router.actions[action]["group"])
+	if group == "pointer":
+		if _drive and not _free and action in ["pointer_left", "pointer_right"]:
+			_skip_intro_key(KEY_NONE)
+		return
+	if not group in InputRouter.RACE_GROUPS:
+		return
+	_race_action(action if int(router.actions[action].get("code", 0)) != 0 else "", KEY_NONE)
 
 
 ## handle_ingame_kb_shortcuts: during the start sequence every key that is not a shortcut

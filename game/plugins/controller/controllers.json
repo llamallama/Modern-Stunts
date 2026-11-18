@@ -1,0 +1,103 @@
+{
+	"_doc": "The controller plugin's data (main.gd). Godot names the buttons by position (SDL's: a is the bottom face button, b the right, x the left, y the top), so one binding table serves every controller. Bindings: button names (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1 paddle2 paddle3 paddle4 touchpad) and axis names (leftx- leftx+ lefty- lefty+ rightx- rightx+ righty- righty+ lefttrigger righttrigger), held past threshold. A controller: id, name, match (vendor and product as hex USB ids, product empty for any of the vendor's; or a part of the name Godot gives the controller, any case), mapping (an SDL mapping string's body after the GUID and the name, added with Input.add_joy_mapping under the controller's own GUID only when Godot's database does not know it; empty when it does), names (what the Controls pages call its buttons, over common_names), bindings (actions bound otherwise than default_bindings). The first controller that matches is the one; generic matches any. To add a controller, add one entry before generic.",
+	"threshold": 0.5,
+	"repeat_delay": 0.4,
+	"repeat_rate": 0.08,
+	"repeat": ["menu_up", "menu_down", "menu_left", "menu_right", "editor_up", "editor_down", "editor_left", "editor_right", "editor_scroll_left", "editor_scroll_right", "editor_scroll_up", "editor_scroll_down", "editor_next_category", "editor_prev_category", "replay_zoom_in", "replay_zoom_out"],
+	"default_bindings": {
+		"race_accelerate": ["a", "righttrigger", "dpup", "lefty-"],
+		"race_brake": ["x", "lefttrigger", "dpdown", "lefty+"],
+		"race_left": ["dpleft", "leftx-"],
+		"race_right": ["dpright", "leftx+"],
+		"race_shift_up": ["rightshoulder"],
+		"race_shift_down": ["leftshoulder"],
+		"race_escape": ["start"],
+		"camera_cycle": ["y"],
+		"camera_dashboard": ["back"],
+		"camera_follow": ["rightstick"],
+		"replay_bar": ["leftstick"],
+		"replay_zoom_in": ["righttrigger"],
+		"replay_zoom_out": ["lefttrigger"],
+		"replay_turn": ["leftshoulder"],
+		"menu_up": ["dpup", "lefty-"],
+		"menu_down": ["dpdown", "lefty+"],
+		"menu_left": ["dpleft", "leftx-"],
+		"menu_right": ["dpright", "leftx+"],
+		"menu_accept": ["a", "start"],
+		"menu_select": ["x"],
+		"menu_back": ["b"],
+		"editor_up": ["dpup", "lefty-"],
+		"editor_down": ["dpdown", "lefty+"],
+		"editor_left": ["dpleft", "leftx-"],
+		"editor_right": ["dpright", "leftx+"],
+		"editor_home": ["leftstick"],
+		"editor_place": ["a"],
+		"editor_switch": ["y"],
+		"editor_check": ["back"],
+		"editor_next_category": ["rightshoulder"],
+		"editor_prev_category": ["leftshoulder"],
+		"editor_terrain": ["lefttrigger"],
+		"editor_scroll_left": ["rightx-"],
+		"editor_scroll_right": ["rightx+"],
+		"editor_scroll_up": ["righty-"],
+		"editor_scroll_down": ["righty+"]
+	},
+	"common_names": {
+		"dpup": "D-pad up", "dpdown": "D-pad down", "dpleft": "D-pad left", "dpright": "D-pad right",
+		"leftx-": "Left stick left", "leftx+": "Left stick right", "lefty-": "Left stick up", "lefty+": "Left stick down",
+		"rightx-": "Right stick left", "rightx+": "Right stick right", "righty-": "Right stick up", "righty+": "Right stick down",
+		"paddle1": "Paddle 1", "paddle2": "Paddle 2", "paddle3": "Paddle 3", "paddle4": "Paddle 4", "touchpad": "Touchpad", "misc1": "Misc"
+	},
+	"controllers": [
+		{
+			"id": "ps5",
+			"name": "PlayStation 5 (DualSense)",
+			"match": {"vendor": "054c", "product": ["0ce6", "0df2"], "name": ["PS5", "DualSense"]},
+			"mapping": "",
+			"names": {"a": "Cross", "b": "Circle", "x": "Square", "y": "Triangle", "back": "Create", "start": "Options", "guide": "PS", "misc1": "Mute", "touchpad": "Touchpad", "leftshoulder": "L1", "rightshoulder": "R1", "lefttrigger": "L2", "righttrigger": "R2", "leftstick": "L3", "rightstick": "R3"}
+		},
+		{
+			"id": "ps4",
+			"name": "PlayStation 4 (DualShock 4)",
+			"match": {"vendor": "054c", "product": ["05c4", "09cc", "0ba0"], "name": ["PS4", "DualShock 4"]},
+			"mapping": "",
+			"names": {"a": "Cross", "b": "Circle", "x": "Square", "y": "Triangle", "back": "Share", "start": "Options", "guide": "PS", "touchpad": "Touchpad", "leftshoulder": "L1", "rightshoulder": "R1", "lefttrigger": "L2", "righttrigger": "R2", "leftstick": "L3", "rightstick": "R3"}
+		},
+		{
+			"id": "xbox360",
+			"name": "Xbox 360",
+			"match": {"vendor": "045e", "product": ["028e", "028f", "0291", "02a1", "0719"], "name": ["Xbox 360", "X360"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Back", "start": "Start", "guide": "Guide", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
+		},
+		{
+			"id": "xbox",
+			"name": "Xbox One / Series",
+			"match": {"vendor": "045e", "product": [], "name": ["Xbox", "XInput"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "View", "start": "Menu", "guide": "Xbox", "misc1": "Share", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
+		},
+		{
+			"id": "switch2pro",
+			"name": "Switch 2 Pro",
+			"match": {"vendor": "057e", "product": ["2069"], "name": ["Switch 2 Pro"]},
+			"mapping": "a:b1,b:b0,x:b3,y:b2,back:b9,guide:b11,start:b10,misc1:b4,leftstick:b12,rightstick:b13,leftshoulder:b5,rightshoulder:b6,lefttrigger:b7,righttrigger:b8,paddle1:b14,paddle2:b15,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3",
+			"placeholder": "PLACEHOLDER mapping and product id: Godot 4.4's SDL database (2024) predates the Switch 2 Pro Controller (2025). The product id 2069 (vendor 057e, Nintendo) is the one SDL 3.2's Switch 2 support uses for it; the mapping above is the Switch Pro's Linux layout, a guess. To fill it: connect the controller, run the game from a terminal (the plugin prints its GUID, name and vendor/product), press each button and move each stick in Godot's joypad demo or `evtest` to read its raw button (bN), hat (h0.N) and axis (aN) numbers, write them here in SDL's form (a:b0,b:b1,...) and remove this line; or take the controller's line from a newer gamecontrollerdb.txt (github.com/mdqinc/SDL_GameControllerDB), dropping its GUID, name and platform fields.",
+			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "paddle1": "GR", "paddle2": "GL", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"}
+		},
+		{
+			"id": "switchpro",
+			"name": "Switch Pro",
+			"match": {"vendor": "057e", "product": ["2009"], "name": ["Switch Pro", "Pro Controller"]},
+			"mapping": "",
+			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"}
+		},
+		{
+			"id": "generic",
+			"name": "Controller",
+			"match": {},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Back", "start": "Start", "guide": "Guide", "leftshoulder": "L1", "rightshoulder": "R1", "lefttrigger": "L2", "righttrigger": "R2", "leftstick": "L3", "rightstick": "R3"}
+		}
+	]
+}

@@ -17,6 +17,8 @@ extends RefCounted
 ## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu"; Display
 ## Options switches the dashboard, the replay bar, the camera and following the opponent; Load REPLAY
 ## puts a replay file in place of the replay (Game.load_replay) and Save REPLAY writes this one.
+## The keys are InputRouter's actions: its "camera" and "replay" groups before "menu" while the panel
+## runs, Ctrl the held replay_turn; with the default keys each gives its own code as above.
 
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
 ## modes 2 and 3) over the camera picture.
@@ -88,6 +90,14 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> String:
+	var groups := screen.input.menu_groups
+	screen.input.menu_groups = PackedStringArray(["camera", "replay", "menu"])
+	var picked := await _run(config)
+	screen.input.menu_groups = groups
+	return picked
+
+
+func _run(config: Dictionary) -> String:
 	_config = config
 	_view = menus.race_view
 	var sdgame := screen.load_pvs("sdgame")
@@ -142,7 +152,7 @@ func run(config: Dictionary) -> String:
 		if _view.replay_stopped and (_lit == PLAY_BUTTON or _lit == FAST_BUTTON):
 			_lit = STOP_BUTTON
 		_layout()
-		var turn := Input.is_key_pressed(KEY_CTRL) or (menus.replay_focus == PAN_BUTTON and (screen.kbjoyflags & 0x30) != 0)
+		var turn := screen.input.held("replay_turn") or (menus.replay_focus == PAN_BUTTON and (screen.kbjoyflags & 0x30) != 0)
 		if turn:
 			if key in [MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE]:
 				_turn(key)
@@ -432,7 +442,7 @@ func _menu() -> String:
 	await screen.check_input()
 	match pick:
 		RETURN_TO_EVALUATION:
-			race.player.crash(4)  # loc_24748: update_crash_state(4, 0), byte_449DA 2 (run_game ends)
+			race.leave()  # loc_24748: update_crash_state(4, 0), byte_449DA 2 (run_game ends)
 			return "evaluation"
 		RESTART:
 			return "restart"
@@ -445,7 +455,7 @@ func _menu() -> String:
 					return ""
 			return "continue"
 		MAIN_MENU:
-			race.player.crash(4)  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
+			race.leave()  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
 			return "main_menu"
 		LOAD:
 			await _load()
@@ -481,6 +491,8 @@ func _load() -> void:
 	menus.show_waiting()
 	await screen.frame()
 	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
+	if replay != null and await menus.replay_refused(replay):
+		replay = null
 	if replay != null:
 		Menus.take_replay(_config, replay)
 		_view = menus.game.load_replay(replay)
@@ -514,5 +526,11 @@ func _save() -> void:
 			path = FileSelect.folder(screen.data_dir, str(picked["path"])).path_join(str(picked["name"]) + ".rpl")
 		var race := _view.race
 		if ReplayFile.write_file(path, _config, _view.track, race.rpl, race.state.fps, _view.replay_recorded) == 0:
-			return
+			# the plugins' sidecar beside it: those the race ran with (none without a sim or track
+			# plugin: one left there goes); a sidecar that cannot be written takes the .RPL with it
+			var versions := _view.race_plugins
+			var names := menus.game.input.plugin_actions if not versions.is_empty() else PackedStringArray()
+			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded, _view.track, _view.race_options) == OK:
+				return
+			DirAccess.remove_absolute(path)
 		await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, Dialog.GREY_COLOUR, [], 0)

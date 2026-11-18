@@ -174,8 +174,8 @@ func _build_view(title: ResFile) -> void:
 	for id in ["logo", "log2", "brav"]:
 		data.shapes[id] = StuntsShape.parse(title.chunks[id])
 	_brav = data.shapes["brav"]
-	_shape_meshes = ShapeMesh.new(data)
-	_track_meshes = TrackMesh.new(data)
+	_shape_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
+	_track_meshes = ViewRegistry.renderer("track_mesh", data) as TrackMesh
 	_fx = MenuCar._focal(HALF_ANGLE, 160)
 	_fy = MenuCar._focal(HALF_ANGLE, CENTRE_ROW)
 	viewport = SubViewport.new()
@@ -316,7 +316,7 @@ static func _copy_rows(dst: Bitmap8, src: Bitmap8, top: int) -> void:
 static func load_shape2d(dir: String, name: String) -> Dictionary:
 	var out := {}
 	var pvs_path := dir.path_join(name.to_upper() + ".PVS")
-	var pvs := ResFile.load_file(pvs_path) if FileAccess.file_exists(pvs_path) else null
+	var pvs := ResFile.load_file(pvs_path) if GameFiles.exists(pvs_path) else null
 	if pvs != null:
 		for id in pvs.chunks:
 			if not id.begins_with("!"):

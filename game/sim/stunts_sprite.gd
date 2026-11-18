@@ -171,3 +171,39 @@ func blit(scale: int, x: int, y: int, clip: Rect2i, palette: PackedColorArray) -
 		row_start += (acc_y >> 8) * width
 		acc_y &= 0xFF
 	return {"x": x, "y": y, "image": img}
+
+
+## A picture from `image` in `palette`'s colours (the nearest of the first 255 to each pixel; one
+## below half alpha see-through, TRANSPARENT), placed at (x, y): plugins' pictures.
+static func from_image(image: Image, palette: PackedColorArray, x := 0, y := 0) -> StuntsSprite:
+	var s := StuntsSprite.new()
+	var img := image.duplicate() as Image
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	s.width = img.get_width()
+	s.height = img.get_height()
+	s.pos_x = x
+	s.pos_y = y
+	s.pixels.resize(s.width * s.height)
+	var cache := {}
+	for py in s.height:
+		for px in s.width:
+			var c := img.get_pixel(px, py)
+			var index := TRANSPARENT
+			if c.a >= 0.5:
+				var rgb := c.to_rgba32() | 0xFF
+				if cache.has(rgb):
+					index = cache[rgb]
+				else:
+					var best := 0.0
+					index = 0
+					for i in mini(palette.size(), 255):
+						var p := palette[i]
+						var d := (p.r - c.r) * (p.r - c.r) + (p.g - c.g) * (p.g - c.g) + (p.b - c.b) * (p.b - c.b)
+						if i == 0 or d < best:
+							best = d
+							index = i
+					cache[rgb] = index
+			s.pixels[py * s.width + px] = index
+	return s
