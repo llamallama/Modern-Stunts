@@ -10,8 +10,6 @@ extends RefCounted
 ##   choice  the next choice (round to the first after the last)
 ##   int     a kind 2 dialog "label: value" with Lower, Higher (by its step, kept to min and max)
 ##           and Done
-##   key     a box asks for a key; the next key pressed is kept by its name (OS.get_keycode_string,
-##           as InputRouter's bindings name keys), Esc or a device's menu Esc keeps the one there
 ## Done or Esc goes back. No flags.
 
 const PER_PAGE := 10
@@ -83,8 +81,6 @@ static func _shown(spec: Dictionary, v: Variant) -> String:
 	match str(spec["type"]):
 		"bool":
 			return "On" if v else "Off"
-		"key":
-			return str(v) if str(v) != "" else "none"
 	return str(v)
 
 
@@ -109,37 +105,5 @@ func _change(spec: Dictionary, v: Variant) -> Variant:
 					return n
 				focus = pick
 				n = clampi(n + (int(spec["step"]) if pick == 1 else -int(spec["step"])), int(spec["min"]), int(spec["max"]))
-		"key":
-			var text := "%s]Press a key (Esc keeps %s).]" % [PluginsPage.fit(screen.font, str(spec["label"])), _shown(spec, v)]
-			Dialog.show(screen, 0, true, text, -1, -1, Dialog.BORDER_COLOUR)
-			await screen.check_input()
-			var catcher := KeyCatcher.new()
-			screen.add_child(catcher)
-			while catcher.code < 0:
-				await screen.frame()
-				# a device's menu Esc (InputRouter: the controller plugin's cancel) keeps the key too
-				if screen.input != null and MenuScreen.KEY_ESC_CODE in screen.input.take_codes():
-					catcher.code = KEY_ESCAPE
-			var key := catcher.code
-			catcher.queue_free()
-			Dialog.restore_saved(screen)
-			await screen.check_input()
-			return v if key == KEY_ESCAPE else OS.get_keycode_string(key)
 	return v
 
-
-## The next key pressed, before the screen reads it (a child's _input comes first).
-class KeyCatcher extends Node:
-	## The key's keycode once pressed, -1 until then.
-	var code := -1
-
-	func _input(event: InputEvent) -> void:
-		var key := event as InputEventKey
-		if key == null or not key.pressed or key.echo:
-			return
-		var pressed := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
-		if pressed in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
-			return
-		get_viewport().set_input_as_handled()
-		set_process_input(false)
-		code = pressed

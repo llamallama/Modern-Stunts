@@ -35,10 +35,10 @@ extends StuntsPlugin
 ## from SteerTable, four times across the centre, the original's clamps) and stops on it; the stick in
 ## its dead zone leaves the tick to the original (the keys, the wheel's return). A stick out of its dead
 ## zone goes before the keys. A change of setting during a race applies once it is over.
-## The Options menu's Controls button (greyed in the game without it) opens its pages (controls_page.gd):
-## the controllers connected, rumble on or off, the steering and its dead zone, each action's
-## controller buttons and keyboard keys one a line (a pick takes one off; Add: a press adds a button
-## or key, or takes it off when it is there), all back to the defaults.
+## The game's Controls pages (ControlsMenu, from the Options menu) get its entries (Menus.add_control):
+## the controllers connected, rumble on or off, the steering, its dead zone and Controller buttons,
+## which shows each action's controller buttons as the game shows its keys (pad_bindings.gd, a
+## binding source for ControlsMenu.edit). The keyboard's keys are the game's own pages.
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -121,13 +121,33 @@ func _plugin_loaded() -> void:
 
 
 func _menus_ready(menus: Menus) -> void:
-	for button in menus.options_buttons:
-		if button.get("id", "") == "controls":
-			button["greyed"] = false
-			button["run"] = func(menu: OptionsMenu, _config: Dictionary) -> Variant:
-				# made for each visit, so that it and the plugin do not hold each other
-				await (load(path("controls_page.gd")) as GDScript).new(self).run(menu.screen)
-				return null
+	menus.add_control({"id": "controller.devices", "label": _devices_label})
+	menus.add_control({"id": "controller.rumble", "label": func() -> String: return "Rumble: " + ("On" if rumble_on else "Off"),
+		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+			set_rumble(not rumble_on)
+			rumble(0.3, 0.6, 0.3)
+			return null})
+	menus.add_control({"id": "controller.steering", "label": func() -> String: return "Analog steering: " + ("On" if steering() else "Off"),
+		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+			set_steering(not steering())
+			return null})
+	menus.add_control({"id": "controller.dead_zone", "label": func() -> String: return "Stick dead zone: %d%%" % dead_zone(),
+		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+			set_dead_zone((dead_zone() + 5) % 55)
+			return null})
+	menus.add_control({"id": "controller.buttons", "label": "Controller buttons",
+		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+			# made for each visit, so that it and the plugin do not hold each other
+			await menu.edit((load(path("pad_bindings.gd")) as GDScript).new(self))
+			return null})
+
+
+## The Controls page's line of the controllers connected.
+func _devices_label() -> String:
+	var names := PackedStringArray()
+	for device: int in _devices:
+		names.append(str(_devices[device]["entry"].get("name", "Controller")))
+	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
 
 
 func _game_quit() -> void:
@@ -137,7 +157,7 @@ func _game_quit() -> void:
 
 
 ## Switched off on the Plugins page: as at quit, and every controller's held actions let go (the host
-## takes its service and the Controls button's pages away).
+## takes its service and its Controls entries away).
 func _plugin_unloading() -> void:
 	_game_quit()
 	for device: int in _devices:
