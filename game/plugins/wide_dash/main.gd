@@ -7,8 +7,9 @@ extends StuntsPlugin
 ##           opaque pixels among its SAMPLES outermost columns, averaged) fading across the side to
 ##           `fade`; "Repeat edges": each row's outermost pixel repeated to the window's edge;
 ##           "Stretch": the whole picture stretched across the window (the Hud's own sprite widened);
-##           "Black bars": both sides black; "Off": the sides left as they are.
-##           In Gradient and Repeat edges a row whose outermost pixel is see-through stays see-through,
+##           "Black bars": both sides black beside the dashboard; "Full black bars": both sides black
+##           the full height; "Off": the sides left as they are.
+##           In Gradient, Repeat edges and Black bars a row whose outermost pixel is see-through stays see-through,
 ##           so the windscreen runs the window's width.
 ##   fade    what Gradient fades to at the window's edge: "Darker" (DARKER of the edge colour),
 ##           "Black", or "Opposite edge" (the same row's colour at the other edge, Darker when that
@@ -22,7 +23,7 @@ extends StuntsPlugin
 const ORDER := -100
 const SAMPLES := 4
 const DARKER := 0.35
-const MODES := {"Gradient": 0, "Repeat edges": 1, "Black bars": 2}
+const MODES := {"Gradient": 0, "Repeat edges": 1, "Black bars": 2, "Full black bars": 3}
 const FADES := {"Darker": 0, "Black": 1, "Opposite edge": 2}
 const SHADER := """
 shader_type canvas_item;
@@ -68,8 +69,10 @@ void fragment() {
 	int side = left ? 0 : 1;
 	if (!left && !right) {
 		COLOR = vec4(0.0);
-	} else if (mode == 2) {
+	} else if (mode == 3) {
 		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
+	} else if (mode == 2) {
+		COLOR = vec4(0.0, 0.0, 0.0, at(left ? 0 : 319, row).a < 0.5 ? 0.0 : 1.0);
 	} else if (mode == 1) {
 		vec4 c = at(left ? 0 : 319, row);
 		COLOR = c.a < 0.5 ? vec4(0.0) : vec4(c.rgb, 1.0);
