@@ -3,8 +3,9 @@ extends RefCounted
 ## The Options menu's Controls pages (not in the original, whose Controls picks keyboard, joystick or
 ## mouse: MISC "mid", do_key/joy/mou_restext; a deviation): kind 2 dialogs in the original's look
 ## (Dialog.show), screen "controls". No flags or env vars.
-##   Controls      Menus.controls' entries (plugins'; the controller plugin's controllers, rumble,
-##                 analog steering, dead zone and Controller buttons), Keyboard keys, Done
+##   Controls      Menus.controls' entries: plugins' settings (the controller plugin's controllers,
+##                 rumble, analog steering, dead zone), the game's Keyboard keys ("keys"), plugins'
+##                 binding pages (Controller buttons; split screen's Player 2 keys and buttons), Done
 ##   bindings (edit, for the keyboard here and for any binding source a plugin gives): a list of groups
 ##   (race, camera, replay panel, menus, track editor, plugins' actions) and all back to the
 ##   defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
@@ -54,21 +55,17 @@ func run(config: Dictionary) -> Variant:
 			text += "[%s]" % fit(str((label as Callable).call()) if label is Callable else str(label))
 			var g: Variant = entry.get("greyed", false)
 			greyed.append(1 if not (entry.get("run") is Callable) or (bool((g as Callable).call()) if g is Callable else bool(g)) else 0)
-		var keys := entries.size()
-		text += "[%s]}[Done]" % KeyBindings.page_title(input)
-		greyed.append_array([0, 0])
+		text += "}[Done]"
+		greyed.append(0)
 		if initial < 0 or initial >= greyed.size() or greyed[initial] != 0:
 			initial = greyed.find(0)
 		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
 		initial = pick
-		if pick < 0 or pick == keys + 1:
+		if pick < 0 or pick == entries.size():
 			return null
-		if pick == keys:
-			await edit(KeyBindings.new(input))
-		else:
-			var result: Variant = await (entries[pick]["run"] as Callable).call(self, config)
-			if result != null:
-				return result
+		var result: Variant = await (entries[pick]["run"] as Callable).call(self, config)
+		if result != null:
+			return result
 	return null
 
 

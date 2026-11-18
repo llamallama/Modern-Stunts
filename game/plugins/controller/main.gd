@@ -121,20 +121,20 @@ func _plugin_loaded() -> void:
 
 
 func _menus_ready(menus: Menus) -> void:
-	menus.add_control({"id": "controller.devices", "label": _devices_label})
+	menus.add_control({"id": "controller.devices", "label": _devices_label}, "keys")
 	menus.add_control({"id": "controller.rumble", "label": func() -> String: return "Rumble: " + ("On" if rumble_on else "Off"),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
 			set_rumble(not rumble_on)
 			rumble(0.3, 0.6, 0.3)
-			return null})
+			return null}, "keys")
 	menus.add_control({"id": "controller.steering", "label": func() -> String: return "Analog steering: " + ("On" if steering() else "Off"),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
 			set_steering(not steering())
-			return null})
+			return null}, "keys")
 	menus.add_control({"id": "controller.dead_zone", "label": func() -> String: return "Stick dead zone: %d%%" % dead_zone(),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
 			set_dead_zone((dead_zone() + 5) % 55)
-			return null})
+			return null}, "keys")
 	menus.add_control({"id": "controller.buttons", "label": buttons_title,
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
