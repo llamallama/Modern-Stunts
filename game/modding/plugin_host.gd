@@ -16,7 +16,7 @@ extends RefCounted
 ## their plugins are on or off; only the plugins on run. The first plugin with an id wins; a
 ## plugin.cfg that cannot be read or has no valid id is broken and takes no id.
 ## Which run (load_enabled): those on in user://settings.cfg (GameSettings; a plugin found is on
-## until switched off on the Plugins page), with a manifest for an API version from API_OLDEST to
+## until switched off on the Plugins page, or off until switched on with default_on false), with a manifest for an API version from API_OLDEST to
 ## API_VERSION (PluginInfo) and their `depends` on and loaded; ordered so that each loads after its
 ## `depends` and `after`, and before its `before`, else in the order found. Plugins whose order goes
 ## round in a circle are skipped; one only ordered after such a plugin loads without that order (a
@@ -260,7 +260,7 @@ func discover_new() -> Array[PluginInfo]:
 	var out: Array[PluginInfo] = []
 	for i in range(before, found.size()):
 		var info := found[i]
-		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id)
+		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
 		if not info.problem.is_empty():
 			_skip(info, info.problem)
 		out.append(info)
@@ -271,9 +271,9 @@ func discover_new() -> Array[PluginInfo]:
 func load_enabled() -> void:
 	var pool := {}
 	for info in found:
-		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id)
+		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
 		if not info.problem.is_empty():
-			if info.id.is_empty() or settings.plugin_enabled(info.id):
+			if info.id.is_empty() or settings.plugin_enabled(info.id, info.default_on):
 				_skip(info, info.problem)
 			else:
 				info.skipped = info.problem
@@ -527,7 +527,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id) and (info in wanted or info.skipped.begins_with("needs plugin")):
+			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on) and (info in wanted or info.skipped.begins_with("needs plugin")):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]
@@ -667,6 +667,9 @@ func _menus_after(before: Dictionary, owner: String) -> void:
 
 
 func is_enabled(id: String) -> bool:
+	for info in found:
+		if info.id == id:
+			return settings.plugin_enabled(id, info.default_on)
 	return settings.plugin_enabled(id)
 
 
