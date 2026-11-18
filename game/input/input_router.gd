@@ -281,6 +281,12 @@ func has_mirrors() -> bool:
 	return false
 
 
+## The action whose group says where `action` is read: the one it is a copy of, else itself.
+func _context_action(action: String) -> String:
+	var of := str(actions[action].get("mirrors", ""))
+	return of if actions.has(of) else action
+
+
 ## `action` is another player's copy of one (add_action's "mirrors").
 func is_mirror(action: String) -> bool:
 	return actions.has(action) and str(actions[action].get("mirrors", "")) != ""
@@ -375,11 +381,12 @@ func actions_in(group: String) -> PackedStringArray:
 
 
 ## Actions `a` and `b` are read at the same time somewhere (CONTEXTS), so one key should not be both.
+## Another player's copy of an action (add_action's "mirrors") is read where that action is.
 func share_context(a: String, b: String) -> bool:
 	if not actions.has(a) or not actions.has(b):
 		return false
-	var ga: String = actions[a]["group"]
-	var gb: String = actions[b]["group"]
+	var ga: String = actions[_context_action(a)]["group"]
+	var gb: String = actions[_context_action(b)]["group"]
 	for groups: Array in CONTEXTS.values():
 		if ga in groups and gb in groups:
 			return true
