@@ -11,10 +11,11 @@ extends RefCounted
 ## the name picked in "replay_name"),
 ## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
 ## for the menus to play, else null.
-## Greyed (a deviation, the user's rule): the controls (MISC "mid" and do_key/joy/mou_restext; arrow keys
-## only), unless a plugin opens pages there (the default controller plugin does), and the graphics
-## levels (show_graphic_levels_menu; the game has no detail settings). The selection starts on
-## Controls, as the original's, or on Music while Controls is greyed.
+## Controls (a deviation): the Controls pages (ControlsMenu, screen "controls": every action's keys,
+## and what plugins add there) in place of MISC "mid" and do_key/joy/mou_restext. Greyed (a deviation,
+## the user's rule): the graphics levels (show_graphic_levels_menu; the game has no detail settings).
+## The selection starts on Controls, as the original's (on Music while Controls is greyed: without
+## the "controls" screen).
 ## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
 ## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
@@ -101,6 +102,13 @@ func run(config: Dictionary) -> Variant:
 						_draw_back(misc)
 					elif replay != null:
 						return replay
+			"controls":
+				if menus.screens.has("controls"):
+					var result: Variant = await menus.open("controls", config)
+					if result != null:
+						return result
+				_draw_back(misc)
+				initial = pick
 			"plugins":
 				if menus.screens.has("plugins"):
 					await menus.open("plugins", config)
@@ -169,6 +177,8 @@ func _top(text: String, mop: String) -> int:
 ## A button greyed: as it says, the sound card's on AdLib without MT-32 ROMs, and a plugin's one
 ## without a run Callable always.
 func _greyed(button: Dictionary) -> bool:
+	if button.get("id", "") == "controls" and not button.has("greyed"):
+		return not menus.screens.has("controls")
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
 	if not _core(button) and not (button.get("run") is Callable):

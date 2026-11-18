@@ -1,8 +1,9 @@
 extends StuntsPlugin
 ## The boost plugin (res://plugins/boost/, off until switched on: plugin.cfg's default_on; not in the
-## original): stunts fill a meter, the boost action spends it. No flags or env vars; its options are in
-## user://settings.cfg's [plugin.boost]: key (the keyboard key, default Shift: Space is Shift up) and
-## strength (a race option: the push as a percentage of the car's own first-gear push, 10-100, 25).
+## original): stunts fill a meter, the boost action spends it. No flags or env vars; its option is in
+## user://settings.cfg's [plugin.boost]: strength (a race option: the push as a percentage of the car's
+## own first-gear push, 10-100, 25). The boost action's keys (Shift by default: Space is Shift up) and
+## buttons are bound on the Options menu's Controls pages, as every action's.
 ## A sim plugin (its races enter no high score table, its replays need it), the player's car only.
 ## Meter (BoostState, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
 ## sim_tick_end in units of 1/20 s (2 a tick at 10 fps), nothing while the car is crashed:
@@ -13,7 +14,7 @@ extends StuntsPlugin
 ##                      BIG_AIR units or more
 ##   clean landing      CLEAN_FILL CLEAN units after such a touchdown with no crash in between
 ## Boost: update_car_speed wrapped; while the action's bit is set in state.plugin_bits (game.input:
-## the key, Circle (the right face button) through the controller plugin's pad binding "face_right"), the meter is not empty,
+## its keys, Circle (the right face button) through the controller plugin's pad binding "face_right"), the meter is not empty,
 ## the car runs, is not in reverse and has a rear wheel on the ground, the speed the original left is
 ## kept from falling (the rev limiter's and the air's cut; not under the brake) and raised by the push
 ## (1st gear's ratio and the torque curve's peak through the original's force formula, times strength
@@ -60,7 +61,9 @@ var _fill: ColorRect
 
 
 func _plugin_loaded() -> void:
-	game.input.add_action(ACTION, {"label": "Boost", "keys": [str(get_option("key"))], "pad": ["face_right"]})
+	game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_right"]})
+	if game.settings != null:
+		game.settings.forget("plugin." + info.id, "key")  # its key option from before the Controls pages bound it
 	register_sim_state(state)
 	wrap_routine("update_car_speed", _speed)
 
@@ -68,11 +71,6 @@ func _plugin_loaded() -> void:
 func _plugin_unloading() -> void:
 	if is_instance_valid(_frame_rect):
 		_frame_rect.queue_free()
-
-
-func _option_changed(plugin_id: String, key: String, value: Variant) -> void:
-	if plugin_id == info.id and key == "key":
-		game.input.bind(ACTION, PackedStringArray([str(value)]))
 
 
 func _sim_reset(race: Race) -> void:

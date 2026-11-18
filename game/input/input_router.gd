@@ -67,6 +67,15 @@ const GROUPS := ["race", "camera", "replay", "menu", "editor", "pointer", "debug
 const RACE_GROUPS := ["race", "camera", "debug"]
 ## The menus' own groups (menu_groups at the start, and in dialogs).
 const MENU_GROUPS := ["menu"]
+## The groups read at the same time, by where (the Controls pages warn of a key bound twice within
+## one): the race, the replay panel (its menu_groups), the menus, the track editor (its own keys
+## before the menus', which share theirs with it on purpose); plugin actions everywhere.
+const CONTEXTS := {
+	"race": ["race", "camera", "debug", "plugin"],
+	"replay panel": ["camera", "replay", "menu", "plugin"],
+	"menus": ["menu", "plugin"],
+	"track editor": ["editor", "plugin"],
+}
 const ACTIONS := {
 	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
 	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": 0x02},
@@ -352,6 +361,18 @@ func actions_in(group: String) -> PackedStringArray:
 		if actions[action]["group"] == group:
 			out.append(action)
 	return out
+
+
+## Actions `a` and `b` are read at the same time somewhere (CONTEXTS), so one key should not be both.
+func share_context(a: String, b: String) -> bool:
+	if not actions.has(a) or not actions.has(b):
+		return false
+	var ga: String = actions[a]["group"]
+	var gb: String = actions[b]["group"]
+	for groups: Array in CONTEXTS.values():
+		if ga in groups and gb in groups:
+			return true
+	return false
 
 
 func label(action: String) -> String:

@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## An example of the input layer: a plugin action, "horn.honk", on H by default (remappable: the
-## controller plugin's Controls pages list it under Plugins' actions, its keys are kept in
+## Options menu's Controls pages list it under Plugins' actions, its keys are kept in
 ## settings.cfg [input]). No flags or env vars.
 ##   _plugin_loaded       adds the action (game.input.add_action), before the menus and any race
 ##   _action_pressed      each press of any action (the core's or a plugin's), once a frame: a honk
