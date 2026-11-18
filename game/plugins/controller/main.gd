@@ -387,7 +387,7 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	else:
 		list.append(binding)
 	user_bindings[action] = list
-	set_option("bindings", user_bindings)
+	set_option("bindings", user_bindings.duplicate(true))  # a copy: the settings would keep this very dictionary, and a later change would then look saved already
 	_rebuild()
 
 
