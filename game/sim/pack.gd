@@ -37,7 +37,7 @@ static func _rle(data: PackedByteArray) -> PackedByteArray:
 	var base := 4
 	var srclen := data[base] | (data[base + 1] << 8) | (data[base + 2] << 16)
 	var esclen := data[base + 4]
-	var skipseq := (esclen & 0x80) != 0
+	var skipseq := esclen > 0x80  # cmp esclen, 80h / ja skip_seq_pass
 	esclen &= 0x7f
 	var esc := data.slice(base + 5, base + 5 + esclen)
 	var pos := base + 5 + esclen
@@ -49,7 +49,7 @@ static func _rle(data: PackedByteArray) -> PackedByteArray:
 
 	var src := data
 	if not skipseq:
-		src = _rle_seq(data, pos, srclen, esc[1])
+		src = _rle_seq(data, pos, srclen, _at(data, base + 6))  # escapes + 1, read whatever esclen is
 		pos = 0
 
 	var out := PackedByteArray()
