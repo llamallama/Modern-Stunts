@@ -491,10 +491,26 @@ func demo() -> void:
 ## The config's track as the race loads it: track_data (the editor's, a replay's), else from its
 ## file (with its .TRX); null without one.
 func config_track() -> Track:
-	if config.get("track_data") is Track:
-		return config["track_data"]
-	var path := track_file(screen.data_dir, config)
+	return track_of(screen.data_dir, config)
+
+
+## Config `cfg`'s track as config_track reads it; null without one.
+static func track_of(data_dir: String, cfg: Dictionary) -> Track:
+	if cfg.get("track_data") is Track:
+		return cfg["track_data"]
+	var path := track_file(data_dir, cfg)
 	return Track.load_file(path) if path != "" else null
+
+
+## Config `cfg`'s track as track_of reads it, an empty one without a file: what the track menu, the
+## intro and the editor show.
+static func track_or_empty(data_dir: String, cfg: Dictionary) -> Track:
+	var track := track_of(data_dir, cfg)
+	if track == null:
+		track = Track.new()
+		track.items.resize(Track.SIZE * Track.SIZE)
+		track.terrain.resize(Track.SIZE * Track.SIZE)
+	return track
 
 
 ## _do_game1's track_setup (not for the idle demo): the config's track in td14 / td15 as the race

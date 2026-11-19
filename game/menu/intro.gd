@@ -100,7 +100,7 @@ func run_3d(config: Dictionary) -> bool:
 		var y := _s16(-((_random.random() << 7) - 0x1388))
 		var z := _s16((_random.random() << 7) - 0x4000)
 		stars.append(Vector3i(x, y, z))
-	var track := _load_track(config)
+	var track := Menus.track_or_empty(screen.data_dir, config)
 	var drive := IntroDrive.new(TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]), carcoun)
 	_build_view(title)
 	screen.set_scene(viewport.get_texture())
@@ -335,18 +335,6 @@ static func load_shape2d(dir: String, name: String) -> Dictionary:
 
 
 ## The race in memory: the config's track as the track menu reads it.
-func _load_track(config: Dictionary) -> Track:
-	if config.get("track_data") is Track:
-		return config["track_data"]
-	var path := Menus.track_file(screen.data_dir, config)
-	var track: Track = Track.load_file(path) if path != "" else null
-	if track == null:
-		track = Track.new()
-		track.items.resize(Track.SIZE * Track.SIZE)
-		track.terrain.resize(Track.SIZE * Track.SIZE)
-	return track
-
-
 func free_nodes() -> void:
 	if viewport != null:
 		viewport.queue_free()
