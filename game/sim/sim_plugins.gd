@@ -34,6 +34,9 @@ extends RefCounted
 ## Events (EVENTS): read-only Dictionaries {kind, car (0 the player, 1 the opponent, -1 none), tick, ...}
 ## kept for the tick in `events` (the view and sound side read them after the tick) and given to the
 ## sim_event hook at its end. They only notify: the race is the same with or without listeners.
+## The hooks' callables, like the routines, are those joined when the race was made (SIM_HOOKS): a
+## plugin that fails or joins in the race changes the next race, never this one (its replay records
+## the plugins at its start).
 
 ## Event kinds and their keys besides kind, car, tick.
 const EVENTS := {
@@ -47,6 +50,9 @@ const EVENTS := {
 	"contact": "source (\"entity\" or \"attachment\"), source_kind, source_id, owner (the attachment's car, an entity's owner; 0 or 1, absent for none)",
 	"damage": "amount, total (CarSim.damage), source, source_kind, source_id",
 }
+
+## The hooks whose callables are taken when the race is made.
+const SIM_HOOKS := ["sim_reset", "sim_before_player", "sim_after_opponent", "sim_after_camera", "sim_tick_end", "track_point", "sim_event"]
 
 var registry: SimRegistry
 var host: PluginHost
@@ -62,6 +68,8 @@ var _last_piece := PackedInt32Array([0, 0])
 var _last_near := 0
 ## Plugin state objects the state copies keep (SimRegistry.register_state).
 var state_objects: Array = []
+## SIM_HOOKS' entries ([Callable, owner id], PluginHost.hook_entries) when the race was made.
+var _hook_entries := {}
 ## Counts the resets and state copies put back (resync): the ids of entities and attachments may be
 ## given again after one (RaceState.entity_serial goes back), so PluginViews makes its nodes anew.
 var generation := 0
@@ -95,9 +103,10 @@ func _init(sim_registry: SimRegistry) -> void:
 		set(routine_name, registry.resolve(routine_name))
 	for entry: Array in registry.states:
 		state_objects.append(entry[0])
-	if host != null:
-		track_point_on = host.joined("track_point")
-		_events_on = host.joined("sim_event")
+	for hook_name: String in SIM_HOOKS:
+		_hook_entries[hook_name] = host.hook_entries(hook_name) if host != null else []
+	track_point_on = not _hook_entries["track_point"].is_empty()
+	_events_on = not _hook_entries["sim_event"].is_empty()
 
 
 ## Race.set_plugins: the race's objects point here.
@@ -117,18 +126,18 @@ func begin_tick() -> void:
 
 
 func before_player(race: Race) -> void:
-	host.call_hook("sim_before_player", [race])
+	_call("sim_before_player", [race])
 
 
 func after_opponent(race: Race) -> void:
 	if race.state.opponent_near != _last_near:
 		_last_near = race.state.opponent_near
 		event("opponent_near", null, {"shown": _last_near != 0, "side": _last_near}, race.state.game_frame)
-	host.call_hook("sim_after_opponent", [race])
+	_call("sim_after_opponent", [race])
 
 
 func after_camera(race: Race) -> void:
-	host.call_hook("sim_after_camera", [race])
+	_call("sim_after_camera", [race])
 
 
 func tick_end(race: Race) -> void:
@@ -147,7 +156,7 @@ func tick_end(race: Race) -> void:
 		if car.guide.piece_now != _last_piece[i]:
 			event("piece", car, {"piece": car.guide.piece_now, "from": _last_piece[i]})
 			_last_piece[i] = car.guide.piece_now
-	host.call_hook("sim_tick_end", [race])
+	_call("sim_tick_end", [race])
 	flush()
 
 
@@ -156,14 +165,26 @@ func flush() -> void:
 	if not _events_on:
 		return
 	for e: Dictionary in events:
-		host.call_hook("sim_event", [e])
+		_call("sim_event", [e])
 
 
 ## init_game_state (Race._reset): the change trackers from the race as it is, then sim_reset.
 func reset(race: Race) -> void:
 	events.clear()
 	resync(race)
-	host.call_hook("sim_reset", [race])
+	_call("sim_reset", [race])
+
+
+## Hook `hook_name`'s callables taken when the race was made, called with `args`, each as its plugin's
+## code (PluginHost.acting), as PluginHost.call_hook calls them.
+func _call(hook_name: String, args: Array) -> void:
+	for entry: Array in _hook_entries[hook_name]:
+		var fn: Callable = entry[0]
+		if fn.is_valid():
+			var was := PluginHost.acting
+			PluginHost.acting = entry[1]
+			fn.callv(args)
+			PluginHost.acting = was
 
 
 ## After a state copy is put back (StateCopy.restore): the change trackers from the race as it is
@@ -178,7 +199,7 @@ func resync(race: Race) -> void:
 
 ## TrackMap.probe3's result for a point, through the track_point hook.
 func track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
-	host.call_hook("track_point", [hit, pos, prev])
+	_call("track_point", [hit, pos, prev])
 
 
 ## A sim event of `kind` for `car` (null: none, with `tick`) with `data` (EVENTS), this tick.
