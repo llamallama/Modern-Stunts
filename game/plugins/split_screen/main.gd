@@ -40,13 +40,15 @@ const CAMERA := {
 	"split.p2_dashboard": {"mirrors": "camera_dashboard", "label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d", "pad": ["select"]},
 	"split.p2_follow": {"mirrors": "camera_follow", "label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t", "pad": ["stick_right"]},
 }
-## What the second player's controller does not give: the player's driving and camera actions.
-const NOT_P1 := ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down",
-	"camera_cycle", "camera_dashboard", "camera_follow", "camera_1", "camera_2", "camera_3", "camera_4"]
+## What the second player's controller does not give besides each action a second player's copies
+## ("mirrors", another plugin's too) stand for: the player's cameras that have no copy.
+const NOT_P1 := ["camera_1", "camera_2", "camera_3", "camera_4"]
 
 ## The second player's controller ("joy<n>", "" none) and the controllers routed for it.
 var _p2_pad := ""
 var _pads := []
+## The actions there were when the controllers were routed (another plugin's copies come and go).
+var _actions := -1
 
 
 func _plugin_loaded() -> void:
@@ -86,11 +88,12 @@ func _menus_ready(menus: Menus) -> void:
 func _plugin_unloading() -> void:
 	_p2_pad = ""  # the host takes the actions and the routes away
 	_pads = []
+	_actions = -1
 
 
-## Each frame: each controller gives one player's actions only (again when the controllers or the
-## option change): the second player's none of the player's, every other one none of the second
-## player's.
+## Each frame: each controller gives one player's actions only (again when the controllers, the
+## actions or the option change): the second player's none of the player's that have a copy, every
+## other one none of the copies (add_action's "mirrors": this plugin's and another's, such as boost's).
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	var pads := Input.get_connected_joypads()
 	pads.sort()
@@ -102,18 +105,22 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 		"First controller":
 			if pads.size() > 0:
 				want = "joy%d" % pads[0]
-	if want == _p2_pad and pads == _pads:
+	if want == _p2_pad and pads == _pads and input.order.size() == _actions:
 		return
 	for pad: int in _pads:
 		input.unroute_source("joy%d" % pad)
 	_p2_pad = want
 	_pads = pads
+	_actions = input.order.size()
 	var not_p1 := {}
 	for action: String in NOT_P1:
 		not_p1[action] = ""
 	var not_p2 := {}
-	for action: String in DRIVE.keys() + CAMERA.keys():
-		not_p2[action] = ""
+	for action: String in input.order:
+		var of := str(input.actions[action].get("mirrors", ""))
+		if of != "":
+			not_p2[action] = ""
+			not_p1[of] = ""
 	for pad: int in pads:
 		var source := "joy%d" % pad
 		input.route_source(source, not_p1 if source == want else not_p2, info.id)

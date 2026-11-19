@@ -181,8 +181,8 @@ func _ready() -> void:
 	data = StuntsData.load_dir(dir) if leader == null else leader.data
 	if views == null:
 		views = ViewRegistry.new()
-	# a second view runs no plugin hooks (its PluginViews still draws the sim's entities)
-	plugin_views = PluginViews.new(self, plugins if leader == null else null, views)
+	# a second view's plugin hook is seat_frame alone (PluginViews; it draws the sim's entities too)
+	plugin_views = PluginViews.new(self, plugins, views)
 	scenery = views.make("track_scenery", [self]) as TrackScenery
 	scenery.models = views
 	car_view = views.make("car_view", [self, 0]) as CarView
