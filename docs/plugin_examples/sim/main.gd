@@ -105,7 +105,7 @@ func _sim_tick_end(_race: Race) -> void:
 
 ## A car over a slick: it slides (car_36MwhlAngle turned) and loses an eighth of its speed.
 func _oil_hit(_slick: Dictionary, car: CarSim, _race: Race) -> void:
-	car.wheel_angle36 = CarSim._s16(car.wheel_angle36 + 0x20)
+	car.wheel_angle36 = _s16(car.wheel_angle36 + 0x20)
 	car.speed2 -= car.speed2 >> 3
 	car.speed = car.speed2
 
@@ -135,3 +135,9 @@ func _spike_node(_spike: Dictionary) -> Node3D:
 	box.size = Vector3(0.04, 0.04, 0.2)
 	mesh.mesh = box
 	return mesh
+
+
+## A word as a signed 16-bit number (the sim's angles wrap there).
+static func _s16(v: int) -> int:
+	v &= 0xFFFF
+	return v - 0x10000 if v >= 0x8000 else v

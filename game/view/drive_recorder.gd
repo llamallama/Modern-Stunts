@@ -4,7 +4,9 @@ extends RefCounted
 ## normal play session per game tick, with the camera and restart keys as events, when
 ## the window closes (and every 20 ticks); `--replay=FILE` plays it back with the
 ## session's flags. For a capture: `stunts --write-movie out.avi --fixed-fps 60 -- --replay=FILE`
-## (Godot's Movie Maker steps a fixed time per frame, so the replay is repeatable).
+## (Godot's Movie Maker steps a fixed time per frame, so the replay is repeatable). Movie Maker records at project.godot's window size override, 1920x1440 (a window of
+## another shape cropped to it); for another size, an override.cfg beside the executable with [display]
+## window/size/window_width_override and window_height_override.
 
 ## The game tick being recorded or replayed.
 var tick := 0

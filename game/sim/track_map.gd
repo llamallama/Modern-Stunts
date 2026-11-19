@@ -190,6 +190,12 @@ func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 
 
 ## The element id on a tile (0 if none) and the centre its coordinates are
+## relative to: [id, Vector2 centre] (_element_at).
+func element_at(col: int, row: int) -> Array:
+	return _element_at(col, row)
+
+
+## The element id on a tile (0 if none) and the centre its coordinates are
 ## relative to: fillers resolve to their anchor, multi-tile elements centre on
 ## the shared corner.
 func _element_at(col: int, row: int) -> Array:

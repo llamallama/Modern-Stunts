@@ -12,7 +12,7 @@ set -u
 cd "$(dirname "$0")/.."
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.4
+IMAGE=docker.io/barichello/godot-ci:4.7.2
 ORACLES="$MAIN/scratch/oracles"
 RPLS="$MAIN/scratch/chocolate/repo/tools/scripts/rpls_golden/replays.zip"
 OUT=scratch/replay_corpus

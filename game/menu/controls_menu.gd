@@ -16,7 +16,7 @@ extends RefCounted
 ##   WAIT_SECONDS of nothing leaves it as it was. A key with modifiers is bound with them (Shift+F1);
 ##   a modifier let go with no other key is bound alone (Ctrl). The action's page comes back after
 ##   each change.
-## A binding source is an object with: title (String), bound(action) -> Array, name(binding) -> String,
+## A binding source is a BindingSource: title (String), bound(action) -> Array, name(binding) -> String,
 ## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
 ## binding pressed, "" for none) and reset_all(). The
 ## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
@@ -45,9 +45,9 @@ func run(config: Dictionary) -> Variant:
 		var greyed := []
 		for entry in entries:
 			var label: Variant = entry.get("label", entry.get("id", ""))
-			text += "[%s]" % fit(str((label as Callable).call()) if label is Callable else str(label))
+			text += "[%s]" % fit(str(menus.entry_call(entry, "label")) if label is Callable else str(label))
 			var g: Variant = entry.get("greyed", false)
-			greyed.append(1 if not (entry.get("run") is Callable) or (bool((g as Callable).call()) if g is Callable else bool(g)) else 0)
+			greyed.append(1 if not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g)) else 0)
 		var keys := entries.size()
 		text += "[Keyboard keys]}[Done]"
 		greyed.append_array([0, 0])
@@ -60,14 +60,14 @@ func run(config: Dictionary) -> Variant:
 		if pick == keys:
 			await edit(KeyBindings.new(input))
 		else:
-			var result: Variant = await (entries[pick]["run"] as Callable).call(self, config)
+			var result: Variant = await menus.entry_run(entries[pick], "run", [self, config])
 			if result != null:
 				return result
 	return null
 
 
-## Binding source `source`'s pages (untyped: its methods are its own): the groups of actions, then a group's, then an action's.
-func edit(source) -> void:
+## Binding source `source`'s pages: the groups of actions, then a group's, then an action's.
+func edit(source: BindingSource) -> void:
 	var initial := 0
 	while true:
 		var shown := []
@@ -88,7 +88,7 @@ func edit(source) -> void:
 
 
 ## The group's actions, PER_PAGE at a time, each with how many bindings it has.
-func _actions(group: String, source) -> void:
+func _actions(group: String, source: BindingSource) -> void:
 	var all := input.actions_in(group)
 	var pages := maxi(1, ceili(all.size() / float(PER_PAGE)))
 	var page := 0
@@ -119,7 +119,7 @@ func _actions(group: String, source) -> void:
 
 ## One action's bindings, one a line (PER_PAGE at a time): one picked is taken off, Add waits for a
 ## press (the set's capture), and the page comes back after each change.
-func _action(action: String, source) -> void:
+func _action(action: String, source: BindingSource) -> void:
 	var page := 0
 	var initial := 0
 	while true:
@@ -155,7 +155,7 @@ func _action(action: String, source) -> void:
 ## Add: the source's capture; a binding the action has is taken off, a new one added, unless actions
 ## read at the same time (InputRouter.share_context) have it: then a box names them and asks Replace
 ## (taken off them, added here), Pick another (capture again) or Cancel (Esc too).
-func _add(action: String, source) -> void:
+func _add(action: String, source: BindingSource) -> void:
 	var binding: String = await source.capture(self, action)
 	while binding != "":
 		var bound: Array = source.bound(action)
@@ -213,11 +213,11 @@ func fit(label: String) -> String:
 
 
 ## The keyboard's binding source: every action's keys (InputRouter.bindings, bind, reset).
-class KeyBindings extends RefCounted:
-	var title := "Keyboard keys"
+class KeyBindings extends BindingSource:
 	var router: InputRouter
 
 	func _init(input_router: InputRouter) -> void:
+		title = "Keyboard keys"
 		router = input_router
 
 	func bound(action: String) -> Array:

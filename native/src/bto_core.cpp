@@ -62,6 +62,12 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 }
 
 void BtoCore::error(const std::string &text) {
+	if (running) {
+		if (faulted) {
+			return;
+		}
+		faulted = true;
+	}
 	if (report) {
 		report(text);
 	}
@@ -314,8 +320,8 @@ void BtoCore::timer_tick() {
 	int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
 	w16(counter_at, count & 0xFFFF);
 	w16(counter_at + 2, count >> 16);
-	auto callbacks = timer_callbacks;
-	for (const auto &cb : callbacks) {
+	tick_callbacks.assign(timer_callbacks.begin(), timer_callbacks.end());  // no allocation once grown
+	for (const auto &cb : tick_callbacks) {
 		call_far_proc(cb.first, cb.second, {});
 	}
 	if (waiting) {
@@ -509,9 +515,9 @@ int64_t BtoCore::make_filename(const std::string &name, const std::string &ext, 
 	size_t cut = slash == std::string::npos ? 0 : slash + 1;
 	std::string text = name.substr(0, cut) + prefix + name.substr(cut) + "." + ext;
 	for (size_t i = 0; i < text.size(); i++) {
-		at(filetemp_at + int64_t(i)) = uint8_t(text[i]);
+		put(filetemp_at + int64_t(i), uint8_t(text[i]));
 	}
-	at(filetemp_at + int64_t(text.size())) = 0;
+	put(filetemp_at + int64_t(text.size()), 0);
 	return filetemp_at;
 }
 
@@ -532,7 +538,7 @@ int64_t BtoCore::load_file(const std::string &name, bool packed) {
 		return 0;
 	}
 	for (size_t i = 0; i < bytes.size(); i++) {
-		at((segment << 4) + int64_t(i)) = bytes[i];
+		put((segment << 4) + int64_t(i), bytes[i]);
 	}
 	if (segment == heap) {
 		heap += (int64_t(bytes.size()) + 15) >> 4;
@@ -682,9 +688,15 @@ void BtoCore::call(const BtoOperand &target) {
 }
 
 void BtoCore::run() {
+	struct Running {
+		BtoCore &core;
+		~Running() { core.running = false; }
+	} scope{*this};
+	running = true;
+	faulted = false;
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
-	while (pc != END && !blocked) {
+	while (pc != END && !blocked && !faulted) {
 		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
 			error("original routine did not finish");
 			return;
@@ -1004,7 +1016,7 @@ void BtoCore::run() {
 			}
 			case REPMOVSB:
 				while (regs[1] != 0) {
-					at(regs[7] + (es << 4)) = at(regs[6] + (ds << 4));
+					put(regs[7] + (es << 4), at(regs[6] + (ds << 4)));
 					regs[6] = (regs[6] + 1) & 0xFFFF;
 					regs[7] = (regs[7] + 1) & 0xFFFF;
 					regs[1] = (regs[1] - 1) & 0xFFFF;

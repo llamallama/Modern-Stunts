@@ -7,6 +7,7 @@ extends RefCounted
 ## placed (plugin, piece, col, row: its anchor tile in file order), and those plugins' race options'
 ## values (TrackRegistry; [options.<id>] as a replay's .RPX has them). The .TRK holds each piece's
 ## stand-in original piece, so it opens in DOS Stunts; with no sidecar the track is exactly the .TRK.
+## SidecarText reads the sidecar (ConfigFile would build what an untrusted file names).
 
 const SIZE := 30
 const FILE_SIZE := 1802
@@ -87,21 +88,18 @@ func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg := ConfigFile.new()
-	var loaded := cfg.load(file) == OK
-	var format := int(cfg.get_value("trx", "format", 0)) if loaded else 0
+	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: it builds what an untrusted file names
+	var loaded := cfg is Dictionary
+	var format := SidecarText.number(SidecarText.value(cfg, "trx", "format", 0)) if loaded else 0
 	if not loaded:
 		sidecar_problem = "%s cannot be read" % file.get_file()
 	elif format < 1 or format > SIDECAR_FORMAT:
 		sidecar_problem = "%s is of format %d" % [file.get_file(), format]
 	else:
-		take_pieces(cfg.get_value("plugins", "versions", {}), cfg.get_value("pieces", "tiles", []))
-		for section in cfg.get_sections():
+		take_pieces(SidecarText.value(cfg, "plugins", "versions", {}), SidecarText.value(cfg, "pieces", "tiles", []))
+		for section: String in cfg:
 			if section.begins_with("options.") and section.length() > 8:
-				var values := {}
-				for key in cfg.get_section_keys(section):
-					values[key] = cfg.get_value(section, key)
-				options[section.substr(8)] = values
+				options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
 	if not sidecar_problem.is_empty():
 		push_warning("%s: %s; the track is refused." % [path, sidecar_problem])
 

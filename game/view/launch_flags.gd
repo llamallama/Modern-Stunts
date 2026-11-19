@@ -29,7 +29,23 @@ extends RefCounted
 ## --record=FILE (a session's keys per tick), --replay=FILE (plays it back with its flags),
 ## --input-script=FILE (input_script.gd; driven by tools/input.sh start|send|stop).
 ## A capture: stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
-## (3 frames per tick; large, delete it after cutting frames).
+## (3 frames per tick; large, delete it after cutting frames). Movie Maker records at project.godot's window size override, 1920x1440 (a window of
+## another shape cropped to it); for another size, an override.cfg beside the executable with [display]
+## window/size/window_width_override and window_height_override.
+
+
+## Flags that name a file or folder. Godot 4.7 reads a relative path from res:// (the executable's folder)
+## where 4.4 read it from the working directory, so a relative one is taken from the folder the game was
+## started in (PWD, as a shell sets it; without PWD it stays as given).
+const PATH_FLAGS := ["data-dir", "track", "settings", "plugins-dir", "out", "sequence", "gallery", "rpl",
+		"record", "replay", "input-script"]
+
+
+static func _from_start_dir(path: String) -> String:
+	var start := OS.get_environment("PWD")
+	if start == "" or not path.is_relative_path():
+		return path
+	return start.path_join(path).simplify_path()
 
 
 ## The flags of this launch. With `--replay=FILE` the recording is loaded into `recorder` and the
@@ -42,6 +58,8 @@ static func parse(recorder: DriveRecorder) -> Dictionary:
 		var parts := arg.substr(2).split("=", true, 1)
 		if Debug.ENABLED or not parts[0] in Debug.DEBUG_FLAGS:
 			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+			if parts.size() > 1 and parts[0] in PATH_FLAGS:
+				flags[parts[0]] = _from_start_dir(parts[1])
 	if Debug.ENABLED and flags.has("replay"):
 		recorder.load_replay(flags["replay"])
 		for name in recorder.replay_flags:

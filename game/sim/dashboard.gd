@@ -27,6 +27,7 @@ var view_bottom := HEIGHT
 var _images := {}
 var _bases := {}
 var _windows := {}
+const WINDOW_CACHE_MAX := 256
 var _gear_windows := {}
 var _key := ""
 var image: Image
@@ -151,6 +152,8 @@ func _window(wheel: int, mode: int, spd: int, rev: int) -> Image:
 	elif wheel == 2:
 		_and(img, shapes["inm3"], shapes["inm3"].pos_x, shapes["inm3"].pos_y)
 		_or(img, shapes["ins3"], shapes["ins3"].pos_x, shapes["ins3"].pos_y)
+	if _windows.size() >= WINDOW_CACHE_MAX:
+		_windows.clear()  # a digital speedometer has hundreds of readings per wheel: keep the cache small
 	_windows[key] = img
 	return img
 

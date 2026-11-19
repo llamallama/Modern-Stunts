@@ -34,6 +34,14 @@ func _init() -> void:
 	var track_name := OS.get_environment("TRACK")
 	var track := Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = map.vm
 	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)

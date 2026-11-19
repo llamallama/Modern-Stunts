@@ -1,4 +1,4 @@
-extends RefCounted
+extends BindingSource
 ## The controller plugin's binding source for the game's Controls pages (ControlsMenu.edit; main.gd
 ## opens it from its "Controller buttons" entry): each action's controller buttons and stick
 ## directions, kept by main.gd (settings.cfg [plugin.controller] bindings) and named as the first
@@ -7,12 +7,12 @@ extends RefCounted
 ## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
 ## leaves it as it was. No flags or env vars.
 
-var title := "Controller buttons"
 ## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
 var plugin
 
 
 func _init(owner: StuntsPlugin) -> void:
+	title = "Controller buttons"
 	plugin = owner
 
 

@@ -165,9 +165,7 @@ func after_tick(race: Race, silent: bool) -> void:
 		return
 	for e: Array in race.state.sound_events:
 		for listener: Array in _listeners.get(e[0], []):
-			var fn: Callable = listener[0]
-			if fn.is_valid():
-				fn.call(e.duplicate())
+			_call_as(listener, e)
 
 
 ## A plugin's event `event` ([kind, car, ...]) to the listeners of its kind now.
@@ -175,9 +173,19 @@ func emit(event: Array) -> void:
 	if event.is_empty():
 		return
 	for listener: Array in _listeners.get(event[0], []):
-		var fn: Callable = listener[0]
-		if fn.is_valid():
-			fn.call(event.duplicate())
+		_call_as(listener, event)
+
+
+## `listener` ([fn, owner]) called with a copy of `event` as its plugin's code (PluginHost.acting), so
+## what it registers or plays is its plugin's.
+static func _call_as(listener: Array, event: Array) -> void:
+	var fn: Callable = listener[0]
+	if not fn.is_valid():
+		return
+	var was := PluginHost.acting
+	PluginHost.acting = listener[1]
+	fn.call(event.duplicate())
+	PluginHost.acting = was
 
 
 ## `stream` played over the game's sound at `volume_db` and `pitch`, while the sound effects are on;
