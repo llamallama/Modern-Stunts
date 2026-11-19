@@ -54,7 +54,7 @@ func run(config: Dictionary, entry := 0) -> void:
 		await screen.frame()
 		menus.waitflag = 0x9B
 		var wnd := Bitmap8.new()
-		var track := _load_track(config)
+		var track := Menus.track_or_empty(screen.data_dir, config)
 		wnd.clear(MaterialColors.PALETTE_INDEX[16])  # skybox_grd_color
 		wnd.set_clip(0, 320, 0, 200)
 		preview.draw(wnd, track, screen.data_dir)
@@ -143,18 +143,6 @@ func _edit(config: Dictionary) -> void:
 
 ## td14/td15: the config's track, a replay's (Menus.take_replay) or from the file it was picked from
 ## (an empty one if it cannot be read).
-func _load_track(config: Dictionary) -> Track:
-	if config.get("track_data") is Track:
-		return config["track_data"]
-	var path := Menus.track_file(screen.data_dir, config)
-	var track: Track = Track.load_file(path) if path != "" else null
-	if track == null:
-		track = Track.new()
-		track.items.resize(Track.SIZE * Track.SIZE)
-		track.terrain.resize(Track.SIZE * Track.SIZE)
-	return track
-
-
 ## highscore_write_a(0) (the track's .HIG into td11_highscores) and print_highscore_entry(0): the
 ## best entry's four columns, or [] when the file is missing or has no time.
 func _best_entry(config: Dictionary) -> PackedStringArray:

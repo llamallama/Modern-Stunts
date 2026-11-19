@@ -475,6 +475,8 @@ func _menu() -> String:
 				var entries := menus.display_options.duplicate()
 				for entry: Dictionary in entries:
 					off.append(1 if _greyed(entry) else 0)
+				if focus >= DISPLAY_KEYS.size() and (focus >= off.size() or off[focus] != 0):
+					focus = off.find(0)  # a stay entry greyed by its own run: not left focused
 				var item := await Dialog.show(screen, 2, true, _display_text(Menus.text(_game_res, "mdo"), entries), -1, -1, Dialog.BORDER_COLOUR, off, focus)
 				await screen.check_input()
 				if item >= 0 and item < DISPLAY_KEYS.size() and DISPLAY_KEYS[item] != "":

@@ -41,11 +41,15 @@ var _main_res_version := -1
 ## replay's track (take_replay) or the track editor's.
 var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
-## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
+## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest; a
+## replacement keeps the entry's signature and return value as noted on it. The main menu's car,
+## opponent, track and options: what run returns is a ReplayFile to play (the Options menu's Load
+## Replay) or anything else for the main menu again.
 var screens := {
 	"car": func() -> Object: return CarMenu.new(self),
 	"opponent": func() -> Object: return OpponentMenu.new(self),
 	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
+	# run(config, entry := 0): entry 1 opens the editor first (a track track_setup rejects, _do_game1)
 	"track": func() -> Object: return TrackMenu.new(self),
 	"options": func() -> Object: return OptionsMenu.new(self),
 	# after Esc in a race (menus.race_view); run returns "continue", "restart" or "main_menu"
@@ -54,7 +58,8 @@ var screens := {
 	"evaluation": func() -> Object: return EvalScreen.new(self),
 	# the track menu's New/Edit Tracks; leaves the track in config["track_data"]
 	"track_editor": func() -> Object: return TrackEditor.new(self),
-	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key
+	# after the title pictures (run_intro_looped): the 3D intro and the credits; run returns 1 after a key;
+	# free_nodes(), when the object has it, is called once the intro's last picture is gone
 	"intro": func() -> Object: return Intro.new(self),
 	# the Options menu's Controls pages (not in the original's form: ControlsMenu)
 	"controls": func() -> Object: return ControlsMenu.new(self),
@@ -486,10 +491,26 @@ func demo() -> void:
 ## The config's track as the race loads it: track_data (the editor's, a replay's), else from its
 ## file (with its .TRX); null without one.
 func config_track() -> Track:
-	if config.get("track_data") is Track:
-		return config["track_data"]
-	var path := track_file(screen.data_dir, config)
+	return track_of(screen.data_dir, config)
+
+
+## Config `cfg`'s track as config_track reads it; null without one.
+static func track_of(data_dir: String, cfg: Dictionary) -> Track:
+	if cfg.get("track_data") is Track:
+		return cfg["track_data"]
+	var path := track_file(data_dir, cfg)
 	return Track.load_file(path) if path != "" else null
+
+
+## Config `cfg`'s track as track_of reads it, an empty one without a file: what the track menu, the
+## intro and the editor show.
+static func track_or_empty(data_dir: String, cfg: Dictionary) -> Track:
+	var track := track_of(data_dir, cfg)
+	if track == null:
+		track = Track.new()
+		track.items.resize(Track.SIZE * Track.SIZE)
+		track.terrain.resize(Track.SIZE * Track.SIZE)
+	return track
 
 
 ## _do_game1's track_setup (not for the idle demo): the config's track in td14 / td15 as the race

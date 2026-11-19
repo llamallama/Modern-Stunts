@@ -54,6 +54,8 @@ func run(config: Dictionary) -> Variant:
 			# show_dialog's 0, Controls; Music while Controls is greyed (a deviation)
 			var controls := _index(shown, "controls")
 			initial = controls if controls >= 0 and greyed[controls] == 0 else maxi(_index(shown, "music"), 0)
+		elif initial >= greyed.size() or greyed[initial] != 0:
+			initial = greyed.find(0)  # a plugin button greyed by its own run: not left focused
 		var pick := await Dialog.show(screen, 2, true, text, -1, _top(text, mop), Dialog.BORDER_COLOUR, greyed, initial)
 		initial = -1
 		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}

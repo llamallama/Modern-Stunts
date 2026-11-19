@@ -61,6 +61,10 @@ func _init() -> void:
 	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
 	var track := _load_track(dir)
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	var drivers := OpponentData.numbers(dir)
 	if OS.get_environment("OPP") != "":
 		drivers = PackedInt32Array()

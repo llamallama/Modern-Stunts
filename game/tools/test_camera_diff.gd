@@ -11,6 +11,10 @@ func _init() -> void:
 	var car := CarData.load_car(dir, "COUN")
 	var track := Track.load_file(dir + "DEFAULT.TRK")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var vm := map.vm
 	var race := Race.new(map, car)

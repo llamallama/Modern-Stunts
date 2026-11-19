@@ -38,6 +38,10 @@ func _init() -> void:
 	var shards := maxi(1, int(OS.get_environment("SHARDS")))
 	var shard := int(OS.get_environment("SHARD"))
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	var start_ms := Time.get_ticks_msec()
 	var same := 0
 	var done := 0

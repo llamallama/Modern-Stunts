@@ -55,6 +55,10 @@ func _init() -> void:
 	if OS.get_environment("OPP") != "":
 		_driver = OpponentData.load_driver(dir, int(OS.get_environment("OPP")))
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	_state = BtoData.SYMBOLS["state.playerstate"]
 	_simd = BtoData.SYMBOLS["simd_player"]
 	_f = BtoData.STRUCTS["CARSTATE"]

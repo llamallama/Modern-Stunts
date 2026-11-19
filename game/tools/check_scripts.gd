@@ -8,7 +8,8 @@ func _init() -> void:
 	var paths := _scripts("res://")
 	for path in paths:
 		var script := load(path) as GDScript
-		if script == null or not script.can_instantiate():
+		# an @abstract class compiles but cannot be instantiated
+		if script == null or not (script.can_instantiate() or script.is_abstract()):
 			print("FAILED ", path)
 			failed += 1
 	print("scripts: %d loaded, %d failed" % [paths.size(), failed])
