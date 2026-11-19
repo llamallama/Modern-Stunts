@@ -70,3 +70,7 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 ```
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.
+
+## Credits
+
+The sharper menu backgrounds, opponent portraits and horizons, and the way the horizon is drawn at any tilt, come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) (CommonLoon102). Its pictures are not bundled; copy its folders into the game folder as described above.
