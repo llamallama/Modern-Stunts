@@ -15,6 +15,9 @@ var anchor_y := 0
 var pos_x := 0
 var pos_y := 0
 var pixels := PackedByteArray()
+## The shape drawn twice as sharp in the menus' pictures (ViewRegistry.set_picture: RGBA8, twice the
+## width and height, alpha 0 where it is transparent), null for none (not in the original).
+var hires: Image
 
 
 static func parse(data: PackedByteArray) -> StuntsSprite:
@@ -27,6 +30,8 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 	s.pos_y = data.decode_u16(10)
 	s.pixels = data.slice(16, 16 + s.width * s.height)
 	s.pixels = _unflip(s.pixels, s.width, s.height, data[14], data[15])
+	if ViewRegistry.current != null:
+		s.hires = ViewRegistry.current.picture_for(data, s)
 	return s
 
 

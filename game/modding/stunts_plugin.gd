@@ -78,7 +78,7 @@ extends RefCounted
 ## game.views (ViewRegistry): the race's picture entries replaced or wrapped (sky_view, hud, dashboard,
 ## track_scenery, car_view, debris_view, track_mesh, shape_mesh, lighting; the two renderers draw the
 ## menus' 3D too), models per track element and terrain id, cameras after the original's four,
-## post-process passes. game.sounds (SoundRegistry): sound cards for the Options menu, sound event
+## post-process passes, pictures (set_picture: a 2D shape drawn twice as sharp in the menus). game.sounds (SoundRegistry): sound cards for the Options menu, sound event
 ## kinds, their listeners and emit, streams, the card's effects and notes on the card's own voices
 ## mixed over the game's sound. None of it reaches the simulation.
 ##

@@ -91,6 +91,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and tick values on 63 per-tick bits, recorded in replays; input hooks and filters
+  - Pictures: a game file's 2D shape drawn from an image twice its size in the menus
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
   - Plugin cameras after the original's four, each acting as an original mode so none is recorded
   - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
@@ -104,6 +105,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Boost plugin (off by default, sim plugin): a meter filled by upside-down loops, big air and clean landings, spent on a boost action
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
+  - Updated 2D Graphics plugin (off by default): Chocolate Stunts' AI upscaled menu backgrounds and opponent portraits, read from the game folder
   - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/), outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags

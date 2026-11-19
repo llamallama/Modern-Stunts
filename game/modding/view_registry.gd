@@ -44,6 +44,12 @@ extends RefCounted
 ## original pixel, vh / 240 across and vh / 200 down, as the menus and the Hud draw) and original_rect
 ## (vec4 x, y, width, height: where the 320x200 picture lies in the window, its middle 4:3 at the top);
 ## a shader declares those it reads (original_rect), and gets nothing else from them.
+## Pictures (set_picture): a 2D shape of the game files drawn twice as sharp in the menus' pictures.
+## Keyed by the shape chunk's own bytes (a plugin passes the original's, so a picture another plugin
+## replaced keeps its own look); StuntsSprite.parse attaches the image to every shape it makes of
+## those bytes (sprite.hires) and Bitmap8 draws it with the shape. The image is the shape at twice its
+## width and height (any other size warns and is left out), in fixed colours (the palette never
+## touches it); where the shape is transparent it stays so.
 ## Layers of the picture, back to front: the sky (CanvasLayer -1, behind the 3D scene), the 3D scene
 ## (the track, cars and a plugin's nodes in PluginViews.root, by depth), the race's 2D overlay (Hud,
 ## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
@@ -89,6 +95,8 @@ var _terrain_models := {}
 var _piece_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
+## hash(original bytes) -> [[original bytes, image, owner, prepared image or null], ...]: the pictures, the last set drawn.
+var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
 var passes: Array[Dictionary] = []
 var _seq := 0
@@ -152,6 +160,10 @@ func remove_owner(owner: String) -> void:
 			table[k] = table[k].filter(func(m: Array) -> bool: return m[1] != owner)
 			if table[k].is_empty():
 				table.erase(k)
+	for k: Variant in _pictures.keys():
+		_pictures[k] = _pictures[k].filter(func(m: Array) -> bool: return m[2] != owner)
+		if _pictures[k].is_empty():
+			_pictures.erase(k)
 	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
@@ -193,6 +205,55 @@ func _fits(entry: String, obj: Variant) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## The 2D shape whose chunk bytes are `original` drawn as `image` in the menus' pictures (see the
+## header), for plugin `owner`.
+func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
+	var key := hash(original)
+	var list: Array = _pictures.get(key, [])
+	list.append([original, image, PluginHost.owner_or(owner), null])
+	_pictures[key] = list
+
+
+## The picture set for the shape `sprite` parsed from `data` (RGBA8, twice its size, alpha 0 where it
+## is transparent), null when none is.
+func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
+	if _pictures.is_empty():
+		return null
+	var list: Array = _pictures.get(hash(data), _NONE)
+	for i in range(list.size() - 1, -1, -1):
+		var entry: Array = list[i]
+		if entry[0] != data:
+			continue
+		if entry[3] == null:
+			entry[3] = _prepare(entry[1], sprite, entry[2])
+		return entry[3] if entry[3] is Image else null
+	return null
+
+
+## `image` as picture_for gives it for `sprite`, false when it is not twice the shape's size.
+static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Variant:
+	var w := sprite.width * Bitmap8.HIRES
+	var h := sprite.height * Bitmap8.HIRES
+	if image == null or image.get_width() != w or image.get_height() != h:
+		push_warning("%sa picture for a %dx%d shape must be %dx%d; left out." % [_tag(owner), sprite.width, sprite.height, w, h])
+		return false
+	var out := image.duplicate() as Image
+	if out.is_compressed():
+		out.decompress()
+	out.convert(Image.FORMAT_RGBA8)
+	var rgba := out.get_data()
+	var row := w * 4
+	for py in sprite.height:
+		for px in sprite.width:
+			var a := 0 if sprite.pixels[py * sprite.width + px] == StuntsSprite.TRANSPARENT else 255
+			var at := py * Bitmap8.HIRES * row + px * Bitmap8.HIRES * 4 + 3
+			rgba[at] = a
+			rgba[at + 4] = a
+			rgba[at + row] = a
+			rgba[at + row + 4] = a
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 
 
 ## Track element `id`'s drawing made by `make(info) -> Node3D` (see the header), for plugin `owner`.

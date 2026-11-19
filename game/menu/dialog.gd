@@ -246,7 +246,7 @@ static func restore_saved(screen: MenuScreen) -> void:
 		_restore(screen.video, _saved)
 
 
-## sub_274B0 / sub_275C6: the screen under the box (and its 3D layer) kept and put back.
+## sub_274B0 / sub_275C6: the screen under the box (and its 3D layer and sharper picture) kept and put back.
 static func _save(video: Bitmap8, left: int, right: int, top: int, bottom: int) -> Array:
 	var r := Rect2i(left, top, right - left, bottom - top).intersection(Rect2i(0, 0, video.width, video.height))
 	var pixels := PackedByteArray()
@@ -256,7 +256,10 @@ static func _save(video: Bitmap8, left: int, right: int, top: int, bottom: int) 
 			pixels.append(video.pixels[py * video.width + px])
 			if not video.layer.is_empty():
 				layer.append(video.layer[py * video.width + px])
-	return [r, pixels, layer]
+	var hires: Image = null
+	if video.hires != null and r.has_area():
+		hires = video.hires.get_region(Rect2i(r.position * Bitmap8.HIRES, r.size * Bitmap8.HIRES))
+	return [r, pixels, layer, hires]
 
 
 static func _restore(video: Bitmap8, saved: Array) -> void:
@@ -272,3 +275,8 @@ static func _restore(video: Bitmap8, saved: Array) -> void:
 			if not video.layer.is_empty():
 				video.layer[py * video.width + px] = layer[k] if not layer.is_empty() else 0
 			k += 1
+	var hires: Image = saved[3]
+	if hires != null:
+		video.ensure_hires()
+		video.hires.blit_rect(hires, Rect2i(Vector2i.ZERO, hires.get_size()), r.position * Bitmap8.HIRES)
+		video.hires_rev = Bitmap8.next_rev()
