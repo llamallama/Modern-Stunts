@@ -3,7 +3,9 @@ extends StuntsPlugin
 ## not in the original): two players. The opponent menu's Player 2, after the six drivers, races in the
 ## car picked for it there, driven by a second player (drive_opponent: CarSim.human, player_op with
 ## the player's rules and penalties; its .RPL names driver 1 in its place); a driver picked races as
-## the computer, and the race is drawn twice side by side (set_split_screen:
+## the computer; its picture there the silhouette in player2.png (from "Bearded man portrait" by
+## freestocks.org, CC0 1.0: https://www.flickr.com/photos/135396164@N05/30162262342, cropped to head
+## and shoulders, the wall taken away), and the race is drawn twice side by side (set_split_screen:
 ## SplitView; above and below would squeeze the dashboards), the player's view on the left, the second
 ## player's on the right, each with its own camera and dashboard. The race is over once both cars have ended; the evaluation shows the
 ## second player's time as the opponent's (with its penalty). A race against the computer or
@@ -58,7 +60,7 @@ func _plugin_loaded() -> void:
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
-	drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1,
+	drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1, "silhouette": load_image("player2.png"),
 		"text": "Race a friend!]"})
 	var keys := {}
 	for action: String in CAMERA:

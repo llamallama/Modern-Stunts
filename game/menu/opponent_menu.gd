@@ -72,7 +72,7 @@ func run(config: Dictionary) -> void:
 			for i in 5:
 				CarMenu.draw_button(wnd, screen.font, Menus.text(misc, BUTTON_TEXTS[i]), BUTTON_LEFT[i], BUTTONS_Y1[i] + 1, 0x36, 0x12, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 			if type == HUMAN:
-				human_picture(wnd, sdosel, screen.palette)
+				human_picture(wnd, sdosel, screen.palette, entry.get("silhouette") as Image)
 			else:
 				wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["opp%d" % type]))
 			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["clip"]))
@@ -145,8 +145,10 @@ static func _pick(config: Dictionary, slot: int, entry: Dictionary) -> void:
 
 ## The second player's picture where a driver's stands, or with its top left at `at`: a driver's
 ## (`sdosel`'s opp1) white frame and shadow, inside it dark red (the nearest of `palette`) with a
-## person's silhouette, head and shoulders, in black.
-static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at := Vector2i(-1, -1)) -> void:
+## person's silhouette in black: `mask`'s (the entry's "silhouette": an Image stretched over the
+## inside, a pixel the person where more than half its share of the mask is opaque), else a head and
+## shoulders drawn here.
+static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, mask: Image = null, at := Vector2i(-1, -1)) -> void:
 	var sprite := StuntsSprite.parse(sdosel.chunks["opp1"])
 	var back := _nearest(palette, HUMAN_BACK)
 	var w := sprite.width
@@ -162,6 +164,16 @@ static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArr
 	var head_r := iw * 0.22
 	var body := Vector2(cx, top + ih)
 	var body_r := Vector2(iw * 0.46, ih * 0.38)
+	if mask != null and not mask.is_empty():
+		var m := mask.duplicate() as Image
+		m.convert(Image.FORMAT_RGBA8)
+		m.resize(inner.size.x, inner.size.y, Image.INTERPOLATE_BILINEAR)  # each pixel its share of the mask
+		for y in inner.size.y:
+			for x in inner.size.x:
+				var i := (inner.position.y + y) * w + inner.position.x + x
+				sprite.pixels[i] = HUMAN_INK if m.get_pixel(x, y).a > 0.5 else back
+		_put(wnd, sprite, at)
+		return
 	for y in range(inner.position.y, inner.end.y):
 		for x in range(inner.position.x, inner.end.x):
 			var p := Vector2(x + 0.5, y + 0.5)
@@ -169,6 +181,10 @@ static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArr
 			var in_neck := absf(p.x - cx) <= iw * 0.1 and p.y >= head.y and p.y <= top + ih * 0.64
 			var in_body := pow(absf(p.x - body.x) / body_r.x, 4) + pow(absf(p.y - body.y) / body_r.y, 2.5) <= 1.0
 			sprite.pixels[y * w + x] = HUMAN_INK if in_head or in_neck or in_body else back
+	_put(wnd, sprite, at)
+
+
+static func _put(wnd: Bitmap8, sprite: StuntsSprite, at: Vector2i) -> void:
 	if at.x < 0:
 		wnd.put_shape_transparent(sprite)
 	else:

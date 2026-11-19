@@ -385,8 +385,9 @@ func register_state(object: Object, owner := "") -> void:
 ## The opponent's car driven by a second player: `fn`(race: Race) -> int gives its input byte for
 ## each racing tick (CarSim's bits: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 / 0x20 shifts),
 ## read from race.state.plugin_bits, never the keys. `entry` is the opponent menu's for it: {"label"
-## (its name), "text" (its description, "]" between lines), "stand_in" (the driver
-## 1-6 a .RPL names for it, default 1)}. One plugin at a time (false, with a warning, when another
+## (its name), "text" (its description, "]" between lines), "silhouette" (an Image, opaque where
+## the person is, drawn black on its picture's dark red; without it a head and shoulders),
+## "stand_in" (the driver 1-6 a .RPL names for it, default 1)}. One plugin at a time (false, with a warning, when another
 ## has it). A sim registration.
 func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
 	owner = PluginHost.owner_or(owner)

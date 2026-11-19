@@ -228,7 +228,7 @@ func register_sim_state(object: Object) -> void:
 
 
 ## The opponent's car driven by a second player (SimRegistry.drive_opponent), when the opponent menu's
-## `entry` for it ({"label", "text", "stand_in"}) is picked: `fn`(race) -> its input byte for each
+## `entry` for it ({"label", "text", "silhouette", "stand_in"}) is picked: `fn`(race) -> its input byte for each
 ## racing tick, from race.state.plugin_bits.
 func drive_opponent(fn: Callable, entry := {}) -> bool:
 	return host.sim.drive_opponent(fn, info.id, entry)

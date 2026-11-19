@@ -107,7 +107,7 @@ func run(config: Dictionary) -> void:
 			if opp_picture != null:
 				wnd.put_transparent_at(opp_picture, 240, 0)
 			elif human_sdosel != null:
-				OpponentMenu.human_picture(wnd, human_sdosel, screen.palette, Vector2i(240, 0))
+				OpponentMenu.human_picture(wnd, human_sdosel, screen.palette, human.get("silhouette") as Image, Vector2i(240, 0))
 			drawn = 0xFF
 			if int(config[_k_paint]) >= paint_count:
 				config[_k_paint] = 0
