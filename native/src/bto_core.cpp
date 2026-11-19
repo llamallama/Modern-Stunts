@@ -509,9 +509,9 @@ int64_t BtoCore::make_filename(const std::string &name, const std::string &ext, 
 	size_t cut = slash == std::string::npos ? 0 : slash + 1;
 	std::string text = name.substr(0, cut) + prefix + name.substr(cut) + "." + ext;
 	for (size_t i = 0; i < text.size(); i++) {
-		at(filetemp_at + int64_t(i)) = uint8_t(text[i]);
+		put(filetemp_at + int64_t(i), uint8_t(text[i]));
 	}
-	at(filetemp_at + int64_t(text.size())) = 0;
+	put(filetemp_at + int64_t(text.size()), 0);
 	return filetemp_at;
 }
 
@@ -532,7 +532,7 @@ int64_t BtoCore::load_file(const std::string &name, bool packed) {
 		return 0;
 	}
 	for (size_t i = 0; i < bytes.size(); i++) {
-		at((segment << 4) + int64_t(i)) = bytes[i];
+		put((segment << 4) + int64_t(i), bytes[i]);
 	}
 	if (segment == heap) {
 		heap += (int64_t(bytes.size()) + 15) >> 4;
@@ -1004,7 +1004,7 @@ void BtoCore::run() {
 			}
 			case REPMOVSB:
 				while (regs[1] != 0) {
-					at(regs[7] + (es << 4)) = at(regs[6] + (ds << 4));
+					put(regs[7] + (es << 4), at(regs[6] + (ds << 4)));
 					regs[6] = (regs[6] + 1) & 0xFFFF;
 					regs[7] = (regs[7] + 1) & 0xFFFF;
 					regs[1] = (regs[1] - 1) & 0xFFFF;
