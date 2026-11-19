@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Walls of every element, as the original's build_track_object (run by BtoVm) reports them.
 ## Places each element alone on an empty map, probes a grid over its tiles and prints the wall
 ## indexes found, then compares the set of wall indexes with the immediate values the assembly
@@ -16,7 +16,7 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	var ids: Array = []
 	if OS.get_environment("IDS") != "":
@@ -130,4 +130,4 @@ func _init() -> void:
 			extra.append(k)
 	extra.sort()
 	print("asm immediates: %d distinct (plus %d computed writes); never produced by any element: %s; produced but not an asm immediate: %s" % [lit_keys.size(), computed, str(missing), str(extra)])
-	quit()
+	finish()

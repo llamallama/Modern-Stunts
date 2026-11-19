@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's own camera code (translated from asmorig by tools/gen_bto.py and run in
 ## BtoVm) next to CameraRig on a scripted drive and compares them tick by tick:
 ##  - sub_2298C (seg005.asm): game_vec1 and field_3F7 after every tick;
@@ -13,11 +13,11 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	if track == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var vm := map.vm
@@ -67,7 +67,7 @@ func _init() -> void:
 						print("tick %d mode %d: asm pos %s h %d p %d, port pos %s h %d p %d" % [ticks, mode, asm.pos, asm.heading, asm.pitch, port.pos, port.heading, port.pitch])
 			race.camera.mode = 0
 	print("%d ticks: sub_2298C differs on %d; pose differs on modes 1/2/3: %d / %d / %d (worst %d / %d / %d)" % [ticks, follow_bad, pose_bad[1], pose_bad[2], pose_bad[3], pose_worst[1], pose_worst[2], pose_worst[3]])
-	quit(0 if follow_bad == 0 and pose_bad[1] + pose_bad[2] + pose_bad[3] == 0 else 1)
+	finish(0 if follow_bad == 0 and pose_bad[1] + pose_bad[2] + pose_bad[3] == 0 else 1)
 
 
 ## Copies the port's state into the translated routines' data segment.

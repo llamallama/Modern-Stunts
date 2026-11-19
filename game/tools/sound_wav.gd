@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Drives DEFAULT.TRK (or TRACK, a file in tracks/) at full throttle for TICKS ticks (default 200) with
 ## the original's sound running (Sound) and writes what it plays to OUT (a WAV, to listen to) and every
 ## byte the sound code sends to the card to PORTS (a text file, one `sample port value` line each): the
@@ -16,11 +16,11 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	if track == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, facing its way
@@ -96,7 +96,7 @@ func _init() -> void:
 		f.close()
 		print("port writes ", log.size() / 3)
 	if OS.get_environment("OUT") == "":
-		quit()
+		finish()
 		return
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -112,4 +112,4 @@ func _init() -> void:
 	wav.data = data
 	wav.save_to_wav(OS.get_environment("OUT"))
 	print("peak ", peak, " hits ", hits, " crashes ", crashes)
-	quit()
+	finish()
