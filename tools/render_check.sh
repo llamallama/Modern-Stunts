@@ -7,7 +7,7 @@
 # Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs
 # of the same build give identical pictures.
 # Usage: [ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
-# Runs JOBS game windows at once (default half the threads), fewer while the load is high, each on its own Xvfb
+# Runs JOBS game windows at once (default half the threads), leaving HEADROOM free (tools/headroom.sh), each on its own Xvfb
 # display the size of its window (software rendering, so compare only with pictures from this script); a picture
 # whose size is not the window size is rendered again; Godot's own --windowed --resolution start the window at its
 # size. STUNTS_DIR as for the game.
@@ -16,7 +16,9 @@ cd "$(dirname "$0")/.."
 BIN=$1
 OUT=$2
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-JOBS=${JOBS:-$(( $(nproc) / 2 ))}
+source tools/headroom.sh  # LOAD_MAX, wait_slot
+JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
+cap_game_threads
 W=1920x1440
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -113,16 +115,6 @@ e 330 1
 end 380
 EOF
 
-wait_slot() {  # until fewer than JOBS runs are going and the load average is below the thread count
-  while true; do
-    local running load
-    running=$(jobs -rp | wc -l)
-    load=$(cut -d. -f1 /proc/loadavg)
-    if [ "$running" -ge "$JOBS" ]; then wait -n
-    elif [ "$running" -gt 0 ] && [ "$load" -ge "$(nproc)" ]; then sleep 1
-    else return; fi
-  done
-}
 xvfb() {  # SIZE: starts an Xvfb display of that size for this run and sets DISPLAY and XPID
   local fifo d
   fifo=$(mktemp -u); mkfifo "$fifo"
@@ -182,6 +174,7 @@ for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
+  cap_game_threads
   for r in "${TODO[@]}"; do wait_slot; run "$r" & done
   wait
   RETRY=()
