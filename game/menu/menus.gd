@@ -82,10 +82,10 @@ var extras: Array[Dictionary] = []
 ## add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
 ## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary)}; run is awaited, then the page
 ## shows again, unless it returned something (the Options menu then returns that). One without a run
-## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source (the controller
-## plugin's buttons) as the keyboard's keys are. add_control puts one in. The game's own "keys"
-## entry (Keyboard keys, or Player 1 keys with a player 2) is there from the start, so a plugin puts
-## its settings before it and its binding pages after it.
+## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source as the keyboard's
+## keys and the controllers' buttons are. add_control puts one in. The game's own "keys" entry
+## (Keyboard keys, or Player 1 keys with a player 2) is there from the start, so a plugin puts its
+## settings before it and its binding pages after it.
 var controls: Array[Dictionary] = []
 ## The in-race Display Options' plugin entries (ReplayPanel; not in the original), buttons after
 ## GAME.PRE "mdo"'s own, in order: {"id", "label": String or Callable() -> String, "greyed" (optional:

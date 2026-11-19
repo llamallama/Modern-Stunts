@@ -14,8 +14,8 @@ extends Node
 ## The race's held actions carry their input byte bit. A plugin's action with a code is pressable in
 ## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
 ## any group, has a per-tick bit (plugin_bit) unless it is cosmetic, and may name default controller buttons (pad,
-## PAD_BUTTONS, pad_defaults) for a controller plugin to bind, and the action it is another player's
-## copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
+## PAD_BUTTONS, pad_defaults) for the game controllers (Controllers) to bind, and the action it is
+## another player's copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
@@ -30,7 +30,7 @@ extends Node
 ## text_entry (ReadLine) every key gives its own code. With the default bindings every key gives its
 ## own code. A screen that sets menu_groups (the track editor, the replay panel) has its dialogs
 ## (Dialog, FileSelect) look up MENU_GROUPS alone, so a key moved off an editor action works there.
-## Devices (plugins: the controller plugin): set_held(action, source, on) holds an action for a
+## Devices (Controllers, plugins): set_held(action, source, on) holds an action for a
 ## source; press_first(actions) is a button's press (and each repeat) for the actions it is bound
 ## to: while the menus are up (menus_on) the code of the first pressable one of the first of the
 ## menu_groups goes into the menus' key queue (take_codes), as one key gives one code; otherwise
@@ -139,8 +139,8 @@ const ACTIONS := {
 }
 ## A plugin action's default controller buttons (add_action's pad) by place, not by any controller's
 ## labels: the four face buttons (bottom: Xbox A, PlayStation Cross, Nintendo B), the shoulders and
-## triggers, the sticks pressed and pushed, the d-pad, start, select (back, share) and guide. A
-## controller plugin turns them into its own bindings.
+## triggers, the sticks pressed and pushed, the d-pad, start, select (back, share) and guide. The
+## game controllers (Controllers.PAD) turn them into their own bindings.
 const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "shoulder_left",
 	"shoulder_right", "trigger_left", "trigger_right", "stick_left", "stick_right", "dpad_up", "dpad_down",
 	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
@@ -156,6 +156,9 @@ signal device_pressed(action: String)
 
 ## Where the keyboard bindings are kept; null: the defaults, in memory.
 var settings: GameSettings
+## The game controllers (Game.controllers), read each frame before the input_frame hook; null in a
+## scripted launch.
+var controllers: Controllers
 ## The plugins (their hooks); null: none.
 var host: PluginHost
 ## The menus are up (Game._show_menus): device presses go to their key queue, not to the race.
@@ -204,7 +207,7 @@ func _init(game_settings: GameSettings = null) -> void:
 ## empty), group (default "plugin"), code (a BIOS code or one from BIOS_END on: a pressable action,
 ## its code going to the menus; in group "plugin" looked up after the menu_groups), cosmetic (true:
 ## it changes nothing in the race, such as a horn: no per-tick bit, never recorded), pad (default
-## controller buttons, PAD_BUTTONS' names such as "face_top": what a controller plugin binds the
+## controller buttons, PAD_BUTTONS' names such as "face_top": what the game controllers bind the
 ## action to until the user remaps it), owner (its plugin; default the one whose code runs,
 ## PluginHost.acting)}. Its keys are the saved ones when settings.cfg has them; any
 ## other than a cosmetic one gets the next per-tick bit (plugin_bit) whatever its group, which a
@@ -375,7 +378,7 @@ func tick_value(value_name: String, width: int, bits: int) -> int:
 
 
 ## The default controller buttons of `action` (add_action's pad, PAD_BUTTONS' names); none for the
-## core's actions, whose controller bindings are the controller plugin's own.
+## core's actions, whose controller bindings are Controllers' own (controllers.json).
 func pad_defaults(action: String) -> PackedStringArray:
 	return actions[action].get("pad", PackedStringArray()) if actions.has(action) else PackedStringArray()
 
@@ -638,6 +641,8 @@ func update(delta: float) -> void:
 	if frame == _updated:
 		return
 	_updated = frame
+	if controllers != null:
+		controllers.frame(delta)
 	if host != null:
 		host.call_hook("input_frame", [self, delta])
 	_pressed.clear()

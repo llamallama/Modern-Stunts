@@ -17,7 +17,7 @@ extends StuntsPlugin
 ##                      BIG_AIR units or more
 ##   clean landing      CLEAN_FILL CLEAN units after such a touchdown with no crash in between
 ## Boost: update_car_speed wrapped; while the action's bit is set in state.plugin_bits (game.input:
-## its keys, Circle (the right face button) through the controller plugin's pad binding "face_right"), the meter is not empty,
+## its keys, Circle (the right face button) through the game controllers' pad binding "face_right"), the meter is not empty,
 ## the car runs, is not in reverse and has a rear wheel on the ground, the speed the original left is
 ## kept from falling (the rev limiter's and the air's cut; not under the brake) and raised by the push
 ## (1st gear's ratio and the torque curve's peak through the original's force formula, times strength

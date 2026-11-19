@@ -12,7 +12,7 @@ extends Node
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
 ## as it is at the end is saved otherwise. The direct race loads neither.
 ## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
-## headless display) reads and writes no settings file and loads no plugins: the default settings,
+## headless display) reads and writes no settings file, takes no controller and loads no plugins: the default settings,
 ## in memory only, unless --settings=PATH names a file to use instead; no plugins unless
 ## --plugins-dir=PATH names a folder. --plugins-dir=PATH on any launch searches that folder (and
 ## the game's own res://plugins/) instead of plugins/ beside the executable and user://plugins/.
@@ -64,6 +64,9 @@ var sound_card := "ad"
 var _window_from_flag := false
 ## Every input as named actions (InputRouter): the menus' and the races'.
 var input: InputRouter
+## The game controllers (Controllers), made after `input`; null in a scripted launch, which takes no
+## controller.
+var controllers: Controllers
 ## What the plugins are told about the race on screen (race_start ...), set when it is made.
 var _race_about := {}
 ## game_quit has run.
@@ -120,6 +123,9 @@ func _ready() -> void:
 		return
 	input = InputRouter.new(settings)
 	add_child(input)
+	if not scripted:
+		controllers = Controllers.new(self, input, settings)
+		input.controllers = controllers
 	_screen = MenuScreen.new()
 	_screen.input = input
 	add_child(_screen)
@@ -134,6 +140,8 @@ func _ready() -> void:
 	if sound.ok:
 		_sound_player.build(self, sound)
 	plugins = PluginHost.new(self, settings)
+	if controllers != null:
+		plugins.provide("controller.rumble", controllers, "")
 	if scripted:
 		plugins.use_temp_data()
 	if flags.get("plugins-dir") is String:
@@ -241,6 +249,8 @@ func in_race() -> bool:
 ## The plugins' game_quit, once, then the plugins let go; a race still there (the window closed during
 ## one) stops first, so that no tick before the quit calls a routine of a plugin let go.
 func _tell_quit() -> void:
+	if controllers != null and not _quit_told:
+		controllers.quit()
 	if plugins != null and not _quit_told:
 		_quit_told = true
 		plugins.call_hook("game_quit")
@@ -252,6 +262,8 @@ func _tell_quit() -> void:
 
 ## The plugins' race notification `hook` (race_start ...): _race_about with `extra`, read-only.
 func _tell(hook: String, extra := {}) -> void:
+	if controllers != null:
+		controllers.race_event(hook)
 	if plugins == null:
 		return
 	var about := _race_about.duplicate()

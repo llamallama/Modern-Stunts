@@ -3,7 +3,7 @@ extends BindingSource
 ## them from its "Player 2 keys" and "Player 2 buttons" entries): player 1's Race and Cameras groups
 ## with player 1's actions, each standing for its player 2 copy (add_action's "mirrors", real), whose
 ## keys or controller buttons it shows and changes through `inner`, the keyboard's source
-## (ControlsMenu.KeyBindings) or the controller plugin's (pad_bindings.gd). ControlsMenu looks for
+## (ControlsMenu.KeyBindings) or the game controllers' (PadBindings). ControlsMenu looks for
 ## clashes in `inner` under the copies' own names. No flags or env vars.
 
 ## The source the copies' bindings are kept by.

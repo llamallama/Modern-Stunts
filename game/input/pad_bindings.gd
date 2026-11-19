@@ -1,18 +1,18 @@
+class_name PadBindings
 extends BindingSource
-## The controller plugin's binding source for the game's Controls pages (ControlsMenu.edit; main.gd
-## opens it from its "Controller buttons" entry): each action's controller buttons and stick
-## directions, kept by main.gd (settings.cfg [plugin.controller] bindings) and named as the first
-## connected controller's entry names them (main.gd binding_label: its names, then common_names).
+## The game controllers' binding source for the Controls pages (ControlsMenu.edit, from its
+## "Controller buttons"): each action's controller buttons and stick directions, kept by Controllers
+## (settings.cfg [controllers] bindings) and named as the first connected controller's entry names
+## them (Controllers.binding_label: its names, then common_names).
 ## Add: a box asks for a button or a stick direction (ControlsMenu adds it, or takes it off, or asks
 ## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
 ## leaves it as it was. Another player's copies of an action (add_action's "mirrors") are left to a
 ## page of their own (the split screen plugin's Player 2 buttons). No flags or env vars.
 
-## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
-var plugin
+var plugin: Controllers
 
 
-func _init(owner: StuntsPlugin) -> void:
+func _init(owner: Controllers) -> void:
 	plugin = owner
 	title = plugin.buttons_title()  # "Player 1 buttons" with a player 2
 
@@ -38,20 +38,18 @@ func remove(action: String, binding: String) -> void:
 ## The group's actions on these pages: all but another player's copies of an action (add_action's
 ## "mirrors": a split screen's player 2), which a page of their own edits.
 func actions_in(group: String) -> PackedStringArray:
-	var input: InputRouter = plugin.game.input
 	var out := PackedStringArray()
-	for action in input.actions_in(group):
-		if not input.is_mirror(action):
+	for action in plugin.input.actions_in(group):
+		if not plugin.input.is_mirror(action):
 			out.append(action)
 	return out
 
 
 ## The actions these pages show back to their default buttons (another player's copies kept).
 func reset_all() -> void:
-	var input: InputRouter = plugin.game.input
 	var actions := PackedStringArray()
 	for action: String in plugin.user_bindings:
-		if not input.is_mirror(action):
+		if not plugin.input.is_mirror(action):
 			actions.append(action)
 	plugin.reset_bindings(actions)
 
@@ -104,13 +102,12 @@ func capture(menu: ControlsMenu, action: String) -> String:
 ## (InputRouter.routed_action: a split screen's controllers each give one player's actions); with
 ## none connected they do.
 func clashes(a: String, b: String) -> bool:
-	var input: InputRouter = plugin.game.input
 	var devices: Array = plugin.devices()
 	if devices.is_empty():
 		return true
 	for device: int in devices:
 		var source := "joy%d" % device
-		if input.routed_action(source, a) != "" and input.routed_action(source, b) != "":
+		if plugin.input.routed_action(source, a) != "" and plugin.input.routed_action(source, b) != "":
 			return true
 	return false
 
