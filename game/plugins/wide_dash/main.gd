@@ -15,17 +15,17 @@ extends StuntsPlugin
 ##           "Black", or "Opposite edge" (the same row's colour at the other edge, Darker when that
 ##           one is see-through).
 ## The in-race Display Options (Menus.display_options) get "Sides: <method>" and "Fade: <fade>" (greyed
-## but in Gradient, and both in a split screen), each pick setting the next choice and the dialog
-## staying open on it, the race drawn again with it behind.
-## Each picture (race_frame, after the Hud): the view's TrackView found above frame.root, the
+## but in Gradient), each pick setting the next choice and the dialog staying open on it, the race
+## drawn again with it behind.
+## Each picture (race_frame, after the Hud; seat_frame for a split screen's second view, which gets
+## sides of its own from its own dashboard, as wide as its half allows): the view's TrackView found above frame.root, the
 ## dashboard picture uploaded when it changed (it follows the car, the wheel and the gauges, and any
 ## plugin's Dashboard), but not while the gear box shows (Dashboard.update's gear_shown: a shift and
 ## 1.5 s after), which covers edge columns, and one full-window ColorRect on overlay(ORDER) drawing
 ## the sides in a shader, from the 4:3 area's edges rounded outward to whole window pixels (the
 ## Hud's sprite leaves a pixel its fractional edge cuts uncovered).
-## Nothing is drawn without a dashboard (it is off, the opponent is followed, a replay), in a window
-## 4:3 or narrower or in a split screen (TrackView.split, whose halves show the dashboard scaled to
-## their width); an option changed takes effect at the next picture.
+## Nothing is drawn without a dashboard (it is off, the opponent is followed, a replay) or in a window
+## 4:3 or narrower; an option changed takes effect at the next picture.
 
 const ORDER := -100
 const SAMPLES := 4
@@ -105,7 +105,7 @@ void fragment() {
 }
 """
 
-## The view's sides.
+## One view's sides (seat 0, or 1 a split screen's second player's).
 class Sides:
 	extends RefCounted
 	var view_id := 0
@@ -115,17 +115,14 @@ class Sides:
 	var texture: ImageTexture
 
 
-var _sides: Array[Sides] = [Sides.new()]
-var _menus: Menus
+var _sides: Array[Sides] = [Sides.new(), Sides.new()]
 
 
 func _menus_ready(menus: Menus) -> void:
-	_menus = menus
 	menus.add_display_option({"id": "wide_dash.method", "label": func() -> String: return "Sides: %s" % get_option("method"),
-		"greyed": _split_race,
 		"stay": true, "run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("method")})
 	menus.add_display_option({"id": "wide_dash.fade", "label": func() -> String: return "Fade: %s" % get_option("fade"),
-		"greyed": func() -> bool: return _split_race() or str(get_option("method")) != "Gradient",
+		"greyed": func() -> bool: return str(get_option("method")) != "Gradient",
 		"stay": true, "run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("fade")})
 
 
@@ -137,19 +134,18 @@ func _cycle(key: String) -> void:
 	set_option(key, choices[(choices.find(str(get_option(key))) + 1) % choices.size()])
 
 
-## The race the menus show is drawn split (TrackView.split): no sides.
-func _split_race() -> bool:
-	return _menus != null and is_instance_valid(_menus.race_view) and _menus.race_view.split != ""
-
-
 func _plugin_unloading() -> void:
-	_menus = null
 	for s in _sides:
 		_drop(s)
 
 
 func _race_frame(frame: Dictionary) -> void:
 	_draw(_sides[0], frame)
+
+
+## A split screen's second view: its own sides.
+func _seat_frame(frame: Dictionary) -> void:
+	_draw(_sides[1], frame)
 
 
 func _draw(s: Sides, frame: Dictionary) -> void:
@@ -159,7 +155,7 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 		_drop(s)
 		s.view_id = id
 	var method := str(get_option("method"))
-	var shown: bool = frame["dashboard"] and view != null and view.dashboard != null and view.dashboard.image != null and view.split == ""
+	var shown: bool = frame["dashboard"] and view != null and view.dashboard != null and view.dashboard.image != null
 	var size := view.get_viewport().get_visible_rect().size if view != null else Vector2.ZERO
 	var rect := ViewRegistry.original_rect(size)
 	if not shown or rect.position.x < 0.5 or not MODES.has(method):
