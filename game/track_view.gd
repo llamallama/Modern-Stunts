@@ -412,6 +412,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = views.make("dashboard", [car_dir, car_id, car]) as Dashboard
 	hud.build()
+	_watch_resize()
 	drive_camera.apply_view()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
 		hud.crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
@@ -477,6 +478,7 @@ func _setup_second(dir: String, car_id: String) -> void:
 	var seat_id := opp_id if seat == 1 else car_id
 	dashboard = views.make("dashboard", [seat_dir, seat_id, sim.car]) as Dashboard
 	hud.build()
+	_watch_resize()
 	if pre != null and pre.chunks.has("crak") and pre.chunks.has("cinf"):
 		hud.crack = WindscreenCrack.parse(pre.chunks["crak"], pre.chunks["cinf"])
 	_drive = true
@@ -841,6 +843,19 @@ func replay_restore(frame: int) -> void:
 	replay_redraw = true
 	if frame == 0 or race.state.game_frame != from:
 		plugin_views.jumped(from, race.state.game_frame)
+
+
+## The Hud laid out again whenever this view's viewport changes size (the window, or a split screen's
+## half), also while the picture stands still (a stopped replay, the menus over the race).
+func _watch_resize() -> void:
+	var port := get_viewport()
+	if port != null and not port.size_changed.is_connected(_on_resized):
+		port.size_changed.connect(_on_resized)
+
+
+func _on_resized() -> void:
+	if _drive and race != null and hud != null:
+		hud.update()
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
