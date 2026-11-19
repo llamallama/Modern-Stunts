@@ -5,7 +5,7 @@ extends RefCounted
 ## InputRouter, outside scripted launches, which take no controller; InputRouter.update runs frame
 ## each frame before the input_frame hook. No flags or env vars; kept in user://settings.cfg's
 ## [controllers]: bindings (action -> the controller buttons and stick directions bound to it, for the
-## actions changed on the Controls pages) and rumble (on or off); the controller plugin's
+## actions changed on the Controls pages), rumble and lights (on or off); the controller plugin's
 ## [plugin.controller] ones are taken over once (migrate).
 ##
 ## The controllers are data (res://input/controllers.json, its _doc says how): one entry each, matched
@@ -28,9 +28,17 @@ extends RefCounted
 ## for plugins (the service "controller.rumble"); a crash, a fall into water and a finish of the
 ## player's drive (not a replay or the demo) rumble at the moment they happen (Game.race_end_kind
 ## turning from 0, watched each frame; race_event follows Game's race notifications).
-## Sticks for plugins: stick(action, dead_zone) (the analog steering plugin).
-## The Controls pages (ControlsMenu) show the controllers connected, Rumble and Controller buttons
-## (PadBindings, a binding source like the keyboard's).
+## Sticks for plugins: stick(action, dead_zone) (the analog steering plugin), of the controllers whose
+## action is not routed away (InputRouter.routed_action: another player's).
+## Lights (Godot's Input.set_joy_light, controllers that have one; on by default): each controller's
+## light the average colour of its player's car as picked in the menus (the car's menu shape, car0, in
+## its paint: each face's palette colour weighted by its area, then raised to full brightness so the
+## light shows its hue); a controller giving the second player's actions (routed_action: the split
+## screen plugin's) the opponent's car while the opponent menu's Player 2 is picked (gameconfig
+## human_opponent). Set again whenever a car, a paint, that pick or a controller changes; off, the
+## lights are left as they are (Godot cannot give back a controller's own colour).
+## The Controls pages (ControlsMenu) show the controllers connected, Rumble, Lights and Controller
+## buttons (PadBindings, a binding source like the keyboard's, both on a player's page: PlayerBindings).
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -73,6 +81,7 @@ var threshold := 0.5
 ## Action -> the bindings chosen on the Controls pages (over the controllers' own).
 var user_bindings := {}
 var rumble_on := true
+var lights_on := true
 ## The controller pressed last, -1 before any.
 var last_device := -1
 ## The Controls pages wait for a button: nothing is fed meanwhile.
@@ -87,6 +96,10 @@ var _action_count := -1
 ## player's end seen so far (Game.race_end_kind).
 var _driving := false
 var _end_kind := 0
+## The lights each controller shows (device -> Color), and each car and paint's light
+## ("<id>/<paint>/<files version>" -> Color).
+var _lights := {}
+var _car_lights := {}
 
 
 func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> void:
@@ -105,6 +118,7 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 	var saved: Variant = settings.controller_value("bindings", {}) if settings != null else {}
 	user_bindings = (saved as Dictionary).duplicate() if saved is Dictionary else {}
 	rumble_on = bool(settings.controller_value("rumble", true)) if settings != null else true
+	lights_on = bool(settings.controller_value("lights", true)) if settings != null else true
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	for device in Input.get_connected_joypads():
 		_connect(device)
@@ -150,6 +164,7 @@ func race_event(hook: String) -> void:
 
 func frame(delta: float) -> void:
 	_watch_end()
+	_update_lights()
 	if input.order.size() != _action_count:
 		_rebuild()
 	if capturing:
@@ -164,7 +179,7 @@ func frame(delta: float) -> void:
 			var on := binding_on(device, binding)
 			if on and not state.get(binding, false):
 				last_device = device
-				input.press_first(bound)
+				input.press_first(bound, "joy%d" % device)
 				timer[binding] = float(data.get("repeat_delay", 0.4))
 			elif on and input.menus_on:
 				var repeats := PackedStringArray(Array(bound).filter(func(a: String) -> bool: return _repeat.has(a)))
@@ -172,7 +187,7 @@ func frame(delta: float) -> void:
 					timer[binding] = float(timer.get(binding, 0.0)) - delta
 					if timer[binding] <= 0.0:
 						timer[binding] += rate
-						input.press_first(repeats)
+						input.press_first(repeats, "joy%d" % device)
 			state[binding] = on
 		var source := "joy%d" % device
 		for action: String in dev["bindings"]:
@@ -193,12 +208,15 @@ func devices_label() -> String:
 
 
 ## The stick bound to `action` (its "<axis>+" binding; "-" turns it round) of the controller moved
-## furthest out of `dead_zone` (0 to 1): [found, its place -1 to 1]; found is false with no such
-## stick connected, bound and seen at rest.
+## furthest out of `dead_zone` (0 to 1), of those whose `action` is not another player's (routed
+## away): [found, its place -1 to 1]; found is false with no such stick connected, bound and seen at
+## rest.
 func stick(action: String, dead_zone: float) -> Array:
 	var found := false
 	var best := 0.0
 	for device: int in _devices:
+		if input.routed_action("joy%d" % device, action) != action:
+			continue  # another player's controller (InputRouter.route_source: split screen)
 		var dev: Dictionary = _devices[device]
 		var axis := ""
 		var sign := 1.0
@@ -257,6 +275,67 @@ func stop_rumble(device := -1) -> void:
 		Input.stop_joy_vibration(d)
 
 
+func set_lights(on: bool) -> void:
+	lights_on = on
+	_save("lights", on)
+	_lights.clear()
+
+
+## Each controller's light its player's car's colour (the header's Lights), set when it changes.
+func _update_lights() -> void:
+	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
+	if menus == null or not lights_on:
+		return
+	var config := menus.config
+	var own := _car_light(menus, str(config["car"]), int(config["paint"]))
+	var second := Color.BLACK
+	if bool(config.get("human_opponent", false)) and int(config["opponent"]) != 0:
+		var opp := str(config["opp_car"])
+		second = _car_light(menus, opp if opp != "" else str(config["car"]), int(config["opp_paint"]))
+	for device: int in _devices:
+		var colour := second if input.routed_action("joy%d" % device, "race_accelerate") != "race_accelerate" else own
+		if _lights.get(device) != colour and Input.has_joy_light(device):
+			Input.set_joy_light(device, colour)
+		_lights[device] = colour
+
+
+## Car `id`'s light in paint `paint`: its menu shape's faces' palette colours weighted by their area,
+## raised to full brightness (white for a car that cannot be read).
+func _car_light(menus: Menus, id: String, paint: int) -> Color:
+	var key := "%s/%d/%d" % [id, paint, GameFiles.version]  # a plugin's game files change cars
+	if _car_lights.has(key):
+		return _car_lights[key]
+	var colour := Color.WHITE
+	var dir := StuntsData.car_dir(menus.screen.data_dir, id)
+	var shape := StuntsData.load_car_chunk(dir, id, "car0")
+	var palette := menus.screen.palette
+	if shape != null and shape.num_paints > 0 and palette.size() >= 256:
+		var sum := Vector3.ZERO
+		var weight := 0.0
+		for prim: Dictionary in shape.prims:
+			var idx: PackedInt32Array = prim["indices"]
+			var type := int(prim["type"])
+			if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
+				continue  # particles, lines, spheres and wheels have no face to weigh
+			var material := int((prim["materials"] as PackedByteArray)[paint % shape.num_paints])
+			if material < MaterialColors.PATTERN_MASK.size() and int(MaterialColors.PATTERN_MASK[material]) == 0:
+				continue  # see-through
+			var area := 0.0
+			for k in range(1, idx.size() - 1):
+				area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
+			var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
+			var c := palette[index & 0xFF]
+			sum += Vector3(c.r, c.g, c.b) * area
+			weight += area
+		if weight > 0.0:
+			var mean := sum / weight
+			var top := maxf(mean.x, maxf(mean.y, mean.z))
+			if top > 0.0:
+				colour = Color(mean.x / top, mean.y / top, mean.z / top)
+	_car_lights[key] = colour
+	return colour
+
+
 func set_rumble(on: bool) -> void:
 	rumble_on = on
 	_save("rumble", on)
@@ -311,10 +390,14 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	_rebuild()
 
 
-## Every action's controller bindings back to the controllers' own.
-func reset_bindings() -> void:
-	user_bindings = {}
-	_save("bindings", {})
+## Every action's controller bindings back to the controllers' own, or only those of `actions`.
+func reset_bindings(actions: Variant = null) -> void:
+	if actions == null:
+		user_bindings = {}
+	else:
+		for action: String in actions:
+			user_bindings.erase(action)
+	_save("bindings", user_bindings.duplicate(true))
 	_rebuild()
 
 
@@ -347,6 +430,7 @@ func settle(device: int) -> void:
 
 
 func _on_joy_changed(device: int, connected: bool) -> void:
+	_lights.erase(device)  # set again (a controller connected anew shows its own colour)
 	if connected:
 		_connect(device)
 	else:

@@ -67,6 +67,13 @@ var penalty := 0
 var impact_speed := 0
 var top_speed := 0
 var jump_count := 0
+## A second player's (CarSim.two_players, not in the original): its speed2 added up, its speed at its
+## crash, its highest speed (top_speed then the player's alone), its jumps and its penalty.
+var o_trav_dist := 0
+var o_impact_speed := 0
+var o_top_speed := 0
+var o_jump_count := 0
+var o_penalty := 0
 ## gState_*: the statistics as update_crash_state last copied them (the evaluation screen reads these).
 var stats := {}
 ## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
@@ -99,6 +106,11 @@ func reset(sign_count: int) -> void:
 	impact_speed = 0
 	top_speed = 0
 	jump_count = 0
+	o_trav_dist = 0
+	o_impact_speed = 0
+	o_top_speed = 0
+	o_jump_count = 0
+	o_penalty = 0
 	stats = {}
 	end_kind = 0
 	end_ticks = 0
@@ -121,7 +133,9 @@ func copy_stats() -> void:
 		return
 	stats = {"trav_dist": trav_dist, "frame": game_frame, "total_finish": total_finish, "field_144": field_144,
 		"p_end_frame": p_end_frame, "o_end_frame": o_end_frame, "penalty": penalty,
-		"impact_speed": impact_speed, "top_speed": top_speed, "jump_count": jump_count}
+		"impact_speed": impact_speed, "top_speed": top_speed, "jump_count": jump_count,
+		"o_trav_dist": o_trav_dist, "o_impact_speed": o_impact_speed, "o_top_speed": o_top_speed,
+		"o_jump_count": o_jump_count, "o_penalty": o_penalty}
 
 
 func set_input_mode(mode: int) -> void:

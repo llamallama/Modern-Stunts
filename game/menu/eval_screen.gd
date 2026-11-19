@@ -8,7 +8,9 @@ extends RefCounted
 ## says (OPPn's v/d texts, picked at random, word-wrapped in FONTN), else the track's high score
 ## table. A time better than the table's last asks for a name (enter_hiscore) and goes in the .HIG
 ## file, unless the track on disk differs from the one raced ("High score table is unavailable!") or a
-## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original).
+## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original). A second
+## player's race (CarSim.human; not in the original): the player's statistics in the upper panel and the
+## second player's in the lower (RaceState's o_ counts), no driver's animation or words, no table.
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
 ## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
@@ -73,29 +75,53 @@ func _run(config: Dictionary) -> int:
 	wnd.clear(0)
 	CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	CarMenu.draw_button(wnd, null, "", 0, 0x65, 0x140, 0x63, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-	# the statistics
-	var y := 0x6B
-	var text := _t("elt")
-	if total != 0:
-		text += GameFont.format_time(total - penalty, fps, true)
-		y = _line(wnd, text, y)
-		if penalty != 0:
-			y = _line(wnd, _t("ppt") + GameFont.format_time(penalty, fps, true), y)
-	else:
-		y = _line(wnd, text + _t("dnf"), y)
+	# the statistics; a second player's race (CarSim.human, not in the original): the player's in the
+	# upper panel, the second player's in the lower, under "Player 1" / "Player 2" (" wins!" the winner)
+	var two := view != null and view.race != null and view.race.opponent != null and view.race.opponent.human
 	var outcome := 2  # var_18: 0 the player won, 1 the opponent, 2 neither
-	if opponent != 0:
+	if two:
 		if field_144 == 0:
-			text = _t("olt") + _t("dnf")
 			if total != 0:
 				outcome = 0
 		elif total == 0 or field_144 < total:
-			text = _t("owt") + GameFont.format_time(field_144, fps, true)
 			outcome = 1
 		else:
-			text = _t("olt") + GameFont.format_time(field_144, fps, true)
 			outcome = 0
-		y = _line(wnd, text, y)
+		_player_stats(wnd, 0x0C, 1, outcome == 0, total, penalty, p_end, stats, "", fps)
+		_player_stats(wnd, 0x69, 2, outcome == 1, field_144, int(stats.get("o_penalty", 0)), o_end, stats, "o_", fps)
+	else:
+		var y := 0x6B
+		var text := _t("elt")
+		if total != 0:
+			text += GameFont.format_time(total - penalty, fps, true)
+			y = _line(wnd, text, y)
+			if penalty != 0:
+				y = _line(wnd, _t("ppt") + GameFont.format_time(penalty, fps, true), y)
+		else:
+			y = _line(wnd, text + _t("dnf"), y)
+		if opponent != 0:
+			if field_144 == 0:
+				text = _t("olt") + _t("dnf")
+				if total != 0:
+					outcome = 0
+			elif total == 0 or field_144 < total:
+				text = _t("owt") + GameFont.format_time(field_144, fps, true)
+				outcome = 1
+			else:
+				text = _t("olt") + GameFont.format_time(field_144, fps, true)
+				outcome = 0
+			y = _line(wnd, text, y)
+		var average := 0
+		if p_end != 0:
+			average = ((int(stats.get("trav_dist", 0)) / p_end) >> 8) & 0xFFFF
+		y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
+		var impact := int(stats.get("impact_speed", 0))
+		if impact != 0:
+			y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
+		y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get("top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
+		var jumps := int(stats.get("jump_count", 0))
+		if jumps != 0:
+			_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
 	if outcome == 0:
 		menus.file_load_audiores("skidvict", "skidms", "VICT")
 	else:
@@ -103,17 +129,8 @@ func _run(config: Dictionary) -> int:
 	var with_opponent := opponent  # var_16
 	if outcome == 2 and p_end != o_end:
 		with_opponent = 0
-	var average := 0
-	if p_end != 0:
-		average = ((int(stats.get("trav_dist", 0)) / p_end) >> 8) & 0xFFFF
-	y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
-	var impact := int(stats.get("impact_speed", 0))
-	if impact != 0:
-		y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
-	y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get("top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
-	var jumps := int(stats.get("jump_count", 0))
-	if jumps != 0:
-		_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
+	if two:
+		with_opponent = 0  # not the stand-in driver's animation and words
 	var letter := "d"
 	if with_opponent != 0:
 		_pick_texts(outcome, total)
@@ -208,10 +225,10 @@ func _run(config: Dictionary) -> int:
 				await _enter_hiscore(wnd, config, new_time, 0)
 				table = 0
 				first_blit = -2
-			elif table == 0xFF:
+			elif table == 0xFF and not two:
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog._trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
-			else:
+			elif not two:
 				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		# loc_13FDA: the buttons
 		var drawn := 1
@@ -284,6 +301,29 @@ func _run(config: Dictionary) -> int:
 func _line(wnd: Bitmap8, text: String, y: int) -> int:
 	Menus.draw_outlined(wnd, _font, text, Dialog._trunc_half(320 - _font.text_width(text)), y, Dialog.DIALOG_FNT_COLOUR, 0)
 	return y + 10
+
+
+## A second player's race: one player's statistics from row `y` (prefix "o_" the second player's
+## counts), as the lower panel's lines, under the player's name.
+func _player_stats(wnd: Bitmap8, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, stats: Dictionary, prefix: String, fps: int) -> void:
+	y = _line(wnd, ("Player %d wins!" if won else "Player %d") % seat, y)
+	if finish != 0:
+		y = _line(wnd, _t("elt") + GameFont.format_time(finish - pen, fps, true), y)
+		if pen != 0:
+			y = _line(wnd, _t("ppt") + GameFont.format_time(pen, fps, true), y)
+	else:
+		y = _line(wnd, _t("elt") + _t("dnf"), y)
+	var average := 0
+	if end_frame != 0:
+		average = ((int(stats.get(prefix + "trav_dist", 0)) / end_frame) >> 8) & 0xFFFF
+	y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
+	var impact := int(stats.get(prefix + "impact_speed", 0))
+	if impact != 0:
+		y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
+	y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get(prefix + "top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
+	var jumps := int(stats.get(prefix + "jump_count", 0))
+	if jumps != 0:
+		_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
 
 
 func _t(id: String) -> String:
