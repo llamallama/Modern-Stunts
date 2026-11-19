@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's opponent_op (seg001.asm, translated by tools/gen_bto.py with update_car_speed,
 ## update_grip, car_car_speed_adjust_maybe and update_player_state, run in BtoVm) next to
 ## CarSim.opponent_op and compares the opponent after every tick: position, angles, engine and
@@ -53,7 +53,7 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	if OS.get_environment("RPL") != "":
 		_run_rpl(dir)
@@ -69,7 +69,7 @@ func _init() -> void:
 	var track := _load_track(dir)
 	if track == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	var drivers := OpponentData.numbers(dir)
 	if OS.get_environment("OPP") != "":
@@ -114,7 +114,7 @@ func _init() -> void:
 			missing.append(k)
 	if not missing.is_empty():
 		print("cases that never came up: %s" % str(missing))
-	quit(0 if _bad == 0 else 1)
+	finish(0 if _bad == 0 else 1)
 
 
 ## MODE=intro: the 3D intro's drive (IntroDrive: init_plantrak's loop, game_inputmode 2, no opponent
@@ -128,7 +128,7 @@ func _run_intro(dir: String, ticks: int) -> void:
 	var track := _load_track(dir)
 	if track == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = _map.vm
@@ -150,15 +150,15 @@ func _run_intro(dir: String, ticks: int) -> void:
 		_hook(1)
 	var at := drive.car_position()
 	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
-	quit(0 if _bad == 0 else 1)
+	finish(0 if _bad == 0 else 1)
 
 
-## The car file's simd chunk, or an empty one after quit(2) when it cannot be read.
+## The car file's simd chunk, or an empty one after finish(2) when it cannot be read.
 func _simd_chunk(path: String) -> PackedByteArray:
 	var res := ResFile.load_file(path)
 	if res == null or not res.chunks.has("simd"):
 		print("no simd in ", path)
-		quit(2)
+		finish(2)
 		return PackedByteArray()
 	return res.chunks["simd"]
 
@@ -175,7 +175,7 @@ func _run_rpl(dir: String) -> void:
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
 	if r == null:
 		print("cannot read the replay ", path)
-		quit(2)
+		finish(2)
 		return
 	var car_dir := StuntsData.car_dir(dir, r.player_car)
 	var car := CarData.load_car(car_dir, r.player_car)
@@ -211,7 +211,7 @@ func _run_rpl(dir: String) -> void:
 	var p := _race.player
 	print("end: frame %d, crash %d %s, finish frame %d" % [_race.state.game_frame, p.crash_state, p.crash_why, p.finish_frame])
 	print("%d ticks compared, %d differ; fields %s" % [_compared, _bad, str(_fields_bad)])
-	quit(0 if _bad == 0 else 1)
+	finish(0 if _bad == 0 else 1)
 
 
 ## The fields of the player's CARSTATE that player_op's update_car_speed, upd_statef20_from_steer_input
