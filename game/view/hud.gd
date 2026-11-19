@@ -52,6 +52,12 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
+## The dashboard's sprite (null before build or with no dashboard), which a plugin may move or
+## stretch after the Hud's update.
+func dash_sprite() -> TextureRect:
+	return _dash_sprite
+
+
 ## The overlays for this picture, after the car and the camera are placed.
 func update() -> void:
 	update_explosion()
