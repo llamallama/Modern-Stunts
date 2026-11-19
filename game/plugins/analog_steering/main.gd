@@ -1,7 +1,7 @@
 extends StuntsPlugin
 ## The analog steering plugin (res://plugins/analog_steering/, off until switched on: plugin.cfg's
-## default_on; not in the original): a controller's stick steers the player's car towards its angle
-## (a split screen's second player steers by its buttons; its controller's stick is left out).
+## default_on; not in the original): a controller's stick steers the player's car towards its angle,
+## and a second player's controller's (a split screen's) the second player's car (CarSim.human).
 ## No flags or env vars; its option is in user://settings.cfg's [plugin.analog_steering]: dead_zone
 ## (0 to 50 % of the stick's travel, 15; also on the Controls pages).
 ## A sim plugin (its races enter no high score table, its replays need it), so it switches only
@@ -14,8 +14,12 @@ extends StuntsPlugin
 ## moves it while the key that way is held (the speed's step from SteerTable, four times across the
 ## centre, the original's clamps) and stops on it; the stick in its dead zone leaves the tick to the
 ## original (the keys, the wheel's return). A stick out of its dead zone goes before the keys.
+## A second player's: the stick bound to the action that is the second player's copy of Steer right
+## (add_action's "mirrors": the split screen plugin's), of the controllers that give it (the player's
+## route it away), as the tick value "analog_steering.steer2"; none without such an action.
 
 const STEER_VALUE := "analog_steering.steer"
+const STEER2_VALUE := "analog_steering.steer2"
 const STEER_BITS := 8
 const DEAD_ZONE := "dead_zone"
 
@@ -23,6 +27,7 @@ const DEAD_ZONE := "dead_zone"
 func _plugin_loaded() -> void:
 	wrap_routine("upd_statef20_from_steer_input", _analog_steer)
 	game.input.add_tick_value(STEER_VALUE, STEER_BITS, info.id)
+	game.input.add_tick_value(STEER2_VALUE, STEER_BITS, info.id)
 
 
 func _menus_ready(menus: Menus) -> void:
@@ -41,18 +46,35 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 	var pads: Controllers = game.controllers
 	if pads == null or pads.capturing:
 		input.set_tick_value(STEER_VALUE, 0)
+		input.set_tick_value(STEER2_VALUE, 0)
 		return
-	var stick: Array = pads.stick("race_right", dead_zone() / 100.0)
-	input.set_tick_value(STEER_VALUE, 128 + roundi(float(stick[1]) * 127.0) if stick[0] else 0)
+	input.set_tick_value(STEER_VALUE, _stick_value(pads, "race_right"))
+	var copy := _copy_of(input, "race_right")
+	input.set_tick_value(STEER2_VALUE, _stick_value(pads, copy) if copy != "" else 0)
 
 
-## upd_statef20_from_steer_input wrapped (the player's car, each tick): the tick's stick (its
-## recorded tick value) as the header says, else the original.
+## The tick value of the stick bound to `action`: 0 none, else 128 + its place, -127 to 127.
+func _stick_value(pads: Controllers, action: String) -> int:
+	var stick: Array = pads.stick(action, dead_zone() / 100.0)
+	return 128 + roundi(float(stick[1]) * 127.0) if stick[0] else 0
+
+
+## The action that is another player's copy of `action` (add_action's "mirrors"), "" for none.
+static func _copy_of(input: InputRouter, action: String) -> String:
+	for a: String in input.order:
+		if str(input.actions[a].get("mirrors", "")) == action:
+			return a
+	return ""
+
+
+## upd_statef20_from_steer_input wrapped (the player's car and a second player's, each tick): the
+## tick's stick (its recorded tick value) as the header says, else the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
-	if car.is_opponent:  # a second player's car (CarSim.human) steers by its own keys
+	if car.is_opponent and not car.human:
 		original.call(car, steer)
 		return
-	var raw := game.input.tick_value(STEER_VALUE, STEER_BITS, car.state.plugin_bits) if game != null and game.input != null else 0
+	var value := STEER2_VALUE if car.is_opponent else STEER_VALUE
+	var raw := game.input.tick_value(value, STEER_BITS, car.state.plugin_bits) if game != null and game.input != null else 0
 	if raw == 0 or raw == 128:
 		original.call(car, steer)
 		return
