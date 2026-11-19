@@ -416,7 +416,13 @@ func _contact(race: Race, source: Dictionary, what: String, spec: Dictionary, ca
 
 ## The two points are within `reach` (polarRadius3D in 16 bit words, as the cars' own checks).
 static func _near(a: Vector3i, b: Vector3i, reach: int) -> bool:
-	var d := Vector3i(CarSim._s16(a.x - b.x), CarSim._s16(a.y - b.y), CarSim._s16(a.z - b.z))
+	var d := Vector3i(_s16(a.x - b.x), _s16(a.y - b.y), _s16(a.z - b.z))
 	if absi(d.x) > reach or absi(d.y) > reach or absi(d.z) > reach:
 		return false
 	return BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) <= reach
+
+
+## `v` as a signed 16 bit word.
+static func _s16(v: int) -> int:
+	v &= 0xFFFF
+	return v - 0x10000 if v >= 0x8000 else v
