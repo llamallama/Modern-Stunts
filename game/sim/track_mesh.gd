@@ -123,6 +123,7 @@ void fragment() {
 const HATCH_UNIFORM := "uniform int hatch_masks[129];\n"
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
+static var _shaders := {}  # _shader's, by code
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
@@ -135,16 +136,22 @@ var _sector_materials := {}
 func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
-	var opaque := Shader.new()
-	opaque.code = SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""]
+	var opaque := _shader(SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
 	_material.shader = opaque
-	var hatch := Shader.new()
-	hatch.code = SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE]
+	var hatch := _shader(SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.shader = hatch
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	var line := Shader.new()
-	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
+	var line := _shader(LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch])
 	_line_material.shader = line
+
+
+## One Shader per code for every TrackMesh, so a new race does not compile them again.
+static func _shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var shader := Shader.new()
+		shader.code = code
+		_shaders[code] = shader
+	return _shaders[code]
 
 
 ## How thick lines are: 1 / div of the view's height (x for lines nearer upright, y for the rest);
