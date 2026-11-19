@@ -320,8 +320,8 @@ void BtoCore::timer_tick() {
 	int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
 	w16(counter_at, count & 0xFFFF);
 	w16(counter_at + 2, count >> 16);
-	auto callbacks = timer_callbacks;
-	for (const auto &cb : callbacks) {
+	tick_callbacks.assign(timer_callbacks.begin(), timer_callbacks.end());  // no allocation once grown
+	for (const auto &cb : tick_callbacks) {
 		call_far_proc(cb.first, cb.second, {});
 	}
 	if (waiting) {
