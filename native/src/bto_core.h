@@ -95,6 +95,9 @@ private:
 	void pause_if_blocked();
 	int64_t r32u(int64_t a);
 	uint8_t scratch = 0;
+	std::vector<std::pair<int64_t, int64_t>> tick_callbacks;  // timer_tick's copy, its storage kept
+	bool running = false;  // in run(): its first error stops the routine and is the only one reported
+	bool faulted = false;
 
 	uint8_t &at(int64_t a);
 	void put(int64_t a, int64_t v);

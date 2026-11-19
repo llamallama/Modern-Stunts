@@ -234,11 +234,14 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
+	var by_rotation := {}  # the camera's forward in each rotation's shape frame, once per frame
 	for object in placed:
 		var p: Vector3 = object.node.position
 		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
 		var limit: int = object.unk * 2
-		var in_object: Vector3 = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
+		if not by_rotation.has(object.rotation):
+			by_rotation[object.rotation] = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
+		var in_object: Vector3 = by_rotation[object.rotation]
 		var sector := -1
 		if (in_object.y <= 0.0 or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
 			sector = _view_sector(in_object)

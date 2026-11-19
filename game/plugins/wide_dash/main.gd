@@ -212,10 +212,10 @@ func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 ## Stretch: the Hud's dashboard sprite across the whole window (the Hud puts it back in the middle
 ## 4:3 at its next update, before this runs again).
 func _stretch(view: TrackView, size: Vector2, rect: Rect2) -> void:
-	var sprite: Variant = view.hud.get("_dash_sprite") if view.hud != null else null
-	if sprite is TextureRect:
-		(sprite as TextureRect).position = Vector2.ZERO
-		(sprite as TextureRect).size = Vector2(size.x, rect.size.y)
+	var sprite: TextureRect = view.hud.dash_sprite() if view.hud != null else null
+	if sprite != null:
+		sprite.position = Vector2.ZERO
+		sprite.size = Vector2(size.x, rect.size.y)
 
 
 static func _drop(s: Sides) -> void:

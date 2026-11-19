@@ -50,6 +50,11 @@ func _init() -> void:
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
 	_f = BtoData.STRUCTS["CARSTATE"]
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	if OS.get_environment("RPL") != "":
 		_run_rpl(dir)
 		return
@@ -58,9 +63,14 @@ func _init() -> void:
 		_run_intro(dir, ticks)
 		return
 	var car := CarData.load_car(dir, "COUN")
-	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
+	var simd := _simd_chunk(dir + "CARCOUN.RES")
+	if simd.is_empty():
+		return
 	var track := _load_track(dir)
-	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	var drivers := OpponentData.numbers(dir)
 	if OS.get_environment("OPP") != "":
 		drivers = PackedInt32Array()
@@ -111,9 +121,16 @@ func _init() -> void:
 ## type) on TRACK, compared each tick as the others.
 func _run_intro(dir: String, ticks: int) -> void:
 	var car := CarData.load_car(dir, "COUN")
-	var simd: PackedByteArray = ResFile.load_file(dir + "CARCOUN.RES").chunks["simd"]
+	var simd := _simd_chunk(dir + "CARCOUN.RES")
+	if simd.is_empty():
+		return
 	var pre := ResFile.load_file(dir + "GAME.PRE")
-	_map = TrackMap.create(_load_track(dir), pre.chunks["wall"], pre.chunks["plan"])
+	var track := _load_track(dir)
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
+	_map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = _map.vm
 	var drive := IntroDrive.new(_map, car)
 	_load_simd("simd_player", "td04_aerotable_pl", simd, car)
@@ -136,6 +153,16 @@ func _run_intro(dir: String, ticks: int) -> void:
 	quit(0 if _bad == 0 else 1)
 
 
+## The car file's simd chunk, or an empty one after quit(2) when it cannot be read.
+func _simd_chunk(path: String) -> PackedByteArray:
+	var res := ResFile.load_file(path)
+	if res == null or not res.chunks.has("simd"):
+		print("no simd in ", path)
+		quit(2)
+		return PackedByteArray()
+	return res.chunks["simd"]
+
+
 ## TRACK, a file in tracks/, or the game's DEFAULT.TRK.
 func _load_track(dir: String) -> Track:
 	var track_name := OS.get_environment("TRACK")
@@ -146,9 +173,15 @@ func _load_track(dir: String) -> Track:
 func _run_rpl(dir: String) -> void:
 	var path := OS.get_environment("RPL")
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
+	if r == null:
+		print("cannot read the replay ", path)
+		quit(2)
+		return
 	var car_dir := StuntsData.car_dir(dir, r.player_car)
 	var car := CarData.load_car(car_dir, r.player_car)
-	var simd: PackedByteArray = ResFile.load_file(car_dir.path_join("CAR%s.RES" % r.player_car)).chunks["simd"]
+	var simd := _simd_chunk(car_dir.path_join("CAR%s.RES" % r.player_car))
+	if simd.is_empty():
+		return
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var driver: OpponentData = null
 	var opp_car: CarData = null

@@ -175,7 +175,7 @@ static func _pick(screen: MenuScreen, chars: PackedByteArray, starts: Array[int]
 			for j in n:
 				var fg := DIALOG_FNT_COLOUR
 				var bg := BACK_COLOUR
-				if not extra.is_empty() and extra[j] != 0:
+				if _off(extra, j):
 					fg = GREY_COLOUR
 				elif j == sel:
 					fg = BACK_COLOUR
@@ -188,7 +188,7 @@ static func _pick(screen: MenuScreen, chars: PackedByteArray, starts: Array[int]
 		await screen.frame()
 		var key := screen.input_checking(screen.timer_get_delta())
 		var hit := screen.hit_test(n, bx1, bx2, by1, by2)
-		if hit != -1 and (extra.is_empty() or extra[hit] == 0):
+		if hit != -1 and not _off(extra, hit):
 			sel = hit
 		if n == 2 and key != 0:
 			var k := _lower(key)
@@ -207,16 +207,27 @@ static func _pick(screen: MenuScreen, chars: PackedByteArray, starts: Array[int]
 				await screen.check_input()
 				break
 			MenuScreen.KEY_UP_CODE, MenuScreen.KEY_LEFT_CODE:
-				while true:
+				var from := sel
+				for _i in n:  # every button greyed: the selection stays
 					sel = n - 1 if sel == 0 else sel - 1
-					if extra.is_empty() or extra[sel] == 0:
+					if not _off(extra, sel):
 						break
+				if _off(extra, sel):
+					sel = from
 			MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_DOWN_CODE:
-				while true:
+				var from := sel
+				for _i in n:
 					sel = 0 if sel + 1 >= n else sel + 1
-					if extra.is_empty() or extra[sel] == 0:
+					if not _off(extra, sel):
 						break
+				if _off(extra, sel):
+					sel = from
 	return -1 if sel == 0xFF else sel
+
+
+## Button j greyed: a non-zero extra[j] (none past the end of extra).
+static func _off(extra: Array, j: int) -> bool:
+	return j >= 0 and j < extra.size() and extra[j] != 0
 
 
 ## g_ascii_props bit 0 (upper case) gives the lower-case letter.

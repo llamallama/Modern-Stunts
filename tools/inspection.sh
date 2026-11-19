@@ -3,7 +3,7 @@
 # and the ones in cars/), then every picture opened in one Loupe window (arrow keys flip between cars).
 # Top row: front-right, front-left, rear-right, rear-left at 45 degrees; bottom row: the same four at 28
 # degrees off the nose or tail. Camera 15 degrees up, 1.45 bounding radii away (game/gallery.gd VIEWS).
-# Renders JOBS cars at once (default half the threads), fewer while the load is high. With car ids as arguments
+# Renders JOBS cars at once (default half the threads), leaving HEADROOM free (tools/headroom.sh). With car ids as arguments
 # only those cars. For comparisons: INSPECTION_BIN=<build> INSPECTION_OUT=<dir> INSPECTION_FLAGS=--cloud-random=5
 # INSPECTION_NO_VIEW=1 (fixed clouds make runs repeatable). Pictures: scratch/inspection/<ID>.png. STUNTS_DIR
 # defaults to ~/Downloads/stunts. Run from anywhere.
@@ -33,18 +33,9 @@ if [ $# -gt 0 ]; then IDS="$*"; else
   fi
 fi
 VIEWS=(front_right_45 front_left_45 rear_right_45 rear_left_45 front_right_28 front_left_28 rear_right_28 rear_left_28)
-# Several game windows at once (JOBS, default half the threads), fewer while the system load is high.
-JOBS=${JOBS:-$(( $(nproc) / 2 ))}
-wait_slot() {  # until fewer than JOBS renders run and the load average is below the thread count
-  while true; do
-    local running load
-    running=$(jobs -rp | wc -l)
-    load=$(cut -d. -f1 /proc/loadavg)
-    if [ "$running" -ge "$JOBS" ]; then wait -n
-    elif [ "$running" -gt 0 ] && [ "$load" -ge "$(nproc)" ]; then sleep 1
-    else return; fi
-  done
-}
+source tools/headroom.sh  # LOAD_MAX, wait_slot
+JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
+cap_game_threads
 render() {  # the gallery's eight views of car $1
   local id=$1
   rm -rf "$OUT/g_$id"
@@ -60,6 +51,7 @@ TODO=$IDS
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
+  cap_game_threads
   for id in $TODO; do wait_slot; render "$id" & done
   wait
   RETRY=""

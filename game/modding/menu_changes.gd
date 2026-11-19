@@ -123,6 +123,23 @@ func undo(menus: Menus, owner: String) -> void:
 					_splice(func(o: Array) -> bool: return o[0] == "entry_set" and is_same(o[2], e) and o[3] == key and _same(o[4], c[5]), {4: c[4], 6: c[6]})
 
 
+## The plugin whose code put field `key` of `entry` (an entry of one of the tables, by identity)
+## there: the last one that set it on another's entry, else the one that added the entry; "" for
+## the core's.
+func owner_of(entry: Dictionary, key: String) -> String:
+	var adder := ""
+	var setter := ""
+	for owner: String in changes:
+		for c: Array in changes[owner]:
+			if c.size() < 3 or not (c[2] is Dictionary) or not is_same(c[2], entry):
+				continue
+			if c[0] == "entry_add":
+				adder = owner
+			elif c[0] == "entry_set" and c[3] == key:
+				setter = owner
+	return setter if setter != "" else adder
+
+
 ## Every plugin's changes forgotten (PluginHost.shutdown).
 func clear() -> void:
 	changes = {}

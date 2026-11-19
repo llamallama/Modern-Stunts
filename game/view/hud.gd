@@ -22,7 +22,7 @@ var _opponent_explosion_sprite: TextureRect
 ## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
 var crack: WindscreenCrack
 var _crack_sprite: TextureRect
-var _crack_shown := -1
+var _crack_shown := Vector3i(-1, -1, -1)  # the line count and view rows drawn
 var _dash_sprite: TextureRect
 var _timer_sprite: TextureRect
 var _timer_font: GameFont
@@ -50,6 +50,12 @@ var _sink_rect: ColorRect
 
 func _init(view: TrackView) -> void:
 	_view = view
+
+
+## The dashboard's sprite (null before build or with no dashboard), which a plugin may move or
+## stretch after the Hud's update.
+func dash_sprite() -> TextureRect:
+	return _dash_sprite
 
 
 ## The overlays for this picture, after the car and the camera are placed.
@@ -258,6 +264,15 @@ func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: in
 	sprite.visible = true
 
 
+## Puts the image on the sprite, refilling its texture when the size and format match.
+static func _show_image(sprite: TextureRect, image: Image) -> void:
+	var texture := sprite.texture as ImageTexture
+	if texture != null and texture.get_size() == Vector2(image.get_size()) and texture.get_format() == image.get_format() and not image.has_mipmaps():
+		texture.update(image)
+	else:
+		sprite.texture = ImageTexture.create_from_image(image)
+
+
 ## The original draws in 320x200 pixels that the monitor stretches to 4:3, so
 ## one of its pixels is vh / 240 wide and vh / 200 tall here.
 func _original_pixel() -> Vector2:
@@ -328,9 +343,10 @@ func update_crack() -> void:
 	if _view.rig.mode != 0 or crack == null or car.crash_state != 1:
 		return
 	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, _view.race.state.fps)
-	if count != _crack_shown:
-		_crack_shown = count
-		var rows := _view.drive_camera.view_rows()
+	var rows := _view.drive_camera.view_rows()
+	var key := Vector3i(count, rows.x, rows.y)
+	if key != _crack_shown:
+		_crack_shown = key
 		_crack_sprite.texture = ImageTexture.create_from_image(crack.render(count, rows.x, rows.y, _view.data.palette[15], _view.data.palette[0]))
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
@@ -390,7 +406,7 @@ func update_explosion() -> void:
 			continue
 		var px := _original_pixel()
 		var image: Image = drawn.image
-		sprites[i].texture = ImageTexture.create_from_image(image)
+		_show_image(sprites[i], image)
 		sprites[i].position = Vector2(drawn.x * px.x, drawn.y * px.y)
 		sprites[i].size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
 		sprites[i].visible = true
@@ -404,7 +420,7 @@ func update_dashboard() -> void:
 	if not _view.drive_camera.dash_visible():
 		return
 	if _view.dashboard.update(_view.sim.steering_angle, _view.sim.speed, _view.sim.currpm, _view.sim.knob, _view.sim.changing_gear, _view.sim.gear_timer) or _dash_sprite.texture == null:
-		_dash_sprite.texture = ImageTexture.create_from_image(_view.dashboard.image)
+		_show_image(_dash_sprite, _view.dashboard.image)
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
 	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)

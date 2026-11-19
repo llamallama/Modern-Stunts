@@ -1,4 +1,4 @@
-extends RefCounted
+extends BindingSource
 ## The split screen plugin's binding sources for the Controls pages (ControlsMenu.edit; main.gd opens
 ## them from its "Player 2 keys" and "Player 2 buttons" entries): player 1's Race and Cameras groups
 ## with player 1's actions, each standing for its player 2 copy (add_action's "mirrors", real), whose
@@ -6,7 +6,6 @@ extends RefCounted
 ## (ControlsMenu.KeyBindings) or the controller plugin's (pad_bindings.gd). ControlsMenu looks for
 ## clashes in `inner` under the copies' own names. No flags or env vars.
 
-var title := ""
 ## The source the copies' bindings are kept by.
 var inner
 var input: InputRouter

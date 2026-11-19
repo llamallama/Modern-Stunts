@@ -9,7 +9,10 @@ extends RefCounted
 ## the original's horizon and clouds out), and finish() adds its lights and shadows and gives the
 ## default drawings other materials once the race's scene is built (each_mesh walks them; their meshes
 ## change with the animated paints, the view sectors and the brake lights, so a material_overlay or
-## material_override lasts, a surface override does not). No flags or env vars.
+## material_override lasts, a surface override does not). Either one drops the original's visibility,
+## which lives in TrackMesh's vertex shader (the view-sector cull masks, the facing test of one-sided
+## polygons, z-bias children of a hidden parent): a material_override shows the hidden polygons, a
+## material_overlay draws them over the picture. No flags or env vars.
 
 
 ## The race's Environment, before the sky (SkyView.build) takes its background unless own_sky().

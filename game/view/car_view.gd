@@ -14,6 +14,8 @@ var _depth_meshes: Array[ArrayMesh] = []
 var _wheel_mesh := ArrayMesh.new()
 var _lines: MeshInstance3D
 var _wheel_facing := -1
+var _lines_built := false
+var _lines_follow_wheels := false  # a line uses one of the wheel vertices 8-31
 
 
 ## A new car node under `parent` for `car_shape`, with its wheels and lines.
@@ -34,6 +36,12 @@ func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job :=
 	_lines = MeshInstance3D.new()
 	node.add_child(_lines)
 	_wheel_facing = -1
+	_lines_built = false
+	_lines_follow_wheels = false
+	for prim in car_shape.prims:
+		if prim.type == StuntsShape.PRIM_LINE:
+			for index in prim.indices:
+				_lines_follow_wheels = _lines_follow_wheels or (index >= CarWheelShape.FIRST_VERT and index < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS)
 
 
 ## Puts the car at `body` (car_posWorld1 >> 6, original axes) turned by `turn`.
@@ -58,4 +66,7 @@ func update_wheels(sim: CarSim, camera: Camera3D) -> void:
 	if moved or facing != _wheel_facing:
 		_wheel_facing = facing
 		_meshes.update_wheels(_wheel_mesh, shape, paint, facing)
+	# the lines do not depend on the facing, only on the wheel vertices they use
+	if not _lines_built or (moved and _lines_follow_wheels):
+		_lines_built = true
 		_lines.mesh = _meshes.build_lines(shape, paint)

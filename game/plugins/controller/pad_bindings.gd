@@ -1,4 +1,4 @@
-extends RefCounted
+extends BindingSource
 ## The controller plugin's binding source for the game's Controls pages (ControlsMenu.edit; main.gd
 ## opens it from its "Controller buttons" entry): each action's controller buttons and stick
 ## directions, kept by main.gd (settings.cfg [plugin.controller] bindings) and named as the first
@@ -8,14 +8,13 @@ extends RefCounted
 ## leaves it as it was. Another player's copies of an action (add_action's "mirrors") are left to a
 ## page of their own (the split screen plugin's Player 2 buttons). No flags or env vars.
 
-var title := "Controller buttons"  # "Player 1 buttons" with a player 2 (main.gd buttons_title)
 ## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
 var plugin
 
 
 func _init(owner: StuntsPlugin) -> void:
 	plugin = owner
-	title = plugin.buttons_title()
+	title = plugin.buttons_title()  # "Player 1 buttons" with a player 2
 
 
 func bound(action: String) -> Array:

@@ -14,6 +14,10 @@ const PREV_OFFSETS := [Vector2i(0, 0), Vector2i(100, 0), Vector2i(-100, 0), Vect
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	var ids: Array = []
 	if OS.get_environment("IDS") != "":
 		for t in OS.get_environment("IDS").split(","):

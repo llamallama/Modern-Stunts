@@ -66,7 +66,17 @@ func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentDa
 		opponent.opponent_sped0 = driver.sped[0] if driver.sped.size() > 0 else 0
 
 
+## CarSim and its CarWheels hold each other (RefCounted, never collected): the race breaks the cycle
+## when it goes, so its cars (and their track, state and plugins) go with it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for car in cars:
+			if car != null and car.wheels != null:
+				car.wheels.sim = null
+
+
 func _add_car(data: CarData, opponent: bool) -> CarSim:
+	data.num_gears = clampi(data.num_gears, 1, CarData.MAX_GEARS)  # after a plugin's car_data filter too
 	var car := CarSim.new(data, state)
 	car.is_opponent = opponent
 	car.track_map = map
@@ -275,7 +285,8 @@ func record(input: int, bits := 0) -> int:
 		if cvx.size() < CVX_COUNT:
 			cvx.resize(CVX_COUNT)
 		var shift := _cvx_interval()
-		var last := ReplayFile.BUFFER_SIZE / shift - 1
+		# at 10 fps the original walks past its 20 copies (undefined); the port stops at its last one
+		var last := mini(ReplayFile.BUFFER_SIZE / shift, CVX_COUNT) - 1
 		for i in last:
 			cvx[i] = cvx[i + 1] if i + 1 < cvx.size() else null
 			if cvx[i] != null:

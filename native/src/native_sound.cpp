@@ -55,6 +55,11 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 		return true;
 	}
 	using namespace MT32Emu;
+	{  // a second call: the parser goes before the synth it points at
+		std::lock_guard<std::mutex> guard(mutex);
+		midi.reset();
+		synth.reset();
+	}
 	const ROMImage *control = nullptr;
 	const ROMImage *pcm = nullptr;
 	std::vector<const ROMImage *> halves;
@@ -98,12 +103,12 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 	}
 	bool ok = control != nullptr && pcm != nullptr;
 	if (ok) {
-		synth = std::make_unique<Synth>();
-		ok = synth->open(*control, *pcm);
+		auto made = std::make_unique<Synth>();
+		ok = made->open(*control, *pcm);
 		if (ok) {
+			std::lock_guard<std::mutex> guard(mutex);
+			synth = std::move(made);
 			midi = std::make_unique<DefaultMidiStreamParser>(*synth);
-		} else {
-			synth.reset();
 		}
 	}
 	for (const ROMImage *image : images) {

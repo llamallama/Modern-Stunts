@@ -68,7 +68,9 @@ extends RefCounted
 ## around its _plugin_loaded, menus_ready and hooks' callables but the per-frame ones: a core entry it
 ## replaced put back); PluginInfo.reset_runtime, its object let go. Every registry keeps
 ## each entry's owner: the one given, else the plugin whose code runs now (acting: set while the host
-## runs a plugin's _plugin_loaded, _plugin_unloading or a hook's callable). A plugin that counts for
+## runs a plugin's _plugin_loaded, _plugin_unloading, a hook's callable or a sound listener; "" in
+## a plugin's own signal handlers, timers and menu callables, and still the awaiting plugin's while
+## an AWAIT hook's callable awaits, so code that registers there passes its owner, info.id). A plugin that counts for
 ## replays (sim or track layers, a sim_reason, track pieces) switches only outside a race
 ## (switch_problem): a race holds its routines. A plugin loaded live comes last in load order and its
 ## hooks after the others' of the same order. An archive stays mounted when its plugins go off (Godot
@@ -153,7 +155,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
-	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source",
+	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
@@ -470,6 +472,19 @@ func hook_entries(hook_name: String) -> Array:
 ## unloaded now (switch does both).
 func set_enabled(id: String, on: bool) -> void:
 	settings.set_plugin_enabled(id, on)
+
+
+## A warning per key of a plugin's `spec` (an entity kind's, a piece's, a camera's) that `keys`
+## (name -> the Variant types it may be) does not have, or of a type it does not list; `what` names
+## the spec, `owner` the plugin. The spec is used as it is: an unknown key stays, a wrong one reads as
+## its default.
+static func warn_spec(spec: Dictionary, keys: Dictionary, what: String, owner: String) -> void:
+	var tag := "[%s] " % owner if owner != "" else ""
+	for k: Variant in spec:
+		if not keys.has(k):
+			push_warning("%s%s: no key %s (it has %s); left unread." % [tag, what, k, ", ".join(keys.keys())])
+		elif not typeof(spec[k]) in keys[k]:
+			push_warning("%s%s: %s is a %s, not a %s; its default used." % [tag, what, k, type_string(typeof(spec[k])), " or ".join((keys[k] as Array).map(func(t: int) -> String: return type_string(t)))])
 
 
 ## `owner`, or the plugin whose code runs now when it is "" (acting).
@@ -1073,18 +1088,43 @@ func _instantiate(info: PluginInfo) -> void:
 		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
 		return
+	var methods := script.get_script_method_list()
 	for hook in HOOKS:
 		if plugin.has_method("_" + hook):
+			if not _takes_args(methods, "_" + hook, hook_arity(hook)):
+				push_warning("[%s] method _%s does not take the hook's %d argument(s) (%s); not joined." % [info.id, hook, hook_arity(hook), HOOKS[hook]["args"]])
+				continue
 			var fn := Callable(plugin, "_" + hook)
 			# joined already with add_hook (another order): not again
 			if not _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[2] == fn):
 				add_hook(hook, fn, 0, info.id)
-	for method in script.get_script_method_list():
+	for method in methods:
 		var method_name := str(method["name"])
 		if method_name.begins_with("_") and not HOOKS.has(method_name.substr(1)) and not method_name in NOT_HOOKS:
 			var near := _nearest_hook(method_name.substr(1))
 			if near != "":
 				push_warning("[%s] method %s matches no hook (did you mean _%s?)." % [info.id, method_name, near])
+
+
+## The number of arguments hook `hook_name`'s callables are called with: HOOKS' args, which for a
+## FILTER hook already start with its value (run_hook, call_hook, filter_hook, SimPlugins' stages,
+## SimRegistry.filter_car).
+static func hook_arity(hook_name: String) -> int:
+	var args := str(HOOKS[hook_name]["args"]).strip_edges()
+	return 0 if args.is_empty() else args.count(",") + 1
+
+
+## Method `method_name` of `methods` (get_script_method_list: the script's own first, then its base
+## scripts') can be called with `count` arguments (true for a variadic one, and when it is not a
+## script method).
+static func _takes_args(methods: Array, method_name: String, count: int) -> bool:
+	for m: Dictionary in methods:
+		if str(m["name"]) != method_name:
+			continue
+		var most: int = (m["args"] as Array).size()
+		var least: int = most - (m.get("default_args", []) as Array).size()
+		return (int(m.get("flags", 0)) & METHOD_FLAG_VARARG) != 0 or (count >= least and count <= most)
+	return true
 
 
 ## The hook `name` is most likely a typo of (at most two letters off), else "".

@@ -11,7 +11,7 @@ extends StuntsPlugin
 ## Meter (BoostState, one per car, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
 ## sim_tick_end in units of 1/20 s (2 a tick at 10 fps), nothing while the car is crashed:
 ##   loop or corkscrew  FLIP_FILL once the car leaves a loop (0x40, 0x41) or corkscrew (0x55, 0x56,
-##                      0x75-0x7C; the anchor tile through TrackMap._element_at) on which it went upside
+##                      0x75-0x7C; the anchor tile through TrackMap.element_at) on which it went upside
 ##                      down (the body's up below level: the cosines of pitch and roll of opposite sign)
 ##   big air            AIR_FILL per unit off the ground (on_ground false) at a touchdown after
 ##                      BIG_AIR units or more
@@ -187,7 +187,7 @@ func _flip_tile(race: Race, car: CarSim) -> int:
 	var row := (floori(car.wheels.body.z) >> 6) / TrackMap.TILE
 	if col < 0 or row < 0 or col >= TrackMap.SIZE or row >= TrackMap.SIZE:
 		return -1
-	var found: Array = map._element_at(col, row)
+	var found: Array = map.element_at(col, row)
 	if not int(found[0]) in FLIP_ELEMENTS:
 		return -1
 	var centre: Vector2 = found[1]

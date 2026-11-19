@@ -4,24 +4,19 @@ extends RefCounted
 ## with the same methods): the translated sound engine and sound driver in a BtoVm, the card's ports
 ## (the AdLib's chip, Opl2, on 388h/389h; the MT-32's MPU-401 on 330h/331h and the timer chip on
 ## 42h/43h/61h, without the MT-32 itself: it plays silence, for the port log), and the original's timer
-## running the callbacks between samples. It plays through an AudioStreamGenerator filled from a thread
-## of its own (about a third of a core).
+## running the callbacks between samples. The tools render its samples (render); it does not play.
 
 ## timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977, about 99.6 callbacks a second.
 const TIMER_HZ := 1193182.0 / 11977.0
 const OPL_PORT := 0x388
 const MPU_PORT := 0x330
 const MT32_RATE := 32000  # NativeSound.MT32_RATE
-const LATENCY := 0.1  # seconds of samples queued ahead
 
 var vm := BtoVm.new()
 var opl: Object  # Opl2
 var _latch := 0
 var _owed := 0.0  # samples to make before the next timer tick
 var _lock := Mutex.new()
-var _playback: AudioStreamGeneratorPlayback
-var _thread: Thread
-var _running := false
 var _produced := 0
 var _logging := false
 var _log := PackedInt32Array()
@@ -158,37 +153,6 @@ func log_ports(on: bool) -> void:
 
 func port_log() -> PackedInt32Array:
 	return _log
-
-
-func stream() -> AudioStream:
-	var s := AudioStreamGenerator.new()
-	s.mix_rate = sample_rate()
-	s.buffer_length = LATENCY
-	return s
-
-
-func started(playback: AudioStreamPlayback) -> void:
-	_playback = playback
-	_running = true
-	_thread = Thread.new()
-	_thread.start(_fill)
-
-
-func stopped() -> void:
-	if _thread == null:
-		return
-	_running = false
-	_thread.wait_to_finish()
-	_thread = null
-
-
-func _fill() -> void:
-	while _running:
-		var n := _playback.get_frames_available()
-		if n > 0:
-			_playback.push_buffer(render(n))
-		else:
-			OS.delay_msec(4)
 
 
 ## The cards' ports, as NativeSound's (see there).

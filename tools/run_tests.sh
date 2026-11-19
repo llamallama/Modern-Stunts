@@ -8,14 +8,15 @@
 #   full:    also every opponent driver for 1500 ticks, one to its finish, every element, every terrain id and
 #            random drives on all tracks (hours).
 # ONLY=regex runs only the tests whose names match (e.g. ONLY="physics|camera"; the names are the job lines below).
-# Every test runs in one container (started and imported once, podman exec per test), JOBS at once (default three
-# quarters of the threads), fewer while the system load is high.
+# Every test runs in one container (started and imported once, podman exec per test), JOBS at once (default
+# LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
 # STUNTS_DIR is the original game folder (default ~/Downloads/stunts). Run from anywhere.
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.4
+IMAGE=docker.io/barichello/godot-ci:4.7.2
 OUT=scratch/tests
-JOBS=${JOBS:-$(( $(nproc) * 3 / 4 ))}
+source tools/headroom.sh  # LOAD_MAX, wait_slot
+JOBS=${JOBS:-$LOAD_MAX}
 mkdir -p "$OUT"
 CONTAINER="stunts-tests-$$"
 godot_run() {  # name, script, env pairs...
@@ -27,16 +28,6 @@ godot_run() {  # name, script, env pairs...
   local last
   last=$(grep -v "ObjectDB\|cleanup\|resources still\|clear (\|PagedAllocator\|^$" "$OUT/$name.txt" | tail -1 | cut -c1-200)
   if [ $code -eq 0 ] && ! grep -q "SCRIPT ERROR\|Parse Error" "$OUT/$name.txt"; then echo "PASS $name: $last"; else echo "FAIL $name: $last"; fi | tee -a "$OUT/results.log"
-}
-wait_slot() {  # until fewer than JOBS tests run and the load average is below the thread count
-  while true; do
-    local running load
-    running=$(jobs -rp | wc -l)
-    load=$(cut -d. -f1 /proc/loadavg)
-    if [ "$running" -ge "$JOBS" ]; then wait -n
-    elif [ "$running" -gt 0 ] && [ "$load" -ge "$(nproc)" ]; then sleep 1
-    else return; fi
-  done
 }
 job() {  # godot_run in the background once a slot is free (only the names ONLY matches)
   if [ -n "${ONLY:-}" ] && ! [[ $1 =~ $ONLY ]]; then return; fi

@@ -9,12 +9,18 @@ func _init() -> void:
 	var data_dir := OS.get_environment("STUNTS_DIR")
 	var folder := ProjectSettings.globalize_path("res://../tracks/validation")
 	var pre := ResFile.load_file(data_dir.path_join("GAME.PRE"))
+	if pre == null:
+		print("no GAME.PRE in STUNTS_DIR")
+		quit(2)
+		return
 	var names := Array(DirAccess.get_files_at(folder))
 	names.sort()
 	var failed := 0
+	var checked := 0
 	for file in names:
 		if not file.ends_with(".TRK"):
 			continue
+		checked += 1
 		var track := Track.load_file(folder.path_join(file))
 		var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		var code: int = map.setup_error
@@ -22,4 +28,8 @@ func _init() -> void:
 		if code != 0:
 			failed += 1
 	print("%d failed" % failed)
-	quit()
+	if checked == 0:
+		print("no .TRK in tracks/validation")
+		quit(2)
+		return
+	quit(1 if failed else 0)
