@@ -1,44 +1,36 @@
-extends StuntsPlugin
-## The controller plugin (a default plugin, res://plugins/controller/): game controllers feed the
-## game's named actions (InputRouter, game.input) as the keyboard's keys do. No flags or env vars;
-## its options are in user://settings.cfg's [plugin.controller]: bindings (action -> the controller
-## buttons and stick directions bound to it, for the actions changed on the Controls pages) and rumble
-## (on or off).
+class_name Controllers
+extends RefCounted
+## Game controllers (not in the original, whose joystick option is not ported): they feed the game's
+## named actions (InputRouter) as the keyboard's keys do. Game makes one (Game.controllers) after its
+## InputRouter, outside scripted launches, which take no controller; InputRouter.update runs frame
+## each frame before the input_frame hook. No flags or env vars; kept in user://settings.cfg's
+## [controllers]: bindings (action -> the controller buttons and stick directions bound to it, for the
+## actions changed on the Controls pages) and rumble (on or off); the controller plugin's
+## [plugin.controller] ones are taken over once (migrate).
 ##
-## The controllers are data (controllers.json, its _doc says how): one entry each, matched by USB
-## vendor and product or by name, with a mapping string for one Godot's SDL database lacks (added
-## under the controller's own GUID, Input.get_joy_guid, so no GUID needs to be known in advance; an
-## entry with "placeholder" warns that its mapping is a guess), the names of its buttons and its bindings over the
-## defaults. Godot names the buttons by position, so one binding table serves them all.
-## Each frame (input_frame): each binding (a button, or a stick or trigger past the threshold) of each
+## The controllers are data (res://input/controllers.json, its _doc says how): one entry each, matched
+## by USB vendor and product or by name, with a mapping string for one Godot's SDL database lacks
+## (added under the controller's own GUID, Input.get_joy_guid, so no GUID needs to be known in
+## advance; an entry with "placeholder" warns that its mapping is a guess), the names of its buttons
+## and its bindings over the defaults. Godot names the buttons by position, so one binding table
+## serves them all.
+## Each frame (frame): each binding (a button, or a stick or trigger past the threshold) of each
 ## connected controller is read; the actions bound to it are held while it is (InputRouter.set_held,
 ## the race's input bits from the sticks among them), and coming down it is a press (press_first:
 ## the menus' key code, the race's camera keys, Esc, the start sequence), repeated while held in the
 ## menus for the actions in "repeat" (moving through menus, the editor's cursor and scroll bars).
-## The actions are read from game.input when a controller connects and again whenever their number
-## changes (plugins loaded after this one add theirs); a plugin's action is bound to the buttons its
-## add_action names (pad: InputRouter.PAD_BUTTONS, through PAD) until the Controls pages change it. A stick or trigger counts only once it has
-## been seen near its rest (within the threshold), so a raw axis resting at -1 on a controller
-## Godot has no mapping for holds nothing.
-## Rumble: the service "controller.rumble" (rumble(weak, strong, seconds, device = -1: the controller
-## used last), stop_rumble(device = -1)) for other plugins; here a crash, a fall into water and a
-## finish of the player's drive (not a replay or the demo) rumble at the moment they happen
-## (Game.race_end_kind turning from 0, watched each frame).
-## Analog steering (option "steering", a race option, a bool: off by default; "dead_zone", 0 to 50 % of
-## the stick's travel): while it is on the plugin is a sim plugin (no high scores, its replays need it
-## on) and wraps upd_statef20_from_steer_input. Each frame the
-## stick bound to Steer right (its "<axis>+" binding; "-" turns it round) of the controller moved
-## furthest gives the tick value "controller.steer" (InputRouter.add_tick_value, 8 bits, recorded):
-## 0 no stick (none connected, bound or seen at rest), else 128 + the stick's place out of its dead
-## zone, -127 to 127, which makes the target angle place * 240 / 127 (truncated). The wheel
-## moves towards the target as the original moves it while the key that way is held (the speed's step
-## from SteerTable, four times across the centre, the original's clamps) and stops on it; the stick in
-## its dead zone leaves the tick to the original (the keys, the wheel's return). A stick out of its dead
-## zone goes before the keys. A change of setting during a race applies once it is over.
-## The game's Controls pages (ControlsMenu, from the Options menu) get its entries (Menus.add_control):
-## the controllers connected, rumble on or off, the steering, its dead zone and Controller buttons,
-## which shows each action's controller buttons as the game shows its keys (pad_bindings.gd, a
-## binding source for ControlsMenu.edit). The keyboard's keys are the game's own pages.
+## The actions are read from the InputRouter when a controller connects and again whenever their
+## number changes (plugins add theirs); a plugin's action is bound to the buttons its add_action names
+## (pad: InputRouter.PAD_BUTTONS, through PAD) until the Controls pages change it. A stick or trigger
+## counts only once it has been seen near its rest (within the threshold), so a raw axis resting at -1
+## on a controller Godot has no mapping for holds nothing.
+## Rumble: rumble(weak, strong, seconds, device = -1: the controller used last) and stop_rumble, also
+## for plugins (the service "controller.rumble"); a crash, a fall into water and a finish of the
+## player's drive (not a replay or the demo) rumble at the moment they happen (Game.race_end_kind
+## turning from 0, watched each frame; race_event follows Game's race notifications).
+## Sticks for plugins: stick(action, dead_zone) (the analog steering plugin).
+## The Controls pages (ControlsMenu) show the controllers connected, Rumble and Controller buttons
+## (PadBindings, a binding source like the keyboard's).
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -63,18 +55,19 @@ const PAD := {
 	"left_stick_right": "leftx+", "right_stick_up": "righty-", "right_stick_down": "righty+",
 	"right_stick_left": "rightx-", "right_stick_right": "rightx+",
 }
-## Analog steering: the option, the dead zone option, the tick value and its width.
-const STEERING := "steering"
-const DEAD_ZONE := "dead_zone"
-const STEER_VALUE := "controller.steer"
-const STEER_BITS := 8
 ## Every binding name, buttons then stick directions and triggers.
 const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick",
 	"leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright", "misc1", "paddle1", "paddle2",
 	"paddle3", "paddle4", "touchpad", "leftx-", "leftx+", "lefty-", "lefty+", "rightx-", "rightx+",
 	"righty-", "righty+", "lefttrigger", "righttrigger"]
 
-## controllers.json.
+## Where the data is.
+const DATA := "res://input/controllers.json"
+
+var game: Game
+var input: InputRouter
+var settings: GameSettings
+## controllers.json; {} when it cannot be read (then no controller is fed).
 var data := {}
 var threshold := 0.5
 ## Action -> the bindings chosen on the Controls pages (over the controllers' own).
@@ -88,91 +81,77 @@ var capturing := false
 ## armed: axis -> true once seen near its rest}.
 var _devices := {}
 var _repeat := {}
-## game.input's number of actions when the bindings were last built.
+## The InputRouter's number of actions when the bindings were last built.
 var _action_count := -1
 ## The player drives (race_start, race_restart, race_resume; not a replay or the demo) and the
 ## player's end seen so far (Game.race_end_kind).
 var _driving := false
 var _end_kind := 0
-## The steering wrap is on (_apply_steering), and a setting changed during a race waits for its end.
-var _steer_wrapped := false
-var _steer_pending := false
 
 
-func _plugin_loaded() -> void:
-	var d: Variant = read_json("controllers.json")
+func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> void:
+	game = owner
+	input = router
+	settings = game_settings
+	migrate(settings)
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA)) if FileAccess.file_exists(DATA) else null
 	if not (d is Dictionary) or not ((d as Dictionary).get("controllers") is Array):
-		fail("controllers.json is missing or not readable")
+		push_error("[controllers] %s is missing or not readable" % DATA)
 		return
 	data = d
 	threshold = float(data.get("threshold", 0.5))
 	for action in data.get("repeat", []):
 		_repeat[str(action)] = true
-	var saved: Variant = get_option("bindings", {})
+	var saved: Variant = settings.controller_value("bindings", {}) if settings != null else {}
 	user_bindings = (saved as Dictionary).duplicate() if saved is Dictionary else {}
-	rumble_on = bool(get_option("rumble", true))
-	declare_option(STEERING, {"type": "bool", "label": "Analog steering", "default": false, "race": true})
-	declare_option(DEAD_ZONE, {"type": "int", "label": "Stick dead zone %", "min": 0, "max": 50, "step": 5, "default": 15, "race": false})
-	_apply_steering()
-	provide("controller.rumble", self)
+	rumble_on = bool(settings.controller_value("rumble", true)) if settings != null else true
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	for device in Input.get_connected_joypads():
 		_connect(device)
 
 
-func _menus_ready(menus: Menus) -> void:
-	menus.add_control({"id": "controller.devices", "label": _devices_label})
-	menus.add_control({"id": "controller.rumble", "label": func() -> String: return "Rumble: " + ("On" if rumble_on else "Off"),
-		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_rumble(not rumble_on)
-			rumble(0.3, 0.6, 0.3)
-			return null})
-	menus.add_control({"id": "controller.steering", "label": func() -> String: return "Analog steering: " + ("On" if steering() else "Off"),
-		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_steering(not steering())
-			return null})
-	menus.add_control({"id": "controller.dead_zone", "label": func() -> String: return "Stick dead zone: %d%%" % dead_zone(),
-		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_dead_zone((dead_zone() + 5) % 55)
-			return null})
-	menus.add_control({"id": "controller.buttons", "label": "Controller buttons",
-		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
-			# made for each visit, so that it and the plugin do not hold each other
-			await menu.edit((load(path("pad_bindings.gd")) as GDScript).new(self))
-			return null})
+## The controller plugin's settings ([plugin.controller] bindings, rumble) taken over once, its
+## analog steering (steering, dead_zone) given to the analog steering plugin, and the old entries and
+## the plugin's switch forgotten.
+static func migrate(game_settings: GameSettings) -> void:
+	if game_settings == null:
+		return
+	for key in ["bindings", "rumble"]:
+		if game_settings.has_value("plugin.controller", key) and not game_settings.has_value("controllers", key):
+			game_settings.set_controller_value(key, game_settings.plugin_option("controller", key))
+	if game_settings.plugin_option("controller", "steering", false) == true and not game_settings.has_plugin_switch("analog_steering"):
+		game_settings.set_plugin_enabled("analog_steering", true)
+	if game_settings.has_value("plugin.controller", "dead_zone") and not game_settings.has_value("plugin.analog_steering", "dead_zone"):
+		game_settings.set_plugin_option("analog_steering", "dead_zone", game_settings.plugin_option("controller", "dead_zone"))
+	for key in ["bindings", "rumble", "steering", "dead_zone"]:
+		game_settings.forget("plugin.controller", key)
+	game_settings.forget("plugins", "controller")
 
 
-## The Controls page's line of the controllers connected.
-func _devices_label() -> String:
-	var names := PackedStringArray()
-	for device: int in _devices:
-		names.append(str(_devices[device]["entry"].get("name", "Controller")))
-	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
-
-
-func _game_quit() -> void:
+## At quit: no more connection news, no rumble.
+func quit() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 	stop_rumble()
 
 
-## Switched off on the Plugins page: as at quit, and every controller's held actions let go (the host
-## takes its service and its Controls entries away).
-func _plugin_unloading() -> void:
-	_game_quit()
-	for device: int in _devices:
-		game.input.release_source("joy%d" % device)
-	_devices.clear()
+## Game's race notification `hook` (race_start, race_restart, race_resume, replay_start, race_end).
+func race_event(hook: String) -> void:
+	match hook:
+		"race_start", "race_restart", "race_resume":
+			_driving = true
+			_end_kind = game.race_end_kind()
+		"replay_start":
+			_driving = false
+		"race_end":
+			_watch_end()
+			_driving = false
 
 
-func _input_frame(input: InputRouter, delta: float) -> void:
+func frame(delta: float) -> void:
 	_watch_end()
-	if _steer_pending:
-		_apply_steering()
 	if input.order.size() != _action_count:
 		_rebuild()
-	if _steer_wrapped:
-		input.set_tick_value(STEER_VALUE, 0 if capturing else _stick_value())
 	if capturing:
 		return
 	var rate := float(data.get("repeat_rate", 0.08))
@@ -205,62 +184,25 @@ func _input_frame(input: InputRouter, delta: float) -> void:
 			input.set_held(action, source, held)
 
 
-func _option_changed(plugin_id: String, key: String, _value: Variant) -> void:
-	if plugin_id == info.id and key == STEERING:
-		_apply_steering()
+## The Controls page's line of the controllers connected.
+func devices_label() -> String:
+	var names := PackedStringArray()
+	for device: int in _devices:
+		names.append(str(_devices[device]["entry"].get("name", "Controller")))
+	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
 
 
-## The steering setting (settings.cfg's, not a race's) and its dead zone, for the Controls pages.
-func steering() -> bool:
-	var v: Variant = game.settings.plugin_option(info.id, STEERING, false) if game != null and game.settings != null else false
-	return v is bool and v
-
-
-func set_steering(on: bool) -> void:
-	set_option(STEERING, on)
-	_apply_steering()
-
-
-func dead_zone() -> int:
-	return int(get_option(DEAD_ZONE))
-
-
-func set_dead_zone(percent: int) -> void:
-	set_option(DEAD_ZONE, clampi(percent, 0, 50))
-
-
-## The wrap and the tick value there while the setting is not Off, gone while it is (a sim plugin only
-## then); during a race, once it is over.
-func _apply_steering() -> void:
-	if game != null and game.in_race():
-		_steer_pending = true
-		return
-	_steer_pending = false
-	var on := steering()
-	if on == _steer_wrapped:
-		return
-	_steer_wrapped = on
-	if on:
-		wrap_routine("upd_statef20_from_steer_input", _analog_steer)
-		if game != null and game.input != null:
-			game.input.add_tick_value(STEER_VALUE, STEER_BITS, info.id)
-	else:
-		unjoin_routine("upd_statef20_from_steer_input", _analog_steer)
-		if game != null and game.input != null:
-			game.input.remove_tick_value(STEER_VALUE)
-
-
-## This frame's tick value: the stick bound to Steer right of the controller moved furthest out of
-## its dead zone, 128 + its place (-127 to 127); 128 at rest; 0 with no such stick.
-func _stick_value() -> int:
-	var zone := dead_zone() / 100.0
+## The stick bound to `action` (its "<axis>+" binding; "-" turns it round) of the controller moved
+## furthest out of `dead_zone` (0 to 1): [found, its place -1 to 1]; found is false with no such
+## stick connected, bound and seen at rest.
+func stick(action: String, dead_zone: float) -> Array:
 	var found := false
 	var best := 0.0
 	for device: int in _devices:
 		var dev: Dictionary = _devices[device]
 		var axis := ""
 		var sign := 1.0
-		for binding: String in dev["bindings"].get("race_right", []):
+		for binding: String in dev["bindings"].get(action, []):
 			if (binding.ends_with("+") or binding.ends_with("-")) and AXES.has(binding.left(-1)):
 				axis = binding.left(-1)
 				sign = 1.0 if binding.ends_with("+") else -1.0
@@ -273,62 +215,15 @@ func _stick_value() -> int:
 		if not dev["armed"].has(axis):
 			continue
 		found = true
-		var out := 0.0 if absf(a) <= zone else signf(a) * minf((absf(a) - zone) / maxf(1.0 - zone, 0.01), 1.0)
+		var out := 0.0 if absf(a) <= dead_zone else signf(a) * minf((absf(a) - dead_zone) / maxf(1.0 - dead_zone, 0.01), 1.0)
 		if absf(out) > absf(best):
 			best = out
-	return 128 + roundi(best * 127.0) if found else 0
-
-
-## upd_statef20_from_steer_input wrapped (the player's car, each tick): the tick's stick (its
-## recorded tick value) as the header says, else the original.
-func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
-	var raw := game.input.tick_value(STEER_VALUE, STEER_BITS, car.state.plugin_bits) if game != null and game.input != null else 0
-	if not bool(get_option(STEERING)) or raw == 0 or raw == 128:
-		original.call(car, steer)
-		return
-	var target := (raw - 128) * 0xF0 / 127
-	var di := car.steering_angle
-	if di == target:
-		return
-	var ten := car.state.fps == 10
-	var table: Array[int] = SteerTable.TABLE_10 if ten else SteerTable.TABLE
-	var si: int = table[((car.speed2 >> 10) & 0xFC) + (1 if target > di else 2)]
-	if (si > 0 and di < -1) or (si < 0 and di > 1):
-		si <<= 2
-	si = clampi(si, -0xA0, 0xA0) if ten else clampi(si, -0x50, 0x50)
-	di = mini(di + si, target) if si > 0 else maxi(di + si, target)
-	car.steering_angle = clampi(di, -0xF0, 0xF0)
-
-
-func _race_start(_race: Dictionary) -> void:
-	_drive_on()
-
-
-func _race_restart(_race: Dictionary) -> void:
-	_drive_on()
-
-
-func _race_resume(_race: Dictionary) -> void:
-	_drive_on()
-
-
-func _replay_start(_race: Dictionary) -> void:
-	_driving = false
-
-
-func _race_end(_race: Dictionary) -> void:
-	_watch_end()
-	_driving = false
-
-
-func _drive_on() -> void:
-	_driving = true
-	_end_kind = game.race_end_kind()
+	return [found, best]
 
 
 ## The player's crash, fall into water or finish rumbles in the frame it happens.
 func _watch_end() -> void:
-	if not _driving:
+	if not _driving or game == null:
 		return
 	var kind: int = game.race_end_kind()
 	if kind == _end_kind:
@@ -343,7 +238,12 @@ func _watch_end() -> void:
 			rumble(0.25, 0.0, 0.3)  # the finish
 
 
-## Rumble service: controller `device` (-1: the one used last, else every one) shakes for `seconds`,
+func _save(key: String, value: Variant) -> void:
+	if settings != null:
+		settings.set_controller_value(key, value)
+
+
+## Rumble (also the service "controller.rumble" for plugins): controller `device` (-1: the one used last, else every one) shakes for `seconds`,
 ## its weak (high-frequency) and strong (low) motors at 0 to 1; nothing while rumble is off.
 func rumble(weak: float, strong: float, seconds: float, device := -1) -> void:
 	if not rumble_on:
@@ -359,7 +259,7 @@ func stop_rumble(device := -1) -> void:
 
 func set_rumble(on: bool) -> void:
 	rumble_on = on
-	set_option("rumble", on)
+	_save("rumble", on)
 	if not on:
 		stop_rumble()
 
@@ -393,7 +293,7 @@ func bindings_of(action: String, entry: Dictionary) -> Array:
 	if defaults.has(action):
 		return Array(defaults[action])
 	var out := []
-	for button in game.input.pad_defaults(action):
+	for button in input.pad_defaults(action):
 		out.append(PAD[button])
 	return out
 
@@ -407,14 +307,14 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	else:
 		list.append(binding)
 	user_bindings[action] = list
-	set_option("bindings", user_bindings.duplicate(true))  # a copy: the settings would keep this very dictionary, and a later change would then look saved already
+	_save("bindings", user_bindings.duplicate(true))  # a copy: the settings would keep this very dictionary, and a later change would then look saved already
 	_rebuild()
 
 
 ## Every action's controller bindings back to the controllers' own.
 func reset_bindings() -> void:
 	user_bindings = {}
-	set_option("bindings", {})
+	_save("bindings", {})
 	_rebuild()
 
 
@@ -440,7 +340,7 @@ func binding_on(device: int, binding: String) -> bool:
 ## Everything controller `device` holds let go (InputRouter.release_source) and its bindings taken as
 ## they are now, so that a button held stays without a press.
 func settle(device: int) -> void:
-	game.input.release_source("joy%d" % device)
+	input.release_source("joy%d" % device)
 	if _devices.has(device):
 		for binding: String in _devices[device]["by_binding"]:
 			_devices[device]["state"][binding] = binding_on(device, binding)
@@ -451,7 +351,7 @@ func _on_joy_changed(device: int, connected: bool) -> void:
 		_connect(device)
 	else:
 		_devices.erase(device)
-		game.input.release_source("joy%d" % device)
+		input.release_source("joy%d" % device)
 		if last_device == device:
 			last_device = -1
 
@@ -465,14 +365,14 @@ func _connect(device: int) -> void:
 	if mapping != "" and not Input.is_joy_known(device):
 		Input.add_joy_mapping("%s,%s,%s" % [guid, entry.get("name", "Controller"), mapping], true)
 		if entry.has("placeholder"):
-			log_warning("controller %d (%s): its mapping is a placeholder, see controllers.json" % [device, entry.get("name", "")])
-	log_info("controller %d: %s as %s (GUID %s, USB %04x:%04x)" % [device, Input.get_joy_name(device), entry.get("name", "?"), guid, ids.x, ids.y])
+			push_warning("[controllers] controller %d (%s): its mapping is a placeholder, see controllers.json" % [device, entry.get("name", "")])
+	print("[controllers] controller %d: %s as %s (GUID %s, USB %04x:%04x)" % [device, Input.get_joy_name(device), entry.get("name", "?"), guid, ids.x, ids.y])
 	_devices[device] = {"entry": entry, "bindings": {}, "by_binding": {}, "state": {}, "timer": {}, "armed": {}}
 	_rebuild_device(device)
 
 
 func _rebuild() -> void:
-	_action_count = game.input.order.size()
+	_action_count = input.order.size()
 	for device: int in _devices:
 		_rebuild_device(device)
 
@@ -481,7 +381,7 @@ func _rebuild_device(device: int) -> void:
 	var dev: Dictionary = _devices[device]
 	var bindings := {}
 	var by := {}
-	for action in game.input.order:
+	for action in input.order:
 		var list := bindings_of(action, dev["entry"])
 		if list.is_empty():
 			continue
@@ -493,7 +393,7 @@ func _rebuild_device(device: int) -> void:
 	# the actions no longer bound let go
 	for action: String in dev["bindings"]:
 		if not bindings.has(action):
-			game.input.set_held(action, "joy%d" % device, false)
+			input.set_held(action, "joy%d" % device, false)
 	dev["bindings"] = bindings
 	dev["by_binding"] = by
 
