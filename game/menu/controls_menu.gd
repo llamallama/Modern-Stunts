@@ -45,9 +45,9 @@ func run(config: Dictionary) -> Variant:
 		var greyed := []
 		for entry in entries:
 			var label: Variant = entry.get("label", entry.get("id", ""))
-			text += "[%s]" % fit(str((label as Callable).call()) if label is Callable else str(label))
+			text += "[%s]" % fit(str(menus.entry_call(entry, "label")) if label is Callable else str(label))
 			var g: Variant = entry.get("greyed", false)
-			greyed.append(1 if not (entry.get("run") is Callable) or (bool((g as Callable).call()) if g is Callable else bool(g)) else 0)
+			greyed.append(1 if not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g)) else 0)
 		var keys := entries.size()
 		text += "[Keyboard keys]}[Done]"
 		greyed.append_array([0, 0])
@@ -60,7 +60,7 @@ func run(config: Dictionary) -> Variant:
 		if pick == keys:
 			await edit(KeyBindings.new(input))
 		else:
-			var result: Variant = await (entries[pick]["run"] as Callable).call(self, config)
+			var result: Variant = await menus.entry_run(entries[pick], "run", [self, config])
 			if result != null:
 				return result
 	return null
