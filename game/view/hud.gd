@@ -22,7 +22,7 @@ var _opponent_explosion_sprite: TextureRect
 ## The windscreen cracks seen from inside (init_crak): the crack data, its picture and the line count that picture shows.
 var crack: WindscreenCrack
 var _crack_sprite: TextureRect
-var _crack_shown := -1
+var _crack_shown := Vector3i(-1, -1, -1)  # the line count and view rows drawn
 var _dash_sprite: TextureRect
 var _timer_sprite: TextureRect
 var _timer_font: GameFont
@@ -326,9 +326,10 @@ func update_crack() -> void:
 	if _view.race.camera.mode != 0 or crack == null or car.crash_state != 1:
 		return
 	var count := crack.line_count(_view.race.state.game_frame - car.crash_frame, _view.race.state.fps)
-	if count != _crack_shown:
-		_crack_shown = count
-		var rows := _view.drive_camera.view_rows()
+	var rows := _view.drive_camera.view_rows()
+	var key := Vector3i(count, rows.x, rows.y)
+	if key != _crack_shown:
+		_crack_shown = key
 		_crack_sprite.texture = ImageTexture.create_from_image(crack.render(count, rows.x, rows.y, _view.data.palette[15], _view.data.palette[0]))
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
