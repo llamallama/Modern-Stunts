@@ -146,7 +146,7 @@ const FEATURES := {
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
 	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
-	"input": "Game.input (InputRouter): named actions with remappable keys, plugin actions (with default controller buttons a controller plugin binds), devices holding and pressing actions and moving the pointer, the input_frame, action_pressed, action_released and race_input hooks, per-tick plugin action bits",
+	"input": "Game.input (InputRouter): named actions with remappable keys, plugin actions (with default controller buttons the game controllers bind), devices holding and pressing actions and moving the pointer, the input_frame, action_pressed, action_released and race_input hooks, per-tick plugin action bits",
 	"game_files": "GameFiles: plugin.cfg's data / data_below folders, add_data, add_file, add_chunk; whole files or single chunks above or below the original's",
 	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
 	"car_list": "StuntsPlugin.cars: every car there with its id, names and the plugin that added it",
@@ -154,6 +154,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
+	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
 	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
@@ -395,7 +396,7 @@ func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringA
 		if info == null or info.plugin == null:
 			continue  # plugin_problem names the plugin itself
 		if not changes_races(info):
-			# a setting turned off since it was recorded (the controller's steering): what to set, each
+			# a setting turned off since it was recorded (an option a replay recorded on): what to set, each
 			# recorded value the settings no longer have ("Set <label> to <recorded>")
 			var before := lines.size()
 			for key: String in values[id]:

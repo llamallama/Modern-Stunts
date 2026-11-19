@@ -2,7 +2,7 @@
 class_name BindingSource
 extends RefCounted
 ## What ControlsMenu.edit pages through (feature "controls_menu"): one device kind's bindings of the
-## game's actions, kept by the plugin that gives it (the controller plugin's PadBindings). A plugin's
+## game's actions, kept by what gives it (the keyboard's KeyBindings, the controllers' PadBindings, a plugin's own). A plugin's
 ## source extends this and has every method below, or it does not load. No flags or env vars.
 
 ## The pages' title.

@@ -1,17 +1,17 @@
+class_name PadBindings
 extends BindingSource
-## The controller plugin's binding source for the game's Controls pages (ControlsMenu.edit; main.gd
-## opens it from its "Controller buttons" entry): each action's controller buttons and stick
-## directions, kept by main.gd (settings.cfg [plugin.controller] bindings) and named as the first
-## connected controller's entry names them (main.gd binding_label: its names, then common_names).
+## The game controllers' binding source for the Controls pages (ControlsMenu.edit, from its
+## "Controller buttons"): each action's controller buttons and stick directions, kept by Controllers
+## (settings.cfg [controllers] bindings) and named as the first connected controller's entry names
+## them (Controllers.binding_label: its names, then common_names).
 ## Add: a box asks for a button or a stick direction (ControlsMenu adds it, or takes it off, or asks
 ## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
 ## leaves it as it was. No flags or env vars.
 
-## The controller plugin (main.gd), untyped: its own methods are not StuntsPlugin's.
-var plugin
+var plugin: Controllers
 
 
-func _init(owner: StuntsPlugin) -> void:
+func _init(owner: Controllers) -> void:
 	title = "Controller buttons"
 	plugin = owner
 

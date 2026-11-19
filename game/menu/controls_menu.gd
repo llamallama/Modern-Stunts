@@ -3,9 +3,10 @@ extends RefCounted
 ## The Options menu's Controls pages (not in the original, whose Controls picks keyboard, joystick or
 ## mouse: MISC "mid", do_key/joy/mou_restext; a deviation): kind 2 dialogs in the original's look
 ## (Dialog.show), screen "controls". No flags or env vars.
-##   Controls      Menus.controls' entries (plugins'; the controller plugin's controllers, rumble,
-##                 analog steering, dead zone and Controller buttons), Keyboard keys, Done
-##   bindings (edit, for the keyboard here and for any binding source a plugin gives): a list of groups
+##   Controls      the controllers connected (greyed) and Rumble (Game.controllers, none in a
+##                 scripted launch), Menus.controls' entries (plugins'; the analog steering plugin's
+##                 dead zone), Controller buttons (PadBindings), Keyboard keys (KeyBindings), Done
+##   bindings (edit, for the keyboard, the controllers and any binding source a plugin gives): a list of groups
 ##   (race, camera, replay panel, menus, track editor, plugins' actions) and all back to the
 ##   defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
 ##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
@@ -38,31 +39,48 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> Variant:
+	var pads: Controllers = menus.game.controllers if menus.game != null else null
 	var initial := -1
 	while true:
-		var entries: Array[Dictionary] = menus.controls.duplicate()
+		# each line [kind, label, greyed, plugin entry]: the controllers' (when the game has them),
+		# the plugins' entries, Controller buttons, Keyboard keys
+		var lines := []
+		if pads != null:
+			lines.append(["devices", pads.devices_label(), true, {}])
+			lines.append(["rumble", "Rumble: " + ("On" if pads.rumble_on else "Off"), false, {}])
+		for entry: Dictionary in menus.controls.duplicate():
+			var label: Variant = entry.get("label", entry.get("id", ""))
+			var g: Variant = entry.get("greyed", false)
+			var off := not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
+			lines.append(["plugin", str(menus.entry_call(entry, "label")) if label is Callable else str(label), off, entry])
+		if pads != null:
+			lines.append(["pads", "Controller buttons", false, {}])
+		lines.append(["keys", "Keyboard keys", false, {}])
 		var text := "Controls]}"
 		var greyed := []
-		for entry in entries:
-			var label: Variant = entry.get("label", entry.get("id", ""))
-			text += "[%s]" % fit(str(menus.entry_call(entry, "label")) if label is Callable else str(label))
-			var g: Variant = entry.get("greyed", false)
-			greyed.append(1 if not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g)) else 0)
-		var keys := entries.size()
-		text += "[Keyboard keys]}[Done]"
-		greyed.append_array([0, 0])
+		for line: Array in lines:
+			text += "[%s]" % fit(str(line[1]))
+			greyed.append(1 if line[2] else 0)
+		text += "}[Done]"
+		greyed.append(0)
 		if initial < 0 or initial >= greyed.size() or greyed[initial] != 0:
 			initial = greyed.find(0)
 		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
 		initial = pick
-		if pick < 0 or pick == keys + 1:
+		if pick < 0 or pick >= lines.size():
 			return null
-		if pick == keys:
-			await edit(KeyBindings.new(input))
-		else:
-			var result: Variant = await menus.entry_run(entries[pick], "run", [self, config])
-			if result != null:
-				return result
+		match str(lines[pick][0]):
+			"rumble":
+				pads.set_rumble(not pads.rumble_on)
+				pads.rumble(0.3, 0.6, 0.3)
+			"pads":
+				await edit(PadBindings.new(pads))
+			"keys":
+				await edit(KeyBindings.new(input))
+			"plugin":
+				var result: Variant = await menus.entry_run(lines[pick][3], "run", [self, config])
+				if result != null:
+					return result
 	return null
 
 

@@ -20,7 +20,7 @@ extends RefCounted
 ## remappable; with the default keys each gives its own code as above. Four of them have no key in
 ## the original and none by default: the scroll bars' steps (editor_scroll_left/right/up/down, codes
 ## from InputRouter.BIOS_END on), each as a click beside the bar's thumb (the map's view one tile on,
-## the cursor with it), for devices (the controller plugin).
+## the cursor with it), for devices (Controllers).
 ## Each change is checked by sub_2C81C: pieces that cannot stand on their terrain are taken off.
 ##
 ## td14 (items, then the skybox) and td15 (terrain, then the file's last byte) are kept as the
