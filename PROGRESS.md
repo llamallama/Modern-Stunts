@@ -34,7 +34,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Track editor: map, piece box by category, placing and undo, terrain rules, track check with its path, Horizon, Load, Save, New, Done
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
   - Options menu: Music, Sound effects, Sound card (live, a deviation), Load Replay, Exit to DOS, Done; Graphics greyed; Controls, Extras, Plugins
-  - Controls pages: every action's keys and controller buttons, remappable, conflicts asked about; controllers connected, Rumble, plugins' entries
+  - Controls pages: a page per player, each action's keys and controller buttons together, remappable, conflicts asked about; Rumble, Lights
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: DEFAULT.RPL after a minute on the main or track menu, "Professional Driver", until a key or its end
   - Replay panel, live under the race: play, fast play, stop, back to start, >> and <<, position bar and times, camera picture, shortcut keys, zoom and pan
@@ -95,6 +95,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
   - Plugin cameras after the original's four, each acting as an original mode so none is recorded
+  - Split screen: a plugin's second player drives the opponent's car, drawn as a second view of the race
   - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
   - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
@@ -102,8 +103,9 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces
-  - Analog steering plugin (off by default, sim plugin): the wheel towards the stick's angle at the original's per-tick steps, a dead zone
+  - Analog steering plugin (off by default, sim plugin): the wheel towards the stick's angle at the original's per-tick steps, a dead zone per player
   - Boost plugin (off by default, sim plugin): a meter filled by upside-down loops, big air and clean landings, spent on a boost action
+  - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
   - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/), outside the search paths

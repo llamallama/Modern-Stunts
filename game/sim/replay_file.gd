@@ -11,7 +11,8 @@ extends RefCounted
 ## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
 ## each tick's action bits, the values of their options that change the race (PluginHost.
 ## option_values_of), which stand in for the settings while it plays, and the track's plugin
-## pieces (Track's .TRX values; the .RPL holds their stand-ins). The .RPL itself stays the original's;
+## pieces (Track's .TRX values; the .RPL holds their stand-ins), and whether a second player drove the
+## opponent's car (human_opponent: [race] human_opponent; the .RPL names its stand-in driver). The .RPL itself stays the original's;
 ## a vanilla replay has no sidecar, and writing one without plugins removes a sidecar left there. A
 ## replay is refused (plugin_problem; the menus say why) when its sidecar names a plugin that is not
 ## running at that version (or failed, or no longer failed), when a sim or track plugin is running
@@ -39,6 +40,8 @@ var inputs := PackedByteArray()
 var plugins := {}
 var action_names := PackedStringArray()
 var bits := PackedInt64Array()
+## The sidecar's: the opponent menu's second player drove the opponent's car (Race.human_opponent).
+var human_opponent := false
 ## The sidecar's race option values: plugin id -> {key: value}; those of the track's pieces' plugins
 ## are its track's Track.options too.
 var options := {}
@@ -103,6 +106,7 @@ func read_sidecar(path: String) -> void:
 			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
+	human_opponent = SidecarText.value(cfg, "race", "human_opponent", false) == true
 	var packed := Marshalls.base64_to_raw(str(SidecarText.value(cfg, "ticks", "bits", "")))
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
@@ -122,9 +126,9 @@ func read_sidecar(path: String) -> void:
 ## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
 ## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
 ## names by bit, the first `frames` bits, `track`'s plugin pieces and `option_values` (TrackView.
-## race_options: PluginHost.option_values_of as the race began). Returns 0, or the error of the
-## write or removal.
-static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}) -> int:
+## race_options: PluginHost.option_values_of as the race began), and `human` (Race.human_opponent).
+## Returns 0, or the error of the write or removal.
+static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}, human := false) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
@@ -137,6 +141,8 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 		for key: String in option_values[id]:
 			cfg.set_value("options." + id, key, option_values[id][key])
 	cfg.set_value("actions", "names", names)
+	if human:
+		cfg.set_value("race", "human_opponent", true)
 	var kept := tick_bits.slice(0, frames)
 	kept.resize(frames)
 	cfg.set_value("ticks", "count", frames)

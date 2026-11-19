@@ -89,7 +89,9 @@ extends RefCounted
 ## (SimRegistry.ROUTINES has each one's args and what it reads and writes; unjoin_routine takes one
 ## off again outside a race), add_entity_kind and
 ## add_attachment_kind (the race's SimPlugins spawns and attaches them), register_sim_state for an
-## object whose variables rewinds and Restart keep. Any of these makes the plugin a sim plugin: its
+## object whose variables rewinds and Restart keep, drive_opponent for a second player in the
+## opponent's car (with set_split_screen to draw such a race twice, feature "split_screen"). Any of
+## these but set_split_screen makes the plugin a sim plugin: its
 ## races enter no high score table, and replays made with it record its id and version (a sidecar
 ## beside the .RPL) and are refused without it. Plugin actions that change the race read
 ## race.state.plugin_bits (bit game.input.plugin_bit(action)), never the keys, so replays play them back;
@@ -223,6 +225,22 @@ func register_sim_state(object: Object) -> void:
 	if _switched_off("register_sim_state"):
 		return
 	host.sim.register_state(object, info.id)
+
+
+## The opponent's car driven by a second player (SimRegistry.drive_opponent), when the opponent menu's
+## `entry` for it ({"label", "text", "stand_in"}) is picked: `fn`(race) -> its input byte for each
+## racing tick, from race.state.plugin_bits.
+func drive_opponent(fn: Callable, entry := {}) -> bool:
+	return host.sim.drive_opponent(fn, info.id, entry)
+
+
+## A race with a second player drawn split (ViewRegistry.set_split): `layout` "rows" (above and below),
+## "columns" (side by side) or "" (not split), the second view's camera actions `keys` (action -> "c",
+## "d", "t", "1"-"4"). Nothing without a Game.
+func set_split_screen(layout: String, keys := {}) -> bool:
+	if game == null or game.views == null:
+		return false
+	return game.views.set_split(layout, keys, info.id)
 
 
 ## Publishes `object` as service `id` for the other plugins (PluginHost.provide).

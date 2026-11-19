@@ -29,6 +29,11 @@ extends RefCounted
 ## CarSim.attachments, kept by the state copies (SimPlugins: spawn, attach and how they are stepped).
 ## State (register_state): objects whose script variables the state copies keep beside the race's
 ## (StateCopy), so a replay jump, a rewind and Restart put them back.
+## A second player (drive_opponent): an entry after the six drivers in the opponent menu (OpponentMenu;
+## gameconfig human_opponent) whose race has the opponent's car driven by a person (CarSim.human):
+## player_op on the input byte the plugin's callable gives each racing tick from the race (its
+## state.plugin_bits, so replays play it back), in opponent_op's place. A driver picked there races
+## as the computer, as in the original.
 ##
 ## The order of one racing tick (Race.step; the start sequence and the wait at the line run none):
 ##   stage / routine                 cars           when
@@ -196,6 +201,8 @@ var entity_kinds := {}
 var attachment_kinds := {}
 ## [object, owner id]: plugin state the state copies keep.
 var states: Array = []
+## drive_opponent's {fn, owner, entry}, {} without.
+var opponent_driver := {}
 
 
 func _init(plugin_host: PluginHost = null) -> void:
@@ -272,6 +279,8 @@ func owns(owner: String) -> bool:
 		for kind: String in table:
 			if table[kind].get("owner", "") == owner:
 				return true
+	if opponent_driver.get("owner", "") == owner:
+		return true
 	return states.any(func(e: Array) -> bool: return e[1] == owner)
 
 
@@ -292,6 +301,8 @@ func unload_owner(owner: String) -> void:
 			if table[kind].get("owner", "") == owner:
 				table.erase(kind)
 	states = states.filter(func(e: Array) -> bool: return e[1] != owner)
+	if opponent_driver.get("owner", "") == owner:
+		opponent_driver = {}
 
 
 ## Routine `routine_name` as the race calls it: the default, or the plugins' layers over it.
@@ -371,6 +382,37 @@ func register_state(object: Object, owner := "") -> void:
 	_mark(owner, "keeps race state")
 
 
+## The opponent's car driven by a second player: `fn`(race: Race) -> int gives its input byte for
+## each racing tick (CarSim's bits: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 / 0x20 shifts),
+## read from race.state.plugin_bits, never the keys. `entry` is the opponent menu's for it: {"label"
+## (its name), "text" (its description, "]" between lines), "stand_in" (the driver
+## 1-6 a .RPL names for it, default 1)}. One plugin at a time (false, with a warning, when another
+## has it). A sim registration.
+func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not opponent_driver.is_empty() and opponent_driver["owner"] != owner:
+		push_warning("%sthe opponent's car is driven by %s already; not taken." % [_tag(owner), opponent_driver["owner"]])
+		return false
+	opponent_driver = {"fn": fn, "owner": owner, "entry": entry}
+	_mark(owner, "drives the opponent's car")
+	return true
+
+
+## A plugin drives the opponent's car (drive_opponent).
+func drives_opponent() -> bool:
+	return not opponent_driver.is_empty()
+
+
+## The opponent menu's entry for the second player (drive_opponent's, with its defaults); {} without.
+func opponent_entry() -> Dictionary:
+	if opponent_driver.is_empty():
+		return {}
+	var entry: Dictionary = {"label": "Player 2", "text": "", "stand_in": 1}
+	entry.merge(opponent_driver.get("entry", {}), true)
+	entry["stand_in"] = clampi(int(entry["stand_in"]), 1, OpponentMenu.DRIVERS)
+	return entry
+
+
 ## The race's plugin side (SimPlugins), or null with nothing registered and no sim hook or sim_event
 ## joined: the vanilla race.
 func for_race() -> SimPlugins:
@@ -379,15 +421,15 @@ func for_race() -> SimPlugins:
 	return SimPlugins.new(self)
 
 
-## Anything for the race: a routine layer, a kind, a state, a sim hook or sim_event joined.
+## Anything for the race: a routine layer, a kind, a state, the opponent's driver, a sim hook or sim_event joined.
 func active() -> bool:
 	return changes_race() or (host != null and host.joined("sim_event"))
 
 
 ## Something that can change the race, whoever registered it: a routine layer, a kind, a state or a
-## sim hook joined (not sim_event, which only notifies). EvalScreen: no high score then.
+## sim hook joined or the opponent's driver (not sim_event, which only notifies). EvalScreen: no high score then.
 func changes_race() -> bool:
-	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty():
+	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty() or drives_opponent():
 		return true
 	if host == null:
 		return false
@@ -423,6 +465,7 @@ func clear() -> void:
 	entity_kinds = {}
 	attachment_kinds = {}
 	states = []
+	opponent_driver = {}
 
 
 func _mark(owner: String, why: String) -> void:
