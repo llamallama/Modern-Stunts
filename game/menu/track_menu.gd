@@ -141,8 +141,6 @@ func _edit(config: Dictionary) -> void:
 		await menus.open("track_editor", config)
 
 
-## td14/td15: the config's track, a replay's (Menus.take_replay) or from the file it was picked from
-## (an empty one if it cannot be read).
 ## highscore_write_a(0) (the track's .HIG into td11_highscores) and print_highscore_entry(0): the
 ## best entry's four columns, or [] when the file is missing or has no time.
 func _best_entry(config: Dictionary) -> PackedStringArray:

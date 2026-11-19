@@ -334,7 +334,6 @@ static func load_shape2d(dir: String, name: String) -> Dictionary:
 	return out
 
 
-## The race in memory: the config's track as the track menu reads it.
 func free_nodes() -> void:
 	if viewport != null:
 		viewport.queue_free()

@@ -64,12 +64,18 @@ func _init() -> void:
 	_f = BtoData.STRUCTS["CARSTATE"]
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
+	var elements := OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != ""
+	if OS.get_environment("RPL") == "" and not elements and _load_track(dir) == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	if OS.get_environment("RPL") != "":
-		_run_rpl(dir, pre)
+		if not _run_rpl(dir, pre):
+			return
 		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
 		quit(0 if _bad == 0 else 1)
 		return
-	if OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != "":
+	if elements:
 		_run_elements(pre)
 	elif OS.get_environment("RANDOM") != "":
 		_run_random(dir, pre)
@@ -83,11 +89,16 @@ func _init() -> void:
 	quit(0 if _bad == 0 else 1)
 
 
-## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay).
-func _run_rpl(dir: String, pre: ResFile) -> void:
+## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay); false after quit(2)
+## when the replay cannot be read.
+func _run_rpl(dir: String, pre: ResFile) -> bool:
 	var path := OS.get_environment("RPL")
 	_from = int(OS.get_environment("FROM"))
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
+	if r == null:
+		print("cannot read the replay ", path)
+		quit(2)
+		return false
 	_car = CarData.load_car(StuntsData.car_dir(dir, r.player_car), r.player_car)
 	var opp_car: CarData = null
 	if r.opponent != 0:
@@ -118,6 +129,7 @@ func _run_rpl(dir: String, pre: ResFile) -> void:
 		_tick += 1
 		_race.step_replay()
 	print("end: frame %d pos %s mph %.0f crash %d %s finish %d" % [_race.state.game_frame, str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why, _sim.finish_frame])
+	return true
 
 
 ## A scripted drive from the start line of a track.
