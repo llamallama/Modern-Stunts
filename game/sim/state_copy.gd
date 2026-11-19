@@ -90,6 +90,10 @@ static func _vars(o: Object) -> Dictionary:
 	for p in o.get_property_list():
 		if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 or skip.has(p.name):
 			continue
+		if p.type == TYPE_OBJECT or p.type == TYPE_CALLABLE or p.type == TYPE_SIGNAL:
+			continue  # declared so: never a plain value, whatever it holds now (null included)
+		if p.type == TYPE_ARRAY and p.hint == PROPERTY_HINT_ARRAY_TYPE and _is_object_type(p.hint_string):
+			continue  # a typed array of objects, empty or not
 		var v: Variant = o.get(p.name)
 		if v is Object or v is Callable or v is Signal:
 			continue  # shared, owned (copied on its own) or a hook
@@ -97,6 +101,17 @@ static func _vars(o: Object) -> Dictionary:
 			continue
 		out[p.name] = _dup(v)
 	return out
+
+
+## A typed array's element type (its hint_string) names a class, not a built-in type.
+static func _is_object_type(element: String) -> bool:
+	element = element.get_slice(":", element.get_slice_count(":") - 1)
+	if element.is_empty():
+		return false
+	for t in TYPE_MAX:
+		if type_string(t) == element:
+			return t == TYPE_OBJECT
+	return true
 
 
 static func _dup(v: Variant) -> Variant:
