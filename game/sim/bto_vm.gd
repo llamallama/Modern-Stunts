@@ -609,7 +609,12 @@ func _run() -> void:
 				_call_far(_ea(ins[2]))
 			CALLNEAR:  # the sound driver's call through a table of its offsets
 				_push(pc)
-				pc = driver[_rd(ins[2], 16)]
+				var near_at := _rd(ins[2], 16)
+				if driver.has(near_at):
+					pc = driver[near_at]
+				else:
+					push_error("driver call to an offset not translated")
+					pc = END
 			LDS:
 				var lds_at := _ea(ins[3])
 				_wr(ins[2], 16, _r16(lds_at))
@@ -759,6 +764,9 @@ func _run() -> void:
 			IDIV:
 				var dividend := _to_signed(regs[0] | (regs[2] << 16), 32)
 				var divisor := _to_signed(_rd(ins[2], 16), 16)
+				if divisor == 0:
+					push_error("division by zero in original routine")
+					return
 				var quotient := absi(dividend) / absi(divisor)
 				if (dividend < 0) != (divisor < 0):
 					quotient = -quotient
@@ -946,12 +954,14 @@ func _call(target: Array) -> void:
 			var chunk := _locate_chunk(res, _string(_r16(regs[4] + 4)))
 			if chunk < 0 and target[1] == "locate_shape_fatal":
 				push_error("original locate_shape_fatal: no " + _string(_r16(regs[4] + 4)))
+				pc = END  # as bto_core, whose first error ends the routine
 			regs[0] = maxi(chunk, 0) & 0xF
 			regs[2] = maxi(chunk, 0) >> 4
 		"camera_done":
 			camera_bp = regs[5]  # the frame of update_frame_camera, kept for reading its locals
 		_:
 			push_error("unknown native " + str(target[1]))
+			pc = END
 	# called as `push cs; call near ptr`: the routine's retf would take that word off the stack
 	if target[1] in ["update_crash_state", "state_op_unk", "replay_unk2"]:
 		_pop()
@@ -993,6 +1003,7 @@ func _load_file(name: String, packed: bool) -> int:
 		segment = DRIVER_SEG  # the sound driver's code is translated for this segment
 	elif (segment << 4) + bytes.size() > mem.size():
 		push_error("sound memory full")
+		pc = END  # as bto_core, whose first error ends the routine
 		return 0
 	for i in bytes.size():
 		mem[(segment << 4) + i] = bytes[i]
