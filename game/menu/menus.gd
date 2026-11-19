@@ -333,6 +333,40 @@ func add_control(entry: Dictionary, before := "") -> void:
 	controls.append(entry)
 
 
+## Field `key` (run, label or greyed) of plugin entry `entry` (of options_buttons, extras, controls
+## or display_options, or an extras_entries one standing for an Options button) called with `args`
+## as its plugin's code (PluginHost.acting, MenuChanges.owner_of), so what it registers is that
+## plugin's; a core entry's as it is.
+func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
+	var owner := _entry_owner(entry, key)
+	if owner.is_empty():
+		return (entry[key] as Callable).callv(args)
+	var was := PluginHost.acting
+	PluginHost.acting = owner
+	var out: Variant = (entry[key] as Callable).callv(args)
+	PluginHost.acting = was
+	return out
+
+
+## entry_call's, `key`'s callable awaited (an entry's run).
+func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
+	var owner := _entry_owner(entry, key)
+	if owner.is_empty():
+		return await (entry[key] as Callable).callv(args)
+	var was := PluginHost.acting
+	PluginHost.acting = owner
+	var out: Variant = await (entry[key] as Callable).callv(args)
+	PluginHost.acting = was
+	return out
+
+
+func _entry_owner(entry: Dictionary, key: String) -> String:
+	var host: PluginHost = game.plugins if game != null else null
+	if host == null:
+		return ""
+	return host.menu_changes.owner_of(entry.get("option", entry), key)
+
+
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
 func open(id: String, cfg: Dictionary) -> Variant:
 	return await screens[id].call().run(cfg)

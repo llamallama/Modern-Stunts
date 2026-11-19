@@ -60,7 +60,7 @@ func run(config: Dictionary) -> Variant:
 		initial = -1
 		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}
 		if button.get("run") is Callable:
-			var result: Variant = await (button["run"] as Callable).call(self, config)
+			var result: Variant = await menus.entry_run(button, "run", [self, config])
 			if result != null:
 				return result
 			_draw_back(misc)
@@ -160,7 +160,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 			segment = "[Plugins]"
 		else:
 			var label: Variant = button.get("label", "")
-			segment = "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
+			segment = "[%s]" % PluginsPage.fit(screen.font, str(menus.entry_call(button, "label") if label is Callable else label))
 		shown.append(button)
 		out += segment
 	return out
@@ -186,7 +186,7 @@ func _greyed(button: Dictionary) -> bool:
 	if not _core(button) and not (button.get("run") is Callable):
 		return true
 	var greyed: Variant = button.get("greyed", false)
-	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
+	return bool(menus.entry_call(button, "greyed")) if greyed is Callable else bool(greyed)
 
 
 ## One of the game's own buttons (mop's, the sound card's, Plugins), which need no run.

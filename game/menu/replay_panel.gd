@@ -483,7 +483,7 @@ func _menu() -> String:
 					_view.replay_key(DISPLAY_KEYS[item])
 				elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
 					var picked: Dictionary = entries[item - DISPLAY_KEYS.size()]
-					await picked["run"].call(self, _config)
+					await menus.entry_run(picked, "run", [self, _config])
 					if picked.get("stay", false):
 						_view.replay_redraw = true
 						await screen.frame()
@@ -505,16 +505,16 @@ func _display_text(mdo: String, entries: Array) -> String:
 		out += "]"
 	for entry: Dictionary in entries:
 		var label: Variant = entry.get("label", "")
-		out += "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
+		out += "[%s]" % PluginsPage.fit(screen.font, str(menus.entry_call(entry, "label") if label is Callable else label))
 	return out
 
 
 ## A plugin entry greyed: as it says, and always without a run Callable.
-static func _greyed(entry: Dictionary) -> bool:
+func _greyed(entry: Dictionary) -> bool:
 	if not (entry.get("run") is Callable):
 		return true
 	var greyed: Variant = entry.get("greyed", false)
-	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
+	return bool(menus.entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
 
 
 ## loc_2450A, Load REPLAY: no evaluation after this (byte_43966 0, even when no file is taken); the
