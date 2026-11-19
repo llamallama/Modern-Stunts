@@ -68,7 +68,9 @@ extends RefCounted
 ## around its _plugin_loaded, menus_ready and hooks' callables but the per-frame ones: a core entry it
 ## replaced put back); PluginInfo.reset_runtime, its object let go. Every registry keeps
 ## each entry's owner: the one given, else the plugin whose code runs now (acting: set while the host
-## runs a plugin's _plugin_loaded, _plugin_unloading or a hook's callable). A plugin that counts for
+## runs a plugin's _plugin_loaded, _plugin_unloading, a hook's callable or a sound listener; "" in
+## a plugin's own signal handlers, timers and menu callables, and still the awaiting plugin's while
+## an AWAIT hook's callable awaits, so code that registers there passes its owner, info.id). A plugin that counts for
 ## replays (sim or track layers, a sim_reason, track pieces) switches only outside a race
 ## (switch_problem): a race holds its routines. A plugin loaded live comes last in load order and its
 ## hooks after the others' of the same order. An archive stays mounted when its plugins go off (Godot
