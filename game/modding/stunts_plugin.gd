@@ -21,7 +21,10 @@ extends RefCounted
 ##                           live, the menus there): their registries and config
 ##   _plugin_unloading()     switched off live on the Plugins page: let go of what the host does not
 ##                           hold (a signal connected, a node of its own, a rumble); the host then takes
-##                           every registry entry it owns away and lets the object go (PluginHost)
+##                           every registry entry it owns away and lets the object go (PluginHost);
+##                           its script stays loaded (Godot's cache), so static vars keep their values
+##                           when it is switched on again (set them in _plugin_loaded) and an edited
+##                           script may be read again only at the next launch (plugin.cfg at once)
 ##   _game_quit()            CALL: the game about to quit, once: save here
 ##   _race_scene(scene), _race_frame(frame)
 ##                           CALL: a race's scene built, each picture drawn (PluginViews: nodes of
@@ -157,20 +160,28 @@ func set_option(key: String, value: Variant) -> void:
 ## Joins hook `hook_name` (PluginHost.HOOKS) with `fn` at `order` (lower runs first); false, with a
 ## warning, when there is no such hook.
 func add_hook(hook_name: String, fn: Callable, order := 0) -> bool:
+	if _switched_off("add_hook"):
+		return false
 	return host.add_hook(hook_name, fn, order, info.id)
 
 
 func remove_hook(hook_name: String, fn: Callable) -> void:
+	if _switched_off("remove_hook"):
+		return
 	host.remove_hook(hook_name, fn)
 
 
 ## Routine `routine` (SimRegistry.ROUTINES) replaced by `fn` (its args, returns its result).
 func replace_routine(routine: String, fn: Callable, order := 0) -> bool:
+	if _switched_off("replace_routine"):
+		return false
 	return host.sim.replace(routine, fn, order, info.id)
 
 
 ## Routine `routine` wrapped by `fn` (its args, then the original as a Callable of them).
 func wrap_routine(routine: String, fn: Callable, order := 0) -> bool:
+	if _switched_off("wrap_routine"):
+		return false
 	return host.sim.wrap(routine, fn, order, info.id)
 
 
@@ -178,7 +189,7 @@ func wrap_routine(routine: String, fn: Callable, order := 0) -> bool:
 ## changes the race only while an option says so: outside a race (the next one goes without it). With
 ## no layer, kind, state or sim hook of it left and a routine its sim_reason, it is no sim plugin again.
 func unjoin_routine(routine: String, fn: Callable) -> bool:
-	if not host.sim.unjoin(routine, fn):
+	if _switched_off("unjoin_routine") or not host.sim.unjoin(routine, fn):
 		return false
 	host.unmark_sim(info.id)
 	return true
@@ -187,38 +198,52 @@ func unjoin_routine(routine: String, fn: Callable) -> bool:
 ## An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, ignore_owner,
 ## tick, hit, node, update).
 func add_entity_kind(kind: String, spec: Dictionary) -> bool:
+	if _switched_off("add_entity_kind"):
+		return false
 	return host.sim.add_entity_kind(kind, spec, info.id)
 
 
 ## A car attachment kind (SimRegistry.add_attachment_kind: mount, radius, damage, once, tick, hit, node).
 func add_attachment_kind(kind: String, spec: Dictionary) -> bool:
+	if _switched_off("add_attachment_kind"):
+		return false
 	return host.sim.add_attachment_kind(kind, spec, info.id)
 
 
 ## Track piece `piece_name` (TrackRegistry.add_piece: stand_in, label, category, icon, model, point,
 ## path, solids): placed in the editor's plugin pages, kept in a .TRX beside the .TRK, which holds the stand-in.
 func add_piece(piece_name: String, spec: Dictionary) -> bool:
+	if _switched_off("add_piece"):
+		return false
 	return host.track.add_piece(piece_name, spec, info.id)
 
 
 ## `object`'s script variables kept by the race's state copies (rewinds, replay jumps, Restart).
 func register_sim_state(object: Object) -> void:
+	if _switched_off("register_sim_state"):
+		return
 	host.sim.register_state(object, info.id)
 
 
 ## Publishes `object` as service `id` for the other plugins (PluginHost.provide).
 func provide(id: String, object: Object) -> bool:
+	if _switched_off("provide"):
+		return false
 	return host.provide(id, object, info.id)
 
 
 ## Another plugin's service `id`, null when none provides it.
 func service(id: String) -> Object:
+	if _switched_off("service"):
+		return null
 	return host.service(id)
 
 
 ## This plugin's own folder for its files (user://plugin_data/<id>/, a temporary one in a scripted
 ## launch), made when first asked for; "" when there is none.
 func data_dir() -> String:
+	if _switched_off("data_dir"):
+		return ""
 	return host.data_dir(info.id)
 
 
@@ -348,7 +373,18 @@ func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite:
 ## This plugin cannot work (`why`, such as "no horn.wav"): taken out, its hooks and services gone,
 ## the Plugins page shows why. Its object and what it already put in the core's registries stay.
 func fail(why: String) -> void:
+	if _switched_off("fail (%s)" % why):
+		return
 	host.fail(info, why)
+
+
+## True, with a warning, when this plugin's code runs after it was switched off (host null: a timer,
+## a signal or an object of it left behind); the host-using calls then do nothing.
+func _switched_off(call_name: String) -> bool:
+	if host != null:
+		return false
+	log_warning("%s called after the plugin was switched off; nothing done" % call_name)
+	return true
 
 
 ## `text` after "[<id>] ".

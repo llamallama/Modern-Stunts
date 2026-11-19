@@ -105,14 +105,16 @@ static func recolor_fn(map: Dictionary, part := "paint", paint := -1) -> Callabl
 
 
 ## A new material drawn in `color` (the same material for a colour added before), -1 with a warning
-## when the 127 are taken.
-static func add_color(color: Color) -> int:
-	return add_colors([color])
+## when the 127 are taken. `owner` is the plugin it is of (default the one whose code runs,
+## PluginHost.acting): switched off, the colour goes (remove_owner).
+static func add_color(color: Color, owner := "") -> int:
+	return add_colors([color], owner)
 
 
 ## New materials for `colors` one after another (a wheel's tyre, rim and hub), the first one's
 ## number; the same for colours added before in that order; -1 with a warning when they do not fit.
-static func add_colors(colors: Array) -> int:
+## `owner` as for add_color.
+static func add_colors(colors: Array, owner := "") -> int:
 	if colors.is_empty():
 		return -1
 	var have: Dictionary = ShapeMesh.plugin_colors
@@ -121,7 +123,7 @@ static func add_colors(colors: Array) -> int:
 		for k in colors.size():
 			same = same and have.get(start + k) == colors[k]
 		if same:
-			_own(start, colors.size())
+			_own(start, colors.size(), owner)
 			return start
 	var next := FIRST_NEW
 	for m: int in have:
@@ -131,12 +133,12 @@ static func add_colors(colors: Array) -> int:
 		return -1
 	for k in colors.size():
 		have[next + k] = colors[k]
-	_own(next, colors.size())
+	_own(next, colors.size(), owner)
 	return next
 
 
-static func _own(start: int, count: int) -> void:
-	var owner := PluginHost.acting
+static func _own(start: int, count: int, owner: String) -> void:
+	owner = PluginHost.owner_or(owner)
 	for m in range(start, start + count):
 		var by: Dictionary = color_owners.get(m, {})
 		by[owner] = true
