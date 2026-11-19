@@ -213,6 +213,7 @@ func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
 			break
 		var x := 0x26 * i / 0x320 + 0x1C
 		wnd.fill(x, y, 1, 1, GRAPH_COLOUR)
+	sim.wheels.sim = null  # no Race to break the CarSim <-> CarWheels cycle
 
 
 ## draw_button (asmorig/seg008.asm): a face of w x h at (x, y) with three-pixel bevel lines, light
