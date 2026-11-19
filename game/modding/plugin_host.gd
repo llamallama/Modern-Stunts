@@ -154,7 +154,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
-	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source",
+	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
