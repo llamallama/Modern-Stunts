@@ -110,6 +110,8 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				src += 1
 				if cur == esc:
 					break
+				if src > buf.size():  # unterminated past the input: zeros forever (garbage only)
+					return dst - start
 				_store(buf, dst, cur)
 				dst += 1
 			var rep := (_byte(buf, src) - 1) & 0xFF
@@ -152,6 +154,8 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 			rep = (code - 1) & 0xFF
 			cur = _byte(buf, src)
 			src += 1
+		if rep == 0 and src > buf.size():  # past the input with a zero count: no progress (garbage only)
+			return
 		while rep > 0:
 			rep -= 1
 			_store(buf, dst, cur)

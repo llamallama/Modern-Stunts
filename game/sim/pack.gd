@@ -74,6 +74,8 @@ static func _rle(data: PackedByteArray) -> PackedByteArray:
 			rep = kind - 1
 		var value := _at(src, pos)
 		pos += 1
+		if rep == 0 and pos > src.size():  # past the input with a zero count: no progress (garbage only)
+			return PackedByteArray()
 		for _r in rep:
 			if o >= length:
 				break
