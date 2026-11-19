@@ -530,7 +530,7 @@ func _process_drive(delta: float) -> void:
 		_process_replay(delta)
 		return
 	var input := _keyboard_input()
-	var tick := 1.0 / race.state.fps
+	var tick := 1.0 / (race.state.fps if race != null else CarSim.TICKS_PER_SECOND)
 	_accum += delta
 	if _recorder.replaying and _recorder.tick >= _recorder.replay_inputs.size():
 		_recorder.replay_end_frames += 1
