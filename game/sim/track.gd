@@ -78,6 +78,42 @@ static func find_sidecar(path: String) -> String:
 	return ""
 
 
+## A downloaded sidecar (.TRX, or a replay's .RPX) as a ConfigFile, or null when it cannot be read
+## or holds anything but plain data: its text is refused before parsing when it names an Object or a
+## Resource (ConfigFile's parser would build or load them), and after when a value is not plain.
+static func load_sidecar_config(file: String) -> ConfigFile:
+	var text := FileAccess.get_file_as_string(file)
+	if FileAccess.get_open_error() != OK:
+		return null
+	var re := RegEx.create_from_string("\\b(Object|Resource|ExtResource|SubResource)\\s*\\(")
+	if re.search(text) != null:
+		return null
+	var cfg := ConfigFile.new()
+	if cfg.parse(text) != OK:
+		return null
+	for section in cfg.get_sections():
+		for key in cfg.get_section_keys(section):
+			if not _plain(cfg.get_value(section, key)):
+				return null
+	return cfg
+
+
+## No objects, callables or signals, at any depth.
+static func _plain(v: Variant) -> bool:
+	match typeof(v):
+		TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID:
+			return false
+		TYPE_ARRAY:
+			for e: Variant in v:
+				if not _plain(e):
+					return false
+		TYPE_DICTIONARY:
+			for k: Variant in v:
+				if not _plain(k) or not _plain(v[k]):
+					return false
+	return true
+
+
 ## The sidecar beside `path` into pieces, plugins and options (none: all empty).
 func read_sidecar(path: String) -> void:
 	pieces = []
@@ -87,8 +123,8 @@ func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg := ConfigFile.new()
-	var loaded := cfg.load(file) == OK
+	var cfg := load_sidecar_config(file)
+	var loaded := cfg != null
 	var format := int(cfg.get_value("trx", "format", 0)) if loaded else 0
 	if not loaded:
 		sidecar_problem = "%s cannot be read" % file.get_file()
