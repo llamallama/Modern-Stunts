@@ -5,6 +5,7 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
 ## What it adds
 
 - **Full resolution.** No pixelation and no detail levels; the cars are drawn with Chocolate Stunts' render rules.
+- **Sharper pictures.** Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, when its `menus/`, `opponents/game/` and `skyboxes/` folders are copied into the game folder. The horizon stays in view at any tilt.
 - **Live sound card switch.** AdLib (emulated YM3812) and MT-32 (Munt, with your own ROMs) can be swapped from the Options menu.
 - **Game controllers.** PS4/PS5, Xbox, Switch Pro and Switch 2 Pro pads work out of the box, with rumble.
 - **Rebindable controls.** Options → Controls lists every action, including plugins' actions, and rebinds keys and controller buttons.
@@ -15,7 +16,6 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
   - **Boost**: stunts fill a meter, and Shift or Circle spends it (off by default).
   - **Analog steering**: the wheel follows the stick (off by default).
   - **Quiet intro**: silences the stuck high note in the title song on the MT-32 (off by default).
-  - **Updated 2D Graphics**: Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, the horizon kept at any tilt; copy its `menus/`, `opponents/game/` and `skyboxes/` folders into the game folder (off by default).
 
 Writing your own plugin: see `docs/plugin_sample/` and `docs/plugin_examples/`. The full feature list is in `PROGRESS.md`, and the file formats are in `docs/formats.md`.
 

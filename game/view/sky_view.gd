@@ -1,6 +1,7 @@
 class_name SkyView
 extends RefCounted
-## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips, the 8 clouds.
+## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips (at any
+## tilt, Chocolate Stunts' way: SKY_SHADER), the 8 clouds.
 
 ## The clouds are drawn this many times as far and as big (the same on screen), inside the far plane.
 const CLOUD_SCALE := 9.0
@@ -11,20 +12,18 @@ var _sky_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
 ## run_game_random: restunts.c sets get_kevinrandom() << 3 when a race starts; it turns the clouds around the horizon.
 var _cloud_random := 0
-## The horizon drawn at any tilt (Horizon.tilted, Chocolate Stunts' way; not in the original): the
-## strips on the tilted horizon line wherever it crosses the view, where skybox_op draws them in steps
-## or leaves them out. Set by a plugin before build (ViewRegistry's sky_view entry); false: the original's.
-var continuous := false
 
 
 func _init(view: TrackView) -> void:
 	_view = view
 
 
-## The shader of the horizon: `Horizon.plan` says which part of the 3D view is sky and ground and how the
-## skyline strips sit on it; this draws it per pixel in the original's 320x200 picture (columns vh / 240
-## wide, rows vh / 200 tall, the 4:3 picture in the middle of the window, the panorama continuing to the sides).
-## With Horizon.sharp (pano_scale > 1) each original pixel of the strips shows that many of its pixels.
+## The shader of the horizon, as Chocolate Stunts draws it (Horizon.tilted; a DEVIATION: skybox_op's
+## level, stepped and plain-line horizons give way to one drawn at any tilt): per pixel of the
+## original's 320x200 picture (columns vh / 240 wide, rows vh / 200 tall, the 4:3 picture in the middle
+## of the window, the panorama continuing to the sides), its height above the horizon line picks sky,
+## ground or the skyline strips' row, its place along the line the panorama's column. With
+## Horizon.sharp (pano_scale > 1) each original pixel of the strips shows that many of its pixels.
 const SKY_SHADER := """
 shader_type canvas_item;
 uniform sampler2D pano : filter_nearest, repeat_disable;
@@ -33,15 +32,6 @@ uniform vec4 grd_col;
 uniform vec2 view_size = vec2(1920.0, 1080.0);
 uniform float col_px = 1.0;
 uniform float row_px = 1.0;
-uniform int mode = 0;
-uniform int skyheight = 0;
-uniform int slices = 1;
-uniform int y0 = 0;
-uniform int dy = 0;
-uniform vec2 p1 = vec2(0.0);
-uniform vec2 p2 = vec2(0.0);
-uniform float param = 1.0;
-uniform int heading = 0;
 uniform int pano_h = 1;
 uniform int pano_scale = 1;
 uniform vec2 t_center = vec2(160.0, 100.0);
@@ -51,66 +41,19 @@ uniform float t_above_x = 0.0;
 uniform float t_horizon = 0.0;
 uniform float t_length = 1.0;
 uniform float t_phase = 0.0;
-vec4 tilted(vec2 q) {
-	vec2 r = q - t_center;
-	float above = t_horizon - t_ny * r.y + t_above_x * r.x;
-	if (t_length <= 0.0 || above <= 0.0 || above > float(pano_h)) {
-		return above > 0.0 ? sky_col : grd_col;
-	}
-	float along = mod(t_phase + t_along_y * r.y + t_ny * r.x, 1024.0);
-	vec2 s = vec2(along, float(pano_h) - above) * float(pano_scale);
-	ivec2 at = clamp(ivec2(floor(s)), ivec2(0), ivec2(1024 * pano_scale - 1, pano_h * pano_scale - 1));
-	vec4 t = texelFetch(pano, at, 0);
-	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
-}
-vec4 strips(int col, int row, int sh, vec2 sub_px) {
-	int tr = row - sh + pano_h;
-	if (tr < 0) {
-		return sky_col;
-	}
-	float pc = mod(float(col - heading - 512), 1024.0);
-	ivec2 at = ivec2(int(pc), tr) * pano_scale + ivec2(floor(sub_px * float(pano_scale)));
-	vec4 t = texelFetch(pano, at, 0);
-	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
-}
 void fragment() {
 	vec2 px = FRAGCOORD.xy;
-	float ox = 160.0 + (px.x - view_size.x * 0.5) / col_px;
-	float oy = px.y / row_px;
-	int col = int(floor(ox));
-	int row = int(floor(oy));
-	vec2 sub_px = vec2(ox, oy) - floor(vec2(ox, oy));
-	vec4 c = sky_col;
-	if (mode == 1) {
-		c = grd_col;
-	} else if (mode == 2) {
-		c = row >= skyheight ? grd_col : strips(col, row, skyheight, sub_px);
-	} else if (mode == 3) {
-		int i = 0;
-		for (int k = 0; k < 32; k++) {
-			if (k >= slices - 1) {
-				i = slices - 1;
-				break;
-			}
-			if (col < (320 * (k + 1)) / slices) {
-				i = k;
-				break;
-			}
+	vec2 r = vec2(160.0 + (px.x - view_size.x * 0.5) / col_px, px.y / row_px) - t_center;
+	float above = t_horizon - t_ny * r.y + t_above_x * r.x;
+	vec4 c = above > 0.0 ? sky_col : grd_col;
+	if (t_length > 0.0 && above > 0.0 && above <= float(pano_h)) {
+		float along = mod(t_phase + t_along_y * r.y + t_ny * r.x, 1024.0);
+		vec2 s = vec2(along, float(pano_h) - above) * float(pano_scale);
+		ivec2 at = clamp(ivec2(floor(s)), ivec2(0), ivec2(1024 * pano_scale - 1, pano_h * pano_scale - 1));
+		vec4 t = texelFetch(pano, at, 0);
+		if (t.a > 0.5) {
+			c = vec4(t.rgb, 1.0);
 		}
-		if (col < 0) {
-			i = 0;
-		}
-		float t = float(dy) * float(i) / float(slices);
-		int sh = y0 + int(trunc(t));
-		c = row >= sh ? grd_col : strips(col, row, sh, sub_px);
-	} else if (mode == 4) {
-		c = row < skyheight ? grd_col : sky_col;
-	} else if (mode == 6) {
-		c = tilted(vec2(ox, oy));
-	} else if (mode == 5) {
-		vec2 q = vec2(float(col) + 0.5, float(row) + 0.5);
-		float side = (p2.x - p1.x) * (q.y - p1.y) - (p2.y - p1.y) * (q.x - p1.x);
-		c = side * param < 0.0 ? grd_col : sky_col;
 	}
 	COLOR = vec4(c.rgb, 1.0);
 }
@@ -171,29 +114,14 @@ func _update() -> void:
 	if roll <= 1 or roll >= 0x3FF:
 		roll = 0
 	var cam_y := floori(camera.global_position.y / ShapeMesh.SCALE)
-	var view := _view.drive_camera.view_rows()
 	var rows := _view.drive_camera.projection_rows()
-	var plan := Horizon.plan(cam_y, pitch, roll, view.x, view.x + view.y, rows)
 	var size := _view.get_viewport().get_visible_rect().size
 	_sky_material.set_shader_parameter("view_size", size)
 	_sky_material.set_shader_parameter("col_px", size.y / 240.0)
 	_sky_material.set_shader_parameter("row_px", size.y / 200.0)
-	_sky_material.set_shader_parameter("heading", heading)
-	_sky_material.set_shader_parameter("param", float(plan.param))
-	var modes := {"sky": 0, "ground": 1, "flat": 2, "steps": 3, "ground_above": 4, "line": 5}
-	_sky_material.set_shader_parameter("mode", 6 if continuous else modes[plan.mode])
-	if continuous:
-		var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
-		for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
-			_sky_material.set_shader_parameter("t_" + key, t[key])
-	_sky_material.set_shader_parameter("skyheight", plan.skyheight)
-	if plan.mode == "steps":
-		_sky_material.set_shader_parameter("slices", plan.slices)
-		_sky_material.set_shader_parameter("y0", plan.y0)
-		_sky_material.set_shader_parameter("dy", plan.dy)
-	if plan.mode == "line":
-		_sky_material.set_shader_parameter("p1", plan.p1)
-		_sky_material.set_shader_parameter("p2", plan.p2)
+	var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
+	for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
+		_sky_material.set_shader_parameter("t_" + key, t[key])
 	# frame.c draws the clouds only at the highest detail level, which is the only one here
 	for node in _cloud_nodes:
 		node.visible = false

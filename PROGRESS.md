@@ -4,6 +4,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 
 - Data
   - Packed files, resource archives, shapes, palette, fonts, 2D sprites
+  - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, from its folders in the game folder
   - Tracks
   - Original cars, custom cars (3SH, H3D)
   - Layered game files (GameFiles): plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
@@ -11,7 +12,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
   - Polygon visibility as the original: one-sided faces, view-sector masks from afar, markings hidden with their surface
-  - Horizon and clouds
+  - Horizon and clouds; the horizon drawn at any tilt (Chocolate Stunts')
 - Cars
   - Chocolate Stunts render rules: decals, lines, wheels, dither hatch
   - Brake lights
@@ -105,7 +106,6 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Boost plugin (off by default, sim plugin): a meter filled by upside-down loops, big air and clean landings, spent on a boost action
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Updated 2D Graphics plugin (off by default): Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons (kept at any tilt), read from the game folder
   - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/), outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags

@@ -1,5 +1,5 @@
 extends HeadlessTool
-## Plugin switch check: the game's own plugins (res://plugins/: analog_steering, boost, quiet_intro, updated_2d, wide_dash) found and
+## Plugin switch check: the game's own plugins (res://plugins/: analog_steering, boost, quiet_intro, wide_dash) found and
 ## loaded as a launch loads them, on a Game that is not in the tree (no screen, no sound, no menus; its
 ## InputRouter is), then each switched off, on and off again with PluginHost.switch. After each switch
 ## off nothing that a plugin registers may still hold it: no entry with its id or a callable or reference
