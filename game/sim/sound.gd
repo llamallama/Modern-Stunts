@@ -52,7 +52,7 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	elif kind == GD and ClassDB.class_exists("Opl2"):
 		_m = GdSoundMachine.new(driver)
 	else:
-		push_warning("No sound: the native library is missing.")
+		push_warning("No sound: the native library for this platform is missing (build it with native/build.sh).")
 		return
 	if not _m.set_card(driver, roms):
 		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
