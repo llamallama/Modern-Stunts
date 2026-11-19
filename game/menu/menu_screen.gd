@@ -83,7 +83,8 @@ var _rect: TextureRect
 var _index_image: Image
 var _texture: ImageTexture
 var _layer_texture: ImageTexture
-## The pixels and layer last uploaded (refresh skips an upload of the same picture).
+## Copies of the pixels and layer last uploaded (refresh skips an upload of the same picture); copies, as
+## a packed array assigned in GDScript shares its later element writes.
 var _shown_pixels := PackedByteArray()
 var _shown_layer := PackedByteArray()
 ## The 3D picture shown where `video`'s layer is set (null: none).
@@ -149,7 +150,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 ## The screen shown again: `video`, and the mouse pointer when kbormouse (mouse_draw_transparent).
 func refresh() -> void:
 	if _texture == null or video.pixels != _shown_pixels:
-		_shown_pixels = video.pixels
+		_shown_pixels = video.pixels.duplicate()
 		_index_image = Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.pixels)
 		if _texture == null:
 			_texture = ImageTexture.create_from_image(_index_image)
@@ -160,7 +161,7 @@ func refresh() -> void:
 	var show := (_scene != null or _see_through) and not video.layer.is_empty()
 	mat.set_shader_parameter("has_layer", show)
 	if show and (_layer_texture == null or video.layer != _shown_layer):
-		_shown_layer = video.layer
+		_shown_layer = video.layer.duplicate()
 		var layer_image := Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.layer)
 		if _layer_texture == null:
 			_layer_texture = ImageTexture.create_from_image(layer_image)
