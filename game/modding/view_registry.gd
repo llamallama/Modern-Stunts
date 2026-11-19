@@ -259,10 +259,6 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 	return null
 
 
-## The keys add_camera's `camera` may have, and their types (warned otherwise, PluginHost.warn_spec).
-const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [TYPE_STRING, TYPE_STRING_NAME], "like": [TYPE_INT, TYPE_FLOAT]}
-
-
 ## A plugin camera after the original's four: `camera` has id (String, unique), place (a Callable
 ## place(frame: Dictionary) -> Transform3D, the camera's pose for that picture; the frame is
 ## PluginViews.frame's), and may have label (String) and like (the original mode 0-3 it acts as,
@@ -276,7 +272,6 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 		if other["id"] == id:
 			push_warning("%scamera %s is already added by %s; not added." % [_tag(owner), id, other["owner"]])
 			return false
-	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, PluginHost.owner_or(owner))
 	var entry := camera.duplicate()
 	entry["like"] = clampi(int(camera.get("like", 2)), 0, CameraRig.MODES - 1)
 	entry["label"] = str(camera.get("label", id))

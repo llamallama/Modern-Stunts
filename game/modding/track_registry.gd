@@ -53,10 +53,6 @@ const STAND_IN_MAX := 0xE9
 ## pboxshape's stride (TrackEditor.BOX_STRIDE): 6 x 6 cells a category, category 0 the terrain.
 const PBOX_STRIDE := 0x24
 
-## The keys a piece's spec may have, and their types (warned otherwise, PluginHost.warn_spec).
-const PIECE_KEYS := {"stand_in": [TYPE_INT, TYPE_FLOAT], "label": [TYPE_STRING, TYPE_STRING_NAME], "category": [TYPE_INT, TYPE_FLOAT],
-	"icon": [TYPE_OBJECT], "model": [TYPE_CALLABLE], "point": [TYPE_CALLABLE], "path": [TYPE_CALLABLE], "solids": [TYPE_CALLABLE]}
-
 var host: PluginHost
 ## The elements TEDIT.PRE's pbox offers (_placeable), with -1 once read.
 var _pbox_ids := {}
@@ -83,7 +79,6 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 	if stand_in < 1 or stand_in > STAND_IN_MAX or not _placeable(stand_in):
 		push_warning("%strack piece %s: stand_in 0x%02X is not a piece the original's editor places; not added." % [tag, piece_name, stand_in])
 		return false
-	PluginHost.warn_spec(spec, PIECE_KEYS, "track piece %s" % piece_name, owner)
 	var entry := spec.duplicate()
 	entry["plugin"] = owner
 	entry["name"] = piece_name

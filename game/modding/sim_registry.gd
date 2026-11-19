@@ -337,21 +337,11 @@ func add_attachment_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 	return _add_kind(attachment_kinds, "attachment", kind, spec, owner)
 
 
-## The keys an entity kind's and an attachment kind's spec may have, and their types (warned
-## otherwise, PluginHost.warn_spec).
-const _NUMBER := [TYPE_INT, TYPE_FLOAT]
-const ENTITY_KEYS := {"radius": _NUMBER, "damage": _NUMBER, "ttl": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
-	"ignore_owner": _NUMBER, "tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
-const ATTACHMENT_KEYS := {"mount": [TYPE_VECTOR3I], "radius": _NUMBER, "damage": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
-	"tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE]}
-
-
 func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, owner: String) -> bool:
 	owner = PluginHost.owner_or(owner)
 	if kind.is_empty() or table.has(kind):
 		push_warning("%s%s kind %s %s; not added." % [_tag(owner), what, kind, "is taken" if not kind.is_empty() else "has no name"])
 		return false
-	PluginHost.warn_spec(spec, ENTITY_KEYS if what == "entity" else ATTACHMENT_KEYS, "%s kind %s" % [what, kind], owner)
 	var entry := spec.duplicate()
 	entry["owner"] = owner
 	table[kind] = entry
