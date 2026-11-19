@@ -209,11 +209,12 @@ func _draw_hires(shape: StuntsSprite, x: int, y: int, keep: Rect2i, masked: bool
 	if r.size.x <= 0 or r.size.y <= 0:
 		return LAYER_HIRES
 	ensure_hires()
+	var image := shape.hires_at(HIRES)
 	var src := Rect2i((r.position - Vector2i(x, y)) * HIRES, r.size * HIRES)
 	if masked:
-		hires.blit_rect_mask(shape.hires, shape.hires, src, r.position * HIRES)
+		hires.blit_rect_mask(image, image, src, r.position * HIRES)
 	else:
-		hires.blit_rect(shape.hires, src, r.position * HIRES)
+		hires.blit_rect(image, src, r.position * HIRES)
 	hires_rev = next_rev()
 	return LAYER_HIRES
 

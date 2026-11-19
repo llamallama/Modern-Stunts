@@ -20,6 +20,7 @@ func _init(view: TrackView) -> void:
 ## The shader of the horizon: `Horizon.plan` says which part of the 3D view is sky and ground and how the
 ## skyline strips sit on it; this draws it per pixel in the original's 320x200 picture (columns vh / 240
 ## wide, rows vh / 200 tall, the 4:3 picture in the middle of the window, the panorama continuing to the sides).
+## With Horizon.sharp (pano_scale > 1) each original pixel of the strips shows that many of its pixels.
 const SKY_SHADER := """
 shader_type canvas_item;
 uniform sampler2D pano : filter_nearest, repeat_disable;
@@ -38,13 +39,15 @@ uniform vec2 p2 = vec2(0.0);
 uniform float param = 1.0;
 uniform int heading = 0;
 uniform int pano_h = 1;
-vec4 strips(int col, int row, int sh) {
+uniform int pano_scale = 1;
+vec4 strips(int col, int row, int sh, vec2 sub_px) {
 	int tr = row - sh + pano_h;
 	if (tr < 0) {
 		return sky_col;
 	}
 	float pc = mod(float(col - heading - 512), 1024.0);
-	vec4 t = texelFetch(pano, ivec2(int(pc), tr), 0);
+	ivec2 at = ivec2(int(pc), tr) * pano_scale + ivec2(floor(sub_px * float(pano_scale)));
+	vec4 t = texelFetch(pano, at, 0);
 	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
 }
 void fragment() {
@@ -53,11 +56,12 @@ void fragment() {
 	float oy = px.y / row_px;
 	int col = int(floor(ox));
 	int row = int(floor(oy));
+	vec2 sub_px = vec2(ox, oy) - floor(vec2(ox, oy));
 	vec4 c = sky_col;
 	if (mode == 1) {
 		c = grd_col;
 	} else if (mode == 2) {
-		c = row >= skyheight ? grd_col : strips(col, row, skyheight);
+		c = row >= skyheight ? grd_col : strips(col, row, skyheight, sub_px);
 	} else if (mode == 3) {
 		int i = 0;
 		for (int k = 0; k < 32; k++) {
@@ -75,7 +79,7 @@ void fragment() {
 		}
 		float t = float(dy) * float(i) / float(slices);
 		int sh = y0 + int(trunc(t));
-		c = row >= sh ? grd_col : strips(col, row, sh);
+		c = row >= sh ? grd_col : strips(col, row, sh, sub_px);
 	} else if (mode == 4) {
 		c = row < skyheight ? grd_col : sky_col;
 	} else if (mode == 5) {
@@ -100,7 +104,9 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	_sky_material.shader = shader
 	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(17))
 	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(16))
-	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.panorama))
+	var sharp := _horizon.sharp != null
+	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.sharp if sharp else _horizon.panorama))
+	_sky_material.set_shader_parameter("pano_scale", _horizon.sharp_scale if sharp else 1)
 	_sky_material.set_shader_parameter("pano_h", _horizon.max_height)
 	# drawn behind the 3D scene: the environment's canvas background (layers up to -1)
 	var layer := CanvasLayer.new()

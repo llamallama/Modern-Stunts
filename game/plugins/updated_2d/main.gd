@@ -1,8 +1,9 @@
 extends StuntsPlugin
 ## The Updated 2D Graphics plugin (res://plugins/updated_2d/, off until switched on: plugin.cfg's
 ## default_on; not in the original): Chocolate Stunts' AI upscaled pictures (its HyperVision artwork,
-## c/hires/menu_artwork.c and opponent_portrait_artwork.c) drawn in place of the original's in the
-## menus, each twice the width and height (ViewRegistry.set_picture). No flags, env vars or options.
+## c/hires/menu_artwork.c, opponent_portrait_artwork.c and skybox_hires.c) drawn in place of the
+## original's in the menus and on the race's horizon (ViewRegistry.set_picture). No flags, env vars
+## or options.
 ## The images are not shipped: they are read from Chocolate's own folders put in the game folder or
 ## in this plugin's data folder (user://plugin_data/updated_2d/), the first found:
 ##   menus/main.png       640x400, SDMSEL.PVS "scrn" (the main menu)
@@ -14,6 +15,10 @@ extends StuntsPlugin
 ##                        drivers 1 to 6: the photo's 148x158 at (4, 4) over the original tile doubled,
 ##                        the red number (index 39 within columns 66-71, rows 4-12) kept as the original's
 ## Read in _menus_ready (before the title, or at once when switched on live).
+##   skyboxes/<scene>-<strip>.png  the horizons at four times their size: <scene> desert, tropical,
+##                        alpine, city or country (DESERT.PVS ... COUNTRY.PVS, the skybox byte's order),
+##                        <strip> scen, sce2, sce3 or sce4 (c/hires/skybox_hires.c); the race's horizon
+##                        draws them (Horizon.sharp), its sky, ground and clouds as they are
 ## A file missing or of another size is left out (the original's picture stays); with none found
 ## the plugin warns once. Each picture is keyed by the original's shape (GameFiles.read_vanilla_first),
 ## so a shape another plugin replaced keeps that plugin's picture.
@@ -23,6 +28,7 @@ const MENUS := [
 	["SDCSEL.PVS", "stop", "menus/showroom.png"],
 	["SDOSEL.PVS", "scrn", "menus/opponent.png"],
 ]
+const SCENES := ["desert", "tropical", "alpine", "city", "country"]
 const PORTRAIT_LEFT := 2
 const PORTRAIT_TOP := 2
 const PORTRAIT_INNER := Vector2i(74, 79)
@@ -57,8 +63,16 @@ func _menus_ready(_menus: Menus) -> void:
 		if picture != null:
 			game.views.set_picture(chunk, picture, info.id)
 			found += 1
+	for i in SCENES.size():
+		for strip: String in Horizon.STRIPS:
+			var chunk := _original(Horizon.NAMES[i] + ".PVS", strip)
+			var image := _find("skyboxes/%s-%s.png" % [SCENES[i], strip])
+			if chunk.is_empty() or image == null:
+				continue
+			game.views.set_picture(chunk, image, info.id)
+			found += 1
 	if found == 0:
-		log_warning("none of Chocolate Stunts' menus/ or opponents/game/ pictures found in %s or %s" % [game.data_dir(), data_dir()])
+		log_warning("none of Chocolate Stunts' menus/, opponents/game/ or skyboxes/ pictures found in %s or %s" % [game.data_dir(), data_dir()])
 
 
 ## Chunk `id` of the game folder's own `file` (no plugin's layer), empty when it has none.

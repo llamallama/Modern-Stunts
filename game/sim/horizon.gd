@@ -30,6 +30,10 @@ const CLOUD_DISTANCE := 15000
 
 ## The panorama, RGBA with the strips' bottoms on the last row; transparent above each strip.
 var panorama: Image
+## The panorama sharper, `sharp_scale` times its size, when a strip has a picture (StuntsSprite.hires:
+## ViewRegistry.set_picture; the others' pixels repeated); null without (not in the original).
+var sharp: Image
+var sharp_scale := 1
 ## skybox_current / word_454CE: the shortest and the tallest strip.
 var min_height := 0
 var max_height := 0
@@ -62,6 +66,17 @@ static func load_dir(dir: String, skybox: int, palette: PackedColorArray) -> Hor
 			for i in s.width:
 				sky.panorama.set_pixel(x + i, sky.max_height - s.height + j, palette[s.pixels[i + j * s.width]])
 		x += s.width
+	for s in strips:
+		sky.sharp_scale = maxi(sky.sharp_scale, s.hires_scale())
+	if sky.sharp_scale > 1:
+		var k := sky.sharp_scale
+		sky.sharp = sky.panorama.duplicate() as Image
+		sky.sharp.resize(PANORAMA_WIDTH * k, sky.max_height * k, Image.INTERPOLATE_NEAREST)
+		x = 0
+		for s in strips:
+			if s.hires != null:
+				sky.sharp.blit_rect(s.hires_at(k), Rect2i(0, 0, s.width * k, s.height * k), Vector2i(x, sky.max_height - s.height) * k)
+			x += s.width
 	return sky
 
 

@@ -15,9 +15,26 @@ var anchor_y := 0
 var pos_x := 0
 var pos_y := 0
 var pixels := PackedByteArray()
-## The shape drawn twice as sharp in the menus' pictures (ViewRegistry.set_picture: RGBA8, twice the
-## width and height, alpha 0 where it is transparent), null for none (not in the original).
+## The shape drawn sharper (ViewRegistry.set_picture: RGBA8, a whole number of times the width and
+## height, alpha 0 where it is transparent), null for none (not in the original).
 var hires: Image
+var _hires_at := {}
+
+
+## How many times the shape's size `hires` is (0 without one).
+func hires_scale() -> int:
+	return hires.get_width() / width if hires != null and width > 0 else 0
+
+
+## `hires` at `scale` times the shape's size (resized to the nearest pixel, kept), null without one.
+func hires_at(scale: int) -> Image:
+	if hires == null or hires_scale() == scale:
+		return hires
+	if not _hires_at.has(scale):
+		var image := hires.duplicate() as Image
+		image.resize(width * scale, height * scale, Image.INTERPOLATE_NEAREST)
+		_hires_at[scale] = image
+	return _hires_at[scale]
 
 
 static func parse(data: PackedByteArray) -> StuntsSprite:

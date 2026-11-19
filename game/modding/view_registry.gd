@@ -44,12 +44,13 @@ extends RefCounted
 ## original pixel, vh / 240 across and vh / 200 down, as the menus and the Hud draw) and original_rect
 ## (vec4 x, y, width, height: where the 320x200 picture lies in the window, its middle 4:3 at the top);
 ## a shader declares those it reads (original_rect), and gets nothing else from them.
-## Pictures (set_picture): a 2D shape of the game files drawn twice as sharp in the menus' pictures.
-## Keyed by the shape chunk's own bytes (a plugin passes the original's, so a picture another plugin
-## replaced keeps its own look); StuntsSprite.parse attaches the image to every shape it makes of
-## those bytes (sprite.hires) and Bitmap8 draws it with the shape. The image is the shape at twice its
-## width and height (any other size warns and is left out), in fixed colours (the palette never
-## touches it); where the shape is transparent it stays so.
+## Pictures (set_picture): a 2D shape of the game files drawn sharper, in the menus' pictures (Bitmap8,
+## at twice the size) and on the horizon (Horizon's strips, at the picture's own size). Keyed by the
+## shape chunk's own bytes (a plugin passes the original's, so a picture another plugin replaced keeps
+## its own look); StuntsSprite.parse attaches the image to every shape it makes of those bytes
+## (sprite.hires). The image is the shape at a whole number of times its width and height, the same
+## across and down (any other size warns and is left out), in fixed colours (the palette never touches
+## it); where the shape is transparent it stays so.
 ## Layers of the picture, back to front: the sky (CanvasLayer -1, behind the 3D scene), the 3D scene
 ## (the track, cars and a plugin's nodes in PluginViews.root, by depth), the race's 2D overlay (Hud,
 ## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
@@ -216,8 +217,8 @@ func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
 	_pictures[key] = list
 
 
-## The picture set for the shape `sprite` parsed from `data` (RGBA8, twice its size, alpha 0 where it
-## is transparent), null when none is.
+## The picture set for the shape `sprite` parsed from `data` (RGBA8, a whole number of times its size,
+## alpha 0 where it is transparent), null when none is.
 func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
 	if _pictures.is_empty():
 		return null
@@ -232,12 +233,14 @@ func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
 	return null
 
 
-## `image` as picture_for gives it for `sprite`, false when it is not twice the shape's size.
+## `image` as picture_for gives it for `sprite`, false when it is not a whole number of times the
+## shape's size.
 static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Variant:
-	var w := sprite.width * Bitmap8.HIRES
-	var h := sprite.height * Bitmap8.HIRES
-	if image == null or image.get_width() != w or image.get_height() != h:
-		push_warning("%sa picture for a %dx%d shape must be %dx%d; left out." % [_tag(owner), sprite.width, sprite.height, w, h])
+	var k := image.get_width() / sprite.width if image != null and sprite.width > 0 else 0
+	var w := sprite.width * k
+	var h := sprite.height * k
+	if k < 1 or image.get_width() != w or image.get_height() != h:
+		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [_tag(owner), sprite.width, sprite.height])
 		return false
 	var out := image.duplicate() as Image
 	if out.is_compressed():
@@ -248,11 +251,10 @@ static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Varia
 	for py in sprite.height:
 		for px in sprite.width:
 			var a := 0 if sprite.pixels[py * sprite.width + px] == StuntsSprite.TRANSPARENT else 255
-			var at := py * Bitmap8.HIRES * row + px * Bitmap8.HIRES * 4 + 3
-			rgba[at] = a
-			rgba[at + 4] = a
-			rgba[at + row] = a
-			rgba[at + row + 4] = a
+			var at := py * k * row + px * k * 4 + 3
+			for j in k:
+				for i in k:
+					rgba[at + j * row + i * 4] = a
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 
 
