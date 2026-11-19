@@ -9,9 +9,24 @@ var height := 0
 var pixels := PackedByteArray()
 var clip := Rect2i()
 ## The 3D layer (draw_track_preview's shapes, which the GPU draws): 1 where the picture shows the
-## layer's picture over its own colour. Empty when unused; drawing on a pixel clears it there, as
-## drawing over the original's shapes covers them.
+## layer's picture over its own colour, 2 where it shows `hires`, 3 where it shows the layer's picture
+## over `hires`. Empty when unused; drawing on a
+## pixel clears it there, as drawing over the original's shapes covers them (a shape with a `hires`
+## sets 2 instead, and the copies and the dissolve carry `hires` along).
 var layer := PackedByteArray()
+## The layer's values: the 3D picture, `hires` (a shape's StuntsSprite.hires drawn there), or the 3D
+## picture over `hires` (show_layer on a LAYER_HIRES pixel).
+const LAYER_SCENE := 1
+const LAYER_HIRES := 2
+const LAYER_SCENE_HIRES := 3
+## How much sharper `hires` is than the picture, across and down.
+const HIRES := 2
+## The sharper picture (RGBA8, HIRES times the size; not in the original): where `layer` is
+## LAYER_HIRES its pixels show instead of the index. Null until a shape with one is drawn.
+var hires: Image
+## Goes up with every change of `hires` (MenuScreen uploads it again).
+var hires_rev := 0
+static var _rev := 0
 
 
 func _init(w: int = 320, h: int = 200) -> void:
@@ -65,7 +80,8 @@ func show_layer(x: int, y: int, w: int, h: int) -> void:
 	var r := Rect2i(x, y, w, h).intersection(clip)
 	for py in range(r.position.y, r.end.y):
 		for px in range(r.position.x, r.end.x):
-			layer[py * width + px] = 1
+			var i := py * width + px
+			layer[i] = LAYER_SCENE_HIRES if layer[i] == LAYER_HIRES else LAYER_SCENE
 
 
 ## sprite_1_unk4(x1, y1, x2, y2, colour): a rectangle's outline, x2 inclusive; the sides are
@@ -144,6 +160,7 @@ func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
 
 
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
+	var mark := _draw_hires(shape, x, y, keep, false)
 	var has_layer := not layer.is_empty()
 	for py in shape.height:
 		var ty := y + py
@@ -154,7 +171,7 @@ func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 			if tx >= keep.position.x and tx < keep.end.x:
 				pixels[ty * width + tx] = shape.pixels[py * shape.width + px]
 				if has_layer:
-					layer[ty * width + tx] = 0
+					layer[ty * width + tx] = mark
 
 
 ## sub_34526: the shape at its own position, index 0xFF left out (incnums maps every other index to
@@ -170,6 +187,7 @@ func put_transparent_at(shape: StuntsSprite, x: int, y: int) -> void:
 
 
 func _transparent(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
+	var mark := _draw_hires(shape, x, y, keep, true)
 	var has_layer := not layer.is_empty()
 	for py in shape.height:
 		var ty := y + py
@@ -183,13 +201,47 @@ func _transparent(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 			if v != StuntsSprite.TRANSPARENT:
 				pixels[ty * width + tx] = v
 				if has_layer:
-					layer[ty * width + tx] = 0
+					layer[ty * width + tx] = mark
+
+
+## The shape's `hires` put in `hires` where it is drawn at (x, y) within `keep` (`masked`: not where
+## the shape is transparent); the layer value of the pixels drawn: LAYER_HIRES, or 0 without one.
+func _draw_hires(shape: StuntsSprite, x: int, y: int, keep: Rect2i, masked: bool) -> int:
+	if shape.hires == null:
+		return 0
+	var r := Rect2i(x, y, shape.width, shape.height).intersection(keep)
+	if r.size.x <= 0 or r.size.y <= 0:
+		return LAYER_HIRES
+	ensure_hires()
+	var image := shape.hires_at(HIRES)
+	var src := Rect2i((r.position - Vector2i(x, y)) * HIRES, r.size * HIRES)
+	if masked:
+		hires.blit_rect_mask(image, image, src, r.position * HIRES)
+	else:
+		hires.blit_rect(image, src, r.position * HIRES)
+	hires_rev = next_rev()
+	return LAYER_HIRES
+
+
+## `hires` and `layer` made when missing.
+func ensure_hires() -> void:
+	if layer.is_empty():
+		layer.resize(width * height)
+	if hires == null:
+		hires = Image.create(width * HIRES, height * HIRES, false, Image.FORMAT_RGBA8)
+
+
+static func next_rev() -> int:
+	_rev += 1
+	return _rev
 
 
 ## sprite_putimage: all of `src` copied over this picture (same size).
 func copy_from(src: Bitmap8) -> void:
 	pixels = src.pixels.duplicate()
 	layer = src.layer.duplicate()
+	hires = src.hires.duplicate() as Image if src.hires != null else null
+	hires_rev = next_rev()
 
 
 ## The rows and pixel steps of sprite_1_unk3 (seg012.asm byte_33646, byte_33652, byte_33656).
@@ -223,7 +275,12 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 				x += skip
 				pixels[y * width + x] = src.pixels[y * src.width + x]
 				if layers:
-					layer[y * width + x] = src.layer[y * src.width + x] if src_layer else 0
+					var v := src.layer[y * src.width + x] if src_layer else 0
+					layer[y * width + x] = v
+					if v == LAYER_HIRES or v == LAYER_SCENE_HIRES:
+						ensure_hires()
+						hires.blit_rect(src.hires, Rect2i(x * HIRES, y * HIRES, HIRES, HIRES), Vector2i(x, y) * HIRES)
+						hires_rev = next_rev()
 				var step: int = _DISSOLVE_STEP[b]
 				x += step
 				left -= step

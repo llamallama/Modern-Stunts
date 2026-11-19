@@ -8,19 +8,26 @@ extends CanvasLayer
 ## original pixel vh/240 wide and vh/200 tall, centred, black around it.
 
 ## The palette colour of each index; where the picture's 3D layer is set (Bitmap8.layer), the 3D
-## picture (`scene_tex`, made for this 320x200 rectangle) over it.
+## picture (`scene_tex`, made for this 320x200 rectangle) over it, and where it is LAYER_HIRES the
+## sharper picture (Bitmap8.hires, `hires_tex`) instead (LAYER_SCENE_HIRES: the 3D picture over it).
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D palette_tex : filter_nearest;
 uniform sampler2D layer_tex : filter_nearest;
 uniform sampler2D scene_tex : filter_linear;
+uniform sampler2D hires_tex : filter_nearest;
 uniform bool has_layer = false;
+uniform bool has_scene = false;
 uniform bool see_through = false;
 void fragment() {
 	float i = texture(TEXTURE, UV).r;
 	vec3 c = texture(palette_tex, vec2((i * 255.0 + 0.5) / 256.0, 0.5)).rgb;
 	float a = 1.0;
-	if (has_layer && texture(layer_tex, UV).r > 0.0) {
+	float v = has_layer ? texture(layer_tex, UV).r * 255.0 : 0.0;
+	if (v > 1.5) {
+		c = texture(hires_tex, UV).rgb;
+	}
+	if ((v > 0.5 && v < 1.5 || v > 2.5) && (has_scene || see_through)) {
 		if (see_through) {
 			a = 0.0;
 		} else {
@@ -87,6 +94,8 @@ var _layer_texture: ImageTexture
 ## a packed array assigned in GDScript shares its later element writes.
 var _shown_pixels := PackedByteArray()
 var _shown_layer := PackedByteArray()
+var _hires_texture: ImageTexture
+var _shown_hires_rev := -1
 ## The 3D picture shown where `video`'s layer is set (null: none).
 var _scene: Texture2D
 ## Where `video`'s layer is set the screen is clear and what is under it shows (the race's last
@@ -158,8 +167,16 @@ func refresh() -> void:
 		else:
 			_texture.update(_index_image)
 	var mat := _rect.material as ShaderMaterial
-	var show := (_scene != null or _see_through) and not video.layer.is_empty()
+	var show := (_scene != null or _see_through or video.hires != null) and not video.layer.is_empty()
 	mat.set_shader_parameter("has_layer", show)
+	mat.set_shader_parameter("has_scene", _scene != null)
+	if show and video.hires != null and video.hires_rev != _shown_hires_rev:
+		_shown_hires_rev = video.hires_rev
+		if _hires_texture == null or _hires_texture.get_size() != Vector2(video.hires.get_size()):
+			_hires_texture = ImageTexture.create_from_image(video.hires)
+			mat.set_shader_parameter("hires_tex", _hires_texture)
+		else:
+			_hires_texture.update(video.hires)
 	if show and (_layer_texture == null or video.layer != _shown_layer):
 		_shown_layer = video.layer.duplicate()
 		var layer_image := Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.layer)

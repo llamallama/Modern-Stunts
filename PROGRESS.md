@@ -4,6 +4,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 
 - Data
   - Packed files, resource archives, shapes, palette, fonts, 2D sprites
+  - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, from its folders in the game folder
   - Tracks
   - Original cars, custom cars (3SH, H3D)
   - Layered game files (GameFiles): plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
@@ -11,7 +12,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
   - Polygon visibility as the original: one-sided faces, view-sector masks from afar, markings hidden with their surface
-  - Horizon and clouds
+  - Horizon and clouds; the horizon drawn at any tilt (Chocolate Stunts')
 - Cars
   - Chocolate Stunts render rules: decals, lines, wheels, dither hatch
   - Brake lights
@@ -91,6 +92,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and tick values on 63 per-tick bits, recorded in replays; input hooks and filters
+  - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
   - Plugin cameras after the original's four, each acting as an original mode so none is recorded
   - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
