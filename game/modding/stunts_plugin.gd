@@ -21,7 +21,10 @@ extends RefCounted
 ##                           live, the menus there): their registries and config
 ##   _plugin_unloading()     switched off live on the Plugins page: let go of what the host does not
 ##                           hold (a signal connected, a node of its own, a rumble); the host then takes
-##                           every registry entry it owns away and lets the object go (PluginHost)
+##                           every registry entry it owns away and lets the object go (PluginHost);
+##                           its script stays loaded (Godot's cache), so static vars keep their values
+##                           when it is switched on again (set them in _plugin_loaded) and an edited
+##                           script may be read again only at the next launch (plugin.cfg at once)
 ##   _game_quit()            CALL: the game about to quit, once: save here
 ##   _race_scene(scene), _race_frame(frame)
 ##                           CALL: a race's scene built, each picture drawn (PluginViews: nodes of
