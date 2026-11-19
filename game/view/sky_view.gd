@@ -127,6 +127,8 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 ## in the original's units and signs.
 ## The roll counts only between 2 and 0x3FE (car_rot_z_3); the angles are whole units as in the original.
 func _update() -> void:
+	if not is_instance_valid(_view):
+		return  # kept past its TrackView: the global signal still calls it
 	var camera := _view.camera
 	if _horizon == null or camera == null or not _view.is_inside_tree():
 		return
