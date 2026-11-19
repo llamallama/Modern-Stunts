@@ -1,7 +1,7 @@
 class_name TrackMesh
 extends RefCounted
 ## Meshes for the track's shapes (roads, scenery, signs, clouds, crash debris, the intro logo; everything
-## that is not a car). Cars use ShapeMesh (Chocolate Stunts' rules); the two never share a build or a
+## that is not a car, nor the start truck). Cars and the start truck use ShapeMesh (Chocolate Stunts' rules); the two never share a build or a
 ## shader, so a change for one cannot move the other.
 ##
 ## DEVIATIONS from a pure port of the original, all open: the original draws a z-bias polygon right after
