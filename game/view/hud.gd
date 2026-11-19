@@ -256,6 +256,15 @@ func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: in
 	sprite.visible = true
 
 
+## Puts the image on the sprite, refilling its texture when the size and format match.
+static func _show_image(sprite: TextureRect, image: Image) -> void:
+	var texture := sprite.texture as ImageTexture
+	if texture != null and texture.get_size() == Vector2(image.get_size()) and texture.get_format() == image.get_format() and not image.has_mipmaps():
+		texture.update(image)
+	else:
+		sprite.texture = ImageTexture.create_from_image(image)
+
+
 ## The original draws in 320x200 pixels that the monitor stretches to 4:3, so
 ## one of its pixels is vh / 240 wide and vh / 200 tall here.
 func _original_pixel() -> Vector2:
@@ -389,7 +398,7 @@ func update_explosion() -> void:
 			continue
 		var px := _original_pixel()
 		var image: Image = drawn.image
-		sprites[i].texture = ImageTexture.create_from_image(image)
+		_show_image(sprites[i], image)
 		sprites[i].position = Vector2(drawn.x * px.x, drawn.y * px.y)
 		sprites[i].size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
 		sprites[i].visible = true
@@ -403,7 +412,7 @@ func update_dashboard() -> void:
 	if not _view.drive_camera.dash_visible():
 		return
 	if _view.dashboard.update(_view.sim.steering_angle, _view.sim.speed, _view.sim.currpm, _view.sim.knob, _view.sim.changing_gear, _view.sim.gear_timer) or _dash_sprite.texture == null:
-		_dash_sprite.texture = ImageTexture.create_from_image(_view.dashboard.image)
+		_show_image(_dash_sprite, _view.dashboard.image)
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
 	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)
