@@ -7,8 +7,8 @@ extends StuntsPlugin
 ##
 ## The controllers are data (controllers.json, its _doc says how): one entry each, matched by USB
 ## vendor and product or by name, with a mapping string for one Godot's SDL database lacks (added
-## under the controller's own GUID, Input.get_joy_guid, so no GUID needs to be known in advance; the
-## Switch 2 Pro's is a marked placeholder), the names of its buttons and its bindings over the
+## under the controller's own GUID, Input.get_joy_guid, so no GUID needs to be known in advance; an
+## entry with "placeholder" warns that its mapping is a guess), the names of its buttons and its bindings over the
 ## defaults. Godot names the buttons by position, so one binding table serves them all.
 ## Each frame (input_frame): each binding (a button, or a stick or trigger past the threshold) of each
 ## connected controller is read; the actions bound to it are held while it is (InputRouter.set_held,

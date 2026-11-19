@@ -83,8 +83,7 @@
 			"id": "switch2pro",
 			"name": "Switch 2 Pro",
 			"match": {"vendor": "057e", "product": ["2069"], "name": ["Switch 2 Pro"]},
-			"mapping": "a:b1,b:b0,x:b3,y:b2,back:b9,guide:b11,start:b10,misc1:b4,leftstick:b12,rightstick:b13,leftshoulder:b5,rightshoulder:b6,lefttrigger:b7,righttrigger:b8,paddle1:b14,paddle2:b15,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3",
-			"placeholder": "PLACEHOLDER mapping and product id: Godot 4.4's SDL database (2024) predates the Switch 2 Pro Controller (2025). The product id 2069 (vendor 057e, Nintendo) is the one SDL 3.2's Switch 2 support uses for it; the mapping above is the Switch Pro's Linux layout, a guess. To fill it: connect the controller, run the game from a terminal (the plugin prints its GUID, name and vendor/product), press each button and move each stick in Godot's joypad demo or `evtest` to read its raw button (bN), hat (h0.N) and axis (aN) numbers, write them here in SDL's form (a:b0,b:b1,...) and remove this line; or take the controller's line from a newer gamecontrollerdb.txt (github.com/mdqinc/SDL_GameControllerDB), dropping its GUID, name and platform fields.",
+			"mapping": "",
 			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "paddle1": "GR", "paddle2": "GL", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"}
 		},
 		{
