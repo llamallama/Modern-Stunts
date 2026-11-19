@@ -95,6 +95,8 @@ private:
 	void pause_if_blocked();
 	int64_t r32u(int64_t a);
 	uint8_t scratch = 0;
+	bool running = false;  // in run(): its first error stops the routine and is the only one reported
+	bool faulted = false;
 
 	uint8_t &at(int64_t a);
 	void put(int64_t a, int64_t v);

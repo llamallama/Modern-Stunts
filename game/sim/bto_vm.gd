@@ -954,6 +954,7 @@ func _call(target: Array) -> void:
 			var chunk := _locate_chunk(res, _string(_r16(regs[4] + 4)))
 			if chunk < 0 and target[1] == "locate_shape_fatal":
 				push_error("original locate_shape_fatal: no " + _string(_r16(regs[4] + 4)))
+				pc = END  # as bto_core, whose first error ends the routine
 			regs[0] = maxi(chunk, 0) & 0xF
 			regs[2] = maxi(chunk, 0) >> 4
 		"camera_done":
@@ -1002,6 +1003,7 @@ func _load_file(name: String, packed: bool) -> int:
 		segment = DRIVER_SEG  # the sound driver's code is translated for this segment
 	elif (segment << 4) + bytes.size() > mem.size():
 		push_error("sound memory full")
+		pc = END  # as bto_core, whose first error ends the routine
 		return 0
 	for i in bytes.size():
 		mem[(segment << 4) + i] = bytes[i]

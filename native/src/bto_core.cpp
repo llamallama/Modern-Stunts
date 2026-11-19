@@ -62,6 +62,12 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 }
 
 void BtoCore::error(const std::string &text) {
+	if (running) {
+		if (faulted) {
+			return;
+		}
+		faulted = true;
+	}
 	if (report) {
 		report(text);
 	}
@@ -682,9 +688,15 @@ void BtoCore::call(const BtoOperand &target) {
 }
 
 void BtoCore::run() {
+	struct Running {
+		BtoCore &core;
+		~Running() { core.running = false; }
+	} scope{*this};
+	running = true;
+	faulted = false;
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
-	while (pc != END && !blocked) {
+	while (pc != END && !blocked && !faulted) {
 		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
 			error("original routine did not finish");
 			return;
