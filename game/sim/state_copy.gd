@@ -47,9 +47,7 @@ func restore(race: Race) -> void:
 	if race.map != null and not _vm_bytes.is_empty():
 		var at: int = BtoData.SYMBOLS[VM_FROM]
 		var vm := race.map.vm
-		vm._touch()  # NativeTrack's copy stale before `mem` is written (BtoVm's rule for writers)
-		var mem := vm.mem
-		vm.mem = mem.slice(0, at) + _vm_bytes + mem.slice(at + _vm_bytes.size())  # one copy, not one per byte
+		vm.write_bytes(at, _vm_bytes)
 		vm.set_byte("state.game_inputmode", race.state.input_mode)
 	if race.plugins != null:
 		race.plugins.resync(race)

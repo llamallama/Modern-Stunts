@@ -412,6 +412,13 @@ func poke(at: int, value: int) -> void:
 	mem[at] = value & 0xFF
 
 
+## `bytes` at a linear address, in one pass over `mem` (no copy of the whole memory).
+func write_bytes(at: int, bytes: PackedByteArray) -> void:
+	_touch()
+	for i in bytes.size():
+		mem[at + i] = bytes[i]
+
+
 func set_byte(name: String, value: int) -> void:
 	_touch()
 	mem[_sym(name)] = value & 0xFF
