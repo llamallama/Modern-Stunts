@@ -229,7 +229,8 @@ func _place_sim_nodes(sp: SimPlugins) -> void:
 		# a reset or a jump back: an id may now be another thing's
 		_sim_generation = sp.generation
 		for id in _sim_nodes:
-			(_sim_nodes[id] as Node).queue_free()
+			if is_instance_valid(_sim_nodes[id]):
+				(_sim_nodes[id] as Node).queue_free()
 		_sim_nodes.clear()
 	var seen := {}
 	var updates := []
@@ -255,7 +256,8 @@ func _place_sim_nodes(sp: SimPlugins) -> void:
 				_pending_update(updates, a, node, sp.registry.attachment_kinds.get(a["kind"], {}))
 	for id in _sim_nodes.keys():
 		if not seen.has(id):
-			(_sim_nodes[id] as Node).queue_free()
+			if is_instance_valid(_sim_nodes[id]):
+				(_sim_nodes[id] as Node).queue_free()
 			_sim_nodes.erase(id)
 	if not updates.is_empty():
 		var made := frame()  # once every node is there, so the frame's entities have theirs
@@ -299,12 +301,16 @@ func _sim_lists() -> Array:
 func _sim_node(thing: Dictionary, spec: Dictionary) -> Node3D:
 	var id: int = thing["id"]
 	if _sim_nodes.has(id):
-		return _sim_nodes[id]
+		if is_instance_valid(_sim_nodes[id]):
+			return _sim_nodes[id]
+		_sim_nodes.erase(id)  # the plugin freed its node: a new one
 	var make: Variant = spec.get("node")
 	if not (make is Callable) or not (make as Callable).is_valid():
 		return null
 	var node: Variant = (make as Callable).call(thing)
 	if not (node is Node3D):
+		if node is Node and is_instance_valid(node) and (node as Node).get_parent() == null:
+			(node as Node).queue_free()  # not placeable, and nothing else holds it
 		return null
 	root().add_child(node)
 	_sim_nodes[id] = node
