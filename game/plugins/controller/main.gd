@@ -35,8 +35,16 @@ extends StuntsPlugin
 ## from SteerTable, four times across the centre, the original's clamps) and stops on it; the stick in
 ## its dead zone leaves the tick to the original (the keys, the wheel's return). A stick out of its dead
 ## zone goes before the keys. A change of setting during a race applies once it is over.
+## Lights (option "lights", a bool, on by default; Godot's Input.set_joy_light, controllers that have
+## one): each controller's light the average colour of its player's car as picked in the menus (the
+## car's menu shape, car0, in its paint: each face's palette colour weighted by its area, then raised
+## to full brightness so the light shows its hue); a controller giving the second player's actions
+## (InputRouter.routed_action: the split screen plugin's) the opponent's car while the opponent menu's
+## Player 2 is picked (gameconfig human_opponent), else dark. Set again whenever a car, a paint, that
+## pick or a controller changes; off, the lights are left as they are (Godot cannot give back a
+## controller's own colour).
 ## The game's Controls pages (ControlsMenu, from the Options menu) get its entries (Menus.add_control):
-## the controllers connected, rumble on or off, the steering, its dead zone and Controller buttons,
+## the controllers connected, rumble on or off, the lights, the steering, its dead zone and Controller buttons,
 ## which shows each action's controller buttons as the game shows its keys (pad_bindings.gd, a
 ## binding source for ControlsMenu.edit). The keyboard's keys are the game's own pages.
 
@@ -66,6 +74,7 @@ const PAD := {
 ## Analog steering: the option, the dead zone option, the tick value and its width.
 const STEERING := "steering"
 const DEAD_ZONE := "dead_zone"
+const LIGHTS := "lights"
 const STEER_VALUE := "controller.steer"
 const STEER_BITS := 8
 ## Every binding name, buttons then stick directions and triggers.
@@ -97,6 +106,11 @@ var _end_kind := 0
 ## The steering wrap is on (_apply_steering), and a setting changed during a race waits for its end.
 var _steer_wrapped := false
 var _steer_pending := false
+## The menus (_menus_ready), for the cars picked; the lights each controller shows (device -> Color),
+## and each car and paint's light ("<id>/<paint>" -> Color).
+var _menus: Menus
+var _lights := {}
+var _car_lights := {}
 
 
 func _plugin_loaded() -> void:
@@ -113,6 +127,7 @@ func _plugin_loaded() -> void:
 	rumble_on = bool(get_option("rumble", true))
 	declare_option(STEERING, {"type": "bool", "label": "Analog steering", "default": false, "race": true})
 	declare_option(DEAD_ZONE, {"type": "int", "label": "Stick dead zone %", "min": 0, "max": 50, "step": 5, "default": 15, "race": false})
+	declare_option(LIGHTS, {"type": "bool", "label": "Lights in the car's colour", "default": true, "race": false})
 	_apply_steering()
 	provide("controller.rumble", self)
 	Input.joy_connection_changed.connect(_on_joy_changed)
@@ -121,11 +136,17 @@ func _plugin_loaded() -> void:
 
 
 func _menus_ready(menus: Menus) -> void:
+	_menus = menus
 	menus.add_control({"id": "controller.devices", "label": _devices_label}, "keys")
 	menus.add_control({"id": "controller.rumble", "label": func() -> String: return "Rumble: " + ("On" if rumble_on else "Off"),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
 			set_rumble(not rumble_on)
 			rumble(0.3, 0.6, 0.3)
+			return null}, "keys")
+	menus.add_control({"id": "controller.lights", "label": func() -> String: return "Lights: " + ("Car colour" if bool(get_option(LIGHTS)) else "Off"),
+		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+			set_option(LIGHTS, not bool(get_option(LIGHTS)))
+			_lights.clear()
 			return null}, "keys")
 	menus.add_control({"id": "controller.steering", "label": func() -> String: return "Analog steering: " + ("On" if steering() else "Off"),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
@@ -167,6 +188,7 @@ func _game_quit() -> void:
 ## takes its service and its Controls entries away).
 func _plugin_unloading() -> void:
 	_game_quit()
+	_menus = null
 	for device: int in _devices:
 		game.input.release_source("joy%d" % device)
 	_devices.clear()
@@ -174,6 +196,7 @@ func _plugin_unloading() -> void:
 
 func _input_frame(input: InputRouter, delta: float) -> void:
 	_watch_end()
+	_update_lights(input)
 	if _steer_pending:
 		_apply_steering()
 	if input.order.size() != _action_count:
@@ -210,6 +233,60 @@ func _input_frame(input: InputRouter, delta: float) -> void:
 					held = true
 					break
 			input.set_held(action, source, held)
+
+
+## Each controller's light its player's car's colour (the header's Lights), set when it changes.
+func _update_lights(input: InputRouter) -> void:
+	if _menus == null or not bool(get_option(LIGHTS)):
+		return
+	var config := _menus.config
+	var own := _car_light(str(config["car"]), int(config["paint"]))
+	var second := Color.BLACK
+	if bool(config.get("human_opponent", false)) and int(config["opponent"]) != 0:
+		var opp := str(config["opp_car"])
+		second = _car_light(opp if opp != "" else str(config["car"]), int(config["opp_paint"]))
+	for device: int in _devices:
+		var colour := second if input.routed_action("joy%d" % device, "race_accelerate") != "race_accelerate" else own
+		if _lights.get(device) != colour and Input.has_joy_light(device):
+			Input.set_joy_light(device, colour)
+		_lights[device] = colour
+
+
+## Car `id`'s light in paint `paint`: its menu shape's faces' palette colours weighted by their area,
+## raised to full brightness (white for a car that cannot be read).
+func _car_light(id: String, paint: int) -> Color:
+	var key := "%s/%d/%d" % [id, paint, GameFiles.version]  # a plugin's game files change cars
+	if _car_lights.has(key):
+		return _car_lights[key]
+	var colour := Color.WHITE
+	var dir := StuntsData.car_dir(_menus.screen.data_dir, id)
+	var shape := StuntsData.load_car_chunk(dir, id, "car0")
+	var palette := _menus.screen.palette
+	if shape != null and shape.num_paints > 0 and palette.size() >= 256:
+		var sum := Vector3.ZERO
+		var weight := 0.0
+		for prim: Dictionary in shape.prims:
+			var idx: PackedInt32Array = prim["indices"]
+			var type := int(prim["type"])
+			if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
+				continue  # particles, lines, spheres and wheels have no face to weigh
+			var material := int((prim["materials"] as PackedByteArray)[paint % shape.num_paints])
+			if material < MaterialColors.PATTERN_MASK.size() and int(MaterialColors.PATTERN_MASK[material]) == 0:
+				continue  # see-through
+			var area := 0.0
+			for k in range(1, idx.size() - 1):
+				area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
+			var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
+			var c := palette[index & 0xFF]
+			sum += Vector3(c.r, c.g, c.b) * area
+			weight += area
+		if weight > 0.0:
+			var mean := sum / weight
+			var top := maxf(mean.x, maxf(mean.y, mean.z))
+			if top > 0.0:
+				colour = Color(mean.x / top, mean.y / top, mean.z / top)
+	_car_lights[key] = colour
+	return colour
 
 
 func _option_changed(plugin_id: String, key: String, _value: Variant) -> void:
@@ -463,6 +540,7 @@ func settle(device: int) -> void:
 
 
 func _on_joy_changed(device: int, connected: bool) -> void:
+	_lights.erase(device)  # set again (a controller connected anew shows its own colour)
 	if connected:
 		_connect(device)
 	else:
