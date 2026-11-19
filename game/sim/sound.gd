@@ -16,6 +16,7 @@ var _m: Object  # NativeSound or GdSoundMachine
 ## The driver running (audiodriverstring): "ad15" or "mt15".
 var driver := ""
 var _dir := ""
+var _names := {}  # the game folder's files, upper case -> as named; listed once (reads run under the lock)
 var _heap_after_driver := 0
 var _heap_after_race := 0
 var _race_ref: Race
@@ -498,11 +499,11 @@ func _poke_string(at: int, text: String) -> void:
 ## (file_decomp_nofatal).
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
-	var path := ""
-	for f in DirAccess.get_files_at(_dir):
-		if f.to_upper() == want:
-			path = _dir.path_join(f)
-			break
+	if _names.is_empty():
+		for f in DirAccess.get_files_at(_dir):
+			if not _names.has(f.to_upper()):
+				_names[f.to_upper()] = f
+	var path: String = _dir.path_join(_names[want]) if _names.has(want) else ""
 	var song := want.ends_with(".KMS")
 	if song and path == "" and GameFiles.covers(_dir.path_join(want)) and GameFiles.exists(_dir.path_join(want)):
 		path = _dir.path_join(want)
