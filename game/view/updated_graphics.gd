@@ -2,24 +2,25 @@ class_name UpdatedGraphics
 extends RefCounted
 ## Chocolate Stunts' AI upscaled pictures (its HyperVision artwork: c/hires/menu_artwork.c,
 ## opponent_portrait_artwork.c and skybox_hires.c; not in the original, a DEVIATION) drawn in place of
-## the original's whenever the game folder has them: Game registers them at launch as the game's own
-## pictures (ViewRegistry.set_picture, owner ""), so a plugin's picture for the same shape wins. The
-## images are never shipped: they are read from Chocolate's own folders put in the game folder:
+## the original's: Game registers them at launch as the game's own pictures (ViewRegistry.set_picture,
+## owner ""), so a plugin's picture for the same shape wins. The images are Chocolate's own files
+## (its assets/ folder), shipped in the game's pack under ASSETS:
 ##   menus/main.png       640x400, SDMSEL.PVS "scrn" (the main menu)
 ##   menus/showroom.png   640x206, SDCSEL.PVS "stop" (the car menu's showroom)
 ##   menus/opponent.png   640x364, SDOSEL.PVS "scrn" (the opponent menu); its part under the clipboard
 ##                        also drawn for SDOSEL.PVS "clip" where the clip is opaque (the overlay
 ##                        menu_background_draw_overlay draws), the clip's own pixels doubled outside it
-##   opponents/game/oppN.png  160x166 (the whole tile) or 148x158 (its photo), SDOSEL.PVS "oppN" for
+##   opponents/oppN.png  160x166 (the whole tile) or 148x158 (its photo), SDOSEL.PVS "oppN" for
 ##                        drivers 1 to 6: the photo's 148x158 at (4, 4) over the original tile doubled,
 ##                        the red number (index 39 within columns 66-71, rows 4-12) kept as the original's
 ##   skyboxes/<scene>-<strip>.png  the horizons at four times their size: <scene> desert, tropical,
 ##                        alpine, city or country (DESERT.PVS ... COUNTRY.PVS, the skybox byte's order),
 ##                        <strip> scen, sce2, sce3 or sce4; the race's horizon draws them (Horizon.sharp)
-## A file missing or of another size is left out (the original's picture stays). Each picture is keyed
+## A file of another size is left out (the original's picture stays). Each picture is keyed
 ## by the original's shape (GameFiles.read_vanilla_first), so a shape a plugin replaced keeps the
 ## plugin's look. No flags or env vars.
 
+const ASSETS := "res://assets/updated_graphics"
 const MENUS := [
 	["SDMSEL.PVS", "scrn", "menus/main.png"],
 	["SDCSEL.PVS", "stop", "menus/showroom.png"],
@@ -34,13 +35,13 @@ const DIGIT_RECT := Rect2i(66, 4, 6, 9)
 const HIRES := Bitmap8.HIRES
 
 
-## The pictures of game folder `dir` there put in `views`, `palette` the game's; how many.
+## The pictures put in `views` for the shapes of game folder `dir`, `palette` the game's; how many.
 static func register(views: ViewRegistry, dir: String, palette: PackedColorArray) -> int:
 	var found := 0
 	var opponent: Image = null
 	for m: Array in MENUS:
 		var chunk := _original(dir, m[0], m[1])
-		var image := _find(dir, m[2])
+		var image := _find(m[2])
 		if chunk.is_empty() or image == null:
 			continue
 		views.set_picture(chunk, image, "")
@@ -54,7 +55,7 @@ static func register(views: ViewRegistry, dir: String, palette: PackedColorArray
 	for n in range(1, 7):
 		var id := "opp%d" % n
 		var chunk := _original(dir, "SDOSEL.PVS", id)
-		var image := _find(dir, "opponents/game/%s.png" % id)
+		var image := _find("opponents/%s.png" % id)
 		if chunk.is_empty() or image == null:
 			continue
 		var picture := _portrait(StuntsSprite.parse(chunk), image, palette)
@@ -64,7 +65,7 @@ static func register(views: ViewRegistry, dir: String, palette: PackedColorArray
 	for i in SCENES.size():
 		for strip: String in Horizon.STRIPS:
 			var chunk := _original(dir, Horizon.NAMES[i] + ".PVS", strip)
-			var image := _find(dir, "skyboxes/%s-%s.png" % [SCENES[i], strip])
+			var image := _find("skyboxes/%s-%s.png" % [SCENES[i], strip])
 			if chunk.is_empty() or image == null:
 				continue
 			views.set_picture(chunk, image, "")
@@ -80,16 +81,13 @@ static func _original(dir: String, file: String, id: String) -> PackedByteArray:
 	return res.chunks[id]
 
 
-## Image `relative` of the game folder, null when it has none (a warning when it cannot be read).
-static func _find(dir: String, relative: String) -> Image:
-	var path := dir.path_join(relative)
-	if not FileAccess.file_exists(path):
+## Picture `relative` of ASSETS (imported losslessly), null with a warning when it is missing.
+static func _find(relative: String) -> Image:
+	var texture := load(ASSETS.path_join(relative)) as Texture2D
+	if texture == null:
+		push_warning("%s is missing; the original's picture is drawn." % ASSETS.path_join(relative))
 		return null
-	var image := Image.new()
-	if image.load(path) != OK:
-		push_warning("%s is not an image the game can read; left out." % path)
-		return null
-	return image
+	return texture.get_image()
 
 
 ## `sprite` doubled in `palette` (each pixel a HIRES x HIRES block).

@@ -4,7 +4,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 
 - Data
   - Packed files, resource archives, shapes, palette, fonts, 2D sprites
-  - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, from its folders in the game folder
+  - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, shipped with the game
   - Tracks
   - Original cars, custom cars (3SH, H3D)
   - Layered game files (GameFiles): plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
