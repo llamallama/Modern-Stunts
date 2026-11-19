@@ -61,7 +61,7 @@ func reset_actions(actions: PackedStringArray) -> void:
 ## The button or stick direction pressed ("" for Esc or none in time), once let go.
 func capture(menu: ControlsMenu, action: String) -> String:
 	var screen := menu.screen
-	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 	var before := begin_capture()
 	var waited := 0.0
 	var got := []

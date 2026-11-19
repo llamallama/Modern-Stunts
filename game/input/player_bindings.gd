@@ -84,7 +84,7 @@ func clashes_on(a: String, b: String, binding: String) -> bool:
 func capture(menu: ControlsMenu, action: String) -> String:
 	var screen := menu.screen
 	var ask := "Press a key or a button." if pads != null else "Press a key."
-	await Dialog.show(screen, 0, true, "%s]}%s]Pressed again: taken off.]Esc or 5 seconds: as it was." % [menu.fit(menu.input.label(action)), ask], -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(screen, 0, true, "%s]}%s]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % [menu.fit(menu.input.label(action)), ask], -1, -1, Dialog.BORDER_COLOUR)
 	var state := ControlsMenu.KeyBindings.begin_capture(menu)
 	var before := pads.begin_capture() if pads != null else {}
 	var got := ""

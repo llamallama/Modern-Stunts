@@ -156,10 +156,11 @@ func _actions(group: String, source: BindingSource) -> void:
 
 
 ## One action's bindings, one a line (PER_PAGE at a time): one picked is taken off, Add waits for a
-## press (the set's capture), and the page comes back after each change.
+## press (the set's capture), and the page comes back after each change, on Add again after an Add.
 func _action(action: String, source: BindingSource) -> void:
 	var page := 0
 	var initial := 0
+	var on_add := false
 	while true:
 		var bound: Array = source.bound(action)
 		var pages := maxi(1, ceili(bound.size() / float(PER_PAGE)))
@@ -178,6 +179,9 @@ func _action(action: String, source: BindingSource) -> void:
 			text += "}[More (page %d of %d)]" % [page + 1, pages]
 		var add := count
 		text += "}[Add][Done]"
+		if on_add:
+			initial = add
+		on_add = false
 		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], mini(initial, add + 1))
 		if pick < 0 or pick == add + 1:
 			return
@@ -186,6 +190,7 @@ func _action(action: String, source: BindingSource) -> void:
 			page = (page + 1) % pages
 		elif pick == add:
 			await _add(action, source)
+			on_add = true
 		else:
 			source.remove(action, list[pick])
 
@@ -214,7 +219,7 @@ func _add(action: String, source: BindingSource) -> void:
 			return
 		var text := "%s is already bound to]" % fit(str(source.name(binding)))
 		for i in mini(others.size(), 3):
-			text += "%s]" % fit("%s (%s)" % [input.label(others[i]), _group_name(others[i])])
+			text += "%s]" % fit(_clash_name(others[i]))
 		if others.size() > 3:
 			text += "and %d more]" % (others.size() - 3)
 		text += "}[Replace][Pick another][Cancel]"
@@ -229,6 +234,21 @@ func _add(action: String, source: BindingSource) -> void:
 				binding = await source.capture(self, action)
 			_:
 				return
+
+
+## A clashing action as the clash box names it: its label and group, another player's copy in the
+## group of the action it copies ("Player 2: brake (Race)"), the player's own action "Player 1: ..."
+## while another player's copies are there.
+func _clash_name(action: String) -> String:
+	var of := str(input.actions[action].get("mirrors", ""))
+	if of != "" and input.actions.has(of):
+		return "%s (%s)" % [input.label(action), _group_name(of)]
+	var label := input.label(action)
+	for other: String in input.order:
+		if str(input.actions[other].get("mirrors", "")) == action:
+			label = "Player 1: " + label
+			break
+	return "%s (%s)" % [label, _group_name(action)]
 
 
 ## Actions `a` and `b` both on `binding` of `source` clash (its clashes_on, else its clashes, else
@@ -324,7 +344,7 @@ class KeyBindings extends BindingSource:
 	## A box asks for a key; the one pressed by its name ("" for Esc or none in time).
 	func capture(menu: ControlsMenu, action: String) -> String:
 		var screen := menu.screen
-		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
 		var state := begin_capture(menu)
 		var key := 0
 		var waited := 0.0
