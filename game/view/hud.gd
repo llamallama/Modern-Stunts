@@ -24,6 +24,10 @@ var crack: WindscreenCrack
 var _crack_sprite: TextureRect
 var _crack_shown := Vector3i(-1, -1, -1)  # the line count and view rows drawn
 var _dash_sprite: TextureRect
+## A split screen half narrower than 4:3: the dashboard picture scaled to the half's width, its rows
+## above the dashboard's top (the roof, view_bottom) at the top and the rest at the bottom.
+var _dash_top: TextureRect
+var _dash_low: TextureRect
 var _timer_sprite: TextureRect
 var _timer_font: GameFont
 var _seatbelt_sprite: TextureRect
@@ -116,6 +120,10 @@ func build() -> void:
 		material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
 		_dash_sprite = _sprite(layer)
 		_dash_sprite.material = material
+		_dash_top = _sprite(layer)
+		_dash_top.material = material
+		_dash_low = _sprite(layer)
+		_dash_low.material = material
 	_view.add_child(layer)
 
 
@@ -412,16 +420,46 @@ func update_explosion() -> void:
 		sprites[i].visible = true
 
 
-## The dashboard overlay for the first-person view, in the middle 4:3 of the window.
+## The dashboard overlay for the first-person view, in the middle 4:3 of the window; in a split
+## screen half narrower than 4:3 (TrackView.split) scaled to the half's width instead, the rows above
+## the dashboard's top (the roof) at the half's top and the dashboard at its bottom.
 func update_dashboard() -> void:
 	if _dash_sprite == null:
 		return
-	_dash_sprite.visible = _view.drive_camera.dash_visible()
-	if not _view.drive_camera.dash_visible():
+	var shown := _view.drive_camera.dash_visible()
+	_dash_sprite.visible = shown
+	_dash_top.visible = false
+	_dash_low.visible = false
+	if not shown:
 		return
 	if _view.dashboard.update(_view.sim.steering_angle, _view.sim.speed, _view.sim.currpm, _view.sim.knob, _view.sim.changing_gear, _view.sim.gear_timer) or _dash_sprite.texture == null:
 		_show_image(_dash_sprite, _view.dashboard.image)
 	var view := _view.get_viewport().get_visible_rect().size
+	if _view.split != "" and view.x * 3.0 < view.y * 4.0:
+		var w := view.x / Dashboard.WIDTH
+		var h := w * 240.0 / 200.0  # an original pixel 1.2 times as tall as wide
+		var cut := clampi(_view.dashboard.view_bottom, 0, Dashboard.HEIGHT)
+		_dash_sprite.visible = false
+		_piece(_dash_top, Rect2(0, 0, Dashboard.WIDTH, cut), Vector2.ZERO, Vector2(view.x, cut * h))
+		_piece(_dash_low, Rect2(0, cut, Dashboard.WIDTH, Dashboard.HEIGHT - cut), Vector2(0.0, view.y - (Dashboard.HEIGHT - cut) * h), Vector2(view.x, (Dashboard.HEIGHT - cut) * h))
+		return
 	var px := _original_pixel()
 	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)
 	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
+
+
+## Rows `region` of the dashboard's picture on `sprite` at `at`, `size` in window pixels.
+func _piece(sprite: TextureRect, region: Rect2, at: Vector2, size: Vector2) -> void:
+	if region.size.y <= 0.0:
+		return
+	var atlas := sprite.texture as AtlasTexture
+	if atlas == null:
+		atlas = AtlasTexture.new()
+		sprite.texture = atlas
+	if atlas.atlas != _dash_sprite.texture:
+		atlas.atlas = _dash_sprite.texture
+	if atlas.region != region:
+		atlas.region = region
+	sprite.position = at
+	sprite.size = size
+	sprite.visible = true
