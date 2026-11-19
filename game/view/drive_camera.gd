@@ -5,8 +5,6 @@ extends RefCounted
 ## Plugin cameras (ViewRegistry.cameras, not in the original) come after mode 3 on C: each acts as the
 ## original mode it is `like` (race.camera.mode holds that, never a plugin camera), and its place(frame)
 ## puts the camera after that mode's placement. Without plugin cameras C goes 0, 1, 2, 3, 0 as before.
-## The mode and dashboard are the view's camera settings (TrackView.rig: the race's CameraRig, or a
-## split screen's second view's own); a second view has no plugin cameras.
 
 var _view: TrackView
 ## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
@@ -22,15 +20,10 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera). A race with a
-## human opponent (split screen) skips the chase camera, whose replay panel settings are the race's
-## alone: mode 3 in its place, so C goes from 1 to 3 and F3 is F4.
+## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
 func set_mode(mode: int) -> void:
-	var race := _view.race
-	if mode == 2 and race != null and race.opponent != null and race.opponent.human:
-		mode = 3
 	plugin_camera = -1
-	_view.rig.mode = mode
+	_view.race.camera.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
 	_view.camera.near = 0.02 if mode == 0 else 0.5
 	refresh_pose(true)
@@ -40,24 +33,22 @@ func set_mode(mode: int) -> void:
 ## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows;
 ## not while following the opponent, whose dashboard the original does not draw).
 func dash_visible() -> bool:
-	return _view.race != null and _view.rig.dashboard_on and not _view.following_other() and _view.dashboard != null
+	return _view.race != null and _view.race.camera.dashboard_on and not _view.race.state.follow_opponent and _view.dashboard != null
 
 
 ## Remembers the camera of modes 1-3 for the tick just run; `snap` drops the previous one.
 func refresh_pose(snap: bool) -> void:
 	var race := _view.race
-	var rig := _view.rig
-	if race == null or race.map == null or race.map.setup_error != 0 or rig.mode == 0:
+	if race == null or race.map == null or race.map.setup_error != 0 or race.camera.mode == 0:
 		_cam_cur = {}
 		_cam_prev = {}
 		return
 	# a change of track camera (mode 3) is a cut in the original, not a movement: no interpolation over it
-	rig.follow_source()
-	var i := _view.followed_index()
-	var cut := rig.mode == 3 and rig.paths[i] != _cam_index
-	_cam_index = rig.paths[i]
+	var i := 1 if race.state.follow_opponent and race.opponent != null else 0
+	var cut := race.camera.mode == 3 and race.camera.paths[i] != _cam_index
+	_cam_index = race.camera.paths[i]
 	_cam_prev = _cam_cur if (not snap and not cut and not _cam_cur.is_empty()) else {}
-	_cam_cur = rig.pose(race.cars[i], i)
+	_cam_cur = race.camera.pose(race.cars[i], i)
 	if _cam_prev.is_empty():
 		_cam_prev = _cam_cur
 
@@ -67,7 +58,6 @@ func refresh_pose(snap: bool) -> void:
 ## opponent). Recorded codes: "c", "1"-"4", "d", "t".
 func key(code: String) -> void:
 	var race := _view.race
-	var rig := _view.rig
 	var waiting := race.state.intro_active or (race.state.input_mode == 0 and not race.state.replaying)
 	match code:
 		"c":
@@ -75,25 +65,25 @@ func key(code: String) -> void:
 				var cams := _plugin_cameras()
 				if plugin_camera >= 0 and plugin_camera + 1 < cams.size():
 					set_plugin_camera(plugin_camera + 1)
-				elif plugin_camera < 0 and rig.mode == CameraRig.MODES - 1 and not cams.is_empty():
+				elif plugin_camera < 0 and race.camera.mode == CameraRig.MODES - 1 and not cams.is_empty():
 					set_plugin_camera(0)
 				else:
-					set_mode(0 if plugin_camera >= 0 else (rig.mode + 1) % CameraRig.MODES)
+					set_mode(0 if plugin_camera >= 0 else (race.camera.mode + 1) % CameraRig.MODES)
 		"1", "2", "3", "4":
 			set_mode(int(code) - 1)
 		"d":
-			rig.dashboard_on = not rig.dashboard_on
+			race.camera.dashboard_on = not race.camera.dashboard_on
 			apply_view()
 		"t":
 			if race.opponent != null:
-				_view.set_following_other(not _view.following_other())
+				race.state.follow_opponent = not race.state.follow_opponent
 				refresh_pose(true)
 				apply_view()
 
 
-## The plugins' cameras (none on the direct way to a race, nor in a split screen's second view).
+## The plugins' cameras (none on the direct way to a race).
 func _plugin_cameras() -> Array[Dictionary]:
-	return _view.views.cameras if _view.views != null and _view.leader == null else ([] as Array[Dictionary])
+	return _view.views.cameras if _view.views != null else ([] as Array[Dictionary])
 
 
 ## Plugin camera `index` (ViewRegistry.cameras) in use, as the original mode it is like.
@@ -121,7 +111,7 @@ func plugin_camera_index(id: String) -> int:
 func projection_rows() -> int:
 	if dash_visible():
 		return _view.dashboard.view_bottom
-	if _view.panel_rows():
+	if _view.replay_bar_enabled():
 		return 0x97
 	return WindscreenCrack.HEIGHT
 
@@ -131,7 +121,7 @@ func projection_rows() -> int:
 func view_rows() -> Vector2i:
 	if dash_visible():
 		return Vector2i(_view.dashboard.roof_height, _view.dashboard.view_bottom - _view.dashboard.roof_height)
-	if _view.panel_rows():
+	if _view.replay_bar_enabled():
 		return Vector2i(0, 0x97)  # dashbmp_y_copy above the replay panel
 	return Vector2i(0, WindscreenCrack.HEIGHT)
 
@@ -166,7 +156,7 @@ func apply_view() -> void:
 func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 	var sim := _view.followed()
 	var camera := _view.camera
-	if _view.rig.mode == 0:
+	if _view.race.camera.mode == 0:
 		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
 		# turned with the car, looking along the car.
 		# frame.c starts from car_posWorld1.ly >> 6, the body, not from the wheels' average

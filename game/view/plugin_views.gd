@@ -14,8 +14,7 @@ extends RefCounted
 ##   while the race stands, holds until it is passed when a stopped race moves again (the picture
 ##   drawn last stood at alpha 1, the next starts near 0) and goes back with a replay's jump), fps,
 ##   replaying,
-##   demo, seat (the view: 0, or 1 a split screen's second player's, whose pictures go to seat_frame
-##   instead of race_frame), followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
+##   demo, followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
 ##   placed once the cameras have run), camera_mode (the original's 0-3, a plugin camera's `like`),
 ##   plugin_camera (its id, "" none), dashboard (shown), root (Node3D), overlay (Callable(order) ->
 ##   Control), cars: one read-only Dictionary per car, player first: node (its Node3D, at the drawn
@@ -116,7 +115,7 @@ func overlay(order := 0) -> Control:
 
 ## The race's scene is built: the race_scene hook.
 func scene_ready() -> void:
-	if host == null or _view.seat != 0 or not host.joined("race_scene"):
+	if host == null or not host.joined("race_scene"):
 		return
 	var about := {"root": root(), "camera": _view.camera, "overlay": overlay, "cars": _view.race.cars.size()}
 	about.make_read_only()
@@ -129,20 +128,15 @@ func begin(alpha: float) -> void:
 	_frame = {}
 
 
-## The picture is drawn: camera_changed when it did, then the race_frame hook; a second player's view
-## (seat 1, SplitView) only the seat_frame hook.
+## The picture is drawn: camera_changed when it did, then the race_frame hook.
 func end() -> void:
 	if _view.race != null and _view.race.plugins != null:
 		_place_sim_nodes(_view.race.plugins)
 	if host == null:
 		return
-	if _view.seat != 0:
-		if host.joined("seat_frame"):
-			host.call_hook("seat_frame", [frame()])
-		return
 	if host.joined("camera_changed"):
 		var race := _view.race
-		var now := [_view.rig.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
+		var now := [race.camera.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
 		if not _camera.is_empty() and now != _camera:
 			var about := {"mode": now[0], "plugin_camera": now[1], "followed": now[2], "dashboard": now[3],
 				"from_mode": _camera[0], "from_plugin_camera": _camera[1], "from_followed": _camera[2], "from_dashboard": _camera[3]}
@@ -157,7 +151,7 @@ func end() -> void:
 ## Each frame of the race (TrackView._process, a stopped race too): race_pause when the race began or
 ## stopped standing still.
 func watch() -> void:
-	if host == null or _view.seat != 0 or _view.race == null or not host.joined("race_pause"):
+	if host == null or _view.race == null or not host.joined("race_pause"):
 		return
 	var state := _view.race.state
 	var paused := _view.halted or (state.replaying and _view.replay_stopped)
@@ -172,7 +166,7 @@ func watch() -> void:
 ## The race's state put from tick `from` to tick `to` (TrackView.replay_restore): replay_jump.
 func jumped(from: int, to: int) -> void:
 	_time = -1.0
-	if host == null or _view.seat != 0 or not host.joined("replay_jump"):
+	if host == null or not host.joined("replay_jump"):
 		return
 	var about := {"from": from, "to": to, "restart": to == 0}
 	about.make_read_only()
@@ -215,8 +209,8 @@ func frame(keep := true) -> Dictionary:
 	var made := {
 		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
 		"time": time, "replaying": race.state.replaying,
-		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
-		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
+		"demo": _view.demo, "followed": 1 if _view.followed() != _view.sim else 0, "camera": _view.camera,
+		"camera_mode": race.camera.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()

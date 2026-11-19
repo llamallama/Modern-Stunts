@@ -27,15 +27,6 @@ var automatic := true
 var state: RaceState
 ## update_crash_state's / update_player_state's MplayerFlag: 0 the player, 1 the opponent.
 var is_opponent := false
-## A second player drives the opponent's car (a plugin's SimRegistry.drive_opponent; never in the
-## original): player_op with the player's rules (its guide, penalties, finish check, grip and
-## brakes), its times kept as the opponent's (field_144, game_oEndFrame) plus its own penalty.
-var human := false
-## Both cars of a race with a second player (SimPlugins.attach_to; never in the original): the slide
-## angle a bump leaves (wheel_angle36) eases to 0 from either side. The original's sar keeps one of
-## -1 to -15 for good, and the car then turns with the wheel straight; a computer opponent seldom
-## bumps the player, two players often.
-var two_players := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -185,7 +176,7 @@ func reset(pos: Vector3, heading: float) -> void:
 	grip_sum = 0x3E8
 	slip = 0
 	skid = 1
-	if is_opponent and not human:
+	if is_opponent:
 		guide.reset_opponent(track_map)
 	else:
 		guide.reset(track_map)
@@ -294,8 +285,6 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		tick_hook.call(2)
 	if state != null and not is_opponent:
 		state.trav_dist += speed2  # update_gamestate: game_travDist
-	elif state != null and two_players:
-		state.o_trav_dist += speed2
 	guide.tail(self)
 
 
@@ -351,8 +340,6 @@ func _update_player_state(other: CarSim) -> void:
 			on_ground = true
 	if not is_opponent and not on_ground and was_on_ground and state != null:
 		state.jump_count += 1
-	elif is_opponent and two_players and not on_ground and was_on_ground and state != null:
-		state.o_jump_count += 1
 
 
 ## opponent_op (seg001.asm): the computer driver. It steers at its guide point (car_vec_unk3, moved
@@ -536,7 +523,7 @@ func _update_grip() -> void:
 		combined = _s16((combined * grip_scale) >> 8)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
-	if not is_opponent or human:
+	if not is_opponent:
 		# with the wheel straight the heading eases onto the nearest quarter turn
 		# (the low byte of car_rotate.x, which is minus our heading)
 		if steering_angle == 0:
@@ -591,10 +578,7 @@ func _update_grip() -> void:
 		if angle_z != 0:
 			angle_z = _s16(angle_z * 15) >> 4
 	if wheel_angle36 != 0 and angle_z == 0:
-		if two_players and wheel_angle36 < 0:
-			wheel_angle36 = -(_s16(-wheel_angle36 * 15) >> 4)  # towards 0, as a positive one goes
-		else:
-			wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
+		wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
 	if angle_z != 0:
 		wheel_angle36 = _s16(wheel_angle36 - angle_z)
 	if sliding:
@@ -816,7 +800,7 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 ## opponent_op's own (the differences and the sum cut to words). With plugins it is plugins.finish_check
 ## (SimRegistry's finish_check entry), whose default is this routine.
 func _finish_check() -> void:
-	if is_opponent and not human:
+	if is_opponent:
 		if guide.crossings != 0 and track_map != null:
 			# past the start line: in front of the start tile's centre along the track's direction
 			var vm := track_map.vm
@@ -870,24 +854,18 @@ func crash(kind: int, why := "") -> void:
 			if not is_opponent:
 				state.impact_speed = speed2  # game_impactSpeed
 				state.end_ticks_needed = state.fps << 2
-			elif two_players:
-				state.o_impact_speed = speed2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
 				state.impact_speed = speed2
 				state.end_ticks_needed = state.fps << 2
-			elif two_players:
-				state.o_impact_speed = speed2
 		3:
 			crash_state = 3
 			# game_frame (+ game_penalty for the player) + elapsed_time1; the race runs one more second
 			# (framespersec ticks)
 			if is_opponent:
 				finish_frame = state.game_frame + state.elapsed_time1  # state.field_144
-				if human:
-					finish_frame += guide.penalty
 				state.field_144 = finish_frame
 			else:
 				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1  # state.game_total_finish
@@ -985,7 +963,7 @@ func _update_speed(input: int) -> void:
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
 			# __aFlmul(delta, 0x19), __aFuldiv by the mass: an unsigned division of the 32 bit product
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
-			if is_opponent and not human:
+			if is_opponent:
 				var weaker := (((0xC8 - opponent_sped0) & 0xFFFF) >> 1) & 0xFF
 				if weaker != 0:
 					delta = _s16(delta - int((weaker * delta) / 0xC8))
@@ -995,7 +973,7 @@ func _update_speed(input: int) -> void:
 		is_accelerating = false
 		engine_limiter_timer = 0
 		is_braking = true
-		delta = _s16(delta - (_s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff))
+		delta = _s16(delta - (_s16(car.braking_eff << 1) if is_opponent else car.braking_eff))
 	else:
 		is_accelerating = false
 		is_braking = false
@@ -1041,13 +1019,9 @@ func _update_speed(input: int) -> void:
 		elif _s16(currpm - last_rpm) > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
-	# loc_17FBF: game_topSpeed, for either car (with a second player each its own)
-	if state != null:
-		if two_players and is_opponent:
-			if speed2 > state.o_top_speed:
-				state.o_top_speed = speed2
-		elif speed2 > state.top_speed:
-			state.top_speed = speed2
+	# loc_17FBF: game_topSpeed, for either car
+	if state != null and speed2 > state.top_speed:
+		state.top_speed = speed2
 
 
 ## update_crash_state's sim event (SimPlugins.EVENTS): crash, or finish with its time.
@@ -1055,7 +1029,7 @@ func _crash_event(kind: int, why: String) -> void:
 	if kind == 1 or kind == 2 or kind == 5:
 		plugins.event("crash", self, {"crash_kind": kind, "why": why})
 	elif kind == 3:
-		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent and not human else guide.penalty)
+		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent else guide.penalty)
 		plugins.event("finish", self, {"frame": frame})
 
 

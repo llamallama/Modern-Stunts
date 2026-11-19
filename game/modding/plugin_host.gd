@@ -103,7 +103,6 @@ const HOOKS := {
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
 	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)"},
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
-	"seat_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a split screen's second view (SplitView, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only"},
 	"camera_changed": {"kind": CALL, "args": "camera: Dictionary", "doc": "a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from_* (PluginViews)"},
 	"race_pause": {"kind": CALL, "args": "pause: Dictionary", "doc": "the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)"},
 	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)"},
@@ -136,7 +135,7 @@ const FEATURES := {
 	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped",
 	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
-	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a split screen's second view's too; each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
+	"race_frame": "the race_scene and race_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews); each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
 	"view_events": "the camera_changed, race_pause and replay_jump notifications (PluginViews)",
 	"pictures": "ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon",
 	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms",
@@ -157,12 +156,11 @@ const FEATURES := {
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
-	"controls_menu": "Menus.controls: entries of the Controls page, or of a player's page (\"player\"); ControlsMenu.edit for a binding source (BindingSource)",
+	"controls_menu": "Menus.controls: entries of the Controls pages before Keyboard keys; ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
-	"split_screen": "StuntsPlugin.drive_opponent (a second player in the opponent's car, CarSim.human) and set_split_screen (the race drawn twice, SplitView); InputRouter.route_source for a controller of its own",
 	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
@@ -174,7 +172,7 @@ const PCK_MAGIC := 0x43504447
 const _NONE := []
 ## The hooks run each frame or tick, around which what a plugin changes in the menus' tables is not
 ## recorded (_menus_before): a snapshot each time would cost the frame; the sim hooks (`sim`) too.
-const _UNRECORDED := ["race_frame", "seat_frame", "input_frame", "race_input", "sim_event", "track_point"]
+const _UNRECORDED := ["race_frame", "input_frame", "race_input", "sim_event", "track_point"]
 ## The id of the plugin whose code the host runs now (its _plugin_loaded, _plugin_unloading or a
 ## hook's callable), "" for none: the owner a registry records when none is given (owner_or).
 static var acting := ""

@@ -7,9 +7,6 @@ extends RefCounted
 
 ## The pages' title.
 var title := ""
-## The player whose pages these are (1 or 2; 0 none): that player's settings (Menus.controls' entries
-## with their "player") are shown after the groups.
-var player := 0
 
 
 ## The bindings of `action`, in the order shown.

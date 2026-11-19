@@ -38,9 +38,8 @@ var _main_res_version := -1
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
 ## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read. replay_dir and
 ## replay_name are the replay dialogs' path and name (byte_3B85E and the buffer at 140h); track_data a
-## replay's track (take_replay) or the track editor's. human_opponent (not in the original): the
-## opponent menu's second player (SimRegistry.drive_opponent) picked, opponent then its stand-in driver.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "human_opponent": false, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
+## replay's track (take_replay) or the track editor's.
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest; a
 ## replacement keeps the entry's signature and return value as noted on it. The main menu's car,
@@ -49,7 +48,7 @@ var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "hum
 var screens := {
 	"car": func() -> Object: return CarMenu.new(self),
 	"opponent": func() -> Object: return OpponentMenu.new(self),
-	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"]), human_entry() if bool(config["human_opponent"]) else {}),
+	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
 	# run(config, entry := 0): entry 1 opens the editor first (a track track_setup rejects, _do_game1)
 	"track": func() -> Object: return TrackMenu.new(self),
 	"options": func() -> Object: return OptionsMenu.new(self),
@@ -78,15 +77,12 @@ var screens := {
 ## Options menu, before Plugins, when this or options_overflow has any entry after menus_ready and
 ## each live switch. add_extra puts one in; the menu shows extras_entries.
 var extras: Array[Dictionary] = []
-## The Controls page's entries after Rumble and Lights (ControlsMenu; not in the original), which
-## plugins add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
-## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary), "player" (optional: 1 or 2, a
-## setting of that player's, shown on their page after the groups instead)}; run is awaited, then the
-## page shows again, unless it returned something (the Options menu then returns that). One without a
-## run is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source as the players'
-## pages are. add_control puts one in. The game's own "player_1" entry (Keys and buttons, or Player 1
-## controls with a player 2: PlayerBindings) is there from the start, so a plugin puts its settings
-## before it and its binding pages after it.
+## The Controls page's entries before Keyboard keys (ControlsMenu; not in the original), which plugins
+## add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
+## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary)}; run is awaited, then the page
+## shows again, unless it returned something (the Options menu then returns that). One without a run
+## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source as the
+## keyboard's keys and the controllers' buttons are. add_control puts one in.
 var controls: Array[Dictionary] = []
 ## The in-race Display Options' plugin entries (ReplayPanel; not in the original), buttons after
 ## GAME.PRE "mdo"'s own, in order: {"id", "label": String or Callable() -> String, "greyed" (optional:
@@ -165,10 +161,6 @@ var _blink_colour := 0
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
-	controls.append({"id": "player_1", "label": func() -> String: return PlayerBindings.page_title(game.input),
-		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
-			await menu.edit(PlayerBindings.new(game.input, game.controllers))
-			return null})
 	for i in BUTTONS_X1.size():
 		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
@@ -376,14 +368,6 @@ func _entry_owner(entry: Dictionary, key: String) -> String:
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
-## The opponent menu's second player (SimRegistry.opponent_entry: a plugin drives the opponent's car),
-## {} without.
-func human_entry() -> Dictionary:
-	if game == null or game.plugins == null:
-		return {}
-	return game.plugins.sim.opponent_entry()
-
-
 func open(id: String, cfg: Dictionary) -> Variant:
 	return await screens[id].call().run(cfg)
 
@@ -510,7 +494,6 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["paint"] = replay.player_paint
 	cfg["transmission"] = replay.player_transmission
 	cfg["opponent"] = replay.opponent
-	cfg["human_opponent"] = replay.human_opponent and replay.opponent != 0
 	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
 	cfg["opp_paint"] = replay.opponent_paint
 	cfg["opp_transmission"] = replay.opponent_transmission

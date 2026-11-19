@@ -17,8 +17,7 @@ extends StuntsPlugin
 ## The in-race Display Options (Menus.display_options) get "Sides: <method>" and "Fade: <fade>" (greyed
 ## but in Gradient), each pick setting the next choice and the dialog staying open on it, the race
 ## drawn again with it behind.
-## Each picture (race_frame, after the Hud; seat_frame for a split screen's second view, which gets
-## sides of its own from its own dashboard, as wide as its half allows): the view's TrackView found above frame.root, the
+## Each picture (race_frame, after the Hud): the race's TrackView found above frame.root, the
 ## dashboard picture uploaded when it changed (it follows the car, the wheel and the gauges, and any
 ## plugin's Dashboard), but not while the gear box shows (Dashboard.update's gear_shown: a shift and
 ## 1.5 s after), which covers edge columns, and one full-window ColorRect on overlay(ORDER) drawing
@@ -105,17 +104,11 @@ void fragment() {
 }
 """
 
-## One view's sides (seat 0, or 1 a split screen's second player's).
-class Sides:
-	extends RefCounted
-	var view_id := 0
-	var rect: ColorRect
-	var material: ShaderMaterial
-	var image: Image
-	var texture: ImageTexture
-
-
-var _sides: Array[Sides] = [Sides.new(), Sides.new()]
+var _view_id := 0
+var _rect: ColorRect
+var _material: ShaderMaterial
+var _image: Image
+var _texture: ImageTexture
 
 
 func _menus_ready(menus: Menus) -> void:
@@ -135,50 +128,40 @@ func _cycle(key: String) -> void:
 
 
 func _plugin_unloading() -> void:
-	for s in _sides:
-		_drop(s)
+	_drop()
 
 
 func _race_frame(frame: Dictionary) -> void:
-	_draw(_sides[0], frame)
-
-
-## A split screen's second view: its own sides.
-func _seat_frame(frame: Dictionary) -> void:
-	_draw(_sides[1], frame)
-
-
-func _draw(s: Sides, frame: Dictionary) -> void:
 	var view := _track_view(frame["root"])
 	var id := view.get_instance_id() if view != null else 0
-	if id != s.view_id:
-		_drop(s)
-		s.view_id = id
+	if id != _view_id:
+		_drop()
+		_view_id = id
 	var method := str(get_option("method"))
 	var shown: bool = frame["dashboard"] and view != null and view.dashboard != null and view.dashboard.image != null
 	var size := view.get_viewport().get_visible_rect().size if view != null else Vector2.ZERO
 	var rect := ViewRegistry.original_rect(size)
 	if not shown or rect.position.x < 0.5 or not MODES.has(method):
-		if is_instance_valid(s.rect):
-			s.rect.visible = false
+		if is_instance_valid(_rect):
+			_rect.visible = false
 		if shown and method == "Stretch":
 			_stretch(view, size, rect)
 		return
-	if not is_instance_valid(s.rect):
-		_build(s, frame, view)
+	if not is_instance_valid(_rect):
+		_build(frame, view)
 	var gear_shown := view.sim != null and (view.sim.changing_gear or view.sim.gear_timer != 0)
-	if s.image != view.dashboard.image and (s.texture == null or not gear_shown):
-		s.image = view.dashboard.image
-		if s.texture == null:
-			s.texture = ImageTexture.create_from_image(s.image)
-			s.material.set_shader_parameter("dash", s.texture)
+	if _image != view.dashboard.image and (_texture == null or not gear_shown):
+		_image = view.dashboard.image
+		if _texture == null:
+			_texture = ImageTexture.create_from_image(_image)
+			_material.set_shader_parameter("dash", _texture)
 		else:
-			s.texture.update(s.image)
-	s.material.set_shader_parameter("rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-	s.material.set_shader_parameter("size", size)
-	s.material.set_shader_parameter("mode", MODES[method])
-	s.material.set_shader_parameter("fade", FADES.get(str(get_option("fade")), 0))
-	s.rect.visible = true
+			_texture.update(_image)
+	_material.set_shader_parameter("rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+	_material.set_shader_parameter("size", size)
+	_material.set_shader_parameter("mode", MODES[method])
+	_material.set_shader_parameter("fade", FADES.get(str(get_option("fade")), 0))
+	_rect.visible = true
 
 
 ## The race's TrackView: the parent of its plugin nodes (PluginViews.root).
@@ -188,25 +171,25 @@ static func _track_view(node: Node) -> TrackView:
 	return node as TrackView
 
 
-## The ColorRect and its shader on this view's overlay, with the race's palette.
-func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
+## The ColorRect and its shader on this race's overlay, with the race's palette.
+func _build(frame: Dictionary, view: TrackView) -> void:
 	var shader := Shader.new()
 	shader.code = SHADER
 	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
 		palette.set_pixel(i, 0, view.data.palette[i])
-	s.material = ShaderMaterial.new()
-	s.material.shader = shader
-	s.material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
-	s.material.set_shader_parameter("samples", SAMPLES)
-	s.material.set_shader_parameter("darker", DARKER)
-	s.rect = ColorRect.new()
-	s.rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	s.rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	s.rect.material = s.material
-	(frame["overlay"] as Callable).call(ORDER).add_child(s.rect)
-	s.image = null
-	s.texture = null
+	_material = ShaderMaterial.new()
+	_material.shader = shader
+	_material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
+	_material.set_shader_parameter("samples", SAMPLES)
+	_material.set_shader_parameter("darker", DARKER)
+	_rect = ColorRect.new()
+	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rect.material = _material
+	(frame["overlay"] as Callable).call(ORDER).add_child(_rect)
+	_image = null
+	_texture = null
 
 
 ## Stretch: the Hud's dashboard sprite across the whole window (the Hud puts it back in the middle
@@ -218,11 +201,11 @@ func _stretch(view: TrackView, size: Vector2, rect: Rect2) -> void:
 		sprite.size = Vector2(size.x, rect.size.y)
 
 
-static func _drop(s: Sides) -> void:
-	if is_instance_valid(s.rect):
-		s.rect.queue_free()
-	s.rect = null
-	s.material = null
-	s.image = null
-	s.texture = null
-	s.view_id = 0
+func _drop() -> void:
+	if is_instance_valid(_rect):
+		_rect.queue_free()
+	_rect = null
+	_material = null
+	_image = null
+	_texture = null
+	_view_id = 0

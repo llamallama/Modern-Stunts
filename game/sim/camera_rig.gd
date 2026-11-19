@@ -37,10 +37,6 @@ var distance := DISTANCE
 var azimuth := AZIMUTH
 var elevation := ELEVATION
 var _map: TrackMap
-## A second view's rig (split screen, TrackView.rig): its own mode, dashboard and chase settings, the
-## trackside and track cameras (vecs, paths, the replay panel's path_height) and the map those of
-## `source`, the race's, which the race steps (follow_source). Null for the race's own.
-var source: CameraRig
 
 
 ## restunts.c at a race start: cameramode 0 and the dashboard on.
@@ -77,8 +73,7 @@ func reset(map: TrackMap) -> void:
 ## nearest the car (within 10000 on both axes) is picked for mode 3.
 ##
 ## The movement is aimed at the car's next guide point (`TrackGuide.point`) unless the car is off the
-## path, crashed, the point lies behind it, or (the player only, and a second player's car: CarSim.human)
-## it is going back, when it is aimed at
+## path, crashed, the point lies behind it, or (the player only) it is going back, when it is aimed at
 ## the car.
 func step(cars: Array[CarSim]) -> void:
 	if _map == null:
@@ -91,7 +86,7 @@ func _step_car(sim: CarSim, i: int) -> void:
 	var car := car_position(sim)
 	var guide := sim.guide
 	var target := car
-	var on_path := not (((i == 0 or sim.human) and (guide.state45b != 0 or guide.state45c != 0)) or guide.field_b6 != 0 or sim.crash_state != 0 \
+	var on_path := not ((i == 0 and (guide.state45b != 0 or guide.state45c != 0)) or guide.field_b6 != 0 or sim.crash_state != 0 \
 			or guide.path_index == TrackGuide.NONE or (guide.direction > 0x80 and guide.direction < 0x380))
 	if on_path:
 		target = guide.point
@@ -121,16 +116,6 @@ func _step_car(sim: CarSim, i: int) -> void:
 					best = r
 
 
-## A second view's rig takes the race's trackside and track cameras and map (source); the race's own
-## has nothing to take.
-func follow_source() -> void:
-	if source != null:
-		vecs = source.vecs
-		paths = source.paths
-		path_height = source.path_height
-		_map = source._map
-
-
 ## car_posWorld1 >> 6 (the body's position in whole world units).
 static func car_position(sim: CarSim) -> Vector3i:
 	var b := sim.wheels.body
@@ -142,7 +127,6 @@ static func car_position(sim: CarSim) -> Vector3i:
 ## the original's view uses them (heading counted to the left, pitch up positive) and no roll. The
 ## camera looks at 0x32 above the car.
 func pose(sim: CarSim, i := 0) -> Dictionary:
-	follow_source()
 	var car := car_position(sim)
 	var cam := vecs[i]
 	if mode == 2:

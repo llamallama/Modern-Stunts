@@ -4,11 +4,8 @@ extends StuntsPlugin
 ## user://settings.cfg's [plugin.boost]: strength (a race option: the push as a percentage of the car's
 ## own first-gear push, 10-100, 25). The boost action's keys (Shift by default: Space is Shift up) and
 ## buttons are bound on the Options menu's Controls pages, as every action's.
-## A sim plugin (its races enter no high score table, its replays need it), the player's car and a
-## second player's (CarSim.human, a split screen), each with its own meter and action: the second
-## player's P2_ACTION (M by default; "mirrors" the boost action, so it is set on the Controls pages'
-## Player 2 controls), never the computer's car.
-## Meter (BoostState, one per car, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
+## A sim plugin (its races enter no high score table, its replays need it), the player's car only.
+## Meter (BoostState, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
 ## sim_tick_end in units of 1/20 s (2 a tick at 10 fps), nothing while the car is crashed:
 ##   loop or corkscrew  FLIP_FILL once the car leaves a loop (0x40, 0x41) or corkscrew (0x55, 0x56,
 ##                      0x75-0x7C; the anchor tile through TrackMap.element_at) on which it went upside
@@ -23,12 +20,10 @@ extends StuntsPlugin
 ## (1st gear's ratio and the torque curve's peak through the original's force formula, times strength
 ## / 100, twice at 10 fps) up to 0xF500, so it goes past top speed; the rpm follows, held at max_rpm;
 ## the meter drains DRAIN a unit (METER_MAX / DRAIN = 60 units: 3 s from full, in any number of spurts).
-## Picture (race_frame; seat_frame for a split screen's second view): a bar at the view's bottom right
-## on overlay(ORDER), its fill the view's player's meter, brighter while boosting; the border height /
-## 864 thick.
+## Picture (race_frame): a bar at the window's bottom right on overlay(ORDER), its fill the meter,
+## brighter while boosting; the border height / 864 thick.
 
 const ACTION := "boost.use"
-const P2_ACTION := "boost.p2_use"
 const METER_MAX := 600
 const DRAIN := 10
 const FLIP_FILL := 200
@@ -57,50 +52,40 @@ class BoostState:
 	var inverted := false
 
 
-## The player's meter, then the second player's.
-var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
-## Each car's push a tick (sim_reset).
-var _pushes := [0, 0]
-## Each view's bar (seat 0, 1): [frame, back, fill] ColorRects, [] before it is drawn.
-var _bars := [[], []]
+var state := BoostState.new()
+## The race's push a tick (sim_reset).
+var _push := 0
+var _frame_rect: ColorRect
+var _back: ColorRect
+var _fill: ColorRect
 
 
 func _plugin_loaded() -> void:
 	game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_right"]})
-	game.input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_right"], "mirrors": ACTION})
 	if game.settings != null:
 		game.settings.forget("plugin." + info.id, "key")  # its key option from before the Controls pages bound it
-	for s in states:
-		register_sim_state(s)
+	register_sim_state(state)
 	wrap_routine("update_car_speed", _speed)
 
 
 func _plugin_unloading() -> void:
-	for bar: Array in _bars:
-		if not bar.is_empty() and is_instance_valid(bar[0]):
-			(bar[0] as Node).queue_free()
+	if is_instance_valid(_frame_rect):
+		_frame_rect.queue_free()
 
 
 func _sim_reset(race: Race) -> void:
-	for i in states.size():
-		var s := states[i]
-		s.meter = 0
-		s.boosting = false
-		s.air = 0
-		s.landed = -1
-		s.flip_tile = -1
-		s.inverted = false
-		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
+	state.meter = 0
+	state.boosting = false
+	state.air = 0
+	state.landed = -1
+	state.flip_tile = -1
+	state.inverted = false
+	_push = _car_push(race.cars[0].car)
 
 
-## The meters of the player's car and a second player's.
 func _sim_tick_end(race: Race) -> void:
-	for i in race.cars.size():
-		if i == 0 or race.cars[i].human:
-			_car_tick(race, race.cars[i], states[i])
-
-
-func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
+	var car := race.cars[0]
+	var s := state
 	if car.crash_state != 0:
 		s.air = 0
 		s.landed = -1
@@ -111,34 +96,33 @@ func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
 		s.air += unit
 	else:
 		if s.air >= BIG_AIR:
-			_fill_meter(s, s.air * AIR_FILL)
+			_fill_meter(s.air * AIR_FILL)
 			s.landed = 0
 		s.air = 0
 	if s.landed >= 0:
 		s.landed += unit
 		if s.landed >= CLEAN:
-			_fill_meter(s, CLEAN_FILL)
+			_fill_meter(CLEAN_FILL)
 			s.landed = -1
 	var tile := _flip_tile(race, car)
 	if tile != s.flip_tile:
 		if s.flip_tile >= 0 and s.inverted:
-			_fill_meter(s, FLIP_FILL)
+			_fill_meter(FLIP_FILL)
 		s.flip_tile = tile
 		s.inverted = false
 	if tile >= 0 and _upside_down(car):
 		s.inverted = true
 
 
-## update_car_speed with the boost after the original's (the computer's car none).
+## update_car_speed with the boost after the original's.
 func _speed(car: CarSim, input: int, original: Callable) -> void:
 	var before := car.speed
 	original.call(car, input)
-	if car.is_opponent and not car.human:
+	if car.is_opponent:
 		return
-	var seat := 1 if car.is_opponent else 0
-	var s := states[seat]
+	var s := state
 	s.boosting = false
-	if s.meter <= 0 or car.crash_state != 0 or car.current_gear == 0 or not _held(car, P2_ACTION if seat == 1 else ACTION):
+	if s.meter <= 0 or car.crash_state != 0 or car.current_gear == 0 or not _held(car):
 		return
 	if car.surface_whl[2] + car.surface_whl[3] == 0:
 		return
@@ -146,7 +130,7 @@ func _speed(car: CarSim, input: int, original: Callable) -> void:
 	var base := car.speed
 	if (input & 3) != CarSim.INPUT_BRAKE:
 		base = maxi(base, before)
-	var boosted := mini(base + int(_pushes[seat]) * unit, 0xF500)
+	var boosted := mini(base + _push * unit, 0xF500)
 	car.speed = boosted
 	car.speed2 = boosted
 	if not car.changing_gear:
@@ -155,15 +139,15 @@ func _speed(car: CarSim, input: int, original: Callable) -> void:
 	s.boosting = true
 
 
-func _held(car: CarSim, action: String) -> bool:
+func _held(car: CarSim) -> bool:
 	if game == null or game.input == null:
 		return false
-	var bit: int = game.input.plugin_bit(action)
+	var bit: int = game.input.plugin_bit(ACTION)
 	return bit >= 0 and (car.state.plugin_bits >> bit) & 1 != 0
 
 
-static func _fill_meter(s: BoostState, amount: int) -> void:
-	s.meter = mini(METER_MAX, s.meter + amount)
+func _fill_meter(amount: int) -> void:
+	state.meter = mini(METER_MAX, state.meter + amount)
 
 
 ## The original's force formula (update_car_speed) for 1st gear at the torque curve's peak, times strength.
@@ -205,42 +189,26 @@ static func _cos_negative(angle: int) -> bool:
 
 
 func _race_frame(frame: Dictionary) -> void:
-	_draw(0, frame)
-
-
-## A split screen's second view: the second player's meter.
-func _seat_frame(frame: Dictionary) -> void:
-	_draw(1, frame)
-
-
-func _draw(seat: int, frame: Dictionary) -> void:
 	var overlay: Control = (frame["overlay"] as Callable).call(ORDER)
-	var bar: Array = _bars[seat]
-	if bar.is_empty() or not is_instance_valid(bar[0]) or (bar[0] as Node).get_parent() != overlay:
-		var rect := ColorRect.new()
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.color = BORDER
-		var back := ColorRect.new()
-		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		back.color = BACK
-		var fill := ColorRect.new()
-		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.add_child(back)
-		back.add_child(fill)
-		overlay.add_child(rect)
-		bar = [rect, back, fill]
-		_bars[seat] = bar
-	var rect: ColorRect = bar[0]
-	var back: ColorRect = bar[1]
-	var fill: ColorRect = bar[2]
-	var s := states[seat]
+	if not is_instance_valid(_frame_rect) or _frame_rect.get_parent() != overlay:
+		_frame_rect = ColorRect.new()
+		_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_frame_rect.color = BORDER
+		_back = ColorRect.new()
+		_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_back.color = BACK
+		_fill = ColorRect.new()
+		_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_frame_rect.add_child(_back)
+		_back.add_child(_fill)
+		overlay.add_child(_frame_rect)
 	var h := overlay.size.y
 	var line := maxf(1.0, roundf(h / 864.0))
-	var size := Vector2(roundf(h * 0.22), roundf(h * 0.03))
+	var bar := Vector2(roundf(h * 0.22), roundf(h * 0.03))
 	var margin := roundf(h * 0.025)
-	rect.position = overlay.size - size - Vector2(margin, margin)
-	rect.size = size
-	back.position = Vector2(line, line)
-	back.size = size - Vector2(line, line) * 2.0
-	fill.size = Vector2(roundf(back.size.x * s.meter / METER_MAX), back.size.y)
-	fill.color = FILL_ON if s.boosting else FILL
+	_frame_rect.position = overlay.size - bar - Vector2(margin, margin)
+	_frame_rect.size = bar
+	_back.position = Vector2(line, line)
+	_back.size = bar - Vector2(line, line) * 2.0
+	_fill.size = Vector2(roundf(_back.size.x * state.meter / METER_MAX), _back.size.y)
+	_fill.color = FILL_ON if state.boosting else FILL

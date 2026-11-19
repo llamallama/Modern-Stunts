@@ -7,8 +7,7 @@ extends RefCounted
 ## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
 ## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
 ## Space and Esc all press the picked one. For an opponent its SDOSEL picture stands at x 240 over the
-## backdrop, and the car is not drawn there (rect_unk16 ends at 240); for the opponent menu's second
-## player (`human`, Menus.human_entry; not in the original) its picture (OpponentMenu.human_picture).
+## backdrop, and the car is not drawn there (rect_unk16 ends at 240).
 
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
@@ -32,19 +31,16 @@ var _blink_time := 0
 var _blink_colour := 0
 ## 0 for the player's car, else the opponent (gameconfig.game_opponenttype) whose car this picks.
 var opponent := 0
-## The second player's opponent menu entry when it picks its car, {} otherwise.
-var human := {}
 ## The config entries this menu sets (game_playercarid ... or game_opponentcarid ...).
 var _k_car := "car"
 var _k_paint := "paint"
 var _k_trans := "transmission"
 
 
-func _init(owner: Menus, opponent_type := 0, human_entry := {}) -> void:
+func _init(owner: Menus, opponent_type := 0) -> void:
 	menus = owner
 	screen = owner.screen
 	opponent = opponent_type
-	human = human_entry
 	if opponent != 0:
 		_k_car = "opp_car"
 		_k_paint = "opp_paint"
@@ -72,13 +68,9 @@ func run(config: Dictionary) -> void:
 	data.palette = screen.palette
 	_car = MenuCar.new(screen, data)
 	var opp_picture: StuntsSprite = null
-	var human_sdosel: ResFile = null
 	var cover: TextureRect = null
 	if opponent != 0:
-		if human.is_empty():
-			opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
-		else:
-			human_sdosel = screen.load_pvs("sdosel")
+		opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
 		cover = screen.cover(Rect2i(240, 0, 80, MenuCar.CLIP_ROWS), 2)
 	var prev_index := 0xFF
 	var rotation := 0
@@ -106,8 +98,6 @@ func run(config: Dictionary) -> void:
 			wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
 			if opp_picture != null:
 				wnd.put_transparent_at(opp_picture, 240, 0)
-			elif human_sdosel != null:
-				OpponentMenu.human_picture(wnd, human_sdosel, screen.palette, Vector2i(240, 0))
 			drawn = 0xFF
 			if int(config[_k_paint]) >= paint_count:
 				config[_k_paint] = 0

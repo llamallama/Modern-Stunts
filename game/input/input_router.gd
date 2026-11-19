@@ -14,8 +14,7 @@ extends Node
 ## The race's held actions carry their input byte bit. A plugin's action with a code is pressable in
 ## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
 ## any group, has a per-tick bit (plugin_bit) unless it is cosmetic, and may name default controller buttons (pad,
-## PAD_BUTTONS, pad_defaults) for the game controllers (Controllers) to bind, and the action it is
-## another player's copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
+## PAD_BUTTONS, pad_defaults) for the game controllers (Controllers) to bind.
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
@@ -50,9 +49,6 @@ extends Node
 ## action, nothing on the Controls pages), tick_value reads it back from a tick's bits.
 ## A filter that changes a tick's byte makes the launch count as one with a sim plugin
 ## (PluginHost.input_changed, any_sim_plugin_on).
-## Source routes (route_source: a split screen's second player on a controller of their own): what a
-## source (a device, "joy1") holds or presses goes to other actions in its place (race_accelerate to
-## a plugin's), or nowhere for an action routed to "".
 
 ## BIOS codes end here; codes from BIOS_END on are the router's own (actions with no key in the
 ## original, such as the track editor's scroll bar steps).
@@ -184,8 +180,6 @@ var _tick_values := {}
 var _tick_bits := {}
 ## Action -> {source: true} while a device holds it.
 var _holds := {}
-## Source -> {"map": {action: the action it goes to, "" none}, "owner"} (route_source).
-var _routes := {}
 var _was := {}
 var _pressed := {}
 var _released := {}
@@ -260,53 +254,7 @@ func remove_owner(owner: String) -> void:
 	for value_name: String in _tick_values.keys():
 		if str(_tick_values[value_name]["owner"]) == owner:
 			remove_tick_value(value_name)
-	for source: String in _routes.keys():
-		if str(_routes[source]["owner"]) == owner:
-			unroute_source(source)
 	_trim_plugin_actions()
-
-
-## What `source` (a device, such as "joy1") holds and presses of the actions in `map` goes to the
-## action each names instead ("" to none), for plugin `owner`; another route of the source is replaced.
-## What the source held is let go.
-func route_source(source: String, map: Dictionary, owner := "") -> void:
-	release_source(source)
-	_routes[source] = {"map": map.duplicate(), "owner": PluginHost.owner_or(owner)}
-
-
-## `source`'s route gone (route_source), what it held let go.
-func unroute_source(source: String) -> void:
-	if _routes.erase(source):
-		release_source(source)
-
-
-## Some action is another player's copy of one (add_action's "mirrors"): the Controls pages then
-## name the player's own page Player 1 controls and leave the copies to theirs.
-func has_mirrors() -> bool:
-	for action: String in order:
-		if is_mirror(action):
-			return true
-	return false
-
-
-## The action whose group says where `action` is read: the one it is a copy of, else itself.
-func _context_action(action: String) -> String:
-	var of := str(actions[action].get("mirrors", ""))
-	return of if actions.has(of) else action
-
-
-## `action` is another player's copy of one (add_action's "mirrors").
-func is_mirror(action: String) -> bool:
-	return actions.has(action) and str(actions[action].get("mirrors", "")) != ""
-
-
-## `action` as `source` gives it (its route's, "" for none; itself without a route): a controller
-## plugin leaves a stick whose race_right goes elsewhere out of the player's steering.
-func routed_action(source: String, action: String) -> String:
-	if source == "" or not _routes.has(source):
-		return action
-	var map: Dictionary = _routes[source]["map"]
-	return str(map[action]) if map.has(action) else action
 
 
 ## The plugin bits not taken by an action or a tick value.
@@ -397,12 +345,11 @@ func actions_in(group: String) -> PackedStringArray:
 
 
 ## Actions `a` and `b` are read at the same time somewhere (CONTEXTS), so one key should not be both.
-## Another player's copy of an action (add_action's "mirrors") is read where that action is.
 func share_context(a: String, b: String) -> bool:
 	if not actions.has(a) or not actions.has(b):
 		return false
-	var ga: String = actions[_context_action(a)]["group"]
-	var gb: String = actions[_context_action(b)]["group"]
+	var ga: String = actions[a]["group"]
+	var gb: String = actions[b]["group"]
 	for groups: Array in CONTEXTS.values():
 		if ga in groups and gb in groups:
 			return true
@@ -472,7 +419,6 @@ func just_released(action: String) -> bool:
 ## `source` (a device's name, such as "joy0") holds `action` or lets it go (a hold, not a press:
 ## press_first).
 func set_held(action: String, source: String, on: bool) -> void:
-	action = routed_action(source, action)
 	if not actions.has(action):
 		return
 	var by: Dictionary = _holds.get(action, {})
@@ -496,15 +442,7 @@ func press(action: String) -> void:
 
 ## A device button's press for the actions it is bound to: in the menus the code of the first
 ## pressable one, by the menu_groups' order, into their key queue; in the race device_pressed for each.
-## With the device's `source` its route (route_source) applies.
-func press_first(bound: PackedStringArray, source := "") -> void:
-	if _routes.has(source):
-		var routed := PackedStringArray()
-		for action in bound:
-			var to := routed_action(source, action)
-			if to != "" and not to in routed:
-				routed.append(to)
-		bound = routed
+func press_first(bound: PackedStringArray) -> void:
 	if menus_on:
 		for group in _menu_lookup():
 			for action in bound:
