@@ -472,6 +472,19 @@ func set_enabled(id: String, on: bool) -> void:
 	settings.set_plugin_enabled(id, on)
 
 
+## A warning per key of a plugin's `spec` (an entity kind's, a piece's, a camera's) that `keys`
+## (name -> the Variant types it may be) does not have, or of a type it does not list; `what` names
+## the spec, `owner` the plugin. The spec is used as it is: an unknown key stays, a wrong one reads as
+## its default.
+static func warn_spec(spec: Dictionary, keys: Dictionary, what: String, owner: String) -> void:
+	var tag := "[%s] " % owner if owner != "" else ""
+	for k: Variant in spec:
+		if not keys.has(k):
+			push_warning("%s%s: no key %s (it has %s); left unread." % [tag, what, k, ", ".join(keys.keys())])
+		elif not typeof(spec[k]) in keys[k]:
+			push_warning("%s%s: %s is a %s, not a %s; its default used." % [tag, what, k, type_string(typeof(spec[k])), " or ".join((keys[k] as Array).map(func(t: int) -> String: return type_string(t)))])
+
+
 ## `owner`, or the plugin whose code runs now when it is "" (acting).
 static func owner_or(owner: String) -> String:
 	return owner if owner != "" else acting
