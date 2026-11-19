@@ -784,9 +784,11 @@ func _update_drive_view(alpha: float) -> void:
 	var follow := 1 if followed() != sim else 0
 	var nodes: Array[MeshInstance3D] = []
 	var found: Array[bool] = []
+	var bodies: Array[Vector3] = []
 	for i in cars.size():
 		var car := race.cars[i]
-		cars[i].place(_prev_body[i].lerp(_car_body(car), alpha), _prev_basis[i].slerp(car.body_basis(), alpha), car)
+		bodies.append(car_body_at(i, alpha))
+		cars[i].place(bodies[i], _prev_basis[i].slerp(car.body_basis(), alpha), car)
 		# frame.c, camera mode 0: the car the camera sits in is not drawn (nor its tile looked up)
 		var inside := race.camera.mode == 0 and i == follow
 		if inside:
@@ -797,7 +799,7 @@ func _update_drive_view(alpha: float) -> void:
 	var pos := Vector3(sim_pos.x, sim_pos.y, -(sim_pos.z + CarSim.Z_OFFSET))
 	drive_camera.place(alpha, pos, cars[follow].node.basis)
 	scenery.update_signs(race.state.signs_hit)
-	_debris.update(race, nodes, found, track_meshes)
+	_debris.update(race, nodes, found, track_meshes, bodies)
 	for i in cars.size():
 		cars[i].update_wheels(race.cars[i], camera)
 	hud.update()

@@ -27,7 +27,8 @@ func load_car_pieces(owner: int, car_dir: String, car_id: String, meshes: ShapeM
 ## frame.c: a sign's pieces are drawn at the sign plus their offset (>> 6),
 ## turned like a car by (heading, pitch, roll) = (field_35E, field_32E, field_2FE)
 ## with the heading negated, in shapes exp0-exp3 (a crashed car's: the car file's).
-func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool], track_meshes: TrackMesh) -> void:
+## `car_bodies`: each car's drawn body (car_posWorld1 >> 6, original axes, TrackView.car_body_at).
+func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool], track_meshes: TrackMesh, car_bodies: Array[Vector3] = []) -> void:
 	var d := race.state.debris
 	for i in _nodes.size():
 		var node := _nodes[i]
@@ -45,7 +46,11 @@ func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool
 				node.visible = false
 				continue
 			node.mesh = meshes[d.shape[i] - 4 * (owner + 1)]
-			base = car_nodes[owner].position / ShapeMesh.SCALE * Vector3(1, 1, -1)
+			# frame.c: (game_longs + car_posWorld1) >> 6, the body, not the node CarView lowered to the road
+			if owner < car_bodies.size():
+				base = car_bodies[owner]
+			else:
+				base = car_nodes[owner].position / ShapeMesh.SCALE * Vector3(1, 1, -1)
 		else:
 			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
 			base = Vector3(race.map.signs[owner - 2].pos)
