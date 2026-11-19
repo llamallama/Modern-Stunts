@@ -5,7 +5,7 @@ extends SoundBackend
 ## race's timer callback (frame_callback) and the per-tick car sound (audio_carstate), all translated
 ## by tools/gen_bto.py. They run in a machine: NativeSound (native/: the C++ interpreter, the chip
 ## and the timer on Godot's audio thread; the game's) or GdSoundMachine (BtoVm in GDScript, the
-## tools' reference). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
+## tools' reference, which only renders). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
 ## it apart from the timer callbacks.
 
 const NATIVE := "native"
@@ -57,8 +57,6 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	if not _m.set_card(driver, roms):
 		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
 		driver = "ad15"
-		if kind == GD:
-			_m = GdSoundMachine.new(driver)
 	if kind == NATIVE:
 		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
@@ -425,7 +423,7 @@ func port_log() -> PackedInt32Array:
 
 
 func stream() -> AudioStream:
-	return _m.stream() if ok else null
+	return _m.stream() if ok and _m.has_method("stream") else null
 
 
 func started(playback: AudioStreamPlayback) -> void:
