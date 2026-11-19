@@ -56,7 +56,7 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 	}
 	using namespace MT32Emu;
 	{  // a second call: the parser goes before the synth it points at
-		std::lock_guard<std::mutex> guard(mutex);
+		std::lock_guard<std::timed_mutex> guard(mutex);
 		midi.reset();
 		synth.reset();
 	}
@@ -106,7 +106,7 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 		auto made = std::make_unique<Synth>();
 		ok = made->open(*control, *pcm);
 		if (ok) {
-			std::lock_guard<std::mutex> guard(mutex);
+			std::lock_guard<std::timed_mutex> guard(mutex);
 			synth = std::move(made);
 			midi = std::make_unique<DefaultMidiStreamParser>(*synth);
 		}
@@ -369,12 +369,18 @@ void NativeSound::unlock() {
 	mutex.unlock();
 }
 
-void NativeSound::produce(float *out, int frames) {
+void NativeSound::produce(float *out, int frames, bool wait) {
 	const double rate = sample_rate();
 	int done = 0;
 	while (done < frames) {
 		// one timer tick's worth at a time, so the game's thread never waits long
-		std::lock_guard<std::mutex> guard(mutex);
+		std::unique_lock<std::timed_mutex> guard(mutex, std::defer_lock);
+		if (wait) {
+			guard.lock();
+		} else if (!guard.try_lock_for(std::chrono::milliseconds(LOCK_WAIT_MS))) {
+			std::fill(out + 2 * done, out + 2 * frames, 0.0f);
+			return;
+		}
 		if (owed < 1.0) {
 			core.timer_tick();
 			owed += rate / TIMER_HZ;
@@ -495,7 +501,7 @@ int32_t NativeSoundPlayback::_mix_resampled(AudioFrame *dst, int32_t frames) {
 	if (buffer.size() < size_t(frames) * 2) {
 		buffer.resize(size_t(frames) * 2);
 	}
-	sound->produce(buffer.data(), frames);
+	sound->produce(buffer.data(), frames, false);
 	for (int32_t i = 0; i < frames; i++) {
 		dst[i] = {buffer[size_t(2 * i)], buffer[size_t(2 * i + 1)]};
 	}
