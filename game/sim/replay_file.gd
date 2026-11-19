@@ -198,7 +198,7 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 	return out
 
 
-## A replay from its file's bytes (null when too short).
+## A replay from its file's bytes (null when too short, or its framespersec below 2).
 static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
 		return null
@@ -211,7 +211,9 @@ static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	r.opponent_paint = bytes[11]
 	r.opponent_transmission = bytes[12]
 	r.track_name = _cstr(bytes, 13, 9)
-	r.fps = bytes.decode_u16(0x16)
+	r.fps = bytes.decode_s8(0x16)  # mov al, byte ptr gameconfig.game_framespersec / cbw (seg005.asm)
+	if r.fps < 2:
+		return null  # the port divides by fps and fps >> 1 (the original faults the same way)
 	r.frames = bytes.decode_u16(0x18)
 	r.track = Track.from_bytes(bytes.slice(HEADER_SIZE, HEADER_SIZE + Track.FILE_SIZE))
 	r.inputs = bytes.slice(HEADER_SIZE + Track.FILE_SIZE, HEADER_SIZE + Track.FILE_SIZE + r.frames)
