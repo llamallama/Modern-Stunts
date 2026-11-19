@@ -22,8 +22,13 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera).
+## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera). A race with a
+## human opponent (split screen) skips the chase camera, whose replay panel settings are the race's
+## alone: mode 3 in its place, so C goes from 1 to 3 and F3 is F4.
 func set_mode(mode: int) -> void:
+	var race := _view.race
+	if mode == 2 and race != null and race.opponent != null and race.opponent.human:
+		mode = 3
 	plugin_camera = -1
 	_view.rig.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
