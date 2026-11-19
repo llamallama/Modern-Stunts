@@ -4,8 +4,8 @@ extends StuntsPlugin
 ## settings.cfg [input]). No flags or env vars.
 ##   _plugin_loaded       adds the action (game.input.add_action), before the menus and any race
 ##   _action_pressed      each press of any action (the core's or a plugin's), once a frame: a honk
-##                        is logged and, with the controller plugin on, the controller rumbles
-##                        (its "controller.rumble" service)
+##                        is logged and the controller rumbles (the game controllers'
+##                        "controller.rumble" service, none in a scripted launch)
 ##   _race_input          the race's input byte for each tick, FILTER: returned as it is (a plugin
 ##                        that changes it changes the race and counts as a sim plugin); here it counts
 ##                        the ticks the horn was held at (game.input.tick_plugin_bits, the bit of

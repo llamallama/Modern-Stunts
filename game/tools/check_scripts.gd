@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Compiles every script of the project (the export does not), so parse and type errors show up as
 ## "SCRIPT ERROR" lines. Prints "scripts: N loaded, M failed". Run headless from game/.
 
@@ -13,7 +13,7 @@ func _init() -> void:
 			print("FAILED ", path)
 			failed += 1
 	print("scripts: %d loaded, %d failed" % [paths.size(), failed])
-	quit(1 if failed else 0)
+	finish(1 if failed else 0)
 
 
 func _scripts(dir: String) -> PackedStringArray:

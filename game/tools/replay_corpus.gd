@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Replay corpus check: plays replay files through the port's Race (as TrackView sets up a loaded replay)
 ## and compares the result with the original's own state, the .BIN dumps of Chocolate Stunts' repldump
 ## (u16 game_recordedframes, then the raw 0x460-byte GAMESTATE after every update_gamestate).
@@ -23,7 +23,7 @@ func _init() -> void:
 	var bins := ZIPReader.new()
 	if rpls.open(OS.get_environment("RPLS")) != OK or bins.open(OS.get_environment("BINS")) != OK:
 		print("cannot open RPLS or BINS")
-		quit(2)
+		finish(2)
 		return
 	var names: Array = []
 	if OS.get_environment("NAMES") != "":
@@ -40,7 +40,7 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	var start_ms := Time.get_ticks_msec()
 	var same := 0
@@ -54,7 +54,7 @@ func _init() -> void:
 		done += 1
 		print("%s %s (%.1f s)" % [name, result, (Time.get_ticks_msec() - t0) / 1000.0])
 	print("%d of %d match, total %.1f s" % [same, done, (Time.get_ticks_msec() - start_ms) / 1000.0])
-	quit(0 if same == done else 1)
+	finish(0 if same == done else 1)
 
 
 func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedByteArray) -> String:

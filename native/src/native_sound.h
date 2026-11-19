@@ -7,6 +7,8 @@
 // GDScript one); the registers, flags, segments and memory ones are for game/tools/test_vm.gd.
 #pragma once
 
+#include <algorithm>
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -95,8 +97,11 @@ public:
 	void log_ports(bool on);
 	PackedInt32Array port_log() const;
 
-	// stereo samples, left and right in turn, into out (the audio thread)
-	void produce(float *out, int frames);
+	// stereo samples, left and right in turn, into out; `wait` false (the audio thread): when the game's
+	// thread holds the lock for more than LOCK_WAIT_MS (a file load, the MT-32 driver's busy waits), the
+	// rest is silence instead of a mixer stalled past its buffer
+	void produce(float *out, int frames, bool wait = true);
+	static constexpr int LOCK_WAIT_MS = 2;
 
 protected:
 	static void _bind_methods();
@@ -105,7 +110,7 @@ private:
 	BtoCore core;
 	Ref<Opl2> opl;
 	Callable file_loader;
-	std::mutex mutex;
+	std::timed_mutex mutex;
 	int latch = 0;
 	double owed = 0.0;  // samples to make before the next timer tick
 	int64_t produced = 0;

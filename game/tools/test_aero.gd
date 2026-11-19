@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's setup_aero_trackdata (seg001.asm, translated by tools/gen_bto.py, run in BtoVm)
 ## on the `simd` chunk of every car in the game folder (the original cars), for the player's and the
 ## opponent's table, and compares the 64 words of air resistance with CarData.aero_table (as the 16 bit
@@ -31,4 +31,4 @@ func _init() -> void:
 				bad += 1
 				print("%s %s: %d words differ: %s" % [id, "opponent" if opponent else "player", diffs.size(), ", ".join(diffs.slice(0, 4))])
 	print("%d cars, %d tables differ" % [cars, bad])
-	quit(0 if bad == 0 and cars > 0 else 1)
+	finish(0 if bad == 0 and cars > 0 else 1)
