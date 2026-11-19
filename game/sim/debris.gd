@@ -107,9 +107,9 @@ func update(car_y64: int, fps: int) -> void:
 	for i in SLOTS:
 		if speed[i] == 0:
 			continue
-		var step := CarWheels._mul(CarWheels._rot_zxy(0, 0, heading[i]), Vector3(0, 0, speed[i]))
+		var step := Mat14.mul_vector(Vector3i(0, 0, speed[i]), Mat14.rot_zxy(0, 0, heading[i], 1))  # mat_rot_zxy(0, 0, field_35E, 1), mat_mul_vector
 		rise[i] = CarSim._s16(rise[i] - 0x13)
-		offset[i] += Vector3i(int(step.x), rise[i], int(step.z))
+		offset[i] += Vector3i(step.x, rise[i], step.z)
 		if fps == 10:  # the fall twice in a tick twice as long
 			rise[i] = CarSim._s16(rise[i] - 0x13)
 			offset[i].y += rise[i]

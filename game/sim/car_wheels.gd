@@ -78,15 +78,6 @@ func _wheel_local(i: int, rc: int) -> Vector3:
 	return Vector3(raw.x, -(rc + 0x180), raw.z)
 
 
-## Y rotation applied last: v' = Y(y) X(x) Z(z) v, angles in 1/1024 turns.
-static func _rot_zxy(z: int, x: int, y: int) -> Basis:
-	return Basis(Vector3.UP, y * UNIT) * Basis(Vector3.RIGHT, x * UNIT) * Basis(Vector3.BACK, z * UNIT)
-
-
-static func _mul(m: Basis, v: Vector3) -> Vector3:
-	return (m * v).floor()
-
-
 ## The 14 bit fixed point versions the physics uses, as the original does (Mat14).
 static func _mat(z: int, x: int, y: int) -> PackedInt32Array:
 	return Mat14.rot_zxy(z, x, y, 0)
