@@ -217,6 +217,8 @@ func tail(sim: CarSim) -> void:
 					penalty += penalty_time
 					if sim.state != null and not sim.is_opponent:  # a second player's (CarSim.human) stays its own
 						sim.state.penalty = penalty  # state.game_penalty
+					elif sim.state != null and sim.two_players:
+						sim.state.o_penalty = penalty
 				label = 0x173AD
 			0x173AD:
 				piece_prev = piece

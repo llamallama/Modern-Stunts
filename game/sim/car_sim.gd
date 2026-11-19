@@ -294,6 +294,8 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		tick_hook.call(2)
 	if state != null and not is_opponent:
 		state.trav_dist += speed2  # update_gamestate: game_travDist
+	elif state != null and two_players:
+		state.o_trav_dist += speed2
 	guide.tail(self)
 
 
@@ -349,6 +351,8 @@ func _update_player_state(other: CarSim) -> void:
 			on_ground = true
 	if not is_opponent and not on_ground and was_on_ground and state != null:
 		state.jump_count += 1
+	elif is_opponent and two_players and not on_ground and was_on_ground and state != null:
+		state.o_jump_count += 1
 
 
 ## opponent_op (seg001.asm): the computer driver. It steers at its guide point (car_vec_unk3, moved
@@ -866,12 +870,16 @@ func crash(kind: int, why := "") -> void:
 			if not is_opponent:
 				state.impact_speed = speed2  # game_impactSpeed
 				state.end_ticks_needed = state.fps << 2
+			elif two_players:
+				state.o_impact_speed = speed2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
 				state.impact_speed = speed2
 				state.end_ticks_needed = state.fps << 2
+			elif two_players:
+				state.o_impact_speed = speed2
 		3:
 			crash_state = 3
 			# game_frame (+ game_penalty for the player) + elapsed_time1; the race runs one more second
@@ -1033,9 +1041,13 @@ func _update_speed(input: int) -> void:
 		elif _s16(currpm - last_rpm) > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
-	# loc_17FBF: game_topSpeed, for either car
-	if state != null and speed2 > state.top_speed:
-		state.top_speed = speed2
+	# loc_17FBF: game_topSpeed, for either car (with a second player each its own)
+	if state != null:
+		if two_players and is_opponent:
+			if speed2 > state.o_top_speed:
+				state.o_top_speed = speed2
+		elif speed2 > state.top_speed:
+			state.top_speed = speed2
 
 
 ## update_crash_state's sim event (SimPlugins.EVENTS): crash, or finish with its time.
