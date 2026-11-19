@@ -176,7 +176,6 @@ func run(config: Dictionary) -> void:
 	config["track_data"] = _with_pieces(Track.from_bytes(bytes))
 
 
-## The track menu's: the config's track, a replay's, or from its file (an empty one if it cannot be read).
 ## SDTEDIT's pictures, TEDIT's tables and the cursor's windows.
 func _load_resources() -> void:
 	var shapes := Intro.load_shape2d(screen.data_dir, "sdtedit")
