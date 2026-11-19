@@ -104,7 +104,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - A track whose .TRX cannot be met is refused with a dialog
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces
   - Analog steering plugin (off by default, sim plugin): the wheel towards the stick's angle at the original's per-tick steps, a dead zone per player
-  - Boost plugin (off by default, sim plugin): a meter filled by upside-down loops, big air and clean landings, spent on a boost action
+  - Boost plugin (off by default, sim plugin): loops, big air and clean landings fill a meter; a boost action spends it and rumbles the controller
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
