@@ -8,7 +8,8 @@ extends RefCounted
 ## says (OPPn's v/d texts, picked at random, word-wrapped in FONTN), else the track's high score
 ## table. A time better than the table's last asks for a name (enter_hiscore) and goes in the .HIG
 ## file, unless the track on disk differs from the one raced ("High score table is unavailable!") or a
-## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original).
+## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original). A second
+## player's race (CarSim.human) shows no driver's animation or words (not in the original).
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
 ## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
@@ -103,6 +104,8 @@ func _run(config: Dictionary) -> int:
 	var with_opponent := opponent  # var_16
 	if outcome == 2 and p_end != o_end:
 		with_opponent = 0
+	if view != null and view.race != null and view.race.opponent != null and view.race.opponent.human:
+		with_opponent = 0  # a second player (split screen): not its stand-in driver's animation and words
 	var average := 0
 	if p_end != 0:
 		average = ((int(stats.get("trav_dist", 0)) / p_end) >> 8) & 0xFFFF
