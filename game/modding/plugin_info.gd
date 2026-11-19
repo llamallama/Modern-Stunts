@@ -2,7 +2,7 @@ class_name PluginInfo
 extends RefCounted
 ## One plugin found by PluginHost: its manifest, plugin.cfg (a ConfigFile, section [plugin]), and
 ## what became of it this launch.
-##   id       required: letters, digits, "_", "-" and "."; unique among the plugins found
+##   id       required: letters, digits, "_", "-" and ".", starting with a letter or digit; unique among the plugins found
 ##   name     shown on the Plugins page (default: the id)
 ##   version  any text (default "")
 ##   api      required: the plugin API version it was written for (PluginHost.API_VERSION)
@@ -281,7 +281,11 @@ static func _list(v: Variant) -> PackedStringArray:
 	return out
 
 
+## Letters, digits, "_", "-" and ".", starting with a letter or digit (so never "." or "..",
+## which would put data_dir outside plugin_data/).
 static func _valid_id(s: String) -> bool:
+	if s.is_empty() or not (s[0] >= "a" and s[0] <= "z" or s[0] >= "A" and s[0] <= "Z" or s[0] >= "0" and s[0] <= "9"):
+		return false
 	for c in s:
 		if not (c == "_" or c == "-" or c == "." or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9")):
 			return false
