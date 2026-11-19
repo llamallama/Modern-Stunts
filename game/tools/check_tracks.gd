@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's track_setup on every file in tracks/validation/ and prints
 ## its verdict. A track that does not print "ok" would be refused by the game.
 
@@ -11,7 +11,7 @@ func _init() -> void:
 	var pre := ResFile.load_file(data_dir.path_join("GAME.PRE"))
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	var names := Array(DirAccess.get_files_at(folder))
 	names.sort()
@@ -30,6 +30,6 @@ func _init() -> void:
 	print("%d failed" % failed)
 	if checked == 0:
 		print("no .TRK in tracks/validation")
-		quit(2)
+		finish(2)
 		return
-	quit(1 if failed else 0)
+	finish(1 if failed else 0)

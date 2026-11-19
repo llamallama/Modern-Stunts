@@ -114,6 +114,6 @@
   - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/: horn, menus_data, views_and_sound, sim, track_pieces, wet_road: race options, per-car grip, the road query, entity owners, fading), outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
-  - Free camera, recorder and replay, picture captures, headless checks
+  - Free camera, recorder and replay, picture captures, headless checks (HeadlessTool: any engine or script error fails a tool; run_tests.sh's time limit; leak, plugin switch and bad file checks; the screen check, tools/screen_check.sh)
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
   - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps

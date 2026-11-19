@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Checks the interpreter the physics and track data rest on (BtoVm), independently of the routines it runs:
 ##  1. every instruction type against hand-written results and flags (8086 rules);
 ##  2. every conditional jump against its flag rule for all 16 flag combinations;
@@ -34,7 +34,7 @@ func _init() -> void:
 		_helpers()
 		_scan()
 	print("%d checks, %d failed" % [_checks, _fail])
-	quit(0 if _fail == 0 else 1)
+	finish(0 if _fail == 0 else 1)
 
 
 func _expect(what: String, got, want) -> void:

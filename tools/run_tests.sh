@@ -4,12 +4,15 @@
 #            V01ROAD), physics test on the default track, the gate/sign/map-edge drives and four elements,
 #            the car-car collisions, the 3D intro's drive, one opponent driver for 500 ticks, the first 5
 #            corpus replays against the original's dumps (when tools/replay_corpus.sh has set them up; a few
-#            minutes);
+#            minutes), the leak check (test_leaks.gd: the same race and intro six times), the plugin switch
+#            check (test_plugins.gd) and the bad file check (test_bad_files.gd);
 #   full:    also every opponent driver for 1500 ticks, one to its finish, every element, every terrain id and
 #            random drives on all tracks (hours).
 # ONLY=regex runs only the tests whose names match (e.g. ONLY="physics|camera"; the names are the job lines below).
 # Every test runs in one container (started and imported once, podman exec per test), JOBS at once (default
 # LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
+# Each test has TIME_LIMIT seconds (default 1800, full 14400) and fails when it runs longer; a tool also fails on
+# any engine or script error it logs (game/tools/headless_tool.gd).
 # STUNTS_DIR is the original game folder (default ~/Downloads/stunts). Run from anywhere.
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
@@ -17,16 +20,18 @@ IMAGE=docker.io/barichello/godot-ci:4.7.2
 OUT=scratch/tests
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$LOAD_MAX}
+TIME_LIMIT=${TIME_LIMIT:-$([ "${1:-}" = full ] && echo 14400 || echo 1800)}
 mkdir -p "$OUT"
 CONTAINER="stunts-tests-$$"
 godot_run() {  # name, script, env pairs...
   local name=$1 script=$2; shift 2
   local envs=()
   for e in "$@"; do envs+=(-e "$e"); done
-  podman exec "${envs[@]}" "$CONTAINER" godot --headless --script "res://tools/$script" > "$OUT/$name.txt" 2>&1
+  podman exec "${envs[@]}" "$CONTAINER" timeout -k 10 "$TIME_LIMIT" godot --headless --script "res://tools/$script" > "$OUT/$name.txt" 2>&1
   local code=$?
   local last
   last=$(grep -v "ObjectDB\|cleanup\|resources still\|clear (\|PagedAllocator\|^$" "$OUT/$name.txt" | tail -1 | cut -c1-200)
+  [ $code -eq 124 ] || [ $code -eq 137 ] && last="over the ${TIME_LIMIT}s time limit"
   if [ $code -eq 0 ] && ! grep -q "SCRIPT ERROR\|Parse Error" "$OUT/$name.txt"; then echo "PASS $name: $last"; else echo "FAIL $name: $last"; fi | tee -a "$OUT/results.log"
 }
 job() {  # godot_run in the background once a slot is free (only the names ONLY matches)
@@ -56,6 +61,9 @@ job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
 job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
+job leaks test_leaks.gd
+job plugins test_plugins.gd
+job bad_files test_bad_files.gd
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" != full ]; then
   job opponent test_opponent_diff.gd OPP=1 TICKS=500
