@@ -132,12 +132,20 @@ func set_plugin_enabled(id: String, on: bool) -> void:
 	_put("plugins", id, on)
 
 
+## An Array or Dictionary comes back as a deep copy, and set_plugin_option keeps one: the settings
+## never share one with a plugin, so a change made in place is saved when it is set again.
 func plugin_option(id: String, key: String, default: Variant = null) -> Variant:
-	return _cfg.get_value("plugin." + id, key, default)
+	return _own(_cfg.get_value("plugin." + id, key, default))
 
 
 func set_plugin_option(id: String, key: String, value: Variant) -> void:
-	_put("plugin." + id, key, value)
+	_put("plugin." + id, key, _own(value))
+
+
+static func _own(value: Variant) -> Variant:
+	if value is Array or value is Dictionary:
+		return value.duplicate(true)
+	return value
 
 
 ## Entry `key` of `section` taken out of settings.cfg (saved) when it is there: one no longer read.
