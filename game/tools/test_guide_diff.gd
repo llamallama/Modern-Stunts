@@ -38,6 +38,10 @@ func _init() -> void:
 		print("no GAME.PRE in STUNTS_DIR")
 		quit(2)
 		return
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = map.vm
 	_vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)

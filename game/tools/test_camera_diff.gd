@@ -15,6 +15,10 @@ func _init() -> void:
 		print("no GAME.PRE in STUNTS_DIR")
 		quit(2)
 		return
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var vm := map.vm
 	var race := Race.new(map, car)

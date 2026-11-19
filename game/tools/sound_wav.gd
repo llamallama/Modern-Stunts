@@ -18,6 +18,10 @@ func _init() -> void:
 		print("no GAME.PRE in STUNTS_DIR")
 		quit(2)
 		return
+	if track == null:
+		print("cannot read the track")
+		quit(2)
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, facing its way
 	var col := 15
