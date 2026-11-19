@@ -84,8 +84,8 @@ func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg := Track.load_sidecar_config(file)
-	if cfg == null:
+	var cfg := ConfigFile.new()
+	if cfg.load(file) != OK:
 		push_warning("%s: its plugin sidecar cannot be read; refused." % file)
 		plugins = {"?": "an unreadable sidecar"}
 		return
