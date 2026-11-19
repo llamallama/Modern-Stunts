@@ -26,6 +26,12 @@ extends StuntsPlugin
 ## Picture (race_frame; seat_frame for a split screen's second view): a bar at the view's bottom right
 ## on overlay(ORDER), its fill the view's player's meter, brighter while boosting; the border height /
 ## 864 thick.
+## Rumble (view only, the same pictures): while the view's player boosts and the race moves (the
+## frame's time going on; not in a replay or the demo), that player's controllers (Game.controllers,
+## the second player's those whose race_accelerate is routed away) shake at RUMBLE_WEAK / RUMBLE_STRONG
+## in RUMBLE_SECONDS pulses started again every RUMBLE_REFRESH ms, so it dies out on its own when the
+## pictures stop; stopped when the boost ends, the race stands or the plugin is switched off; nothing
+## while the Controls pages' Rumble is off.
 
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
@@ -42,6 +48,10 @@ const BORDER := Color(0.85, 0.85, 0.85)
 const BACK := Color(0.0, 0.0, 0.0, 0.7)
 const FILL := Color(1.0, 0.62, 0.1)
 const FILL_ON := Color(1.0, 0.92, 0.45)
+const RUMBLE_WEAK := 0.35
+const RUMBLE_STRONG := 0.15
+const RUMBLE_SECONDS := 0.15
+const RUMBLE_REFRESH := 80
 
 
 class BoostState:
@@ -63,6 +73,9 @@ var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
 var _pushes := [0, 0]
 ## Each view's bar (seat 0, 1): [frame, back, fill] ColorRects, [] before it is drawn.
 var _bars := [[], []]
+## Each seat's last rumble pulse (Time.get_ticks_msec), -1 none; the frame time it saw last.
+var _rumbled := [-1, -1]
+var _last_time := [-1.0, -1.0]
 
 
 func _plugin_loaded() -> void:
@@ -76,6 +89,8 @@ func _plugin_loaded() -> void:
 
 
 func _plugin_unloading() -> void:
+	for seat in 2:
+		_rumble(seat, false)
 	for bar: Array in _bars:
 		if not bar.is_empty() and is_instance_valid(bar[0]):
 			(bar[0] as Node).queue_free()
@@ -244,3 +259,34 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	back.size = size - Vector2(line, line) * 2.0
 	fill.size = Vector2(roundf(back.size.x * s.meter / METER_MAX), back.size.y)
 	fill.color = FILL_ON if s.boosting else FILL
+	var time := float(frame.get("time", 0.0))
+	var moving := time != float(_last_time[seat])
+	_last_time[seat] = time
+	_rumble(seat, s.boosting and moving and not bool(frame.get("replaying", false)) and not bool(frame.get("demo", false)))
+
+
+## Seat `seat`'s controllers shake while `on` (pulses refreshed), and stop when it turns off.
+func _rumble(seat: int, on: bool) -> void:
+	var pads: Controllers = game.controllers if game != null else null
+	if pads == null:
+		return
+	var now := Time.get_ticks_msec()
+	if on:
+		if int(_rumbled[seat]) < 0 or now - int(_rumbled[seat]) >= RUMBLE_REFRESH:
+			for d in _seat_devices(seat):
+				pads.rumble(RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS, d)
+			_rumbled[seat] = now
+	elif int(_rumbled[seat]) >= 0:
+		for d in _seat_devices(seat):
+			pads.stop_rumble(d)
+		_rumbled[seat] = -1
+
+
+## The connected controllers giving seat `seat`'s actions: the second player's those routed away.
+func _seat_devices(seat: int) -> Array[int]:
+	var out: Array[int] = []
+	for d in Input.get_connected_joypads():
+		var second: bool = game.input.routed_action("joy%d" % d, "race_accelerate") != "race_accelerate"
+		if second == (seat == 1):
+			out.append(d)
+	return out

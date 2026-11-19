@@ -13,7 +13,7 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
 - **No 32-car limit.** The car menu also lists custom cars from `cars/` (3SH, H3D).
 - **Plugins.** They can add menus, views, cameras, sounds, cars, physics hooks and track pieces, and can be switched on or off live under Options → Plugins. Tracks and replays that use plugins get `.TRX` / `.RPX` sidecars, so the original can still open them. Plugins shipped with the game:
   - **Wide dashboard**: fills the window's sides beside the cockpit, set from the in-race Display Options (on by default).
-  - **Boost**: stunts fill a meter, and Shift or Circle spends it (off by default).
+  - **Boost**: stunts fill a meter, and Shift or Circle spends it with a rumble (off by default).
   - **Analog steering**: the wheel follows the stick (off by default).
   - **Split screen**: pick Player 2 on the opponent menu to race a friend side by side, on the keyboard (I J K L) or a second controller (off by default).
   - **Quiet intro**: silences the stuck high note in the title song on the MT-32 (off by default).
