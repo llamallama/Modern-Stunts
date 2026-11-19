@@ -60,6 +60,15 @@ func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentDa
 		opponent.opponent_sped0 = driver.sped[0] if driver.sped.size() > 0 else 0
 
 
+## CarSim and its CarWheels hold each other (RefCounted, never collected): the race breaks the cycle
+## when it goes, so its cars (and their track, state and plugins) go with it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for car in cars:
+			if car != null and car.wheels != null:
+				car.wheels.sim = null
+
+
 func _add_car(data: CarData, opponent: bool) -> CarSim:
 	var car := CarSim.new(data, state)
 	car.is_opponent = opponent

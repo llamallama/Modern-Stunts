@@ -36,6 +36,14 @@ func _init(track_map: TrackMap, carcoun: CarData) -> void:
 	_init_plantrak()
 
 
+## The cars' CarSim <-> CarWheels cycle broken when the intro goes (as Race does).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for c in [player, car]:
+			if c != null and c.wheels != null:
+				c.wheels.sim = null
+
+
 ## init_plantrak (asmorig/seg001.asm): game_inputmode 2, the start at column 1, row 0x1C, the path
 ## pieces of the loop in td17/td21/td22/trackdata18, the route in trackdata3, oppnentSped 0xC8, and the
 ## opponent at (0x17700 / 64, 0, trackpos[0x1C] + 0x12E) facing north (init_carstate_from_simd), its
