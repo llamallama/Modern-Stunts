@@ -7,8 +7,8 @@ extends RefCounted
 ## clock, whose Car button is skipped). Done gives a new opponent the player's car in the other
 ## paint; the clock clears the opponent's car.
 ## With a plugin that drives the opponent's car (SimRegistry.drive_opponent; not in the original) a
-## seventh entry follows the six drivers, the second player (Menus.human_entry: its label on a plain
-## picture, its text): gameconfig human_opponent, the opponent its stand-in driver; a driver picked
+## seventh entry follows the six drivers, the second player (Menus.human_entry: a picture in a
+## driver's frame, dark red with a person's silhouette, human_picture; its text): gameconfig human_opponent, the opponent its stand-in driver; a driver picked
 ## races as the computer.
 
 ## opponentmenu_buttons_* (dseg).
@@ -24,9 +24,12 @@ const CAR_BUTTON := 3
 const DRIVERS := 6
 ## The second player's place after them (human_entry), shown only here.
 const HUMAN := DRIVERS + 1
-## Its plain picture's colour and its label's.
-const HUMAN_BACK := 0x36
-const HUMAN_INK := 15
+## Its picture's background (the palette's colour nearest) and silhouette (palette index 0, black).
+const HUMAN_BACK := Color(0.42, 0.0, 0.0)
+const HUMAN_INK := 0
+## A driver picture's frame: 2 white pixels round it, 2 of shadow beyond its right edge.
+const FRAME := 2
+const SHADOW := 2
 
 var screen: MenuScreen
 var menus: Menus
@@ -69,7 +72,7 @@ func run(config: Dictionary) -> void:
 			for i in 5:
 				CarMenu.draw_button(wnd, screen.font, Menus.text(misc, BUTTON_TEXTS[i]), BUTTON_LEFT[i], BUTTONS_Y1[i] + 1, 0x36, 0x12, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 			if type == HUMAN:
-				human_picture(wnd, sdosel, screen.font, str(entry["label"]))
+				human_picture(wnd, sdosel, screen.palette)
 			else:
 				wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["opp%d" % type]))
 			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["clip"]))
@@ -140,14 +143,46 @@ static func _pick(config: Dictionary, slot: int, entry: Dictionary) -> void:
 	config["opponent"] = int(entry["stand_in"]) if slot == HUMAN else slot
 
 
-## The second player's picture, a driver's size (`sdosel`'s opp1), where a driver's stands or with
-## its top left at `at`: plain, its label across the middle.
-static func human_picture(wnd: Bitmap8, sdosel: ResFile, font: GameFont, label: String, at := Vector2i(-1, -1)) -> void:
-	var frame := StuntsSprite.parse(sdosel.chunks["opp1"])
-	var corner := Vector2i(frame.pos_x, frame.pos_y) if at.x < 0 else at
-	wnd.fill(corner.x, corner.y, frame.width, frame.height, HUMAN_BACK)
-	var width := font.text_width(label)
-	wnd.text(font, label, corner.x + (frame.width - width) / 2, corner.y + (frame.height - font.height()) / 2, HUMAN_INK)
+## The second player's picture where a driver's stands, or with its top left at `at`: a driver's
+## (`sdosel`'s opp1) white frame and shadow, inside it dark red (the nearest of `palette`) with a
+## person's silhouette, head and shoulders, in black.
+static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at := Vector2i(-1, -1)) -> void:
+	var sprite := StuntsSprite.parse(sdosel.chunks["opp1"])
+	var back := _nearest(palette, HUMAN_BACK)
+	var w := sprite.width
+	var h := sprite.height
+	var inner := Rect2i(FRAME, FRAME, w - 2 * FRAME - SHADOW, h - 2 * FRAME)
+	var cx := inner.position.x + inner.size.x / 2.0
+	var head := Vector2(cx, inner.position.y + inner.size.y * 0.36)
+	var head_r := inner.size.x * 0.15
+	var shoulders := inner.position.y + inner.size.y * 0.62  # the body's rounded top's centre line
+	var body_w := inner.size.x * 0.36
+	var body_h := inner.size.y * 0.2
+	for y in range(inner.position.y, inner.end.y):
+		for x in range(inner.position.x, inner.end.x):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var dy := (p.y - shoulders) / body_h
+			var body := absf(p.x - cx) <= body_w and (p.y >= shoulders or pow((p.x - cx) / body_w, 2) + dy * dy <= 1.0)
+			var neck := absf(p.x - cx) <= head_r * 0.45 and p.y >= head.y and p.y <= shoulders
+			var person := p.distance_to(head) <= head_r or body or neck
+			sprite.pixels[y * w + x] = HUMAN_INK if person else back
+	if at.x < 0:
+		wnd.put_shape_transparent(sprite)
+	else:
+		wnd.put_transparent_at(sprite, at.x, at.y)
+
+
+## The index of `palette`'s colour nearest `colour`.
+static func _nearest(palette: PackedColorArray, colour: Color) -> int:
+	var best := 0
+	var best_d := INF
+	for i in mini(palette.size(), 256):
+		var c := palette[i]
+		var d := Vector3(c.r - colour.r, c.g - colour.g, c.b - colour.b).length_squared()
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 
 ## mouse_timer_sprite_unk on the opponent menu's buttons.

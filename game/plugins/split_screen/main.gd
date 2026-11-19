@@ -59,7 +59,7 @@ func _plugin_loaded() -> void:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
 	drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1,
-		"text": "Race a friend]on the same]screen, each]with half of]it.]]Pick a car]for them]with Car.]"})
+		"text": "Race a friend!]"})
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]

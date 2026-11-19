@@ -8,7 +8,7 @@ extends RefCounted
 ## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
 ## Space and Esc all press the picked one. For an opponent its SDOSEL picture stands at x 240 over the
 ## backdrop, and the car is not drawn there (rect_unk16 ends at 240); for the opponent menu's second
-## player (`human`, Menus.human_entry; not in the original) its plain picture (OpponentMenu.human_picture).
+## player (`human`, Menus.human_entry; not in the original) its picture (OpponentMenu.human_picture).
 
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
@@ -107,7 +107,7 @@ func run(config: Dictionary) -> void:
 			if opp_picture != null:
 				wnd.put_transparent_at(opp_picture, 240, 0)
 			elif human_sdosel != null:
-				OpponentMenu.human_picture(wnd, human_sdosel, screen.font, str(human["label"]), Vector2i(240, 0))
+				OpponentMenu.human_picture(wnd, human_sdosel, screen.palette, Vector2i(240, 0))
 			drawn = 0xFF
 			if int(config[_k_paint]) >= paint_count:
 				config[_k_paint] = 0
