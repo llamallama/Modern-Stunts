@@ -180,7 +180,10 @@ func add_option(key: String, spec: Dictionary) -> String:
 	var out := {"key": key, "type": type, "label": str(spec.get("label", key))}
 	match type:
 		"bool":
-			out["default"] = bool(spec.get("default", false))
+			var d: Variant = spec.get("default", false)
+			if not (d is bool or d is int):
+				return "default must be true or false"
+			out["default"] = bool(d)
 		"choice":
 			var choices := _list(spec.get("choices", []))
 			if choices.is_empty():
@@ -201,6 +204,8 @@ func add_option(key: String, spec: Dictionary) -> String:
 		_:
 			return "has no type bool, choice or int"
 	if spec.has("race"):
+		if not (spec["race"] is bool or spec["race"] is int):
+			return "race must be true or false"
 		out["race"] = bool(spec["race"])
 	for i in options.size():
 		if options[i]["key"] == key:
