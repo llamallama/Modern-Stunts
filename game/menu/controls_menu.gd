@@ -4,16 +4,16 @@ extends RefCounted
 ## mouse: MISC "mid", do_key/joy/mou_restext; a deviation): kind 2 dialogs in the original's look
 ## (Dialog.show), screen "controls". No flags or env vars.
 ##   Controls      the controllers connected (greyed), Rumble and Lights (Game.controllers, none in a
-##                 scripted launch), Menus.controls' entries: plugins' settings (the analog steering
-##                 plugin's dead zone), Controller buttons (PadBindings; Player 1 buttons with a player
-##                 2) and the game's Keyboard keys ("keys", Player 1 keys), plugins' binding pages
-##                 (split screen's Player 2 keys and buttons), Done
-##   bindings (edit, for the keyboard, the controllers and any binding source a plugin gives): a list of groups
-##   (race, camera, replay panel, menus, track editor, plugins' actions) and all back to the
-##   defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
+##                 scripted launch), Menus.controls' entries: plugins' settings, the game's Keys and
+##                 buttons ("player_1": PlayerBindings, Player 1 controls with a player 2), plugins'
+##                 binding pages (split screen's Player 2 controls), Done
+##   bindings (edit, for a player's keys and buttons and any binding source a plugin gives): a list of
+##   groups (race, camera, replay panel, menus, track editor, plugins' actions), the player's settings
+##   (Menus.controls' entries with the source's player: the analog steering plugin's dead zone) and
+##   all back to the defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
 ##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
 ##   action picked: its bindings one a line (PER_PAGE at a time, "More"), Add, Done; a binding picked
-##   is taken off. Add (the source's capture): a box asks for a key (or a button); the one pressed is
+##   is taken off. Add (the source's capture): a box asks for a key or a button; the one pressed is
 ##   added to the action, or taken off when it is there; one an action read at the same time has
 ##   (InputRouter.CONTEXTS) asks first: Replace, Pick another or Cancel (_add). Esc (a key, or a device's button for it) or
 ##   WAIT_SECONDS of nothing leaves it as it was. A key with modifiers is bound with them (Shift+F1);
@@ -21,14 +21,15 @@ extends RefCounted
 ##   each change.
 ## A binding source is a BindingSource: title (String), bound(action) -> Array, name(binding) -> String,
 ## add(action, binding), remove(action, binding), capture(menu: ControlsMenu, action) (awaited: the
-## binding pressed, "" for none) and reset_all(), and may have clashes(a, b) -> bool (two actions read
-## at the same time on one binding of it are a clash; without it they always are), actions_in(group)
+## binding pressed, "" for none) and reset_all(), and may have clashes_on(a, b, binding) or
+## clashes(a, b) -> bool (two actions read at the same time on one binding of it are a clash; without
+## either they always are), actions_in(group)
 ## -> PackedStringArray (the group's actions on its pages; without it InputRouter.actions_in's),
 ## reset_actions(actions) (only those back to their defaults) and real(action) with `inner` (a page
 ## whose entries stand for other actions, kept by the source `inner`: a split screen's player 2,
 ## add_action's "mirrors"; its clashes are looked for in `inner` under the real names). With another
-## player's copies of actions there, the keyboard's pages are Player 1 keys and leave the copies out. The
-## keyboard's (KeyBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
+## player's copies of actions there, the player's page is Player 1 controls and leaves the copies out. The
+## keyboard's (KeyBindings, inside PlayerBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
 ## a plugin's (InputRouter.add_action) too, is bound here, so no plugin has a key setting of its own.
 
 const PER_PAGE := 8
@@ -50,20 +51,17 @@ func run(config: Dictionary) -> Variant:
 	var pads: Controllers = menus.game.controllers if menus.game != null else null
 	var initial := -1
 	while true:
-		# each line [kind, label, greyed, plugin entry]: the controllers' (when the game has them),
-		# Menus.controls' entries with Controller buttons before the game's keys entry
+		# each line [kind, label, greyed, plugin entry]: the controllers' (when the game has them), then
+		# Menus.controls' entries but a player's settings (on that player's page)
 		var lines := []
 		if pads != null:
 			lines.append(["devices", pads.devices_label(), true, {}])
 			lines.append(["rumble", "Rumble: " + ("On" if pads.rumble_on else "Off"), false, {}])
 			lines.append(["lights", "Lights: " + ("Car colour" if pads.lights_on else "Off"), false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
-			if pads != null and str(entry.get("id", "")) == "keys":
-				lines.append(["pads", pads.buttons_title(), false, {}])
-			var label: Variant = entry.get("label", entry.get("id", ""))
-			var g: Variant = entry.get("greyed", false)
-			var off := not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
-			lines.append(["plugin", str(menus.entry_call(entry, "label")) if label is Callable else str(label), off, entry])
+			if int(entry.get("player", 0)) != 0:
+				continue
+			lines.append(["plugin", _entry_label(entry), _entry_greyed(entry), entry])
 		var text := "Controls]}"
 		var greyed := []
 		for line: Array in lines:
@@ -83,8 +81,6 @@ func run(config: Dictionary) -> Variant:
 				pads.rumble(0.3, 0.6, 0.3)
 			"lights":
 				pads.set_lights(not pads.lights_on)
-			"pads":
-				await edit(PadBindings.new(pads))
 			"plugin":
 				var result: Variant = await menus.entry_run(lines[pick][3], "run", [self, config])
 				if result != null:
@@ -97,20 +93,36 @@ func edit(source: BindingSource) -> void:
 	var initial := 0
 	while true:
 		var shown := []
+		var greyed := []
 		var text := fit(str(source.title)) + "]}"
 		for g: Array in GROUPS:
 			if not _actions_of(source, g[0]).is_empty():
 				shown.append(g[0])
+				greyed.append(0)
 				text += "[%s]" % g[1]
+		# the player's settings (Menus.controls' entries with this player)
+		var settings: Array[Dictionary] = []
+		for entry: Dictionary in menus.controls.duplicate():
+			if source.player != 0 and int(entry.get("player", 0)) == source.player:
+				settings.append(entry)
+		if not settings.is_empty():
+			text += "}"
+		for entry: Dictionary in settings:
+			text += "[%s]" % fit(_entry_label(entry))
+			greyed.append(1 if _entry_greyed(entry) else 0)
 		text += "}[All back to the defaults][Done]"
-		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], initial)
+		greyed.append_array([0, 0])
+		var reset := shown.size() + settings.size()
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
 		initial = maxi(pick, 0)
-		if pick < 0 or pick == shown.size() + 1:
+		if pick < 0 or pick == reset + 1:
 			return
-		if pick == shown.size():
+		if pick == reset:
 			source.reset_all()
-			continue
-		await _actions(shown[pick], source)
+		elif pick >= shown.size():
+			await menus.entry_run(settings[pick - shown.size()], "run", [self, {}])
+		else:
+			await _actions(shown[pick], source)
 
 
 ## The group's actions, PER_PAGE at a time, each with how many bindings it has.
@@ -195,7 +207,7 @@ func _add(action: String, source: BindingSource) -> void:
 		var others := []
 		for other in input.order:
 			if other != real and input.share_context(real, other) and binding in (base.bound(other) as Array) \
-					and (not base.has_method("clashes") or base.clashes(real, other)):
+					and _clash(base, real, other, binding):
 				others.append(other)
 		if others.is_empty():
 			source.add(action, binding)
@@ -217,6 +229,25 @@ func _add(action: String, source: BindingSource) -> void:
 				binding = await source.capture(self, action)
 			_:
 				return
+
+
+## Actions `a` and `b` both on `binding` of `source` clash (its clashes_on, else its clashes, else
+## they do).
+func _clash(source, a: String, b: String, binding: String) -> bool:
+	if source.has_method("clashes_on"):
+		return source.clashes_on(a, b, binding)
+	return not source.has_method("clashes") or source.clashes(a, b)
+
+
+## A Menus.controls entry's label and greying (one without a run is greyed).
+func _entry_label(entry: Dictionary) -> String:
+	var label: Variant = entry.get("label", entry.get("id", ""))
+	return str(menus.entry_call(entry, "label")) if label is Callable else str(label)
+
+
+func _entry_greyed(entry: Dictionary) -> bool:
+	var g: Variant = entry.get("greyed", false)
+	return not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
 
 
 ## The group's actions on `source`'s pages (its actions_in, else all of them).
@@ -255,11 +286,6 @@ class KeyBindings extends BindingSource:
 	func _init(input_router: InputRouter) -> void:
 		title = "Keyboard keys"
 		router = input_router
-		title = page_title(router)
-
-	## "Player 1 keys" while another player's copies of actions are there, else "Keyboard keys".
-	static func page_title(input_router: InputRouter) -> String:
-		return "Player 1 keys" if input_router.has_mirrors() else "Keyboard keys"
 
 	## The group's actions but another player's copies (their own pages edit them).
 	func actions_in(group: String) -> PackedStringArray:
@@ -298,32 +324,49 @@ class KeyBindings extends BindingSource:
 	## A box asks for a key; the one pressed by its name ("" for Esc or none in time).
 	func capture(menu: ControlsMenu, action: String) -> String:
 		var screen := menu.screen
-		var input := menu.input
-		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
-		while screen.read_key() != 0:
-			pass
-		input.last_key = 0
+		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was." % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
+		var state := begin_capture(menu)
 		var key := 0
-		var modifier := KEY_NONE
 		var waited := 0.0
 		screen.timer_get_delta()
 		while key == 0 and waited < WAIT_SECONDS:
 			await screen.frame()
 			waited += screen.timer_get_delta() / 100.0
-			var last := input.last_key
-			input.last_key = 0
-			if last != 0 and (last & KEY_CODE_MASK) in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
-				# a modifier: the key that comes with it, or itself when let go first
-				modifier = (last & KEY_CODE_MASK) as Key
+			key = poll_capture(menu, state)
+			if state.get("held", false):
 				waited = 0.0
-			elif last != 0:
-				key = last
-			elif modifier != KEY_NONE and not Input.is_key_pressed(modifier):
-				key = modifier
-			elif modifier == KEY_NONE and menu.esc_pressed():
-				# a device's Esc (the menus' key queue); the keyboard's comes as last_key
-				key = KEY_ESCAPE
-		while screen.read_key() != 0:
-			pass
+		end_capture(menu)
 		Dialog.restore_saved(screen)
 		return InputRouter.binding_name(key) if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE else ""
+
+	## A capture begun (capture's, PlayerBindings'): the keys pressed before it forgotten.
+	static func begin_capture(menu: ControlsMenu) -> Dictionary:
+		while menu.screen.read_key() != 0:
+			pass
+		menu.input.last_key = 0
+		return {"modifier": KEY_NONE, "held": false}
+
+	## This frame's key since begin_capture (0 none yet; KEY_ESCAPE for Esc, the keyboard's or a
+	## device's); a modifier waits for the key that comes with it, or is the key when let go first
+	## (`state` "held" true the frame it is pressed).
+	static func poll_capture(menu: ControlsMenu, state: Dictionary) -> int:
+		var last := menu.input.last_key
+		menu.input.last_key = 0
+		var modifier: Key = state["modifier"]
+		state["held"] = false
+		if last != 0 and (last & KEY_CODE_MASK) in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+			state["modifier"] = (last & KEY_CODE_MASK) as Key
+			state["held"] = true
+			return 0
+		if last != 0:
+			return last
+		if modifier != KEY_NONE and not Input.is_key_pressed(modifier):
+			return modifier
+		if modifier == KEY_NONE and menu.esc_pressed():
+			return KEY_ESCAPE  # a device's Esc (the menus' key queue); the keyboard's comes as last_key
+		return 0
+
+	## The capture ended: the menus' key queue emptied.
+	static func end_capture(menu: ControlsMenu) -> void:
+		while menu.screen.read_key() != 0:
+			pass

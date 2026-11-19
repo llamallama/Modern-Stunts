@@ -1,10 +1,10 @@
 extends BindingSource
-## The split screen plugin's binding sources for the Controls pages (ControlsMenu.edit; main.gd opens
-## them from its "Player 2 keys" and "Player 2 buttons" entries): player 1's Race and Cameras groups
-## with player 1's actions, each standing for its player 2 copy (add_action's "mirrors", real), whose
-## keys or controller buttons it shows and changes through `inner`, the keyboard's source
-## (ControlsMenu.KeyBindings) or the game controllers' (PadBindings). ControlsMenu looks for
-## clashes in `inner` under the copies' own names. No flags or env vars.
+## The split screen plugin's binding source for the Controls pages (ControlsMenu.edit; main.gd opens
+## it from its "Player 2 controls" entry): player 1's Race and Cameras groups with player 1's actions,
+## each standing for its player 2 copy (add_action's "mirrors", real), whose keys and controller
+## buttons it shows and changes through `inner`, a player's source (PlayerBindings), with player 2's
+## settings (player 2). ControlsMenu looks for clashes in `inner` under the copies' own names. No
+## flags or env vars.
 
 ## The source the copies' bindings are kept by.
 var inner
@@ -17,6 +17,7 @@ func _init(inner_source, router: InputRouter, page_title: String) -> void:
 	inner = inner_source
 	input = router
 	title = page_title
+	player = 2
 	for action: String in input.order:
 		var of := str(input.actions[action].get("mirrors", ""))
 		if of != "":

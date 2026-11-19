@@ -78,14 +78,15 @@ var screens := {
 ## Options menu, before Plugins, when this or options_overflow has any entry after menus_ready and
 ## each live switch. add_extra puts one in; the menu shows extras_entries.
 var extras: Array[Dictionary] = []
-## The Controls page's entries before Keyboard keys (ControlsMenu; not in the original), which plugins
-## add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
-## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary)}; run is awaited, then the page
-## shows again, unless it returned something (the Options menu then returns that). One without a run
-## is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source as the keyboard's
-## keys and the controllers' buttons are. add_control puts one in. The game's own "keys" entry
-## (Keyboard keys, or Player 1 keys with a player 2) is there from the start, so a plugin puts its
-## settings before it and its binding pages after it.
+## The Controls page's entries after Rumble and Lights (ControlsMenu; not in the original), which
+## plugins add to: {"id", "label": String or Callable() -> String, "greyed": bool or Callable() -> bool
+## (optional), "run": Callable(menu: ControlsMenu, config: Dictionary), "player" (optional: 1 or 2, a
+## setting of that player's, shown on their page after the groups instead)}; run is awaited, then the
+## page shows again, unless it returned something (the Options menu then returns that). One without a
+## run is greyed (a line of text). ControlsMenu.edit shows a plugin's binding source as the players'
+## pages are. add_control puts one in. The game's own "player_1" entry (Keys and buttons, or Player 1
+## controls with a player 2: PlayerBindings) is there from the start, so a plugin puts its settings
+## before it and its binding pages after it.
 var controls: Array[Dictionary] = []
 ## The in-race Display Options' plugin entries (ReplayPanel; not in the original), buttons after
 ## GAME.PRE "mdo"'s own, in order: {"id", "label": String or Callable() -> String, "greyed" (optional:
@@ -164,9 +165,9 @@ var _blink_colour := 0
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
-	controls.append({"id": "keys", "label": func() -> String: return ControlsMenu.KeyBindings.page_title(game.input),
+	controls.append({"id": "player_1", "label": func() -> String: return PlayerBindings.page_title(game.input),
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
-			await menu.edit(ControlsMenu.KeyBindings.new(game.input))
+			await menu.edit(PlayerBindings.new(game.input, game.controllers))
 			return null})
 	for i in BUTTONS_X1.size():
 		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})

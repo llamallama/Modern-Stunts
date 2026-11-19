@@ -7,7 +7,7 @@ extends StuntsPlugin
 ## A sim plugin (its races enter no high score table, its replays need it), the player's car and a
 ## second player's (CarSim.human, a split screen), each with its own meter and action: the second
 ## player's P2_ACTION (M by default; "mirrors" the boost action, so it is set on the Controls pages'
-## Player 2 keys and buttons), never the computer's car.
+## Player 2 controls), never the computer's car.
 ## Meter (BoostState, one per car, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
 ## sim_tick_end in units of 1/20 s (2 a tick at 10 fps), nothing while the car is crashed:
 ##   loop or corkscrew  FLIP_FILL once the car leaves a loop (0x40, 0x41) or corkscrew (0x55, 0x56,

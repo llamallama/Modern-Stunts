@@ -281,7 +281,7 @@ func unroute_source(source: String) -> void:
 
 
 ## Some action is another player's copy of one (add_action's "mirrors"): the Controls pages then
-## name the player's own pages Player 1 keys and Player 1 buttons and leave the copies to theirs.
+## name the player's own page Player 1 controls and leave the copies to theirs.
 func has_mirrors() -> bool:
 	for action: String in order:
 		if is_mirror(action):

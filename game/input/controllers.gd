@@ -38,8 +38,7 @@ extends RefCounted
 ## human_opponent). Set again whenever a car, a paint, that pick or a controller changes; off, the
 ## lights are left as they are (Godot cannot give back a controller's own colour).
 ## The Controls pages (ControlsMenu) show the controllers connected, Rumble, Lights and Controller
-## buttons (PadBindings, a binding source like the keyboard's; "Player 1 buttons" while another
-## player's copies of actions are there, buttons_title).
+## buttons (PadBindings, a binding source like the keyboard's, both on a player's page: PlayerBindings).
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -206,13 +205,6 @@ func devices_label() -> String:
 	for device: int in _devices:
 		names.append(str(_devices[device]["entry"].get("name", "Controller")))
 	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
-
-
-## The Controller buttons entry's and pages' name: "Player 1 buttons" while another player's copies of
-## actions are there (add_action's "mirrors": the split screen plugin's player 2), which pages of their
-## own edit.
-func buttons_title() -> String:
-	return "Player 1 buttons" if input.has_mirrors() else "Controller buttons"
 
 
 ## The stick bound to `action` (its "<axis>+" binding; "-" turns it round) of the controller moved
