@@ -3,12 +3,13 @@ extends HeadlessTool
 ## Pack.unpack, PackLayout.unpack_with_tail, ResFile.from_bytes and SidecarText.parse (the .TRX / .RPX
 ## reader). Each call must come back within LIMIT_MS without an engine or script error (an index past
 ## the input, a loop that never ends: run_tests.sh's time limit catches one that never comes back, and
-## the case printed last is the one); a reader's first case with an error ends its cases. A sidecar
+## the case printed last is the one; a pass of random bytes can state an output of up to 16 MB, which
+## takes a few seconds); a reader's first case with an error ends its cases. A sidecar
 ## with a broken line must come back from SidecarText as failure (random bytes can unpack to something).
 ## Prints each case before it runs, then how many of each reader's came back as failure. Env: STUNTS_DIR
 ## (trailing slash), CASES (random buffers per reader, default 200), SEED (default 1).
 
-const LIMIT_MS := 2000
+const LIMIT_MS := 10000
 ## Files of the game folder that are packed (Pack's input), and resource archives.
 const PACKED := ["GAME1.P3S", "SDMAIN.PVS", "CITY.PVS", "GAME.PRE"]
 const ARCHIVES := ["CARCOUN.RES", "CRED.RES"]

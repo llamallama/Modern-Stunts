@@ -20,7 +20,11 @@ static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	return unpack_with_tail(raw, tail)
 
 
+## Empty on failure: `raw` shorter than 4 bytes, or larger than the buffer the original reads it into (its
+## stated size plus 4 paragraphs), or a pass that would move its output before the buffer's start.
 static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
+	if raw.size() < 4:
+		return PackedByteArray()
 	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
 	var decomp := paragraphs(size)
 	var retained := decomp + paragraphs(tail)
@@ -28,6 +32,8 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 	var buf := PackedByteArray()
 	buf.resize(maxi(retained, decomp) * PARAGRAPH)
 	var src := (decomp - paragraphs(raw.size())) * PARAGRAPH
+	if src < 0:
+		return PackedByteArray()
 	for i in raw.size():
 		buf[src + i] = raw[i]
 	var passes := buf[src]
@@ -45,9 +51,13 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 				length = _vle(buf, src)
 			_:
 				return PackedByteArray()
+		if length < 0:
+			return PackedByteArray()
 		passes -= 1
 		if passes > 0:
 			src = _relocate(buf, decomp, length)
+			if src < 0:
+				return PackedByteArray()
 	buf.resize(retained * PARAGRAPH)
 	return buf
 
@@ -57,10 +67,13 @@ static func paragraphs(length: int) -> int:
 	return (length + PARAGRAPH - 1) / PARAGRAPH
 
 
-## file_relocate_decomp_output: the pass's output, whole paragraphs, moved to the buffer's end.
+## file_relocate_decomp_output: the pass's output, whole paragraphs, moved to the buffer's end; -1 when
+## it is longer than the buffer (garbage only).
 static func _relocate(buf: PackedByteArray, decomp: int, length: int) -> int:
 	var paras := paragraphs(length)
 	var to := (decomp - paras) * PARAGRAPH
+	if to < 0:
+		return -1
 	var copy := buf.slice(0, paras * PARAGRAPH)
 	for i in copy.size():
 		buf[to + i] = copy[i]
@@ -93,6 +106,8 @@ static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
 	if not skip_seq:
 		var seq_len := _rle_seq(buf, src, 0, srclen, _byte(buf, escapes + 1))
 		src = _relocate(buf, decomp, seq_len)
+		if src < 0:
+			return -1
 	_rle_single(buf, src, 0, length, lookup)
 	return length
 
