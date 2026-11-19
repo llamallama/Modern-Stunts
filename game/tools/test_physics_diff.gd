@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's update_player_state (translated from asmorig/seg001.asm by tools/gen_bto.py,
 ## run in BtoVm) next to CarSim's wheels.move() + _hit_objects() and compares the car's state after
 ## every tick: position, angles, wheel contact points, top points, suspension, fall speeds, surfaces,
@@ -57,7 +57,7 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	_state = BtoData.SYMBOLS["state.playerstate"]
 	_simd = BtoData.SYMBOLS["simd_player"]
@@ -67,13 +67,13 @@ func _init() -> void:
 	var elements := OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != ""
 	if OS.get_environment("RPL") == "" and not elements and _load_track(dir) == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	if OS.get_environment("RPL") != "":
 		if not _run_rpl(dir, pre):
 			return
 		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-		quit(0 if _bad == 0 else 1)
+		finish(0 if _bad == 0 else 1)
 		return
 	if elements:
 		_run_elements(pre)
@@ -86,10 +86,10 @@ func _init() -> void:
 	if _driver != null:
 		print("opponent %d: %d ticks with the cars touching" % [_driver.number, _contacts])
 	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-	quit(0 if _bad == 0 else 1)
+	finish(0 if _bad == 0 else 1)
 
 
-## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay); false after quit(2)
+## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay); false after finish(2)
 ## when the replay cannot be read.
 func _run_rpl(dir: String, pre: ResFile) -> bool:
 	var path := OS.get_environment("RPL")
@@ -97,7 +97,7 @@ func _run_rpl(dir: String, pre: ResFile) -> bool:
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
 	if r == null:
 		print("cannot read the replay ", path)
-		quit(2)
+		finish(2)
 		return false
 	_car = CarData.load_car(StuntsData.car_dir(dir, r.player_car), r.player_car)
 	var opp_car: CarData = null

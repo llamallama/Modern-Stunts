@@ -6,6 +6,8 @@ extends RefCounted
 
 ## Returns the unpacked bytes, or an empty array on failure. Files that are
 ## not packed (first byte neither 0x01, 0x02 nor has bit 7 set) pass through.
+## A file cut short or not packed at all fails (no read past its end; a valid file never does).
+## In the passes below, the checks that return empty fire only on input the original would read past.
 static func unpack(src: PackedByteArray) -> PackedByteArray:
 	if src.is_empty():
 		return src
@@ -16,6 +18,8 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		pos = 4
 	var data := src.slice(pos)
 	for _p in passes:
+		if data.size() < 4:  # a pass starts with its type and 24-bit size
+			return PackedByteArray()
 		match data[0]:
 			1: data = _rle(data)
 			2: data = _vle(data)
@@ -35,11 +39,13 @@ static func _at(data: PackedByteArray, i: int) -> int:
 static func _rle(data: PackedByteArray) -> PackedByteArray:
 	var length := _size(data)
 	var base := 4
-	var srclen := data[base] | (data[base + 1] << 8) | (data[base + 2] << 16)
-	var esclen := data[base + 4]
+	var srclen := _at(data, base) | (_at(data, base + 1) << 8) | (_at(data, base + 2) << 16)
+	var esclen := _at(data, base + 4)
 	var skipseq := esclen > 0x80  # cmp esclen, 80h / ja skip_seq_pass
 	esclen &= 0x7f
 	var esc := data.slice(base + 5, base + 5 + esclen)
+	if esc.size() < esclen:  # the escapes run past the input
+		return PackedByteArray()
 	var pos := base + 5 + esclen
 
 	var lookup := PackedByteArray()
@@ -50,6 +56,8 @@ static func _rle(data: PackedByteArray) -> PackedByteArray:
 	var src := data
 	if not skipseq:
 		src = _rle_seq(data, pos, srclen, _at(data, base + 6))  # escapes + 1, read whatever esclen is
+		if src.is_empty() and srclen > 0:
+			return PackedByteArray()
 		pos = 0
 
 	var out := PackedByteArray()
@@ -88,6 +96,8 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 	var out := PackedByteArray()
 	var pos := start
 	var end := start + srclen
+	if end > data.size():  # the sequences run past the input
+		return PackedByteArray()
 	while pos < end:
 		var cur := data[pos]
 		pos += 1
@@ -95,11 +105,13 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 			out.append(cur)
 			continue
 		var seqstart := pos
-		while data[pos] != esc:
+		while pos < data.size() and data[pos] != esc:
 			out.append(data[pos])
 			pos += 1
 		var seqend_esc := pos
 		pos += 1
+		if pos >= data.size():  # a sequence with no end or count
+			return PackedByteArray()
 		var rep := (data[pos] - 1) & 0xff
 		pos += 1
 		for _r in rep:
@@ -111,10 +123,12 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 static func _vle(data: PackedByteArray) -> PackedByteArray:
 	var length := _size(data)
 	var pos := 4
-	var esclen := data[pos]
+	var esclen := _at(data, pos)
 	pos += 1
 	var additive := (esclen & 0x80) != 0
 	esclen &= 0x7f
+	if pos + esclen > data.size():  # the width table runs past the input
+		return PackedByteArray()
 
 	var wdtpos := pos
 	var esc1: Array[int] = []
@@ -129,6 +143,8 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 		alphlen += tmp
 		esc2.append(j & 0xffff)
 		j *= 2
+	if pos + alphlen > data.size():  # the alphabet runs past the input
+		return PackedByteArray()
 	var alph := PackedByteArray()
 	for i in alphlen:
 		alph.append(data[pos])
@@ -149,6 +165,8 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 		pos += 1
 		while symbwdth > 0:
 			for _n in numsymb:
+				if i >= 256 or j >= alph.size():  # more codes than a byte has, or than the alphabet
+					return PackedByteArray()
 				symb[i] = alph[j]
 				wdth[i] = width
 				i += 1
@@ -183,11 +201,12 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 				code = (code << 1) & 0xff
 				curwdt -= 1
 				k += 1
-				if k >= esclen:
-					push_error("Pack: bad variable-length code")
+				if k >= esclen:  # a code longer than any width: as the other checks, failure without an error
 					return PackedByteArray()
 				if curword < esc2[k]:
 					curword = (curword + esc1[k]) & 0xffff
+					if curword >= alph.size():  # an escape code past the alphabet
+						return PackedByteArray()
 					cursymb = ((cursymb + alph[curword]) if additive else alph[curword]) & 0xff
 					out[o] = cursymb
 					o += 1

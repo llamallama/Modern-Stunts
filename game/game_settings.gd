@@ -128,6 +128,25 @@ func plugin_enabled(id: String, default := true) -> bool:
 	return on if on is bool else default
 
 
+## Plugin `id` was switched on or off on the Plugins page (settings.cfg has its switch).
+func has_plugin_switch(id: String) -> bool:
+	return _cfg.has_section_key("plugins", id)
+
+
+## settings.cfg has `key` in `section`.
+func has_value(section: String, key: String) -> bool:
+	return _cfg.has_section_key(section, key)
+
+
+## The game controllers' setting `key` ([controllers]: bindings, rumble; Controllers).
+func controller_value(key: String, default: Variant = null) -> Variant:
+	return _cfg.get_value("controllers", key, default)
+
+
+func set_controller_value(key: String, value: Variant) -> void:
+	_put("controllers", key, value)
+
+
 func set_plugin_enabled(id: String, on: bool) -> void:
 	_put("plugins", id, on)
 

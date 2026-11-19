@@ -56,6 +56,8 @@ static func parse(data: PackedByteArray) -> ResFile:
 	var size := data.decode_u32(0)
 	var count := data.decode_u16(4)
 	var dataoffset := 6 + count * 8
+	if dataoffset > data.size():  # the table of ids and offsets runs past the file: not an archive
+		return null
 	var ids: Array[String] = []
 	var offsets: Array[int] = []
 	for i in count:

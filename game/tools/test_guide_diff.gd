@@ -1,4 +1,4 @@
-extends SceneTree
+extends HeadlessTool
 ## Runs the original's player_op after update_player_state (seg001.asm, from `mov al, state.field_45B`
 ## to the end; translated by tools/gen_bto.py as `player_op_tail`, run in BtoVm) next to
 ## TrackGuide.tail and compares them tick by tick: path pieces, guide point, its direction, the
@@ -36,11 +36,11 @@ func _init() -> void:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
-		quit(2)
+		finish(2)
 		return
 	if track == null:
 		print("cannot read the track")
-		quit(2)
+		finish(2)
 		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = map.vm
@@ -93,7 +93,7 @@ func _init() -> void:
 		print("NOT COVERED: %s" % str(missing))
 	# every case comes up on DEFAULT.TRK, so there a missing one fails the run; other tracks only report it
 	var covered := missing.is_empty() or track_name != ""
-	quit(0 if _bad == 0 and covered else 1)
+	finish(0 if _bad == 0 and covered else 1)
 
 
 func _step(input: int) -> void:
