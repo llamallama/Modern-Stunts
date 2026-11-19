@@ -11,6 +11,10 @@ var _sky_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
 ## run_game_random: restunts.c sets get_kevinrandom() << 3 when a race starts; it turns the clouds around the horizon.
 var _cloud_random := 0
+## The horizon drawn at any tilt (Horizon.tilted, Chocolate Stunts' way; not in the original): the
+## strips on the tilted horizon line wherever it crosses the view, where skybox_op draws them in steps
+## or leaves them out. Set by a plugin before build (ViewRegistry's sky_view entry); false: the original's.
+var continuous := false
 
 
 func _init(view: TrackView) -> void:
@@ -40,6 +44,25 @@ uniform float param = 1.0;
 uniform int heading = 0;
 uniform int pano_h = 1;
 uniform int pano_scale = 1;
+uniform vec2 t_center = vec2(160.0, 100.0);
+uniform float t_ny = 1.0;
+uniform float t_along_y = 0.0;
+uniform float t_above_x = 0.0;
+uniform float t_horizon = 0.0;
+uniform float t_length = 1.0;
+uniform float t_phase = 0.0;
+vec4 tilted(vec2 q) {
+	vec2 r = q - t_center;
+	float above = t_horizon - t_ny * r.y + t_above_x * r.x;
+	if (t_length <= 0.0 || above <= 0.0 || above > float(pano_h)) {
+		return above > 0.0 ? sky_col : grd_col;
+	}
+	float along = mod(t_phase + t_along_y * r.y + t_ny * r.x, 1024.0);
+	vec2 s = vec2(along, float(pano_h) - above) * float(pano_scale);
+	ivec2 at = clamp(ivec2(floor(s)), ivec2(0), ivec2(1024 * pano_scale - 1, pano_h * pano_scale - 1));
+	vec4 t = texelFetch(pano, at, 0);
+	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
+}
 vec4 strips(int col, int row, int sh, vec2 sub_px) {
 	int tr = row - sh + pano_h;
 	if (tr < 0) {
@@ -82,6 +105,8 @@ void fragment() {
 		c = row >= sh ? grd_col : strips(col, row, sh, sub_px);
 	} else if (mode == 4) {
 		c = row < skyheight ? grd_col : sky_col;
+	} else if (mode == 6) {
+		c = tilted(vec2(ox, oy));
 	} else if (mode == 5) {
 		vec2 q = vec2(float(col) + 0.5, float(row) + 0.5);
 		float side = (p2.x - p1.x) * (q.y - p1.y) - (p2.y - p1.y) * (q.x - p1.x);
@@ -156,7 +181,11 @@ func _update() -> void:
 	_sky_material.set_shader_parameter("heading", heading)
 	_sky_material.set_shader_parameter("param", float(plan.param))
 	var modes := {"sky": 0, "ground": 1, "flat": 2, "steps": 3, "ground_above": 4, "line": 5}
-	_sky_material.set_shader_parameter("mode", modes[plan.mode])
+	_sky_material.set_shader_parameter("mode", 6 if continuous else modes[plan.mode])
+	if continuous:
+		var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
+		for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
+			_sky_material.set_shader_parameter("t_" + key, t[key])
 	_sky_material.set_shader_parameter("skyheight", plan.skyheight)
 	if plan.mode == "steps":
 		_sky_material.set_shader_parameter("slices", plan.slices)

@@ -197,6 +197,26 @@ static func plan(cam_y: int, pitch: int, roll: int, top: int, bottom: int, rows:
 	return result
 
 
+## The horizon as Chocolate Stunts draws it at any tilt (c/hires/skybox_hires.c, skybox_hires_render;
+## not in the original, which leaves the strips out in plan's "line" case): the horizon plane
+## y + param * cam_y / HORIZON_DISTANCE * z = 0, its normal turned by the camera (level_matrix_apply),
+## gives each picture point (x, y), relative to `center`, a height above the horizon
+## `horizon - ny * y + above_x * x` (above 0 is sky; the strips' rows counted up from it) and a panorama
+## column `phase + along_y * y + ny * x` (mod 1024). `length` 0: the camera looks straight up or down.
+static func tilted(cam_y: int, heading: int, pitch: int, roll: int, rows: int) -> Dictionary:
+	var param := parameter(pitch, roll)
+	var proj := projection(rows)
+	var fx := float(proj.fx)
+	var fy := float(proj.fy)
+	var n := level_matrix_apply(Vector3(0.0, 1.0, float(param) * cam_y / HORIZON_DISTANCE), pitch, roll)
+	var length := sqrt(n.x * n.x + n.y * n.y)
+	if length > 0.0:
+		n /= length
+	var phase := float(int(proj.cx) - ((heading + 512) & 0x3FF)) + (512.0 if param < 0 else 0.0)
+	return {"center": Vector2(proj.cx, proj.cy), "ny": n.y, "along_y": n.x * fx / fy, "above_x": n.x * fy / fx,
+		"horizon": n.z * fy, "length": length, "phase": phase}
+
+
 ## draw_line_related: the segment a-b clipped to columns 0-319 and rows top to bottom - 1, its end points
 ## ordered by row. {x_top, y_top, x_bottom, y_bottom}, empty if nothing is left.
 ## DEVIATION: the original clips with its interpolation tables (word_2F448, off_2F44A) and its own rounding;

@@ -14,7 +14,10 @@ extends StuntsPlugin
 ##   opponents/game/oppN.png  160x166 (the whole tile) or 148x158 (its photo), SDOSEL.PVS "oppN" for
 ##                        drivers 1 to 6: the photo's 148x158 at (4, 4) over the original tile doubled,
 ##                        the red number (index 39 within columns 66-71, rows 4-12) kept as the original's
-## Read in _menus_ready (before the title, or at once when switched on live).
+## The race's horizon is drawn at any tilt, as Chocolate draws it (SkyView.continuous: the strips on
+## the tilted horizon line, where the original draws them in steps or leaves them out), with or
+## without the pictures. The pictures are read in _menus_ready (before the title, or at once when
+## switched on live).
 ##   skyboxes/<scene>-<strip>.png  the horizons at four times their size: <scene> desert, tropical,
 ##                        alpine, city or country (DESERT.PVS ... COUNTRY.PVS, the skybox byte's order),
 ##                        <strip> scen, sce2, sce3 or sce4 (c/hires/skybox_hires.c); the race's horizon
@@ -35,6 +38,17 @@ const PORTRAIT_INNER := Vector2i(74, 79)
 const DIGIT_COLOR := 39
 const DIGIT_RECT := Rect2i(66, 4, 6, 9)
 const HIRES := Bitmap8.HIRES
+
+
+func _plugin_loaded() -> void:
+	game.views.replace("sky_view", _tilted_sky, info.id)
+
+
+## The race's horizon kept at any tilt (SkyView.continuous).
+func _tilted_sky(view: TrackView, base: Callable) -> SkyView:
+	var sky: SkyView = base.call(view)
+	sky.continuous = true
+	return sky
 
 
 func _menus_ready(_menus: Menus) -> void:
