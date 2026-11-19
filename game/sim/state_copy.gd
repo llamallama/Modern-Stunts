@@ -15,7 +15,7 @@ extends RefCounted
 const EXCLUDED := {
 	"RaceState": ["fps", "intro_active", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
 	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "human", "opponent_sped0", "yaw", "plugins"],
-	"TrackGuide": ["penalty_time", "show_penalty"],  # penalty_time, show_penalty_counter
+	"TrackGuide": ["penalty_time", "show_penalty", "own_tile"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
 ## The interpreter's state bytes (state.game_vec1 to state.field_45E).

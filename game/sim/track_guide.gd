@@ -13,6 +13,8 @@ extends RefCounted
 ## (plugins.finish_check with plugins).
 
 const NONE := -1
+## detect_penalty's tile words (own_tile).
+const TILE_VARS := ["state.game_startcol", "state.game_startcol2", "state.game_startrow", "state.game_startrow2"]
 
 ## state.field_2F2 / field_2F4: the path piece now and the one before.
 var piece_now := 0
@@ -35,6 +37,12 @@ var right := Vector3i.ZERO
 var target_speed := 0
 ## state.game_penalty, penalty_time, show_penalty_counter.
 var penalty := 0
+## Two cars on the guide's path (a second player, CarSim.human; SimPlugins.attach_to): the original
+## keeps one car's tile in state.game_startcol/col2/row/row2, where detect_penalty returns at once
+## while the car stays on it, so each guide keeps its own (tile, set around detect_penalty) and the
+## other car's never makes it search the path again.
+var own_tile := false
+var tile := PackedInt32Array([0, 0, 0, 0])
 var penalty_time := 0
 var show_penalty := 0
 var _map: TrackMap
@@ -65,6 +73,7 @@ func reset(map: TrackMap) -> void:
 	vm.set_var("state.game_startcol2", vm.get_byte("startcol2"))
 	vm.set_var("state.game_startrow", vm.get_byte("startrow2"))
 	vm.set_var("state.game_startrow2", vm.get_byte("startrow2"))
+	tile = PackedInt32Array([vm.get_byte("startcol2"), vm.get_byte("startcol2"), vm.get_byte("startrow2"), vm.get_byte("startrow2")])
 	var first := vm.guide_point(path_index, point_step)
 	point = first.point
 	field_b6 = first.word12  # sub_18D60 writes field_B6 when its output is car_vec_unk3
@@ -131,7 +140,13 @@ func tail(sim: CarSim) -> void:
 	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.heading_units, 1)
 	var old45b := state45b
 	var piece := piece_now
+	if own_tile:
+		for i in TILE_VARS.size():
+			vm.set_var(TILE_VARS[i], tile[i])
 	var found := vm.detect_penalty(lx, lz, piece)
+	if own_tile:
+		for i in TILE_VARS.size():
+			tile[i] = vm.get_var(TILE_VARS[i])
 	if _map.pieces != null:
 		_map.pieces.guide(found, lx, lz)  # a plugin piece's path callable on its tiles
 	piece = found.piece
