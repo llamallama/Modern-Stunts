@@ -112,10 +112,12 @@ func attach_to(race: Race) -> void:
 	race.state.plugins = self
 	for car in race.cars:
 		car.plugins = self
-	if race.opponent != null and _opponent_driver.is_valid():
+	if race.opponent != null and race.human_opponent and _opponent_driver.is_valid():
 		race.opponent.human = true
 		race.player.guide.own_tile = true
 		race.opponent.guide.own_tile = true
+		race.player.two_players = true
+		race.opponent.two_players = true
 	if race.map != null:
 		race.map.plugins = self if track_point_on else null
 

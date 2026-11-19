@@ -1,12 +1,13 @@
 extends StuntsPlugin
 ## The split screen plugin (res://plugins/split_screen/, off until switched on: plugin.cfg's default_on;
-## not in the original): two players. The opponent picked in the opponent menu races in the car picked
-## there, driven by a second player instead of the computer (drive_opponent: CarSim.human, player_op
-## with the player's rules and penalties), and the race is drawn twice side by side (set_split_screen:
+## not in the original): two players. The opponent menu's Player 2, after the six drivers, races in the
+## car picked for it there, driven by a second player (drive_opponent: CarSim.human, player_op with
+## the player's rules and penalties; its .RPL names driver 1 in its place); a driver picked races as
+## the computer, and the race is drawn twice side by side (set_split_screen:
 ## SplitView; above and below would squeeze the dashboards), the player's view on the left, the second
 ## player's on the right, each with its own camera and dashboard. The race is over once both cars have ended; the evaluation shows the
-## second player's time as the opponent's (with its penalty). A race without an opponent is the
-## player's alone, in the whole window. A sim plugin: its races enter no high score table, its replays
+## second player's time as the opponent's (with its penalty). A race against the computer or
+## the clock is the player's alone, in the whole window. A sim plugin: its races enter no high score table, its replays
 ## need it (the second player's input is recorded beside the .RPL as plugin action bits).
 ## No flags or env vars; its options are in user://settings.cfg's [plugin.split_screen]: controller (the
 ## second player's: "Second controller", "First controller" (the player then on the keyboard) or
@@ -55,7 +56,8 @@ func _plugin_loaded() -> void:
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
-	drive_opponent(_opponent_input)
+	drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1,
+		"text": "Race a friend]on the same]screen, each]with half of]it.]]Pick a car]for them]with Car.]"})
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]

@@ -31,6 +31,11 @@ var is_opponent := false
 ## original): player_op with the player's rules (its guide, penalties, finish check, grip and
 ## brakes), its times kept as the opponent's (field_144, game_oEndFrame) plus its own penalty.
 var human := false
+## Both cars of a race with a second player (SimPlugins.attach_to; never in the original): the slide
+## angle a bump leaves (wheel_angle36) eases to 0 from either side. The original's sar keeps one of
+## -1 to -15 for good, and the car then turns with the wheel straight; a computer opponent seldom
+## bumps the player, two players often.
+var two_players := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -582,7 +587,10 @@ func _update_grip() -> void:
 		if angle_z != 0:
 			angle_z = _s16(angle_z * 15) >> 4
 	if wheel_angle36 != 0 and angle_z == 0:
-		wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
+		if two_players and wheel_angle36 < 0:
+			wheel_angle36 = -(_s16(-wheel_angle36 * 15) >> 4)  # towards 0, as a positive one goes
+		else:
+			wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
 	if angle_z != 0:
 		wheel_angle36 = _s16(wheel_angle36 - angle_z)
 	if sliding:

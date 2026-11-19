@@ -570,7 +570,7 @@ func _save() -> void:
 			# plugin: one left there goes); a sidecar that cannot be written takes the .RPL with it
 			var versions := _view.race_plugins
 			var names := menus.game.input.plugin_actions if not versions.is_empty() else PackedStringArray()
-			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded, _view.track, _view.race_options) == OK:
+			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded, _view.track, _view.race_options, race.human_opponent) == OK:
 				return
 			DirAccess.remove_absolute(path)
 		await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, Dialog.GREY_COLOUR, [], 0)

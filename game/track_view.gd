@@ -364,6 +364,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if opp_car != null:
 			opp_car = plugins.sim.filter_car(opp_car, opp_id, "opponent")
 	race = Race.new(map, car, driver, opp_car)
+	race.human_opponent = flags.has("human-opponent")
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
 		race_plugins = plugins.sim_plugin_versions()

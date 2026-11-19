@@ -20,6 +20,9 @@ var player: CarSim
 ## The computer's car (null: racing alone) and its driver (OPPn file).
 var opponent: CarSim
 var driver: OpponentData
+## The opponent menu's second player was picked (gameconfig human_opponent, a replay's sidecar): set
+## before set_plugins, whose plugin then drives the opponent's car (CarSim.human; driver a stand-in).
+var human_opponent := false
 ## Test hook (game/tools/test_opponent_diff.gd): called with 0 just before and 1 just after opponent_op.
 var opponent_hook := Callable()
 ## The camera modes and what they follow (frame.c / seg005.asm).

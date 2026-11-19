@@ -29,9 +29,11 @@ extends RefCounted
 ## CarSim.attachments, kept by the state copies (SimPlugins: spawn, attach and how they are stepped).
 ## State (register_state): objects whose script variables the state copies keep beside the race's
 ## (StateCopy), so a replay jump, a rewind and Restart put them back.
-## A second player (drive_opponent): the opponent's car, when the race has one, driven by a person
-## (CarSim.human): player_op on the input byte the plugin's callable gives each racing tick from the
-## race (its state.plugin_bits, so replays play it back), in opponent_op's place.
+## A second player (drive_opponent): an entry after the six drivers in the opponent menu (OpponentMenu;
+## gameconfig human_opponent) whose race has the opponent's car driven by a person (CarSim.human):
+## player_op on the input byte the plugin's callable gives each racing tick from the race (its
+## state.plugin_bits, so replays play it back), in opponent_op's place. A driver picked there races
+## as the computer, as in the original.
 ##
 ## The order of one racing tick (Race.step; the start sequence and the wait at the line run none):
 ##   stage / routine                 cars           when
@@ -199,7 +201,7 @@ var entity_kinds := {}
 var attachment_kinds := {}
 ## [object, owner id]: plugin state the state copies keep.
 var states: Array = []
-## drive_opponent's {fn, owner}, {} without.
+## drive_opponent's {fn, owner, entry}, {} without.
 var opponent_driver := {}
 
 
@@ -371,14 +373,16 @@ func register_state(object: Object, owner := "") -> void:
 
 ## The opponent's car driven by a second player: `fn`(race: Race) -> int gives its input byte for
 ## each racing tick (CarSim's bits: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 / 0x20 shifts),
-## read from race.state.plugin_bits, never the keys. One plugin at a time (false, with a warning,
-## when another has it). A sim registration.
-func drive_opponent(fn: Callable, owner := "") -> bool:
+## read from race.state.plugin_bits, never the keys. `entry` is the opponent menu's for it: {"label"
+## (its name over the picture), "text" (its description, "]" between lines), "stand_in" (the driver
+## 1-6 a .RPL names for it, default 1)}. One plugin at a time (false, with a warning, when another
+## has it). A sim registration.
+func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not opponent_driver.is_empty() and opponent_driver["owner"] != owner:
 		push_warning("%sthe opponent's car is driven by %s already; not taken." % [_tag(owner), opponent_driver["owner"]])
 		return false
-	opponent_driver = {"fn": fn, "owner": owner}
+	opponent_driver = {"fn": fn, "owner": owner, "entry": entry}
 	_mark(owner, "drives the opponent's car")
 	return true
 
@@ -386,6 +390,16 @@ func drive_opponent(fn: Callable, owner := "") -> bool:
 ## A plugin drives the opponent's car (drive_opponent).
 func drives_opponent() -> bool:
 	return not opponent_driver.is_empty()
+
+
+## The opponent menu's entry for the second player (drive_opponent's, with its defaults); {} without.
+func opponent_entry() -> Dictionary:
+	if opponent_driver.is_empty():
+		return {}
+	var entry: Dictionary = {"label": "Player 2", "text": "", "stand_in": 1}
+	entry.merge(opponent_driver.get("entry", {}), true)
+	entry["stand_in"] = clampi(int(entry["stand_in"]), 1, OpponentMenu.DRIVERS)
+	return entry
 
 
 ## The race's plugin side (SimPlugins), or null with nothing registered and no sim hook or sim_event

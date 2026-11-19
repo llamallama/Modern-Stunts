@@ -38,14 +38,15 @@ var _main_res_version := -1
 ## file the track was read from (td14 stays in memory while the path is edited; "" the game folder's). music and
 ## sound_effects are audioflag2 and audioflag6 (1 on), for the sound to read. replay_dir and
 ## replay_name are the replay dialogs' path and name (byte_3B85E and the buffer at 140h); track_data a
-## replay's track (take_replay) or the track editor's.
-var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
+## replay's track (take_replay) or the track editor's. human_opponent (not in the original): the
+## opponent menu's second player (SimRegistry.drive_opponent) picked, opponent then its stand-in driver.
+var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "human_opponent": false, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## The screens the main menu and the other screens open, by id: each entry makes an object with
 ## `run(config)` (a coroutine). A plugin can replace or wrap an entry without touching the rest.
 var screens := {
 	"car": func() -> Object: return CarMenu.new(self),
 	"opponent": func() -> Object: return OpponentMenu.new(self),
-	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"])),
+	"opponent_car": func() -> Object: return CarMenu.new(self, int(config["opponent"]), human_entry() if bool(config["human_opponent"]) else {}),
 	"track": func() -> Object: return TrackMenu.new(self),
 	"options": func() -> Object: return OptionsMenu.new(self),
 	# after Esc in a race (menus.race_view); run returns "continue", "restart" or "main_menu"
@@ -335,6 +336,14 @@ func add_control(entry: Dictionary, before := "") -> void:
 
 
 ## Runs screen `id` from `screens` on `cfg`; returns what its run returns.
+## The opponent menu's second player (SimRegistry.opponent_entry: a plugin drives the opponent's car),
+## {} without.
+func human_entry() -> Dictionary:
+	if game == null or game.plugins == null:
+		return {}
+	return game.plugins.sim.opponent_entry()
+
+
 func open(id: String, cfg: Dictionary) -> Variant:
 	return await screens[id].call().run(cfg)
 
@@ -461,6 +470,7 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["paint"] = replay.player_paint
 	cfg["transmission"] = replay.player_transmission
 	cfg["opponent"] = replay.opponent
+	cfg["human_opponent"] = replay.human_opponent and replay.opponent != 0
 	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
 	cfg["opp_paint"] = replay.opponent_paint
 	cfg["opp_transmission"] = replay.opponent_transmission

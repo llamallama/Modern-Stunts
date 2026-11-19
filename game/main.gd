@@ -358,6 +358,8 @@ func run_game(config: Dictionary) -> TrackView:
 		_race.launch_flags["opponent"] = str(config["opponent"])
 		_race.launch_flags["opp-car"] = config["opp_car"]
 		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
+		if bool(config.get("human_opponent", false)):
+			_race.launch_flags["human-opponent"] = "1"  # the opponent menu's second player (Race.human_opponent)
 	if config.get("track_data") is Track:
 		_race.track_data = config["track_data"]  # a replay's track, from its file
 	_give_tables(_race)
@@ -370,7 +372,7 @@ func run_game(config: Dictionary) -> TrackView:
 		"car": str(config["car"]), "opponent": opponent, "opponent_car": str(config["opp_car"]) if opponent != 0 else "",
 		"replay": false, "demo": false,
 	}
-	_add_race(opponent != 0)
+	_add_race(opponent != 0 and bool(config.get("human_opponent", false)))
 	_tell("race_start")
 	return await _until_left()
 
@@ -381,7 +383,7 @@ func run_game(config: Dictionary) -> TrackView:
 func run_replay(replay: ReplayFile, carry := {}) -> TrackView:
 	_new_replay_race(replay)
 	_race.replay_carry = carry
-	_add_race(replay.opponent != 0)
+	_add_race(replay.opponent != 0 and replay.human_opponent)
 	_tell("replay_start")
 	_race.set_process_unhandled_input(false)
 	_screen.video.reset_clip()
@@ -398,7 +400,7 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 	_race.demo = true
 	_race.demo_camera = camera_mode
 	_race_about["demo"] = true
-	_add_race(replay.opponent != 0)
+	_add_race(replay.opponent != 0 and replay.human_opponent)
 	_tell("replay_start")
 	return await _until_left()
 
@@ -418,6 +420,8 @@ func _new_replay_race(replay: ReplayFile) -> void:
 		_race.launch_flags["opponent"] = str(replay.opponent)
 		_race.launch_flags["opp-car"] = replay.opponent_car
 		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
+		if replay.human_opponent:
+			_race.launch_flags["human-opponent"] = "1"
 	_give_tables(_race)
 	_race.from_menu = true
 	_race.sound = sound
@@ -479,10 +483,11 @@ func resume_race(restart: bool) -> TrackView:
 
 
 ## _race into the window: in a split screen (SplitView) when a plugin draws one (ViewRegistry.split)
-## and drives the opponent's car (SimRegistry.drive_opponent) of a race `with_opponent`, else alone.
-func _add_race(with_opponent: bool) -> void:
+## and drives the opponent's car (SimRegistry.drive_opponent) of a race `with_human` (the opponent
+## menu's second player), else alone.
+func _add_race(with_human: bool) -> void:
 	_split = null
-	if with_opponent and views.split_layout() != "" and plugins != null and plugins.sim.drives_opponent():
+	if with_human and views.split_layout() != "" and plugins != null and plugins.sim.drives_opponent():
 		_split = SplitView.new(_race, views.split_layout(), views.split.get("keys", {}))
 		add_child(_split)
 	else:
