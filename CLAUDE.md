@@ -10,7 +10,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Git: start sessions on main. Feature work goes in `git worktree add -b <f> scratch/<f> main`, never committed on main; on merge, delete its worktree and branch (unless it has uncommitted changes). Commit messages end with exactly `this code is AI slop not fit for human consumption`, never Co-Authored-By.
 - The game: launch with `--window=1920x1440`; never comment on whether its window is open or has closed; never kill processes you didn't start. "record" means launch with `--record=FILE`. Delete captures once their issue is fixed.
 - Change nothing outside this folder without asking. Controls work with arrow keys only in vanilla; plugin actions are added on top. The simulation stays fixed-rate with no scene tree. Screens stay swappable for later plugins.
-- Keep PROGRESS.md and this file current, in the same step, with no history.
+- Keep PROGRESS.md and this file current, in the same step, with no history. PROGRESS.md: one line per feature, at most about 150 characters, what it does and never how (no class or API names, argument lists or rules; those go in script headers and docs/); a new detail of a listed feature changes nothing there.
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
