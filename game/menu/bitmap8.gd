@@ -9,13 +9,16 @@ var height := 0
 var pixels := PackedByteArray()
 var clip := Rect2i()
 ## The 3D layer (draw_track_preview's shapes, which the GPU draws): 1 where the picture shows the
-## layer's picture over its own colour, 2 where it shows `hires`. Empty when unused; drawing on a
+## layer's picture over its own colour, 2 where it shows `hires`, 3 where it shows the layer's picture
+## over `hires`. Empty when unused; drawing on a
 ## pixel clears it there, as drawing over the original's shapes covers them (a shape with a `hires`
 ## sets 2 instead, and the copies and the dissolve carry `hires` along).
 var layer := PackedByteArray()
-## The layer's values: the 3D picture, or `hires` (a shape's StuntsSprite.hires drawn there).
+## The layer's values: the 3D picture, `hires` (a shape's StuntsSprite.hires drawn there), or the 3D
+## picture over `hires` (show_layer on a LAYER_HIRES pixel).
 const LAYER_SCENE := 1
 const LAYER_HIRES := 2
+const LAYER_SCENE_HIRES := 3
 ## How much sharper `hires` is than the picture, across and down.
 const HIRES := 2
 ## The sharper picture (RGBA8, HIRES times the size; not in the original): where `layer` is
@@ -77,7 +80,8 @@ func show_layer(x: int, y: int, w: int, h: int) -> void:
 	var r := Rect2i(x, y, w, h).intersection(clip)
 	for py in range(r.position.y, r.end.y):
 		for px in range(r.position.x, r.end.x):
-			layer[py * width + px] = 1
+			var i := py * width + px
+			layer[i] = LAYER_SCENE_HIRES if layer[i] == LAYER_HIRES else LAYER_SCENE
 
 
 ## sprite_1_unk4(x1, y1, x2, y2, colour): a rectangle's outline, x2 inclusive; the sides are
@@ -273,7 +277,7 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 				if layers:
 					var v := src.layer[y * src.width + x] if src_layer else 0
 					layer[y * width + x] = v
-					if v == LAYER_HIRES:
+					if v == LAYER_HIRES or v == LAYER_SCENE_HIRES:
 						ensure_hires()
 						hires.blit_rect(src.hires, Rect2i(x * HIRES, y * HIRES, HIRES, HIRES), Vector2i(x, y) * HIRES)
 						hires_rev = next_rev()

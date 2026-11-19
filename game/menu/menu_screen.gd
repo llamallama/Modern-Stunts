@@ -9,7 +9,7 @@ extends CanvasLayer
 
 ## The palette colour of each index; where the picture's 3D layer is set (Bitmap8.layer), the 3D
 ## picture (`scene_tex`, made for this 320x200 rectangle) over it, and where it is LAYER_HIRES the
-## sharper picture (Bitmap8.hires, `hires_tex`) instead.
+## sharper picture (Bitmap8.hires, `hires_tex`) instead (LAYER_SCENE_HIRES: the 3D picture over it).
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D palette_tex : filter_nearest;
@@ -26,7 +26,8 @@ void fragment() {
 	float v = has_layer ? texture(layer_tex, UV).r * 255.0 : 0.0;
 	if (v > 1.5) {
 		c = texture(hires_tex, UV).rgb;
-	} else if (v > 0.5 && (has_scene || see_through)) {
+	}
+	if ((v > 0.5 && v < 1.5 || v > 2.5) && (has_scene || see_through)) {
 		if (see_through) {
 			a = 0.0;
 		} else {
