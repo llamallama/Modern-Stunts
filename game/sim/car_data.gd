@@ -38,9 +38,19 @@ var rev_num_points := 0
 var rev_points := PackedByteArray()
 
 
+## The most gears gear_ratios and knob_points hold (index 0 is neutral); vanilla cars have up to 6.
+const MAX_GEARS := 6
+## The SIMD chunk's size (the last field, rev_points, ends at 772).
+const SIMD_SIZE := 772
+
+
+## Null when `simd` is shorter than the chunk. num_gears is kept to 1..MAX_GEARS (a custom car with
+## more would index past the gear tables; the original reads on into the next fields).
 static func parse(simd: PackedByteArray) -> CarData:
+	if simd.size() < SIMD_SIZE:
+		return null
 	var c := CarData.new()
-	c.num_gears = simd[0]
+	c.num_gears = clampi(simd[0], 1, MAX_GEARS)
 	c.mass = simd.decode_s16(2)
 	c.braking_eff = simd.decode_s16(4)
 	c.idle_rpm = simd.decode_u16(6)  # the asm compares the rpm fields unsigned (jb, jbe, jnb)

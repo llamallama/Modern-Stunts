@@ -70,6 +70,7 @@ func _notification(what: int) -> void:
 
 
 func _add_car(data: CarData, opponent: bool) -> CarSim:
+	data.num_gears = clampi(data.num_gears, 1, CarData.MAX_GEARS)  # after a plugin's car_data filter too
 	var car := CarSim.new(data, state)
 	car.is_opponent = opponent
 	car.track_map = map
