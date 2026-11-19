@@ -275,7 +275,8 @@ func record(input: int, bits := 0) -> int:
 		if cvx.size() < CVX_COUNT:
 			cvx.resize(CVX_COUNT)
 		var shift := _cvx_interval()
-		var last := ReplayFile.BUFFER_SIZE / shift - 1
+		# at 10 fps the original walks past its 20 copies (undefined); the port stops at its last one
+		var last := mini(ReplayFile.BUFFER_SIZE / shift, CVX_COUNT) - 1
 		for i in last:
 			cvx[i] = cvx[i + 1] if i + 1 < cvx.size() else null
 			if cvx[i] != null:
