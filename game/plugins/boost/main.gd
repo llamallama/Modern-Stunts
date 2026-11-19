@@ -31,7 +31,17 @@ extends StuntsPlugin
 ## the second player's those whose race_accelerate is routed away) shake at RUMBLE_WEAK / RUMBLE_STRONG
 ## in RUMBLE_SECONDS pulses started again every RUMBLE_REFRESH ms, so it dies out on its own when the
 ## pictures stop; stopped when the boost ends, the race stands or the plugin is switched off; nothing
-## while the Controls pages' Rumble is off.
+## while the Controls pages' Rumble is off. A boost's first RUMBLE_KICK ms are one harder pulse
+## (KICK_WEAK / KICK_STRONG) before the steady ones.
+## Boost effects (view only; each view's own, eased in and out by EASE a second of race time, so they
+## hold while the race stands): the camera (the frame's live Camera3D, placed again each picture) turned
+## by a small shake (SHAKE radians at full) and widened by FOV_WIDEN (its fov, or a cockpit frustum's
+## size and offset; the unwidened values taken again whenever something else set them); a radial blur
+## (the post-process pass "boost.blur", race scope) towards the view's centre, stronger towards its
+## edges (BLUR at full), not in a replay or with the cockpit dashboard up; the bar flashing white when
+## the meter fills (FLASH_FADE a second); the rev needle pegged at the gauge's end while the
+## dashboard's car boosts (the "dashboard" entry wrapped: BoostDash, the made Dashboard's variables
+## copied, with the rpm past the gauge's last point).
 
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
@@ -52,6 +62,49 @@ const RUMBLE_WEAK := 0.35
 const RUMBLE_STRONG := 0.15
 const RUMBLE_SECONDS := 0.15
 const RUMBLE_REFRESH := 80
+const RUMBLE_KICK := 220
+const KICK_WEAK := 0.8
+const KICK_STRONG := 0.9
+const EASE := 8.0
+const SHAKE := 0.004
+const FOV_WIDEN := 0.15
+const BLUR := 0.08
+const FLASH_FADE := 2.5
+const BLUR_PASS := "boost.blur"
+const BLUR_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform vec4 rect0;
+uniform float strength0 = 0.0;
+uniform vec4 rect1;
+uniform float strength1 = 0.0;
+
+bool inside(vec2 uv, vec4 r) {
+	return uv.x >= r.x && uv.y >= r.y && uv.x < r.x + r.z && uv.y < r.y + r.w;
+}
+
+vec3 blur(vec2 uv, vec4 r, float s) {
+	vec2 c = r.xy + r.zw * 0.5;
+	float edge = smoothstep(0.3, 1.0, length((uv - c) / (r.zw * 0.5)));
+	vec2 stp = (uv - c) * s * edge / 10.0;
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 10; i++) {
+		sum += texture(screen_tex, clamp(uv - stp * float(i), r.xy, r.xy + r.zw)).rgb;
+	}
+	return sum / 10.0;
+}
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec3 col = texture(screen_tex, uv).rgb;
+	if (strength0 > 0.0005 && inside(uv, rect0)) {
+		col = blur(uv, rect0, strength0);
+	} else if (strength1 > 0.0005 && inside(uv, rect1)) {
+		col = blur(uv, rect1, strength1);
+	}
+	COLOR = vec4(col, 1.0);
+}
+"""
 
 
 class BoostState:
@@ -67,6 +120,17 @@ class BoostState:
 	var inverted := false
 
 
+## The dashboard with its rev needle pegged while `pegged` (Callable(CarData) -> bool) says so.
+class BoostDash:
+	extends Dashboard
+	var pegged: Callable
+
+	func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: bool, gear_timer: int) -> bool:
+		if pegged.is_valid() and bool(pegged.call(car)):
+			rpm = 0xFFFF
+		return super.update(steering, speed, rpm, knob, changing_gear, gear_timer)
+
+
 ## The player's meter, then the second player's.
 var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
 ## Each car's push a tick (sim_reset).
@@ -76,6 +140,17 @@ var _bars := [[], []]
 ## Each seat's last rumble pulse (Time.get_ticks_msec), -1 none; the frame time it saw last.
 var _rumbled := [-1, -1]
 var _last_time := [-1.0, -1.0]
+## Each seat's harder first pulse's end (ms), eased boost (0-1), flash (0-1), meter at the last picture,
+## camera state ({camera, base, set}: the unshaken transform and the projection as found and as set),
+## and the process frame of its last picture; each race car's CarData (sim_reset).
+var _kick_until := [0, 0]
+var _boost := [0.0, 0.0]
+var _flash := [0.0, 0.0]
+var _last_meter := [0, 0]
+var _lens := [{}, {}]
+var _seen_at := [-10, -10]
+var _cars := [null, null]
+var _blur: ShaderMaterial
 
 
 func _plugin_loaded() -> void:
@@ -86,6 +161,12 @@ func _plugin_loaded() -> void:
 	for s in states:
 		register_sim_state(s)
 	wrap_routine("update_car_speed", _speed)
+	var shader := Shader.new()
+	shader.code = BLUR_SHADER
+	_blur = ShaderMaterial.new()
+	_blur.shader = shader
+	game.views.add_pass(BLUR_PASS, _blur, 0, info.id, ViewRegistry.SCOPE_RACE)
+	game.views.replace("dashboard", _make_dashboard, info.id)
 
 
 func _plugin_unloading() -> void:
@@ -106,6 +187,7 @@ func _sim_reset(race: Race) -> void:
 		s.flip_tile = -1
 		s.inverted = false
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
+		_cars[i] = race.cars[i].car if i < race.cars.size() else null
 
 
 ## The meters of the player's car and a second player's.
@@ -258,11 +340,90 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	back.position = Vector2(line, line)
 	back.size = size - Vector2(line, line) * 2.0
 	fill.size = Vector2(roundf(back.size.x * s.meter / METER_MAX), back.size.y)
-	fill.color = FILL_ON if s.boosting else FILL
 	var time := float(frame.get("time", 0.0))
+	var dt := clampf(time - float(_last_time[seat]), 0.0, 0.1) if float(_last_time[seat]) >= 0.0 else 0.0
 	var moving := time != float(_last_time[seat])
 	_last_time[seat] = time
-	_rumble(seat, s.boosting and moving and not bool(frame.get("replaying", false)) and not bool(frame.get("demo", false)))
+	_boost[seat] = lerpf(float(_boost[seat]), 1.0 if s.boosting else 0.0, minf(1.0, dt * EASE))
+	if s.meter > int(_last_meter[seat]):
+		_flash[seat] = 1.0
+	_last_meter[seat] = s.meter
+	_flash[seat] = maxf(0.0, float(_flash[seat]) - dt * FLASH_FADE)
+	fill.color = (FILL_ON if s.boosting else FILL).lerp(Color.WHITE, _flash[seat])
+	rect.color = BORDER.lerp(Color.WHITE, _flash[seat])
+	var replaying := bool(frame.get("replaying", false))
+	_camera_effect(seat, frame.get("camera") as Camera3D, time)
+	_blur_effect(seat, overlay, 0.0 if replaying or bool(frame.get("dashboard", false)) else BLUR * float(_boost[seat]))
+	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
+
+
+## The view's camera shaken and widened by the seat's eased boost (from its unshaken, unwidened state:
+## taken again whenever the game placed or set it since this picture's last change).
+func _camera_effect(seat: int, camera: Camera3D, time: float) -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	var lens: Dictionary = _lens[seat]
+	if lens.get("camera") != camera:
+		lens = {"camera": camera}
+		_lens[seat] = lens
+	var k := float(_boost[seat])
+	if not lens.has("xf_set") or not camera.transform.is_equal_approx(lens["xf_set"]):
+		lens["xf_base"] = camera.transform
+	var base: Transform3D = lens["xf_base"]
+	var a := SHAKE * k
+	var shake := Basis.from_euler(Vector3((sin(time * 47.0) + 0.5 * sin(time * 29.0)) * a, (sin(time * 53.0 + 1.7) + 0.5 * sin(time * 31.0)) * a, 0.0))
+	camera.transform = Transform3D(base.basis * shake, base.origin)
+	lens["xf_set"] = camera.transform
+	var widen := 1.0 + FOV_WIDEN * k
+	if camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		if not lens.has("fov_set") or not is_equal_approx(camera.fov, float(lens["fov_set"])):
+			lens["fov_base"] = camera.fov
+		var fov := minf(float(lens["fov_base"]) * widen, 170.0)
+		camera.fov = fov
+		lens["fov_set"] = camera.fov
+	elif camera.projection == Camera3D.PROJECTION_FRUSTUM:
+		if not lens.has("size_set") or not is_equal_approx(camera.size, float(lens["size_set"])):
+			lens["size_base"] = camera.size
+			lens["offset_base"] = camera.frustum_offset
+		camera.size = float(lens["size_base"]) * widen
+		camera.frustum_offset = (lens["offset_base"] as Vector2) * widen
+		lens["size_set"] = camera.size
+
+
+## The blur pass's strength and place for the seat's view; a view not drawn for a frame gets none.
+func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
+	if _blur == null:
+		return
+	var frame_no := Engine.get_process_frames()
+	_seen_at[seat] = frame_no
+	var viewport := overlay.get_viewport_rect().size
+	var r := overlay.get_global_rect()
+	_blur.set_shader_parameter("rect%d" % seat, Vector4(r.position.x / viewport.x, r.position.y / viewport.y, r.size.x / viewport.x, r.size.y / viewport.y))
+	_blur.set_shader_parameter("strength%d" % seat, strength)
+	var other := 1 - seat
+	if frame_no - int(_seen_at[other]) > 1:
+		_blur.set_shader_parameter("strength%d" % other, 0.0)
+
+
+## The "dashboard" entry: the game's Dashboard as a BoostDash (its variables copied).
+func _make_dashboard(car_dir: String, car_id: String, car: CarData, original: Callable) -> Dashboard:
+	var made: Dashboard = original.call(car_dir, car_id, car)
+	if made == null or made is BoostDash:
+		return made
+	var dash := BoostDash.new()
+	for p in made.get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			dash.set(p.name, made.get(p.name))
+	dash.pegged = _pegged
+	return dash
+
+
+## The race car with these values boosts.
+func _pegged(data: CarData) -> bool:
+	for i in 2:
+		if _cars[i] != null and _cars[i] == data and states[i].boosting:
+			return true
+	return false
 
 
 ## Seat `seat`'s controllers shake while `on` (pulses refreshed), and stop when it turns off.
@@ -272,7 +433,12 @@ func _rumble(seat: int, on: bool) -> void:
 		return
 	var now := Time.get_ticks_msec()
 	if on:
-		if int(_rumbled[seat]) < 0 or now - int(_rumbled[seat]) >= RUMBLE_REFRESH:
+		if int(_rumbled[seat]) < 0:
+			for d in _seat_devices(seat):
+				pads.rumble(KICK_WEAK, KICK_STRONG, RUMBLE_KICK / 1000.0, d)
+			_rumbled[seat] = now
+			_kick_until[seat] = now + RUMBLE_KICK
+		elif now >= int(_kick_until[seat]) and now - int(_rumbled[seat]) >= RUMBLE_REFRESH:
 			for d in _seat_devices(seat):
 				pads.rumble(RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS, d)
 			_rumbled[seat] = now
