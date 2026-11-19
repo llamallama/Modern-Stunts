@@ -1086,45 +1086,18 @@ func _instantiate(info: PluginInfo) -> void:
 		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
 		return
-	var methods := script.get_script_method_list()
 	for hook in HOOKS:
 		if plugin.has_method("_" + hook):
-			if not _takes_args(methods, "_" + hook, hook_arity(hook)):
-				push_warning("[%s] method _%s does not take the hook's %d argument(s) (%s); not joined." % [info.id, hook, hook_arity(hook), HOOKS[hook]["args"]])
-				continue
 			var fn := Callable(plugin, "_" + hook)
 			# joined already with add_hook (another order): not again
 			if not _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[2] == fn):
 				add_hook(hook, fn, 0, info.id)
-	for method in methods:
+	for method in script.get_script_method_list():
 		var method_name := str(method["name"])
 		if method_name.begins_with("_") and not HOOKS.has(method_name.substr(1)) and not method_name in NOT_HOOKS:
 			var near := _nearest_hook(method_name.substr(1))
 			if near != "":
 				push_warning("[%s] method %s matches no hook (did you mean _%s?)." % [info.id, method_name, near])
-
-
-## The arguments hook `hook_name`'s callables are called with: HOOKS' args, a FILTER hook's value
-## first.
-static func hook_arity(hook_name: String) -> int:
-	var args := str(HOOKS[hook_name]["args"]).strip_edges()
-	var n := 0 if args.is_empty() else args.count(",") + 1
-	return n + 1 if HOOKS[hook_name]["kind"] == FILTER else n
-
-
-## Method `method_name` of `methods` (get_script_method_list) can be called with `count` arguments
-## (true when it is not a script method: a built-in's or a variadic one's).
-static func _takes_args(methods: Array, method_name: String, count: int) -> bool:
-	var found := false
-	for m: Dictionary in methods:
-		if str(m["name"]) != method_name:
-			continue
-		found = true
-		var most: int = (m["args"] as Array).size()
-		var least: int = most - (m.get("default_args", []) as Array).size()
-		if (int(m.get("flags", 0)) & METHOD_FLAG_VARARG) or (count >= least and count <= most):
-			return true
-	return not found
 
 
 ## The hook `name` is most likely a typo of (at most two letters off), else "".
