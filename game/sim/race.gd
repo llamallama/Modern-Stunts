@@ -168,7 +168,7 @@ func step(input: int, bits := 0) -> void:
 		return
 	# update_gamestate starts the race on the first non-zero input, then keeps a copy of the state
 	# every 30 seconds
-	if state.input_mode == 0 and input != 0:
+	if state.input_mode == 0 and starts_race(input, bits):
 		state.set_input_mode(1)
 	var caller_si := 80  # update_gamestate's SI: the state copy's index on the tick it keeps one
 	if state.game_frame % _cvx_interval() == 0:
@@ -208,6 +208,17 @@ func step(input: int, bits := 0) -> void:
 
 
 ## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer.
+## Whether a waiting race starts on this tick's input: the player's (update_gamestate), or with a
+## second player (CarSim.human) that player's too, from the tick's plugin bits.
+func starts_race(input: int, bits: int) -> bool:
+	if input != 0:
+		return true
+	if opponent == null or not opponent.human or plugins == null:
+		return false
+	state.plugin_bits = bits
+	return plugins.opponent_input(self) != 0
+
+
 func step_replay() -> void:
 	var f := state.game_frame
 	if plugins == null:

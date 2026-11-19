@@ -696,7 +696,7 @@ func _process_drive(delta: float) -> void:
 				if _recorder.tick % 20 == 19:
 					_rec_save()
 		_recorder.tick += 1
-		if not race.state.intro_active and (race.state.input_mode != 0 or tick_input != 0):
+		if not race.state.intro_active and (race.state.input_mode != 0 or race.starts_race(tick_input, router.tick_plugin_bits)):
 			# replay_unk2: the tick's input into the replay buffer
 			var r := race.record(tick_input, router.tick_plugin_bits)
 			if r == 1:
@@ -1120,6 +1120,11 @@ func _device_action(action: String) -> void:
 			_skip_intro_key(KEY_NONE)
 		return
 	if not group in InputRouter.RACE_GROUPS:
+		# a second player's copy of a held race action ("mirrors") ends the start sequence as the
+		# player's does
+		var mirror := str(router.actions[action].get("mirrors", ""))
+		if router.has_action(mirror) and str(router.actions[mirror]["group"]) == "race" and int(router.actions[mirror].get("code", 0)) == 0:
+			_skip_intro_key(KEY_NONE)
 		return
 	_race_action(action if int(router.actions[action].get("code", 0)) != 0 else "", KEY_NONE)
 
