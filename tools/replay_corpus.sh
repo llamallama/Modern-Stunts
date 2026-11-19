@@ -1,6 +1,7 @@
 #!/bin/bash
 # Replay corpus check: Chocolate Stunts' 6907 replays against the original's own state on every tick
-# (game/tools/replay_corpus.gd). Usage: [COUNT=N] [NAMES=0001,0002] [JOBS=N] tools/replay_corpus.sh
+# (game/tools/replay_corpus.gd). Usage: [COUNT=N] [NAMES=0001,0002] [JOBS=N] [PLUGINS=path|all|id,id]
+# tools/replay_corpus.sh (PLUGINS: the race through the plugin path or with the game's own plugins on)
 # JOBS replays shards at once (default LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
 # Needs the Chocolate clone (scratch/chocolate/repo, its replays.zip and car packs) and the dumps, BINs.zip of
 # github.com/CommonLoon102/restunts4d-oracles v1.0.5 (1.35 GB, downloaded into scratch/oracles/ when missing),
@@ -55,7 +56,7 @@ START=$(date +%s)
   for k in $(seq 0 $((SHARDS - 1))); do
     wait_slot
     podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD=$k -e SHARDS=$SHARDS \
-      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" "$CONTAINER" \
+      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" -e PLUGINS="${PLUGINS:-}" "$CONTAINER" \
       godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$k.txt" 2>&1 &
   done
   wait

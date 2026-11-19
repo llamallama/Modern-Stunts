@@ -117,4 +117,4 @@
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (HeadlessTool: any engine or script error fails a tool; run_tests.sh's time limit; leak, plugin switch and bad file checks; the screen check, tools/screen_check.sh)
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
-  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps, vanilla or with any set of the game's own plugins on (PLUGINS: ids or all; path, the plugin path with none)
