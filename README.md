@@ -5,6 +5,7 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
 ## What it adds
 
 - **Full resolution.** No pixelation and no detail levels; the cars are drawn with Chocolate Stunts' render rules.
+- **Sharper pictures.** Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, when its `menus/`, `opponents/game/` and `skyboxes/` folders are copied into the game folder. The horizon stays in view at any tilt.
 - **Live sound card switch.** AdLib (emulated YM3812) and MT-32 (Munt, with your own ROMs) can be swapped from the Options menu.
 - **Game controllers.** PS4/PS5, Xbox, Switch Pro and Switch 2 Pro pads work out of the box, with rumble.
 - **Rebindable controls.** Options → Controls has a page per player listing every action, including plugins' actions, with its keys and controller buttons side by side.
@@ -70,3 +71,7 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 ```
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.
+
+## Credits
+
+The sharper menu backgrounds, opponent portraits and horizons, and the way the horizon is drawn at any tilt, come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) (CommonLoon102). Its pictures are not bundled; copy its folders into the game folder as described above.

@@ -4,7 +4,8 @@ extends Node
 ## with any flag besides --data-dir and --window it goes straight to TrackView with those flags,
 ## as the debug tools and the flags that choose a car, opponent or track need.
 ## On the way to the menus: user://settings.cfg (GameSettings: music, sound effects, sound card,
-## window), then the screen and the sound, then the plugins (PluginHost; the screen's palette, font
+## window), then the screen and the sound, then Chocolate Stunts' pictures the game folder has
+## (UpdatedGraphics), then the plugins (PluginHost; the screen's palette, font
 ## and pointer read again whenever their game files (GameFiles) changed, after the plugins load,
 ## after menus_ready and when a plugin asks for the palette), then the menus; the
 ## Extras button goes into the Options menu when a plugin added an entry to Menus.extras or more
@@ -134,6 +135,7 @@ func _ready() -> void:
 	sound_card = SoundRegistry.id_of(sound, "ad")
 	sounds.game = self
 	ViewRegistry.current = views
+	UpdatedGraphics.register(views, dir, _screen.palette)
 	views.attach_post(self, _race_on_screen)
 	var music := sound.toggle_music() if settings.music() == 0 else 1
 	var effects := sound.toggle_effects() if settings.effects() == 0 else 1

@@ -49,6 +49,13 @@ extends RefCounted
 ## above and below ("rows") or side by side ("columns"), each a whole race picture of its own (3D,
 ## Hud, dashboard) in its half; the second view's camera keys are the plugin actions in `keys`
 ## (action -> "c", "d", "t" or "1"-"4": DriveCamera.key). The plugins' hooks see the first view only.
+## Pictures (set_picture): a 2D shape of the game files drawn sharper, in the menus' pictures (Bitmap8,
+## at twice the size) and on the horizon (Horizon's strips, at the picture's own size). Keyed by the
+## shape chunk's own bytes (a plugin passes the original's, so a picture another plugin replaced keeps
+## its own look); StuntsSprite.parse attaches the image to every shape it makes of those bytes
+## (sprite.hires). The image is the shape at a whole number of times its width and height, the same
+## across and down (any other size warns and is left out), in fixed colours (the palette never touches
+## it); where the shape is transparent it stays so.
 ## Layers of the picture, back to front: the sky (CanvasLayer -1, behind the 3D scene), the 3D scene
 ## (the track, cars and a plugin's nodes in PluginViews.root, by depth), the race's 2D overlay (Hud,
 ## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
@@ -98,6 +105,8 @@ var _piece_models := {}
 var cameras: Array[Dictionary] = []
 ## set_split's {layout, keys, owner}, {} without.
 var split := {}
+## hash(original bytes) -> [[original bytes, image, owner, prepared image or null], ...]: the pictures, the last set drawn.
+var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
 var passes: Array[Dictionary] = []
 var _seq := 0
@@ -161,6 +170,10 @@ func remove_owner(owner: String) -> void:
 			table[k] = table[k].filter(func(m: Array) -> bool: return m[1] != owner)
 			if table[k].is_empty():
 				table.erase(k)
+	for k: Variant in _pictures.keys():
+		_pictures[k] = _pictures[k].filter(func(m: Array) -> bool: return m[2] != owner)
+		if _pictures[k].is_empty():
+			_pictures.erase(k)
 	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
 	if split.get("owner", "") == owner:
 		split = {}
@@ -204,6 +217,56 @@ func _fits(entry: String, obj: Variant) -> bool:
 			return true
 		script = script.get_base_script()
 	return false
+
+
+## The 2D shape whose chunk bytes are `original` drawn as `image` in the menus' pictures (see the
+## header), for plugin `owner`.
+func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
+	var key := hash(original)
+	var list: Array = _pictures.get(key, [])
+	list.append([original, image, PluginHost.owner_or(owner), null])
+	_pictures[key] = list
+
+
+## The picture set for the shape `sprite` parsed from `data` (RGBA8, a whole number of times its size,
+## alpha 0 where it is transparent), null when none is.
+func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
+	if _pictures.is_empty():
+		return null
+	var list: Array = _pictures.get(hash(data), _NONE)
+	for i in range(list.size() - 1, -1, -1):
+		var entry: Array = list[i]
+		if entry[0] != data:
+			continue
+		if entry[3] == null:
+			entry[3] = _prepare(entry[1], sprite, entry[2])
+		return entry[3] if entry[3] is Image else null
+	return null
+
+
+## `image` as picture_for gives it for `sprite`, false when it is not a whole number of times the
+## shape's size.
+static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Variant:
+	var k := image.get_width() / sprite.width if image != null and sprite.width > 0 else 0
+	var w := sprite.width * k
+	var h := sprite.height * k
+	if k < 1 or image.get_width() != w or image.get_height() != h:
+		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [_tag(owner), sprite.width, sprite.height])
+		return false
+	var out := image.duplicate() as Image
+	if out.is_compressed():
+		out.decompress()
+	out.convert(Image.FORMAT_RGBA8)
+	var rgba := out.get_data()
+	var row := w * 4
+	for py in sprite.height:
+		for px in sprite.width:
+			var a := 0 if sprite.pixels[py * sprite.width + px] == StuntsSprite.TRANSPARENT else 255
+			var at := py * k * row + px * k * 4 + 3
+			for j in k:
+				for i in k:
+					rgba[at + j * row + i * 4] = a
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 
 
 ## Track element `id`'s drawing made by `make(info) -> Node3D` (see the header), for plugin `owner`.

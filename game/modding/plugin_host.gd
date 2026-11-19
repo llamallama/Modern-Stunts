@@ -138,6 +138,7 @@ const FEATURES := {
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
 	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a split screen's second view's too; each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
 	"view_events": "the camera_changed, race_pause and replay_jump notifications (PluginViews)",
+	"pictures": "ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon",
 	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms",
 	"cameras": "ViewRegistry.add_camera: plugin cameras after the original's four on the camera key",
 	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
