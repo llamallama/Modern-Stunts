@@ -754,6 +754,8 @@ func _process_replay(delta: float) -> void:
 	if moved or not replay_stopped or replay_redraw:
 		if replay_redraw and not moved:
 			drive_camera.refresh_pose(true)  # update_frame puts the camera of modes 1-3 each frame (zoom, turn)
+			if follower != null:
+				follower.drive_camera.refresh_pose(true)
 		replay_redraw = false
 		_update_drive_view(1.0 if replay_stopped else _accum / tick)
 
@@ -842,12 +844,17 @@ func replay_restore(frame: int) -> void:
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
-## in a drive, r the replay bar (replaybar_toggle); run_game then draws the picture once.
+## in a drive, r the replay bar (replaybar_toggle); run_game then draws the picture once. A split
+## screen's second view takes the camera mode and the dashboard too, so both halves show the same
+## camera, each on its own car.
 func replay_key(code: String) -> void:
 	if code == "r":
 		replaybar_toggle = not replaybar_toggle
 	else:
 		drive_camera.key(code)
+		if follower != null and code in ["c", "1", "2", "3", "4", "d"]:
+			follower.rig.dashboard_on = rig.dashboard_on
+			follower.drive_camera.set_mode(rig.mode)
 	replay_redraw = true
 
 

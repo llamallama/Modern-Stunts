@@ -38,8 +38,8 @@ var azimuth := AZIMUTH
 var elevation := ELEVATION
 var _map: TrackMap
 ## A second view's rig (split screen, TrackView.rig): its own mode, dashboard and chase settings, the
-## trackside and track cameras (vecs, paths) and the map those of `source`, the race's, which the
-## race steps (follow_source). Null for the race's own.
+## trackside and track cameras (vecs, paths, the replay panel's path_height) and the map those of
+## `source`, the race's, which the race steps (follow_source). Null for the race's own.
 var source: CameraRig
 
 
@@ -127,6 +127,7 @@ func follow_source() -> void:
 	if source != null:
 		vecs = source.vecs
 		paths = source.paths
+		path_height = source.path_height
 		_map = source._map
 
 
