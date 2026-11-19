@@ -153,19 +153,22 @@ static func human_picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArr
 	var h := sprite.height
 	var inner := Rect2i(FRAME, FRAME, w - 2 * FRAME - SHADOW, h - 2 * FRAME)
 	var cx := inner.position.x + inner.size.x / 2.0
-	var head := Vector2(cx, inner.position.y + inner.size.y * 0.36)
-	var head_r := inner.size.x * 0.15
-	var shoulders := inner.position.y + inner.size.y * 0.62  # the body's rounded top's centre line
-	var body_w := inner.size.x * 0.36
-	var body_h := inner.size.y * 0.2
+	var top := float(inner.position.y)
+	var iw := float(inner.size.x)
+	var ih := float(inner.size.y)
+	# a head (round on screen: a pixel is 1.2 times as tall as wide), a short neck, and broad shoulders,
+	# the top of a wide squarish ellipse the frame's bottom cuts
+	var head := Vector2(cx, top + ih * 0.37)
+	var head_r := iw * 0.22
+	var body := Vector2(cx, top + ih)
+	var body_r := Vector2(iw * 0.46, ih * 0.38)
 	for y in range(inner.position.y, inner.end.y):
 		for x in range(inner.position.x, inner.end.x):
 			var p := Vector2(x + 0.5, y + 0.5)
-			var dy := (p.y - shoulders) / body_h
-			var body := absf(p.x - cx) <= body_w and (p.y >= shoulders or pow((p.x - cx) / body_w, 2) + dy * dy <= 1.0)
-			var neck := absf(p.x - cx) <= head_r * 0.45 and p.y >= head.y and p.y <= shoulders
-			var person := p.distance_to(head) <= head_r or body or neck
-			sprite.pixels[y * w + x] = HUMAN_INK if person else back
+			var in_head := pow((p.x - head.x) / head_r, 2) + pow((p.y - head.y) * 1.2 / head_r, 2) <= 1.0
+			var in_neck := absf(p.x - cx) <= iw * 0.1 and p.y >= head.y and p.y <= top + ih * 0.64
+			var in_body := pow(absf(p.x - body.x) / body_r.x, 4) + pow(absf(p.y - body.y) / body_r.y, 2.5) <= 1.0
+			sprite.pixels[y * w + x] = HUMAN_INK if in_head or in_neck or in_body else back
 	if at.x < 0:
 		wnd.put_shape_transparent(sprite)
 	else:
