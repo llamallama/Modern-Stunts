@@ -53,6 +53,8 @@ extends Node
 ## BIOS codes end here; codes from BIOS_END on are the router's own (actions with no key in the
 ## original, such as the track editor's scroll bar steps).
 const BIOS_END := 0x10000
+## The per-tick plugin bits (plugin_bits): non-cosmetic actions and tick values' bits, all plugins'.
+const PLUGIN_BITS := 63
 const SCROLL_LEFT_CODE := BIOS_END
 const SCROLL_RIGHT_CODE := BIOS_END + 1
 const SCROLL_UP_CODE := BIOS_END + 2
@@ -206,6 +208,9 @@ func add_action(action: String, spec := {}) -> bool:
 	if action.is_empty() or actions.has(action):
 		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
 		return false
+	if not bool(spec.get("cosmetic", false)) and _free_plugin_bits() < 1:
+		push_warning("InputRouter: action %s: all %d plugin bits are taken; not added." % [action, PLUGIN_BITS])
+		return false
 	var entry := spec.duplicate()
 	if not entry.has("group"):
 		entry["group"] = "plugin"
@@ -249,6 +254,11 @@ func remove_owner(owner: String) -> void:
 	_trim_plugin_actions()
 
 
+## The plugin bits not taken by an action or a tick value.
+func _free_plugin_bits() -> int:
+	return plugin_actions.count("") + PLUGIN_BITS - plugin_actions.size()
+
+
 func _trim_plugin_actions() -> void:
 	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
 		plugin_actions.remove_at(plugin_actions.size() - 1)
@@ -261,6 +271,9 @@ func _trim_plugin_actions() -> void:
 func add_tick_value(value_name: String, width: int, owner := "") -> bool:
 	if value_name.is_empty() or _tick_values.has(value_name) or width < 1 or width > 32:
 		push_warning("InputRouter: tick value %s (%d bits) not added: %s." % [value_name, width, "a bad width" if value_name != "" and not _tick_values.has(value_name) else "a name taken or empty"])
+		return false
+	if _free_plugin_bits() < width:
+		push_warning("InputRouter: tick value %s (%d bits) not added: only %d of the %d plugin bits are free." % [value_name, width, _free_plugin_bits(), PLUGIN_BITS])
 		return false
 	_tick_values[value_name] = {"width": width, "value": 0, "owner": PluginHost.owner_or(owner)}
 	for i in width:
@@ -304,7 +317,7 @@ func tick_value(value_name: String, width: int, bits: int) -> int:
 	var v := 0
 	for i in width:
 		var bit := plugin_actions.find("%s#%d" % [value_name, i])
-		if bit >= 0 and bit < 63 and bits & (1 << bit) != 0:
+		if bit >= 0 and bit < PLUGIN_BITS and bits & (1 << bit) != 0:
 			v |= 1 << i
 	return v
 
@@ -536,7 +549,7 @@ func tick_input(input: int, tick: int) -> int:
 ## The plugin actions held now, a bit each (plugin_bit), and the tick values' bits.
 func plugin_bits() -> int:
 	var bits := 0
-	for i in mini(plugin_actions.size(), 63):
+	for i in mini(plugin_actions.size(), PLUGIN_BITS):
 		var tick_bit: Array = _tick_bits.get(plugin_actions[i], [])
 		if not tick_bit.is_empty():
 			if int(_tick_values[tick_bit[0]]["value"]) & (1 << int(tick_bit[1])) != 0:
@@ -546,7 +559,9 @@ func plugin_bits() -> int:
 	return bits
 
 
-## Plugin action `action`'s bit number in plugin_bits, -1 for another action.
+## Plugin action `action`'s bit number in plugin_bits, -1 for another action. There are PLUGIN_BITS
+## (63) bits for every plugin's non-cosmetic actions and tick values together; add_action and
+## add_tick_value refuse one that does not fit.
 func plugin_bit(action: String) -> int:
 	return plugin_actions.find(action)
 

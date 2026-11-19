@@ -35,7 +35,7 @@ func run(config: Dictionary) -> Variant:
 		var greyed := []
 		for entry: Dictionary in shown:
 			var label: Variant = entry.get("label", entry.get("id", ""))
-			text += "[%s]" % PluginsPage.fit(screen.font, str((label as Callable).call() if label is Callable else label))
+			text += "[%s]" % PluginsPage.fit(screen.font, str(menus.entry_call(entry, "label") if label is Callable else label))
 			greyed.append(1 if _greyed(entry) else 0)
 		text += "}"
 		var more := -1
@@ -57,7 +57,7 @@ func run(config: Dictionary) -> Variant:
 			continue
 		var entry: Dictionary = shown[pick]
 		if entry.get("run") is Callable and greyed[pick] == 0:
-			var result: Variant = await (entry["run"] as Callable).call(self, config)
+			var result: Variant = await menus.entry_run(entry, "run", [self, config])
 			if result != null:
 				return result
 			draw_back()
@@ -69,8 +69,8 @@ func draw_back() -> void:
 	OptionsMenu.new(menus)._draw_back(ResFile.load_file(screen.data_dir.path_join("MISC.PRE")))
 
 
-static func _greyed(entry: Dictionary) -> bool:
+func _greyed(entry: Dictionary) -> bool:
 	if not (entry.get("run") is Callable):
 		return true
 	var greyed: Variant = entry.get("greyed", false)
-	return bool((greyed as Callable).call()) if greyed is Callable else bool(greyed)
+	return bool(menus.entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)

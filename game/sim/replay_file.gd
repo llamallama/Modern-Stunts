@@ -17,7 +17,8 @@ extends RefCounted
 ## running at that version (or failed, or no longer failed), when a sim or track plugin is running
 ## that it does not name (a vanilla replay with one on), when its track places a piece its plugin
 ## does not have or a recorded option value cannot be applied (PluginHost.race_option_problem), or
-## when its sidecar cannot be read or is of another format.
+## when its sidecar cannot be read (SidecarText reads it: ConfigFile would build what an untrusted
+## file names) or is of another format.
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -84,33 +85,32 @@ func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg := ConfigFile.new()
-	if cfg.load(file) != OK:
+	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: it builds what an untrusted file names
+	if not (cfg is Dictionary):
 		push_warning("%s: its plugin sidecar cannot be read; refused." % file)
 		plugins = {"?": "an unreadable sidecar"}
 		return
-	var format := int(cfg.get_value("sidecar", "format", 0))
+	var format := SidecarText.number(SidecarText.value(cfg, "sidecar", "format", 0))
 	if format < 1 or format > SIDECAR_FORMAT:
 		push_warning("%s: a sidecar of format %d (this game reads %d); refused." % [file, format, SIDECAR_FORMAT])
 		plugins = {"?": "sidecar format %d" % format}
 		return
-	for id in (cfg.get_section_keys("plugins") if cfg.has_section("plugins") else PackedStringArray()):
-		plugins[id] = str(cfg.get_value("plugins", id, ""))
-	for section in cfg.get_sections():
+	var listed: Dictionary = cfg.get("plugins", {})
+	for id: String in listed:
+		plugins[id] = str(listed[id])
+	for section: String in cfg:
 		if section.begins_with("options.") and section.length() > 8:
-			var values := {}
-			for key in cfg.get_section_keys(section):
-				values[key] = cfg.get_value(section, key)
-			options[section.substr(8)] = values
-	action_names = PackedStringArray(cfg.get_value("actions", "names", PackedStringArray()))
-	var packed := Marshalls.base64_to_raw(str(cfg.get_value("ticks", "bits", "")))
-	var count := int(cfg.get_value("ticks", "count", 0))
-	if count > 0 and not packed.is_empty():
+			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
+	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
+	action_names = names if names is PackedStringArray else PackedStringArray()
+	var packed := Marshalls.base64_to_raw(str(SidecarText.value(cfg, "ticks", "bits", "")))
+	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
+	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
 		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
 	if bits.size() < frames:
 		bits.resize(frames)
-	if cfg.has_section("track") and track != null:
-		track.take_pieces(cfg.get_value("track", "versions", {}), cfg.get_value("track", "tiles", []))
+	if cfg.has("track") and track != null:
+		track.take_pieces(SidecarText.value(cfg, "track", "versions", {}), SidecarText.value(cfg, "track", "tiles", []))
 		if not track.sidecar_problem.is_empty():
 			plugins["?"] = track.sidecar_problem
 		track.options = {}  # its pieces' plugins' race options: the replay's (a race on its track uses them)
@@ -198,7 +198,7 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 	return out
 
 
-## A replay from its file's bytes (null when too short).
+## A replay from its file's bytes (null when too short, or its framespersec below 2).
 static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
 		return null
@@ -211,7 +211,9 @@ static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	r.opponent_paint = bytes[11]
 	r.opponent_transmission = bytes[12]
 	r.track_name = _cstr(bytes, 13, 9)
-	r.fps = bytes.decode_u16(0x16)
+	r.fps = bytes.decode_s8(0x16)  # mov al, byte ptr gameconfig.game_framespersec / cbw (seg005.asm)
+	if r.fps < 2:
+		return null  # the port divides by fps and fps >> 1 (the original faults the same way)
 	r.frames = bytes.decode_u16(0x18)
 	r.track = Track.from_bytes(bytes.slice(HEADER_SIZE, HEADER_SIZE + Track.FILE_SIZE))
 	r.inputs = bytes.slice(HEADER_SIZE + Track.FILE_SIZE, HEADER_SIZE + Track.FILE_SIZE + r.frames)

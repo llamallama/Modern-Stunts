@@ -137,7 +137,7 @@ func _init(owner: Menus) -> void:
 
 func run(config: Dictionary) -> void:
 	_config = config
-	var track := _load_track(config)
+	var track := Menus.track_or_empty(screen.data_dir, config)
 	if await menus.track_refused(track):
 		return  # not in the original: its plugin pieces would be lost on Save
 	_td14 = track.items.duplicate()
@@ -174,19 +174,6 @@ func run(config: Dictionary) -> void:
 	var bytes := _td14.duplicate()
 	bytes.append_array(_td15)
 	config["track_data"] = _with_pieces(Track.from_bytes(bytes))
-
-
-## The track menu's: the config's track, a replay's, or from its file (an empty one if it cannot be read).
-func _load_track(config: Dictionary) -> Track:
-	if config.get("track_data") is Track:
-		return config["track_data"]
-	var path := Menus.track_file(screen.data_dir, config)
-	var track: Track = Track.load_file(path) if path != "" else null
-	if track == null:
-		track = Track.new()
-		track.items.resize(Track.SIZE * Track.SIZE)
-		track.terrain.resize(Track.SIZE * Track.SIZE)
-	return track
 
 
 ## SDTEDIT's pictures, TEDIT's tables and the cursor's windows.

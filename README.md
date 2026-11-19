@@ -1,6 +1,6 @@
 # Stunts Improved
 
-A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 1990) in Godot 4.4. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply; no game data is bundled.
+A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 1990) in Godot 4.7. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply; no game data is bundled.
 
 ## What it adds
 
@@ -61,7 +61,7 @@ A single headless script runs with:
 
 ```sh
 podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game \
-  docker.io/barichello/godot-ci:4.4 godot --headless --script res://tools/NAME.gd
+  docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd
 ```
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.

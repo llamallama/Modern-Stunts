@@ -193,9 +193,10 @@ var _cache := {}
 ## Plugins' colours of the materials past the original's list (CarPaint.add_colors): material -> Color.
 ## Empty without plugins: every material then the palette's colour, as before.
 static var plugin_colors := {}
+static var _shaders := {}  # _shader's, by code
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
-var _decal_shader := Shader.new()
+var _decal_shader: Shader
 var _blend_material := ShaderMaterial.new()
 var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
@@ -205,33 +206,36 @@ var _car_line_material := ShaderMaterial.new()
 
 func _init(data: StuntsData) -> void:
 	_data = data
-	var opaque := Shader.new()
-	opaque.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
+	var opaque := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""])
 	_material.shader = opaque
-	var blend := Shader.new()
-	blend.code = SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
+	var blend := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE])
 	_blend_material.shader = blend
 	# one-sided polygons: transformed_shape_op skips a primitive whose projected
 	# points are not facing the camera unless flag 1 (two-sided) is set
-	var opaque_cull := Shader.new()
-	opaque_cull.code = opaque.code.replace("cull_disabled", "cull_back")
+	var opaque_cull := _shader(opaque.code.replace("cull_disabled", "cull_back"))
 	_material_cull.shader = opaque_cull
-	var blend_cull := Shader.new()
-	blend_cull.code = blend.code.replace("cull_disabled", "cull_back")
+	var blend_cull := _shader(blend.code.replace("cull_disabled", "cull_back"))
 	_blend_material_cull.shader = blend_cull
 	var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
-	var line := Shader.new()
-	line.code = LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
+	var line := _shader(LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH])
 	_line_material.shader = line
 	# the car's lines are one 320x200 pixel thick (height / 200, 4:3 width / 320), measured on the user's real-game screenshot
 	_car_line_material.shader = line
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	_decal_shader.code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
-	var sphere := Shader.new()
-	sphere.code = SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
+	_decal_shader = _shader(DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
+	var sphere := _shader(SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
 	_sphere_material.shader = sphere
+
+
+## One Shader per code for every ShapeMesh, so a new race does not compile them again.
+static func _shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var shader := Shader.new()
+		shader.code = code
+		_shaders[code] = shader
+	return _shaders[code]
 
 
 ## Mesh for a shape with the given paint job index, or null if it has no polygons.

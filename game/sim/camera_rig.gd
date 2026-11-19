@@ -140,7 +140,7 @@ func pose(sim: CarSim, i := 0) -> Dictionary:
 		var k := paths[i]
 		cam = Vector3i(vm.far_s16("trackdata9", k * 6), vm.far_s16("trackdata9", k * 6 + 2) + path_height + 0x5A, vm.far_s16("trackdata9", k * 6 + 4))
 	# the camera is kept above the terrain and 12 above the plane under it
-	var hit := _map.probe3(cam, cam)
+	var hit := _map.probe3(cam, cam, false)  # a view query: no plugin code at the picture rate
 	if cam.y < hit.terrain_height:
 		cam.y = hit.terrain_height
 	if hit.low_flag:

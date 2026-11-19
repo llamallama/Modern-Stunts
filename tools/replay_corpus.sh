@@ -1,6 +1,7 @@
 #!/bin/bash
 # Replay corpus check: Chocolate Stunts' 6907 replays against the original's own state on every tick
 # (game/tools/replay_corpus.gd). Usage: [COUNT=N] [NAMES=0001,0002] [JOBS=N] tools/replay_corpus.sh
+# JOBS replays shards at once (default LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
 # Needs the Chocolate clone (scratch/chocolate/repo, its replays.zip and car packs) and the dumps, BINs.zip of
 # github.com/CommonLoon102/restunts4d-oracles v1.0.5 (1.35 GB, downloaded into scratch/oracles/ when missing),
 # both under the main checkout's scratch/. Cars: the game folder's, the project's cars/ and Chocolate's
@@ -12,11 +13,13 @@ set -u
 cd "$(dirname "$0")/.."
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.4
+IMAGE=docker.io/barichello/godot-ci:4.7.2
 ORACLES="$MAIN/scratch/oracles"
 RPLS="$MAIN/scratch/chocolate/repo/tools/scripts/rpls_golden/replays.zip"
 OUT=scratch/replay_corpus
-JOBS=${JOBS:-$(( $(nproc) * 3 / 4 ))}
+source tools/headroom.sh  # LOAD_MAX, wait_slot
+JOBS=${JOBS:-$LOAD_MAX}
+SHARDS=$(( JOBS * 4 ))  # short shards, so a busy system holds back the next ones
 [ -f "$RPLS" ] || { echo "missing $RPLS (the Chocolate clone)"; exit 2; }
 [ -d game/bin ] || echo "warning: no game/bin (the native library): about 15 times slower"
 mkdir -p "$ORACLES" "$OUT"
@@ -48,11 +51,15 @@ podman exec "$CONTAINER" godot --headless --import > /dev/null 2>&1
 TOTAL=${COUNT:-6907}
 [ -n "${NAMES:-}" ] && TOTAL=$(echo "$NAMES" | tr , '\n' | wc -l)
 START=$(date +%s)
-for k in $(seq 0 $((JOBS - 1))); do
-  podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD=$k -e SHARDS=$JOBS \
-    -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" "$CONTAINER" \
-    godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$k.txt" 2>&1 &
-done
+(
+  for k in $(seq 0 $((SHARDS - 1))); do
+    wait_slot
+    podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD=$k -e SHARDS=$SHARDS \
+      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" "$CONTAINER" \
+      godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$k.txt" 2>&1 &
+  done
+  wait
+) &
 lines() { cat "$OUT"/shard_*.txt 2>/dev/null | grep -E "^[^ ]+ (ok|DIFFERS|skipped)"; }
 progress() {
   local all ok differ skip

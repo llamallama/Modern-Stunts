@@ -1,8 +1,9 @@
 class_name TrackMesh
 extends RefCounted
 ## Meshes for the track's shapes (roads, scenery, signs, clouds, crash debris, the intro logo; everything
-## that is not a car). Cars use ShapeMesh (Chocolate Stunts' rules); the two never share a build or a
-## shader, so a change for one cannot move the other.
+## that is not a car, nor the start truck). Cars and the start truck use ShapeMesh (Chocolate Stunts' rules); the two never share a build or a
+## shader, so a change for one cannot move the other. They share only the one camera's projection facts,
+## ShapeMesh.SCALE and ShapeMesh.H_STRETCH, which must match for cars and track to line up.
 ##
 ## DEVIATIONS from a pure port of the original, all open: the original draws a z-bias polygon right after
 ## its parent and the polygons in sorted order; this draws with the GPU depth test and per-layer depth
@@ -115,10 +116,14 @@ void fragment() {
 """
 
 ## Dithered materials (the original paints a 4x4 pixel mask) are drawn as Chocolate Stunts' full resolution
-## pixel hatch, the same way as on cars (`ShapeMesh.HATCH_CODE`), with SHADER_CODE. COLOR.a carries the
-## material index, the masks are a uniform table.
+## pixel hatch, the same rule as on cars but TrackMesh's own copy (a change to ShapeMesh.HATCH_CODE
+## leaves the track as it is), with SHADER_CODE: the high mask byte for even rows, the low one for odd
+## rows, a pixel painted when bit (7 - (x & 7)) of its row's byte is set. COLOR.a carries the material
+## index, the masks are a uniform table.
 const HATCH_UNIFORM := "uniform int hatch_masks[129];\n"
+const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
+static var _shaders := {}  # _shader's, by code
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
@@ -131,16 +136,22 @@ var _sector_materials := {}
 func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
-	var opaque := Shader.new()
-	opaque.code = SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""]
+	var opaque := _shader(SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
 	_material.shader = opaque
-	var hatch := Shader.new()
-	hatch.code = SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ShapeMesh.HATCH_CODE]
+	var hatch := _shader(SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.shader = hatch
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	var line := Shader.new()
-	line.code = LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
+	var line := _shader(LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch])
 	_line_material.shader = line
+
+
+## One Shader per code for every TrackMesh, so a new race does not compile them again.
+static func _shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var shader := Shader.new()
+		shader.code = code
+		_shaders[code] = shader
+	return _shaders[code]
 
 
 ## How thick lines are: 1 / div of the view's height (x for lines nearer upright, y for the rest);

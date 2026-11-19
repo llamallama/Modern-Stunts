@@ -5,7 +5,7 @@ extends SoundBackend
 ## race's timer callback (frame_callback) and the per-tick car sound (audio_carstate), all translated
 ## by tools/gen_bto.py. They run in a machine: NativeSound (native/: the C++ interpreter, the chip
 ## and the timer on Godot's audio thread; the game's) or GdSoundMachine (BtoVm in GDScript, the
-## tools' reference). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
+## tools' reference, which only renders). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
 ## it apart from the timer callbacks.
 
 const NATIVE := "native"
@@ -16,6 +16,7 @@ var _m: Object  # NativeSound or GdSoundMachine
 ## The driver running (audiodriverstring): "ad15" or "mt15".
 var driver := ""
 var _dir := ""
+var _names := {}  # the game folder's files, upper case -> as named; listed once (reads run under the lock)
 var _heap_after_driver := 0
 var _heap_after_race := 0
 var _race_ref: Race
@@ -52,13 +53,11 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	elif kind == GD and ClassDB.class_exists("Opl2"):
 		_m = GdSoundMachine.new(driver)
 	else:
-		push_warning("No sound: the native library is missing.")
+		push_warning("No sound: the native library for this platform is missing (build it with native/build.sh).")
 		return
 	if not _m.set_card(driver, roms):
 		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
 		driver = "ad15"
-		if kind == GD:
-			_m = GdSoundMachine.new(driver)
 	if kind == NATIVE:
 		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
@@ -425,7 +424,7 @@ func port_log() -> PackedInt32Array:
 
 
 func stream() -> AudioStream:
-	return _m.stream() if ok else null
+	return _m.stream() if ok and _m.has_method("stream") else null
 
 
 func started(playback: AudioStreamPlayback) -> void:
@@ -500,11 +499,11 @@ func _poke_string(at: int, text: String) -> void:
 ## (file_decomp_nofatal).
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
-	var path := ""
-	for f in DirAccess.get_files_at(_dir):
-		if f.to_upper() == want:
-			path = _dir.path_join(f)
-			break
+	if _names.is_empty():
+		for f in DirAccess.get_files_at(_dir):
+			if not _names.has(f.to_upper()):
+				_names[f.to_upper()] = f
+	var path: String = _dir.path_join(_names[want]) if _names.has(want) else ""
 	var song := want.ends_with(".KMS")
 	if song and path == "" and GameFiles.covers(_dir.path_join(want)) and GameFiles.exists(_dir.path_join(want)):
 		path = _dir.path_join(want)
