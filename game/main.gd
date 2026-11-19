@@ -112,6 +112,10 @@ func _ready() -> void:
 	GameFiles.setup(dir)
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
+	if pvs == null or not pvs.chunks.has("!pal"):
+		push_error("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
+		get_tree().quit(1)
+		return
 	input = InputRouter.new(settings)
 	add_child(input)
 	_screen = MenuScreen.new()
