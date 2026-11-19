@@ -11,7 +11,8 @@ extends Node
 ## Extras button goes into the Options menu when a plugin added an entry to Menus.extras or more
 ## Options buttons than it shows (Menus.options_overflow). --sound
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
-## as it is at the end is saved otherwise. The direct race loads neither.
+## as it is at the end is saved otherwise. The direct race loads neither. The window_fullscreen
+## action (F11 by default; InputRouter) switches between full screen and the window it left.
 ## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
 ## headless display) reads and writes no settings file, takes no controller and loads no plugins: the default settings,
 ## in memory only, unless --settings=PATH names a file to use instead; no plugins unless
@@ -63,6 +64,8 @@ var sounds := SoundRegistry.new()
 var sound_card := "ad"
 ## The window was given by --window: it is not saved.
 var _window_from_flag := false
+## The window's mode before window_fullscreen made it full screen (maximized or windowed).
+var _mode_before_fullscreen := Window.MODE_MAXIMIZED
 ## Every input as named actions (InputRouter): the menus' and the races'.
 var input: InputRouter
 ## The game controllers (Controllers), made after `input`; null in a scripted launch, which takes no
@@ -175,6 +178,18 @@ func _ready() -> void:
 	_remember_window()
 	_tell_quit()
 	get_tree().quit()
+
+
+## window_fullscreen pressed: full screen, or back to the window it left (InputRouter runs first).
+func _process(_delta: float) -> void:
+	if input == null or not input.just_pressed("window_fullscreen") or DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+		window.mode = _mode_before_fullscreen
+	else:
+		_mode_before_fullscreen = Window.MODE_MAXIMIZED if window.mode == Window.MODE_MAXIMIZED else Window.MODE_WINDOWED
+		window.mode = Window.MODE_FULLSCREEN
 
 
 func _notification(what: int) -> void:
