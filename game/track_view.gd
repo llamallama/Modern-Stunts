@@ -866,7 +866,7 @@ func _process(delta: float) -> void:
 
 ## The debug views: the animations keep their game rate, the free camera flies.
 func _process_free(delta: float) -> void:
-	var tick := 1.0 / race.state.fps
+	var tick := 1.0 / (race.state.fps if race != null else CarSim.TICKS_PER_SECOND)
 	_accum += delta
 	while _accum >= tick:
 		game_frame += 1
