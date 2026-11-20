@@ -124,6 +124,17 @@ func owner_of(entry: Dictionary, key: String) -> String:
 	return setter if setter != "" else adder
 
 
+## The plugin whose callable screen `id` is now ("" the core's).
+func screen_owner(menus: Menus, id: String) -> String:
+	var now: Variant = menus.screens.get(id)
+	var by := ""
+	for owner: String in changes:
+		for c: Array in changes[owner]:
+			if c[0] == "screen" and c[1] == id and _same(c[3], now):
+				by = owner
+	return by
+
+
 ## Every plugin's changes forgotten (PluginHost.shutdown).
 func clear() -> void:
 	changes = {}

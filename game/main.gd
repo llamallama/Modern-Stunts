@@ -47,11 +47,7 @@ var _files_version := -1
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	var flags := {}
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--"):
-			var parts := arg.substr(2).split("=", true, 1)
-			flags[parts[0]] = parts[1] if parts.size() > 1 else true
+	var flags := LaunchFlags.read()
 	if Debug.ENABLED and flags.has("input-script"):
 		add_child(InputScript.new(str(flags["input-script"])))
 	var direct := false
@@ -270,7 +266,8 @@ func race_end_kind() -> int:
 func _tell_end() -> void:
 	var state: RaceState = _race.race.state if _race.race != null else null
 	var kind := state.end_kind if state != null else 0
-	_tell("race_end", {"replay": _race.demo, "end_kind": kind, "finished": kind == 3, "ticks": state.game_frame if state != null else 0})
+	# a drive's end, or the demo's: the one replay that has a race_end
+	_tell("race_end", {"replay": _race.demo, "demo": _race.demo, "end_kind": kind, "finished": kind == 3, "ticks": state.game_frame if state != null else 0})
 
 
 ## Maximized is how the project starts, so it needs nothing.

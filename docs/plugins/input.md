@@ -148,12 +148,19 @@ awaits `menu.edit(source)`. The source extends `BindingSource` and must have eac
 Set `title`, and set `player` to 1, 2 or 0 for none. The pages show that player's settings entries
 after the groups.
 
-These methods are optional:
+`BindingSource` declares these methods with defaults. Override the ones you need:
 
-- `actions_in(group)` gives the group's actions on these pages.
-- `clashes_on(a, b, binding)` or `clashes(a, b)` says whether two actions clash on a binding.
-- `reset_actions(actions)` puts some actions back to their defaults.
-- `real(action)`, with an `inner` source, is for pages whose entries stand for other actions.
+| Method | What it does | Default |
+|---|---|---|
+| `actions_in(group) -> PackedStringArray` | Returns the group's actions on these pages | Every action of the group in `input` |
+| `real(action) -> String` | Returns the action whose bindings the entry edits, for pages whose entries stand for other actions | `action` |
+| `clashes_on(a, b, binding) -> bool` | Says whether two actions read at the same time clash on a binding | `clashes(a, b)` |
+| `clashes(a, b) -> bool` | Says whether two actions clash on any binding | true |
+| `reset_actions(actions)` | Puts some actions back to their defaults | Nothing |
+
+Two variables go with them. `input` is the `InputRouter` that `actions_in` lists, and `edit` sets
+it when it is null. `inner` is the source that keeps the bindings `real` names, and the clash
+checks look there. Null means the source itself.
 
 `game/plugins/split_screen/p2_bindings.gd` is a complete binding source.
 

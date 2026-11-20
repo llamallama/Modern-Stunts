@@ -64,9 +64,9 @@ func run(_config: Dictionary) -> Variant:
 			if r == 0:
 				await host.switch(info, not host.is_enabled(info.id))
 			elif r == 1:
-				var settings: Object = menus.screens["plugin_settings"].call()
-				settings.set("plugin", info)
-				await settings.run(_config)
+				await menus.with_screen("plugin_settings", func(settings: Object) -> Variant:
+					settings.set("plugin", info)
+					return await settings.run(_config))
 	return null
 
 

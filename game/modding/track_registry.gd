@@ -31,6 +31,7 @@ static func key(plugin: String, piece_name: String) -> String:
 ## False, with a warning, for a taken or empty name or a stand-in the original's
 ## editor does not place.
 func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	var tag := "[%s] " % owner if owner != "" else ""
 	var stand_in := int(spec.get("stand_in", 0))
 	if piece_name.is_empty() or owner.is_empty() or pieces.has(key(owner, piece_name)):

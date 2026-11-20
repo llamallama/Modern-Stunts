@@ -47,10 +47,10 @@ func run(_config: Dictionary) -> Variant:
 		var spec: Dictionary = shown[pick]
 		var before: Variant = value(spec)
 		var after: Variant = await _change(spec, before)
-		if after != before:
+		if after != before and menus.game.plugins != null:
+			menus.game.plugins.set_option(plugin.id, str(spec["key"]), after)
+		elif after != before:
 			settings.set_plugin_option(plugin.id, spec["key"], after)
-			if menus.game.plugins != null:
-				menus.game.plugins.call_hook("option_changed", [plugin.id, str(spec["key"]), after])
 	return null
 
 

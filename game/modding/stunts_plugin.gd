@@ -52,10 +52,12 @@ func declare_option(key: String, spec: Dictionary) -> bool:
 	return why == ""
 
 
-## This plugin's option `key` set and saved (nothing without a Game).
+## This plugin's option `key` set and saved; option_changed runs when the
+## value is another (PluginHost.set_option).
 func set_option(key: String, value: Variant) -> void:
-	if game != null and game.settings != null:
-		game.settings.set_plugin_option(info.id, key, value)
+	if _switched_off("set_option"):
+		return
+	host.set_option(info.id, key, value)
 
 
 ## Joins hook `hook_name` with `fn` at `order` (lower runs first); false, with
@@ -125,15 +127,17 @@ func register_sim_state(object: Object) -> void:
 
 
 ## The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits)
-## when the opponent menu's `entry` {label, text, stand_in} is picked.
+## when the opponent menu's `entry` is picked (keys in simulation.md).
 func drive_opponent(fn: Callable, entry := {}) -> bool:
+	if _switched_off("drive_opponent"):
+		return false
 	return host.sim.drive_opponent(fn, info.id, entry)
 
 
 ## The race views put in the window by `make`(view: TrackView) -> a Control
 ## holding it, or null for the view alone.
 func set_race_container(make: Callable) -> bool:
-	if game == null or game.views == null:
+	if _switched_off("set_race_container") or game == null or game.views == null:
 		return false
 	return game.views.set_race_container(make, info.id)
 
@@ -163,27 +167,37 @@ func data_dir() -> String:
 ## Folder `relative` as game files above the original's, or `below` them (only
 ## what the game folder lacks); returns how many files and chunks.
 func add_data(relative := "data", below := false) -> int:
+	if _switched_off("add_data"):
+		return 0
 	return GameFiles.add_folder(info, _resolve(relative), not below)
 
 
 ## Game file `file` (such as "CARNEWC.RES") given above the original's.
 func add_file(file: String, bytes: PackedByteArray) -> void:
+	if _switched_off("add_file"):
+		return
 	GameFiles.add_bytes(info, file, bytes)
 
 
 ## Chunk `chunk` (such as "edes") of resource file `file`, above the original's.
 func add_chunk(file: String, chunk: String, bytes: PackedByteArray) -> void:
+	if _switched_off("add_chunk"):
+		return
 	GameFiles.add_chunk(info, file, chunk, bytes)
 
 
 ## Game file `file` as the layers give it now (empty when none has it); single
 ## chunks in a layer are merged into the resource file.
 func game_file(file: String) -> PackedByteArray:
+	if _switched_off("game_file"):
+		return PackedByteArray()
 	return GameFiles.bytes(game.data_dir().path_join(file))
 
 
 ## Resource file `file` as the layers give it now, null when none has it.
 func game_res(file: String) -> ResFile:
+	if _switched_off("game_res"):
+		return null
 	var p := game.data_dir().path_join(file)
 	return ResFile.load_file(p) if GameFiles.exists(p) else null
 
@@ -192,6 +206,8 @@ func game_res(file: String) -> ResFile:
 ## "cars" or "plugin"), plugin (the adding plugin's id, else "")}.
 func cars() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if _switched_off("cars"):
+		return out
 	var dir := game.data_dir()
 	for id in StuntsData.car_ids(dir):
 		var car_dir := StuntsData.car_dir(dir, id)
@@ -206,6 +222,8 @@ func cars() -> Array[Dictionary]:
 ## Car `from`'s files given as new car `to`; `texts` {name, short_name, text}
 ## sets gnam, gsna, edes. False, with a warning, on a bad id or no source.
 func copy_car(from: String, to: String, texts := {}) -> bool:
+	if _switched_off("copy_car"):
+		return false
 	var dir := game.data_dir()
 	from = from.to_upper()
 	to = to.to_upper()
@@ -238,8 +256,10 @@ func copy_car(from: String, to: String, texts := {}) -> bool:
 
 
 ## Car `id`'s shape chunks (default car0-car2) repainted by CarPaint.repaint;
-## the primitives changed, -1 with a warning when it has no shape.
+## the primitives changed, else -1 with a warning (no shape, plugin off).
 func repaint_car(id: String, fn: Callable, chunks := PackedStringArray()) -> int:
+	if _switched_off("repaint_car"):
+		return -1
 	var file := StuntsData.car_file(game.data_dir(), "ST" + id.to_upper(), ".P3S", ".3SH")
 	var res := ResFile.load_file(file) if GameFiles.exists(file) else null
 	if res == null:

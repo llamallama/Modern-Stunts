@@ -1,7 +1,8 @@
 # Command-line flags
 
-Flags go after `--`, as `stunts -- --name=value`, or `--name` for true. `game/main.gd` reads the
-flags of a launch to the title. `game/view/launch_flags.gd` reads them for the direct race.
+Flags go after `--`, as `stunts -- --name=value`, or `--name` for true. `LaunchFlags.read` reads
+them for both launches. `game/main.gd` decides from them whether to go to the title or to the
+direct race, and `LaunchFlags.parse` gives the direct race its flags.
 
 ## Debug flags in a release build
 
@@ -14,9 +15,10 @@ The race then ignores the flag.
 
 ## Relative paths
 
-`LaunchFlags.PATH_FLAGS` lists the flags that name a file or a folder. In the direct race, a
-relative path given to one of them starts at the folder the game was started in (`PWD`), not at the
-executable's folder. A launch to the title does not convert these paths. Give it absolute paths.
+`LaunchFlags.PATH_FLAGS` lists the flags that name a file or a folder. A relative path given to one
+of them starts at the folder the game was started in (`PWD`), not at the executable's folder. This
+holds for the direct race and for a launch to the title. Without `PWD` in the environment, the game
+keeps the path as given, and Godot reads it from the executable's folder.
 
 ## Title or direct race
 
@@ -85,7 +87,7 @@ which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Es
 | `click [left\|right] [X Y] [MS]` | Move to X Y (320x200 pixels), then press and release. The button is held MS milliseconds, default 100. |
 | `mouse_down [left\|right]`, `mouse_up [left\|right]` | Hold or release a button. |
 | `wait MS`, `frames N` | Let time pass. |
-| `shot FILE` | Save the window's picture as PNG after the next frame is drawn. |
+| `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
 | `quit` | End the program. |
 

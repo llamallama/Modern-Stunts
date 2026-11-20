@@ -129,11 +129,12 @@ func _run(line: String) -> void:
 		"shot":
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
-			var dir := rest.get_base_dir()
+			var file := LaunchFlags.from_start_dir(rest)
+			var dir := file.get_base_dir()
 			if dir != "":
 				DirAccess.make_dir_recursive_absolute(dir)
-			if img.save_png(rest) != OK:
-				_error("cannot save %s" % rest)
+			if img.save_png(file) != OK:
+				_error("cannot save %s" % file)
 		"log":
 			_write_log(rest)
 		"quit":

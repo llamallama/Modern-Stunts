@@ -307,7 +307,7 @@ A plugin can let a second player drive the opponent's car:
 
 ```gdscript
 # game/plugins/split_screen/main.gd
-drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1, "text": "Race a friend!]",
+drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
 	"starts_race": true, "heard_as_player": true, "picture": _picture})
 ```
 
@@ -323,7 +323,6 @@ The entry has these keys:
 
 | Key | Value |
 |---|---|
-| `label` | The entry's name |
 | `text` | Its description, with `]` between lines |
 | `stand_in` | The driver 1 to 6 that a `.RPL` names in its place. Default 1 |
 | `starts_race` | Its input starts a waiting race, as the player's does. Default false |
@@ -337,7 +336,8 @@ the original. The race is over when both cars have ended.
 
 `car_data` (filter, `func _car_data(data: CarData, car_id: String, role: String) -> CarData`) gets a
 race's car values as loaded. `role` is "player" or "opponent". A filter that changes the values makes
-its plugin a sim plugin.
+its plugin a sim plugin. Joining the hook alone does not, so it is not marked **sim** in
+[hooks.md](hooks.md). A filter that only reads the values keeps the race's high scores.
 
 `track_point` (call, sim) gets each `build_track_object` result for a probed point. The result is a
 `TrackMap.Hit` with the surface, the plane and the walls, and the hook can change it in place:

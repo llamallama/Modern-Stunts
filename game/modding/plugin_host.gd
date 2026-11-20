@@ -7,8 +7,8 @@ extends RefCounted
 const API_VERSION := 1
 ## The oldest plugin API this game still runs.
 const API_OLDEST := 1
-## plugin.cfg's layers: advisory labels; replays and the high-score rule go by
-## them (and by input_changed).
+## plugin.cfg's layers. "sim" and "track" decide replays, high scores, race
+## options and live switching (plugin-cfg.md); the others are labels.
 const LAYERS := ["input", "menu", "data", "view", "sound", "sim", "track"]
 ## The hook kinds (HOOKS).
 const AWAIT := "await"
@@ -36,8 +36,8 @@ const HOOKS := {
 	"input_frame": {"kind": CALL, "args": "input: InputRouter, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)"},
 	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device"},
 	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame"},
-	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)"},
-	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed on its settings screen (PluginSettings), saved already"},
+	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
+	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed (its settings screen or set_option), saved already; not again for the same option while its call runs"},
 	# Run in the fixed tick (SimPlugins), deterministic; joining one marked `sim`
 	# makes the plugin a sim plugin.
 	"sim_reset": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here"},
@@ -45,7 +45,7 @@ const HOOKS := {
 	"sim_after_opponent": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after opponent_op (after player_op without an opponent)"},
 	"sim_after_camera": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the camera's follow step (sub_2298C)"},
 	"sim_tick_end": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the debris, the entities and the attachments, before audio_carstate"},
-	"car_data": {"kind": FILTER, "args": "data: CarData, car_id: String, role: String", "doc": "a race's car values (simd) just loaded, role \"player\" or \"opponent\": returned changed or as they were; one that changes them is a sim plugin"},
+	"car_data": {"kind": FILTER, "args": "data: CarData, car_id: String, role: String", "doc": "a race's car values (simd) just loaded, role \"player\" or \"opponent\": returned changed or as they were; one that changes them is a sim plugin", "sim_if_changed": true},
 	"track_point": {"kind": CALL, "sim": true, "args": "hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i", "doc": "each build_track_object result (surface, plane, walls) for a point, which the callable may change"},
 	"sim_event": {"kind": CALL, "args": "event: Dictionary", "doc": "read-only, after each tick: crash, wall, landing, finish, opponent_near, penalty, piece, contact, damage (SimPlugins.EVENTS)"},
 }
@@ -126,6 +126,8 @@ var _temp_dir: DirAccess
 var _sequence := 0
 ## res://plugins/ folder -> where it came from (the game's pack or an archive).
 var _folder_source := {}
+## "<id>/<key>" of each option whose option_changed runs now (set_option).
+var _notifying := {}
 ## Race option values standing in for the settings', and who set them.
 var _race_options := {}
 var _race_options_by := 0
@@ -421,6 +423,36 @@ static func warn_spec(spec: Dictionary, keys: Dictionary, what: String, owner: S
 ## `owner`, or the plugin whose code runs now when it is "" (acting).
 static func owner_or(owner: String) -> String:
 	return owner if owner != "" else acting
+
+
+## `fn` called with `args` as plugin `owner`'s code ("" the core's), so what
+## it registers is that plugin's.
+static func call_as(owner: String, fn: Callable, args := []) -> Variant:
+	var was := acting
+	acting = owner
+	var out: Variant = fn.callv(args)
+	acting = was
+	return out
+
+
+## A Callable that runs `fn` as `owner`'s code (call_as), any arguments.
+static func owned(owner: String, fn: Callable) -> Callable:
+	return func(...args: Array) -> Variant: return call_as(owner, fn, args)
+
+
+## Plugin `id`'s option `key` saved; option_changed runs when the value is
+## another, unless that option's option_changed is running already.
+func set_option(id: String, key: String, value: Variant) -> void:
+	var info := _find(id)
+	var default: Variant = info.option_spec(key).get("default") if info != null else null
+	var before: Variant = settings.plugin_option(id, key, default)
+	settings.set_plugin_option(id, key, value)
+	var running_now := id + "/" + key
+	if (typeof(before) == typeof(value) and before == value) or _notifying.has(running_now):
+		return
+	_notifying[running_now] = true
+	call_hook("option_changed", [id, key, value])
+	_notifying.erase(running_now)
 
 
 ## `info` counts for replays and races (sim or track layers, a sim_reason,
@@ -1021,6 +1053,17 @@ func _instantiate(info: PluginInfo) -> void:
 			var near := _nearest_hook(method_name.substr(1))
 			if near != "":
 				push_warning("[%s] method %s matches no hook (did you mean _%s?)." % [info.id, method_name, near])
+	_check_layers(info)
+
+
+## Warns when what `info` registered while loading changes races but its
+## layers name neither sim nor track.
+static func _check_layers(info: PluginInfo) -> void:
+	if "sim" in info.layers or "track" in info.layers:
+		return
+	var why := info.sim_reason if not info.sim_reason.is_empty() else ("adds track pieces" if info.has_pieces else "")
+	if why != "":
+		push_warning("[%s] it %s, but its layers name neither sim nor track." % [info.id, why])
 
 
 ## How many arguments `hook_name`'s callables get (HOOKS' args, value first).

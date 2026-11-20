@@ -10,7 +10,7 @@ Kinds:
 - **call**: each callable is called and never awaited (`PluginHost.call_hook`); it must return at once.
 - **filter**: a value goes through each callable in turn (`PluginHost.filter_hook`); each gets it first and returns it, changed or as it was. A callable that returns another type is passed over with a warning (an int or float comes back as the type it went in as); in a bool filter, turning true to false ends the chain (a veto).
 
-A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes the plugin a sim plugin (no high scores, replays need it).
+A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes the plugin a sim plugin (no high scores, replays need it). A hook marked **if changed** is not a sim hook: joining it changes nothing, but a filter that returns another value makes the plugin, or the launch, count as a sim plugin's.
 
 | Hook | Kind | Sim | Plugin method |
 |---|---|---|---|
@@ -33,15 +33,15 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 | [input_frame](#input_frame) | call |  | `func _input_frame(input: InputRouter, delta: float) -> void` |
 | [action_pressed](#action_pressed) | call |  | `func _action_pressed(action: String) -> void` |
 | [action_released](#action_released) | call |  | `func _action_released(action: String) -> void` |
-| [race_input](#race_input) | filter |  | `func _race_input(input: int, tick: int) -> int` |
+| [race_input](#race_input) | filter | if changed | `func _race_input(input: int, tick: int) -> int` |
 | [option_changed](#option_changed) | call |  | `func _option_changed(plugin_id: String, key: String, value: Variant) -> void` |
-| [sim_reset](#sim_reset) | call | yes | `func _sim_reset(race: Race) -> void` |
-| [sim_before_player](#sim_before_player) | call | yes | `func _sim_before_player(race: Race) -> void` |
-| [sim_after_opponent](#sim_after_opponent) | call | yes | `func _sim_after_opponent(race: Race) -> void` |
-| [sim_after_camera](#sim_after_camera) | call | yes | `func _sim_after_camera(race: Race) -> void` |
-| [sim_tick_end](#sim_tick_end) | call | yes | `func _sim_tick_end(race: Race) -> void` |
-| [car_data](#car_data) | filter |  | `func _car_data(data: CarData, car_id: String, role: String) -> CarData` |
-| [track_point](#track_point) | call | yes | `func _track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void` |
+| [sim_reset](#sim_reset) | call | sim | `func _sim_reset(race: Race) -> void` |
+| [sim_before_player](#sim_before_player) | call | sim | `func _sim_before_player(race: Race) -> void` |
+| [sim_after_opponent](#sim_after_opponent) | call | sim | `func _sim_after_opponent(race: Race) -> void` |
+| [sim_after_camera](#sim_after_camera) | call | sim | `func _sim_after_camera(race: Race) -> void` |
+| [sim_tick_end](#sim_tick_end) | call | sim | `func _sim_tick_end(race: Race) -> void` |
+| [car_data](#car_data) | filter | if changed | `func _car_data(data: CarData, car_id: String, role: String) -> CarData` |
+| [track_point](#track_point) | call | sim | `func _track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void` |
 | [sim_event](#sim_event) | call |  | `func _sim_event(event: Dictionary) -> void` |
 
 ## menus_ready
@@ -200,7 +200,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 `func _race_input(input: int, tick: int) -> int`
 
-- Kind: filter
+- Kind: filter (if changed)
 - Arguments: `input: int, tick: int`
 - When: the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)
 
@@ -210,7 +210,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `plugin_id: String, key: String, value: Variant`
-- When: a plugin's option changed on its settings screen (PluginSettings), saved already
+- When: a plugin's option changed (its settings screen or set_option), saved already; not again for the same option while its call runs
 
 ## sim_reset
 
@@ -256,7 +256,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 `func _car_data(data: CarData, car_id: String, role: String) -> CarData`
 
-- Kind: filter
+- Kind: filter (if changed)
 - Arguments: `data: CarData, car_id: String, role: String`
 - When: a race's car values (simd) just loaded, role "player" or "opponent": returned changed or as they were; one that changes them is a sim plugin
 

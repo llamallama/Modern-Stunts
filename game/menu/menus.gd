@@ -163,7 +163,7 @@ func run() -> void:
 						elif _track_setup_error() != 0 and screens.has("track"):
 							# _do_game1: a track track_setup rejects goes to run_tracks_menu(1), the
 							# editor first, then the track menu, then the main menu
-							await screens["track"].call().run(config, 1)
+							await with_screen("track", func(menu: Object) -> Variant: return await menu.run(config, 1))
 						else:
 							await drive()
 					_:
@@ -342,7 +342,22 @@ func human_entry() -> Dictionary:
 
 ## Runs screen `id` on `cfg`; returns what its run returns.
 func open(id: String, cfg: Dictionary) -> Variant:
-	return await screens[id].call().run(cfg)
+	return await with_screen(id, func(made: Object) -> Variant: return await made.run(cfg))
+
+
+## Screen `id` made and given to `use`(screen), awaited, both as the code of
+## the plugin that put it there (PluginHost.acting); returns use's result.
+func with_screen(id: String, use: Callable) -> Variant:
+	var was := PluginHost.acting
+	PluginHost.acting = _screen_owner(id)
+	var out: Variant = await use.call(screens[id].call())
+	PluginHost.acting = was
+	return out
+
+
+func _screen_owner(id: String) -> String:
+	var host: PluginHost = game.plugins if game != null else null
+	return host.menu_changes.screen_owner(self, id) if host != null else ""
 
 
 ## stuntsmain from _do_game1: the race, OpponentTime, then the evaluation until
@@ -570,14 +585,19 @@ func run_intro_looped() -> int:
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
 	if key == 0 and screens.has("intro"):
-		var intro: Object = screens["intro"].call()
-		key = await intro.run(config)
-		await audio_unload()  # the last picture stays during the fade
-		screen.set_scene(null)
-		if intro.has_method("free_nodes"):
-			intro.free_nodes()
+		key = int(await with_screen("intro", _run_intro_screen))
 	else:
 		await audio_unload()
+	return key
+
+
+## The intro screen's run; its free_nodes once its last picture is gone.
+func _run_intro_screen(intro: Object) -> int:
+	var key: int = await intro.run(config)
+	await audio_unload()  # the last picture stays during the fade
+	screen.set_scene(null)
+	if intro.has_method("free_nodes"):
+		intro.free_nodes()
 	return key
 
 

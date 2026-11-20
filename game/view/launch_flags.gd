@@ -10,25 +10,33 @@ const PATH_FLAGS := ["data-dir", "track", "settings", "plugins-dir", "out", "seq
 		"record", "replay", "input-script"]
 
 
-static func _from_start_dir(path: String) -> String:
+## `path` from the folder the game started in (PWD) when relative.
+static func from_start_dir(path: String) -> String:
 	var start := OS.get_environment("PWD")
 	if start == "" or not path.is_relative_path():
 		return path
 	return start.path_join(path).simplify_path()
 
 
-## With `--replay=FILE` the recording loads into `recorder`, and its session's
-## flags fill in those not given now.
-static func parse(recorder: DriveRecorder) -> Dictionary:
+## Every flag as given, true without a value; PATH_FLAGS' values absolute.
+static func read() -> Dictionary:
 	var flags := {}
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--"):
 			continue
 		var parts := arg.substr(2).split("=", true, 1)
-		if Debug.ENABLED or not parts[0] in Debug.DEBUG_FLAGS:
-			flags[parts[0]] = parts[1] if parts.size() > 1 else true
-			if parts.size() > 1 and parts[0] in PATH_FLAGS:
-				flags[parts[0]] = _from_start_dir(parts[1])
+		var value: Variant = parts[1] if parts.size() > 1 else true
+		flags[parts[0]] = from_start_dir(value) if value is String and parts[0] in PATH_FLAGS else value
+	return flags
+
+
+## With `--replay=FILE` the recording loads into `recorder`, and its session's
+## flags fill in those not given now.
+static func parse(recorder: DriveRecorder) -> Dictionary:
+	var flags := read()
+	if not Debug.ENABLED:
+		for name: String in Debug.DEBUG_FLAGS:
+			flags.erase(name)
 	if Debug.ENABLED and flags.has("replay"):
 		recorder.load_replay(flags["replay"])
 		for name in recorder.replay_flags:

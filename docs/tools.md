@@ -193,8 +193,8 @@ commands are in [flags.md](flags.md).
 - `GAME`: the build, default `build/linux/stunts`.
 - `TIMEOUT`: the seconds to wait for a `send`, default 120.
 
-The script launches the game from this project's root. A launch to the title does not convert
-relative paths ([flags.md](flags.md)), so give absolute paths in commands such as `shot`.
+The script launches the game from this project's root. Relative paths, in the flags and in commands
+such as `shot`, start there ([flags.md](flags.md#relative-paths)).
 
 ### tools/dosbox.sh
 

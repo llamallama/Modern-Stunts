@@ -137,7 +137,8 @@ func set_plugin_enabled(id: String, on: bool) -> void:
 ## Arrays and Dictionaries are deep-copied both ways: a change made in place is
 ## saved only when set again.
 func plugin_option(id: String, key: String, default: Variant = null) -> Variant:
-	return _own(_cfg.get_value("plugin." + id, key, default))
+	var section := "plugin." + id
+	return _own(_cfg.get_value(section, key) if _cfg.has_section_key(section, key) else default)
 
 
 func set_plugin_option(id: String, key: String, value: Variant) -> void:

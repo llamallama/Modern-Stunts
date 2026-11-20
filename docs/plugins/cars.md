@@ -28,7 +28,8 @@ the `cars/` folders' cars and the cars of the plugins loaded so far. Each entry 
 
 ## Copy a car
 
-No shipped plugin or example calls `copy_car`. This call is an illustration:
+No shipped plugin or example calls `copy_car`. The plugin test (`game/tools/test_plugins.gd`) runs
+it, and the repaint calls below:
 
 ```gdscript
 copy_car("COUN", "XCOU", {"name": "Countach XS", "short_name": "XCOU", "text": "From a plugin]A copy.]"})
@@ -67,8 +68,7 @@ primitive in one part. It checks the rules in this order:
 | `all` | Every primitive |
 
 `CarPaint.primitives(bytes)` lists the primitives of a shape chunk with their materials and parts.
-Which material numbers a car uses depends on its shape. This snippet is an illustration that no
-shipped code uses:
+Which material numbers a car uses depends on its shape. This snippet shows the calls:
 
 ```gdscript
 var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), info.id)

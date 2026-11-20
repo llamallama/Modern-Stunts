@@ -61,6 +61,8 @@ func run(config: Dictionary) -> Variant:
 
 ## `source`'s pages: the groups of actions, then a group's, then an action's.
 func edit(source: BindingSource) -> void:
+	if source.input == null:
+		source.input = input
 	var initial := 0
 	while true:
 		var shown := []
@@ -171,9 +173,8 @@ func _action(action: String, source: BindingSource) -> void:
 func _add(action: String, source: BindingSource) -> void:
 	var binding: String = await source.capture(self, action)
 	# a page standing for other actions (real) checks clashes in its `inner`
-	var mirrored: bool = source.has_method("real")
-	var base = source.inner if mirrored else source
-	var real := str(source.real(action)) if mirrored else action
+	var base := source.inner if source.inner != null else source
+	var real := source.real(action)
 	while binding != "":
 		var bound: Array = source.bound(action)
 		if binding in bound:
@@ -221,11 +222,9 @@ func _clash_name(action: String) -> String:
 	return "%s (%s)" % [label, _group_name(action)]
 
 
-## Whether `a` and `b` on `binding` clash: clashes_on, else clashes, else true.
-func _clash(source, a: String, b: String, binding: String) -> bool:
-	if source.has_method("clashes_on"):
-		return source.clashes_on(a, b, binding)
-	return not source.has_method("clashes") or source.clashes(a, b)
+## Whether `a` and `b` on `binding` clash (BindingSource.clashes_on).
+func _clash(source: BindingSource, a: String, b: String, binding: String) -> bool:
+	return source.clashes_on(a, b, binding)
 
 
 ## A Menus.controls entry's label and greying (one without a run is greyed).
@@ -239,9 +238,9 @@ func _entry_greyed(entry: Dictionary) -> bool:
 	return not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
 
 
-## The group's actions on `source`'s pages (its actions_in, else all of them).
-func _actions_of(source, group: String) -> PackedStringArray:
-	return source.actions_in(group) if source.has_method("actions_in") else input.actions_in(group)
+## The group's actions on `source`'s pages.
+func _actions_of(source: BindingSource, group: String) -> PackedStringArray:
+	return source.actions_in(group)
 
 
 ## The Controls pages' name of the group of `action`.

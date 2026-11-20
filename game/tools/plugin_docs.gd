@@ -94,17 +94,18 @@ func _hooks() -> String:
 		"- **filter**: a value goes through each callable in turn (`PluginHost.filter_hook`); each gets it first and returns it, changed or as it was. " +
 		"A callable that returns another type is passed over with a warning (an int or float comes back as the type it went in as); " +
 		"in a bool filter, turning true to false ends the chain (a veto).\n\n" +
-		"A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes the plugin a sim plugin (no high scores, replays need it).")
+		"A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes the plugin a sim plugin (no high scores, replays need it). " +
+		"A hook marked **if changed** is not a sim hook: joining it changes nothing, but a filter that returns another value makes the plugin, or the launch, count as a sim plugin's.")
 	t += "| Hook | Kind | Sim | Plugin method |\n|---|---|---|---|\n"
 	for hook: String in PluginHost.HOOKS:
 		var h: Dictionary = PluginHost.HOOKS[hook]
-		t += "| [%s](#%s) | %s | %s | %s |\n" % [hook, _anchor(hook), h["kind"], "yes" if h.get("sim", false) else "", _code(_signature(hook))]
+		t += "| [%s](#%s) | %s | %s | %s |\n" % [hook, _anchor(hook), h["kind"], _sim_mark(h), _code(_signature(hook))]
 	t += "\n"
 	for hook: String in PluginHost.HOOKS:
 		var h: Dictionary = PluginHost.HOOKS[hook]
 		t += "## %s\n\n" % hook
 		t += "%s\n\n" % _code(_signature(hook))
-		t += "- Kind: %s%s\n" % [h["kind"], " (sim)" if h.get("sim", false) else ""]
+		t += "- Kind: %s%s\n" % [h["kind"], " (%s)" % _sim_mark(h) if _sim_mark(h) != "" else ""]
 		t += "- Arguments: %s\n" % (_code(str(h["args"])) if str(h["args"]) != "" else "none")
 		t += "- When: %s\n\n" % _md(str(h.get("doc", "")))
 	t += "## Sim events\n\nThe `event` Dictionary the `sim_event` hook gets (`SimPlugins.EVENTS`): every event has `kind`, `car` (0 the player, 1 the opponent, -1 none) and `tick`, plus the keys below. Events only notify; the race is the same with or without listeners.\n\n"
@@ -112,6 +113,13 @@ func _hooks() -> String:
 	for kind: String in SimPlugins.EVENTS:
 		t += "| `%s` | %s |\n" % [kind, _md(str(SimPlugins.EVENTS[kind]))]
 	return t
+
+
+## The Sim column of hook entry `h`: "sim", "if changed" or "".
+static func _sim_mark(h: Dictionary) -> String:
+	if h.get("sim", false):
+		return "sim"
+	return "if changed" if h.get("sim_if_changed", false) else ""
 
 
 ## The plugin method that joins `hook`; a filter returns its value's type.

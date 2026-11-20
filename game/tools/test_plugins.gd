@@ -1,6 +1,6 @@
 extends HeadlessTool
-## Switches each of res://plugins/ off, on and off; once off, nothing the host,
-## registries or game hold may still name its id or reach its object.
+## Switches each of res://plugins/ off, on and off, then tries the car and
+## option calls; once off, nothing may still name a plugin or reach it.
 
 ## Not searched: they name plugins by id by design, or lead back to the roots.
 var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
@@ -43,7 +43,83 @@ func _run() -> void:
 		_check_on(info, "switched on")
 		await _off(info)
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
+	await _check_calls(_host.found[0])
 	finish(1 if _bad else 0)
+
+
+## The car paint and option calls while on; once off, each does nothing.
+func _check_calls(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var dir := OS.get_environment("STUNTS_DIR")
+	if FileAccess.file_exists(dir.path_join("GAME1.P3S")):
+		_check_cars(plugin, dir)
+	else:
+		print("cars: skipped (no STUNTS_DIR game folder)")
+	var told := []
+	var listen := func(id: String, key: String, value: Variant) -> void:
+		told.append([id, key, value])
+		plugin.set_option(key, "again")
+	_host.add_hook("option_changed", listen, 0, info.id)
+	plugin.set_option("test.key", 1)
+	plugin.set_option("test.key", "again")
+	_expect(told == [[info.id, "test.key", 1]] and plugin.get_option("test.key") == "again",
+		"set_option: option_changed once, not re-entered: %s" % [told])
+	await _off(info)
+	var got := [plugin.drive_opponent(func(_race: Race) -> int: return 0), plugin.add_data(),
+		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
+		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"])]
+	_expect(got == [false, 0, 0, 0, false, -1], "calls after switch-off: %s" % [got])
+
+
+## Game.data_dir comes from its screen: a bare one, taken away again before
+## a switch would make it reread the files.
+func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
+	GameFiles.setup(dir)
+	_game._screen = MenuScreen.new()
+	_game._screen.data_dir = dir
+	var id := plugin.info.id
+	_expect(plugin.copy_car("COUN", "XTST", {"name": "Test car"}), "copy_car COUN to XTST")
+	var listed := plugin.cars().filter(func(c: Dictionary) -> bool: return c["id"] == "XTST")
+	_expect(listed.size() == 1 and listed[0]["name"] == "Test car" and listed[0]["plugin"] == id,
+		"cars() lists XTST as the plugin's: %s" % [listed])
+	_expect(not plugin.copy_car("COUN", "XTST"), "copy_car refuses a taken id")
+	var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), id)
+	_expect(gold >= CarPaint.FIRST_NEW and CarPaint.add_color(Color(0.85, 0.65, 0.1), id) == gold,
+		"add_color gives one new material (%d)" % gold)
+	var body := _body_material(plugin, "XTST")
+	var changed := plugin.recolor_car("XTST", {body: gold}, "paint", 0)
+	_expect(changed > 0 and gold in _body_materials(plugin, "XTST", 0),
+		"recolor_car: %d primitives, material %d to %d" % [changed, body, gold])
+	var same := plugin.repaint_car("XTST", func(p: Dictionary) -> PackedByteArray: return p["materials"])
+	_expect(same == 0, "repaint_car with the same materials changes none (%d)" % same)
+	_expect(plugin.repaint_car("NONE", func(p: Dictionary) -> PackedByteArray: return p["materials"]) == -1,
+		"repaint_car of a car without a shape: -1")
+	_game._screen.free()
+	_game._screen = null
+
+
+## The first paint material of car `car`'s body (car0) in paint job 0.
+func _body_material(plugin: StuntsPlugin, car: String) -> int:
+	var mats := _body_materials(plugin, car, 0)
+	return mats[0] if not mats.is_empty() else -1
+
+
+func _body_materials(plugin: StuntsPlugin, car: String, paint: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	var res := plugin.game_res("ST%s.P3S" % car)
+	if res == null or not res.chunks.has("car0"):
+		return out
+	for prim: Dictionary in CarPaint.primitives(res.chunks["car0"]):
+		if prim["part"] == "paint":
+			out.append(prim["materials"][paint])
+	return out
+
+
+func _expect(ok: bool, what: String) -> void:
+	print("%s %s" % ["ok" if ok else "FAIL", what])
+	if not ok:
+		_bad += 1
 
 
 func _check_on(info: PluginInfo, when: String) -> void:

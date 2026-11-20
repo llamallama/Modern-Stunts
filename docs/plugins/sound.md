@@ -61,9 +61,10 @@ func _crashed(event: Array) -> void:
 
 ## Playing sounds
 
-- `play(stream, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer` plays a stream (from
-  `load_sound`) over the game's sound, while the sound effects are on. It returns null when the
-  sound does not play. At most 16 sounds play at once, and the oldest stops for a new one. The game
+- `play(stream, volume_db := 0.0, pitch := 1.0, owner := "") -> AudioStreamPlayer` plays a stream
+  (from `load_sound`) over the game's sound, while the sound effects are on. It returns null when
+  the sound does not play. The sound stops when its owner is switched off. The default owner is the
+  plugin whose code runs now. At most 16 sounds play at once, and the oldest stops for a new one. The game
   frees the player when the sound ends. Keep the player only to pass it to the calls below.
 - `stop(player, delay := 0.0)` stops a sound, and `fade_out(player, seconds := 0.1, delay := 0.0)`
   fades it out. `stop_looping(player)` lets a looping stream play on to its end. `playing(player)`

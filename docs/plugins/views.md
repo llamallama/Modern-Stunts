@@ -47,7 +47,7 @@ This wrap is from `game/plugins/split_screen/main.gd`:
 ```gdscript
 game.views.replace("hud", func(view: TrackView, base: Callable) -> Hud:
 	var hud: Hud = base.call(view)
-	hud.finish_at_once = view.launch_flags.has("human-opponent") and view.launch_flags.has("opponent")
+	hud.finish_at_once = view.human_opponent()
 	return hud, info.id)
 ```
 
@@ -60,6 +60,10 @@ views.replace("car_view", func(_view: TrackView, _index: int, _previous: Callabl
 
 Several plugins can replace the same entry. In load order, each one wraps the one before it. When a
 plugin is switched off, the entry is built again from the game's own, with the other plugins' wraps.
+
+The game runs each `make`, model `make`, camera `place` and race container `make` as the code of
+the plugin that registered it. So what such a callable registers belongs to that plugin
+([lifecycle.md](lifecycle.md#ownership)).
 
 ### Notes per entry
 
@@ -78,6 +82,9 @@ plugin is switched off, the entry is built again from the game's own, with the o
   class of your own. `TrackMesh` and `ShapeMesh` themselves never change.
 - `dashboard`: `game/plugins/boost/` wraps it. It returns a subclass and copies the made dashboard's
   script variables into it.
+- `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
+  original stops the timers only when the race is over. `game/plugins/split_screen/` sets it for a
+  second player's race.
 
 ## Models per track element or terrain
 
@@ -300,7 +307,7 @@ set_race_container(_contain)            # feature "race_container"
 
 func _contain(view: TrackView) -> Control:
 	_split = null
-	if not view.launch_flags.has("human-opponent") or not view.launch_flags.has("opponent"):
+	if not view.human_opponent():
 		return null
 	var keys := {}
 	for action: String in CAMERA:
@@ -313,6 +320,10 @@ func _contain(view: TrackView) -> Control:
 The game calls `make(view)` as each race's view goes into the window. Return a Control to put in the
 view's place. The Control must hold the view, for example in a SubViewport with its own world. Return
 null to put the view in the window alone. One plugin holds the container at a time.
+
+The race is not made yet when `make(view)` runs. `view.human_opponent()` says whether a second
+player drives the opponent's car, which is the opponent menu's own entry. Once the race is made,
+`view.race.human_opponent` says the same.
 
 Inside the container, after the view is in the tree and its race is made, call
 `view.add_seat_view(1, keys, parent)`. It makes a second `TrackView` of the same race, from the

@@ -86,7 +86,7 @@ func _rebuild(entry: String) -> void:
 	var fn: Callable = _defaults[entry]
 	var layers: Array = _layers.get(entry, _NONE)
 	for layer: Array in layers:
-		fn = (layer[0] as Callable).bind(fn)
+		fn = PluginHost.owned(layer[1], layer[0]).bind(fn)
 	_entries[entry] = fn
 	if layers.is_empty():
 		_owners.erase(entry)
@@ -228,7 +228,7 @@ static func _top(table: Dictionary, key: Variant) -> Array:
 ## For a renderer to wrap; an empty Callable for none.
 func piece_model_of(piece_key: String) -> Callable:
 	var entry: Array = _top(_piece_models, piece_key)
-	return entry[0] if not entry.is_empty() else Callable()
+	return PluginHost.owned(entry[1], entry[0]) if not entry.is_empty() else Callable()
 
 
 func has_models() -> bool:
@@ -250,7 +250,7 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 	if entry.is_empty() or not (entry[0] as Callable).is_valid():
 		return null
 	info.make_read_only()
-	var node: Variant = (entry[0] as Callable).call(info)
+	var node: Variant = PluginHost.call_as(entry[1], entry[0], [info])
 	if node is Node3D:
 		return node
 	push_warning("%s%s: made no Node3D; the original's drawing used." % [_tag(entry[1]), what])
@@ -296,7 +296,7 @@ func set_race_container(make: Callable, owner := "") -> bool:
 func contain_race(view: TrackView) -> Control:
 	if race_container.is_empty():
 		return null
-	var made: Variant = race_container["make"].call(view)
+	var made: Variant = PluginHost.call_as(race_container["owner"], race_container["make"], [view])
 	if made == null or made is Control:
 		return made
 	push_warning("%sthe race container gave no Control; the race alone in the window." % _tag(str(race_container["owner"])))

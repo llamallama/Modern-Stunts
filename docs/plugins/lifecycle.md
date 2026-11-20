@@ -93,12 +93,18 @@ Every entry a plugin puts in a registry is recorded with an owner. The entries a
 The owner is the id given to the call. Without one, it is the plugin whose code runs now,
 `PluginHost.acting`.
 
-The host sets `acting` while it runs a plugin's `_plugin_loaded`, its `_plugin_unloading`, a hook
-callable, a sound listener, a sim hook callable, or a menu entry's `run`, `label` or `greyed`
-callable. It does not set `acting` in the plugin's own signal handlers, timers, tweens or deferred
-calls. It also does not set it in the callables the view registry calls, such as an entry's `make`,
-a model's `make` or a camera's `place`. While an AWAIT callable awaits, other code can run with
-`acting` still naming that plugin.
+The host sets `acting` while it runs a plugin's code:
+
+- Its `_plugin_loaded` and `_plugin_unloading`.
+- A hook callable, a sim hook callable or a sound listener.
+- A menu entry's `run`, `label` or `greyed` callable.
+- A screen of `Menus.screens` that the plugin put there: its callable and the object's `run`.
+- A callable of the view registry: an entry's `make`, a model's `make`, a camera's `place` and the
+  race container's `make`.
+
+It does not set `acting` in the plugin's own signal handlers, timers, tweens or deferred calls.
+While an AWAIT callable or a screen awaits, other code can run with `acting` still naming that
+plugin.
 
 The calls on `StuntsPlugin` pass `info.id` themselves. When you call a registry directly, such as
 `game.views`, `game.sounds`, `game.input`, `game.controllers` or `CarPaint`, pass `info.id` as the
@@ -214,12 +220,13 @@ a read-only Dictionary with these keys:
 | `car` | The player's car id |
 | `opponent` | 0 for none, else the driver 1-6 |
 | `opponent_car` | The opponent's car id, `""` without an opponent |
-| `replay` | True for a replay |
+| `replay` | True for a replay, the idle demo included |
 | `demo` | True for the idle demo |
 | `ticks` | `race_resume` and `race_end` only: the race's tick |
 | `end_kind` | `race_end` only: 1 a crash, 2 into water, 3 the finish, 4 Esc, the time limit or a full replay buffer, 0 none |
 | `finished` | `race_end` only: true for the finish |
 
-`race_end` comes once after each `race_start`, `race_restart` and `race_resume`, and after the idle
-demo. Nothing these hooks do changes the race. A plugin that needs to change the race is a sim
+`race_end` comes once after each `race_start`, `race_restart` and `race_resume`, with `replay`
+false. It also comes after the idle demo, with `replay` and `demo` true. Other replays have no
+`race_end`. Nothing these hooks do changes the race. A plugin that needs to change the race is a sim
 plugin ([simulation.md](simulation.md)).

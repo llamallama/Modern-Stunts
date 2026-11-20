@@ -239,6 +239,13 @@ func _flags() -> Dictionary:
 	return _flag_cache
 
 
+## A second player drives the opponent's car (the opponent menu's own entry);
+## known before the race is made, then Race.human_opponent.
+func human_opponent() -> bool:
+	var flags := _flags()
+	return flags.has("human-opponent") and int(flags.get("opponent", 0)) > 0
+
+
 func _rec_event(code: String) -> void:
 	if Debug.ENABLED and _flags().has("record"):
 		_recorder.add_event(code)
@@ -322,7 +329,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if opp_car != null:
 			opp_car = plugins.sim.filter_car(opp_car, opp_id, "opponent")
 	race = Race.new(map, car, driver, opp_car)
-	race.human_opponent = flags.has("human-opponent")
+	race.human_opponent = human_opponent()
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
 		race_plugins = plugins.sim_plugin_versions()

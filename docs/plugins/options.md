@@ -60,8 +60,10 @@ set_option("starts", int(get_option("starts", 0)) + 1)
 `get_option(key)` without a default falls back to the declared default. The settings file keeps
 Godot Variants, so convert a value to the type you expect with `int()`, `bool()` or `str()`.
 
-`set_option` saves at once. It does not run `option_changed`. It stores any key, declared or not,
-but only declared keys show on the settings screen. Arrays and Dictionaries come back as copies, so
+`set_option` saves at once. When the value is another than before, it runs `option_changed`, as
+the settings screen does. A `set_option` of the same option from inside its own `option_changed`
+call saves without running the hook again. `set_option` stores any key, declared or not, but only
+declared keys show on the settings screen. Arrays and Dictionaries come back as copies, so
 change the copy and set it again.
 
 `get_option` is cheap enough to call each frame or tick.

@@ -165,6 +165,7 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
 	if plugin_camera >= 0:
 		# the frame with the cars placed; race_frame gets it after the picture
-		var pose: Variant = (_plugin_cameras()[plugin_camera]["place"] as Callable).call(_view.plugin_views.frame(false))
+		var cam: Dictionary = _plugin_cameras()[plugin_camera]
+		var pose: Variant = PluginHost.call_as(cam["owner"], cam["place"], [_view.plugin_views.frame(false)])
 		if pose is Transform3D:
 			camera.global_transform = pose

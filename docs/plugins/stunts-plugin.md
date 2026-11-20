@@ -44,7 +44,7 @@ Option `key` as [options] declares one (plugin-cfg.md), only while loaded; false
 
 `func set_option(key: String, value: Variant) -> void`
 
-This plugin's option `key` set and saved (nothing without a Game).
+This plugin's option `key` set and saved; option_changed runs when the value is another (PluginHost.set_option).
 
 ## add_hook
 
@@ -102,7 +102,7 @@ Track piece `piece_name` for the editor's plugin pages; tracks keep it in a .TRX
 
 `func drive_opponent(fn: Callable, entry := {}) -> bool`
 
-The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when the opponent menu's `entry` {label, text, stand_in} is picked.
+The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when the opponent menu's `entry` is picked (keys in simulation.md).
 
 ## set_race_container
 
@@ -174,7 +174,7 @@ Car `from`'s files given as new car `to`; `texts` {name, short_name, text} sets 
 
 `func repaint_car(id: String, fn: Callable, chunks := PackedStringArray()) -> int`
 
-Car `id`'s shape chunks (default car0-car2) repainted by CarPaint.repaint; the primitives changed, -1 with a warning when it has no shape.
+Car `id`'s shape chunks (default car0-car2) repainted by CarPaint.repaint; the primitives changed, else -1 with a warning (no shape, plugin off).
 
 ## recolor_car
 

@@ -66,7 +66,7 @@ func _plugin_loaded() -> void:
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
-	drive_opponent(_opponent_input, {"label": "Player 2", "stand_in": 1, "text": "Race a friend!]",
+	drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
 		"starts_race": true, "heard_as_player": true, "picture": _picture})
 	set_race_container(_contain)
 	register_sim_state(_stats)
@@ -77,14 +77,14 @@ func _plugin_loaded() -> void:
 	# a split race's timers: each car's finish time as soon as it has finished
 	game.views.replace("hud", func(view: TrackView, base: Callable) -> Hud:
 		var hud: Hud = base.call(view)
-		hud.finish_at_once = view.launch_flags.has("human-opponent") and view.launch_flags.has("opponent")
+		hud.finish_at_once = view.human_opponent()
 		return hud, info.id)
 
 
 ## Split ("columns") when Player 2 drives the opponent's car, else null (alone).
 func _contain(view: TrackView) -> Control:
 	_split = null
-	if not view.launch_flags.has("human-opponent") or not view.launch_flags.has("opponent"):
+	if not view.human_opponent():
 		return null
 	var keys := {}
 	for action: String in CAMERA:

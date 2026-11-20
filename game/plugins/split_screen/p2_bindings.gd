@@ -2,12 +2,10 @@ extends BindingSource
 ## Player 2's Controls pages: player 1's actions listed, each standing for its
 ## player 2 copy ("mirrors"), whose bindings `inner` (PlayerBindings) keeps.
 
-var inner
-var input: InputRouter
 var _copy := {}
 
 
-func _init(inner_source, router: InputRouter, page_title: String) -> void:
+func _init(inner_source: BindingSource, router: InputRouter, page_title: String) -> void:
 	inner = inner_source
 	input = router
 	title = page_title

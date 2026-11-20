@@ -162,6 +162,9 @@ knowing each other. Its keys are `car`, `paint`, `transmission`, `opponent`, `hu
 A screen that wraps another plugin's screen keeps calling that plugin's callable. List that plugin
 in `depends`, so it cannot be switched off first.
 
+The game makes and runs a screen as the code of the plugin that put its callable there
+(`Menus.with_screen`). So what the screen registers belongs to that plugin and goes with it.
+
 ## The main menu
 
 `Menus.menu_buttons` lists the screen id of each main menu button in the original's order,
@@ -214,7 +217,7 @@ and `text`. `text` is a Callable that gives a MISC.PRE text by id, such as `"elt
 A plugin that drives the opponent's car with `drive_opponent`
 ([simulation.md](simulation.md)) gets a seventh entry on the opponent menu, after the six
 drivers. The entry Dictionary's keys are on that page. The menu shows the entry's `text`, with `]`
-between lines, and the picture of its `stand_in` driver. The menus do not draw `label`.
+between lines, and the picture of its `stand_in` driver.
 
 An optional `picture` key draws the entry's picture instead of the stand-in's:
 
