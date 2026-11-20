@@ -52,15 +52,14 @@ func refresh_pose(snap: bool) -> void:
 		_cam_prev = _cam_cur
 
 
-## handle_ingame_kb_shortcuts: C (not while waiting to start), F1-F4 as
-## "1"-"4", D the dashboard, T follows the opponent (followOpponentFlag).
+## handle_ingame_kb_shortcuts: C (not in the intro: game_replay_mode 1), F1-F4
+## as "1"-"4", D the dashboard, T follows the opponent (followOpponentFlag).
 func key(code: String) -> void:
 	var race := _view.race
 	var rig := _view.rig
-	var waiting := race.state.intro_active or (race.state.input_mode == 0 and not race.state.replaying)
 	match code:
 		"c":
-			if not waiting:
+			if not race.state.intro_active:
 				var cams := _plugin_cameras()
 				if plugin_camera >= 0 and plugin_camera + 1 < cams.size():
 					set_plugin_camera(plugin_camera + 1)

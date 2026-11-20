@@ -669,9 +669,10 @@ func _process_drive(delta: float) -> void:
 				if _recorder.tick % 20 == 19:
 					_rec_save()
 		_recorder.tick += 1
-		if not race.state.intro_active and (race.state.input_mode != 0 or race.starts_race(tick_input, router.tick_plugin_bits)):
-			# replay_unk2: the tick's input into the replay buffer
-			var r := race.record(tick_input, router.tick_plugin_bits)
+		var intro := race.state.intro_active
+		if intro or race.state.input_mode != 0 or race.starts_race(tick_input, router.tick_plugin_bits):
+			# replay_unk2: the tick's input into the replay buffer, 0 in the intro
+			var r := race.record(0 if intro else tick_input, 0 if intro else router.tick_plugin_bits)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -831,6 +832,7 @@ func _escape_to_replay() -> void:
 ## Stopped over the last picture; game_recordedframes is the ticks driven.
 func enter_replay() -> void:
 	race.state.replaying = true
+	race.state.intro_active = false  # game_replay_mode 2 ends the intro's mode 1
 	replay_stopped = true
 	replay_fast = false
 	replay_recorded = race.rpl.size()
@@ -1043,9 +1045,10 @@ func _race_action(action: String, keycode: Key) -> void:
 				_rec_event(code)
 				drive_camera.key(code)
 		"race_escape":
-			# handle_ingame_kb_shortcuts: Esc is update_crash_state(4, 0)
+			# handle_ingame_kb_shortcuts: Esc is update_crash_state(4, 0), not in the intro
 			if from_menu and not halted and race != null and not race.state.replaying:
-				race.leave()
+				if not race.state.intro_active:
+					race.leave()
 				_escape_to_replay()
 		"debug_reset":
 			if _drive and Debug.ENABLED and not _recorder.replaying:
