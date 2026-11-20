@@ -134,21 +134,22 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	return cfg.save(target)
 
 
-## Why this replay cannot play with the plugins running, one line each; "" when
-## it can. Pieces and options are checked only once the plugins match.
+## Why this replay cannot play with the plugins running, one line each ("Name:
+## On" or "Name: Off"); "" when it can. Pieces and options come once they match.
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
 		var want := str(plugins[id])
 		var info := host.info_of(id) if host != null else null
+		var name := info.name if info != null else id
 		if info == null or info.plugin == null:
-			lines.append("%s %s (not on)" % [id, want])
+			lines.append("%s: On" % name)
 		elif PluginHost.replay_version(info) != want:
-			lines.append("%s %s (on: %s)" % [id, want, PluginHost.replay_version(info)])
+			lines.append("%s %s: On" % [name, want])  # another version is on
 	var now := host.sim_plugin_versions() if host != null else {}
 	for id: String in now:
 		if not plugins.has(id):
-			lines.append("%s %s (on, not in it)" % [id, now[id]])
+			lines.append("%s: Off" % host.info_of(id).name)
 	if host != null and lines.is_empty():
 		lines.append_array(TrackRegistry.missing_pieces(host, track))
 		lines.append_array(host.race_option_problem(options, plugins))
