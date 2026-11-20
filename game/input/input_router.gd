@@ -108,7 +108,7 @@ var menus_on := false
 ## Looked up in order; the editor puts "editor" first, the replay panel
 ## "camera" and "replay".
 var menu_groups := PackedStringArray(["menu"])
-## ReadLine: each key gives its own code.
+## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
 ## With its modifiers, for a page that waits for a key to bind.
 var last_key := 0
@@ -570,6 +570,8 @@ func update(delta: float) -> void:
 		var on := held(action)
 		if on != bool(_was.get(action, false)):
 			_was[action] = on
+			if text_entry:
+				continue  # keys typed into a text box press no action
 			if on:
 				_pressed[action] = true
 			else:

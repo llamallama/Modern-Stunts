@@ -137,7 +137,7 @@ func update_timer() -> void:
 		if _seatbelt_font != null:
 			for line in [[_seatbelt_sprite, _demo_texts[0], 0xAA], [_replay_sprite, _demo_texts[1], 0xB6]]:
 				if line[1] != "":
-					_show_text(line[0], _seatbelt_font, line[1], (320 - _seatbelt_font.text_width(line[1])) >> 1, line[2])
+					_show_centred(line[0], line[1], line[2])
 		return
 	if _view.race.state.replaying:
 		# draw_ingame_text, game_replay_mode 2: "rpl" blinks, half of each second;
@@ -150,9 +150,7 @@ func update_timer() -> void:
 		# draw_ingame_text: "epre" while waiting at the start line, not during the
 		# start sequence (replay mode 1)
 		if not _view.race.state.intro_active and _seatbelt_font != null and _seatbelt_text != "":
-			var width := _seatbelt_font.text_width(_seatbelt_text)
-			var x := (320 - width) >> 1
-			_show_text(_seatbelt_sprite, _seatbelt_font, _seatbelt_text, x, 0x5A)
+			_show_centred(_seatbelt_sprite, _seatbelt_text, 0x5A)
 		return
 	# elapsed_time1 + elapsed_time2 (game_frame here). DEVIATION: after race over
 	# the timer holds the finish time, where the original leaves for evaluation
@@ -195,10 +193,16 @@ func update_messages() -> void:
 		_show_centred(_penalty_sprite, _penalty_text + GameFont.format_time(guide.penalty_time, _view.race.state.fps), 0x66)
 
 
-## font_op2_alt + intro_draw_text in FONTDEF.
+## font_op2_alt + intro_draw_text in FONTDEF; in a view narrower than the text
+## (never 4:3), shrunk to the view's width about its own centre.
 func _show_centred(sprite: TextureRect, text: String, y: int) -> void:
 	var width := _seatbelt_font.text_width(text)
 	_show_text(sprite, _seatbelt_font, text, (320 - width) >> 1, y)
+	var view_w := _view.get_viewport().get_visible_rect().size.x
+	var full := sprite.size
+	if full.x > view_w:
+		sprite.size = full * (view_w / full.x)
+		sprite.position = Vector2(0.0, sprite.position.y + (full.y - sprite.size.y) / 2.0)
 
 
 ## sprite_putimage_transparent: index 0xFF left out.
@@ -216,7 +220,7 @@ func _show_sprite(sprite: TextureRect, id: String, x: int, y: int) -> void:
 	var view := _view.get_viewport().get_visible_rect().size
 	var pixel := _original_pixel()
 	sprite.size = Vector2(shape.width * pixel.x, shape.height * pixel.y)
-	sprite.position = Vector2((view.x - 320.0 * pixel.x) / 2.0 + x * pixel.x, y * pixel.y)
+	sprite.position = Vector2(_inside(view.x, (view.x - 320.0 * pixel.x) / 2.0 + x * pixel.x, sprite.size.x), y * pixel.y)
 	sprite.visible = true
 
 
@@ -240,8 +244,14 @@ func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: in
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
 	sprite.size = Vector2(w * px.x, h * px.y)
-	sprite.position = Vector2((view.x - 320.0 * px.x) / 2.0 + x * px.x, y * px.y)
+	sprite.position = Vector2(_inside(view.x, (view.x - 320.0 * px.x) / 2.0 + x * px.x, sprite.size.x), y * px.y)
 	sprite.visible = true
+
+
+## `x` moved so that `width` from it stays within a view `view_w` wide (a view
+## narrower than 4:3 crops the 320-wide picture's sides).
+static func _inside(view_w: float, x: float, width: float) -> float:
+	return clampf(x, 0.0, view_w - width) if width <= view_w else x
 
 
 ## Refills the texture in place when size and format match.

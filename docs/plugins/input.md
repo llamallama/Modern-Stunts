@@ -46,6 +46,8 @@ and come back with the plugin.
 - `just_pressed(action)` and `just_released(action)` are true in the frame where the action changed.
 - The `action_pressed` and `action_released` call hooks run once a frame for each action that
   changed. That includes the core's actions and the plugins' actions.
+- While a text box takes typing (`text_entry`, a dialog's name box), no action is pressed or
+  released. The keys reach only the box, and `held` stays true for a key held down.
 
 These calls are for the view and the menus. The race must never read them
 ([below](#actions-in-the-race)).

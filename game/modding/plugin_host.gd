@@ -34,8 +34,8 @@ const HOOKS := {
 	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
 	"input_frame": {"kind": CALL, "args": "input: InputRouter, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)"},
-	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device"},
-	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame"},
+	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing"},
+	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame; none while a text box takes typing"},
 	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
 	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed (its settings screen or set_option), saved already; not again for the same option while its call runs"},
 	# Run in the fixed tick (SimPlugins), deterministic; joining one marked `sim`

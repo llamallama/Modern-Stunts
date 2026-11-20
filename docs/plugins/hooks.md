@@ -186,7 +186,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `action: String`
-- When: an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device
+- When: an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing
 
 ## action_released
 
@@ -194,7 +194,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `action: String`
-- When: an action let go this frame
+- When: an action let go this frame; none while a text box takes typing
 
 ## race_input
 
