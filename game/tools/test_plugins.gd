@@ -45,6 +45,7 @@ func _run() -> void:
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
+	_check_scales()
 	finish(1 if _bad else 0)
 
 
@@ -90,6 +91,22 @@ func _check_music(info: PluginInfo) -> void:
 	await _off(info)
 	var gone := not is_instance_valid(player) or player.is_queued_for_deletion()
 	_expect(waits and gone, "play_music: held after the music comes on %s, gone with its owner %s" % [waits, gone])
+
+
+## A timed scale beats a lasting one set meanwhile, which follows when it ends.
+func _check_scales() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	car.set_power(128, 2)
+	car.set_power(200)
+	car.set_brakes(64, 1)
+	var during := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var after_one := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var got := [during, after_one, car.power_scale, car.grip_scale]
+	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

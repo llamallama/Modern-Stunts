@@ -130,10 +130,7 @@ func after_camera(race: Race) -> void:
 
 func tick_end(race: Race) -> void:
 	for car in race.cars:
-		if car.grip_ticks > 0:
-			car.grip_ticks -= 1
-			if car.grip_ticks == 0:
-				car.grip_scale = car.grip_back
+		car.count_scales()
 	_step_entities(race)
 	_step_attachments(race)
 	for i in race.cars.size():

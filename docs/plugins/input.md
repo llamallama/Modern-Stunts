@@ -80,15 +80,15 @@ this launch's bits by the actions' names.
 A tick value is a number per tick, such as a stick's position. It takes several plugin bits:
 
 ```gdscript
-# game/plugins/analog_steering/main.gd
-game.input.add_tick_value(STEER_VALUE, STEER_BITS, info.id)          # in _plugin_loaded: 8 bits
+# game/plugins/analog_controls/main.gd
+game.input.add_tick_value(STEER[player], STEER_BITS, info.id)        # in _plugin_loaded: 8 bits
 
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	...
-	input.set_tick_value(STEER_VALUE, _stick_value(pads, "race_right", DEAD_ZONE))
+	input.set_tick_value(STEER[player], steer)
 
 # in the routine layer, from the tick's recorded bits
-var raw := game.input.tick_value(value, STEER_BITS, car.state.plugin_bits)
+var raw := game.input.tick_value(STEER[0], STEER_BITS, car.state.plugin_bits)
 ```
 
 - `add_tick_value(name, width, owner)` takes `width` bits, from 1 to 32. The sidecar names them
@@ -172,9 +172,10 @@ checks look there. Null means the source itself.
 scripted launch, so check it before use. Bindings are by button place, so one table serves every
 controller. A plugin action's `pad` names are its defaults until the player changes them.
 
-- `stick(action, dead_zone) -> [found, value]` reads the stick bound to `action` (its `"<axis>+"`
-  binding). It takes the controller whose stick moved furthest, and gives -1 to 1 past the dead zone.
-  It leaves out controllers whose `action` is routed away to another player.
+- `stick(action, dead_zone) -> [found, value]` reads the sticks and triggers bound to `action`:
+  `"<axis>+"` and `"<axis>-"` bindings, `"lefttrigger"` and `"righttrigger"`. It takes the one that
+  moved furthest, and gives -1 to 1 past the dead zone. A trigger gives 0 to 1. It leaves out
+  controllers whose `action` is routed away to another player.
 - `rumble(weak, strong, seconds, device := -1)` and `stop_rumble(device := -1)` drive the motors.
   `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
   controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles

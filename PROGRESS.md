@@ -100,12 +100,12 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
   - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
-  - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
+  - Sim plugin tools: per-car grip, engine power and brakes, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
   - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, race options); a mismatching one is refused with a dialog
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces
-  - Analog steering plugin (off by default, sim plugin): the wheel towards the stick's angle at the original's per-tick steps, a dead zone per player
+  - Analog controls plugin (off by default, sim plugin): the stick steers and the triggers press accelerator and brake part way, each with its own switch
   - Boost plugin (off by default, sim plugin): stunts fill a meter; boosting widens and shakes the view, blurs its edges, pegs the needle and rumbles
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
