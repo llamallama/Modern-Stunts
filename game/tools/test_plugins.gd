@@ -44,6 +44,7 @@ func _run() -> void:
 		await _off(info)
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	await _check_calls(_host.found[0])
+	await _check_music(_host.found[0])
 	finish(1 if _bad else 0)
 
 
@@ -70,6 +71,25 @@ func _check_calls(info: PluginInfo) -> void:
 		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
 		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"])]
 	_expect(got == [false, 0, 0, 0, false, -1], "calls after switch-off: %s" % [got])
+
+
+## Music held by set_paused stays held when the music comes on, and is freed
+## with its owner. Game is outside the tree here, so nothing may play.
+func _check_music(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	_game.settings.set_music(0)
+	var tone := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(800)
+	tone.data = silence
+	var player := _game.sounds.play_music(tone, 0.0, Callable(), info.id)
+	_game.sounds.set_paused(player, true)
+	_game.settings.set_music(1)
+	_game.sounds.set_music(1)
+	var waits := player != null and not player.playing
+	await _off(info)
+	var gone := not is_instance_valid(player) or player.is_queued_for_deletion()
+	_expect(waits and gone, "play_music: held after the music comes on %s, gone with its owner %s" % [waits, gone])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

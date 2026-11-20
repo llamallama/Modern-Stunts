@@ -98,7 +98,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
   - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered
   - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
-  - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
+  - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
   - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
   - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, race options); a mismatching one is refused with a dialog
@@ -110,6 +110,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
+  - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
