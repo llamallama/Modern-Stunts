@@ -6,7 +6,7 @@ extends BindingSource
 ## Add: a box asks for a button or a stick direction (ControlsMenu adds it, or takes it off, or asks
 ## about one bound elsewhere); Esc (a key, or a controller's button for it) or 5 seconds of nothing
 ## leaves it as it was. Another player's copies of an action (add_action's "mirrors") are left to a
-## page of their own (the split screen plugin's Player 2 controls). PlayerBindings shows it beside the
+## page of their own (a plugin's other player's controls). PlayerBindings shows it beside the
 ## keyboard's on one page (begin_capture, poll_capture, end_capture). No flags or env vars.
 
 var plugin: Controllers
@@ -36,7 +36,7 @@ func remove(action: String, binding: String) -> void:
 
 
 ## The group's actions on these pages: all but another player's copies of an action (add_action's
-## "mirrors": a split screen's player 2), which a page of their own edits.
+## "mirrors": a plugin's other player), which a page of their own edits.
 func actions_in(group: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	for action in plugin.input.actions_in(group):
@@ -112,7 +112,7 @@ func end_capture(screen: MenuScreen, got: Array) -> void:
 
 
 ## Actions `a` and `b` on one button clash only when some connected controller gives both
-## (InputRouter.routed_action: a split screen's controllers each give one player's actions); with
+## (InputRouter.routed_action: controllers a plugin routes each give one player's actions); with
 ## none connected they do.
 func clashes(a: String, b: String) -> bool:
 	var devices: Array = plugin.devices()

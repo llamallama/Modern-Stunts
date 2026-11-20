@@ -5,11 +5,11 @@ extends RefCounted
 ## (Dialog.show), screen "controls". No flags or env vars.
 ##   Controls      the controllers connected (greyed), Rumble and Lights (Game.controllers, none in a
 ##                 scripted launch), Menus.controls' entries: plugins' settings, the game's Keys and
-##                 buttons ("player_1": PlayerBindings, Player 1 controls with a player 2), plugins'
-##                 binding pages (split screen's Player 2 controls), Done
+##                 buttons ("player_1": PlayerBindings, "<name> controls" with player 1 named: InputRouter.player_label), plugins'
+##                 binding pages (a plugin's other player's), Done
 ##   bindings (edit, for a player's keys and buttons and any binding source a plugin gives): a list of
 ##   groups (race, camera, replay panel, menus, track editor, window, plugins' actions), the player's settings
-##   (Menus.controls' entries with the source's player: the analog steering plugin's dead zone) and
+##   (Menus.controls' entries with the source's player: a plugin's stick setting) and
 ##   all back to the defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
 ##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
 ##   action picked: its bindings one a line (PER_PAGE at a time, "More"), Add, Done; a binding picked
@@ -26,7 +26,7 @@ extends RefCounted
 ## either they always are), actions_in(group)
 ## -> PackedStringArray (the group's actions on its pages; without it InputRouter.actions_in's),
 ## reset_actions(actions) (only those back to their defaults) and real(action) with `inner` (a page
-## whose entries stand for other actions, kept by the source `inner`: a split screen's player 2,
+## whose entries stand for other actions, kept by the source `inner`: a plugin's other player,
 ## add_action's "mirrors"; its clashes are looked for in `inner` under the real names). With another
 ## player's copies of actions there, the player's page is Player 1 controls and leaves the copies out. The
 ## keyboard's (KeyBindings, inside PlayerBindings) keeps its keys through InputRouter (settings.cfg [input]); every action,
@@ -237,16 +237,17 @@ func _add(action: String, source: BindingSource) -> void:
 
 
 ## A clashing action as the clash box names it: its label and group, another player's copy in the
-## group of the action it copies ("Player 2: brake (Race)"), the player's own action "Player 1: ..."
-## while another player's copies are there.
+## group of the action it copies ("Player 2: brake (Race)"), the player's own action with player 1's
+## name (InputRouter.player_label) while another player's copies are there.
 func _clash_name(action: String) -> String:
 	var of := str(input.actions[action].get("mirrors", ""))
 	if of != "" and input.actions.has(of):
 		return "%s (%s)" % [input.label(action), _group_name(of)]
 	var label := input.label(action)
+	var player := input.player_label(1)
 	for other: String in input.order:
-		if str(input.actions[other].get("mirrors", "")) == action:
-			label = "Player 1: " + label
+		if player != "" and str(input.actions[other].get("mirrors", "")) == action:
+			label = "%s: %s" % [player, label]
 			break
 	return "%s (%s)" % [label, _group_name(action)]
 

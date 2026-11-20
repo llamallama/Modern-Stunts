@@ -103,11 +103,13 @@ const HOOKS := {
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
 	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)"},
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only"},
-	"seat_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a split screen's second view (SplitView, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only"},
+	"seat_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race's seat view (TrackView.add_seat_view, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only"},
 	"camera_changed": {"kind": CALL, "args": "camera: Dictionary", "doc": "a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from_* (PluginViews)"},
+	"camera_mode": {"kind": FILTER, "args": "mode: int, seat: int", "doc": "a race view's camera mode about to be set (DriveCamera.set_mode: 0 cockpit, 1 trackside, 2 chase, 3 track camera; seat 0 the race's view, 1 a seat view's): returned as it was or another of the four; view only"},
 	"race_pause": {"kind": CALL, "args": "pause: Dictionary", "doc": "the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)"},
 	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)"},
 	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)"},
+	"evaluation": {"kind": FILTER, "args": "shown: Dictionary, race: Dictionary", "doc": "the evaluation screen's statistics: shown {lines ([[y, text], ...] in place of the original's), outcome, driver, table} returned changed or as it was, given race {stats, fps, opponent, race, text} (EvalScreen._evaluation)"},
 	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
 	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
@@ -136,14 +138,15 @@ const FEATURES := {
 	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped",
 	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
-	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a split screen's second view's too; each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
-	"view_events": "the camera_changed, race_pause and replay_jump notifications (PluginViews)",
+	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a seat view's too; each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
+	"view_events": "the camera_changed, race_pause and replay_jump notifications (PluginViews) and the camera_mode filter",
 	"pictures": "ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon",
 	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms",
 	"cameras": "ViewRegistry.add_camera: plugin cameras after the original's four on the camera key",
 	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
 	"plugin_sounds": "SoundRegistry: plugin sound event kinds, listeners and emit; streams (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound",
 	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream",
+	"evaluation": "the evaluation hook: the evaluation screen's statistics, outcome, driver and table",
 	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
@@ -162,7 +165,8 @@ const FEATURES := {
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
-	"split_screen": "StuntsPlugin.drive_opponent (a second player in the opponent's car, CarSim.human) and set_split_screen (the race drawn twice, SplitView); InputRouter.route_source for a controller of its own",
+	"opponent_driver": "StuntsPlugin.drive_opponent: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; InputRouter.route_source for a controller of its own",
+	"race_container": "StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view)",
 	"sim_queries": "CarSim.set_grip (a per-car grip scale kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## The methods of a plugin's script that are not hooks though they start with "_".
@@ -275,9 +279,33 @@ func discover_new() -> Array[PluginInfo]:
 	return out
 
 
+## Plugin `info`'s takes_over (PluginInfo): an older plugin's settings become its own once.
+func _take_over(info: PluginInfo) -> void:
+	if settings == null or not info.problem.is_empty():
+		return
+	for old: Variant in info.takes_over:
+		var keys: Variant = info.takes_over[old]
+		if not keys is Dictionary:
+			continue
+		for key: Variant in keys:
+			var section := "plugin.%s" % old
+			if not settings.has_value(section, str(key)):
+				continue
+			var to := str(keys[key])
+			var value: Variant = settings.plugin_option(str(old), str(key))
+			if to == "on":
+				if value == true and not settings.has_plugin_switch(info.id):
+					settings.set_plugin_enabled(info.id, true)
+			elif not settings.has_value("plugin.%s" % info.id, to):
+				settings.set_plugin_option(info.id, to, value)
+			settings.forget(section, str(key))
+
+
 ## Loads the plugins that are on, in order.
 func load_enabled() -> void:
 	var pool := {}
+	for info in found:
+		_take_over(info)
 	for info in found:
 		info.was_on = info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
 		if not info.problem.is_empty():
@@ -635,6 +663,8 @@ func _unload(info: PluginInfo) -> void:
 		game.sounds.remove_owner(info.id)
 		if game.input != null:
 			game.input.remove_owner(info.id)
+		if game.controllers != null:
+			game.controllers.remove_owner(info.id)
 	CarPaint.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)

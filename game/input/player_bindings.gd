@@ -1,8 +1,8 @@
 class_name PlayerBindings
 extends BindingSource
-## A player's binding source for the Controls pages (ControlsMenu.edit, from Player 1 controls, or
-## Keys and buttons without another player; the split screen plugin's Player 2 controls through its
-## p2_bindings.gd): each action's keyboard keys (ControlsMenu.KeyBindings) and controller buttons and
+## A player's binding source for the Controls pages (ControlsMenu.edit, from Keys and buttons, or
+## "<name> controls" while a plugin names player 1: InputRouter.player_label; a plugin's other
+## player's page may wrap one): each action's keyboard keys (ControlsMenu.KeyBindings) and controller buttons and
 ## stick directions (PadBindings; none in a scripted launch) on one page, a key shown "Key: Up", a
 ## button "Pad: LB". Add: one box takes a key or a button, whichever comes first (Esc or 5 seconds of
 ## nothing: as it was). Another player's copies of actions (add_action's "mirrors") are left to their
@@ -22,9 +22,10 @@ func _init(router: InputRouter, controllers: Controllers) -> void:
 	player = 1
 
 
-## "Player 1 controls" while another player's copies of actions are there, else "Keys and buttons".
+## "<name> controls" while a plugin names player 1 (InputRouter.set_player_label), else "Keys and buttons".
 static func page_title(router: InputRouter) -> String:
-	return "Player 1 controls" if router.has_mirrors() else "Keys and buttons"
+	var label := router.player_label(1)
+	return label + " controls" if label != "" else "Keys and buttons"
 
 
 func actions_in(group: String) -> PackedStringArray:

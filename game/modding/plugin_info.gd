@@ -17,6 +17,9 @@ extends RefCounted
 ##   after, before  ids it loads after or before when those are on (load order only)
 ##   description  one line about it (default "")
 ##   default_on   false: a plugin found stays off until switched on on the Plugins page (default true)
+##   takes_over   settings of an older plugin it takes over once, found on or off (PluginHost):
+##            {"<old plugin id>": {"<old key>": "<its option>" or "on"}}; "on" switches it on when the
+##            old value was true; a value it has already is kept; the old keys are then forgotten
 ##   data     folders (relative to plugin.cfg's) of game files it puts above the original's
 ##            (GameFiles: a file stands in for the game folder's of that name, a folder named after
 ##            a resource file holds single chunks of it); data_below: folders below the original's,
@@ -52,6 +55,8 @@ var description := ""
 var default_on := true
 var data := PackedStringArray()
 var data_below := PackedStringArray()
+## plugin.cfg's takes_over: old plugin id -> {old key: option or "on"}.
+var takes_over := {}
 ## The settings it declares (plugin.cfg's [options], declare_option), in order: each with key,
 ## type, label, default (and choices, or min, max and step).
 var options: Array[Dictionary] = []
@@ -113,6 +118,8 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.requires = _list(cfg.get_value("plugin", "requires", []))
 	info.data = _list(cfg.get_value("plugin", "data", []))
 	info.data_below = _list(cfg.get_value("plugin", "data_below", []))
+	var over: Variant = cfg.get_value("plugin", "takes_over", {})
+	info.takes_over = over if over is Dictionary else {}
 	if cfg.has_section("options"):
 		for key in cfg.get_section_keys("options"):
 			var spec: Variant = cfg.get_value("options", key)
@@ -148,7 +155,7 @@ func refresh() -> void:
 	if again.id != id:
 		problem = "its id changed to %s (restart the game)" % again.id if again.problem.is_empty() else again.problem
 		return
-	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]:
+	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]:
 		set(field, again.get(field))
 
 

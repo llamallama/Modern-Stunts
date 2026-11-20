@@ -16,6 +16,9 @@ void fragment() {
 """
 
 var _view: TrackView
+## The timer shows the view's car's finish time as soon as it has finished, not once the race is over
+## (not in the original; false unless a plugin sets it, wrapping the "hud" entry: ViewRegistry.replace).
+var finish_at_once := false
 ## The crash explosion (frame.c, shape_op_explosion).
 var _explosion_sprite: TextureRect
 var _opponent_explosion_sprite: TextureRect
@@ -166,9 +169,9 @@ func update_timer() -> void:
 		return
 	# elapsed_time1 + elapsed_time2, which is game_frame here. DEVIATION (user's decision, until the
 	# evaluation screen exists): once the race is over after the finish, where the original leaves
-	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays. With a
-	# second player (CarSim.human, split screen) a car that has finished shows its time at once.
-	var done := _view.race.state.race_over or (_view.race.opponent != null and _view.race.opponent.human)
+	# for that screen, the timer shows game_total_finish (the time with the penalty) and stays; with
+	# finish_at_once (a plugin's) as soon as the view's car has finished.
+	var done := _view.race.state.race_over or finish_at_once
 	var frames := _view.sim.finish_frame if done and _view.sim.crash_state == 3 else _view.race.state.game_frame + _view.race.state.elapsed_time1
 	var text := GameFont.format_time(frames, _view.race.state.fps)
 	_view.fontled_recoloured = true  # intro_draw_text's font_set_unk: FONTLED's colour is dialog_fnt_colour from now on

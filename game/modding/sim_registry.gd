@@ -386,7 +386,9 @@ func register_state(object: Object, owner := "") -> void:
 ## each racing tick (CarSim's bits: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 / 0x20 shifts),
 ## read from race.state.plugin_bits, never the keys. `entry` is the opponent menu's for it: {"label"
 ## (its name), "text" (its description, "]" between lines), "stand_in" (the driver
-## 1-6 a .RPL names for it, default 1)}. One plugin at a time (false, with a warning, when another
+## 1-6 a .RPL names for it, default 1), "starts_race" (its input starts a waiting race as the
+## player's does, default false), "heard_as_player" (its car heard from the player's position, as
+## loud, default false)}. One plugin at a time (false, with a warning, when another
 ## has it). A sim registration.
 func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
 	owner = PluginHost.owner_or(owner)
@@ -407,7 +409,7 @@ func drives_opponent() -> bool:
 func opponent_entry() -> Dictionary:
 	if opponent_driver.is_empty():
 		return {}
-	var entry: Dictionary = {"label": "Player 2", "text": "", "stand_in": 1}
+	var entry: Dictionary = {"label": "", "text": "", "stand_in": 1, "starts_race": false, "heard_as_player": false}
 	entry.merge(opponent_driver.get("entry", {}), true)
 	entry["stand_in"] = clampi(int(entry["stand_in"]), 1, OpponentMenu.DRIVERS)
 	return entry

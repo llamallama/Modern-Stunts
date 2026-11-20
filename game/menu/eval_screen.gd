@@ -8,9 +8,9 @@ extends RefCounted
 ## says (OPPn's v/d texts, picked at random, word-wrapped in FONTN), else the track's high score
 ## table. A time better than the table's last asks for a name (enter_hiscore) and goes in the .HIG
 ## file, unless the track on disk differs from the one raced ("High score table is unavailable!") or a
-## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original). A second
-## player's race (CarSim.human; not in the original): the player's statistics in the upper panel and the
-## second player's in the lower (RaceState's o_ counts), no driver's animation or words, no table.
+## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original). The
+## plugins' evaluation filter (not in the original) may give the statistics' lines in place of the
+## original's, the outcome, and leave out the driver's animation and words or the table (_evaluation).
 ## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
 ## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
 ## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
@@ -75,20 +75,14 @@ func _run(config: Dictionary) -> int:
 	wnd.clear(0)
 	CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	CarMenu.draw_button(wnd, null, "", 0, 0x65, 0x140, 0x63, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-	# the statistics; a second player's race (CarSim.human, not in the original): the player's in the
-	# upper panel, the second player's in the lower, under "Player 1" / "Player 2" (" wins!" the winner)
-	var two := view != null and view.race != null and view.race.opponent != null and view.race.opponent.human
+	# the statistics: the plugins' evaluation filter's lines in their place when it gives some (not in
+	# the original; none: the original's)
+	var shown := _evaluation(view, stats, fps, opponent)
 	var outcome := 2  # var_18: 0 the player won, 1 the opponent, 2 neither
-	if two:
-		if field_144 == 0:
-			if total != 0:
-				outcome = 0
-		elif total == 0 or field_144 < total:
-			outcome = 1
-		else:
-			outcome = 0
-		_player_stats(wnd, 0x0C, 1, outcome == 0, total, penalty, p_end, stats, "", fps)
-		_player_stats(wnd, 0x69, 2, outcome == 1, field_144, int(stats.get("o_penalty", 0)), o_end, stats, "o_", fps)
+	if not (shown["lines"] as Array).is_empty():
+		outcome = clampi(int(shown["outcome"]), 0, 2)
+		for line: Variant in shown["lines"]:
+			_line(wnd, str(line[1]), int(line[0]))
 	else:
 		var y := 0x6B
 		var text := _t("elt")
@@ -129,8 +123,8 @@ func _run(config: Dictionary) -> int:
 	var with_opponent := opponent  # var_16
 	if outcome == 2 and p_end != o_end:
 		with_opponent = 0
-	if two:
-		with_opponent = 0  # not the stand-in driver's animation and words
+	if not bool(shown["driver"]):
+		with_opponent = 0  # not the driver's animation and words (the evaluation filter's)
 	var letter := "d"
 	if with_opponent != 0:
 		_pick_texts(outcome, total)
@@ -225,10 +219,10 @@ func _run(config: Dictionary) -> int:
 				await _enter_hiscore(wnd, config, new_time, 0)
 				table = 0
 				first_blit = -2
-			elif table == 0xFF and not two:
+			elif table == 0xFF and bool(shown["table"]):
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog._trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
-			elif not two:
+			elif bool(shown["table"]):
 				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		# loc_13FDA: the buttons
 		var drawn := 1
@@ -303,27 +297,26 @@ func _line(wnd: Bitmap8, text: String, y: int) -> int:
 	return y + 10
 
 
-## A second player's race: one player's statistics from row `y` (prefix "o_" the second player's
-## counts), as the lower panel's lines, under the player's name.
-func _player_stats(wnd: Bitmap8, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, stats: Dictionary, prefix: String, fps: int) -> void:
-	y = _line(wnd, ("Player %d wins!" if won else "Player %d") % seat, y)
-	if finish != 0:
-		y = _line(wnd, _t("elt") + GameFont.format_time(finish - pen, fps, true), y)
-		if pen != 0:
-			y = _line(wnd, _t("ppt") + GameFont.format_time(pen, fps, true), y)
-	else:
-		y = _line(wnd, _t("elt") + _t("dnf"), y)
-	var average := 0
-	if end_frame != 0:
-		average = ((int(stats.get(prefix + "trav_dist", 0)) / end_frame) >> 8) & 0xFFFF
-	y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
-	var impact := int(stats.get(prefix + "impact_speed", 0))
-	if impact != 0:
-		y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
-	y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get(prefix + "top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
-	var jumps := int(stats.get(prefix + "jump_count", 0))
-	if jumps != 0:
-		_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
+## The plugins' evaluation filter: {lines ([[y, text], ...] drawn as the statistics in place of the
+## original's, each outlined and centred at row y; [] the original's), outcome (0 the player won, 1 the
+## opponent, 2 neither; with lines), driver (false: no driver's animation or words), table (false: no
+## high score table nor "unavailable")}, given the race's read-only {stats, fps, opponent, race, text:
+## Callable(MISC.PRE id) -> String}. Without plugins the original's.
+func _evaluation(view: TrackView, stats: Dictionary, fps: int, opponent: int) -> Dictionary:
+	var shown := {"lines": [], "outcome": 2, "driver": true, "table": true}
+	var host: PluginHost = menus.game.plugins if menus.game != null else null
+	if host == null or not host.joined("evaluation"):
+		return shown
+	var about := {"stats": stats.duplicate(), "fps": fps, "opponent": opponent, "race": view.race if view != null else null, "text": _t}
+	about.make_read_only()
+	var out: Variant = host.filter_hook("evaluation", shown.duplicate(true), [about])
+	if out is Dictionary:
+		for key: String in shown:
+			if (out as Dictionary).has(key):
+				shown[key] = out[key]
+	if not shown["lines"] is Array:
+		shown["lines"] = []
+	return shown
 
 
 func _t(id: String) -> String:

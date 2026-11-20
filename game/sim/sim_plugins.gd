@@ -24,8 +24,9 @@ extends RefCounted
 ## attachment's mount point that of another car's: the kind's hit callable (an entity's with its
 ## owner's CarSim, or null, as a 4th argument when it takes one), the damage added to CarSim.damage,
 ## the events, then a `once` one goes.
-## A second player (SimRegistry.drive_opponent): attach_to makes the opponent's car human (CarSim) and
-## opponent_input gives its byte for each racing tick.
+## A driven opponent (SimRegistry.drive_opponent): attach_to makes the opponent's car human (CarSim) and
+## opponent_input gives its byte for each racing tick; its entry's starts_race and heard_as_player
+## options (opponent_starts_race: Race.starts_race; opponent_heard_as_player: Sound).
 ## Grip (CarSim.set_grip): tick_end counts a car's grip_ticks down and puts grip_back at the end.
 ## Queries for placing things (build_track_object keeps nothing between calls, so a query changes no
 ## later probe): surface_at (the road under a point: surface, height, plane), on_road (a point put on
@@ -42,7 +43,7 @@ extends RefCounted
 
 ## Event kinds and their keys besides kind, car, tick.
 const EVENTS := {
-	"crash": "crash_kind (1 hit, 2 water, 5 a hard hit), why",
+	"crash": "crash_kind (1 hit, 2 water, 5 a hard hit), why, speed (speed2 at the crash: the impact speed)",
 	"finish": "frame (the finish time in ticks, the player's with the penalty)",
 	"wall": "wheel, speed (speed2)",
 	"landing": "wheel, fall (car_rc1 before it ends; above 0xFA the original's landing sound)",
@@ -98,6 +99,10 @@ var push_out: Callable
 var touches: Callable
 var car_car_speed_adjust: Callable
 var collides: Callable
+## The driven opponent's entry options (SimRegistry.drive_opponent): its input starts a waiting race,
+## its car is heard from the player's position.
+var opponent_starts_race := false
+var opponent_heard_as_player := false
 
 
 func _init(sim_registry: SimRegistry) -> void:
@@ -109,6 +114,9 @@ func _init(sim_registry: SimRegistry) -> void:
 		state_objects.append(entry[0])
 	if registry.drives_opponent():
 		_opponent_driver = registry.opponent_driver["fn"]
+		var entry := registry.opponent_entry()
+		opponent_starts_race = bool(entry["starts_race"])
+		opponent_heard_as_player = bool(entry["heard_as_player"])
 	for hook_name: String in SIM_HOOKS:
 		_hook_entries[hook_name] = host.hook_entries(hook_name) if host != null else []
 	track_point_on = not _hook_entries["track_point"].is_empty()
@@ -125,8 +133,6 @@ func attach_to(race: Race) -> void:
 		race.opponent.human = true
 		race.player.guide.own_tile = true
 		race.opponent.guide.own_tile = true
-		race.player.two_players = true
-		race.opponent.two_players = true
 	if race.map != null:
 		race.map.plugins = self if track_point_on else null
 

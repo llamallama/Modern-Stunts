@@ -6,7 +6,7 @@ extends RefCounted
 ## original mode it is `like` (race.camera.mode holds that, never a plugin camera), and its place(frame)
 ## puts the camera after that mode's placement. Without plugin cameras C goes 0, 1, 2, 3, 0 as before.
 ## The mode and dashboard are the view's camera settings (TrackView.rig: the race's CameraRig, or a
-## split screen's second view's own); a second view has no plugin cameras.
+## seat view's own); a seat view has no plugin cameras.
 
 var _view: TrackView
 ## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
@@ -22,13 +22,12 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera). A race with a
-## human opponent (split screen) skips the chase camera, whose replay panel settings are the race's
-## alone: mode 3 in its place, so C goes from 1 to 3 and F3 is F4.
+## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera), as the plugins'
+## camera_mode filter leaves it (not in the original; none: as given).
 func set_mode(mode: int) -> void:
-	var race := _view.race
-	if mode == 2 and race != null and race.opponent != null and race.opponent.human:
-		mode = 3
+	var host := _view.plugins
+	if host != null and host.joined("camera_mode"):
+		mode = clampi(int(host.filter_hook("camera_mode", mode, [_view.seat])), 0, CameraRig.MODES - 1)
 	plugin_camera = -1
 	_view.rig.mode = mode
 	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
@@ -91,7 +90,7 @@ func key(code: String) -> void:
 				apply_view()
 
 
-## The plugins' cameras (none on the direct way to a race, nor in a split screen's second view).
+## The plugins' cameras (none on the direct way to a race, nor in a seat view).
 func _plugin_cameras() -> Array[Dictionary]:
 	return _view.views.cameras if _view.views != null and _view.leader == null else ([] as Array[Dictionary])
 

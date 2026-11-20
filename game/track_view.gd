@@ -7,11 +7,12 @@ extends Node3D
 ## Input comes through `router` (InputRouter; Game's, else one of its own): the held race actions as
 ## the input byte, each tick's through its race_input filter; the keys of the race's pressable actions
 ## (Esc, the camera keys, the debug keys) and devices' presses of them (device_pressed).
-## Split screen (SplitView, not in the original): a second TrackView (`leader` set, `seat` 1) draws
-## the same race from the opponent's car, which a second player drives (CarSim.human): its own scene,
-## Hud, dashboard and camera settings (rig: its own CameraRig reading the race's trackside and track
-## cameras), no input but its camera actions (seat_keys), no sound, no plugin hooks (their sim
-## nodes drawn); the leader steps the race and has it remember, follow the jumps and draw.
+## Seat views (add_seat_view, for a plugin's race container: ViewRegistry.set_race_container; not in
+## the original): a second TrackView (`leader` set, `seat` 1) draws the same race from the opponent's
+## car: its own scene, Hud, dashboard and camera settings (rig: its own CameraRig reading the race's
+## trackside and track cameras), no input but its camera actions (seat_keys), no sound, no plugin
+## hooks but seat_frame (their sim nodes drawn); the leader steps the race and has it remember,
+## follow the jumps and draw.
 
 const TILE := TrackScenery.TILE
 ## The camera actions and the codes DriveCamera.key takes.
@@ -130,13 +131,14 @@ var fontled_recoloured := false
 
 ## Where the input comes from (set by Game; one of its own otherwise).
 var router: InputRouter
-## Split screen (SplitView): the view that runs the race (null for that one), the second view (null
-## without), the car this view sits in (0 the player, 1 the second player), and the layout ("rows",
-## "columns"; "" alone in the window: the replay panel's rows are then left free of the 3D view).
+## Seat views (add_seat_view): the view that runs the race (null for that one), the seat view (null
+## without), the car this view sits in (0 the player, 1 the opponent), and whether it shares the window
+## with another picture (false alone in the window: the replay panel's rows are then left free of the
+## 3D view; a race container sets it).
 var leader: TrackView
 var follower: TrackView
 var seat := 0
-var split := ""
+var shares_window := false
 ## A second view's camera actions: plugin action -> DriveCamera.key code.
 var seat_keys := {}
 var _own_rig: CameraRig
@@ -441,7 +443,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	free_camera.help.visible = false  # the game shows no text at the top of the screen
 
 
-## A split screen's second view (leader set): the leader's race from car `seat` (the second player's,
+## A seat view (leader set; add_seat_view): the leader's race from car `seat` (the opponent's,
 ## in the opponent's car and paint), its own cars, debris, truck, dashboard and Hud.
 func _setup_second(dir: String, car_id: String) -> void:
 	race = leader.race
@@ -605,10 +607,37 @@ func set_following_other(on: bool) -> void:
 		race.state.follow_opponent = on
 
 
-## The 3D view leaves the replay panel's rows free (replay_bar_enabled), alone in the window: in a
-## split screen the panel lies over the pictures.
+## The 3D view leaves the replay panel's rows free (replay_bar_enabled), alone in the window: sharing
+## it (shares_window) the panel lies over the pictures.
 func panel_rows() -> bool:
-	return split == "" and replay_bar_enabled()
+	return not shares_window and replay_bar_enabled()
+
+
+## A seat view of this race (the race's own view, in the tree with its race made): a TrackView from car `seat_no`
+## (1, the opponent's, in its car and paint) added under `parent` (a SubViewport of its own world in a
+## race container), its camera actions `keys` (plugin action -> DriveCamera.key code); it draws as
+## this view steps the race. Null without an opponent in the race.
+func add_seat_view(seat_no: int, keys: Dictionary, parent: Node) -> TrackView:
+	if leader != null or race == null or race.opponent == null or seat_no != 1:
+		return null
+	var view: TrackView = (load("res://track_view.tscn") as PackedScene).instantiate()
+	view.launch_flags = _flags()
+	view.views = views
+	view.plugins = plugins
+	view.sounds = sounds
+	view.router = router
+	view.from_menu = from_menu
+	view.replay = replay
+	view.track_data = track_data
+	view.demo = demo
+	view.demo_camera = demo_camera
+	view.leader = self
+	view.seat = seat_no
+	view.shares_window = true
+	view.seat_keys = keys
+	parent.add_child(view)
+	follower = view
+	return view
 
 
 ## Car `i`'s body position (car_posWorld1 >> 6, original units and axes) `alpha` of the way from the
@@ -844,17 +873,12 @@ func replay_restore(frame: int) -> void:
 
 
 ## The replay panel's shortcut keys (handle_ingame_kb_shortcuts in loop_game(3)): c, F1-F4, d, t as
-## in a drive, r the replay bar (replaybar_toggle); run_game then draws the picture once. A split
-## screen's second view takes the camera mode and the dashboard too, so both halves show the same
-## camera, each on its own car.
+## in a drive, r the replay bar (replaybar_toggle); run_game then draws the picture once.
 func replay_key(code: String) -> void:
 	if code == "r":
 		replaybar_toggle = not replaybar_toggle
 	else:
 		drive_camera.key(code)
-		if follower != null and code in ["c", "1", "2", "3", "4", "d"]:
-			follower.rig.dashboard_on = rig.dashboard_on
-			follower.drive_camera.set_mode(rig.mode)
 	replay_redraw = true
 
 

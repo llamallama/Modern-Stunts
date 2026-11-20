@@ -208,12 +208,13 @@ func step(input: int, bits := 0) -> void:
 
 
 ## update_gamestate in a replay (game_replay_mode 2): the tick's input from td16_rpl_buffer.
-## Whether a waiting race starts on this tick's input: the player's (update_gamestate), or with a
-## second player (CarSim.human) that player's too, from the tick's plugin bits.
+## Whether a waiting race starts on this tick's input: the player's (update_gamestate), or a driven
+## opponent's (CarSim.human) whose entry says so (SimPlugins.opponent_starts_race), from the tick's
+## plugin bits.
 func starts_race(input: int, bits: int) -> bool:
 	if input != 0:
 		return true
-	if opponent == null or not opponent.human or plugins == null:
+	if opponent == null or not opponent.human or plugins == null or not plugins.opponent_starts_race:
 		return false
 	state.plugin_bits = bits
 	return plugins.opponent_input(self) != 0

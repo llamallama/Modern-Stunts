@@ -15,7 +15,7 @@ extends Node
 ## the menus after the menu_groups (group "plugin" looked up last); every action add_action adds, in
 ## any group, has a per-tick bit (plugin_bit) unless it is cosmetic, and may name default controller buttons (pad,
 ## PAD_BUTTONS, pad_defaults) for the game controllers (Controllers) to bind, and the action it is
-## another player's copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
+## another player's copy of ("mirrors": a second player's, whose Controls page shows it as that action).
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
 ## pointer (the mouse buttons), window (full screen / window, held: Game toggles on its press,
@@ -51,7 +51,7 @@ extends Node
 ## action, nothing on the Controls pages), tick_value reads it back from a tick's bits.
 ## A filter that changes a tick's byte makes the launch count as one with a sim plugin
 ## (PluginHost.input_changed, any_sim_plugin_on).
-## Source routes (route_source: a split screen's second player on a controller of their own): what a
+## Source routes (route_source: say, a second player on a controller of their own): what a
 ## source (a device, "joy1") holds or presses goes to other actions in its place (race_accelerate to
 ## a plugin's), or nowhere for an action routed to "".
 
@@ -188,6 +188,8 @@ var _tick_bits := {}
 var _holds := {}
 ## Source -> {"map": {action: the action it goes to, "" none}, "owner"} (route_source).
 var _routes := {}
+## Player -> [label, owner]: the players' names on the Controls pages (set_player_label).
+var _player_labels := {}
 var _was := {}
 var _pressed := {}
 var _released := {}
@@ -265,7 +267,24 @@ func remove_owner(owner: String) -> void:
 	for source: String in _routes.keys():
 		if str(_routes[source]["owner"]) == owner:
 			unroute_source(source)
+	for player: int in _player_labels.keys():
+		if str(_player_labels[player][1]) == owner:
+			_player_labels.erase(player)
 	_trim_plugin_actions()
+
+
+## Player `player` (1 the player's own actions) named `label` on the Controls pages (its page's title
+## "<label> controls", its actions in clash boxes "<label>: ..."), for plugin `owner`; "" not named again.
+func set_player_label(player: int, label: String, owner := "") -> void:
+	if label == "":
+		_player_labels.erase(player)
+	else:
+		_player_labels[player] = [label, PluginHost.owner_or(owner)]
+
+
+## Player `player`'s name (set_player_label), "" without.
+func player_label(player: int) -> String:
+	return str(_player_labels[player][0]) if _player_labels.has(player) else ""
 
 
 ## What `source` (a device, such as "joy1") holds and presses of the actions in `map` goes to the

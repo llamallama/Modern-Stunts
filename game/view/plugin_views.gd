@@ -14,7 +14,7 @@ extends RefCounted
 ##   while the race stands, holds until it is passed when a stopped race moves again (the picture
 ##   drawn last stood at alpha 1, the next starts near 0) and goes back with a replay's jump), fps,
 ##   replaying,
-##   demo, seat (the view: 0, or 1 a split screen's second player's, whose pictures go to seat_frame
+##   demo, seat (the view: 0, or 1 a seat view's (TrackView.add_seat_view), whose pictures go to seat_frame
 ##   instead of race_frame), followed (the car the cameras follow: 0 the player, 1 the opponent), camera (the Camera3D,
 ##   placed once the cameras have run), camera_mode (the original's 0-3, a plugin camera's `like`),
 ##   plugin_camera (its id, "" none), dashboard (shown), root (Node3D), overlay (Callable(order) ->
@@ -129,8 +129,8 @@ func begin(alpha: float) -> void:
 	_frame = {}
 
 
-## The picture is drawn: camera_changed when it did, then the race_frame hook; a second player's view
-## (seat 1, SplitView) only the seat_frame hook.
+## The picture is drawn: camera_changed when it did, then the race_frame hook; a seat view
+## (seat 1, TrackView.add_seat_view) only the seat_frame hook.
 func end() -> void:
 	if _view.race != null and _view.race.plugins != null:
 		_place_sim_nodes(_view.race.plugins)

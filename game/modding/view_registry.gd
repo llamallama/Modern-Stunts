@@ -44,11 +44,11 @@ extends RefCounted
 ## original pixel, vh / 240 across and vh / 200 down, as the menus and the Hud draw) and original_rect
 ## (vec4 x, y, width, height: where the 320x200 picture lies in the window, its middle 4:3 at the top);
 ## a shader declares those it reads (original_rect), and gets nothing else from them.
-## Split screen (set_split): a race with an opponent whose car a second player drives
-## (SimRegistry.drive_opponent) drawn twice (SplitView): the player's view and the second player's,
-## above and below ("rows") or side by side ("columns"), each a whole race picture of its own (3D,
-## Hud, dashboard) in its half; the second view's camera keys are the plugin actions in `keys`
-## (action -> "c", "d", "t" or "1"-"4": DriveCamera.key). The plugins' hooks see the first view only.
+## Race container (set_race_container): a plugin's Callable(view: TrackView) -> Control or null, called
+## as each race's view goes into the window (Game): a Control goes there in the view's place, holding
+## it (in a SubViewport of its own world, say) and any other views of the same race
+## (TrackView.add_seat_view); null leaves the view alone in the window, as without one. One plugin at a
+## time. The plugins' hooks see the race's own view only (a seat view's picture: seat_frame).
 ## Pictures (set_picture): a 2D shape of the game files drawn sharper, in the menus' pictures (Bitmap8,
 ## at twice the size) and on the horizon (Horizon's strips, at the picture's own size). Keyed by the
 ## shape chunk's own bytes (a plugin passes the original's, so a picture another plugin replaced keeps
@@ -61,8 +61,6 @@ extends RefCounted
 ## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
 ## and the replay panel (MenuScreen, CanvasLayer 1), then the post-process passes (POST_LAYER).
 
-## The split screen's layouts (set_split).
-const SPLIT_LAYOUTS := ["rows", "columns"]
 ## CanvasLayer of the post-process passes, over everything the game draws.
 const POST_LAYER := 100
 ## A post-process pass's scope (add_pass): where it runs.
@@ -103,8 +101,8 @@ var _terrain_models := {}
 var _piece_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
-## set_split's {layout, keys, owner}, {} without.
-var split := {}
+## set_race_container's {make, owner}, {} without.
+var race_container := {}
 ## hash(original bytes) -> [[original bytes, image, owner, prepared image or null], ...]: the pictures, the last set drawn.
 var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
@@ -175,8 +173,8 @@ func remove_owner(owner: String) -> void:
 		if _pictures[k].is_empty():
 			_pictures.erase(k)
 	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
-	if split.get("owner", "") == owner:
-		split = {}
+	if race_container.get("owner", "") == owner:
+		race_container = {}
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
 	if passes.size() != before:
@@ -359,27 +357,27 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 	return true
 
 
-## Races with a second player drawn split (see the header) in `layout` ("rows" or "columns"; "" none
-## again), the second view's camera keys `keys`, for plugin `owner`. False, with a warning, for another
-## layout or while another plugin has it.
-func set_split(layout: String, keys := {}, owner := "") -> bool:
+## The races' views put in the window by `make` (see the header; Callable() none again), for plugin
+## `owner`. False, with a warning, while another plugin has it.
+func set_race_container(make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
-	if not split.is_empty() and split["owner"] != owner:
-		push_warning("%sthe split screen is %s's already; not taken." % [_tag(owner), split["owner"]])
+	if not race_container.is_empty() and race_container["owner"] != owner:
+		push_warning("%sthe race container is %s's already; not taken." % [_tag(owner), race_container["owner"]])
 		return false
-	if layout == "":
-		split = {}
-		return true
-	if not layout in SPLIT_LAYOUTS:
-		push_warning("%sno split layout \"%s\" (rows or columns)." % [_tag(owner), layout])
-		return false
-	split = {"layout": layout, "keys": keys.duplicate(), "owner": owner}
+	race_container = {} if not make.is_valid() else {"make": make, "owner": owner}
 	return true
 
 
-## The split screen's layout, "" without.
-func split_layout() -> String:
-	return str(split.get("layout", ""))
+## What race view `view` goes into the window as: the race container's Control, null for the view
+## itself (no container, or it leaves this race alone; a wrong result warns and is left out).
+func contain_race(view: TrackView) -> Control:
+	if race_container.is_empty():
+		return null
+	var made: Variant = race_container["make"].call(view)
+	if made == null or made is Control:
+		return made
+	push_warning("%sthe race container gave no Control; the race alone in the window." % _tag(str(race_container["owner"])))
+	return null
 
 
 ## A post-process pass `id` drawing `material` (a ShaderMaterial of a canvas_item shader that reads

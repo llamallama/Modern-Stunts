@@ -7,9 +7,10 @@ extends SoundBackend
 ## and the timer on Godot's audio thread; the game's) or GdSoundMachine (BtoVm in GDScript, the
 ## tools' reference, which only renders). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
 ## it apart from the timer callbacks.
-## A second player's car (CarSim.human, a split screen; not in the original) is heard as the player's:
-## audio_carstate gets the player's position for it too (the sound engine's copy only), so its engine,
-## skids and hits play as loud as the player's, not faded by its distance from the player's camera.
+## A driven opponent's car whose entry says so (SimPlugins.opponent_heard_as_player; not in the
+## original) is heard as the player's: audio_carstate gets the player's position for it too (the sound
+## engine's copy only), so its engine, skids and hits play as loud as the player's, not faded by its
+## distance from the player's camera.
 
 const NATIVE := "native"
 const GD := "gd"
@@ -136,7 +137,7 @@ func begin_race(race: Race) -> void:
 	_set_var("word_46468", 0)
 	_m.add_timer_callback(BtoData.ENTRY["frame_callback"], BtoVm.CODE_SEG)
 	_set_byte("byte_442E4", 0)
-	var second := race.opponent != null and race.opponent.human  # heard as the player's (tick)
+	var second := _heard_as_player(race)  # heard as the player's (tick)
 	for i in race.cars.size():
 		_prev_pos[i] = _pos(race.cars[0] if second else race.cars[i])
 		_prev_cam[i] = race.camera.vecs[i]
@@ -184,7 +185,7 @@ func tick(race: Race) -> void:
 	_m.lock()
 	var base: int = BtoData.SYMBOLS["state.playerstate"]
 	var f: Dictionary = BtoData.STRUCTS["CARSTATE"]
-	var second := race.opponent != null and race.opponent.human
+	var second := _heard_as_player(race)
 	for i in race.cars.size():
 		var car := race.cars[i]
 		var at: int = base if i == 0 else BtoData.SYMBOLS["state.opponentstate"]
@@ -457,6 +458,11 @@ func _call(entry: String, args: Array) -> void:
 
 
 ## car_posWorld1 in 1/64 units, as the original's 32 bit values.
+## A driven opponent's car heard from the player's position (SimPlugins.opponent_heard_as_player).
+func _heard_as_player(race: Race) -> bool:
+	return race.opponent != null and race.opponent.human and race.plugins != null and race.plugins.opponent_heard_as_player
+
+
 func _pos(car: CarSim) -> Vector3i:
 	return Vector3i(floori(car.wheels.body.x), floori(car.wheels.body.y), floori(car.wheels.body.z))
 

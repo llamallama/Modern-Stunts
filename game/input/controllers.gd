@@ -28,15 +28,14 @@ extends RefCounted
 ## for plugins (the service "controller.rumble"); a crash, a fall into water and a finish of the
 ## player's drive (not a replay or the demo) rumble at the moment they happen (Game.race_end_kind
 ## turning from 0, watched each frame; race_event follows Game's race notifications).
-## Sticks for plugins: stick(action, dead_zone) (the analog steering plugin), of the controllers whose
+## Sticks for plugins: stick(action, dead_zone), of the controllers whose
 ## action is not routed away (InputRouter.routed_action: another player's).
 ## Lights (Godot's Input.set_joy_light, controllers that have one; on by default): each controller's
 ## light the average colour of its player's car as picked in the menus (the car's menu shape, car0, in
 ## its paint: each face's palette colour weighted by its area, then raised to full brightness so the
-## light shows its hue); a controller giving the second player's actions (routed_action: the split
-## screen plugin's) the opponent's car while the opponent menu's Player 2 is picked (gameconfig
-## human_opponent). Set again whenever a car, a paint, that pick or a controller changes; off, the
-## lights are left as they are (Godot cannot give back a controller's own colour).
+## light shows its hue: car_light), or a plugin's colour for it (set_light, the last set). Set again
+## whenever a car, a paint, a plugin's colour or a controller changes; off, the lights are left as
+## they are (Godot cannot give back a controller's own colour).
 ## The Controls pages (ControlsMenu) show the controllers connected, Rumble, Lights and Controller
 ## buttons (PadBindings, a binding source like the keyboard's, both on a player's page: PlayerBindings).
 
@@ -99,6 +98,8 @@ var _end_kind := 0
 ## The lights each controller shows (device -> Color), and each car and paint's light
 ## ("<id>/<paint>/<files version>" -> Color).
 var _lights := {}
+## Device -> [[colour, owner], ...]: plugins' colours for its light (set_light), the last one shown.
+var _light_overrides := {}
 var _car_lights := {}
 
 
@@ -124,20 +125,16 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 		_connect(device)
 
 
-## The controller plugin's settings ([plugin.controller] bindings, rumble) taken over once, its
-## analog steering (steering, dead_zone) given to the analog steering plugin, and the old entries and
-## the plugin's switch forgotten.
+## The controller plugin's settings ([plugin.controller] bindings, rumble) taken over once, and those
+## entries and the plugin's switch forgotten (its other settings are other plugins' to take over:
+## plugin.cfg's takes_over).
 static func migrate(game_settings: GameSettings) -> void:
 	if game_settings == null:
 		return
 	for key in ["bindings", "rumble"]:
 		if game_settings.has_value("plugin.controller", key) and not game_settings.has_value("controllers", key):
 			game_settings.set_controller_value(key, game_settings.plugin_option("controller", key))
-	if game_settings.plugin_option("controller", "steering", false) == true and not game_settings.has_plugin_switch("analog_steering"):
-		game_settings.set_plugin_enabled("analog_steering", true)
-	if game_settings.has_value("plugin.controller", "dead_zone") and not game_settings.has_value("plugin.analog_steering", "dead_zone"):
-		game_settings.set_plugin_option("analog_steering", "dead_zone", game_settings.plugin_option("controller", "dead_zone"))
-	for key in ["bindings", "rumble", "steering", "dead_zone"]:
+	for key in ["bindings", "rumble"]:
 		game_settings.forget("plugin.controller", key)
 	game_settings.forget("plugins", "controller")
 
@@ -216,7 +213,7 @@ func stick(action: String, dead_zone: float) -> Array:
 	var best := 0.0
 	for device: int in _devices:
 		if input.routed_action("joy%d" % device, action) != action:
-			continue  # another player's controller (InputRouter.route_source: split screen)
+			continue  # another player's controller (InputRouter.route_source)
 		var dev: Dictionary = _devices[device]
 		var axis := ""
 		var sign := 1.0
@@ -287,21 +284,39 @@ func _update_lights() -> void:
 	if menus == null or not lights_on:
 		return
 	var config := menus.config
-	var own := _car_light(menus, str(config["car"]), int(config["paint"]))
-	var second := Color.BLACK
-	if bool(config.get("human_opponent", false)) and int(config["opponent"]) != 0:
-		var opp := str(config["opp_car"])
-		second = _car_light(menus, opp if opp != "" else str(config["car"]), int(config["opp_paint"]))
+	var own := car_light(str(config["car"]), int(config["paint"]))
 	for device: int in _devices:
-		var colour := second if input.routed_action("joy%d" % device, "race_accelerate") != "race_accelerate" else own
+		var colour: Color = (_light_overrides[device] as Array).back()[0] if _light_overrides.has(device) else own
 		if _lights.get(device) != colour and Input.has_joy_light(device):
 			Input.set_joy_light(device, colour)
 		_lights[device] = colour
 
 
+## Controller `device`'s light `colour` for plugin `owner` (null: its own colour back to the car's,
+## or another plugin's), while the lights are on.
+func set_light(device: int, colour: Variant, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
+	var list: Array = (_light_overrides.get(device, []) as Array).filter(func(e: Array) -> bool: return e[1] != owner)
+	if colour is Color:
+		list.append([colour, owner])
+	if list.is_empty():
+		_light_overrides.erase(device)
+	else:
+		_light_overrides[device] = list
+
+
+## Plugin `owner`'s light colours taken away (PluginHost._unload).
+func remove_owner(owner: String) -> void:
+	for device: int in _light_overrides.keys():
+		set_light(device, null, owner)
+
+
 ## Car `id`'s light in paint `paint`: its menu shape's faces' palette colours weighted by their area,
-## raised to full brightness (white for a car that cannot be read).
-func _car_light(menus: Menus, id: String, paint: int) -> Color:
+## raised to full brightness (white for a car that cannot be read, or before the menus).
+func car_light(id: String, paint: int) -> Color:
+	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
+	if menus == null:
+		return Color.WHITE
 	var key := "%s/%d/%d" % [id, paint, GameFiles.version]  # a plugin's game files change cars
 	if _car_lights.has(key):
 		return _car_lights[key]
