@@ -49,6 +49,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - 10-minute buffer: "rbf" question, then 30 seconds moved on at a time; 25-minute time limit
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
+  - No system mouse pointer over the game window, in menus or races
   - Restart (Backspace) at the start line without the truck
   - Waiting at the start line, "Fasten your Seatbelt!"
 - Cameras

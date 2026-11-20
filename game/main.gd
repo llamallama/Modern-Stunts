@@ -81,6 +81,8 @@ var _files_version := -1
 
 
 func _ready() -> void:
+	# the system pointer stays hidden everywhere: the menus draw their own, a race shows none
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	var flags := {}
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--"):
@@ -371,7 +373,6 @@ func _show_menus(on: bool) -> void:
 	_screen.visible = on
 	_screen.set_process_input(on)
 	input.menus_on = on
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
 
 
 ## A race's picture is on screen: driven, or under the menus' see-through screen (the replay panel);
