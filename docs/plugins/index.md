@@ -75,6 +75,7 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | `analog_steering` | Tick values, controller sticks |
 | `wide_dash` | Overlays, Display Options entries |
 | `quiet_intro` | A game file patched from code, the menu song hook |
+| `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
 
 ## Where plugins live
 

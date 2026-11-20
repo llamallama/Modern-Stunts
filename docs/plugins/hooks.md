@@ -122,7 +122,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: filter
 - Arguments: `song: Dictionary`
-- When: file_load_audiores: {song, voice, part, stream}; other names, or stream an AudioStream played instead (SoundRegistry)
+- When: file_load_audiores: {song, voice, part, stream, volume_db}; other names, or stream an AudioStream played instead at volume_db (SoundRegistry)
 
 ## evaluation
 

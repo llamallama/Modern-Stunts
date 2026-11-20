@@ -17,7 +17,8 @@ What the game offers plugins (`PluginHost.FEATURES`). A plugin lists those it ne
 | `cameras` | ViewRegistry.add_camera: plugin cameras after the original's four on the camera key |
 | `sound_backends` | Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button |
 | `plugin_sounds` | SoundRegistry: plugin sound event kinds, listeners and emit; streams (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound |
-| `menu_song` | the menu_song hook: menu songs renamed or replaced by a stream |
+| `music` | SoundRegistry.play_music, set_volume and set_paused: streams played as music, over the game's sound while the music is on, paused while it is off; a playing sound's volume changed, or the sound held and let go on |
+| `menu_song` | the menu_song hook: menu songs renamed or replaced by a stream at a volume of its own, changed while it plays (SoundRegistry.set_song_volume) |
 | `evaluation` | the evaluation hook: the evaluation screen's statistics, outcome, driver and table |
 | `lifecycle` | the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications |
 | `services` | provide and service: objects plugins publish for each other |
