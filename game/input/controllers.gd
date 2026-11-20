@@ -286,44 +286,58 @@ func remove_owner(owner: String) -> void:
 		set_light(device, null, owner)
 
 
-## car0's face colours weighted by area, raised to full brightness to show the
-## hue; white for a car that cannot be read, or before the menus.
+## car0's light colour; white for a car that cannot be read, or before the
+## menus.
 func car_light(id: String, paint: int) -> Color:
 	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
 	if menus == null:
 		return Color.WHITE
 	var key := "%s/%d/%d" % [id, paint, GameFiles.version]  # a plugin's game files change cars
-	if _car_lights.has(key):
-		return _car_lights[key]
-	var colour := Color.WHITE
-	var dir := StuntsData.car_dir(menus.screen.data_dir, id)
-	var shape := StuntsData.load_car_chunk(dir, id, "car0")
-	var palette := menus.screen.palette
-	if shape != null and shape.num_paints > 0 and palette.size() >= 256:
-		var sum := Vector3.ZERO
-		var weight := 0.0
-		for prim: Dictionary in shape.prims:
-			var idx: PackedInt32Array = prim["indices"]
-			var type := int(prim["type"])
-			if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
-				continue  # particles, lines, spheres and wheels have no face to weigh
-			var material := int((prim["materials"] as PackedByteArray)[paint % shape.num_paints])
-			if material < MaterialColors.PATTERN_MASK.size() and int(MaterialColors.PATTERN_MASK[material]) == 0:
-				continue  # see-through
-			var area := 0.0
-			for k in range(1, idx.size() - 1):
-				area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
-			var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
-			var c := palette[index & 0xFF]
-			sum += Vector3(c.r, c.g, c.b) * area
-			weight += area
-		if weight > 0.0:
-			var mean := sum / weight
-			var top := maxf(mean.x, maxf(mean.y, mean.z))
-			if top > 0.0:
-				colour = Color(mean.x / top, mean.y / top, mean.z / top)
-	_car_lights[key] = colour
-	return colour
+	if not _car_lights.has(key):
+		var dir := StuntsData.car_dir(menus.screen.data_dir, id)
+		var shape := StuntsData.load_car_chunk(dir, id, "car0")
+		_car_lights[key] = shape_light(shape, paint, menus.screen.palette)
+	return _car_lights[key]
+
+
+## The paint job's colour on the most face area, a face counting once per other
+## colour it takes in other jobs; linear, as the LED is, at full brightness.
+static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArray) -> Color:
+	if shape == null or shape.num_paints == 0 or palette.size() < 256:
+		return Color.WHITE
+	var areas := {}
+	for prim: Dictionary in shape.prims:
+		var idx: PackedInt32Array = prim["indices"]
+		var type := int(prim["type"])
+		if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
+			continue  # particles, lines, spheres and wheels have no face to weigh
+		var materials: PackedByteArray = prim["materials"]
+		var others := -1
+		var seen := {}
+		for m in materials:
+			if not seen.has(m):
+				seen[m] = true
+				others += 1
+		if others == 0:
+			continue  # trim, the same in every paint job
+		var material := int(materials[paint % shape.num_paints])
+		if material < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[material] == 1 \
+				and MaterialColors.PATTERN_MASK[material] == 0:
+			continue  # see-through, as ShapeMesh reads it
+		var area := 0.0
+		for k in range(1, idx.size() - 1):
+			area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
+		var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
+		areas[index & 0xFF] = float(areas.get(index & 0xFF, 0.0)) + area * others
+	var best := Color.WHITE
+	var most := 0.0
+	for index: int in areas:
+		if areas[index] > most:
+			most = areas[index]
+			best = palette[index]
+	var c := best.srgb_to_linear()
+	var top := maxf(c.r, maxf(c.g, c.b))
+	return Color(c.r / top, c.g / top, c.b / top) if top > 0.0 else Color.WHITE
 
 
 func set_rumble(on: bool) -> void:
