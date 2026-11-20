@@ -504,7 +504,10 @@ func _load() -> void:
 	menus.show_waiting()
 	await screen.frame()
 	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-	if replay != null and await menus.replay_refused(replay):
+	if replay != null and not replay.plugin_problem(menus.game.plugins).is_empty():
+		_clear_view_rows()  # "Please Wait..." gone first (not in the original)
+		_layout()
+		await menus.replay_refused(replay)
 		replay = null
 	if replay != null:
 		Menus.take_replay(_config, replay)

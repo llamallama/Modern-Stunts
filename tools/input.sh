@@ -9,10 +9,10 @@ CMDS="$DIR/commands.txt"
 TIMEOUT=${TIMEOUT:-120}
 
 wait_ack() {
-	local want end
+	local want end got
 	want=$(wc -l < "$CMDS")
 	end=$((SECONDS + TIMEOUT))
-	while [ "$(cat "$CMDS.ack" 2>/dev/null || echo 0)" -lt "$want" ]; do
+	while got=$(cat "$CMDS.ack" 2>/dev/null); [ "${got:-0}" -lt "$want" ]; do
 		if ! kill -0 "$(cat "$DIR/pid")" 2>/dev/null; then
 			echo "the game has ended (see $DIR/game.log)" >&2
 			return 1
