@@ -1,12 +1,7 @@
 class_name MenuCar
 extends RefCounted
-## run_car_menu's turning car: the car's car0 shape (shape3d_load_car_shapes puts it in game3dshapes[124],
-## the shape the menu draws) at carmenu_carpos, turned by ts_rotvec.z, seen through
-## set_projection(36, 17, 320, 100) pitched by select_cliprect_rotate(0, polarAngle(pos.y, pos.z), 0)
-## and clipped to carmenu_cliprect (columns 0-320, rows 0-95). Drawn by ShapeMesh at the window's
-## resolution in a SubViewport over those rows of the 320x200 picture, with the menu's projection:
-## focal length projectiondata9 = 160 cot(a) columns, projectiondata10 = 50 cot(b) rows about
-## the centre (160, 50), a and b the half angles (deg << 11) / 360 >> 1.
+## run_car_menu's turning car: car0 at carmenu_carpos, turned by ts_rotvec.z,
+## seen with set_projection(36, 17, 320, 100), clipped to rows 0-95.
 
 ## carmenu_carpos (dseg): x, y, z from the eye.
 const CAR_POS := Vector3i(0, -840, 2880)
@@ -72,15 +67,14 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 	layout(screen)
 
 
-## set_projection's focal length: half * cos(a) / sin(a) with a = (deg << 11) / 360 >> 1 (integer maths).
+## set_projection's focal length, half * cot(a), a = ((deg << 11) / 360) >> 1.
 static func _focal(deg: int, half: int) -> int:
 	var a := ((deg << 11) / 360) >> 1
 	return (half * BtoVm.cos_fast(a)) / BtoVm.sin_fast(a)
 
 
-## The SubViewport's size and the camera for the window: rows 0-95 at the window's height; the car
-## shaders draw x at 1.91878 / aspect (ShapeMesh.H_STRETCH), so the aspect is chosen to give
-## projectiondata9 columns once the picture is stretched over the 320 columns.
+## Viewport size and frustum: rows 0-95 at window height; the aspect undoes
+## the car shaders' x stretch (ShapeMesh.H_STRETCH) for projectiondata9 columns.
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()
 	var h := maxi(1, roundi(CLIP_ROWS * px.y))
@@ -90,7 +84,7 @@ func layout(screen: MenuScreen) -> void:
 	var bottom := float(CENTRE_ROW - CLIP_ROWS) / _fy
 	camera.projection = Camera3D.PROJECTION_FRUSTUM
 	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
-	# one original pixel thick: rows over CLIP_ROWS, columns over 320 of the stretched picture
+	# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
 	_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
 	rect.position = screen.to_screen(Vector2.ZERO)
 	rect.size = Vector2(320.0 * px.x, CLIP_ROWS * px.y)

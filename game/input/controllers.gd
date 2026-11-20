@@ -1,43 +1,7 @@
 class_name Controllers
 extends RefCounted
-## Game controllers (not in the original, whose joystick option is not ported): they feed the game's
-## named actions (InputRouter) as the keyboard's keys do. Game makes one (Game.controllers) after its
-## InputRouter, outside scripted launches, which take no controller; InputRouter.update runs frame
-## each frame before the input_frame hook. No flags or env vars; kept in user://settings.cfg's
-## [controllers]: bindings (action -> the controller buttons and stick directions bound to it, for the
-## actions changed on the Controls pages), rumble and lights (on or off); the controller plugin's
-## [plugin.controller] ones are taken over once (migrate).
-##
-## The controllers are data (res://input/controllers.json, its _doc says how): one entry each, matched
-## by USB vendor and product or by name, with a mapping string for one Godot's SDL database lacks
-## (added under the controller's own GUID, Input.get_joy_guid, so no GUID needs to be known in
-## advance; an entry with "placeholder" warns that its mapping is a guess), the names of its buttons
-## and its bindings over the defaults. Godot names the buttons by position, so one binding table
-## serves them all.
-## Each frame (frame): each binding (a button, or a stick or trigger past the threshold) of each
-## connected controller is read; the actions bound to it are held while it is (InputRouter.set_held,
-## the race's input bits from the sticks among them), and coming down it is a press (press_first:
-## the menus' key code, the race's camera keys, Esc, the start sequence), repeated while held in the
-## menus for the actions in "repeat" (moving through menus, the editor's cursor and scroll bars).
-## The actions are read from the InputRouter when a controller connects and again whenever their
-## number changes (plugins add theirs); a plugin's action is bound to the buttons its add_action names
-## (pad: InputRouter.PAD_BUTTONS, through PAD) until the Controls pages change it. A stick or trigger
-## counts only once it has been seen near its rest (within the threshold), so a raw axis resting at -1
-## on a controller Godot has no mapping for holds nothing.
-## Rumble: rumble(weak, strong, seconds, device = -1: the controller used last) and stop_rumble, also
-## for plugins (the service "controller.rumble"); a crash, a fall into water and a finish of the
-## player's drive (not a replay or the demo) rumble at the moment they happen (Game.race_end_kind
-## turning from 0, watched each frame; race_event follows Game's race notifications).
-## Sticks for plugins: stick(action, dead_zone), of the controllers whose
-## action is not routed away (InputRouter.routed_action: another player's).
-## Lights (Godot's Input.set_joy_light, controllers that have one; on by default): each controller's
-## light the average colour of its player's car as picked in the menus (the car's menu shape, car0, in
-## its paint: each face's palette colour weighted by its area, then raised to full brightness so the
-## light shows its hue: car_light), or a plugin's colour for it (set_light, the last set). Set again
-## whenever a car, a paint, a plugin's colour or a controller changes; off, the lights are left as
-## they are (Godot cannot give back a controller's own colour).
-## The Controls pages (ControlsMenu) show the controllers connected, Rumble, Lights and Controller
-## buttons (PadBindings, a binding source like the keyboard's, both on a player's page: PlayerBindings).
+## Game controllers (not in the original) feed the named actions as keys do;
+## data in res://input/controllers.json, plugin API in docs/plugins/input.md.
 
 const BUTTONS := {
 	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y, "back": JOY_BUTTON_BACK,
@@ -52,7 +16,7 @@ const AXES := {
 	"leftx": JOY_AXIS_LEFT_X, "lefty": JOY_AXIS_LEFT_Y, "rightx": JOY_AXIS_RIGHT_X, "righty": JOY_AXIS_RIGHT_Y,
 	"lefttrigger": JOY_AXIS_TRIGGER_LEFT, "righttrigger": JOY_AXIS_TRIGGER_RIGHT,
 }
-## InputRouter.PAD_BUTTONS (a plugin action's default buttons, add_action's pad) -> the binding names.
+## InputRouter.PAD_BUTTONS (add_action's pad) -> binding names.
 const PAD := {
 	"face_bottom": "a", "face_right": "b", "face_left": "x", "face_top": "y", "shoulder_left": "leftshoulder",
 	"shoulder_right": "rightshoulder", "trigger_left": "lefttrigger", "trigger_right": "righttrigger",
@@ -62,43 +26,38 @@ const PAD := {
 	"left_stick_right": "leftx+", "right_stick_up": "righty-", "right_stick_down": "righty+",
 	"right_stick_left": "rightx-", "right_stick_right": "rightx+",
 }
-## Every binding name, buttons then stick directions and triggers.
 const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstick",
 	"leftshoulder", "rightshoulder", "dpup", "dpdown", "dpleft", "dpright", "misc1", "paddle1", "paddle2",
 	"paddle3", "paddle4", "touchpad", "leftx-", "leftx+", "lefty-", "lefty+", "rightx-", "rightx+",
 	"righty-", "righty+", "lefttrigger", "righttrigger"]
 
-## Where the data is.
 const DATA := "res://input/controllers.json"
 
 var game: Game
 var input: InputRouter
 var settings: GameSettings
-## controllers.json; {} when it cannot be read (then no controller is fed).
+## {} when controllers.json cannot be read: no controller is fed.
 var data := {}
 var threshold := 0.5
-## Action -> the bindings chosen on the Controls pages (over the controllers' own).
+## Action -> bindings chosen on the Controls pages, over the controllers' own.
 var user_bindings := {}
 var rumble_on := true
 var lights_on := true
-## The controller pressed last, -1 before any.
 var last_device := -1
-## The Controls pages wait for a button: nothing is fed meanwhile.
+## Nothing is fed while the Controls pages wait for a button.
 var capturing := false
-## Device -> {entry, bindings: action -> Array, by_binding: name -> PackedStringArray, state, timer,
-## armed: axis -> true once seen near its rest}.
+## Device -> {entry, bindings, by_binding, state, timer, armed}; an axis counts
+## once armed (seen near rest): an unmapped axis resting at -1 holds nothing.
 var _devices := {}
 var _repeat := {}
-## The InputRouter's number of actions when the bindings were last built.
+## Rebuilt when the router's action count changes (plugins add theirs).
 var _action_count := -1
-## The player drives (race_start, race_restart, race_resume; not a replay or the demo) and the
-## player's end seen so far (Game.race_end_kind).
+## Not in a replay or the demo; _end_kind is Game.race_end_kind last seen.
 var _driving := false
 var _end_kind := 0
-## The lights each controller shows (device -> Color), and each car and paint's light
-## ("<id>/<paint>/<files version>" -> Color).
+## Device -> Color shown; _car_lights: "<id>/<paint>/<files version>" -> Color.
 var _lights := {}
-## Device -> [[colour, owner], ...]: plugins' colours for its light (set_light), the last one shown.
+## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
 var _light_overrides := {}
 var _car_lights := {}
 
@@ -125,9 +84,8 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 		_connect(device)
 
 
-## The controller plugin's settings ([plugin.controller] bindings, rumble) taken over once, and those
-## entries and the plugin's switch forgotten (its other settings are other plugins' to take over:
-## plugin.cfg's takes_over).
+## Takes over the old controller plugin's [plugin.controller] settings once;
+## its other settings are for plugin.cfg's takes_over.
 static func migrate(game_settings: GameSettings) -> void:
 	if game_settings == null:
 		return
@@ -139,14 +97,12 @@ static func migrate(game_settings: GameSettings) -> void:
 	game_settings.forget("plugins", "controller")
 
 
-## At quit: no more connection news, no rumble.
 func quit() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 	stop_rumble()
 
 
-## Game's race notification `hook` (race_start, race_restart, race_resume, replay_start, race_end).
 func race_event(hook: String) -> void:
 	match hook:
 		"race_start", "race_restart", "race_resume":
@@ -196,7 +152,6 @@ func frame(delta: float) -> void:
 			input.set_held(action, source, held)
 
 
-## The Controls page's line of the controllers connected.
 func devices_label() -> String:
 	var names := PackedStringArray()
 	for device: int in _devices:
@@ -204,10 +159,8 @@ func devices_label() -> String:
 	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
 
 
-## The stick bound to `action` (its "<axis>+" binding; "-" turns it round) of the controller moved
-## furthest out of `dead_zone` (0 to 1), of those whose `action` is not another player's (routed
-## away): [found, its place -1 to 1]; found is false with no such stick connected, bound and seen at
-## rest.
+## [found, -1 to 1]: the bound stick furthest past `dead_zone` among controllers
+## not routed to another player.
 func stick(action: String, dead_zone: float) -> Array:
 	var found := false
 	var best := 0.0
@@ -236,7 +189,6 @@ func stick(action: String, dead_zone: float) -> Array:
 	return [found, best]
 
 
-## The player's crash, fall into water or finish rumbles in the frame it happens.
 func _watch_end() -> void:
 	if not _driving or game == null:
 		return
@@ -258,8 +210,8 @@ func _save(key: String, value: Variant) -> void:
 		settings.set_controller_value(key, value)
 
 
-## Rumble (also the service "controller.rumble" for plugins): controller `device` (-1: the one used last, else every one) shakes for `seconds`,
-## its weak (high-frequency) and strong (low) motors at 0 to 1; nothing while rumble is off.
+## Also the service "controller.rumble". `device` -1: the one used last;
+## weak is the high-frequency motor, strong the low, 0 to 1.
 func rumble(weak: float, strong: float, seconds: float, device := -1) -> void:
 	if not rumble_on:
 		return
@@ -278,7 +230,8 @@ func set_lights(on: bool) -> void:
 	_lights.clear()
 
 
-## Each controller's light its player's car's colour (the header's Lights), set when it changes.
+## Each light shows its player's car colour, or a plugin's; off leaves them
+## as they are (Godot cannot restore a controller's own colour).
 func _update_lights() -> void:
 	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
 	if menus == null or not lights_on:
@@ -292,8 +245,7 @@ func _update_lights() -> void:
 		_lights[device] = colour
 
 
-## Controller `device`'s light `colour` for plugin `owner` (null: its own colour back to the car's,
-## or another plugin's), while the lights are on.
+## `colour` null withdraws `owner`'s colour.
 func set_light(device: int, colour: Variant, owner := "") -> void:
 	owner = PluginHost.owner_or(owner)
 	var list: Array = (_light_overrides.get(device, []) as Array).filter(func(e: Array) -> bool: return e[1] != owner)
@@ -305,14 +257,14 @@ func set_light(device: int, colour: Variant, owner := "") -> void:
 		_light_overrides[device] = list
 
 
-## Plugin `owner`'s light colours taken away (PluginHost._unload).
+## From PluginHost._unload.
 func remove_owner(owner: String) -> void:
 	for device: int in _light_overrides.keys():
 		set_light(device, null, owner)
 
 
-## Car `id`'s light in paint `paint`: its menu shape's faces' palette colours weighted by their area,
-## raised to full brightness (white for a car that cannot be read, or before the menus).
+## car0's face colours weighted by area, raised to full brightness to show the
+## hue; white for a car that cannot be read, or before the menus.
 func car_light(id: String, paint: int) -> Color:
 	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
 	if menus == null:
@@ -358,25 +310,23 @@ func set_rumble(on: bool) -> void:
 		stop_rumble()
 
 
-## The connected controllers, in the order Godot numbers them.
 func devices() -> Array:
 	return _devices.keys()
 
 
-## Controller `device`'s entry of controllers.json.
 func entry_of(device: int) -> Dictionary:
 	return _devices[device]["entry"] if _devices.has(device) else {}
 
 
-## Binding `binding`'s name on controller `device`'s entry (its names, then common_names).
+## The entry's names, then common_names.
 func binding_label(binding: String, entry: Dictionary) -> String:
 	var names: Dictionary = entry.get("names", {})
 	var common: Dictionary = data.get("common_names", {})
 	return str(names.get(binding, common.get(binding, binding)))
 
 
-## The bindings of `action` on a controller of `entry`: the Controls pages' choice, the entry's own,
-## the defaults, else the buttons a plugin's action names (InputRouter.pad_defaults, through PAD).
+## The Controls pages' choice, the entry's own, the defaults, else a plugin
+## action's pad buttons (InputRouter.pad_defaults).
 func bindings_of(action: String, entry: Dictionary) -> Array:
 	if user_bindings.has(action):
 		return Array(user_bindings[action])
@@ -392,8 +342,7 @@ func bindings_of(action: String, entry: Dictionary) -> Array:
 	return out
 
 
-## `binding` added to `action`'s bindings, or taken off when it is there (for every controller),
-## and saved.
+## For every controller; saved.
 func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	var list := bindings_of(action, entry).duplicate()
 	if binding in list:
@@ -401,11 +350,11 @@ func toggle_binding(action: String, binding: String, entry: Dictionary) -> void:
 	else:
 		list.append(binding)
 	user_bindings[action] = list
-	_save("bindings", user_bindings.duplicate(true))  # a copy: the settings would keep this very dictionary, and a later change would then look saved already
+	_save("bindings", user_bindings.duplicate(true))  # a copy, or later changes would look saved
 	_rebuild()
 
 
-## Every action's controller bindings back to the controllers' own, or only those of `actions`.
+## Every action's, or only `actions`'.
 func reset_bindings(actions: Variant = null) -> void:
 	if actions == null:
 		user_bindings = {}
@@ -416,7 +365,7 @@ func reset_bindings(actions: Variant = null) -> void:
 	_rebuild()
 
 
-## Binding `binding` is held on controller `device` (a button, or an axis past the threshold).
+## A button, or an axis past the threshold.
 func binding_on(device: int, binding: String) -> bool:
 	if BUTTONS.has(binding):
 		return Input.is_joy_button_pressed(device, BUTTONS[binding])
@@ -435,8 +384,7 @@ func binding_on(device: int, binding: String) -> bool:
 	return value * sign > threshold and (not _devices.has(device) or _devices[device]["armed"].has(axis))
 
 
-## Everything controller `device` holds let go (InputRouter.release_source) and its bindings taken as
-## they are now, so that a button held stays without a press.
+## Releases everything `device` holds; a button still held gives no new press.
 func settle(device: int) -> void:
 	input.release_source("joy%d" % device)
 	if _devices.has(device):
@@ -445,7 +393,7 @@ func settle(device: int) -> void:
 
 
 func _on_joy_changed(device: int, connected: bool) -> void:
-	_lights.erase(device)  # set again (a controller connected anew shows its own colour)
+	_lights.erase(device)  # a controller connected anew shows its own colour
 	if connected:
 		_connect(device)
 	else:
@@ -455,7 +403,7 @@ func _on_joy_changed(device: int, connected: bool) -> void:
 			last_device = -1
 
 
-## Controller `device` known: its entry, its mapping added when Godot lacks one, its bindings.
+## Adds the entry's mapping under the device's own GUID when Godot lacks one.
 func _connect(device: int) -> void:
 	var ids := _ids(device)
 	var entry := _identify(device, ids)
@@ -497,8 +445,8 @@ func _rebuild_device(device: int) -> void:
 	dev["by_binding"] = by
 
 
-## The controller's USB vendor and product: Godot's joy info, else from its SDL GUID (bus, crc,
-## vendor, 0, product, little-endian 16-bit words in hex).
+## USB vendor and product: joy info, else the SDL GUID (bus, crc, vendor, 0,
+## product as little-endian 16-bit hex words).
 func _ids(device: int) -> Vector2i:
 	var info := Input.get_joy_info(device)
 	if info.has("vendor_id") and info.has("product_id"):
@@ -513,8 +461,8 @@ static func _le16(hex: String) -> int:
 	return (hex.substr(2, 2) + hex.substr(0, 2)).hex_to_int() if hex.is_valid_hex_number() else 0
 
 
-## The first entry of controllers.json that matches: its vendor (and product, when it lists any), or
-## a part of the controller's name; one without a match rule matches any.
+## The first matching entry: vendor (and product, if listed) or part of the
+## name; one without a match rule matches any.
 func _identify(device: int, ids: Vector2i) -> Dictionary:
 	var joy_name := Input.get_joy_name(device).to_lower()
 	for entry: Dictionary in data["controllers"]:

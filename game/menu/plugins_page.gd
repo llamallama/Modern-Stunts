@@ -1,17 +1,7 @@
 class_name PluginsPage
 extends RefCounted
-## The Plugins page (not in the original): the Options menu's Plugins button, shown when any plugin
-## is found. A kind 2 dialog (show_dialog, the original's look) titled "Plugins" listing every plugin
-## PluginHost found, PER_PAGE at a time ("More" turns the page), each "name version: On" or "Off";
-## a pick switches it at once, loaded or unloaded with no restart (PluginHost.switch), and in
-## user://settings.cfg (saved at once), so the next start loads the same. Opening it first finds the
-## plugins put in the search folders since the launch (PluginHost.discover_new) and loads those on. A
-## plugin that can never load (PluginInfo.problem) is greyed with why; one that changes races (sim or
-## track) is greyed while a race is there (PluginHost.switch_problem: "switches only outside a race");
-## one on that did not load says "not loaded" and why (PluginInfo.skipped), one that took itself out
-## "failed" and why (PluginInfo.failed). Done or Esc goes back. A plugin with settings
-## (PluginInfo.options) asks first: Switch On / Off, Settings (its settings screen, screen
-## "plugin_settings", PluginSettings) or Back.
+## The Plugins page (not in the original): each found plugin On/Off, switched
+## live and saved at once; one with settings asks Switch, Settings or Back.
 
 const PER_PAGE := 10
 ## The widest label in pixels, so the box stays on the 320-pixel screen.
@@ -96,8 +86,8 @@ static func _label(host: PluginHost, info: PluginInfo) -> String:
 	return "%s: %s" % [info.title(), "On" if on else "Off"]
 
 
-## A button's label from a plugin or its manifest: dialog control characters taken out, cut to
-## LABEL_WIDTH pixels (also the Options menu's plugin buttons).
+## A plugin's label without dialog control characters, cut to LABEL_WIDTH
+## pixels (also the Options menu's plugin buttons).
 static func fit(font: GameFont, label: String) -> String:
 	for c in ["[", "]", "{", "}", "@"]:
 		label = label.replace(c, " ")

@@ -77,6 +77,9 @@ One racing tick (`Race.step`; the start sequence and the wait at the start line 
 | grip countdowns, entities, attachments, `sim_tick_end` hook | | after the debris |
 | `sim_event` hook, then the race's sound | | the tick's events |
 
+Within these: `player_op` returns before anything for a crashed player at rest; `update_grip` runs
+every tick but off the ground only clears `front_wheel_angle` and `sliding`; the wheel pass starts
+again from wheel 0 when a wheel returns true; `hit_objects` does not run in the intro's drive.
 `crash` runs wherever a check fires. `sim_reset` runs at `init_game_state`: a new race, Restart, a
 replay from tick 0, after every car's own reset; put attachments on, spawn, and reset your state there.
 
@@ -85,6 +88,26 @@ The sim hooks get the `Race`: `race.cars`, `race.player`, `race.opponent` (null 
 
 The hooks' callables and the routine layers are taken when a race is made: a plugin that joins, leaves
 or fails during a race changes the next race, never this one.
+
+## Skid and sliding
+
+The sound reads a car's `skid` (the original's field_CF) and `sliding` after each tick:
+
+| `skid` bit | Set by | Sound |
+|---|---|---|
+| 1 | `player_op` / `opponent_op` each tick while the engine runs (0 for a crashed car that stopped) | the engine on or off when it changes |
+| 2 | `update_grip` while sliding, not crashed, some wheel on ROAD | the road skid |
+| 4 | the same with no wheel on ROAD | the off-road skid (neither 2 nor 4 stops the skid sound) |
+| 0x10 | `wall` | the wall hit |
+| 0x20 | `land` (a fall above 0xFA) | the landing bump |
+
+0x10 and 0x20 go out as a `RaceState.SOUND_HIT` event at the end of `update_player_state`.
+`sliding` is set by `update_grip` when the demanded grip exceeds the given grip; it makes the slip's
+speed loss and bits 2 / 4, and while it is set the opponent never advances its guide point on a sharp
+angle. The opponent's stays false unless `set_grip` changed its grip scale (not the original's).
+`slip` is the slide's cut of the wheel angle, used up within `update_grip`; `wheel_angle36` is the
+direction of travel off the body's (eased back by 15/16 each grounded tick); `angle_z` is the body's
+turn in a large slide.
 
 ## Replacing and wrapping routines
 

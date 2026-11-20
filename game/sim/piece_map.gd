@@ -1,26 +1,19 @@
 class_name PieceMap
 extends RefCounted
-## The plugin pieces of a race's track (not in the original; TrackRegistry): made by create only
-## when the track's sidecar places a piece its plugin has, else null, and then TrackMap, TrackGuide
-## and TrackScenery hold null and the race is the original's (a null check at each place). Each
-## piece's tiles are its stand-in's: the .TRK holds the stand-in, so track_setup, build_track_object,
-## detect_penalty, the solid objects and the opponent's route run on it in BtoVm as for any track;
-## here the piece's callables change those results on its tiles (point: each probe's surface, plane
-## and walls; path: the player's detect_penalty result; solids: the solid objects) and its model is drawn in place of the
-## stand-in. Tiles of original pieces never come here. Holds no race state (the state copies keep
-## nothing of it). No flags or env vars.
+## A race's plugin pieces (docs/plugins/track-pieces.md), null without any: the
+## asm runs on each stand-in, then the piece's callables change the results.
 
 const SIZE := 30
 const TILE := 1024
 
-## Per tile (file order: row * SIZE + col, row 0 the southmost): 0 none, else 1 + index in placed.
+## Per tile (row * SIZE + col, row 0 southmost): 0 none, else 1 + placed index.
 var tiles := PackedInt32Array()
-## The pieces placed: {spec (TrackRegistry's), tile (the read-only Dictionary its callables get)}.
+## {spec (TrackRegistry's), tile (the read-only Dictionary its callables get)}.
 var placed: Array[Dictionary] = []
 
 
-## The pieces of `track` that `registry` has, on anchors holding their stand-in (one whose tile the
-## .TRK no longer holds, a track changed in DOS Stunts, is left out); null when there is none.
+## The pieces `registry` has on anchors still holding their stand-in (DOS Stunts
+## may have changed the .TRK); null when there is none.
 static func create(registry: TrackRegistry, track: Track) -> PieceMap:
 	if registry == null or track == null or track.pieces.is_empty():
 		return null
@@ -64,7 +57,7 @@ func anchored(col: int, row: int) -> Dictionary:
 	return p if not p.is_empty() and int(p["tile"]["col"]) == col and int(p["tile"]["row"]) == row else {}
 
 
-## The plugins of the pieces placed: id -> PluginHost.replay_version (what a replay of the race needs).
+## id -> PluginHost.replay_version of each placed piece's plugin, for replays.
 func plugin_versions(host: PluginHost) -> Dictionary:
 	var out := {}
 	for p in placed:
@@ -85,8 +78,8 @@ func point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
 		(fn as Callable).call(hit, pos, prev, p["tile"])
 
 
-## TrackMap.objects_near: the piece's solids callable on bto_auxiliary1's objects of tile (col, row)
-## (file order).
+## TrackMap.objects_near: the solids callable on bto_auxiliary1's objects of
+## tile (col, row).
 func solids(objects: Array[Vector3i], col: int, row: int) -> void:
 	var p := at(col, row)
 	if p.is_empty():
@@ -96,8 +89,8 @@ func solids(objects: Array[Vector3i], col: int, row: int) -> void:
 		(fn as Callable).call(objects, Vector2i(col, row), p["tile"])
 
 
-## TrackGuide.tail: the piece's path callable on detect_penalty's result for the body at (lx, lz)
-## (1/64 units).
+## TrackGuide.tail: the path callable on detect_penalty's result for the body at
+## (lx, lz) in 1/64 units.
 func guide(found: Dictionary, lx: int, lz: int) -> void:
 	var p := at(lx >> 16, lz >> 16)
 	if p.is_empty():

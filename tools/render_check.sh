@@ -1,16 +1,6 @@
 #!/bin/bash
-# Renders a fixed set of pictures with one build, for before/after comparisons of a change that must not alter
-# the output: --cams views of tracks/all_items_1..3, terrain_all (overviews and a close view of every cell) and
-# corkscrew (and the labels), the hill sequence, --drive-shots in every camera mode (intro, dashboard, crash
-# cracks, explosion, debris, sinking, a custom car), a scripted replay through the Movie Maker (camera keys,
-# dashboard key, restart) and a few shapes of the review gallery.
-# Clouds are fixed (--cloud-random=5) and frame times too (--fixed-fps 20, for the animated shapes), so two runs
-# of the same build give identical pictures.
-# Usage: [ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR, then tools/compare_pictures.sh OUTDIR_A OUTDIR_B.
-# Runs JOBS game windows at once (default half the threads), leaving HEADROOM free (tools/headroom.sh), each on its own Xvfb
-# display the size of its window (software rendering, so compare only with pictures from this script); a picture
-# whose size is not the window size is rendered again; Godot's own --windowed --resolution start the window at its
-# size. STUNTS_DIR as for the game.
+# Renders a fixed set of pictures with one build, for before/after checks;
+# usage and env vars in docs/tools.md
 set -u
 cd "$(dirname "$0")/.."
 BIN=$1
@@ -29,9 +19,8 @@ GRID="15,330,15,0,-1.5708;15,90,-3,0,-0.7;15,90,33,3.1416,-0.7"
 for t in all_items_1 all_items_2 all_items_3 terrain_all; do
   RUNS+=("cams_$t|$W|--track=tracks/$t.trk --cams=$GRID")
 done
-# One close view of every cell of those tracks (tools/gen_test_tracks.py: 3x3-tile cells, element anchored on the
-# cell's middle tile), from the south-west, looking at the element's centre; one run per row of cells, each
-# picture named after what it shows (<hex id>_<shape>.png, T<id>.png for terrain): cells|<track>|<row>.
+# A close view from the south-west of every cell (gen_test_tracks.py), one run
+# per row; pictures named <hex id>_<shape>.png, or T<id>.png for terrain
 CELL=960x720
 mapfile -t CELLRUNS < <(python3 - "$CELL" <<'PY'
 import math, re, sys
@@ -42,7 +31,7 @@ for t in ['all_items_1', 'all_items_2', 'all_items_3', 'terrain_all']:
     for k, n in enumerate(range(25, 0, -3)):
         cams, names = [], []
         for c in range(1, 26, 3):
-            r = 29 - n  # the view's row of the anchor tile (item file row; terrain file row n is the same tile)
+            r = 29 - n  # item file row of the anchor tile (terrain file row n)
             if t == 'terrain_all':
                 ident = data[901 + n * 30 + c]
                 span, name = 0, 'T%d' % ident
@@ -76,8 +65,8 @@ RUNS+=("crash_cam3|$W|--input=1 --camera=3 --crash-at=200 --drive-shots=205,230,
 RUNS+=("sink_cam0|$W|--input=1 --camera=0 --crash-at=200 --crash-kind=2 --drive-shots=205,230,260,300")
 RUNS+=("sink_cam2|$W|--input=1 --camera=2 --crash-at=200 --crash-kind=2 --drive-shots=205,260")
 RUNS+=("place|$W|--input=1 --camera=2 --place=15,10,0 --drive-shots=20,80")
-# draw_ingame_text on the default track (start tile col 7, row 5, facing north): turn arrows, Wrong Way,
-# the penalty text after a shortcut; and the finish with the final time (placed just before the gate)
+# draw_ingame_text on the default track (start: col 7, row 5, facing north):
+# arrows, Wrong Way, penalty, and the final time placed just before the gate
 RUNS+=("msg_arrows|$W|--input=5 --camera=0 --place=7.5,5.5,0 --drive-shots=60,90")
 RUNS+=("msg_wrongway|$W|--input=1 --camera=0 --place=7.5,5.5,180 --drive-shots=90")
 RUNS+=("msg_penalty|$W|--input=1 --camera=0 --place=7.5,9.5,0 --drive-shots=160")
@@ -85,10 +74,10 @@ RUNS+=("finish|$W|--input=1 --camera=0 --place=7.5,4.2,0 --drive-shots=100,140")
 RUNS+=("terr|$W|--input=5 --camera=2 --car=TERR $SHOTS")
 RUNS+=("ramps|$W|--input=1 --camera=1 --track=tracks/ramp_s.trk $SHOTS")
 RUNS+=("replay|960x720|@replay")
-# the review gallery's shape views (game/gallery.gd), a few shapes with lines, paints and animation
+# the review gallery (game/gallery.gd): shapes with lines, paints, animation
 for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|1280x720|@gallery $shape"); done
 
-# The replay: accelerate, steer, brake, every camera key, the dashboard key and a restart.
+# The replay: accelerate, steer, brake, every camera key, dashboard, restart.
 REPLAY="$OUT/replay.txt"
 cat > "$REPLAY" <<EOF
 # stunts recording v1, 20 ticks per second
@@ -115,7 +104,7 @@ e 330 1
 end 380
 EOF
 
-xvfb() {  # SIZE: starts an Xvfb display of that size for this run and sets DISPLAY and XPID
+xvfb() {  # SIZE: starts an Xvfb display of that size; sets DISPLAY and XPID
   local fifo d
   fifo=$(mktemp -u); mkfifo "$fifo"
   Xvfb -displayfd 3 -screen 0 "${1}x24" -nolisten tcp -noreset 3> "$fifo" > /dev/null 2>&1 &
@@ -133,9 +122,8 @@ run() {  # one entry of RUNS
   if [ "${flags%% *}" = "@gallery" ]; then
     GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
-    # Godot 4.7 records a movie at the window size override (project.godot), not at the window's size: an
-    # override.cfg beside the build sets this run's (the other runs' --resolution ignores it); one already there
-    # is put back after
+    # Movie Maker records at project.godot's size override: an override.cfg
+    # beside the build sets this run's; one already there is put back after
     local cfg; cfg="$(dirname "$BIN")/override.cfg"
     [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
     printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
@@ -168,7 +156,7 @@ size_ok() {  # every picture of an entry has the expected size and there is at l
   done
   [ $n -gt 0 ]
 }
-# ONLY=<regex>: just the runs whose name matches, for a change that cannot affect the others
+# ONLY=<regex>: just the runs whose names match
 TODO=()
 for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
 for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time

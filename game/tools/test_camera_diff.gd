@@ -1,9 +1,6 @@
 extends HeadlessTool
-## Runs the original's own camera code (translated from asmorig by tools/gen_bto.py and run in
-## BtoVm) next to CameraRig on a scripted drive and compares them tick by tick:
-##  - sub_2298C (seg005.asm): game_vec1 and field_3F7 after every tick;
-##  - the camera part of update_frame (seg003.asm): position, heading and pitch for modes 1-3.
-## Needs STUNTS_DIR with a trailing slash. Exit code 1 on any difference.
+## CameraRig against the original in BtoVm, tick by tick: sub_2298C (seg005) and
+## update_frame's camera part (seg003) for modes 1-3.
 
 
 func _init() -> void:
@@ -28,7 +25,7 @@ func _init() -> void:
 		for c in Track.SIZE:
 			if TrackMap.START_ELEMENTS.has(map.item_at(c, r)):
 				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-	race.place(start + Vector3(36, 0, 210), PI)  # heading south is not the track's; the drive below goes where it goes
+	race.place(start + Vector3(36, 0, 210), PI)  # not the track's way; the drive goes anywhere
 	vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
 	vm.set_byte("followOpponentFlag", 0)
 	vm.set_var("gameconfig.game_opponenttype", 0)

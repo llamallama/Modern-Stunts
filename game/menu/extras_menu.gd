@@ -1,16 +1,7 @@
 class_name ExtrasMenu
 extends RefCounted
-## The Extras menu (not in the original): the Options menu's Extras button, which Game puts before
-## Plugins when a plugin has added an entry to Menus.extras or added more Options buttons than the
-## Options menu shows (Menus.OPTIONS_CAP); its entries are Menus.extras_entries, those buttons first
-## (each run as on the Options menu, with an OptionsMenu), then Menus.extras (the main menu's five
-## buttons are hit areas on a fixed picture, so plugin screens are reached from here; or a plugin
-## replaces the main menu's picture and areas, Menus.main_picture / main_areas). A kind 2 dialog (show_dialog,
-## the original's look) titled "Extras" over the Options menu's background, PER_PAGE entries at a
-## time ("More" turns the page), then Done; labels as the Options menu's plugin buttons
-## (PluginsPage.fit), an entry without a run Callable greyed. A pick awaits the entry's run(menu,
-## config); what it returns other than null this menu returns (to the Options menu, which returns
-## it: a ReplayFile is played), else the menu shows again. Done or Esc goes back. No flags.
+## The Extras menu (not in the original): the Options buttons past OPTIONS_CAP,
+## then Menus.extras, PER_PAGE a page (docs/plugins/menus.md).
 
 const PER_PAGE := 10
 
@@ -64,7 +55,7 @@ func run(config: Dictionary) -> Variant:
 	return null
 
 
-## The Options menu's background (its colour, MISC's "gstu" and "gver"), after an entry's screen.
+## Redraws the Options menu's background after an entry's screen.
 func draw_back() -> void:
 	OptionsMenu.new(menus)._draw_back(ResFile.load_file(screen.data_dir.path_join("MISC.PRE")))
 

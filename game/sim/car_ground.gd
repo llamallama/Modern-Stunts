@@ -1,10 +1,7 @@
 class_name CarGround
 extends RefCounted
-## Where Chocolate Stunts puts a car's underside (hires/shape3d_car_ground.c, frame_car_render.c).
-## `offset` is the lowest visible point of the car's own model (polygons with an area, lines, points,
-## the bottoms of the tires, spheres) minus CAR_PHYSICS_TIRE_BOTTOM; the car is drawn moved by
-## (0, -offset, 0) in its own axes so that point sits on the physics tire contact plane, 6 units below
-## the body's origin, and then `surface_bias` lower again (frame_hires_car_render_offset).
+## Where Chocolate Stunts puts a car's underside (shape3d_car_ground.c): drawn
+## moved by -offset, then surface_bias lower: its lowest point on the tires.
 
 const PHYSICS_TIRE_BOTTOM := -6
 const NON_GRASS_HEIGHT_OFFSET := 2
@@ -13,7 +10,8 @@ const GRASS_HEIGHT_VARIATION_MASK := 1
 const ROUNDING_ULPS := 16.0
 
 
-## shape3d_hires_cache_car_ground_offset: the offset of the neutral model, before suspension moves the wheels.
+## shape3d_hires_cache_car_ground_offset: the neutral model's lowest point
+## (areas, lines, points, tire bottoms, spheres) minus the tire plane, y -6.
 static func offset(shape: StuntsShape) -> int:
 	var precise := shape.classic != null
 	var lowest := 0
@@ -62,7 +60,7 @@ static func offset(shape: StuntsShape) -> int:
 					lowest = y
 				found = true
 	for sphere in spheres:
-		# draw_sphere's vertical extent at the nominal aspect (the projection is not known here)
+		# draw_sphere's height at the nominal aspect (the projection is unknown here)
 		var bottom: int = int(sphere[0]) - int((sphere[1] + 1.0) / 2.0)
 		if not found or bottom < lowest:
 			lowest = bottom
@@ -81,8 +79,8 @@ static func _has_area(pts: Array) -> bool:
 	return false
 
 
-## frame_hires_car_render_offset's bias: the road artwork lies 2 units below the collision surface; on grass
-## the surface varies by ((x ^ z) >> 8) & 1 at each grass wheel, the lowest of those is used.
+## frame_hires_car_render_offset's bias: road art is 2 below the surface; grass
+## varies by ((x ^ z) >> 8) & 1 per grass wheel, and the lowest is used.
 static func surface_bias(surfaces: Array[int], contacts: Array[Vector3], grass: int) -> int:
 	var bias := NON_GRASS_HEIGHT_OFFSET
 	for w in 4:

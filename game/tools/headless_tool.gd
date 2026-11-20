@@ -1,10 +1,7 @@
 class_name HeadlessTool
 extends SceneTree
-## Base of the headless tools (game/tools/*.gd, run with --headless --script): every engine or script
-## error logged while one runs (a Logger installed with OS.add_logger; warnings do not count) makes
-## `finish` exit 1 where the tool's own verdict was 0. A tool still running a frame after an error,
-## such as one whose _init stopped at a script error and so never called `finish`, exits 1 then
-## instead of waiting forever. tools/run_tests.sh also gives every tool a time limit.
+## Base of the headless tools: any engine or script error (not warnings) makes
+## them exit 1, even one that stopped _init before it called `finish`.
 
 
 class ErrorCount:
@@ -27,7 +24,7 @@ class ErrorCount:
 		return n
 
 
-## Installed as the tool is made (a member's initializer: a tool's own _init replaces this class's).
+## A member initializer, since a tool's own _init replaces this class's.
 var _errors := _install()
 var _finished := false
 
@@ -38,7 +35,6 @@ static func _install() -> ErrorCount:
 	return errors
 
 
-## The errors logged so far.
 func errors_logged() -> int:
 	return _errors.count()
 

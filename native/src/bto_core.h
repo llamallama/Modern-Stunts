@@ -1,9 +1,5 @@
-// The interpreter of game/sim/bto_vm.gd (BtoVm._run and the natives the sound code and
-// build_track_object call) in C++, for the original's sound engine and AdLib driver (NativeSound) and
-// build_track_object (NativeTrack) translated by tools/gen_bto.py. It follows BtoVm
-// instruction by instruction, quirks included, so both make the same sound: game/tools/test_vm.gd
-// runs its instruction checks against both, game/tools/sound_wav.gd compares their output.
-// The program comes from game/sim/native_program.gd (BtoData packed into ints at startup).
+// BtoVm (game/sim/bto_vm.gd) in C++, instruction for instruction, quirks too;
+// test_vm.gd and sound_wav.gd check that both give the same results.
 #pragma once
 
 #include <cstdint>
@@ -14,9 +10,8 @@
 #include <vector>
 
 struct BtoOperand {
-	// kind: -1 none, 0 register, 1 immediate, 2 memory, 3 program counter, 4 jump table, 5 native;
-	// a, b, c, d: [0] reg; [1] value; [2] base1, base2, disp, segment (0 ds, or ss through bp; 1 es, 2 cs, 3 ss);
-	// [3] pc; [4] table index, register; [5] native index
+	// kind: -1 none, 0 reg, 1 imm, 2 memory (base1, base2, disp, segment as
+	// BtoData), 3 pc, 4 table (index, register), 5 native (index)
 	int32_t kind, a, b, c, d;
 };
 
@@ -43,8 +38,8 @@ public:
 	bool zf = false, sf = false, of = false, cf = false;
 	int64_t pc = 0, es = 0, ds = 0, ss = 0, cs = CODE_SEG;
 	std::vector<std::pair<int64_t, int64_t>> timer_callbacks;
-	// BtoVm's timer waits: timer_callback_counter and timer_copy_unk (data segment offsets), the waits
-	// taking their time (timer_waits), a routine paused in timer_wait_for_dx (waiting)
+	// BtoVm's timer waits: timer_callback_counter's and timer_copy_unk's offsets;
+	// waiting: a routine paused in timer_wait_for_dx
 	int64_t counter_at = -1, copy_at = -1;
 	bool timer_waits = false;
 	bool waiting = false;
@@ -60,14 +55,14 @@ public:
 	// a file of the game folder by name, unpacked when `packed`; empty if missing
 	std::function<std::vector<uint8_t>(const std::string &, bool)> file_loader;
 	std::function<void(const std::string &)> report;  // errors
-	// with track_writes on, each byte written since clear_writes: its address once, in `writes`, and
-	// its value before the first write, in `before` (NativeTrack's copy back into BtoVm's memory)
+	// track_writes: each byte written since clear_writes, its address once and its
+	// first old value (NativeTrack copies them back into BtoVm's memory)
 	bool track_writes = false;
 	std::vector<int32_t> writes;
 	std::vector<uint8_t> before;
 	void clear_writes();
 
-	// program: RECORD ints per instruction (op, bits, dst kind a b c d, src kind a b c d);
+	// program: RECORD ints per instruction (op, bits, dst kind a-d, src kind a-d);
 	// natives: the names native operands index
 	void set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives);
 	void call_proc(int64_t entry, const std::vector<int64_t> &args);

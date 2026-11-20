@@ -1,39 +1,33 @@
 class_name TrackScenery
 extends RefCounted
-## The track's shapes in the scene: terrain, border fences, elements with their overlays and hill
-## bases, warning signs; the animated paints and which shape lines show from the camera.
-## Tiles are addressed by column (east) and row (north), both from 0. The item grid is stored with
-## row 0 first, the terrain grid with row 29 first.
+## The track's shapes: terrain, fences, elements, signs; animated paints, view
+## sectors. Rows count north from 0; the terrain grid is stored row 29 first.
 
 const TILE := 10.24
-## Height of elevated terrain (terrain byte 6), in original units.
+## Terrain byte 6, in original units.
 const HILL_HEIGHT := 450.0
 ## Item bytes 0xFD-0xFF only reserve the tiles of a multi-tile element.
 const FILLER_MIN := 0xFD
-## byte_3C0C6: the paint of animated elements for each game frame (mod 16).
+## byte_3C0C6: animated elements' paint per game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 
 var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _sign_nodes: Array[MeshInstance3D] = []
-## Elements with paint -1 (windmill, highway entrance lights, Joe's neon): their `placed` entries.
+## Paint -1 elements (windmill, highway lights, Joe's neon).
 var _animated: Array[Dictionary] = []
 var _shown_paint := 0
-## Placed shapes: {node, name, rotation, unk, groups: [[line mask, node]], sector: the view sector its
-## polygons were last given, -1 near, -2 none yet}.
+## {node, name, rotation, unk, groups: [[line mask, node]], sector}; sector -1
+## near, -2 none yet.
 var placed: Array[Dictionary] = []
-## Set by TrackView: the plugins' track models (ViewRegistry.model), null or empty for none; and the
-## nodes they made (not in `placed`: no view sectors, no animated paint).
+## Plugin models get no view sectors or animated paint (not in `placed`).
 var models: ViewRegistry
 var plugin_models: Array[Node3D] = []
-## Set by TrackView: the track's plugin pieces (PieceMap), null for none; a piece's model
-## (ViewRegistry.piece_model) is drawn in place of its stand-in (and its overlay), the stand-in when
-## it has none.
+## Null without plugin pieces.
 var pieces: PieceMap
 
 
-## The shapes are added to `parent`.
 func _init(parent: Node3D) -> void:
 	_parent = parent
 
@@ -43,7 +37,6 @@ func setup(track_data: Track, meshes: TrackMesh) -> void:
 	_meshes = meshes
 
 
-## Terrain, then the border fences, then the elements.
 func build() -> void:
 	_build_terrain()
 	_build_fences()
@@ -64,7 +57,7 @@ func _build_terrain() -> void:
 			var t := terrain_at(col, row)
 			if t == 0 or t >= TrackObjects.TERRAIN.size():
 				continue
-			# Elements sit on elevated land and slopes, and bring their own base.
+			# elements on elevated land and slopes bring their own base
 			if item_at(col, row) != 0 and (t == 6 or (t >= 7 and t <= 10)):
 				continue
 			var entry: Array = TrackObjects.TERRAIN[t]
@@ -73,11 +66,8 @@ func _build_terrain() -> void:
 			place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0)
 
 
-## Border fences, seg003.asm (frame drawing, "Draw the fence"; the C port has the
-## east 29 / south 29 corner wrong). At the highest detail level (detail_level 0)
-## every tile on the map edge gets a shape: di picks fence_TrkObjCodes[di] (even
-## = element 214 fenc, odd = 215 cfen, the corner) and word_3C0D6[di] (0, 0, 256,
-## 256, 512, 512, 768, 768) as rotation, both at ground height.
+## seg003 "Draw the fence" at detail 0: word_3C0D6, the rotation per
+## fence_TrkObjCodes[di] (even 214 fenc, odd 215 cfen, the corner).
 const FENCE_ROTATION := [0, 0, 256, 256, 512, 512, 768, 768]
 
 
@@ -85,7 +75,7 @@ func _build_fences() -> void:
 	var last := Track.SIZE - 1
 	for row in Track.SIZE:
 		for col in Track.SIZE:
-			# the original's tile_south counts from the north edge (trackcenterpos[i] = (29 - i) * 1024 + 512), our row from the south
+			# the original's tile_south counts from the north edge, our row from the south
 			var south := last - row
 			var di := -1
 			if col == 0:
@@ -102,9 +92,8 @@ func _build_fences() -> void:
 			place(entry[0], 0, FENCE_ROTATION[di], col + 0.5, row + 0.5, 0.0)
 
 
-## update_frame (seg003.asm, loc_1A774): an element on a slope (terrain 7-10) is drawn as what
-## subst_hillroad_track (run in BtoVm) makes of it, e.g. a road as its hill road or a ramp as the
-## slope's ramp, and the tile's terrain is not drawn (_build_terrain leaves it out).
+## update_frame (seg003 loc_1A774): an element on a slope (terrain 7-10) is
+## drawn as subst_hillroad_track makes it; that tile's terrain is not drawn.
 func _build_items() -> void:
 	var vm := BtoVm.new()
 	for row in Track.SIZE:
@@ -123,19 +112,16 @@ func _build_items() -> void:
 				_build_hill_base(obj[4], col, row)
 			var piece := pieces.anchored(col, row) if pieces != null else {}
 			if _plugin_model(false, id, item_at(col, row), terrain, col, row, obj[1], height, obj[4], piece):
-				continue  # the element (or a plugin piece on it) and its overlay are the plugin's
+				continue  # the plugin's model replaces the element and its overlay
 			_add_object(obj, col, row, height)
 			var overlay: int = obj[2]
 			if overlay != 0:
-				# the overlay (a road under the finish line or a span, a slope under a span)
-				# must sit at the same height as its neighbours or seams show at tile joins
+				# e.g. a road under the finish line; same height, or seams show
 				_add_object(_overlay_object(overlay), col, row, height)
 
 
-## A plugin's model for element or terrain `id` (ViewRegistry.model) put where the original's shape
-## would be (a multi-tile element on its tiles' shared corner); false when it has none. On a plugin
-## track piece's anchor (`piece`, PieceMap's) the piece's model (ViewRegistry.piece_model) comes
-## first, then its stand-in's element model, info then also naming plugin, piece and stand_in.
+## False when no plugin has a model. On a plugin piece's anchor its piece_model
+## comes first, then the stand-in's model.
 func _plugin_model(terrain: bool, id: int, track_id: int, terrain_id: int, col: int, row: int, rotation: int, height: float, span: int, piece := {}) -> bool:
 	if models == null or not models.has_models():
 		return false
@@ -160,8 +146,7 @@ func _plugin_model(terrain: bool, id: int, track_id: int, terrain_id: int, col: 
 	return true
 
 
-## Overlay indexes at or past the end of the element table address the terrain
-## objects, which follow it in the original's memory.
+## Indexes past the element table address the terrain objects that follow it.
 func _overlay_object(index: int) -> Array:
 	if index < TrackObjects.TABLE.size():
 		return TrackObjects.TABLE[index]
@@ -169,7 +154,6 @@ func _overlay_object(index: int) -> Array:
 	return [terrain[0], terrain[1], 0, 0, 0, 0]
 
 
-## Elevated land under an element, one block per tile it covers.
 func _build_hill_base(span: int, col: int, row: int) -> void:
 	for dc in (2 if span & 2 else 1):
 		for dr in (2 if span & 1 else 1):
@@ -177,8 +161,8 @@ func _build_hill_base(span: int, col: int, row: int) -> void:
 
 
 func _add_object(obj: Array, col: int, row: int, height: float) -> void:
-	# Multi-tile elements cover the tile to the east and the next lower row,
-	# so they are centered on the shared tile corner.
+	# multi-tile elements cover the tile east and the row south: centred on the
+	# shared corner
 	var span: int = obj[4]
 	var x := col + 0.5
 	var z := row + 0.5
@@ -191,9 +175,8 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 		_animated.append(placed[-1])
 
 
-## Places a shape at tile coordinates (tile units; +row is north) and a height
-## in original units. `unk` is the shape's ts_unk for its lines' view sectors (0: 0x400 for a
-## multi-tile element, else 0x800, as frame.c sets it).
+## Height in original units. `unk`: ts_unk for the view sectors; 0 takes
+## frame.c's 0x400 for a multi-tile element, else 0x800.
 func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> MeshInstance3D:
 	var mesh := _meshes.get_mesh(shape_name, paint)
 	if mesh == null:
@@ -213,7 +196,6 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	return node
 
 
-## Sets every animated element to the paint for the current game frame.
 func update_animated(frame: int) -> void:
 	var paint: int = ANIMATED_PAINT[frame & 0xF]
 	if paint == _shown_paint:
@@ -226,15 +208,14 @@ func update_animated(frame: int) -> void:
 			group[1].mesh = _meshes.line_mesh(entry.name, paint, group[0])
 
 
-## The view sector of each placed shape (transformed_shape_op): beyond 2 * unk from the camera only
-## the lines whose cull mask has its bit show, closer all; its polygons get it for their cull2 test
-## (TrackMesh.SHADER_CODE), -1 when near.
+## transformed_shape_op: beyond 2 * unk only lines with the sector's mask bit
+## show; polygons get the sector (-1 near) for their cull2 test.
 func update_view_sectors(camera: Camera3D) -> void:
 	var view := camera.global_transform
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
-	var by_rotation := {}  # the camera's forward in each rotation's shape frame, once per frame
+	var by_rotation := {}  # the camera's forward per shape rotation
 	for object in placed:
 		var p: Vector3 = object.node.position
 		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
@@ -255,7 +236,7 @@ func update_view_sectors(camera: Camera3D) -> void:
 				node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
 
 
-## vector_op_unk2: the 0-31 sector a view direction falls in.
+## vector_op_unk2: the 0-31 sector of a view direction.
 func _view_sector(v: Vector3) -> int:
 	var x := int(v.x)
 	var y := int(v.y)
@@ -304,7 +285,7 @@ func build_labels() -> void:
 			_parent.add_child(label)
 
 
-## The warning signs track_setup placed; frame.c draws element 212 + type there.
+## frame.c draws element 212 + type where track_setup placed a sign.
 func build_signs(signs: Array[Dictionary]) -> void:
 	for sign_data in signs:
 		var node := MeshInstance3D.new()
@@ -315,7 +296,6 @@ func build_signs(signs: Array[Dictionary]) -> void:
 		_sign_nodes.append(node)
 
 
-## A sign that was hit (CarSim.signs_hit) is not drawn.
 func update_signs(signs_hit: Array[bool]) -> void:
 	for i in _sign_nodes.size():
 		_sign_nodes[i].visible = not signs_hit[i]

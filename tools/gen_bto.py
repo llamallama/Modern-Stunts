@@ -25,7 +25,7 @@ def read(name):
 
 
 seg = read('seg004.asm')
-# the sound engine (seg007, seg027-029): every routine in them, for game/sim/sound.gd
+# every routine of the sound engine (seg007, seg027-029), for game/sim/sound.gd
 AUDIO_SEGS = ('seg007.asm', 'seg027.asm', 'seg028.asm', 'seg029.asm')
 # the other segments come from the original listing (asmorig, beside asm)
 orig_dir = os.path.join(os.path.dirname(os.path.abspath(asm_dir)), 'asmorig')
@@ -36,35 +36,34 @@ dseg = read('dseg.asm')
 structs_inc = read('structs.inc')
 
 PROCS = ['build_track_object', 'subst_hillroad_track', 'bto_auxiliary1', 'track_setup', 'detect_penalty', 'sub_18D60', 'sub_2298C', 'update_frame_camera',
-         # the car's tick and what it calls (seg001, seg011, seg012), for game/tools/test_physics_diff.gd
+         # the car's tick and its callees (seg001, 011, 012), for test_physics_diff.gd
          'update_player_state', 'plane_rotate_op', 'plane_origin_op', 'vec_normalInnerProduct', 'car_car_coll_detect_maybe',
          'mat_mul_vector2', 'carState_rc_op', 'vector_op_unk', 'polarRadius3D', 'mat_invert']
-# The maths helpers BtoVm implements natively (seg006, seg010, seg012, seg024). They are translated too, so
-# game/tools/test_vm.gd can run the original's code against the native versions; calls from the routines
-# above still go to the natives (speed), calls between helpers run the translated code.
+# Maths helpers BtoVm runs natively, translated too for test_vm.gd to compare;
+# the routines above call the natives, the helpers each other's translations.
 HELPERS = ['sin_fast', 'cos_fast', 'polarAngle', 'polarRadius2D', 'multiply_and_scale', 'mat_mul_vector', 'mat_rot_x',
            'mat_rot_y', 'mat_rot_z', 'mat_rot_zxy', 'mat_multiply', '__aFlmul', '__aFldiv', '__aFuldiv']
 PROCS += HELPERS
 PROCS.append('player_op_tail')  # after the others, so they keep their program counters
-# the opponent's route through the track's path (seg004), run by OpponentData.route
+# the opponent's route along the track's path (seg004), for OpponentData.route
 PROCS.append('load_opponent_data')
-# opponent_op and what it calls besides update_player_state, for game/tools/test_opponent_diff.gd
+# opponent_op and its callees but update_player_state, for test_opponent_diff.gd
 PROCS += ['opponent_op', 'update_car_speed', 'update_grip', 'car_car_speed_adjust_maybe', 'update_rpm_from_speed', '_abs']
-# the air resistance tables of the cars' SIMD (seg001), for game/tools/test_aero.gd
+# the cars' air resistance tables (seg001), for game/tools/test_aero.gd
 PROCS.append('setup_aero_trackdata')
-# the sound engine and the per-tick car sound (seg001's audio_carstate), for game/sim/sound.gd
+# the sound engine and seg001's per-tick car sound, for game/sim/sound.gd
 AUDIO_PROCS = ['audio_carstate', 'sub_18D06', 'frame_callback', 'audio_unk3']
 for name in AUDIO_SEGS:
     AUDIO_PROCS += re.findall(r'^(\w+) proc\b', open(os.path.join(orig_dir, name), errors='replace').read(), re.M)
 PROCS += AUDIO_PROCS
-# the AdLib sound driver (reference/restunts/stunts/AD15.DRV), disassembled by tools/drv_listing.py; the
-# game loads it at runtime into a segment of its own, BtoVm.DRIVER_SEG
+# the AdLib driver (restunts' AD15.DRV via drv_listing.py); the game loads it
+# into a segment of its own, BtoVm.DRIVER_SEG
 PROCS.append('ad15_drv')
-# the player's steering (player_op calls it before update_grip), for test_opponent_diff.gd's RPL mode;
-# last, so the others keep their program counters
+# the player's steering, for test_opponent_diff.gd's RPL mode; last, so the
+# others keep their program counters
 PROCS.append('upd_statef20_from_steer_input')
-# the MT-32 driver (MT15.DRV of the game folder, a later version than restunts' copy), labeled mt_XXXX;
-# after the others, so they keep their program counters
+# the MT-32 driver (the game folder's MT15.DRV, newer than restunts'), labeled
+# mt_XXXX; last, so the others keep their program counters
 PROCS.append('mt15_drv')
 MT15_PATH = os.path.join(os.environ.get('STUNTS_DIR') or os.path.expanduser('~/Downloads/stunts'), 'MT15.DRV')
 CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
@@ -148,7 +147,7 @@ for line in dseg:
     for v in parse_values(rest):
         image.extend((v & ((1 << (8 * size)) - 1)).to_bytes(size, 'little'))
 
-# ---------------------------------------------------------------- structs and equates
+# ------------------------------------------------------- structs and equates
 
 structs = {}
 sdefs = {}  # struct -> {field: (offset, type)}
@@ -196,8 +195,8 @@ for offset, symbol, field, addend in relocations:
 
 # ---------------------------------------------------------------- procedures
 
-# Code IDA listed as data bytes: byte_3930E (sub_39088) is the target of a jump and decodes as
-# 83 7E F0 FF / 75 03 / E9 (cmp word ptr [bp-10h], -1 / jnz +3 / jmp loc_390F7).
+# IDA listed byte_3930E (sub_39088), a jump target, as data; its bytes decode as
+# cmp word ptr [bp-10h], -1 / jnz +3 / jmp loc_390F7
 CODE_PATCHES = {'byte_3930E     db 131': ['byte_3930E:', '    cmp     word ptr [bp-10h], 0FFFFh', '    jnz     loc_39317'],
                 '    db 126': None, '    db 240': None, '    push    word ptr [di+3]': None}
 
@@ -221,18 +220,15 @@ for line in seg:
 drv_lines, drv_offsets = listing(os.path.join(root, 'reference/restunts/stunts/AD15.DRV'))
 bodies['ad15_drv'] = drv_lines
 mt_lines, mt_offsets = listing(MT15_PATH, 'mt_')
-# DEVIATION (the user's choice): the 1991 MT15.DRV's instrument routine (entry 21h) sends the bend
-# range SysEx from cs:191h first, which leaves es:bx there, so its check of the instrument's volume byte
-# (+45h) reads its own code (cs:1D6h, never 0) and sends that volume even when it is 0, which silences
-# sounds such as the wall hit and crash. The earlier MT15.DRV checks the instrument's byte; so does this,
-# by reloading the instrument pointer first as the routine does a few instructions later.
+# DEVIATION (user's choice): entry 21h checks the volume byte at es:bx, left at
+# cs:191h, so volume 0 is sent, muting crashes; reload es:bx as the older driver
 at = mt_lines.index('mt_059F:')
 assert mt_lines[at + 1].strip() == 'mov al,byte ptr es:[bx+45h]', mt_lines[at + 1]
 mt_lines.insert(at + 1, '    les bx,dword ptr [bp+0Ch]')
 bodies['mt15_drv'] = mt_lines
 
-# update_frame_camera: the camera part of update_frame (seg003.asm, from `cmp followOpponentFlag, 0`
-# to loc_1A4D6): its local variable names, a prologue, that code, and a return in place of the rest.
+# update_frame_camera: update_frame's camera part (seg003.asm, loc_1A167 to
+# loc_1A4D6) with its locals, a prologue and a return in place of the rest
 start = next(i for i, l in enumerate(seg3) if l.startswith('update_frame proc'))
 first = next(i for i in range(start, len(seg3)) if seg3[i].startswith('loc_1A167:'))
 last = next(i for i in range(first, len(seg3)) if seg3[i].startswith('loc_1A4D6:'))
@@ -240,9 +236,8 @@ header = [l for l in seg3[start + 1:first] if re.match(r'^\s+\w+ = ', l)]
 bodies['update_frame_camera'] = header + ['    push    bp', '    mov     bp, sp', '    sub     sp, 154h', '    push    di', '    push    si'] \
     + seg3[first:last] + ['loc_1A4D6:', '    call camera_done', '    pop si', '    pop di', '    mov sp, bp', '    pop bp', '    retf']
 
-# player_op_tail: player_op (seg001.asm) from after update_player_state (`mov al, state.field_45B`) to
-# its end, with player_op's local variable names and prologue; game/tools/test_guide_diff.gd runs it
-# against TrackGuide.tail.
+# player_op_tail: player_op (seg001.asm) from `mov al, state.field_45B` to its
+# end, with its locals and prologue; test_guide_diff.gd checks TrackGuide.tail
 seg1 = open(os.path.join(orig_dir, 'seg001.asm'), errors='replace').read().split('\n')
 start = next(i for i, l in enumerate(seg1) if l.startswith('player_op proc'))
 end = next(i for i in range(start, len(seg1)) if seg1[i].startswith('player_op endp'))
@@ -322,7 +317,7 @@ def operand(tok):
         tok = m.group(2)
     seg_flag = 0
     m = re.match(r'^(es|cs|ds|ss):(.*)$', tok)
-    if m:  # 0 the data segment (ds, or ss through bp), 1 es, 2 cs (the sound driver's own data), 3 ss
+    if m:  # 0 ds (or ss through bp), 1 es, 2 cs (the sound driver's data), 3 ss
         seg_flag = {'es': 1, 'cs': 2, 'ss': 3}.get(m.group(1), 0)
         tok = m.group(2)
     if tok in REGIDX:
@@ -332,7 +327,7 @@ def operand(tok):
     if c is not None:
         return [1, c], None
     m = re.fullmatch(r'seg\s+(\w+)', tok)
-    if m:  # the data segment is at linear 0; every code segment is CODE_SEG, where offsets are program counters
+    if m:  # dseg is at linear 0; code segments are CODE_SEG, offsets program counters
         return [1, 0 if m.group(1) == 'dseg' else CODE_SEG], None
     if tok in consts:
         return [1, consts[tok]], None
@@ -456,7 +451,7 @@ def process(proc):
             instrs.append([OPID['callnear'], 16, e, None])
             continue
         if op == 'call' and ('[' in rest or rest.startswith('dword ptr') or types.get(rest.strip()) == 'dd'):
-            # through a far pointer in memory: the sound driver's entries, callbacks (BtoVm._call_far)
+            # through a far pointer: driver entries, callbacks (BtoVm._call_far)
             e, _ = operand(rest.replace('dword ptr', '').strip())
             instrs.append([OPID['callfar'], 16, e, None])
             continue
@@ -466,7 +461,7 @@ def process(proc):
                 instrs.append([OPID[op], 16, ['native', target], None])
                 continue
             if op == 'call' and 'near ptr' not in rest and target in PROCS:
-                # a far call from another segment: the CPU pushes cs itself, the routine's retf pops it
+                # a far call: the CPU pushes cs, the routine's retf pops it
                 instrs.append([OPID['push'], 16, [0, REGIDX['cs']], None])
             mt = re.fullmatch(r'(?:word ptr )?cs:(\w+)\[(bx|di|si)\]', target)
             instrs.append([OPID[op], 16, ['tbl', mt.group(1), REGIDX[mt.group(2)]] if mt else ['label', target], None])
@@ -534,7 +529,7 @@ out = ['# Generated by tools/gen_bto.py from restunts seg004.asm and dseg.asm. D
 for ins in instrs:
     out.append('\t[%d, %d, %s, %s],' % (ins[0], ins[1], enc(ins[2]), enc(ins[3])))
 out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).replace("'", '"'), '']
-# a table whose targets were not translated (fliphandlers inside mat_invert's listing) is left out
+# tables with untranslated targets (mat_invert's fliphandlers) are left out
 tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items() if all(l in label_pc for l in lbls)}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
 out += ['## The sound drivers by name (audiodriverstring): their code offsets -> program counters (BtoVm._call_far,',
@@ -546,7 +541,7 @@ out += ['## The sound drivers by name (audiodriverstring): their code offsets ->
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
 symbols = {k: labels[k] for k in EXPORTS}
-# struct fields the interpreter sets: build_track_object reads state.game_inputmode
+# struct fields the interpreter sets or reads
 symbols['state.game_inputmode'] = labels['state'] + fields['game_inputmode'][0]
 for path in ('game_frame', 'game_vec1', 'field_3F7', 'field_45B', 'field_45C', 'playerstate.car_posWorld1.ly', 'playerstate.car_rotate', 'playerstate.car_crashBmpFlag', 'playerstate.car_vec_unk3', 'playerstate.field_48', 'playerstate.field_B6', 'playerstate.car_trackdata3_index', 'game_startcol', 'game_startcol2', 'game_startrow', 'game_startrow2', 'playerstate.car_posWorld1.lx', 'playerstate.car_posWorld1.lz',
              # player_op_tail (game/tools/test_guide_diff.gd)

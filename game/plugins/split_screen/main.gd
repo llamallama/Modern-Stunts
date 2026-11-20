@@ -1,27 +1,8 @@
 extends StuntsPlugin
-## The split screen plugin (res://plugins/split_screen/, off until switched on: plugin.cfg's default_on;
-## not in the original): two players. The opponent menu's Player 2, after the six drivers, races in the
-## car picked for it there, driven by a second player (drive_opponent: CarSim.human, player_op with
-## the player's rules and penalties; its .RPL names driver 1 in its place); a driver picked races as
-## the computer, and the race is drawn twice side by side (split_view.gd, its race container: a seat
-## view; above and below would squeeze the dashboards), the player's view on the left, the second
-## player's on the right, each with its own camera and dashboard. The race is over once both cars have ended; the evaluation shows the
-## second player's time as the opponent's (with its penalty). A race against the computer or
-## the clock is the player's alone, in the whole window. A sim plugin: its races enter no high score table, its replays
-## need it (the second player's input is recorded beside the .RPL as plugin action bits).
-## No flags or env vars; its options are in user://settings.cfg's [plugin.split_screen]: controller (the
-## second player's: "Second controller", "First controller" (the player then on the keyboard) or
-## "None", the controllers counted in the order Godot numbers them) and gears (a race option: "Automatic" or "Manual", the second player's gearbox).
-## Second player's keys (actions, remappable on the Controls pages' Player 2 controls): I accelerate, K brake, J left, L
-## right, U shift up, O shift down (recorded: plugin action bits); P next camera, Semicolon dashboard,
-## Apostrophe follow the other car (cosmetic). Their controller buttons are their own too (the
-## game controllers' bindings of these actions, by default the same buttons as the player's), set on
-## Player 2 controls too (p2_bindings.gd: player 1's Race and Cameras groups standing for these
-## copies, add_action's "mirrors", which Player 1 controls leaves out): their
-## controller gives only these, the player's controllers only the player's (InputRouter.route_source:
-## the other player's actions and F1-F4 to none).
+## Split screen plugin (sim): the opponent menu's Player 2 drives the opponent's
+## car (drive_opponent), drawn beside the player's view (split_view.gd).
 
-## The second player's driving actions and the input byte bit each gives (CarSim's).
+## Player 2's driving actions and the input byte bit each sets (CarSim's).
 const DRIVE := {
 	"split.p2_accelerate": {"mirrors": "race_accelerate", "label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
 		"pad": ["face_bottom", "trigger_right", "dpad_up", "left_stick_up"]},
@@ -40,36 +21,33 @@ const CAMERA := {
 	"split.p2_dashboard": {"mirrors": "camera_dashboard", "label": "Player 2: dashboard", "keys": ["Semicolon"], "code": "d", "pad": ["select"]},
 	"split.p2_follow": {"mirrors": "camera_follow", "label": "Player 2: follow the other car", "keys": ["Apostrophe"], "code": "t", "pad": ["stick_right"]},
 }
-## What the second player's controller does not give besides each action a second player's copies
-## ("mirrors", another plugin's too) stand for: the player's cameras that have no copy.
+## Player 1 cameras without a copy: never given by Player 2's controller.
 const NOT_P1 := ["camera_1", "camera_2", "camera_3", "camera_4"]
 
-## Player 2's picture's background (the palette's colour nearest) and silhouette (palette index 0, black).
+## Player 2's picture: background (nearest palette colour) and ink index.
 const HUMAN_BACK := Color(0.42, 0.0, 0.0)
 const HUMAN_INK := 0
-## A driver picture's frame: 2 white pixels round it, 2 of shadow beyond its right edge.
+## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
 const SHADOW := 2
 
-## The second player's controller ("joy<n>", "" none) and the controllers routed for it.
+## Player 2's controller ("joy<n>", "" none); the controllers last routed.
 var _p2_pad := ""
 var _pads := []
-## The actions there were when the controllers were routed (another plugin's copies come and go).
+## Action count at the last routing (other plugins' copies come and go).
 var _actions := -1
-## The race container of the race now (split_view.gd), a WeakRef; null before the first.
+## This race's container (split_view.gd) as a WeakRef; null before the first.
 var _split: WeakRef
-## Each player's statistics (kept by the race's state copies: register_sim_state).
+## Each player's statistics, kept by the race's state copies.
 var _stats := Stats.new()
-## The counts as update_crash_state copies its statistics (copy_stats; not kept by the state copies,
-## cleared at a race's start as RaceState.stats is), {} before.
+## The counts as copy_stats last took them (not in state copies), {} before.
 var _shown := {}
 ## The race now (_sim_reset), a WeakRef.
 var _race: WeakRef
 
 
-## A two-player race's own counts beside RaceState's (whose top_speed is either car's, as the
-## original's): the player's top speed, the second player's speed2 added up, its speed at its crash,
-## its top speed and its jumps.
+## Counts beside RaceState's (whose top_speed is either car's, as the
+## original's): p_ the player's, o_ Player 2's.
 class Stats:
 	extends RefCounted
 	var two := false
@@ -103,8 +81,7 @@ func _plugin_loaded() -> void:
 		return hud, info.id)
 
 
-## A race's view into the window: split (split_view.gd, "columns") when the opponent menu's second
-## player drives the opponent's car, else alone.
+## Split ("columns") when Player 2 drives the opponent's car, else null (alone).
 func _contain(view: TrackView) -> Control:
 	_split = null
 	if not view.launch_flags.has("human-opponent") or not view.launch_flags.has("opponent"):
@@ -117,8 +94,8 @@ func _contain(view: TrackView) -> Control:
 	return split
 
 
-## A split race skips the chase camera, whose replay panel settings are the race's alone: mode 3 in
-## its place, so C goes from 1 to 3 and F3 is F4 (camera_mode).
+## No chase camera (its panel settings are the race's) in a split race: mode 3
+## instead, so C goes from 1 to 3 and F3 acts as F4.
 func _camera_mode(mode: int, _seat: int) -> int:
 	var split: Variant = _split.get_ref() if _split != null else null
 	if mode == 2 and split != null and split.leader.race != null and split.leader.race.opponent != null and split.leader.race.opponent.human:
@@ -126,8 +103,7 @@ func _camera_mode(mode: int, _seat: int) -> int:
 	return mode
 
 
-## The replay panel's camera keys (the race stands: halted or replaying) give the second view the
-## player's camera mode and dashboard too, so both halves show the same camera, each on its own car.
+## Replay panel camera keys (race halted or replaying) set both halves alike.
 func _camera_changed(camera: Dictionary) -> void:
 	var split: Variant = _split.get_ref() if _split != null else null
 	if split == null or (camera["mode"] == camera["from_mode"] and camera["dashboard"] == camera["from_dashboard"]):
@@ -137,8 +113,7 @@ func _camera_changed(camera: Dictionary) -> void:
 		split.same_camera()
 
 
-## The Controls page's Player 2 controls: p2_bindings.gd over a player's keys and buttons
-## (PlayerBindings; keys only without controllers, in a scripted launch).
+## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
 func _menus_ready(menus: Menus) -> void:
 	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
@@ -154,9 +129,8 @@ func _plugin_unloading() -> void:
 	_actions = -1
 
 
-## Each frame: each controller gives one player's actions only (again when the controllers, the
-## actions or the option change): the second player's none of the player's that have a copy, every
-## other one none of the copies (add_action's "mirrors": this plugin's and another's, such as boost's).
+## Routes each controller to one player's actions ("mirrors" copies or not);
+## redone when the controllers, the actions or the option change.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	_p2_light()
 	var pads := Input.get_connected_joypads()
@@ -190,8 +164,8 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 		input.route_source(source, not_p1 if source == want else not_p2, info.id)
 
 
-## The second player's controller's light the opponent's car's colour while Player 2 is picked on the
-## opponent menu (gameconfig human_opponent), else dark.
+## Player 2's controller lights in the opponent car's colour while Player 2 is
+## picked on the opponent menu, else dark.
 func _p2_light() -> void:
 	var controllers: Controllers = game.controllers if game != null else null
 	var menus: Menus = host.menus if host != null else null
@@ -206,7 +180,7 @@ func _p2_light() -> void:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
 
-## The second player's gearbox (a race option), at each start of the race; the counts from 0.
+## Each start: Player 2's gearbox (a race option), the counts cleared.
 func _sim_reset(race: Race) -> void:
 	_stats.two = race.opponent != null and race.opponent.human
 	if _stats.two:
@@ -221,8 +195,8 @@ func _sim_reset(race: Race) -> void:
 	_race = weakref(race)
 
 
-## Each racing tick after the second player's player_op: its speed2 added up (as update_gamestate's
-## game_travDist), a jump counted as it leaves the ground (as update_player_state's game_jumpCount).
+## After Player 2's player_op: speed2 summed (update_gamestate's game_travDist),
+## a jump counted at take-off (update_player_state's game_jumpCount).
 func _sim_after_opponent(race: Race) -> void:
 	if not _stats.two:
 		return
@@ -244,10 +218,8 @@ func _count_speed(car: CarSim, input: int, original: Callable) -> void:
 		_stats.p_top = maxi(_stats.p_top, car.speed2)
 
 
-## A two-player race's slide angle a bump leaves (wheel_angle36) eases to 0 from either side, for both
-## cars: the original's sar keeps one of -1 to -15 for good, and the car then turns with the wheel
-## straight; a computer opponent seldom bumps the player, two players often. update_grip's ease
-## (_s16(v * 15) >> 4, on the ground with no slide left) of a negative angle is redone towards 0.
+## 2 players: update_grip's ease of a negative wheel_angle36 redone towards 0;
+## the original's sar leaves -1..-15 for good, turning the car straight-wheeled.
 func _ease_slide(car: CarSim, original: Callable) -> void:
 	var before := car.wheel_angle36
 	original.call(car)
@@ -262,8 +234,8 @@ static func _s16(v: int) -> int:
 	return v - 0x10000 if v & 0x8000 else v
 
 
-## update_crash_state: the second player's impact speed, and the counts as it copies the statistics
-## (copy_stats: whenever the car had not crashed yet, but in a replay from the evaluation).
+## Player 2's impact speed, and the counts as copy_stats takes them (car not yet
+## crashed, not an evaluation replay).
 func _count_crash(car: CarSim, kind: int, why: String, original: Callable) -> void:
 	var ran := car.crash_state == 0
 	if ran and _stats.two and car.is_opponent and kind in [1, 2, 5]:
@@ -275,9 +247,8 @@ func _count_crash(car: CarSim, kind: int, why: String, original: Callable) -> vo
 			"o_top": _stats.o_top, "o_jumps": _stats.o_jumps, "o_penalty": race.opponent.guide.penalty}
 
 
-## The evaluation of a two-player race: each player's statistics, the player's in the upper panel and
-## the second player's in the lower, under "Player 1" / "Player 2" (" wins!" the winner); no driver's
-## animation or words, no table.
+## A 2-player evaluation: each player's statistics in a panel under "Player 1" /
+## "Player 2" (the winner's " wins!"); no driver animation or table.
 func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 	var race: Race = about["race"]
 	if race == null or race.opponent == null or not race.opponent.human or _shown.is_empty():
@@ -305,7 +276,7 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 	return shown
 
 
-## One player's statistics from row `y`, as the evaluation's lower panel's lines, under its name.
+## One player's statistics as evaluation lines from row `y`, under its name.
 func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, trav: int, impact: int, top: int, jumps: int) -> void:
 	var t: Callable = about["text"]
 	var fps := int(about["fps"])
@@ -330,8 +301,8 @@ func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool
 		y += 10
 
 
-## The second player's input byte for a tick from its recorded action bits: accelerate before brake,
-## left before right, as the player's (InputRouter.race_input).
+## Player 2's input byte from its recorded action bits: accelerate before brake,
+## left before right, as InputRouter.race_input.
 func _opponent_input(race: Race) -> int:
 	var bits := race.state.plugin_bits
 	var input := 0
@@ -354,10 +325,8 @@ func _on(bits: int, action: String) -> bool:
 	return bit >= 0 and (bits >> bit) & 1 != 0
 
 
-## Player 2's picture on the opponent and car menus (its drive_opponent entry's "picture"): where a
-## driver's stands, or with its top left at `at`: a driver's
-## (`sdosel`'s opp1) white frame and shadow, inside it dark red (the nearest of `palette`) with a
-## person's silhouette, head and shoulders, in black.
+## Player 2's menu picture: opp1's frame round dark red and a black head and
+## shoulders; top left at `at`, or where a driver's stands when at.x < 0.
 func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vector2i) -> void:
 	var sprite := StuntsSprite.parse(sdosel.chunks["opp1"])
 	var back := _nearest(palette, HUMAN_BACK)
@@ -368,8 +337,8 @@ func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vect
 	var top := float(inner.position.y)
 	var iw := float(inner.size.x)
 	var ih := float(inner.size.y)
-	# a head (round on screen: a pixel is 1.2 times as tall as wide), a short neck, and broad shoulders,
-	# the top of a wide squarish ellipse the frame's bottom cuts
+	# head (round on screen: pixels are 1.2 times as tall as wide), neck, and as
+	# shoulders the top of a squarish ellipse the frame's bottom cuts
 	var head := Vector2(cx, top + ih * 0.37)
 	var head_r := iw * 0.22
 	var body := Vector2(cx, top + ih)
@@ -381,7 +350,7 @@ func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vect
 			var in_neck := absf(p.x - cx) <= iw * 0.1 and p.y >= head.y and p.y <= top + ih * 0.64
 			var in_body := pow(absf(p.x - body.x) / body_r.x, 4) + pow(absf(p.y - body.y) / body_r.y, 2.5) <= 1.0
 			sprite.pixels[y * w + x] = HUMAN_INK if in_head or in_neck or in_body else back
-	sprite.hires = null  # opp1's sharper picture (ViewRegistry.set_picture) is the driver's, not this one
+	sprite.hires = null  # opp1's sharper picture is the driver's, not this one
 	if at.x < 0:
 		wnd.put_shape_transparent(sprite)
 	else:

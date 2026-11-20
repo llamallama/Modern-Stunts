@@ -1,14 +1,6 @@
 #!/bin/bash
-# Replay corpus check: Chocolate Stunts' 6907 replays against the original's own state on every tick
-# (game/tools/replay_corpus.gd). Usage: [COUNT=N] [NAMES=0001,0002] [JOBS=N] tools/replay_corpus.sh
-# JOBS replays shards at once (default LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
-# Needs the Chocolate clone (scratch/chocolate/repo, its replays.zip and car packs) and the dumps, BINs.zip of
-# github.com/CommonLoon102/restunts4d-oracles v1.0.5 (1.35 GB, downloaded into scratch/oracles/ when missing),
-# both under the main checkout's scratch/. Cars: the game folder's, the project's cars/ and Chocolate's
-# packs, copied once with upper-case names into scratch/oracles/cars/.
-# Progress: one line every 10 s here; each replay's line in scratch/replay_corpus/shard_*.txt as it ends
-# (tail -f scratch/replay_corpus/shard_*.txt). At the end: differs.txt, skipped.txt, errors.txt (replays during
-# which the port logged script errors) and the counts.
+# Chocolate Stunts' 6907 replays against the original's state on every tick
+# (game/tools/replay_corpus.gd); usage and env vars in docs/tools.md
 set -u
 cd "$(dirname "$0")/.."
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
@@ -72,7 +64,7 @@ wait
 lines | grep " DIFFERS:" | sort > "$OUT/differs.txt"
 lines | grep " skipped:" | sort > "$OUT/skipped.txt"
 if grep -l "Parse Error" "$OUT"/shard_*.txt; then echo "parse errors, see the files above"; exit 2; fi
-# script errors (the port's own, while a replay ran) belong to the replay line that follows them
+# a script error belongs to the replay line that follows it
 for f in "$OUT"/shard_*.txt; do
   awk '/SCRIPT ERROR/ { n++; if (!e) e = $0; next }
        /^[^ ]+ (ok|DIFFERS|skipped)/ { if (n) print $1 " " n " script errors, the first: " e; n = 0; e = "" }' "$f"

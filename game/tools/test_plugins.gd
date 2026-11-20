@@ -1,14 +1,8 @@
 extends HeadlessTool
-## Plugin switch check: the game's own plugins (res://plugins/: analog_steering, boost, quiet_intro, wide_dash) found and
-## loaded as a launch loads them, on a Game that is not in the tree (no screen, no sound, no menus; its
-## InputRouter is), then each switched off, on and off again with PluginHost.switch. After each switch
-## off nothing that a plugin registers may still hold it: no entry with its id or a callable or reference
-## to its object in the host's hooks and services, the sim and track registries, the menu changes, the
-## game's views, sounds and input, CarPaint and GameFiles; and it is out of `loaded`. Each plugin must
-## also be found there while on (the search itself works). Settings stay in memory. Exit 1 on any
-## leftover, 2 when a plugin does not load.
+## Switches each of res://plugins/ off, on and off; once off, nothing the host,
+## registries or game hold may still name its id or reach its object.
 
-## Objects the search does not go into: they name plugins by id by design, or lead back to the roots.
+## Not searched: they name plugins by id by design, or lead back to the roots.
 var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
 
 var _game: Game

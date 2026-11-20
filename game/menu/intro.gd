@@ -1,18 +1,7 @@
 class_name Intro
 extends RefCounted
-## What run_intro_looped (asmorig/seg000.asm) shows after the title pictures when no key was pressed:
-## the 3D intro (setup_intro and intro_op, asmorig/seg003.asm) and then the credits
-## (load_intro_resources). `run` returns 1 when a key ended either, else 0.
-##
-## The 3D intro: TITLE.P3S's "log2" (after 11 seconds "logo") at the centre of init_plantrak's loop
-## and its "brav" at the computer driver's car (IntroDrive), through set_projection(40, 40, 320, 200)
-## and select_cliprect_rotate(0, pitch, yaw); under them 100 random points, one pixel each, coloured
-## 1 to 15 in turn (intro_colorvalue), where they lie more than 200 units ahead. Each pass of the loop
-## runs the ticks the timer has given (100 / framespersec hundredths each) and draws when one ran;
-## 23 seconds or a key end it. The shapes are drawn at the window's resolution in a SubViewport shown as
-## the picture's 3D layer (as TrackPreview): the logo by TrackMesh (a shape of layered polygons like
-## the track's), the car by ShapeMesh; lines at the race's thickness. The points are the 320x200
-## picture's pixels, at the original's integer positions.
+## run_intro_looped's 3D intro (setup_intro, intro_op in seg003.asm) and the
+## credits (load_intro_resources); `run` returns 1 when a key ended either.
 
 ## setup_intro's star field: 100 points.
 const STARS := 100
@@ -24,16 +13,16 @@ const CENTRE_ROW := 100
 const STAR_NEAR := 0xC8
 ## word_407CC: intro_colorvalue goes back to 1 here.
 const STAR_COLOURS := 16
-## intro_draw_text's colours (word_407D4 ... word_407EA): names, "Created by:", "Design:",
-## "Programming:" and "Technical Support:", "Art:", "Music & Sound Fx:"; each a colour and its shadow.
+## intro_draw_text's colours (word_407D4 ... word_407EA), each a colour and
+## its shadow: names, then the "cre", "des", "pro"/"opr", "art", "mus" lines.
 const NAME_COLOURS := [15, 8]
 const CRE_COLOURS := [11, 3]
 const DES_COLOURS := [12, 4]
 const PRO_COLOURS := [9, 1]
 const ART_COLOURS := [10, 2]
 const MUS_COLOURS := [13, 5]
-## load_intro_resources' texts: [resource, x, y, colours]; an id of three letters is a text resource
-## ("e" + id), four letters a chunk of CRED.RES.
+## load_intro_resources' texts: [id, x, y, colours]; a 3-letter id is a text
+## resource ("e" + id), a 4-letter one a chunk of CRED.RES.
 const CREDITS := [
 	["cre", 0x78, 0x00, CRE_COLOURS], ["gds0", 0x3C, 0x0C, NAME_COLOURS], ["gds1", 0x68, 0x14, NAME_COLOURS],
 	["des", 0x14, 0x20, DES_COLOURS], ["gdon", 0x14, 0x2C, NAME_COLOURS], ["gkev", 0x14, 0x34, NAME_COLOURS],
@@ -45,7 +34,7 @@ const CREDITS := [
 	["gmsm", 0xAC, 0x60, NAME_COLOURS], ["gdav", 0xAC, 0x68, NAME_COLOURS], ["gnic", 0xAC, 0x70, NAME_COLOURS],
 	["gkev", 0xAC, 0x78, NAME_COLOURS],
 ]
-## The arrow's frames of SDCRED (locate_many_resources' "arowarrwarw1...arw8type").
+## SDCRED's arrow frames (locate_many_resources' "arowarrwarw1...arw8type").
 const ARROW_FRAMES := ["arw1", "arw2", "arw3", "arw4", "arw5", "arw6", "arw7", "arw8"]
 
 ## intro_colorvalue (kept from one intro to the next, as the original's global).
@@ -196,7 +185,7 @@ func _build_view(title: ResFile) -> void:
 	_logo_mesh = _track_meshes.get_mesh("logo", 0)
 	_logo2_mesh = _track_meshes.get_mesh("log2", 0)
 	viewport.add_child(_logo)
-	# ts_material 0; the back lights (material 0x2D) in backlights_paint_override as the last screen left it
+	# ts_material 0; back lights as the last screen left backlights_paint_override
 	_paint = 0
 	_car = MeshInstance3D.new()
 	_car.mesh = _shape_meshes.build_with_backlight(_brav, _paint, menus.game.backlights)
@@ -211,8 +200,8 @@ func _build_view(title: ResFile) -> void:
 	layout()
 
 
-## The viewport for the window (see TrackPreview.layout): the 200 rows at the window's height, the
-## aspect that gives projectiondata9 columns over the 320, lines 1/864 of the window's height.
+## The viewport for the window (see TrackPreview.layout), lines 1/864 of the
+## window's height.
 func layout() -> void:
 	var px := screen.pixel_size()
 	var h := maxi(1, roundi(ROWS * px.y))
@@ -231,11 +220,8 @@ func layout() -> void:
 	_shape_meshes.set_car_line_div(div)
 
 
-## run_intro_looped's part after setup_intro, then load_intro_resources: a black window dissolved
-## over the 3D picture; CRED.RES's texts dissolved in; SDCRED's "arrw" sliding in from column 330 two
-## columns a hundredth of a second, to its own column; "arw1" to "arw8" each for 5 hundredths below
-## row arow.pos_y; then "arow" and "type" there, dissolved in, for 500 hundredths. True when a key
-## ended it.
+## run_intro_looped after setup_intro, then load_intro_resources: the credits
+## dissolved in, SDCRED's arrow sliding in and animating; true after a key.
 func run_credits() -> bool:
 	var wnd := Bitmap8.new()
 	await screen.blit_to_video(wnd, 0)  # its key is not looked at
@@ -258,7 +244,7 @@ func run_credits() -> bool:
 		var s := Menus.text(cred, id) if id.length() == 3 else (cred.chunks.get(id, PackedByteArray()) as PackedByteArray).get_string_from_ascii()
 		Menus.draw_shadowed(wnd, screen.font, s, entry[1], entry[2], entry[3][0], entry[3][1])
 	await screen.blit_to_video(wnd, -1)  # its key is not looked at
-	# the slide, drawn on the screen (sprite_copy_2_to_1_2): the arrow at x, black 32 columns right of it
+	# the slide on the screen (sprite_copy_2_to_1_2), black 32 columns right of it
 	var video := screen.video
 	video.reset_clip()
 	var pressed := 0  # var_46
@@ -275,7 +261,7 @@ func run_credits() -> bool:
 		if pressed != 0:
 			break
 		await screen.frame()
-	# the frames, each drawn in the window below arow's row and copied from there to the screen
+	# each frame drawn in the window below arow's row, then copied to the screen
 	var row := arow.pos_y
 	var shown := 0  # var_36
 	var waited := 0  # si
@@ -292,7 +278,7 @@ func run_credits() -> bool:
 			pressed = screen.input_checking(d)
 			waited += d
 		frame += 1
-	# sprite_clear_shape: the screen into the window; below the row "arow" and "type", dissolved in
+	# sprite_clear_shape: the screen into the window; "arow", "type" dissolve in
 	wnd.copy_from(video)
 	wnd.set_clip(0, 320, row, 200)
 	wnd.clear(0)
@@ -303,7 +289,7 @@ func run_credits() -> bool:
 	return await screen.input_repeat_check(500) != 0
 
 
-## sprite_putimage of the window with the clip rectangle (0, 320, top, 200): its rows from `top` on.
+## sprite_putimage with the clip (0, 320, top, 200): `src`'s rows from `top` on.
 static func _copy_rows(dst: Bitmap8, src: Bitmap8, top: int) -> void:
 	for i in range(top * src.width, src.pixels.size()):
 		dst.pixels[i] = src.pixels[i]
@@ -311,8 +297,8 @@ static func _copy_rows(dst: Bitmap8, src: Bitmap8, top: int) -> void:
 			dst.layer[i] = 0
 
 
-## file_load_shape2d (c/shape2d.c): the 2D shapes of `name` by chunk id, from the first of NAME.PVS
-## and NAME.PES the game folder has (the other kinds, .XVS, .VSH and .ESH, are not in it).
+## file_load_shape2d: `name`'s 2D shapes by chunk id, from NAME.PVS or else
+## NAME.PES (the game folder has no .XVS, .VSH or .ESH).
 static func load_shape2d(dir: String, name: String) -> Dictionary:
 	var out := {}
 	var pvs_path := dir.path_join(name.to_upper() + ".PVS")

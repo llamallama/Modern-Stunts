@@ -85,7 +85,7 @@ def main():
         except OSError:
             pass
     drop_sparse()
-    # 3. start sequence (truck ramp lowers, car drives off) and crash frames on the default track, Indy car
+    # 3. start sequence and crash frames on the default track, Indy car
     seq = os.path.join(OUT, "sequences", "start_truck")
     run(["--car=PMIN", "--camera=2", "--drive-shots=1,15,30,45,56,70,90,120,149,170", f"--out={seq}"])
     crash = os.path.join(OUT, "sequences", "crash_explosion")

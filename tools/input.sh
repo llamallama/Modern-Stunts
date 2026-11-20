@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# Drives the game by keyboard and mouse through --input-script (game/input_script.gd lists the commands).
-#   tools/input.sh start [game flags ...]   launch the game (GAME, default build/linux/stunts) on a fresh
-#                                           command file; its output goes to $DIR/game.log
-#   tools/input.sh send 'CMD' ['CMD' ...]   append commands, wait until the game has run them and print
-#                                           what they wrote to $DIR/commands.txt.log (log text, errors)
-#   tools/input.sh stop                     send quit and wait for the game to end
-# DIR (default scratch/input) holds the command file; relative paths in commands start where the game was
-# launched (this project's root). The game needs --data-dir=PATH or STUNTS_DIR.
+# Usage: tools/input.sh start [game flags] | send 'CMD' ... | stop
+# Drives the game through --input-script; env vars in docs/tools.md
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=${DIR:-scratch/input}
@@ -54,7 +48,7 @@ stop)
 	while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 	;;
 *)
-	sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'
 	exit 1
 	;;
 esac

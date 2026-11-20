@@ -1,60 +1,26 @@
 class_name TrackEditor
 extends RefCounted
-## The track editor: load_tracks_menu_shapes (asmorig/seg009.asm, misnamed there), with
-## preRender_icons, draw_2DtrackMap, sub_2C81C and sub_2C9B4 (seg009) and mouse_track_op (seg008).
-## The track menu's "New/Edit Tracks" runs track_setup, then this.
-##
-## The 320x200 screen: the map (12 x 11 tiles of 16 pixels at (8, 4), scroll bars below and right),
-## the piece box (6 x 6 at (0xDC, 0x24), TEDIT's "pbox" per category: 0 terrain, 1-10 pieces; 0xFF
-## and 0xFE mark the right and lower halves of a two-tile piece), the category bar, the buttons
-## Scenery, Load, Save, Clear and Exit, and the name of the piece under the cursor at (8, 0xC0). The
-## icons are SDTEDIT's: a terrain picture ("flat" ... "gou8"), then the piece's mask (TEDIT "mnam")
-## and-ed and its filling ("snam") or-ed over it.
-##
-## Keys: the arrows move the cursor (map or box), Home its view's corner, Space or Insert switch
-## between map and box, Enter places the piece (again on the same tile: puts back what was there) or
-## picks the box's piece or button, F1-F10 / + / - the category, Shift+F1 terrain, C checks the track
-## (track_setup; on an error the cursor follows the path to where it breaks). The mouse: the cursor
-## follows it over the map and the box, a click acts as Enter there and Space elsewhere, the bars drag.
-## The keys are InputRouter's editor actions (its "editor" group before "menu" while the editor runs),
-## remappable; with the default keys each gives its own code as above. Four of them have no key in
-## the original and none by default: the scroll bars' steps (editor_scroll_left/right/up/down, codes
-## from InputRouter.BIOS_END on), each as a click beside the bar's thumb (the map's view one tile on,
-## the cursor with it), for devices (Controllers).
-## Each change is checked by sub_2C81C: pieces that cannot stand on their terrain are taken off.
-##
-## td14 (items, then the skybox) and td15 (terrain, then the file's last byte) are kept as the
-## original's buffers; config's track_data is the track afterwards (the race and the menu use it).
-## A row index past the row tables (a two-tile piece on a malformed track's last row) reads row
-## offset 0 (DEVIATION: the original reads the words beside trackrows / terrainrows).
-## Plugin pieces (not in the original; TrackRegistry, only while plugins with pieces run): pages after
-## the ten categories, one or more per category (the piece's, else its stand-in's), on the category
-## bar, + and the bar's click (F1-F10 stay the ten). A plugin piece is a code below 0 (-1 - its index
-## in _codes) in the box, _elem and the map's _placed (td14 index of its anchor -> code); td14 holds
-## its stand-in, so sub_2C81C's terrain rules, sub_2C9B4 and track_setup (the C check's path) treat it
-## as the stand-in, and a stand-in taken off or replaced takes the piece with it (_set_item). Its icon
-## is the plugin's (transparent pixels show the terrain) or the stand-in's; its name is its label.
-## Save writes the .TRX beside the .TRK (or removes it); the editor is not entered with, and Load
-## does not load, a track whose .TRX needs plugin pieces that are not here (Menus.track_refused).
+## The track editor: load_tracks_menu_shapes (seg009.asm, misnamed there),
+## preRender_icons, draw_2DtrackMap, sub_2C81C, sub_2C9B4, mouse_track_op.
 
-## trackmenu2_buttons_* (dseg): the map's two bars, the category bar, the map, the box.
+## trackmenu2_buttons_*: the map's two bars, the category bar, the map, the box.
 const BUTTONS_X1 := [9, 202, 220, 8, 220]
 const BUTTONS_X2 := [199, 206, 315, 199, 315]
 const BUTTONS_Y1 := [181, 4, 132, 4, 36]
 const BUTTONS_Y2 := [187, 179, 139, 179, 187]
 ## word_3ECBE: F1-F10, categories 1-10.
 const CATEGORY_KEYS := [0x3B00, 0x3C00, 0x3D00, 0x3E00, 0x3F00, 0x4000, 0x4100, 0x4200, 0x4300, 0x4400]
-## byte_3ECFE / byte_3ED00: the column (Right) and row (Down) limits, map then box.
+## byte_3ECFE / byte_3ED00: column (Right) and row (Down) limits, map then box.
 const RIGHT_LIMIT := [30, 6]
 const DOWN_LIMIT := [29, 9]
-## aEokenseie...: track_setup's and sub_2C81C's results as TEDIT text ids, three letters each.
+## aEokenseie...: track_setup's and sub_2C81C's results as 3-letter TEDIT ids.
 const ERROR_IDS := "eokenseieemseedewwefuenpestejsejdeteewaefteat"
-## aFlatlakelak1...: SDTEDIT's terrain pictures (tracksmenushapes1), one per terrain byte.
+## aFlatlakelak1...: SDTEDIT's terrain pictures (tracksmenushapes1) by terrain.
 const TERRAIN_ICONS := "flatlakelak1lak2lak3lak4highgoungouwgousgouegou1gou2gou3gou4gou5gou6gou7gou8"
 ## The pieces' icons (snam / mnam entries, tracksmenushape2dunk / 2dunk2).
 const ICON_COUNT := 0xBA
 const BOX_STRIDE := 0x24
-## word_407EC, word_407EE, word_407F0: the bevels' colours; word_407F2 the box cursor's xor.
+## word_407EC/EE/F0: the bevels' colours; word_407F2: the box cursor's xor.
 const BEVEL_LIGHT := 11
 const BEVEL_INNER := 9
 const BEVEL_DARK := 1
@@ -80,7 +46,7 @@ var _wnd: Bitmap8  # wndsprite
 var _td14 := PackedByteArray()
 var _td15 := PackedByteArray()
 var _vm: BtoVm
-## track_setup's results: track_pieces_counter, td21 / td22, byte_45D90 / byte_45E16.
+## track_setup's results: track_pieces_counter, td21/22, byte_45D90/byte_45E16.
 var _pieces := 0
 var _path_cols := PackedByteArray()
 var _path_rows := PackedByteArray()
@@ -122,7 +88,8 @@ var _span := 0  # var_C4
 var _name := 0  # var_182
 var _prev := 0  # var_192
 var _saved_elem := 0  # var_1E
-# plugin pieces (see the header)
+# plugin pieces (not in the original): code -1 - index in _codes; td14 holds
+# the stand-in, so the asm's rules treat it as that (_set_item)
 var _codes: Array[Dictionary] = []
 var _piece_mask: Array[StuntsSprite] = []
 var _piece_fill: Array[StuntsSprite] = []
@@ -347,7 +314,7 @@ func _pass() -> void:
 	if _error != 0:
 		await Dialog.show(screen, 1, true, _error_text(_error), -1, -1, GRAPH_COLOUR)
 		_error = 0
-	# loc_2AE36: the cursor blinks every 15 ticks until a key or the mouse does something
+	# loc_2AE36: the cursor blinks every 15 ticks until a key or the mouse acts
 	var blink := 0x63  # var_3A
 	var shown := 0  # var_CC
 	var mode := _palette  # var_16
@@ -434,9 +401,8 @@ func _pass() -> void:
 			_scroll(key)
 
 
-## A scroll bar's step without the mouse (editor_scroll_*): as _hit's bars after a click beside the
-## thumb, the view one tile on and the cursor with it, on the map; it stops where the view shows the
-## map's last column or row (the mouse's goes on to total - 1, past the map).
+## editor_scroll_* (no key in the original): a bar step, the view and cursor one
+## tile on, stopping at the map's edge (the mouse's goes past, to total - 1).
 func _scroll(code: int) -> void:
 	_palette = 0
 	_last_col = 0xFF
@@ -525,7 +491,7 @@ func _hit(hit: int, key: int) -> int:
 	return key
 
 
-## 'C' (loc_2B3EA): track_setup and its result; on an error past "no start" the cursor follows the path.
+## 'C' (loc_2B3EA): track_setup; on an error past "no start" the path is walked.
 func _check_track() -> void:
 	var si := _track_setup()
 	await Dialog.show(screen, 1, true, _error_text(si), -1, -1, GRAPH_COLOUR)
@@ -544,7 +510,7 @@ func _check_track() -> void:
 	await screen.check_input()
 
 
-## Enter (loc_2B49A): in the box picks the piece or presses the button, on the map places the piece.
+## Enter (loc_2B49A): the box's piece or button picked, or the piece placed.
 func _enter() -> void:
 	if _palette != 0:
 		if _prow < 6:
@@ -591,7 +557,7 @@ func _enter() -> void:
 			var picked := await FileSelect.run(screen, menus.main_res, str(_config["track_dir"]), ".trk", Menus.text(menus.main_res, "trk"))
 			_config["track_dir"] = picked["path"]
 			var path := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk") if picked["ok"] else ""
-			# its .TRX (not in the original): a track needing plugin pieces that are not here is not loaded
+			# not in the original: a track whose .TRX cannot load is refused
 			var side := Track.new()
 			if path != "":
 				side.read_sidecar(path)
@@ -669,7 +635,7 @@ func _enter() -> void:
 			_set_item(_trk(_last_row + 1) + _last_col + 1, 0xFD)
 
 
-## Save (loc_2B766): the name asked until it is written or given up; an existing file is asked about.
+## Save (loc_2B766): asks a name until written or given up; "fex" if it exists.
 func _save() -> void:
 	var state := 0  # var_176
 	while state == 0:
@@ -768,7 +734,7 @@ func _left() -> void:
 		_step_back()
 
 
-## Right (loc_2BD20); on the category bar the next category. Over a piece's other half in one step.
+## Right (loc_2BD20); the next category on the bar; over a piece's other half.
 func _right() -> void:
 	if _palette != 0 and _prow == 6:
 		_next_category()
@@ -820,8 +786,8 @@ func _step_back() -> void:
 			_prow -= 1
 
 
-## preRender_icons(category): the box's 6 x 6 icons into the window (terrain pictures for category
-## 0, else the pieces on flat ground).
+## preRender_icons(category): the box's 6 x 6 icons into the window (terrain
+## pictures for category 0, else the pieces on flat ground).
 func _pre_render_icons(cat: int) -> void:
 	for row in 6:
 		for col in 6:
@@ -848,8 +814,8 @@ func _pre_render_icons(cat: int) -> void:
 			_wnd.or_shape(_fill_of(v), x, y, false)
 
 
-## draw_2DtrackMap(col, row, var_162, var_BE): the 12 x 11 tiles from (col, row) into the window,
-## a tile only when its piece or terrain differs from what the caches say is there.
+## draw_2DtrackMap(col, row, var_162, var_BE): the 12 x 11 tiles from (col,
+## row), each only where it differs from the caches.
 func _draw_map(col0: int, row0: int) -> void:
 	for vr in 11:
 		for vc in 12:
@@ -915,9 +881,8 @@ func _draw_map(col0: int, row0: int) -> void:
 				_terr_cache[k] = 0xFF
 
 
-## sub_2C81C: the pieces that cannot stand where they are taken off (water: only bridges and the
-## like; slopes: what subst_hillroad_track accepts; other hills: nothing). Returns 0, or 0xC, 0xD or
-## 0xE for the last kind taken off.
+## sub_2C81C: pieces that cannot stand on their terrain taken off; 0, or 0xC
+## (water), 0xD (slope) or 0xE (other hills) for the last kind taken off.
 func _validate() -> int:
 	_tidy()
 	var err := 0
@@ -951,8 +916,8 @@ func _validate() -> int:
 	return err
 
 
-## sub_2C9B4: other halves without their piece taken off, and pieces whose other halves are
-## missing or taken by another piece.
+## sub_2C9B4: other halves without their piece taken off, and pieces whose
+## other halves are missing or taken by another piece.
 func _tidy() -> void:
 	var claimed := PackedByteArray()
 	claimed.resize(0x384 + 2)
@@ -989,10 +954,8 @@ func _tidy() -> void:
 						_set_item(at, 0)
 
 
-## mouse_track_op(op, x, w, y, h, pos, visible, total): a scroll bar (horizontal when wider than
-## tall) with a thumb for `visible` of `total`; op 0 draws it, op 1 follows the mouse (a click
-## beside the thumb steps once when the button is let go, the thumb is dragged while it is held).
-## Returns the position.
+## mouse_track_op(op, x, w, y, h, pos, visible, total): op 0 draws a scroll
+## bar, op 1 follows the mouse (a step on release beside the thumb, or a drag).
 func _track_op(b: Bitmap8, op: int, x: int, w: int, y: int, h: int, pos: int, visible: int, total: int) -> int:
 	var horizontal := w > h
 	var length := w if horizontal else h  # var_6
@@ -1062,17 +1025,15 @@ static func _xor_frame(b: Bitmap8, x1: int, y1: int, x2: int, y2: int) -> void:
 		b.xor_fill(x2, y1 + 1, 1, h, CURSOR_XOR)
 
 
-## timer_get_counter_unk(ticks): waits that many ticks.
-## timer_get_counter_unk(10) between the path's pieces: until the timer is 10 ticks (0.1 s) on from
-## now. Frames end it: one that ends within a millisecond of the 10 ticks counts (6 frames of 1/60 s
-## are 0.1 s; the frame clock's whole microseconds make them 4 short).
+## timer_get_counter_unk(10) between the path's pieces: frames until 0.1 s on,
+## less 1 ms (six 1/60 s frames, in whole microseconds, are 4 us short).
 func _walk_wait() -> void:
 	var due := screen.clock_usec() + WALK_STEP_USEC - 1000
 	while screen.clock_usec() < due:
 		await screen.frame()
 
 
-## track_setup on the buffers (through BtoVm); its result and what the editor reads of it.
+## track_setup on the buffers (through BtoVm); its result, and what it set read.
 func _track_setup() -> int:
 	for i in MAP_BYTES:
 		_vm.set_far_byte("td14_elem_map_main", i, _td14[i])
@@ -1095,7 +1056,8 @@ func _error_text(code: int) -> String:
 	return Menus.text(_tedit, ERROR_IDS.substr(code * 3, 3))
 
 
-## trackrows / terrainrows: a row's offset in td14 (rows run upward in the file) and td15.
+## trackrows / terrainrows (td14 rows run upward); a row past them reads 0
+## (DEVIATION: the original reads the words beside the tables).
 static func _trk(row: int) -> int:
 	return 30 * (29 - row) if row >= 0 and row < 30 else 0
 
@@ -1108,8 +1070,8 @@ func _item(i: int) -> int:
 	return _td14[i] if i >= 0 and i < MAP_BYTES else 0
 
 
-## td14[i] = v; a plugin piece's code puts its stand-in there and the piece in _placed, any other
-## value takes a piece placed there off.
+## td14[i] = v; a plugin piece's code puts its stand-in there and the piece in
+## _placed; any other value takes a placed piece off.
 func _set_item(i: int, v: int) -> void:
 	if i >= 0 and i < MAP_BYTES:
 		if v < 0:
@@ -1137,7 +1099,7 @@ func _set_terr(i: int, v: int) -> void:
 		_td15[i] = v
 
 
-## pboxshape[category * 0x24 + row * 6 + col]; past category 10 the plugin pages.
+## pboxshape[category * 0x24 + row * 6 + col]; past 10 the plugin pages.
 func _box_at(cat: int, row: int, col: int) -> int:
 	if cat > 10:
 		var page := _pages[cat - 11] if cat - 11 < _pages.size() else PackedInt32Array()
@@ -1151,7 +1113,7 @@ func _box(row: int, col: int) -> int:
 	return _box_at(_cat, row, col)
 
 
-## trkObjectList.ss_multiTileFlag: 1 two tiles down, 2 two across, 3 both (a plugin piece's stand-in's).
+## ss_multiTileFlag: 1 two tiles down, 2 across, 3 both; a plugin piece's own.
 func _multi(e: int) -> int:
 	if e < 0:
 		return int(_codes[-1 - e]["span"])
@@ -1181,8 +1143,8 @@ func _cat_total() -> int:
 	return 10 + _pages.size()
 
 
-## The plugin pieces of the plugins running (TrackRegistry.editor_pieces), by category, packed onto
-## 6 x 6 pages (row by row, a two-tile piece's other halves 0xFF and 0xFE as in pbox), with their icons.
+## Running plugins' pieces (TrackRegistry.editor_pieces) packed by category
+## onto 6 x 6 pages (other halves 0xFF and 0xFE as in pbox), with their icons.
 func _load_plugin_pieces() -> void:
 	var host: PluginHost = menus.game.plugins if menus.game != null else null
 	if host == null:
@@ -1221,7 +1183,7 @@ func _load_plugin_pieces() -> void:
 			_pages.append(page)
 
 
-## The first cell of `page` (row by row) with room for a w x h piece, -1 when it is full.
+## The first cell of `page` (row by row) fitting a w x h piece, -1 when full.
 static func _free_cell(page: PackedInt32Array, w: int, h: int) -> int:
 	for row in 7 - h:
 		for col in 7 - w:
@@ -1244,8 +1206,8 @@ func _category_of(e: int) -> int:
 	return 1
 
 
-## A plugin piece's mask and filling: its icon (a StuntsSprite, or an Image in the game's palette)
-## with its transparent pixels showing what is under it, else its stand-in's.
+## A plugin piece's mask and filling from its icon (StuntsSprite, or Image in
+## the game's palette; transparent shows through), else its stand-in's.
 func _add_icon(spec: Dictionary) -> void:
 	var icon: Variant = spec.get("icon")
 	if icon is Image and menus.game != null:
@@ -1265,7 +1227,7 @@ func _add_icon(spec: Dictionary) -> void:
 	_piece_fill.append(fill)
 
 
-## `track`'s plugin pieces onto the map (_placed): those the editor has whose anchor holds their stand-in.
+## `track`'s known plugin pieces into _placed, where their stand-in is.
 func _take_pieces(track: Track) -> void:
 	_placed.clear()
 	for p in track.pieces:
@@ -1277,8 +1239,8 @@ func _take_pieces(track: Track) -> void:
 				break
 
 
-## `track` with the map's plugin pieces, their plugins' versions and those plugins' race options'
-## values, the settings' now (PluginHost.option_values_of): its .TRX's.
+## `track` with the map's plugin pieces, their plugins' versions and race
+## option values as set now (PluginHost.option_values_of): its .TRX's.
 func _with_pieces(track: Track) -> Track:
 	var host: PluginHost = menus.game.plugins if menus.game != null else null
 	var keys := _placed.keys()

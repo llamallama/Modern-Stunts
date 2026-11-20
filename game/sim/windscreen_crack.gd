@@ -1,11 +1,7 @@
 class_name WindscreenCrack
 extends RefCounted
-## The cracks in the windscreen after a crash seen from inside (init_crak,
-## asmorig/seg003.asm). GAME.PRE's `crak` holds 8 byte records (x1, y1, x2, y2
-## words, in the 320x200 picture) and `cinf` a count followed by how many of the
-## records show at each stage. A stage lasts framespersec / 7 game frames; each
-## record is drawn as a black line one row above, one row below, and the
-## dialog font colour on the row itself (preRender_line).
+## Windscreen cracks after a crash seen from inside (init_crak, seg003), from
+## GAME.PRE's `crak` lines and `cinf` lines shown per stage (docs/formats.md).
 
 const WIDTH := 320
 const HEIGHT := 200
@@ -23,7 +19,7 @@ static func parse(crak: PackedByteArray, cinf: PackedByteArray) -> WindscreenCra
 	return c
 
 
-## How many records show `frames` game frames after the crash, at `fps` frames per second.
+## A stage lasts fps / 7 frames.
 func line_count(frames: int, fps: int) -> int:
 	var stage := frames / (fps / 7)
 	if stage >= stages.size():
@@ -31,8 +27,8 @@ func line_count(frames: int, fps: int) -> int:
 	return stages[stage]
 
 
-## The cracks as a 320x200 picture (transparent elsewhere); `top` and `height`
-## are the 3D view's rows, 0 and 200 without the dashboard.
+## Each line in `line_color` between shadow lines a row above and below;
+## `top` and `height` are the 3D view's rows (0 and 200 without dashboard).
 func render(count: int, top: int, height: int, line_color: Color, shadow_color: Color) -> Image:
 	var img := Image.create(WIDTH, HEIGHT, false, Image.FORMAT_RGBA8)
 	for i in count:
@@ -45,11 +41,8 @@ func render(count: int, top: int, height: int, line_color: Color, shadow_color: 
 	return img
 
 
-## preRender_line (draw_line_related and putpixel_line1_maybe, asmorig/seg012.asm)
-## for a line inside the picture: the end points are ordered top to bottom,
-## the steeper axis steps once per pixel and the other advances by a 16 bit
-## fraction (slope = minor / major, rounded down for a major axis under 50 and
-## to nearest above), starting half a pixel in. Pixels outside the picture are dropped.
+## preRender_line (draw_line_related, putpixel_line1_maybe; seg012) with a
+## 16 bit fraction from half a pixel; pixels off the picture are dropped.
 static func line(img: Image, x1: int, y1: int, x2: int, y2: int, color: Color) -> void:
 	if y1 > y2:
 		var tx := x1

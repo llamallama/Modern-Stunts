@@ -39,7 +39,7 @@ Debug exports include the debug flags and keys; release exports leave them out. 
 ./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
 ```
 
-`--data-dir` can also be given as the `STUNTS_DIR` environment variable. Add `--sound=mt` for the MT-32; it needs its ROMs in `roms/` (in the project root or beside the executable). Plugins go in `plugins/` beside the executable or in `user://plugins/`. All flags are listed at the top of `game/view/launch_flags.gd`.
+`--data-dir` can also be given as the `STUNTS_DIR` environment variable. Add `--sound=mt` for the MT-32; it needs its ROMs in `roms/` (in the project root or beside the executable). Plugins go in `plugins/` beside the executable or in `user://plugins/`. All flags are listed in `docs/flags.md`.
 
 The controls are the original's: the arrow keys drive, and C cycles the camera.
 

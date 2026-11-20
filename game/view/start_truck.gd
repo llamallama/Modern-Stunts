@@ -1,8 +1,7 @@
 class_name StartTruck
 extends RefCounted
-## The start truck (shape 111 `truk`): frame.c draws it on the start tile while game_inputmode is 0.
-## Its ramp's four vertices (8-11), on its own copy of the shape, are rewritten from word_44DCA each frame;
-## the meshes are kept by ramp angle. ShapeMesh builds it, as the car-menu and race cars.
+## The start truck (shape `truk`) on the start tile while input mode is 0.
+## Ramp vertices 8-11 of its own copy follow the ramp angle (word_44DCA).
 
 var _node: MeshInstance3D
 var _shape: StuntsShape
@@ -11,13 +10,13 @@ var _meshes_by_angle := {}
 var _angle := -1
 
 
-## The truck's position is 36 units to the side and 0x1B6 behind the start tile's centre.
+## 0x24 to the side and 0x1B6 behind the start tile's centre.
 func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> void:
 	_meshes = meshes
 	var shared: StuntsShape = data.shapes.get("truk")
 	if shared == null or race.map == null:
 		return
-	# a copy, since the ramp rewrites its vertices: data's 'truk' stays as loaded
+	# a copy: the ramp rewrites its vertices
 	_shape = StuntsShape.new()
 	_shape.verts = shared.verts.duplicate()
 	_shape.num_paints = shared.num_paints

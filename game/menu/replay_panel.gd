@@ -1,34 +1,17 @@
 class_name ReplayPanel
 extends RefCounted
-## run_game's replay mode (asmorig/seg005.asm), with the race (TrackView) going on under it: loop_game
-## draws SDGAME's replay panel in rows 151-199 (rply; the camera mode's picture rpic/rpac/rpmc/rptc;
-## the buttons, the lit one bon, the others bof; the LED times of the replay position and length; the
-## position bar; a frame round the focused button) and loop_game(3) reads the keys each frame: the
-## arrows move the focus (byte_3E9DC/E6/F0/FA), the mouse puts it on the button under it, Enter or
-## Space presses it, the in-race shortcut keys (c, F1-F4, d, t, r) go to the race, + and - zoom the
-## camera of modes 2 and 3 (and Up/Down on the zoom button), Ctrl with the arrows (or the pan button
-## held) turns it, Esc opens the Replay Menu (GAME.PRE "men", a kind 2 dialog; Return to Evaluation
-## greyed unless a replay from the evaluation plays, Continue Driving when the car has crashed).
-## Buttons (loc_24D20): 0 >> and 1 << (the bar's mark runs on or back while Enter or Space is held,
-## then the race runs to that tick: restore_gamestate, then update_gamestate with "wai" shown),
-## 2 fast play, 3 play, 4 stop, 5 back to the start (restore_gamestate(0)), 6 the Replay Menu.
-## restore_gamestate puts back the copy of the state of up to 30 seconds before (Race.cvx) and the race
-## runs on from there.
-## run returns "restart", "continue", "evaluation" (Return to Evaluation) or "main_menu"; Display
-## Options switches the dashboard, the replay bar, the camera and following the opponent; Load REPLAY
-## puts a replay file in place of the replay (Game.load_replay) and Save REPLAY writes this one.
-## The keys are InputRouter's actions: its "camera" and "replay" groups before "menu" while the panel
-## runs, Ctrl the held replay_turn; with the default keys each gives its own code as above.
+## run_game's replay mode (seg005.asm): the replay panel over the race, its
+## buttons (loc_24D20) and the Replay Menu; run returns the action picked.
 
-## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu; zoom and pan (camera
-## modes 2 and 3) over the camera picture.
+## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu;
+## zoom and pan (camera modes 2 and 3) over the camera picture.
 const BUTTONS_X1 := [272, 109, 274, 232, 190, 151, 108, 66, 10]
 const BUTTONS_X2 := [314, 151, 314, 274, 232, 190, 151, 91, 47]
 const BUTTONS_Y1 := [176, 176, 156, 156, 156, 156, 156, 156, 156]
 const BUTTONS_Y2 := [193, 193, 173, 173, 173, 173, 173, 193, 193]
 ## game_camera_buttons_count: the last button index per camera mode.
 const BUTTON_COUNT := [6, 6, 8, 7]
-## The focus moved by Left, Right, Up, Down (byte_3E9DC, byte_3E9E6, byte_3E9F0, byte_3E9FA).
+## The focus by Left, Right, Up, Down (byte_3E9DC, _3E9E6, _3E9F0, _3E9FA).
 const LEFT := [1, 7, 3, 4, 5, 6, 7, 8, 8]
 const RIGHT := [0, 0, 2, 2, 3, 4, 5, 1, 7]
 const UP := [2, 6, 2, 3, 4, 5, 6, 7, 8]
@@ -57,12 +40,8 @@ const LOAD := 4
 const SAVE := 5
 const DISPLAY_OPTIONS := 6
 const MAIN_MENU := 7
-## Display Options' items (GAME.PRE "mdo") and what each does (loc_247E8 ...): the dashboard
-## (dashb_toggle), the replay bar while driving (replaybar_toggle), the next camera mode, the graphic
-## levels (show_graphic_levels_menu; greyed, a deviation: the game has no detail settings) and following the
-## opponent (followOpponentFlag, greyed without one); then the plugins' Menus.display_options (none:
-## the original's dialog), whose entries with "stay" show the dialog again on them once the race is
-## drawn with their change; the original's items close it.
+## Display Options' items (GAME.PRE "mdo"; loc_247E8 ...): dashboard, replay
+## bar, camera, graphic levels (greyed: a deviation), follow opponent.
 const DISPLAY_KEYS := ["d", "r", "c", "", "t"]
 const FOLLOW_ITEM := 4
 const GRAPHICS_ITEM := 3
@@ -71,8 +50,8 @@ const SHORTCUTS := {0x64: "d", 0x44: "d", 0x63: "c", 0x43: "c", 0x74: "t", 0x72:
 	0x3B00: "1", 0x3C00: "2", 0x3D00: "3", 0x3E00: "4"}
 const KEY_PLUS := 0x2B
 const KEY_MINUS := 0x2D
-## The ticks run per frame while the race catches up after a jump (the original runs them as fast as
-## it can, drawing the bar after each).
+## Ticks per frame while the race catches up after a jump (the original runs
+## them as fast as it can).
 const CATCH_UP_PER_FRAME := 200
 
 var screen: MenuScreen
@@ -123,7 +102,7 @@ func _run(config: Dictionary) -> String:
 		var race := _view.race
 		var mode := race.camera.mode
 		if _view.replay_ended:
-			# run_game at byte_449DA: loop_game(0) and loop_game(2, 4), the replay stopped at its end
+			# run_game at byte_449DA: loop_game(0), loop_game(2, 4): stopped at its end
 			_view.replay_ended = false
 			_lit = STOP_BUTTON
 			_layout()
@@ -142,7 +121,7 @@ func _run(config: Dictionary) -> String:
 			if key == MenuScreen.KEY_ENTER_CODE or key == MenuScreen.KEY_SPACE_CODE:
 				key = 0x63  # 'c'
 		if key != 0 and key != MenuScreen.KEY_ESC_CODE and SHORTCUTS.has(key):
-			# handle_ingame_kb_shortcuts took it: run_game draws the picture (and the panel) again
+			# handle_ingame_kb_shortcuts took it: run_game redraws the picture and panel
 			if SHORTCUTS[key] != "t" or race.opponent != null:
 				_view.replay_key(SHORTCUTS[key])
 			_layout()
@@ -212,7 +191,7 @@ func _press(button: int) -> String:
 			_view.set_replay_stopped(true)
 			_lit = STOP_BUTTON
 		START_BUTTON:
-			# loc_24CA6: stopped, the button lit for half a second, restore_gamestate(0), then stop lit
+			# loc_24CA6: stopped, lit for half a second, restore_gamestate(0), stop lit
 			_view.set_replay_stopped(true)
 			_lit = START_BUTTON
 			_layout()
@@ -231,11 +210,8 @@ func _can_play() -> bool:
 	return _view.race.rpl.size() >= _view.replay_recorded
 
 
-## loc_24830 (>>) and loc_24A28 (<<): stopped, the button lit; while Enter or Space is held the bar's
-## mark runs from the position, faster the longer it is held (the step grows by 3 + distance / 50
-## per tick up to 100, 20 steps a game tick), up to the replay's end or its start; then the race goes
-## there (restore_gamestate and update_gamestate, "wai" in the middle of the picture, the bar drawn
-## after each tick) and stands stopped.
+## loc_24830 (>>), loc_24A28 (<<): while Enter or Space is held the bar's mark
+## speeds along; then the race runs there ("wai" shown) and stands stopped.
 func _sweep(forward: bool) -> void:
 	_view.set_replay_stopped(true)
 	_lit = FORWARD_BUTTON if forward else BACK_BUTTON
@@ -287,14 +263,13 @@ func _sweep(forward: bool) -> void:
 	_layout()
 
 
-## The race's rows of the screen clear again (what the panel drew there, "wai", goes once run_game
-## draws the picture).
+## The race's rows show the race again ("wai" goes once run_game draws).
 func _clear_view_rows() -> void:
 	screen.video.reset_clip()
 	screen.video.show_layer(0, 0, 320, PANEL_TOP)
 
 
-## GAME.PRE "wai" centred at row 0x64 (font_op2_alt, intro_draw_text) over the picture.
+## GAME.PRE "wai" centred at row 0x64 (font_op2_alt, intro_draw_text).
 func _wait_text() -> void:
 	var text := Menus.text(_game_res, "wai")
 	Menus.draw_shadowed(screen.video, screen.font, text, (320 - screen.font.text_width(text)) >> 1, 0x64, Dialog.DIALOG_FNT_COLOUR, 0)
@@ -308,8 +283,8 @@ func _wait(ticks: int) -> void:
 		waited += screen.timer_get_delta()
 
 
-## The zoom button (loc_24060): Up above its middle, Down below; the pan button (loc_24082): the arrow
-## of the quarter the mouse is in from its middle (polarAngle).
+## The zoom button (loc_24060): Up above its middle, Down below; the pan button
+## (loc_24082): the arrow of the mouse's quarter from its middle (polarAngle).
 func _zoom_pan_key(button: int) -> int:
 	if button == ZOOM_BUTTON:
 		return MenuScreen.KEY_UP_CODE if (BUTTONS_Y1[7] + BUTTONS_Y2[7]) >> 1 >= screen.mouse_y else MenuScreen.KEY_DOWN_CODE
@@ -319,8 +294,8 @@ func _zoom_pan_key(button: int) -> int:
 	return [MenuScreen.KEY_UP_CODE, MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_DOWN_CODE, MenuScreen.KEY_LEFT_CODE][quarter]
 
 
-## + and - (loc_2429C, loc_2426E): camera mode 3's height (word_44D20, 0 to 0x384 in steps of 0x1E),
-## else the chase camera's distance (custom_camera_distance, 0x78 to 0x5DC).
+## + and - (loc_2429C, loc_2426E): mode 3's height (word_44D20, 0-0x384 by
+## 0x1E), else custom_camera_distance (0x78-0x5DC).
 func _zoom(closer: bool) -> void:
 	var cam := _view.race.camera
 	if cam.mode == 3:
@@ -335,8 +310,8 @@ func _zoom(closer: bool) -> void:
 	_view.replay_redraw = true
 
 
-## Ctrl with an arrow (loc_2422A ...): the chase camera's azimuth by 0x10, its elevation by 0x10 within
-## -0x100 and 0x100.
+## Ctrl with an arrow (loc_2422A ...): the chase camera's azimuth by 0x10, its
+## elevation by 0x10 within -0x100 and 0x100.
 func _turn(key: int) -> void:
 	var cam := _view.race.camera
 	match key:
@@ -357,9 +332,8 @@ func _set_focus(f: int) -> void:
 	menus.replay_focus = f
 
 
-## run_game's replaybar_enabled, then loop_game(1, mark, cursor): the panel in rows 151-199 with the
-## mark (white) and the cursor (the frame, and the left LED time) at those ticks; without the panel the
-## whole screen is the race's.
+## run_game's replaybar_enabled, then loop_game(1, mark, cursor): the panel
+## with the mark and cursor at those ticks; without it the race fills it all.
 func _layout(mark: int = -1, cursor: int = -1) -> void:
 	var on := _view.replay_bar_enabled()
 	if not on:
@@ -380,13 +354,13 @@ func _draw(mark: int, cursor: int) -> void:
 	_put("rply")
 	var fps := _view.race.state.fps
 	var recorded := _view.replay_recorded
-	# loop_game sets the colour (font_set_unk) before switching to FONTLED, so the times have FONTLED's own
+	# loop_game sets the colour before switching to FONTLED, which keeps its own
 	var led := Dialog.DIALOG_FNT_COLOUR if _view.fontled_recoloured else _fontled.colour()
 	var before := _view.race.state.elapsed_time1  # the ticks the buffer has moved on by
 	video.text(_fontled, GameFont.format_time(recorded + before, fps, true), 0xD8, 0xBB, led, 0)
 	video.text(_fontled, GameFont.format_time(cursor + before, fps, true), 0x98, 0xBB, led, 0)
 	_put(["rpic", "rpac", "rpmc", "rptc"][_view.race.camera.mode])
-	# the position bar: 0x6E columns for the replay, a white block at the mark, a red frame at the cursor
+	# the bar: 0x6E columns, a white block at the mark, a red frame at the cursor
 	var at_mark := 0
 	var at_cursor := 0
 	if recorded != 0:
@@ -395,7 +369,7 @@ func _draw(mark: int, cursor: int) -> void:
 	video.fill(0x9A, 0xB1, 0x74, 6, BAR_COLOUR)
 	video.fill(at_mark + 0x9A, 0xB1, 6, 6, Dialog.DIALOG_FNT_COLOUR)
 	video.frame(at_cursor + 0x9A, 0xB1, at_cursor + 0x9F, 0xB6, MARK_COLOUR)
-	# loop_game draws the buttons that are not lit, then the lit one (the sprites overlap: bof2 covers
+	# unlit buttons first, then the lit one (the sprites overlap: bof2 covers
 	# bon3's left edge)
 	for i in 7:
 		if i != _lit:
@@ -427,7 +401,7 @@ func _put(id: String) -> void:
 		screen.video.put_shape(_shapes[id])
 
 
-## loc_24346: the Replay Menu (stopped first). Returns the action, or "" to stay in the replay.
+## loc_24346: the Replay Menu, stopped first; the action, or "" to stay.
 func _menu() -> String:
 	_view.set_replay_stopped(true)
 	_lit = STOP_BUTTON
@@ -464,8 +438,8 @@ func _menu() -> String:
 		SAVE:
 			await _save()
 		DISPLAY_OPTIONS:
-			# loc_24776: GAME.PRE "mdo" as a kind 2 dialog; the pick takes effect when run_game draws again
-			# a plugin entry with "stay" shows the dialog again on it, the race drawn with its change first
+			# loc_24776: "mdo", in effect when run_game draws again; a plugin entry
+			# with "stay" reopens it on that entry once the race shows its change
 			var focus := 0
 			while true:
 				var off := [0, 0, 0, 0, 0]
@@ -495,8 +469,8 @@ func _menu() -> String:
 	return ""  # Return to REPLAY, Esc, Load and Save REPLAY
 
 
-## mdo's text with a button for each plugin entry after its own, each line ended (its own last one
-## first); mdo itself without entries.
+## mdo's text plus a button per plugin entry, each line ended; mdo alone
+## without entries.
 func _display_text(mdo: String, entries: Array) -> String:
 	if entries.is_empty():
 		return mdo
@@ -517,11 +491,8 @@ func _greyed(entry: Dictionary) -> bool:
 	return bool(menus.entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
 
 
-## loc_2450A, Load REPLAY: no evaluation after this (byte_43966 0, even when no file is taken); the
-## .RPL file dialog (MAIN.RES "rep", the replay folder and name of the options' Load Replay), "Please
-## Wait..." at row 0x96 and file_load_replay: gameconfig and the track are the file's (Menus.
-## take_replay), the cars and the opponent's route made again for them, framespersec the file's,
-## init_game_state(-1): the replay stands stopped at its first tick.
+## loc_2450A, Load REPLAY: never an evaluation after (byte_43966 0); the file
+## dialog, then file_load_replay; the replay stands stopped at its first tick.
 func _load() -> void:
 	_view.race.state.eval_replay = false
 	var picked := await FileSelect.run(screen, menus.main_res, str(_config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
@@ -545,10 +516,8 @@ func _load() -> void:
 	_layout()
 
 
-## loc_24630, Save REPLAY: the save dialog (FileSelect.save, MAIN.RES "rep") until a file is written
-## or it is given up: a file of that name already there asks "fex" (Rename File asks for a name
-## again, Save File writes over it, Esc gives up); a write that fails says "ser" and asks again.
-## file_write_replay writes gameconfig, the track and game_recordedframes inputs.
+## loc_24630, Save REPLAY: asks until written or given up; an existing name
+## asks "fex" (Rename/Save File/Esc), a failed write says "ser".
 func _save() -> void:
 	while true:
 		var picked := await FileSelect.save(screen, menus.main_res, str(_config.get("replay_dir", "")), str(_config.get("replay_name", "")), Menus.text(menus.main_res, "rep"))
@@ -568,8 +537,8 @@ func _save() -> void:
 			path = FileSelect.folder(screen.data_dir, str(picked["path"])).path_join(str(picked["name"]) + ".rpl")
 		var race := _view.race
 		if ReplayFile.write_file(path, _config, _view.track, race.rpl, race.state.fps, _view.replay_recorded) == 0:
-			# the plugins' sidecar beside it: those the race ran with (none without a sim or track
-			# plugin: one left there goes); a sidecar that cannot be written takes the .RPL with it
+			# the plugins' sidecar (a stale one goes without sim or track plugins);
+			# a sidecar that cannot be written takes the .RPL with it
 			var versions := _view.race_plugins
 			var names := menus.game.input.plugin_actions if not versions.is_empty() else PackedStringArray()
 			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded, _view.track, _view.race_options, race.human_opponent) == OK:

@@ -1,10 +1,7 @@
 class_name HighScores
 extends RefCounted
-## td11_highscores, a track's .HIG file: 7 entries of 0x34 bytes (name at 0, car at 0x11, a flag at
-## 0x29 (1: the opponent won, its column in brackets), the opponent column at 0x2A, the time in
-## 20ths of a second at 0x32, 0xFFFF for none), shown in the order of word_46170.
-## highscore_write_a (read, or write the empty table), print_highscore_entry, highscore_text_unk
-## (the table), enter_hiscore and highscore_write_b (asmorig/seg000.asm).
+## td11_highscores, a track's .HIG (docs/formats.md): highscore_write_a/b,
+## print_highscore_entry, highscore_text_unk, enter_hiscore (seg000.asm).
 
 const COUNT := 7
 const ENTRY_SIZE := 0x34
@@ -22,7 +19,7 @@ var highlight := 0xFF
 var path := ""
 
 
-## The .HIG beside the track (any case); for a new file, the track's name with ".HIG".
+## The .HIG beside the track (any case), else a new one named after the track.
 static func file_for(data_dir: String, track_dir: String, track: String) -> String:
 	var found := FileSelect.file_path(data_dir, track_dir, track, ".hig")
 	if found != "":
@@ -44,8 +41,8 @@ func load(file: String) -> bool:
 	return true
 
 
-## highscore_write_a(1): every entry emptied (dots, "../....", no time) and the file written; false
-## when it cannot be.
+## highscore_write_a(1): every entry emptied (dots, "../....", no time) and
+## written; false when it cannot be.
 func write_empty(file: String) -> bool:
 	highlight = 0xFF
 	order = [0, 1, 2, 3, 4, 5, 6]
@@ -72,7 +69,7 @@ func time_of(slot: int) -> int:
 	return entries[slot].decode_u16(TIME)
 
 
-## print_highscore_entry(row): name, car, opponent (in brackets when it won) and time.
+## print_highscore_entry(row): name, car, opponent ("(..)" if it won), time.
 func columns(row: int) -> PackedStringArray:
 	var e := entries[order[row]]
 	var opponent := _cstr(e, 0x2A)
@@ -82,9 +79,8 @@ func columns(row: int) -> PackedStringArray:
 	return PackedStringArray([_cstr(e, 0), _cstr(e, 0x11), opponent, GameFont.format_time(0 if time == 0xFFFF else time, FPS, true)])
 
 
-## highscore_text_unk into `b`: "FASTEST TIMES for 'track'" centred at row 5, the headers NAME, CAR,
-## OPP., TIME at row 15 (outlined), then the 7 rows in FONTN from row 0x19, 10 apart, the new one
-## in dialogarg2.
+## highscore_text_unk into `b`: title at row 5, headers at 15 (outlined), the
+## 7 rows in FONTN from 0x19, 10 apart, the new one in dialogarg2.
 func draw_table(b: Bitmap8, font: GameFont, fontn: GameFont, main_res: ResFile, track: String) -> void:
 	var title := Menus.text(main_res, "hs1") + " '" + track + "'"
 	Menus.draw_outlined(b, font, title, Dialog._trunc_half(320 - font.text_width(title)), 5, Dialog.DIALOG_FNT_COLOUR, 0)
@@ -98,8 +94,8 @@ func draw_table(b: Bitmap8, font: GameFont, fontn: GameFont, main_res: ResFile, 
 			b.text(fontn, cols[i], COLUMNS[i], row * 10 + 0x19, colour)
 
 
-## enter_hiscore's first half: where `time` goes (before the first entry with a longer time), the
-## new entry in slot 6 (the last one's), shown at that row. `entry` is its 0x34 bytes.
+## enter_hiscore's first half: the new entry (0x34 bytes) into slot 6, shown
+## before the first entry with a longer time.
 func insert(time: int, entry: PackedByteArray) -> void:
 	var at := 0
 	order = [0, 1, 2, 3, 4, 5, 6]
@@ -131,7 +127,7 @@ func _write(list: Array[PackedByteArray]) -> bool:
 	return true
 
 
-## A C string from `offset` (strcpy: up to the first 0, through the next fields if need be).
+## A C string from `offset`: up to the first 0, running into later fields.
 static func _cstr(b: PackedByteArray, offset: int) -> String:
 	var end := offset
 	while end < b.size() and b[end] != 0:

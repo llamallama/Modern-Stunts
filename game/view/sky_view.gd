@@ -1,16 +1,16 @@
 class_name SkyView
 extends RefCounted
-## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips (at any
-## tilt, Chocolate Stunts' way: SKY_SHADER), the 8 clouds.
+## The horizon (skybox_op), drawn behind the scene at any tilt as Chocolate
+## does, and frame.c's 8 clouds.
 
-## The clouds are drawn this many times as far and as big (the same on screen), inside the far plane.
+## Clouds drawn this many times as far and as big, inside the far plane.
 const CLOUD_SCALE := 9.0
 
 var _view: TrackView
 var _horizon: Horizon
 var _sky_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
-## run_game_random: restunts.c sets get_kevinrandom() << 3 when a race starts; it turns the clouds around the horizon.
+## run_game_random: get_kevinrandom() << 3 at race start turns the clouds.
 var _cloud_random := 0
 
 
@@ -18,12 +18,8 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## The shader of the horizon, as Chocolate Stunts draws it (Horizon.tilted; a DEVIATION: skybox_op's
-## level, stepped and plain-line horizons give way to one drawn at any tilt): per pixel of the
-## original's 320x200 picture (columns vh / 240 wide, rows vh / 200 tall, the 4:3 picture in the middle
-## of the window, the panorama continuing to the sides), its height above the horizon line picks sky,
-## ground or the skyline strips' row, its place along the line the panorama's column. With
-## Horizon.sharp (pano_scale > 1) each original pixel of the strips shows that many of its pixels.
+## DEVIATION (Chocolate's Horizon.tilted): per 320x200 pixel, the height above
+## the line picks sky, ground or a strip row; the 4:3 picture sits centred.
 const SKY_SHADER := """
 shader_type canvas_item;
 uniform sampler2D pano : filter_nearest, repeat_disable;
@@ -76,7 +72,7 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.sharp if sharp else _horizon.panorama))
 	_sky_material.set_shader_parameter("pano_scale", _horizon.sharp_scale if sharp else 1)
 	_sky_material.set_shader_parameter("pano_h", _horizon.max_height)
-	# drawn behind the 3D scene: the environment's canvas background (layers up to -1)
+	# the environment's canvas background (layers up to -1)
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	var rect := ColorRect.new()
@@ -93,16 +89,15 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 		_cloud_nodes.append(cloud)
 	_cloud_random = (randi() & 0xFFFF) << 3
 	if Debug.ENABLED and flags.has("cloud-random"):
-		_cloud_random = int(flags["cloud-random"])  # --cloud-random=N: run_game_random, to see the same clouds again
+		_cloud_random = int(flags["cloud-random"])
 	RenderingServer.frame_pre_draw.connect(_update)
 
 
-## skybox_op and the 8 cloud shapes of frame.c for this frame's camera. The camera's heading, pitch and roll
-## in the original's units and signs.
-## The roll counts only between 2 and 0x3FE (car_rot_z_3); the angles are whole units as in the original.
+## skybox_op and frame.c's clouds; angles in the original's units and signs.
+## A roll outside 2..0x3FE counts as 0 (car_rot_z_3).
 func _update() -> void:
 	if not is_instance_valid(_view):
-		return  # kept past its TrackView: the global signal still calls it
+		return  # the global signal outlives its TrackView
 	var camera := _view.camera
 	if _horizon == null or camera == null or not _view.is_inside_tree():
 		return
@@ -122,15 +117,14 @@ func _update() -> void:
 	var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
 	for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
 		_sky_material.set_shader_parameter("t_" + key, t[key])
-	# frame.c draws the clouds only at the highest detail level, which is the only one here
+	# frame.c draws clouds only at the highest detail, the only one here
 	for node in _cloud_nodes:
 		node.visible = false
 	var clouds := Horizon.clouds(cam_y, heading, pitch, roll, _cloud_random)
 	for i in clouds.size():
 		var node := _cloud_nodes[i]
 		node.mesh = _view.track_meshes.get_mesh(clouds[i].shape, 0)
-		# the shape is turned by the same matrix as its position (heading cancels), original axes -> Godot's (x, y, -z).
-		# It is placed CLOUD_SCALE times as far and as big, which looks the same, so that the camera's far plane does not cut it.
+		# turned by the same matrix as its position (the heading cancels)
 		var bx := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.RIGHT), pitch, roll))
 		var by := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.UP), pitch, roll))
 		var bz := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.BACK), pitch, roll))

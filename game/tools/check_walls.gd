@@ -1,13 +1,10 @@
 extends HeadlessTool
-## Walls of every element, as the original's build_track_object (run by BtoVm) reports them.
-## Places each element alone on an empty map, probes a grid over its tiles and prints the wall
-## indexes found, then compares the set of wall indexes with the immediate values the assembly
-## (asmorig/seg004.asm, build_track_object) writes to wallindex.
-## Env: STUNTS_DIR, IDS=64,65 limits the elements, STEP=32 grid step in units, HEIGHTS=0,60.
+## Walls of each element alone, probed via build_track_object (BtoVm), against
+## the immediates seg004.asm's build_track_object writes to wallindex.
 
 const ASM := "res://../reference/restunts/src/restunts/asmorig/seg004.asm"
-## The original picks many walls by which side of the line the NEXT position is on, so each point is
-## probed with the previous position at these offsets (x, z in units) as well as on itself.
+## Many walls depend on which side of a line the previous position is, so each
+## point is probed with the previous position at these offsets (x, z units).
 const PREV_OFFSETS := [Vector2i(0, 0), Vector2i(100, 0), Vector2i(-100, 0), Vector2i(0, 100), Vector2i(0, -100), Vector2i(300, 0), Vector2i(-300, 0), Vector2i(0, 300), Vector2i(0, -300)]
 
 
@@ -73,7 +70,7 @@ func _init() -> void:
 				produced[k] = []
 			produced[k].append(id)
 		print("%3d %s span %d phys %d: %s" % [id, obj[0], span, obj[5], " ".join(parts) if not parts.is_empty() else "no wall"])
-	# terrain alone (empty tile), each terrain id; the original sets walls for coasts, hills and lakes too
+	# each terrain id alone: coasts, hills and lakes have walls too
 	if OS.get_environment("IDS") == "":
 		for t in range(1, 19):
 			for item in [0, 4]:

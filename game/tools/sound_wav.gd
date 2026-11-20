@@ -1,12 +1,6 @@
 extends HeadlessTool
-## Drives DEFAULT.TRK (or TRACK, a file in tracks/) at full throttle for TICKS ticks (default 200) with
-## the original's sound running (Sound) and writes what it plays to OUT (a WAV, to listen to) and every
-## byte the sound code sends to the card to PORTS (a text file, one `sample port value` line each): the
-## check of the sound engine and the drivers. CRASH=TICK crashes the car at that tick; STEER=BITS adds
-## those input bits from tick 60; HIT=TICK plays a wall hit then, and a hard landing 40 ticks later
-## (audio_unk3). BACKEND=native (default) or gd: the machine the sound runs in (the two must write the
-## same PORTS file). SONG=TITL|SLCT|VICT|OVER also plays that song of the menus from the start
-## (file_load_audiores). CARD=ad (default) or mt: the sound card (--sound).
+## Drives a car at full throttle with the original's sound running, writing what
+## it plays to a WAV and every byte it sends to the card to a port log.
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
@@ -23,7 +17,7 @@ func _init() -> void:
 		finish(2)
 		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, facing its way
+	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
 	var col := 15
 	var row := 15
 	var angle := 512

@@ -1,16 +1,7 @@
 class_name TrackGuide
 extends RefCounted
-## What the original's player_op does after the car has moved (asmorig/seg001.asm,
-## loc_172CB onwards; the C port in state.c matches it): finds the piece of the track
-## path the car is on (`detect_penalty`), keeps the next guide point ahead of the car on
-## it (`car_vec_unk3`, from `sub_18D60`), its direction from the car (`field_48`),
-## the wrong way / shortcut state (`field_45B`, `field_45C`, `field_45D`), the penalty
-## and the start line crossings (`field_CD`). The trackside camera (`CameraRig`)
-## follows the guide point. `detect_penalty` and `sub_18D60` run in `BtoVm`, translated
-## from the asm; this is the glue between them, written label by label.
-##
-## Label 0x17771's `update_crash_state(3)` (the start line after a lap) is `CarSim._finish_check`
-## (plugins.finish_check with plugins).
+## player_op from loc_172CB (seg001.asm), label by label: the glue between
+## detect_penalty and sub_18D60 (in BtoVm): path piece, guide point, penalty.
 
 const NONE := -1
 ## detect_penalty's tile words (own_tile).
@@ -19,28 +10,27 @@ const TILE_VARS := ["state.game_startcol", "state.game_startcol2", "state.game_s
 ## state.field_2F2 / field_2F4: the path piece now and the one before.
 var piece_now := 0
 var piece_prev := 0
-## state.field_45B (2: going back along the path), field_45C (a counter), field_45D (arrow).
+## state.field_45B (2: going back along the path), field_45C (count), field_45D
+## (arrow).
 var state45b := 0
 var state45c := 0
 var state45d := 0
-## playerstate.car_trackdata3_index (-1: none), car_vec_unk3, field_CE, field_CD, field_48, field_B6.
+## car_trackdata3_index (-1 none), car_vec_unk3, field_CE, field_CD, field_48.
 var path_index := 0
 var point := Vector3i.ZERO
 var point_step := 0
 var crossings := 0
 var direction := 0
-var field_b6 := 0  # written by sub_18D60 at +12h of car_vec_unk3; stops the right arrow
-## The opponent's: car_vec_unk4 / car_vec_unk5 (the points beside its guide point, which it aims
-## between when the player is close) and state.field_3F9 (its target speed, mph).
+var field_b6 := 0  # field_B6: sub_18D60's car_vec_unk3+12h; stops the right arrow
+## Opponent: car_vec_unk4/5 (aimed between when the player is close) and
+## state.field_3F9 (target speed, mph).
 var left := Vector3i.ZERO
 var right := Vector3i.ZERO
 var target_speed := 0
 ## state.game_penalty, penalty_time, show_penalty_counter.
 var penalty := 0
-## Two cars on the guide's path (a second player, CarSim.human; SimPlugins.attach_to): the original
-## keeps one car's tile in state.game_startcol/col2/row/row2, where detect_penalty returns at once
-## while the car stays on it, so each guide keeps its own (tile, set around detect_penalty) and the
-## other car's never makes it search the path again.
+## With a second player each guide keeps detect_penalty's tile words itself, so
+## the other car's tile never makes it search the whole path again.
 var own_tile := false
 var tile := PackedInt32Array([0, 0, 0, 0])
 var penalty_time := 0
@@ -66,7 +56,7 @@ func reset(map: TrackMap) -> void:
 	show_penalty = 0
 	field_b6 = 0
 	if map == null or map.setup_error != 0:
-		_map = null  # a track the original's track_setup rejects has no path to follow
+		_map = null  # track_setup rejected the track: no path
 		return
 	var vm := map.vm
 	vm.set_var("state.game_startcol", vm.get_byte("startcol2"))
@@ -76,12 +66,12 @@ func reset(map: TrackMap) -> void:
 	tile = PackedInt32Array([vm.get_byte("startcol2"), vm.get_byte("startcol2"), vm.get_byte("startrow2"), vm.get_byte("startrow2")])
 	var first := vm.guide_point(path_index, point_step)
 	point = first.point
-	field_b6 = first.word12  # sub_18D60 writes field_B6 when its output is car_vec_unk3
+	field_b6 = first.word12
 	point_step += 1
 
 
-## init_game_state for the opponent: its route index (car_trackdata3_index) and step start at 0, and
-## sub_18D60 gives the first guide point of trackdata3[0] with its target speed.
+## init_game_state for the opponent: route index and step at 0, then sub_18D60's
+## first guide point of trackdata3[0] with its target speed.
 func reset_opponent(map: TrackMap) -> void:
 	reset(map)
 	point = Vector3i.ZERO
@@ -92,8 +82,8 @@ func reset_opponent(map: TrackMap) -> void:
 	opponent_point()
 
 
-## sub_18D60(trackdata3[car_trackdata3_index], &car_vec_unk3, field_CE++, &field_3F9) as opponent_op
-## calls it; returns al (the route piece is done).
+## opponent_op's sub_18D60(trackdata3[index], &car_vec_unk3, field_CE++,
+## &field_3F9); returns al, true when the route piece is done.
 func opponent_point() -> bool:
 	var got := _map.vm.opponent_point(path_index, point_step)
 	point_step = (point_step + 1) & 0xFF
@@ -105,8 +95,8 @@ func opponent_point() -> bool:
 	return got.done != 0
 
 
-## opponent_op's step to the next guide point: on to the next route piece when this one is done, and
-## past the last piece (0 in trackdata3) back to the first with a lap counted (field_CD).
+## opponent_op's next guide point; past the route's end (0 in trackdata3) back
+## to the first piece, counting a lap (field_CD).
 func opponent_advance() -> void:
 	if opponent_point():
 		path_index += 1
@@ -136,7 +126,7 @@ func tail(sim: CarSim) -> void:
 	var lx := floori(body.x)
 	var lz := floori(body.z)
 	var car := CameraRig.car_position(sim)
-	# mat_rot_zxy(vz, vy, vx, 1): the car's matrix inverted, world to car axes
+	# mat_rot_zxy(vz, vy, vx, 1): world to car axes
 	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.heading_units, 1)
 	var old45b := state45b
 	var piece := piece_now
@@ -148,7 +138,7 @@ func tail(sim: CarSim) -> void:
 		for i in TILE_VARS.size():
 			tile[i] = vm.get_var(TILE_VARS[i])
 	if _map.pieces != null:
-		_map.pieces.guide(found, lx, lz)  # a plugin piece's path callable on its tiles
+		_map.pieces.guide(found, lx, lz)
 	piece = found.piece
 	var counter: int = found.counter
 	var fps := sim.state.fps
@@ -215,7 +205,7 @@ func tail(sim: CarSim) -> void:
 					penalty_time = counter * fps * 3
 					show_penalty = (fps << 2) & 0xFF
 					penalty += penalty_time
-					if sim.state != null and not sim.is_opponent:  # a driven opponent's (CarSim.human) stays its own
+					if sim.state != null and not sim.is_opponent:  # a driven opponent's stays its own
 						sim.state.penalty = penalty  # state.game_penalty
 				label = 0x173AD
 			0x173AD:
@@ -337,7 +327,7 @@ func tail(sim: CarSim) -> void:
 							state45d = 0
 					label = 0x17771
 			0x17771:
-				# the start / finish line (CarSim._finish_check)
+				# update_crash_state(3) at the start line after a lap
 				if sim.plugins == null:
 					sim._finish_check()
 				else:

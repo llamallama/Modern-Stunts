@@ -1,27 +1,18 @@
 class_name Dashboard
 extends RefCounted
-## The first-person dashboard (setup_car_shapes in asmorig/seg005.asm, with the
-## 2D routines of seg012.asm), drawn as a 320x200 picture of palette indices.
-##
-## The car's STDA<car>.PVS holds dash, roof, dast/dasm, whl1-3, ins1-3, inm1/inm3
-## and gbox (loaded through parse_shape2d, which only run-length codes the
-## pixels, so the raw pixels stand for them); STDB<car>.PVS holds gnob/gnab (the
-## gear knob and its mask), dot /dota (the steering mark and its mask) and dig0-9.
-## Every frame is composed from scratch: the original redraws only what changed,
-## and each of its redraws puts back what the last one covered.
-##
-## Images are LA8: L is the palette index, A is 0 where the 3D view shows through.
+## The cockpit dashboard (setup_car_shapes, seg005; 2D routines of seg012) as
+## LA8: L the palette index, A 0 where the 3D view shows through.
 
 const WIDTH := 320
 const HEIGHT := 200
-## meter_needle_color = dialog_fnt_colour, which dseg.asm initialises to 15.
+## meter_needle_color = dialog_fnt_colour, 15 in dseg.
 const NEEDLE_COLOR := 15
 
 var car: CarData
 var shapes := {}
-## roofbmpheight: the height of `roof`, 0 without one. The 3D view's top row.
+## roofbmpheight: the 3D view's top row, 0 without a roof.
 var roof_height := 0
-## dashbmp_y: the y position of `dash`. The 3D view's bottom row.
+## dashbmp_y: the 3D view's bottom row.
 var view_bottom := HEIGHT
 
 var _images := {}
@@ -50,10 +41,10 @@ static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboar
 	return d
 
 
-## The image for these car values, or the last one when nothing visible changed.
-## Returns true when `image` is new.
+## True when `image` changed. Each frame is composed whole, where the original
+## redraws only what changed.
 func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: bool, gear_timer: int) -> bool:
-	# var_4: the steering angle over 8 towards zero; var_2 picks the wheel picture
+	# var_4: steering / 8 towards zero; var_2 picks the wheel picture
 	var turn := absi(steering) >> 3
 	if steering < 0:
 		turn = -turn
@@ -75,7 +66,7 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 	var rev := rpm >> 7
 	if car.rev_num_points <= rev:
 		rev = car.rev_num_points - 1
-	# the gear box shows while a shift runs and for 1.5 seconds after (car_fpsmul2)
+	# shown while shifting and 1.5 seconds after (car_fpsmul2)
 	var gear_shown := changing_gear or gear_timer != 0
 	var key := "%d/%d/%d/%d/%s" % [wheel, spd, rev, turn, ("%d,%d" % [knob.x, knob.y]) if gear_shown else "-"]
 	if key == _key:
@@ -92,8 +83,7 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 	return true
 
 
-## roof, dash and the wheel picture, and the top edge of the dashboard (dast
-## OR-ed over the 3D view after dasm has cut it out of the picture).
+## roof, dash, wheel and the dashboard's top edge (dasm cuts, dast ORs).
 func _base(wheel: int) -> Image:
 	if _bases.has(wheel):
 		return _bases[wheel]
@@ -109,10 +99,8 @@ func _base(wheel: int) -> Image:
 	return img
 
 
-## The mask is 0 where the picture covers the view and 255 where the view stays
-## (the view pixel is AND-ed with it, then dast is OR-ed over it). A pixel that
-## is neither would mix the view's colour in, which a flat overlay cannot show;
-## the data is checked for it.
+## A dasm pixel other than 0 or 255 would mix the view's colour in, which a
+## flat overlay can't show, so it warns.
 func _draw_edge(img: Image, dast: StuntsSprite, dasm: StuntsSprite) -> void:
 	var mixed := 0
 	for j in dasm.height:
@@ -132,8 +120,7 @@ func _draw_edge(img: Image, dast: StuntsSprite, dasm: StuntsSprite) -> void:
 		push_warning("dashboard: %d edge pixels mix the 3D view's colour in (dasm/dast)" % mixed)
 
 
-## whlsprite1: ins2 with the speed and rev indicators on it, and for a turned
-## wheel the part of the rim that covers the dials (inm masks it out, ins draws it).
+## whlsprite1: ins2 with the meters, and a turned wheel's rim over the dials.
 func _window(wheel: int, mode: int, spd: int, rev: int) -> Image:
 	var key := "%d/%d/%d/%d" % [wheel, mode, spd, rev]
 	if _windows.has(key):
@@ -153,15 +140,13 @@ func _window(wheel: int, mode: int, spd: int, rev: int) -> Image:
 		_and(img, shapes["inm3"], shapes["inm3"].pos_x, shapes["inm3"].pos_y)
 		_or(img, shapes["ins3"], shapes["ins3"].pos_x, shapes["ins3"].pos_y)
 	if _windows.size() >= WINDOW_CACHE_MAX:
-		_windows.clear()  # a digital speedometer has hundreds of readings per wheel: keep the cache small
+		_windows.clear()  # a digital speedometer has hundreds of readings
 	_windows[key] = img
 	return img
 
 
-## The digital speedometer: hundreds (1 or 2, drawn when there are any), tens
-## (drawn after a hundreds digit or when not 0) and units, ORed at the car's
-## digit positions. The original tests an uninitialised stack variable for
-## "a digit was drawn" before the hundreds digit; here it starts as false.
+## The original reads an uninitialised "digit drawn" flag before the hundreds;
+## here it starts false.
 func _draw_digits(img: Image, value: int) -> void:
 	var drawn := false
 	var hundreds := 0
@@ -181,7 +166,7 @@ func _draw_digits(img: Image, value: int) -> void:
 	_or(img, shapes["dig%d" % value], car.spd_points[4], car.spd_points[5])
 
 
-## whlsprite2: the gear box picture with the knob on it at the car's knob position.
+## whlsprite2: the gear box with the knob.
 func _gear_window(knob: Vector2i) -> Image:
 	var key := "%d,%d" % [knob.x, knob.y]
 	if _gear_windows.has(key):
@@ -197,7 +182,7 @@ func _gear_window(knob: Vector2i) -> Image:
 	return img
 
 
-## The steering mark's place for `steering` (+-240) in the 320x200 picture, as _draw_dot puts it.
+## Where _draw_dot puts the mark for `steering` (+-240).
 func mark_at(steering: int) -> Vector2i:
 	var turn := absi(steering) >> 3
 	var dots := car.steering_dots
@@ -208,10 +193,8 @@ func mark_at(steering: int) -> Vector2i:
 	return Vector2i(x, dots[at + 1])
 
 
-## The steering wheel's centre in the 320x200 picture (for plugins; the original keeps none): on
-## the straight-ahead mark's column, about which the marks mirror, where the circle through that mark
-## and the last one (a full turn) has its centre; the middle of the straight wheel's picture (whl2)
-## when they make no circle below the mark. Its radius is the distance to the straight-ahead mark.
+## For plugins: the centre of the circle through the straight and full-turn
+## marks, else whl2's middle; not in the original.
 func wheel_centre() -> Vector2:
 	var dots := car.steering_dots
 	var last := (dots.size() / 2 - 1) * 2
@@ -227,8 +210,8 @@ func wheel_centre() -> Vector2:
 	return Vector2(top.x, view_bottom)
 
 
-## The mark on the steering wheel: from the steeringdots pair for |turn|, mirrored
-## about the straight-ahead mark for a left turn (byte arithmetic as in the original).
+## steeringdots for |turn|, mirrored about the straight mark for a left turn
+## in byte arithmetic, as the original.
 func _draw_dot(img: Image, turn: int) -> void:
 	var dots := car.steering_dots
 	var at := absi(turn) * 2
@@ -242,7 +225,7 @@ func _draw_dot(img: Image, turn: int) -> void:
 	_or(img, dot, x - dot.anchor_x, y - dot.anchor_y)
 
 
-# sprite_putimage (copy), sprite_putimage_and and sprite_putimage_or, all clipped to the picture.
+# sprite_putimage, sprite_putimage_and, sprite_putimage_or, clipped.
 
 func _copy(img: Image, s: StuntsSprite, x: int, y: int) -> void:
 	img.blit_rect(_image_of(s), Rect2i(0, 0, s.width, s.height), Vector2i(x, y))
@@ -283,7 +266,7 @@ func _image_of(s: StuntsSprite) -> Image:
 	return img
 
 
-## set_pixel on an LA8 image stores r * 255 truncated, so aim for the middle of the step.
+## LA8 set_pixel truncates r * 255, so aim for the middle of the step.
 static func _index_color(index: int) -> Color:
 	return Color((index + 0.5) / 255.0, 0.0, 0.0, 1.0)
 

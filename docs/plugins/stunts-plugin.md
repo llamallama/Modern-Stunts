@@ -8,7 +8,7 @@ Every public variable and method of `StuntsPlugin` (game/modding/stunts_plugin.g
 
 `var host: PluginHost`
 
-The plugin host (PluginHost): the other plugins (host.loaded), has_hook, has_feature, service.
+The plugin host: the other plugins (host.loaded), has_hook, has_feature.
 
 ## info
 
@@ -32,13 +32,13 @@ A file of this plugin by its path relative to plugin.cfg's folder.
 
 `func get_option(key: String, default: Variant = null) -> Variant`
 
-This plugin's option `key` from user://settings.cfg ([plugin.\<id>]), else `default` (without one the declared default). An option that changes the race (PluginInfo.affects_race) gives a value the option takes (PluginInfo.fit_value: an int clamped, else the default for one it does not), and during a race the race's (PluginHost.race_option: a replay's recorded one while it plays, else the one at the race's start, the track's .TRX's for a piece plugin, so a set_option then changes the next race), the settings untouched. Without a Game (a headless check) the default.
+Option `key` from the settings, else `default` (else the declared one); a race option gives the race's recorded value during a race (options.md).
 
 ## declare_option
 
 `func declare_option(key: String, spec: Dictionary) -> bool`
 
-Declares option `key` for the settings screen: spec {"type": "bool" \| "choice" \| "int", "label", "default", "choices" or "min", "max", "step"} (PluginInfo); false, with a warning, when it cannot be. It is there while the plugin is loaded: a plugin that is off runs no code, so its settings screen then shows plugin.cfg's [options] only.
+Option `key` as [options] declares one (plugin-cfg.md), only while loaded; false, with a warning, when `spec` is invalid.
 
 ## set_option
 
@@ -50,7 +50,7 @@ This plugin's option `key` set and saved (nothing without a Game).
 
 `func add_hook(hook_name: String, fn: Callable, order := 0) -> bool`
 
-Joins hook `hook_name` (PluginHost.HOOKS) with `fn` at `order` (lower runs first); false, with a warning, when there is no such hook.
+Joins hook `hook_name` with `fn` at `order` (lower runs first); false, with a warning, when there is no such hook.
 
 ## remove_hook
 
@@ -60,61 +60,61 @@ Joins hook `hook_name` (PluginHost.HOOKS) with `fn` at `order` (lower runs first
 
 `func replace_routine(routine: String, fn: Callable, order := 0) -> bool`
 
-Routine `routine` (SimRegistry.ROUTINES) replaced by `fn` (its args, returns its result).
+Routine `routine` replaced by `fn` (its args, returns its result).
 
 ## wrap_routine
 
 `func wrap_routine(routine: String, fn: Callable, order := 0) -> bool`
 
-Routine `routine` wrapped by `fn` (its args, then the original as a Callable of them).
+Routine `routine` wrapped by `fn` (its args, then the original as Callable).
 
 ## unjoin_routine
 
 `func unjoin_routine(routine: String, fn: Callable) -> bool`
 
-Layer `fn` (replace_routine's or wrap_routine's) taken off routine `routine`, for a plugin that changes the race only while an option says so: outside a race (the next one goes without it). With no layer, kind, state or sim hook of it left and a routine its sim_reason, it is no sim plugin again.
+Layer `fn` taken off `routine` outside a race; with no sim join left, the plugin stops being a sim plugin (options.md).
 
 ## add_entity_kind
 
 `func add_entity_kind(kind: String, spec: Dictionary) -> bool`
 
-An entity kind for the race (SimRegistry.add_entity_kind: radius, damage, ttl, once, ignore_owner, tick, hit, node, update).
+An entity kind for the race (spec keys in simulation.md).
 
 ## add_attachment_kind
 
 `func add_attachment_kind(kind: String, spec: Dictionary) -> bool`
 
-A car attachment kind (SimRegistry.add_attachment_kind: mount, radius, damage, once, tick, hit, node).
+A car attachment kind (spec keys in simulation.md).
 
 ## add_piece
 
 `func add_piece(piece_name: String, spec: Dictionary) -> bool`
 
-Track piece `piece_name` (TrackRegistry.add_piece: stand_in, label, category, icon, model, point, path, solids): placed in the editor's plugin pages, kept in a .TRX beside the .TRK, which holds the stand-in.
+Track piece `piece_name` for the editor's plugin pages; tracks keep it in a .TRX beside the .TRK's stand-in (spec keys in track-pieces.md).
 
 ## register_sim_state
 
 `func register_sim_state(object: Object) -> void`
 
-`object`'s script variables kept by the race's state copies (rewinds, replay jumps, Restart).
+`object`'s variables kept by the race's state copies (rewinds, Restart).
 
 ## drive_opponent
 
 `func drive_opponent(fn: Callable, entry := {}) -> bool`
 
-The opponent's car driven by a second player (SimRegistry.drive_opponent), when the opponent menu's `entry` for it ({"label", "text", "stand_in"}) is picked: `fn`(race) -> its input byte for each racing tick, from race.state.plugin_bits.
+The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when the opponent menu's `entry` {label, text, stand_in} is picked.
 
 ## set_race_container
 
 `func set_race_container(make: Callable) -> bool`
 
-The races' views put in the window by `make` (ViewRegistry.set_race_container; feature "race_container"): Callable(view: TrackView) -> a Control holding it, or null for the view alone. Nothing without a Game.
+The race views put in the window by `make`(view: TrackView) -> a Control holding it, or null for the view alone.
 
 ## provide
 
 `func provide(id: String, object: Object) -> bool`
 
-Publishes `object` as service `id` for the other plugins (PluginHost.provide).
+Publishes `object` as service `id` for the other plugins.
 
 ## service
 
@@ -126,73 +126,73 @@ Another plugin's service `id`, null when none provides it.
 
 `func data_dir() -> String`
 
-This plugin's own folder for its files (user://plugin_data/\<id>/, a temporary one in a scripted launch), made when first asked for; "" when there is none.
+This plugin's writable folder (user://plugin_data/\<id>/; temporary in a scripted launch), made on first ask; "" when there is none.
 
 ## add_data
 
 `func add_data(relative := "data", below := false) -> int`
 
-The folder `relative` (to plugin.cfg's) as a layer of game files above the original's, or below them (`below`: only what the game folder lacks). Returns the files and chunks it gives.
+Folder `relative` as game files above the original's, or `below` them (only what the game folder lacks); returns how many files and chunks.
 
 ## add_file
 
 `func add_file(file: String, bytes: PackedByteArray) -> void`
 
-Game file `file` (such as "CARNEWC.RES") given from code, above the original's.
+Game file `file` (such as "CARNEWC.RES") given above the original's.
 
 ## add_chunk
 
 `func add_chunk(file: String, chunk: String, bytes: PackedByteArray) -> void`
 
-Chunk `chunk` (such as "edes") of resource file `file` given from code, above the original's.
+Chunk `chunk` (such as "edes") of resource file `file`, above the original's.
 
 ## game_file
 
 `func game_file(file: String) -> PackedByteArray`
 
-Game file `file`'s bytes as the levels give it now (empty when none has it); a resource file with single chunks in some layer as the plain archive of its chunks (GameFiles.bytes).
+Game file `file` as the layers give it now (empty when none has it); single chunks in a layer are merged into the resource file.
 
 ## game_res
 
 `func game_res(file: String) -> ResFile`
 
-Resource file `file` of the game as the levels give it now, null when none has it.
+Resource file `file` as the layers give it now, null when none has it.
 
 ## cars
 
 `func cars() -> Array[Dictionary]`
 
-Every car the game has now (StuntsData.car_ids: the game folder's, the cars/ folders' and those of the plugins loaded so far), sorted by id: one Dictionary each: id (four letters, upper case as the files have it), name (CAR\<id>.RES's gnam), short_name (gsna), source ("game", "cars" or "plugin": who gives its CAR\<id>.RES, GameFiles.giver) and plugin (the id of the plugin that added it, "" for the others).
+Every car now, by id: {id, name (gnam), short_name (gsna), source ("game", "cars" or "plugin"), plugin (the adding plugin's id, else "")}.
 
 ## copy_car
 
 `func copy_car(from: String, to: String, texts := {}) -> bool`
 
-Car `from` copied as the new car `to` (four letters), above the original's from this plugin, with every file a car has: CAR\<to>.RES (its race data as `from`'s; a new car, so not a sim plugin), ST\<to> (.P3S, or .3SH as a cars/ car has it, and its .H3D model when there is one: repaint_car does not reach that), STDA\<to> and STDB\<to> (.PVS or .VSH: the cockpit). `texts` sets CAR\<to>.RES's name (key name: gnam), short name (short_name: gsna) and car-menu text (text: edes, its lines ended by "]"). False, with a warning, when `from` has no CAR or ST file or `to` is not four letters or is a car already there.
+Car `from`'s files given as new car `to`; `texts` {name, short_name, text} sets gnam, gsna, edes. False, with a warning, on a bad id or no source.
 
 ## repaint_car
 
 `func repaint_car(id: String, fn: Callable, chunks := PackedStringArray()) -> int`
 
-Car `id`'s shape (ST\<id>.P3S or .3SH) repainted: in each chunk named in `chunks` (default every car\* one: car0-car2, the menu's, the race's and the far one; not the crash pieces exp0-exp3) each primitive's materials become what `fn(prim) -> PackedByteArray` returns (CarPaint.repaint: prim has index, type, flags, materials one per paint job, part), given above as chunks from this plugin. The number of primitives changed in all; -1, with a warning, when the car has no shape.
+Car `id`'s shape chunks (default car0-car2) repainted by CarPaint.repaint; the primitives changed, -1 with a warning when it has no shape.
 
 ## recolor_car
 
 `func recolor_car(id: String, map: Dictionary, part := "paint", paint := -1) -> int`
 
-Car `id`'s materials of `map` (old -> new, a new one from CarPaint.add_color) changed on its shape's primitives of `part` (CarPaint.PARTS: "paint" the body colour, "trim", "lights", "wheels" ...) in paint job `paint` (-1: every one); the number of primitives changed, -1 without a shape.
+Car `id`'s materials of `map` (old -> new) changed on `part` (CarPaint.PARTS) in paint job `paint` (-1: all); as repaint_car returns.
 
 ## load_sprite
 
 `func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite`
 
-The image file as a 2D picture in the game's palette (each pixel the nearest colour, see-through below half alpha), placed at (x, y); null when it cannot be read.
+The image in the game's palette (nearest colour, see-through below half alpha), placed at (x, y); null when it cannot be read.
 
 ## fail
 
 `func fail(why: String) -> void`
 
-This plugin cannot work (`why`, such as "no horn.wav"): taken out, its hooks and services gone, the Plugins page shows why. Its object and what it already put in the core's registries stay.
+Takes this plugin out (hooks, services), the Plugins page showing `why`; its object and registry entries stay.
 
 ## tag
 
@@ -234,7 +234,7 @@ The file's JSON value, null when it cannot be read or parsed.
 
 `func load_image(file: String) -> Image`
 
-The image file (.png, .jpg, .jpeg, .webp, .bmp, .tga, .svg, .ktx), null when it cannot be read.
+The image file (png, jpg, webp, bmp, tga, svg, ktx); null when unreadable.
 
 ## load_texture
 
@@ -252,17 +252,17 @@ The sound file (.wav, .ogg Vorbis, .mp3), looping from its start when `loop`; nu
 
 `func load_scene(file: String) -> Node`
 
-The glTF scene file (.gltf with its files beside it, or .glb) as a new node tree, null when it cannot be read. The caller owns it (frees it, or adds it where a view hook allows).
+The glTF scene (.gltf with its files beside it, or .glb) as a new node tree the caller owns; null when it cannot be read.
 
 ## image_from_buffer
 
 `static func image_from_buffer(bytes: PackedByteArray, extension: String) -> Image`
 
-An image from a file's bytes by its extension; null when it cannot be decoded.
+An image from a file's bytes by its extension; null when undecodable.
 
 ## sound_from_buffer
 
 `static func sound_from_buffer(bytes: PackedByteArray, extension: String, loop := false) -> AudioStream`
 
-A sound from a file's bytes by its extension (wav, ogg, mp3), looping from its start when `loop`; null when it cannot be decoded.
+A sound from a file's bytes by its extension (wav, ogg, mp3), looping when `loop`; null when it cannot be decoded.
 

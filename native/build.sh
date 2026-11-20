@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Builds game/bin/libstunts_native.linux.x86_64.so (the sound machine, the AdLib chip and the MT-32) in the
-# compiler image. First run: fetches godot-cpp 4.4, ymfm and Munt (libmt32emu) into native/third_party and
-# builds the image.
+# Builds game/bin/libstunts_native.linux.x86_64.so in the compiler image; the
+# first run fetches godot-cpp, ymfm and Munt into third_party/ and builds it
 set -euo pipefail
 cd "$(dirname "$0")"
 IMAGE=localhost/stunts-native

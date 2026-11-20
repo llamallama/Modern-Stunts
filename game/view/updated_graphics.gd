@@ -1,24 +1,7 @@
 class_name UpdatedGraphics
 extends RefCounted
-## Chocolate Stunts' AI upscaled pictures (its HyperVision artwork: c/hires/menu_artwork.c,
-## opponent_portrait_artwork.c and skybox_hires.c; not in the original, a DEVIATION) drawn in place of
-## the original's: Game registers them at launch as the game's own pictures (ViewRegistry.set_picture,
-## owner ""), so a plugin's picture for the same shape wins. The images are Chocolate's own files
-## (its assets/ folder), shipped in the game's pack under ASSETS:
-##   menus/main.png       640x400, SDMSEL.PVS "scrn" (the main menu)
-##   menus/showroom.png   640x206, SDCSEL.PVS "stop" (the car menu's showroom)
-##   menus/opponent.png   640x364, SDOSEL.PVS "scrn" (the opponent menu); its part under the clipboard
-##                        also drawn for SDOSEL.PVS "clip" where the clip is opaque (the overlay
-##                        menu_background_draw_overlay draws), the clip's own pixels doubled outside it
-##   opponents/oppN.png  160x166 (the whole tile) or 148x158 (its photo), SDOSEL.PVS "oppN" for
-##                        drivers 1 to 6: the photo's 148x158 at (4, 4) over the original tile doubled,
-##                        the red number (index 39 within columns 66-71, rows 4-12) kept as the original's
-##   skyboxes/<scene>-<strip>.png  the horizons at four times their size: <scene> desert, tropical,
-##                        alpine, city or country (DESERT.PVS ... COUNTRY.PVS, the skybox byte's order),
-##                        <strip> scen, sce2, sce3 or sce4; the race's horizon draws them (Horizon.sharp)
-## A file of another size is left out (the original's picture stays). Each picture is keyed
-## by the original's shape (GameFiles.read_vanilla_first), so a shape a plugin replaced keeps the
-## plugin's look. No flags or env vars.
+## DEVIATION: Chocolate's upscaled menu, portrait and horizon pictures, set as
+## the game's own (owner ""), so a plugin's picture for the same shape wins.
 
 const ASSETS := "res://assets/updated_graphics"
 const MENUS := [
@@ -35,7 +18,7 @@ const DIGIT_RECT := Rect2i(66, 4, 6, 9)
 const HIRES := Bitmap8.HIRES
 
 
-## The pictures put in `views` for the shapes of game folder `dir`, `palette` the game's; how many.
+## Returns how many pictures it set.
 static func register(views: ViewRegistry, dir: String, palette: PackedColorArray) -> int:
 	var found := 0
 	var opponent: Image = null
@@ -73,7 +56,7 @@ static func register(views: ViewRegistry, dir: String, palette: PackedColorArray
 	return found
 
 
-## Chunk `id` of the game folder's own `file` (no plugin's layer), empty when it has none.
+## Keyed by the vanilla chunk, so a shape a plugin replaced keeps its look.
 static func _original(dir: String, file: String, id: String) -> PackedByteArray:
 	var res := ResFile.from_bytes(GameFiles.read_vanilla_first(dir.path_join(file)))
 	if res == null or not res.chunks.has(id):
@@ -81,7 +64,6 @@ static func _original(dir: String, file: String, id: String) -> PackedByteArray:
 	return res.chunks[id]
 
 
-## Picture `relative` of ASSETS (imported losslessly), null with a warning when it is missing.
 static func _find(relative: String) -> Image:
 	var texture := load(ASSETS.path_join(relative)) as Texture2D
 	if texture == null:
@@ -90,7 +72,6 @@ static func _find(relative: String) -> Image:
 	return texture.get_image()
 
 
-## `sprite` doubled in `palette` (each pixel a HIRES x HIRES block).
 static func _doubled(sprite: StuntsSprite, palette: PackedColorArray) -> Image:
 	var small := Image.create(sprite.width, sprite.height, false, Image.FORMAT_RGBA8)
 	for py in sprite.height:
@@ -109,7 +90,7 @@ static func _rgba(image: Image) -> Image:
 	return out
 
 
-## The clip: the opponent picture's part under it, its own pixels doubled where that runs out.
+## The opponent picture's part under the clip; the clip's own pixels outside it.
 static func _clip_picture(clip: StuntsSprite, opponent: Image, palette: PackedColorArray) -> Image:
 	var out := _doubled(clip, palette)
 	var src := Rect2i(Vector2i(clip.pos_x, clip.pos_y) * HIRES, Vector2i(clip.width, clip.height) * HIRES)
@@ -117,8 +98,7 @@ static func _clip_picture(clip: StuntsSprite, opponent: Image, palette: PackedCo
 	return out
 
 
-## Driver `sprite`'s tile with the photo of `image` (the whole tile or its photo alone), null for
-## another size.
+## `image` is the whole tile or its photo alone; the red number stays original.
 static func _portrait(sprite: StuntsSprite, image: Image, palette: PackedColorArray) -> Image:
 	var tile := Vector2i(sprite.width, sprite.height) * HIRES
 	var inner := PORTRAIT_INNER * HIRES

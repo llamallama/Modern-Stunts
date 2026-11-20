@@ -1,14 +1,6 @@
 extends HeadlessTool
-## Checks the interpreter the physics and track data rest on (BtoVm), independently of the routines it runs:
-##  1. every instruction type against hand-written results and flags (8086 rules);
-##  2. every conditional jump against its flag rule for all 16 flag combinations;
-##  3. the maths helpers BtoVm implements natively against the original's own code for them
-##     (translated from asmorig seg006/010/012/024 by tools/gen_bto.py), over many inputs;
-##  4. a scan of the translated program for jumps that read a flag the interpreter does not model after
-##     the instruction before them (overflow after shifts, zero/sign after multiply and divide).
-## VM=native runs 1 and 2 in the C++ interpreter (NativeSound, native/src/bto_core.cpp) instead, and
-## its natives against BtoVm's over the same inputs.
-## Exit code 1 on any failure.
+## BtoVm's instructions, jumps and native maths against 8086 rules and the asm
+## (seg006/010/012/024), and a scan for jumps on flags the VM does not model.
 
 const MATRIX_A := 0xE000
 const MATRIX_B := 0xE020
@@ -45,8 +37,8 @@ func _expect(what: String, got, want) -> void:
 			print("FAIL %s: got %s want %s" % [what, str(got), str(want)])
 
 
-## Runs one instruction with the given registers and carry; operands are register ax (0) and cx (1)
-## unless the instruction array says otherwise.
+## Runs one instruction; its operands are ax (0) and cx (1) unless `ins` says
+## otherwise.
 func _exec(ins: Array, ax: int, cx: int, carry := false, dx := 0) -> void:
 	_vm.program = [ins, [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 	_vm.regs = [ax, cx, dx, 0, BtoVm.STACK_TOP, 0, 0, 0]
@@ -70,7 +62,7 @@ func _instructions() -> void:
 	var cx := [0, 1]
 	var al := [0, 8]
 	var cl := [0, 9]
-	# [name, instruction, ax, cx, carry in, expected ax, expected flags or "" to skip]
+	# [name, instruction, ax, cx, carry in, ax out, flags out or "" to skip]
 	var cases := [
 		["add 7FFF+1", [BtoVm.ADD, 16, ax, cx], 0x7FFF, 1, false, 0x8000, "c0 z0 s1 o1"],
 		["add FFFF+1", [BtoVm.ADD, 16, ax, cx], 0xFFFF, 1, false, 0, "c1 z1 s0 o0"],
@@ -172,7 +164,7 @@ func _instructions() -> void:
 	_vm.pc = 0
 	_vm._run()
 	_expect("loop runs cx times", [_vm.regs[0], _vm.regs[1]], [5, 0])
-	# segments: an ss: override with bx as base (audio_map_song_instruments' name buffer) against plain ds
+	# an ss: override with bx as base (audio_map_song_instruments) against ds
 	_vm.program = [[BtoVm.MOV, 8, [2, 3, -1, -10, 3], [0, 8]], [BtoVm.MOV, 8, [2, 3, -1, -10, 0], [0, 9]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 	_vm.regs = [0x55, 0x66, 0, 0xE110, BtoVm.STACK_TOP, 0, 0, 0]
 	_vm.ds = 0x100
@@ -262,7 +254,7 @@ func _helpers() -> void:
 			_vm.call_proc(name, [MATRIX_OUT, a & 0xFFFF])
 			var want := Mat14.rot_x(a) if name == "mat_rot_x" else (Mat14.rot_y(a) if name == "mat_rot_y" else Mat14.rot_z(a))
 			_expect("%s %d" % [name, a], _read_matrix(MATRIX_OUT), want)
-	# the constant Y matrices the original's init fills in (shape3d.c: mat_rot_y(&mat_y0, 0) ...)
+	# the constant Y matrices the original's init fills in
 	for entry in [["mat_y0", 0], ["mat_y100", 0x100], ["mat_y200", 0x200], ["mat_y300", 0x300]]:
 		_vm.call_proc("mat_rot_y", [BtoData.SYMBOLS[entry[0]], entry[1]])
 	for i in 6000:
@@ -305,7 +297,7 @@ func _helpers() -> void:
 		_expect("__aFuldiv %d %d" % [a, b], _vm.regs[0] | (_vm.regs[2] << 16), ((a & 0xFFFFFFFF) / (b & 0xFFFFFFFF)) & 0xFFFFFFFF)
 
 
-## Jumps whose flag the interpreter does not model after the instruction that last set flags.
+## Jumps on a flag the VM leaves unmodelled after the last flag-setting op.
 func _scan() -> void:
 	var setters := [BtoVm.ADD, BtoVm.SUB, BtoVm.CMP, BtoVm.TEST, BtoVm.OR, BtoVm.AND, BtoVm.XOR, BtoVm.NEG, BtoVm.INC, BtoVm.DEC,
 		BtoVm.SHL, BtoVm.SAR, BtoVm.SHR, BtoVm.ADC, BtoVm.SBB, BtoVm.IMUL, BtoVm.MUL, BtoVm.IDIV, BtoVm.DIV, BtoVm.RCR, BtoVm.RCL, BtoVm.CALL]
@@ -332,8 +324,8 @@ func _scan() -> void:
 	_expect("jumps reading an unmodelled flag", hazards, 0)
 
 
-## A BtoVm whose _run() runs in the C++ interpreter: the program, registers, flags, segments and
-## memory are copied in, and back out afterwards.
+## A BtoVm whose _run() runs in the C++ interpreter, its state copied in and
+## back out.
 class NativeShim extends BtoVm:
 	var native: Object = ClassDB.instantiate("NativeSound")
 
@@ -363,8 +355,8 @@ class NativeShim extends BtoVm:
 		ss = native.seg(3)
 
 
-## The natives the C++ interpreter has (the maths of the sound code and build_track_object) against
-## BtoVm's: each called by a one-instruction program in both, with the same words on the stack.
+## The C++ interpreter's natives against BtoVm's, each called by the same
+## one-instruction program with the same words on the stack.
 func _native_helpers(native: Object) -> void:
 	var gd := BtoVm.new()
 	var rng := RandomNumberGenerator.new()
@@ -382,7 +374,7 @@ func _native_helpers(native: Object) -> void:
 		for k in 4:
 			w.append(rng.randi_range(-scale, scale) & 0xFFFF)
 		if w[2] == 0 and w[3] == 0:
-			w[2] = 7  # the long divides' divisor
+			w[2] = 7  # never divide by 0
 		inputs.append(w)
 	var sp := BtoVm.STACK_TOP - 16
 	native.set_memory(gd.mem)

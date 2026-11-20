@@ -1,25 +1,7 @@
 class_name ReplayFile
 extends RefCounted
-## A .RPL file, as file_load_replay reads it into td13_rpl_header and what follows it: the 26-byte
-## GAMEINFO (gameconfig: the player's car id, paint and gearbox (1 automatic), the opponent's driver
-## (0 none), car, paint and gearbox, the track's name, framespersec and game_recordedframes), then the
-## track (td14_elem_map_main and td15_terr_map_main, 1802 bytes as in a .TRK), then td16_rpl_buffer:
-## one byte per game tick, the input update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33,
-## plus 0x10 and 0x20 for the gear keys).
-## A replay made with sim or track plugins on (TrackView.race_plugins) has a sidecar beside it
-## (not in the original): the same name with the extension RPX (rpx for a lower-case rpl), a ConfigFile
-## (docs/formats.md): the plugins' ids and versions, the recorded plugin actions' names in bit order and
-## each tick's action bits, the values of their options that change the race (PluginHost.
-## option_values_of), which stand in for the settings while it plays, and the track's plugin
-## pieces (Track's .TRX values; the .RPL holds their stand-ins), and whether a second player drove the
-## opponent's car (human_opponent: [race] human_opponent; the .RPL names its stand-in driver). The .RPL itself stays the original's;
-## a vanilla replay has no sidecar, and writing one without plugins removes a sidecar left there. A
-## replay is refused (plugin_problem; the menus say why) when its sidecar names a plugin that is not
-## running at that version (or failed, or no longer failed), when a sim or track plugin is running
-## that it does not name (a vanilla replay with one on), when its track places a piece its plugin
-## does not have or a recorded option value cannot be applied (PluginHost.race_option_problem), or
-## when its sidecar cannot be read (SidecarText reads it: ConfigFile would build what an untrusted
-## file names) or is of another format.
+## A .RPL and its .RPX plugin sidecar (docs/formats.md). Each input byte is what
+## update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33).
 
 const HEADER_SIZE := 0x1A
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
@@ -36,16 +18,16 @@ var fps := 20
 var frames := 0
 var track: Track
 var inputs := PackedByteArray()
-## The sidecar's: plugin id -> version (empty: a vanilla replay), the action names by bit, each tick's bits.
+## Sidecar: plugin id -> version (empty: vanilla), action names, tick bits.
 var plugins := {}
 var action_names := PackedStringArray()
 var bits := PackedInt64Array()
-## The sidecar's: the opponent menu's second player drove the opponent's car (Race.human_opponent).
+## Sidecar: a second player drove the opponent's car (Race.human_opponent).
 var human_opponent := false
-## The sidecar's race option values: plugin id -> {key: value}; those of the track's pieces' plugins
-## are its track's Track.options too.
+## Sidecar race option values: plugin id -> {key: value}; the track's pieces'
+## plugins' values are copied to Track.options too.
 var options := {}
-## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
+## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
 
 
@@ -61,7 +43,7 @@ static func load_file(path: String) -> ReplayFile:
 	return r
 
 
-## The sidecar's path for the replay at `path`: RPX beside an RPL (rpx beside rpl), else ".rpx" added.
+## RPX beside an RPL (rpx beside rpl), else ".rpx" appended.
 static func sidecar_path(path: String) -> String:
 	var ext := path.get_extension()
 	if ext.to_lower() != "rpl":
@@ -69,7 +51,7 @@ static func sidecar_path(path: String) -> String:
 	return path.get_basename() + "." + ("RPX" if ext == ext.to_upper() else "rpx")
 
 
-## The sidecar beside `path`, found in either case (a DOS name), "" when there is none.
+## The sidecar beside `path` in either case (DOS names), "" when there is none.
 static func find_sidecar(path: String) -> String:
 	var own := sidecar_path(path)
 	if FileAccess.file_exists(own):
@@ -83,12 +65,12 @@ static func find_sidecar(path: String) -> String:
 	return ""
 
 
-## The sidecar beside `path` read into plugins, action_names and bits (none: as they are, empty).
+## The sidecar beside `path` into plugins, options, action_names and bits.
 func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: it builds what an untrusted file names
+	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: untrusted file
 	if not (cfg is Dictionary):
 		push_warning("%s: its plugin sidecar cannot be read; refused." % file)
 		plugins = {"?": "an unreadable sidecar"}
@@ -117,17 +99,14 @@ func read_sidecar(path: String) -> void:
 		track.take_pieces(SidecarText.value(cfg, "track", "versions", {}), SidecarText.value(cfg, "track", "tiles", []))
 		if not track.sidecar_problem.is_empty():
 			plugins["?"] = track.sidecar_problem
-		track.options = {}  # its pieces' plugins' race options: the replay's (a race on its track uses them)
+		track.options = {}  # the replay's values, for a race on its track
 		for id: String in track.plugins:
 			if options.has(id):
 				track.options[id] = (options[id] as Dictionary).duplicate()
 
 
-## Writes (or, with no sim or track plugin, removes) the sidecar of the replay written at `path`:
-## `versions` (TrackView.race_plugins: PluginHost.sim_plugin_versions as the race began), the action
-## names by bit, the first `frames` bits, `track`'s plugin pieces and `option_values` (TrackView.
-## race_options: PluginHost.option_values_of as the race began), and `human` (Race.human_opponent).
-## Returns 0, or the error of the write or removal.
+## Writes, or with empty `versions` removes, the replay's sidecar; `versions`
+## and `option_values` are as the race began. Returns the error, 0 for none.
 static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}, human := false) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
@@ -155,11 +134,8 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	return cfg.save(target)
 
 
-## Why this replay cannot be played with the plugins running ("" it can): each plugin its sidecar
-## names that is not running, or at another version or failed state (PluginHost.replay_version), then
-## each sim or track plugin running (PluginHost.sim_plugin_versions) that it does not name; with
-## none, each piece of its track its plugin does not have (TrackRegistry.missing_pieces) and each
-## recorded race option value that cannot be applied (PluginHost.race_option_problem).
+## Why this replay cannot play with the plugins running, one line each; "" when
+## it can. Pieces and options are checked only once the plugins match.
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
@@ -174,13 +150,13 @@ func plugin_problem(host: PluginHost) -> String:
 		if not plugins.has(id):
 			lines.append("%s %s (on, not in it)" % [id, now[id]])
 	if host != null and lines.is_empty():
-		lines.append_array(TrackRegistry.missing_pieces(host, track))  # its [track] pieces, which the plugins must have
+		lines.append_array(TrackRegistry.missing_pieces(host, track))
 		lines.append_array(host.race_option_problem(options, plugins))
 	return "\n".join(lines)
 
 
-## The sidecar's bits in this launch's bit order (InputRouter.plugin_bit by name; an action not
-## there now is dropped).
+## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);
+## actions missing now are dropped.
 func bits_for(router: InputRouter) -> PackedInt64Array:
 	if bits.is_empty():
 		return PackedInt64Array()
@@ -204,7 +180,7 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 	return out
 
 
-## A replay from its file's bytes (null when too short, or its framespersec below 2).
+## A replay from its bytes; null when too short or framespersec is below 2.
 static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
 		return null
@@ -217,18 +193,18 @@ static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	r.opponent_paint = bytes[11]
 	r.opponent_transmission = bytes[12]
 	r.track_name = _cstr(bytes, 13, 9)
-	r.fps = bytes.decode_s8(0x16)  # mov al, byte ptr gameconfig.game_framespersec / cbw (seg005.asm)
+	r.fps = bytes.decode_s8(0x16)  # game_framespersec / cbw (seg005.asm)
 	if r.fps < 2:
-		return null  # the port divides by fps and fps >> 1 (the original faults the same way)
+		return null  # fps and fps >> 1 are divisors (the original faults)
 	r.frames = bytes.decode_u16(0x18)
 	r.track = Track.from_bytes(bytes.slice(HEADER_SIZE, HEADER_SIZE + Track.FILE_SIZE))
 	r.inputs = bytes.slice(HEADER_SIZE + Track.FILE_SIZE, HEADER_SIZE + Track.FILE_SIZE + r.frames)
 	if r.inputs.size() < r.frames:
-		r.inputs.resize(r.frames)  # file_read_fatal reads what there is; the buffer's rest stays as it was
+		r.inputs.resize(r.frames)  # file_read_fatal reads what there is
 	return r
 
 
-## The four id bytes as text (the original compares the four bytes; an id is up to four letters).
+## The four id bytes as text, up to four letters.
 static func _id(bytes: PackedByteArray, at: int) -> String:
 	return _cstr(bytes, at, 4)
 
@@ -242,10 +218,8 @@ static func _cstr(bytes: PackedByteArray, at: int, size: int) -> String:
 	return out.get_string_from_ascii()
 
 
-## file_write_replay: gameconfig's 13 words (`cfg`: the menus' car, paint, transmission, opp_*, track
-## fields; framespersec and game_recordedframes given) into td13_rpl_header, then the header, the
-## track (td14, td15) and the first `frames` inputs of td16 written by file_write_fatal. Returns 0, or
-## an error code when the file could not be written (file_write_fatal then deletes it).
+## file_write_replay: the menus' `cfg` as header, track, first `frames` inputs.
+## Returns an error code, 0 for none; file_write_fatal deletes a failed file.
 static func write_file(path: String, cfg: Dictionary, track: Track, inputs: PackedByteArray, fps: int, frames: int) -> int:
 	var bytes := PackedByteArray()
 	bytes.resize(HEADER_SIZE)

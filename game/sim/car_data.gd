@@ -1,7 +1,7 @@
 class_name CarData
 extends RefCounted
-## Car definition from the `simd` chunk of a CAR*.RES file (restunts SIMD struct). A race's cars are
-## parsed anew for it, so a plugin's car_data filter (SimRegistry.filter_car) may change them in place.
+## Car definition from a CAR*.RES file's `simd` chunk (restunts SIMD struct),
+## parsed anew per race so a car_data filter may change it in place.
 
 var num_gears := 0
 var mass := 0
@@ -16,20 +16,20 @@ var aero_resistance := 0
 var idle_torque := 0
 var torque_curve := PackedByteArray()
 var grip := 0
-## Grip per wheel surface type: index 0 is air, 1 road, 2 dirt, 3 ice, 4 grass, 5 water.
+## Grip per surface: 0 air, 1 road, 2 dirt, 3 ice, 4 grass, 5 water.
 var surface_grip := PackedInt32Array()
 var car_height := 0
-## Wheel positions in physical units, front wheels first; divide by 64 for world units.
+## Wheel positions, front first, in physical units (/ 64 for world units).
 var wheel_coords: Array[Vector3] = []
-## Collision box: half width, height, half length, bounding radius (world units).
+## Collision box: half width, height, half length, radius (world units).
 var collide_box := Vector4.ZERO
-## Air resistance per speed >> 10, built as setup_aero_trackdata (seg001.asm) builds td04_aerotable_pl.
+## Air resistance per speed >> 10 (setup_aero_trackdata's td04_aerotable_pl).
 var aero_table := PackedInt32Array()
-## Dashboard data (SIMD steeringdots ... revpoints): positions in the 320x200 picture.
-## steeringdots: byte pairs (x, y), index 0 is the straight-ahead mark.
+## Dashboard positions in the 320x200 picture. Steering dots: byte pairs (x, y),
+## index 0 the straight-ahead mark.
 var steering_dots := PackedByteArray()
-## Speedometer: centre.y == -1 means none, 0 digital (spd_points are the three digit
-## positions), else an analog needle from the centre to spd_points[2 * i], [2 * i + 1].
+## Speedometer: centre.y -1 none, 0 digital (spd_points: the 3 digits' places),
+## else a needle from the centre to spd_points[2 * i], [2 * i + 1].
 var spd_center := Vector2i.ZERO
 var spd_num_points := 0
 var spd_points := PackedByteArray()
@@ -38,14 +38,14 @@ var rev_num_points := 0
 var rev_points := PackedByteArray()
 
 
-## The most gears gear_ratios and knob_points hold (index 0 is neutral); vanilla cars have up to 6.
+## The most gears a car has; gear_ratios and knob_points hold neutral at 0 too.
 const MAX_GEARS := 6
 ## The SIMD chunk's size (the last field, rev_points, ends at 772).
 const SIMD_SIZE := 772
 
 
-## Null when `simd` is shorter than the chunk. num_gears is kept to 1..MAX_GEARS (a custom car with
-## more would index past the gear tables; the original reads on into the next fields).
+## Null when `simd` is too short. num_gears is kept to 1..MAX_GEARS: more would
+## index past the gear tables (the original reads on into the next fields).
 static func parse(simd: PackedByteArray) -> CarData:
 	if simd.size() < SIMD_SIZE:
 		return null
@@ -62,7 +62,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 		c.knob_points.append(Vector2i(simd.decode_s16(28 + i * 4), simd.decode_s16(30 + i * 4)))
 	c.aero_resistance = simd.decode_s16(56)
 	c.idle_torque = simd[58]
-	# 104 entries, but update_car_speed indexes it with rpm >> 7 (up to 511), reading on into the car data
+	# 104 entries, but update_car_speed reads rpm >> 7 (up to 511) on past them
 	c.torque_curve = simd.slice(59, 59 + 512)
 	c.torque_curve.resize(512)
 	c.grip = simd.decode_s16(164)
@@ -92,7 +92,7 @@ static func load_car(dir: String, id: String) -> CarData:
 	return parse(res.chunks["simd"])
 
 
-## Every value as bytes, to tell whether a plugin's car_data filter changed any (SimRegistry).
+## Every value as bytes, to tell whether a car_data filter changed any.
 func fingerprint() -> PackedByteArray:
 	var values := []
 	for p in get_property_list():
@@ -101,8 +101,7 @@ func fingerprint() -> PackedByteArray:
 	return var_to_bytes(values)
 
 
-## aero_table again from aero_resistance, as parse builds it (a car_data filter that changes the air
-## resistance calls this).
+## aero_table again from aero_resistance, for a car_data filter that changes it.
 func rebuild_tables() -> void:
 	aero_table = PackedInt32Array()
 	for i in 64:

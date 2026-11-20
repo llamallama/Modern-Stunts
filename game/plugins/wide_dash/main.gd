@@ -1,37 +1,14 @@
 extends StuntsPlugin
-## The wide dashboard plugin (a default plugin, res://plugins/wide_dash/; not in the original): in a
-## window wider than 4:3 the cockpit dashboard (Dashboard, drawn by the Hud in the middle 4:3) leaves
-## the 3D view showing at both sides; this fills them while the dashboard is up. No flags or env vars;
-## its options are in user://settings.cfg's [plugin.wide_dash]:
-##   method  "Gradient" (default): each row's colour at that edge of the dashboard picture (the
-##           opaque pixels among its SAMPLES outermost columns, averaged) fading across the side to
-##           `fade`; "Repeat edges": each row's outermost pixel repeated to the window's edge;
-##           "Stretch": the whole picture stretched across the window (the Hud's own sprite widened);
-##           "Black bars": both sides black beside the dashboard; "Full black bars": both sides black
-##           the full height; "Off": the sides left as they are.
-##           In Gradient, Repeat edges and Black bars a row whose outermost pixel is see-through stays see-through,
-##           so the windscreen runs the window's width.
-##   fade    what Gradient fades to at the window's edge: "Darker" (DARKER of the edge colour),
-##           "Black", or "Opposite edge" (the same row's colour at the other edge, Darker when that
-##           one is see-through).
-## The in-race Display Options (Menus.display_options) get "Sides: <method>" and "Fade: <fade>" (greyed
-## but in Gradient), each pick setting the next choice and the dialog staying open on it, the race
-## drawn again with it behind.
-## Each picture (race_frame, after the Hud; seat_frame for a split screen's second view, which gets
-## sides of its own from its own dashboard, as wide as its half allows): the view's TrackView found above frame.root, the
-## dashboard picture uploaded when it changed (it follows the car, the wheel and the gauges, and any
-## plugin's Dashboard), but not while the gear box shows (Dashboard.update's gear_shown: a shift and
-## 1.5 s after), which covers edge columns, and one full-window ColorRect on overlay(ORDER) drawing
-## the sides in a shader, from the 4:3 area's edges rounded outward to whole window pixels (the
-## Hud's sprite leaves a pixel its fractional edge cuts uncovered).
-## Nothing is drawn without a dashboard (it is off, the opponent is followed, a replay) or in a window
-## 4:3 or narrower; an option changed takes effect at the next picture.
+## Wide dashboard plugin: fills the sides a 4:3 cockpit dashboard leaves in a
+## wider window, per seat view (options method, fade); off without a dashboard.
 
 const ORDER := -100
 const SAMPLES := 4
 const DARKER := 0.35
 const MODES := {"Gradient": 0, "Repeat edges": 1, "Black bars": 2, "Full black bars": 3}
 const FADES := {"Darker": 0, "Black": 1, "Opposite edge": 2}
+## Gradient: each row's edge colour (opaque pixels of its SAMPLES outer columns)
+## fades to `fade`; a see-through edge pixel leaves its row see-through.
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D dash : filter_nearest;
@@ -126,7 +103,6 @@ func _menus_ready(menus: Menus) -> void:
 		"stay": true, "run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("fade")})
 
 
-## Option `key` set to its next choice (after the last, the first).
 func _cycle(key: String) -> void:
 	var choices: Array = info.option_spec(key).get("choices", [])
 	if choices.is_empty():
@@ -143,7 +119,6 @@ func _race_frame(frame: Dictionary) -> void:
 	_draw(_sides[0], frame)
 
 
-## A split screen's second view: its own sides.
 func _seat_frame(frame: Dictionary) -> void:
 	_draw(_sides[1], frame)
 
@@ -166,6 +141,7 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 		return
 	if not is_instance_valid(s.rect):
 		_build(s, frame, view)
+	# The gear box covers edge columns: keep the last picture while it shows.
 	var gear_shown := view.sim != null and (view.sim.changing_gear or view.sim.gear_timer != 0)
 	if s.image != view.dashboard.image and (s.texture == null or not gear_shown):
 		s.image = view.dashboard.image
@@ -181,14 +157,13 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 	s.rect.visible = true
 
 
-## The race's TrackView: the parent of its plugin nodes (PluginViews.root).
+## The TrackView above frame.root (PluginViews.root).
 static func _track_view(node: Node) -> TrackView:
 	while node != null and not (node is TrackView):
 		node = node.get_parent()
 	return node as TrackView
 
 
-## The ColorRect and its shader on this view's overlay, with the race's palette.
 func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	var shader := Shader.new()
 	shader.code = SHADER
@@ -209,8 +184,8 @@ func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	s.texture = null
 
 
-## Stretch: the Hud's dashboard sprite across the whole window (the Hud puts it back in the middle
-## 4:3 at its next update, before this runs again).
+## The Hud's dashboard sprite widened to the window; the Hud recentres it each
+## update, before this runs again.
 func _stretch(view: TrackView, size: Vector2, rect: Rect2) -> void:
 	var sprite: TextureRect = view.hud.dash_sprite() if view.hud != null else null
 	if sprite != null:

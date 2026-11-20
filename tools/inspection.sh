@@ -1,21 +1,14 @@
 #!/bin/bash
-# "Inspection time": one picture per car with eight views of it, a random 20 cars (see below; the original game's
-# and the ones in cars/), then every picture opened in one Loupe window (arrow keys flip between cars).
-# Top row: front-right, front-left, rear-right, rear-left at 45 degrees; bottom row: the same four at 28
-# degrees off the nose or tail. Camera 15 degrees up, 1.45 bounding radii away (game/gallery.gd VIEWS).
-# Renders JOBS cars at once (default half the threads), leaving HEADROOM free (tools/headroom.sh). With car ids as arguments
-# only those cars. For comparisons: INSPECTION_BIN=<build> INSPECTION_OUT=<dir> INSPECTION_FLAGS=--cloud-random=5
-# INSPECTION_NO_VIEW=1 (fixed clouds make runs repeatable). Pictures: scratch/inspection/<ID>.png. STUNTS_DIR
-# defaults to ~/Downloads/stunts. Run from anywhere.
+# "Inspection time": eight views of each of 20 random cars, opened in Loupe;
+# usage and env vars in docs/tools.md
 set -u
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 OUT=${INSPECTION_OUT:-scratch/inspection}
 BIN=${INSPECTION_BIN:-./build/linux/stunts}  # another build, for before/after comparisons
 mkdir -p "$OUT"
-# Default: a random set of 20 cars that always holds every type: the original game's packed cars (ST<id>.P3S),
-# the game folder's 3SH cars, the cars/ folder's 3SH cars (low resolution) and every high resolution H3D car, the
-# rest random. ALL=1 runs every car instead. COUNT=N changes the 20.
+# Default: COUNT (20) cars with every type (packed, game 3SH, cars/ 3SH, all
+# H3D), the rest random; ALL=1 every car
 if [ $# -gt 0 ]; then IDS="$*"; else
   rm -rf "$OUT"; mkdir -p "$OUT"
   ALLIDS=$( { ls "$DATA" | sed -n 's/^CAR\(.*\)\.RES$/\1/p'; ls cars 2>/dev/null | sed -n 's/^CAR\(.*\)\.RES$/\1/p'; } | sort -u)
@@ -41,7 +34,7 @@ render() {  # the gallery's eight views of car $1
   rm -rf "$OUT/g_$id"
   GALLERY_VIEWS=$(IFS=,; echo "${VIEWS[*]}") GALLERY_ONLY=$id timeout 120 "$BIN" -- --data-dir="$DATA" ${INSPECTION_FLAGS:-} --gallery="$OUT/g_$id" --track=tracks/gallery_empty.trk > "$OUT/log_$id.txt" 2>&1
 }
-size_ok() {  # every view of car $1 is there and 1280x720 (game/gallery.gd SIZE; many windows at once sometimes ignore it)
+size_ok() {  # every view of car $1 is 1280x720 (gallery.gd SIZE; busy runs miss it)
   local v
   for v in "${VIEWS[@]}"; do
     file "$OUT/g_$1/cars/$1/straight_$v.png" 2>/dev/null | grep -q "1280 x 720" || return 1

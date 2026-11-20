@@ -1,65 +1,7 @@
 class_name ViewRegistry
 extends RefCounted
-## What the race's picture is made of, as tables plugins add to or replace entries in (Game.views; not
-## in the original). Plugins fill it in _plugin_loaded or menus_ready, before the first race; a race
-## (TrackView) reads it when it is made. With nothing added or replaced every entry is today's code and
-## the picture is the vanilla one. Nothing here reaches the simulation: races and replays stay the same.
-## No flags or env vars.
-##
-## Entries (ENTRIES): name -> a Callable that makes the object, given the entry's arguments. The default
-## is today's class. replace(name, make) puts `make` in its place; `make` gets the same arguments and,
-## last, the entry it replaced (a Callable taking those arguments), so it can wrap it: make the default
-## object and change it, or return its own. What it returns must be the entry's class or extend it (a
-## plugin's car renderer `extends CarView`, its sky `extends SkyView`); anything else warns and the
-## default is used. TrackMesh and ShapeMesh themselves are never changed: a plugin swaps the whole
-## entry ("track_mesh", "shape_mesh") for a class of its own. The renderers draw the menus' 3D too
-## (the car menus' car, the track menu's preview, the title's shapes: renderer()); the other entries
-## are the race's.
-## A plugin's car (car_view) extends CarView: its setup() calls super.setup(), which sets node (a
-## MeshInstance3D the race places and hides) and shape (the explosion's), and then may clear node.mesh
-## and the wheels' and lines' children and hang its own model under node.
-## Track models (set_element_model, set_terrain_model): a plugin's own 3D model for a track element id
-## (the id the original draws, after a slope's substitution) or a terrain id; that tile's original
-## drawing is left out, every other id keeps it. make(info) returns a Node3D, placed where the
-## original's shape sits and turned as it (ShapeMesh.SCALE: 0.01 per original unit, a tile 10.24);
-## info is a read-only Dictionary: id, track_id (the track file's), terrain, col, row (from the south),
-## rotation (1/1024 turns, to the left), height (original units), position (Vector3), span (bit 1 two
-## tiles east, bit 0 two rows). On a plugin track piece's tiles (TrackRegistry) info also has plugin,
-## piece and stand_in; its own model is set_piece_model's under "plugin/piece" (add_piece's model
-## puts it there), which a renderer can replace or wrap (piece_model_of); a piece without one is
-## drawn as its stand-in's element id (set_element_model's, else the original's).
-## Cameras (add_camera): plugin cameras after the original's four, which the camera key (C) and the
-## replay panel's camera button go through: 0, 1, 2, 3, then the plugin cameras in the order added,
-## then 0 again. A plugin camera has a String id (never one of the original's numbered modes) and acts
-## as the original's mode `like` (default 2) everywhere the game reads the mode (the sound, the replay
-## panel, the cockpit's car hiding, the idle demo's next mode), so nothing kept or recorded ever holds
-## a plugin camera.
-## Post-process (add_pass): full-screen passes over the final picture (the race, its overlays and the
-## menus), lowest order first: each a ShaderMaterial on a full-screen ColorRect reading the picture so
-## far (hint_screen_texture), on CanvasLayer POST_LAYER under Game. No pass: no layer at all. A pass
-## runs where its scope says: SCOPE_RACE while a race's picture is on screen (the drive, the replay
-## panel over it, the idle demo), SCOPE_MENUS while it is not (the menus' own screens, the evaluation),
-## SCOPE_BOTH always (Game tells which, each frame). Each frame every pass's material gets the uniforms
-## original_size (vec2 320, 200: the original's screen), window_scale (vec2: window pixels per
-## original pixel, vh / 240 across and vh / 200 down, as the menus and the Hud draw) and original_rect
-## (vec4 x, y, width, height: where the 320x200 picture lies in the window, its middle 4:3 at the top);
-## a shader declares those it reads (original_rect), and gets nothing else from them.
-## Race container (set_race_container): a plugin's Callable(view: TrackView) -> Control or null, called
-## as each race's view goes into the window (Game): a Control goes there in the view's place, holding
-## it (in a SubViewport of its own world, say) and any other views of the same race
-## (TrackView.add_seat_view); null leaves the view alone in the window, as without one. One plugin at a
-## time. The plugins' hooks see the race's own view only (a seat view's picture: seat_frame).
-## Pictures (set_picture): a 2D shape of the game files drawn sharper, in the menus' pictures (Bitmap8,
-## at twice the size) and on the horizon (Horizon's strips, at the picture's own size). Keyed by the
-## shape chunk's own bytes (a plugin passes the original's, so a picture another plugin replaced keeps
-## its own look); StuntsSprite.parse attaches the image to every shape it makes of those bytes
-## (sprite.hires). The image is the shape at a whole number of times its width and height, the same
-## across and down (any other size warns and is left out), in fixed colours (the palette never touches
-## it); where the shape is transparent it stays so.
-## Layers of the picture, back to front: the sky (CanvasLayer -1, behind the 3D scene), the 3D scene
-## (the track, cars and a plugin's nodes in PluginViews.root, by depth), the race's 2D overlay (Hud,
-## CanvasLayer 0), the plugins' overlays (PluginViews.overlay(order), above the Hud, by order), the menus
-## and the replay panel (MenuScreen, CanvasLayer 1), then the post-process passes (POST_LAYER).
+## What the race's picture is made of, as tables plugins add to (Game.views);
+## nothing here reaches the simulation. docs/plugins/views.md has the API.
 
 ## CanvasLayer of the post-process passes, over everything the game draws.
 const POST_LAYER := 100
@@ -68,8 +10,7 @@ const SCOPE_BOTH := "both"
 const SCOPE_RACE := "race"
 const SCOPE_MENUS := "menus"
 const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
-## Game's registry (set when the menus start), which the menus' renderers come from; null on the
-## direct way to a race.
+## Game's registry, for the menus' renderers; null on the direct way to a race.
 static var current: ViewRegistry
 ## The entries: name -> its class, what its Callable gets, what it is.
 const ENTRIES := {
@@ -87,30 +28,30 @@ const _NONE := []
 
 ## name -> the Callable making it now.
 var _entries := {}
-## name -> today's Callable.
+## name -> the game's own Callable.
 var _defaults := {}
 ## name -> the plugin that replaced it last ("" the game).
 var _owners := {}
-## name -> [[make, owner], ...]: the replacements in the order made, each wrapping the one before.
+## name -> [[make, owner], ...], each replacement wrapping the one before.
 var _layers := {}
-## Element and terrain id -> [[make, owner], ...]: the last set is drawn, an earlier one back when the
-## last one's plugin is switched off.
+## id -> [[make, owner], ...]: the last is drawn, an earlier one returns when
+## the last one's plugin is switched off.
 var _element_models := {}
 var _terrain_models := {}
-## "plugin/piece" (TrackRegistry.key) -> [[make, owner], ...]: plugin track pieces' models.
+## TrackRegistry.key -> [[make, owner], ...].
 var _piece_models := {}
 ## The plugin cameras: {id, label, like, place, owner}.
 var cameras: Array[Dictionary] = []
 ## set_race_container's {make, owner}, {} without.
 var race_container := {}
-## hash(original bytes) -> [[original bytes, image, owner, prepared image or null], ...]: the pictures, the last set drawn.
+## hash(bytes) -> [[bytes, image, owner, prepared: Image, false or null], ...]
 var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
 var passes: Array[Dictionary] = []
 var _seq := 0
 var _post_parent: Node
 var _post_layer: CanvasLayer
-## Game's Callable() -> bool: a race's picture is on screen (the passes' scope).
+## Game's Callable() -> bool: whether a race's picture is on screen.
 var _race_shown := Callable()
 
 
@@ -129,8 +70,7 @@ func _init() -> void:
 	_entries = _defaults.duplicate()
 
 
-## Entry `entry` made by `make` from now on (`make` gets the entry's arguments, then the Callable it
-## replaces), for plugin `owner`; false, with a warning, for a name not in ENTRIES.
+## `make` gets the entry's arguments, then the Callable it replaces.
 func replace(entry: String, make: Callable, owner := "") -> bool:
 	if not ENTRIES.has(entry):
 		push_warning("%sno view entry named \"%s\"; not replaced." % [_tag(owner), entry])
@@ -142,7 +82,6 @@ func replace(entry: String, make: Callable, owner := "") -> bool:
 	return true
 
 
-## Entry `entry`'s Callable: today's, wrapped by each replacement in turn.
 func _rebuild(entry: String) -> void:
 	var fn: Callable = _defaults[entry]
 	var layers: Array = _layers.get(entry, _NONE)
@@ -156,9 +95,7 @@ func _rebuild(entry: String) -> void:
 		_owners[entry] = layers[-1][1]
 
 
-## Everything plugin `owner` put here gone (switched off, PluginHost.switch): its replacements (the
-## entries rebuilt from today's with the others' wraps), its models (an earlier one drawn again), its
-## cameras and its passes.
+## Entries are rebuilt from the game's own with the other plugins' wraps.
 func remove_owner(owner: String) -> void:
 	for entry: String in _layers.keys():
 		_layers[entry] = _layers[entry].filter(func(l: Array) -> bool: return l[1] != owner)
@@ -181,19 +118,18 @@ func remove_owner(owner: String) -> void:
 		_build_post()
 
 
-## Renderer `entry` ("shape_mesh" or "track_mesh") for `data` from Game's registry, today's without one.
+## A renderer for the menus' 3D: Game's registry's, the game's own without it.
 static func renderer(entry: String, data: StuntsData) -> Object:
 	if current != null:
 		return current.make(entry, [data])
 	return ShapeMesh.new(data) if entry == "shape_mesh" else TrackMesh.new(data)
 
 
-## Entry `entry` is not today's.
 func replaced(entry: String) -> bool:
 	return _owners.has(entry)
 
 
-## Entry `entry`'s object for `args`; today's when the one made is not of the entry's class (a
+## The game's own object when a replacement's is not of the entry's class (a
 ## dashboard may be null).
 func make(entry: String, args := []) -> Object:
 	var obj: Variant = (_entries[entry] as Callable).callv(args)
@@ -217,8 +153,8 @@ func _fits(entry: String, obj: Variant) -> bool:
 	return false
 
 
-## The 2D shape whose chunk bytes are `original` drawn as `image` in the menus' pictures (see the
-## header), for plugin `owner`.
+## Keyed by the original's chunk bytes, so another plugin's replacement keeps
+## its own look.
 func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
 	var key := hash(original)
 	var list: Array = _pictures.get(key, [])
@@ -226,8 +162,7 @@ func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
 	_pictures[key] = list
 
 
-## The picture set for the shape `sprite` parsed from `data` (RGBA8, a whole number of times its size,
-## alpha 0 where it is transparent), null when none is.
+## RGBA8, alpha 0 where the shape is transparent; null when none is set.
 func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
 	if _pictures.is_empty():
 		return null
@@ -242,8 +177,7 @@ func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
 	return null
 
 
-## `image` as picture_for gives it for `sprite`, false when it is not a whole number of times the
-## shape's size.
+## False when `image` is not a whole multiple of the shape's size.
 static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Variant:
 	var k := image.get_width() / sprite.width if image != null and sprite.width > 0 else 0
 	var w := sprite.width * k
@@ -267,18 +201,14 @@ static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Varia
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
 
 
-## Track element `id`'s drawing made by `make(info) -> Node3D` (see the header), for plugin `owner`.
 func set_element_model(id: int, make: Callable, owner := "") -> void:
 	_push(_element_models, id, make, owner)
 
 
-## Terrain `id`'s drawing made by `make(info) -> Node3D`, for plugin `owner`.
 func set_terrain_model(id: int, make: Callable, owner := "") -> void:
 	_push(_terrain_models, id, make, owner)
 
 
-## Plugin track piece `piece_key` ("plugin/piece")'s drawing made by `make(info) -> Node3D`, for
-## plugin `owner`.
 func set_piece_model(piece_key: String, make: Callable, owner := "") -> void:
 	_push(_piece_models, piece_key, make, owner)
 
@@ -289,13 +219,13 @@ func _push(table: Dictionary, key: Variant, make: Callable, owner: String) -> vo
 	table[key] = list
 
 
-## The model drawn of `table`'s `key`: [make, owner] (the last set), [] none.
+## The model drawn, [make, owner]; [] for none.
 static func _top(table: Dictionary, key: Variant) -> Array:
 	var list: Array = table.get(key, _NONE)
 	return list[-1] if not list.is_empty() else _NONE
 
 
-## The make callable of piece `piece_key`'s model (to wrap it), an empty Callable for none.
+## For a renderer to wrap; an empty Callable for none.
 func piece_model_of(piece_key: String) -> Callable:
 	var entry: Array = _top(_piece_models, piece_key)
 	return entry[0] if not entry.is_empty() else Callable()
@@ -305,15 +235,13 @@ func has_models() -> bool:
 	return not _element_models.is_empty() or not _terrain_models.is_empty() or not _piece_models.is_empty()
 
 
-## The plugin's node for element (`terrain` false) or terrain `id` at `info`, null when it has none
-## (the original's drawing then).
+## Null when no plugin has one: the original's drawing then.
 func model(terrain: bool, id: int, info: Dictionary) -> Node3D:
 	var entry: Array = _top(_terrain_models if terrain else _element_models, id)
 	return _make(entry, info, "%s model %d" % ["terrain" if terrain else "element", id])
 
 
-## The node of plugin track piece `piece_key`'s model at `info`, null when it has none (its stand-in's
-## drawing then).
+## Null when the piece has none: its stand-in's drawing then.
 func piece_model(piece_key: String, info: Dictionary) -> Node3D:
 	return _make(_top(_piece_models, piece_key), info, "track piece %s" % piece_key)
 
@@ -331,14 +259,11 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 	return null
 
 
-## The keys add_camera's `camera` may have, and their types (warned otherwise, PluginHost.warn_spec).
+## add_camera's keys and their types (PluginHost.warn_spec warns otherwise).
 const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [TYPE_STRING, TYPE_STRING_NAME], "like": [TYPE_INT, TYPE_FLOAT]}
 
 
-## A plugin camera after the original's four: `camera` has id (String, unique), place (a Callable
-## place(frame: Dictionary) -> Transform3D, the camera's pose for that picture; the frame is
-## PluginViews.frame's), and may have label (String) and like (the original mode 0-3 it acts as,
-## default 2); for plugin `owner`. False, with a warning, without an id or place, or with an id taken.
+## False, with a warning, without id or place, or with a taken id.
 func add_camera(camera: Dictionary, owner := "") -> bool:
 	var id: Variant = camera.get("id")
 	if not (id is String) or str(id).is_empty() or not (camera.get("place") is Callable):
@@ -357,8 +282,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 	return true
 
 
-## The races' views put in the window by `make` (see the header; Callable() none again), for plugin
-## `owner`. False, with a warning, while another plugin has it.
+## Callable() lets it go; false, with a warning, while another plugin has it.
 func set_race_container(make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not race_container.is_empty() and race_container["owner"] != owner:
@@ -368,8 +292,7 @@ func set_race_container(make: Callable, owner := "") -> bool:
 	return true
 
 
-## What race view `view` goes into the window as: the race container's Control, null for the view
-## itself (no container, or it leaves this race alone; a wrong result warns and is left out).
+## The container's Control for `view`, null to put the view in the window alone.
 func contain_race(view: TrackView) -> Control:
 	if race_container.is_empty():
 		return null
@@ -380,10 +303,8 @@ func contain_race(view: TrackView) -> Control:
 	return null
 
 
-## A post-process pass `id` drawing `material` (a ShaderMaterial of a canvas_item shader that reads
-## hint_screen_texture) over the picture at `order` (lower first; equal ones in the order added), for
-## plugin `owner`, where `scope` says (SCOPE_BOTH, SCOPE_RACE or SCOPE_MENUS; another warns and is
-## both); an id already there is replaced.
+## Lower order first, equal ones in the order added; an unknown scope warns and
+## is SCOPE_BOTH. An id already there is replaced.
 func add_pass(id: String, material: Material, order := 0, owner := "", scope := SCOPE_BOTH) -> void:
 	if not scope in SCOPES:
 		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [_tag(owner), id, scope])
@@ -395,7 +316,7 @@ func add_pass(id: String, material: Material, order := 0, owner := "", scope := 
 	_build_post()
 
 
-## Pass `id` runs where `scope` says from now on; false when there is no such pass or scope.
+## False when there is no such pass or scope.
 func set_pass_scope(id: String, scope: String) -> bool:
 	if not scope in SCOPES:
 		return false
@@ -415,16 +336,15 @@ func remove_pass(id: String) -> void:
 		_build_post()
 
 
-## Game: the passes go over `parent`'s picture (made now and whenever they change; none, no layer);
-## `race_shown` () -> bool says whether a race's picture is on screen (the passes' scope).
+## The layer is rebuilt whenever the passes change; no passes, no layer.
 func attach_post(parent: Node, race_shown := Callable()) -> void:
 	_post_parent = parent
 	_race_shown = race_shown
 	_build_post()
 
 
-## Where the original's 320x200 picture lies in a window of `size`: its middle 4:3, the full height
-## (window_scale: vh / 240 across, vh / 200 down), as MenuScreen and the Hud place it.
+## The original's 320x200 picture: the middle 4:3 at full height, vh / 240
+## across and vh / 200 down, as MenuScreen and the Hud place it.
 static func original_rect(size: Vector2) -> Rect2:
 	var px := Vector2(size.y / 240.0, size.y / 200.0)
 	var w := 320.0 * px.x
@@ -457,7 +377,7 @@ func _build_post() -> void:
 	layer.update()
 
 
-## The post-process passes' layer: each frame their scope (shown or not) and the screen's uniforms.
+## Each frame shows passes by scope; the uniforms are set when the size changes.
 class PostLayer extends CanvasLayer:
 	var registry: ViewRegistry
 	## [BackBufferCopy, ColorRect, the pass] per pass.

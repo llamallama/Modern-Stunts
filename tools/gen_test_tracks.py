@@ -54,8 +54,8 @@ items, terrain = blank()
 for (c, n), t in zip(cells(), range(1, 19)):
     terrain[n * SIZE + c] = t
 write('terrain_all.trk', items, terrain)
-# A straight road running north from the start line, changing surface every few
-# tiles: normal, dirt, ice, normal, dirt, normal. Open grass either side.
+# A straight road north from the start line, its surface changing every few
+# tiles: road, dirt, ice, twice over, then road.
 ROAD, DIRT, ICE, FINISH = 4, 0x0E, 0x18, 0xB3  # 0xB3: start line facing north
 items, terrain = blank()
 put_item(items, 15, 1, FINISH, 0)
@@ -64,7 +64,7 @@ for n, ident in enumerate(plan, start=2):
     put_item(items, 15, n, ident, 0)
 write('surfaces.trk', items, terrain)
 
-# Jump course north from the start line (surfaces.trk's direction): road, ramp, gap, landing road.
+# Jump course north from the start line: road, ramp, gap, landing road.
 items, terrain = blank()
 put_item(items, 15, 1, FINISH, 0)
 for n in range(2, 6):
@@ -87,8 +87,8 @@ for n in range(11, 15):
     put_item(items, 15, n, ROAD, 0)
 write('bridge.trk', items, terrain)
 
-# Corkscrew (vcor 0x55, two tiles north) on a plain road, placed near the free camera's start
-# (column 15, just south of the grid): start line, 3 road, vcor, 2 road.
+# Corkscrew (vcor 0x55, two tiles long) near the free camera's start (column
+# 15, north end): start line, 3 road, vcor, 2 road.
 items, terrain = blank()
 put_item(items, 15, 22, FINISH, 0)
 for n in range(23, 26):

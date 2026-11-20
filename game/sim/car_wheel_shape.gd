@@ -1,10 +1,7 @@
 class_name CarWheelShape
 extends RefCounted
-## The player car's animated wheels: the wheel setup of shape3d_load_car_shapes and
-## sub_204AE, ported from the original assembly (asmorig/seg004.asm). They rewrite
-## the car shape's own wheel vertices, as the original does. The C version in
-## restunts differs from the assembly in two places, and the assembly is followed:
-## steering is redone when the angle changed, and suspension travel keeps its sign.
+## The player car's animated wheels (seg004.asm: shape3d_load_car_shapes,
+## sub_204AE), rewriting the car shape's own wheel vertices as the original.
 
 ## Vertices 8 to 31 of a car shape are its four wheels, six vertices each.
 const FIRST_VERT := 8
@@ -14,7 +11,7 @@ const FRONT_VERTS := 12
 const TOTAL_VERTS := WHEELS * VERTS_PER_WHEEL
 
 var _shape: StuntsShape  # the classic (3SH) shape steering and suspension move
-var _target: StuntsShape = null  # the H3D shape drawn instead, given the same wheels scaled
+var _target: StuntsShape = null  # the H3D shape drawn instead, wheels scaled to it
 var _pivots: Array[Vector3i] = []  # carshapevec, carshapevec2
 var _base: Array[Vector3i] = []  # carshapevecs to carshapevecs4
 ## word_443E8: the drawn travel of each wheel, then the drawn steering angle.
@@ -39,8 +36,7 @@ func _init(shape: StuntsShape) -> void:
 			_base.append(v[i])
 
 
-## sub_204AE: applies the steering angle and suspension travel. Returns whether
-## any vertex changed.
+## sub_204AE: steering angle and suspension travel; whether any vertex changed.
 func update(steering: int, travel: Array[int]) -> bool:
 	var changed := false
 	if _shown[WHEELS] != steering:

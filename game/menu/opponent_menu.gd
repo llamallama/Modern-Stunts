@@ -1,15 +1,7 @@
 class_name OpponentMenu
 extends RefCounted
-## run_opponent_menu (asmorig/seg000.asm): SDOSEL's "scrn", the driver's picture and the "clip" over
-## it, the driver's "des" text from OPPn (MISC's "rac" for the clock) in FONTN, and the buttons
-## Last, Next, Clock, Car and Done along the bottom, picked with Left/Right or the mouse; Enter,
-## Space and Esc press the picked one. Car opens the car menu for the opponent's car (not for the
-## clock, whose Car button is skipped). Done gives a new opponent the player's car in the other
-## paint; the clock clears the opponent's car.
-## With a plugin that drives the opponent's car (SimRegistry.drive_opponent; not in the original) a
-## seventh entry follows the six drivers, the driven opponent (Menus.human_entry: its picture,
-## entry_picture, and its text): gameconfig human_opponent, the opponent its stand-in driver; a driver
-## picked races as the computer.
+## run_opponent_menu (seg000.asm): the opponent's picture, text and Last, Next,
+## Clock, Car, Done; a plugin driving the opponent adds a 7th entry (HUMAN).
 
 ## opponentmenu_buttons_* (dseg).
 const BUTTONS_X1 := [20, 76, 132, 188, 244]
@@ -131,15 +123,15 @@ func run(config: Dictionary) -> void:
 					selected += 1
 
 
-## Entry `slot` picked: the clock (0), a driver (1-6) or the second player (HUMAN: its stand-in driver).
+## Entry `slot` picked: the clock (0), a driver (1-6) or the second player
+## (HUMAN; config's opponent becomes its stand-in).
 static func _pick(config: Dictionary, slot: int, entry: Dictionary) -> void:
 	config["human_opponent"] = slot == HUMAN
 	config["opponent"] = int(entry["stand_in"]) if slot == HUMAN else slot
 
 
-## A driven opponent's entry's picture where a driver's stands, or with its top left at `at`: the
-## entry's "picture" Callable(wnd, sdosel, palette, at) draws it (a plugin's), else its stand-in
-## driver's (`sdosel`'s opp<stand_in>).
+## A driven opponent's picture where a driver's stands (at.x < 0) or at `at`:
+## the entry's "picture" Callable, else its stand-in driver's.
 static func entry_picture(entry: Dictionary, wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at := Vector2i(-1, -1)) -> void:
 	var picture: Variant = entry.get("picture")
 	if picture is Callable and (picture as Callable).is_valid():

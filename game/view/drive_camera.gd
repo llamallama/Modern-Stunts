@@ -1,20 +1,14 @@
 class_name DriveCamera
 extends RefCounted
-## The drive view's camera in the original's four modes (0 cockpit, 1 trackside, 2 chase, 3 track camera):
-## the mode keys, the camera pose of modes 1-3 interpolated between ticks, and the frustum the dashboard sets.
-## Plugin cameras (ViewRegistry.cameras, not in the original) come after mode 3 on C: each acts as the
-## original mode it is `like` (race.camera.mode holds that, never a plugin camera), and its place(frame)
-## puts the camera after that mode's placement. Without plugin cameras C goes 0, 1, 2, 3, 0 as before.
-## The mode and dashboard are the view's camera settings (TrackView.rig: the race's CameraRig, or a
-## seat view's own); a seat view has no plugin cameras.
+## The drive view's camera: modes 0 cockpit, 1 trackside, 2 chase, 3 track
+## camera, then plugin cameras on C; rig.mode holds a plugin camera's `like`.
 
 var _view: TrackView
-## The camera of modes 1-3 (CameraRig.pose) after the last tick and the one before, so that it can be
-## interpolated like the car (the original draws once per tick).
+## Modes 1-3's pose after the last two ticks, to interpolate between them.
 var _cam_prev := {}
 var _cam_cur := {}
-var _cam_index := -1  # the track camera (CameraRig.path_index) the current pose belongs to
-## The plugin camera in use (an index of ViewRegistry.cameras), -1 the original's mode.
+var _cam_index := -1  # the track camera (CameraRig.paths) of the current pose
+## An index of ViewRegistry.cameras, -1 the original's mode.
 var plugin_camera := -1
 
 
@@ -22,27 +16,24 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## Puts the camera in mode `mode` (0 cockpit, 1 trackside, 2 chase, 3 track camera), as the plugins'
-## camera_mode filter leaves it (not in the original; none: as given).
 func set_mode(mode: int) -> void:
 	var host := _view.plugins
 	if host != null and host.joined("camera_mode"):
 		mode = clampi(int(host.filter_hook("camera_mode", mode, [_view.seat])), 0, CameraRig.MODES - 1)
 	plugin_camera = -1
 	_view.rig.mode = mode
-	# the cockpit eye is only car_height - 6 units up: a 50 unit near plane cut the road away
+	# the cockpit eye is only car_height - 6 up: a far near plane cuts the road
 	_view.camera.near = 0.02 if mode == 0 else 0.5
 	refresh_pose(true)
 	apply_view()
 
 
-## The dashboard is up (dashb_toggle, in every camera mode, as update_frame decides the 3D view's rows;
-## not while following the opponent, whose dashboard the original does not draw).
+## dashb_toggle, in every mode; the original draws none for the opponent.
 func dash_visible() -> bool:
 	return _view.race != null and _view.rig.dashboard_on and not _view.following_other() and _view.dashboard != null
 
 
-## Remembers the camera of modes 1-3 for the tick just run; `snap` drops the previous one.
+## `snap` drops the previous pose.
 func refresh_pose(snap: bool) -> void:
 	var race := _view.race
 	var rig := _view.rig
@@ -50,7 +41,7 @@ func refresh_pose(snap: bool) -> void:
 		_cam_cur = {}
 		_cam_prev = {}
 		return
-	# a change of track camera (mode 3) is a cut in the original, not a movement: no interpolation over it
+	# a change of track camera (mode 3) is a cut: no interpolation over it
 	rig.follow_source()
 	var i := _view.followed_index()
 	var cut := rig.mode == 3 and rig.paths[i] != _cam_index
@@ -61,9 +52,8 @@ func refresh_pose(snap: bool) -> void:
 		_cam_prev = _cam_cur
 
 
-## `handle_ingame_kb_shortcuts`: C next mode (not while the race waits to start: game_replay_mode 1),
-## F1-F4 modes 0-3, D the dashboard, T follows the opponent and back (followOpponentFlag, only with an
-## opponent). Recorded codes: "c", "1"-"4", "d", "t".
+## handle_ingame_kb_shortcuts: C (not while waiting to start), F1-F4 as
+## "1"-"4", D the dashboard, T follows the opponent (followOpponentFlag).
 func key(code: String) -> void:
 	var race := _view.race
 	var rig := _view.rig
@@ -90,23 +80,20 @@ func key(code: String) -> void:
 				apply_view()
 
 
-## The plugins' cameras (none on the direct way to a race, nor in a seat view).
+## None on the direct way to a race, nor in a seat view.
 func _plugin_cameras() -> Array[Dictionary]:
 	return _view.views.cameras if _view.views != null and _view.leader == null else ([] as Array[Dictionary])
 
 
-## Plugin camera `index` (ViewRegistry.cameras) in use, as the original mode it is like.
 func set_plugin_camera(index: int) -> void:
 	set_mode(int(_plugin_cameras()[index]["like"]))
 	plugin_camera = index
 
 
-## The plugin camera's id, "" with the original's.
 func plugin_camera_id() -> String:
 	return str(_plugin_cameras()[plugin_camera]["id"]) if plugin_camera >= 0 else ""
 
 
-## The index of plugin camera `id` in ViewRegistry.cameras, -1 when there is none.
 func plugin_camera_index(id: String) -> int:
 	var cams := _plugin_cameras()
 	for i in cams.size():
@@ -115,8 +102,8 @@ func plugin_camera_index(id: String) -> int:
 	return -1
 
 
-## run_game: the rows set_projection(0x23, h / 6, 0x140, h) is set with: the dashboard's top, or 0x97
-## above the replay panel (replaybar_enabled) without the dashboard, else the whole screen.
+## run_game's h in set_projection(0x23, h / 6, 0x140, h): the dashboard's top,
+## 0x97 above the replay panel (replaybar_enabled), else the whole screen.
 func projection_rows() -> int:
 	if dash_visible():
 		return _view.dashboard.view_bottom
@@ -125,8 +112,7 @@ func projection_rows() -> int:
 	return WindscreenCrack.HEIGHT
 
 
-## The 3D view's rows in the 320x200 picture as (top, height): rect_windshield, from
-## the roof bitmap's height to the dashboard's top, or all 200 rows without a dashboard.
+## rect_windshield as (top, height) in the 320x200 picture.
 func view_rows() -> Vector2i:
 	if dash_visible():
 		return Vector2i(_view.dashboard.roof_height, _view.dashboard.view_bottom - _view.dashboard.roof_height)
@@ -135,13 +121,8 @@ func view_rows() -> Vector2i:
 	return Vector2i(0, WindscreenCrack.HEIGHT)
 
 
-## restunts.c: set_projection(0x23, dashbmp_y / 6, 320, dashbmp_y) with the dashboard
-## up (200 rows, 200 / 6 without). The picture's centre row is dashbmp_y / 2 and the
-## vertical half-angle comes from the second argument as in set_projection
-## (angle = (arg << 11) / 360 >> 1 in 1/1024 turns); the focal length in rows is
-## centre * cot(angle). The window shows all 200 rows, so the camera is a frustum
-## from row 0 to row 200 about that centre; the dashboard hides what lies below the
-## view in the middle 4:3 (DEVIATION: left and right of it the 3D picture continues).
+## set_projection's half-angle (arg << 11) / 360 >> 1 about row h / 2, as a
+## frustum over all 200 rows. DEVIATION: the picture continues beside the 4:3.
 func apply_view() -> void:
 	var camera := _view.camera
 	if camera == null:
@@ -160,23 +141,21 @@ func apply_view() -> void:
 		camera.fov = ShapeMesh.CAMERA_FOV
 
 
-## Puts the camera of the current mode for a picture `alpha` of the way from the last tick to the
-## current one. `pos` is the car's interpolated position (Godot axes, original units), `car_basis` its turn.
+## `alpha` of the way from the last tick to this one. `pos`: the car's
+## interpolated position, Godot axes in original units.
 func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 	var sim := _view.followed()
 	var camera := _view.camera
 	if _view.rig.mode == 0:
-		# frame.c camera mode 0: the car's position plus (0, car_height - 6, 0)
-		# turned with the car, looking along the car.
-		# frame.c starts from car_posWorld1.ly >> 6, the body, not from the wheels' average
+		# frame.c mode 0: car_posWorld1.ly >> 6 (the body, not the wheels) plus
+		# (0, car_height - 6, 0) turned with the car
 		var body_y := floorf(sim.wheels.body.y / 64.0) - sim.position.y
 		var eye := pos + Vector3(0, body_y, 0) + car_basis * Vector3(0, sim.car.car_height - 6, 0)
 		camera.global_transform = Transform3D(car_basis, eye * ShapeMesh.SCALE)
 	else:
-		# modes 1-3 (frame.c): a camera position from CameraRig, aimed at the car
 		if _cam_cur.is_empty():
 			refresh_pose(true)
-		if not _cam_cur.is_empty():  # empty for a track the original's track_setup rejects (nothing to follow)
+		if not _cam_cur.is_empty():  # empty when track_setup rejected the track
 			var from: Dictionary = _cam_prev
 			var to: Dictionary = _cam_cur
 			var at := Vector3(from.pos).lerp(Vector3(to.pos), alpha)
@@ -185,7 +164,7 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
 	if plugin_camera >= 0:
-		# the frame as it stands before the camera (the cars placed); race_frame gets it after the picture
+		# the frame with the cars placed; race_frame gets it after the picture
 		var pose: Variant = (_plugin_cameras()[plugin_camera]["place"] as Callable).call(_view.plugin_views.frame(false))
 		if pose is Transform3D:
 			camera.global_transform = pose

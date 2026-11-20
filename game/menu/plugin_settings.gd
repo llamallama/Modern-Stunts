@@ -1,16 +1,7 @@
 class_name PluginSettings
 extends RefCounted
-## A plugin's settings screen (not in the original), from the Plugins page's Settings: its options
-## (PluginInfo.options, from plugin.cfg's [options] or StuntsPlugin.declare_option) as a kind 2
-## dialog (show_dialog, the original's look) titled "<name> Settings", PER_PAGE at a time ("More"
-## turns the page), each "label: value", then Done. A pick changes the value and saves it at once
-## (GameSettings, [plugin.<id>], as StuntsPlugin.get_option reads it), then the option_changed hook
-## (PluginHost.HOOKS) runs:
-##   bool    On / Off switched
-##   choice  the next choice (round to the first after the last)
-##   int     a kind 2 dialog "label: value" with Lower, Higher (by its step, kept to min and max)
-##           and Done
-## Done or Esc goes back. No flags.
+## A plugin's settings screen (not in the original): its options, PER_PAGE a
+## page; a pick saves the new value at once and runs the option_changed hook.
 
 const PER_PAGE := 10
 
@@ -63,7 +54,7 @@ func run(_config: Dictionary) -> Variant:
 	return null
 
 
-## Option `spec`'s value as kept, the declared default when none is (or one of another type).
+## Option `spec`'s stored value, else its default (also for a wrong type).
 func value(spec: Dictionary) -> Variant:
 	var v: Variant = menus.game.settings.plugin_option(plugin.id, spec["key"], spec["default"])
 	match str(spec["type"]):

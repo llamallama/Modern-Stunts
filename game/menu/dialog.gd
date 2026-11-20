@@ -1,27 +1,19 @@
 class_name Dialog
 extends RefCounted
-## show_dialog (asmorig/seg008.asm): a text resource drawn in a black box with a frame, straight onto
-## the screen. In the text "]" ends a line, "}" adds a 4-pixel gap (3 among the buttons), "@" marks a
-## field and "[" starts a button, which runs to the next "[" or the end.
-##
-## Kinds: 0 draws and returns 0 (show_waiting); 1 waits for a key, 0 for Esc, else 1; 2 lets the
-## player pick a button (arrows, mouse, Enter/Space, a two-button dialog also by the buttons' first
-## letters) and returns its index, -1 for Esc; 3 returns the number of fields and writes their
-## positions into `extra`; 4 shows the box for 8 counts of the 20 Hz counter (40 ticks, sub_2EB1E)
-## and returns 1. With `save` the screen under the box comes back afterwards.
-## For kind 2 a non-zero `extra[i]` greys button i out (performGraphColor) and skips it.
-## Kinds 1 and 2 take the menus' keys (InputRouter.MENU_GROUPS), also over the track editor or the
-## replay panel.
+## show_dialog (seg008.asm): a text resource in a framed black box. Text: "]"
+## ends a line, "}" adds a gap, "@" is a field, "[" starts a button.
 
 const DIALOG_FNT_COLOUR := 15  # dialog_fnt_colour
 const BACK_COLOUR := 0  # word_3EB90
 const GREY_COLOUR := 1  # performGraphColor
 const BORDER_COLOUR := 4  # dialogarg2
 
-## The screen under the last box drawn with `save` (sub_274B0's buffer), for restore_saved.
+## The screen under the last box saved (sub_274B0's buffer), for restore_saved.
 static var _saved := []
 
 
+## Kind 0 draws; 1 a key (0 Esc); 2 a button (-1 Esc; extra[i] != 0 greys i);
+## 3 field count, positions into `extra`; 4 a 40-tick message. `save` restores.
 static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int, y: int, border: int, extra: Array = [], initial: int = 0) -> int:
 	var font := screen.font
 	var video := screen.video
@@ -114,7 +106,7 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 		for j in n:
 			bx2[j] = bx1[j] + w
 	var result := 1
-	# the menus' own keys, also over the track editor or the replay panel (InputRouter.MENU_GROUPS)
+	# the menus' keys, even over the track editor or the replay panel
 	var groups := screen.input.menu_groups
 	if kind == 1 or kind == 2:
 		screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
@@ -145,8 +137,8 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	return result
 
 
-## The box's text height as show_dialog sums it (a line per "]", 4 pixels per "}"); the box runs
-## from y - 8 to y + this + 8.
+## The box's text height as show_dialog sums it; the box runs from y - 8 to
+## y + this + 8.
 static func box_height(font: GameFont, text: String) -> int:
 	var h := 0
 	for c in text.to_ascii_buffer():
@@ -157,7 +149,7 @@ static func box_height(font: GameFont, text: String) -> int:
 	return h
 
 
-## Kind 2's loop: the buttons redrawn whenever the pick changes (the picked one dark on light).
+## Kind 2's loop: buttons redrawn on a new pick, the picked one inverted.
 static func _pick(screen: MenuScreen, chars: PackedByteArray, starts: Array[int], lengths: Array[int], bx1: Array[int], bx2: Array[int], by1: Array[int], by2: Array[int], extra: Array, initial: int) -> int:
 	var n := starts.size()
 	var sel := initial
@@ -240,13 +232,13 @@ static func _trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 
-## sub_275C6: the screen under the last box drawn with `save` put back (kind 3's caller does it).
+## sub_275C6: the screen under the last saved box put back (kind 3's callers).
 static func restore_saved(screen: MenuScreen) -> void:
 	if not _saved.is_empty():
 		_restore(screen.video, _saved)
 
 
-## sub_274B0 / sub_275C6: the screen under the box (and its 3D layer and sharper picture) kept and put back.
+## sub_274B0 / sub_275C6: the screen, its 3D layer and sharp picture kept.
 static func _save(video: Bitmap8, left: int, right: int, top: int, bottom: int) -> Array:
 	var r := Rect2i(left, top, right - left, bottom - top).intersection(Rect2i(0, 0, video.width, video.height))
 	var pixels := PackedByteArray()

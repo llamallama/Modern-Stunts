@@ -17,6 +17,8 @@ Covers: game/modding/plugin_host.gd, game/modding/stunts_plugin.gd, game/modding
    3. `_plugin_loaded()` runs.
    4. Every method named `_<hook>` joins that hook at order 0, unless that same method was already
       joined with `add_hook` (whose order is kept). Skipped when the plugin failed in `_plugin_loaded`.
+      A `_<hook>` method that does not take the hook's arguments warns and is not joined; an
+      underscore method a letter or two from a hook's name warns as a likely typo.
 4. The menus are made, then the `menus_ready` hook runs (AWAIT): each plugin's callable is awaited
    in turn, in hook order.
 5. The title, the intro, the menus. Races come and go; their hooks run as described in

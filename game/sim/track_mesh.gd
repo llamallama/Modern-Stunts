@@ -1,45 +1,25 @@
 class_name TrackMesh
 extends RefCounted
-## Meshes for the track's shapes (roads, scenery, signs, clouds, crash debris, the intro logo; everything
-## that is not a car, nor the start truck). Cars and the start truck use ShapeMesh (Chocolate Stunts' rules); the two never share a build or a
-## shader, so a change for one cannot move the other. They share only the one camera's projection facts,
-## ShapeMesh.SCALE and ShapeMesh.H_STRETCH, which must match for cars and track to line up.
-##
-## DEVIATIONS from a pure port of the original, all open: the original draws a z-bias polygon right after
-## its parent and the polygons in sorted order; this draws with the GPU depth test and per-layer depth
-## pulls instead (Coplanar's layers, the layer bias and push constants, the marking lift and snap range).
-## The dither hatch follows Chocolate Stunts, not the original's 320x200 pixel pattern, and lines are
-## 1/864 of the view height thick.
+## Meshes for every shape but cars and the start truck (ShapeMesh); the two
+## share only ShapeMesh.SCALE and H_STRETCH, so cars and track line up.
 
-## Coplanar overlapping polygons (road markings, windows, kerbs) are drawn in list order by the original,
-## with z-bias flagged ones last. A depth buffer would flicker, so each layer is pulled towards the camera
-## along its view ray by this fraction of its distance in the vertex shader: the geometry and its screen
-## position do not change, only the depth value does.
+## Deviation: depth test with Coplanar layers pulled towards the camera by this
+## fraction of their distance, for the original's list order; only depth moves.
 const LAYER_DEPTH_BIAS := 0.00015
-## The original's integer vertices leave markings up to a couple of units off the surface they lie on
-## (more on slopes), so each layer also gets a fixed push towards the camera, in world units.
+## Plus a fixed push in world units: integer vertices leave markings a couple
+## of units off their surface.
 const LAYER_DEPTH_PUSH := 0.03
-## Markings are snapped onto their surface and then lifted this much, in shape units.
+## Markings snap onto their surface, then lift this much (shape units).
 const MARKING_LIFT := 0.5
-## Only a surface this close to a marking can be the one it lies on. Across every shape in the game real
-## markings are at most 10.8 units off their surface; the next distance is 40, polygons that merely carry
-## the z-bias flag.
+## Real markings are at most 10.8 units off their surface; the next distance,
+## 40, is polygons that merely carry the z-bias flag.
 const MARKING_SNAP_RANGE := 12.0
-## Terrain shapes sit under roads and buildings that share their plane (a road on a hilltop lies exactly on
-## the hill block; the track preview uses hig1-hig3 for multi-tile elements), so they are pushed back one layer.
+## Terrain under roads and buildings in its plane, one layer back; the track
+## preview uses hig1-hig3 for multi-tile elements.
 const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
 
-## Polygons; the first %s is the hatch's uniform line or nothing, the last its fragment code or nothing.
-## A polygon shows as transformed_shape_op (seg006) draws it: its cull1 mask has the view sector's bit
-## (`view_sector`, -1 within 2 * ts_unk of the camera, where every polygon passes), and then it is
-## two-sided (flag 1), or its cull2 mask has the sector's bit, or is_facing_camera; when a polygon fails,
-## the z-bias polygons right after it are skipped too. Masks travel as 16-bit halves (low, high).
-## CUSTOM0 = own normal towards the side it shows from, two-sided + 2 * cull1 low; UV.y = own cull1 high;
-## CUSTOM1 = a vertex of the parent (the polygon before a z-bias run) and whether there is one;
-## CUSTOM2 = the parent's normal, two-sided + 2 * cull1 low; UV2.x = the parent's cull1 high;
-## UV2.y = own plane offset (normal . first corner); CUSTOM3 = own and parent cull2. Facing is tested
-## against the plane with the camera in object space, the same numbers at every corner, so a polygon
-## nearly edge-on is shown or hidden whole; a hidden one is moved outside the view.
+## Culls as transformed_shape_op (seg006), a z-bias run with its parent; the
+## vertex attributes are filled in `_build`, masks as 16-bit halves.
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -75,10 +55,8 @@ void fragment() {
 %s}
 """
 
-## Lines (the original's primitive type 2) are 1/864 of the view height thick, measured along the line's
-## minor axis as a line rasteriser draws them. The width comes from the user's real-game screenshots
-## (2 pixels at 1728 high, on near and far signs alike), not from the source. Each is a quad widened in
-## screen space; UV.x is the depth layer, UV.y the side, CUSTOM0 the other end of the line.
+## Deviation: lines are quads 1/864 of the view high along the minor axis;
+## UV.x is the depth layer, UV.y the side, CUSTOM0 the other end.
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -115,21 +93,17 @@ void fragment() {
 }
 """
 
-## Dithered materials (the original paints a 4x4 pixel mask) are drawn as Chocolate Stunts' full resolution
-## pixel hatch, the same rule as on cars but TrackMesh's own copy (a change to ShapeMesh.HATCH_CODE
-## leaves the track as it is), with SHADER_CODE: the high mask byte for even rows, the low one for odd
-## rows, a pixel painted when bit (7 - (x & 7)) of its row's byte is set. COLOR.a carries the material
-## index, the masks are a uniform table.
+## Deviation: Chocolate's full resolution hatch for the 4x4 dither, a copy of
+## ShapeMesh's; COLOR.a carries the material index.
 const HATCH_UNIFORM := "uniform int hatch_masks[129];\n"
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
-static var _shaders := {}  # _shader's, by code
+static var _shaders := {}
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
-## sector_material's copies, by base material and sector.
 var _sector_materials := {}
 
 
@@ -145,7 +119,7 @@ func _init(data: StuntsData) -> void:
 	_line_material.shader = line
 
 
-## One Shader per code for every TrackMesh, so a new race does not compile them again.
+## Shared by every TrackMesh, so a new race does not compile them again.
 static func _shader(code: String) -> Shader:
 	if not _shaders.has(code):
 		var shader := Shader.new()
@@ -154,13 +128,13 @@ static func _shader(code: String) -> Shader:
 	return _shaders[code]
 
 
-## How thick lines are: 1 / div of the view's height (x for lines nearer upright, y for the rest);
-## 864 each in the race.
+## Lines are 1 / div of the view high (x for lines nearer upright); 864 in
+## the race.
 func set_line_div(div: Vector2) -> void:
 	_line_material.set_shader_parameter("line_div", div)
 
 
-## Mesh for a shape with the given paint job index, or null if it has no polygons.
+## Null without polygons.
 func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var key := "%s/%d" % [shape_name, paint]
 	if _cache.has(key):
@@ -173,7 +147,7 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	return mesh
 
 
-## The distinct view sector masks of a shape's lines, one mesh per mask.
+## The distinct view sector masks of a shape's lines, one mesh each.
 func line_masks(shape_name: String) -> Array[int]:
 	var masks: Array[int] = []
 	var shape: StuntsShape = _data.shapes.get(shape_name)
@@ -184,7 +158,6 @@ func line_masks(shape_name: String) -> Array[int]:
 	return masks
 
 
-## The shape's lines with the given view sector mask, in the given paint.
 func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
 	var key := "%s/%d/lines/%d" % [shape_name, paint, mask]
 	if _cache.has(key):
@@ -209,7 +182,7 @@ func _build_lines(shape: StuntsShape, paint: int, mask: int) -> ArrayMesh:
 		var color := material_color(materials[mini(paint, materials.size() - 1)])
 		var a := _to_godot(shape.verts[prim.indices[0]])
 		var b := _to_godot(shape.verts[prim.indices[1]])
-		# two triangles; the far end's side is negated because its direction is reversed
+		# the far end's side is negated: its direction is reversed
 		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
 			verts.append(corner[0])
 			colors.append(color)
@@ -229,9 +202,8 @@ func _build_lines(shape: StuntsShape, paint: int, mask: int) -> ArrayMesh:
 	return mesh
 
 
-## A road marking (z-bias polygon) lies on a surface in the original but its integer vertices can sit a
-## couple of units below it, worst on slopes. This puts each vertex on the plane of the nearest flat-ish
-## polygon above or below it, a hair above; with no surface in range the polygon stays where it is.
+## Each vertex onto the nearest flat-ish polygon's plane within range, a hair
+## above it.
 func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVector3Array:
 	if marking.size() < 3 or absf(Coplanar.poly_normal(marking).y) < 0.5:
 		return marking
@@ -271,10 +243,8 @@ static func _to_godot(v: Vector3) -> Vector3:
 	return Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
 
 
-## Triangles covering the polygon's outline, as corner indices. The original fills the whole outline
-## scanline by scanline (Chocolate's renderer likewise, with several active edges), so a concave outline
-## (sofl's and sofr's asphalt where the curve leaves the straight) must not be fanned from its first corner,
-## which fills the notch. Convex outlines keep the fan; concave ones are ear-clipped in their plane.
+## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
+## outline by scanline, which a fan from the first corner would not match.
 static func _triangulate(poly: PackedVector3Array) -> PackedInt32Array:
 	var tris := PackedInt32Array()
 	var n := Coplanar.poly_normal(poly)
@@ -339,14 +309,14 @@ static func _inside_xz(poly: PackedVector3Array, p: Vector2) -> bool:
 	return true
 
 
-## Palette color of a shape material; materials map through the game's color list.
+## Through material_color_list.
 func material_color(material: int) -> Color:
 	var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
 	return _data.palette[index & 0xFF]
 
 
-## The original's facing side of a polygon from its first three corners (is_facing_camera), in Godot
-## space: Godot's clockwise front, against the cross product. `w` is two-sided (1) + 2 * cull1's low half.
+## is_facing_camera's normal from the first three corners (negated: Godot's
+## front is clockwise); w is two-sided + 2 * cull1's low half.
 static func _side(prim: Dictionary, poly: PackedVector3Array) -> Vector4:
 	var n := Vector3.ZERO
 	if poly.size() >= 3:
@@ -359,7 +329,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 	var opaque := {"verts": PackedVector3Array(), "colors": PackedColorArray(), "uvs": PackedVector2Array(), "uv2s": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "c2": PackedFloat32Array(), "c3": PackedFloat32Array()}
 	var hatch := opaque.duplicate(true)
 	var layers := Coplanar.analyze(shape)
-	# the parent of a z-bias run: [vertex, side, cull2, cull1], or [] when it is no polygon
+	# a z-bias run's parent: [vertex, side, cull2, cull1], [] for no polygon
 	var parent := []
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
@@ -380,15 +350,13 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		if mat == 0x2D:
 			mat = 0x2E
 		var color := material_color(mat)
-		# Dithered materials only fill part of their pixels in the original, so the background shows through;
-		# the hatch shader leaves the unpainted pixels out.
 		var dithered := false
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
 			color.a = mat / 255.0
 			if MaterialColors.PATTERN_MASK[mat] == 0:
 				continue
 			dithered = true
-		# z-biased polygons (road markings) always sit on top of their surface
+		# z-biased polygons (road markings) sit on top of their surface
 		var layer := Vector2(base_layer + maxi(layers[prim_index], 1 if zbias else 0), 0.0)
 		var shape_poly := PackedVector3Array()
 		for idx in prim.indices:
@@ -442,8 +410,8 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, material: ShaderMaterial) -
 	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
-## `base` (a polygon surface's material) for a placed shape seen from view sector `sector`; null (the
-## base itself, sector -1) within 2 * ts_unk of the camera.
+## `base` for view sector `sector`; null (the base itself) for sector -1,
+## within 2 * ts_unk of the camera, where every polygon passes.
 func sector_material(base: Material, sector: int) -> Material:
 	if sector < 0 or not base is ShaderMaterial:
 		return null
