@@ -177,9 +177,11 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   It leaves out controllers whose `action` is routed away to another player.
 - `rumble(weak, strong, seconds, device := -1)` and `stop_rumble(device := -1)` drive the motors.
   `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
-  controller used last. Nothing happens while the Controls page's Rumble is off. The same object is
-  the service `"controller.rumble"`, so a plugin without the `controllers` feature can use it when it
-  is there:
+  controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles
+  the player's controllers when the player crashes, lands in water or finishes. It skips a
+  controller routed away to another player. A plugin that adds a second player rumbles that
+  player's controller itself. The same object is the service `"controller.rumble"`, so a plugin
+  without the `controllers` feature can use it when it is there:
 
   ```gdscript
   var rumble: Variant = service("controller.rumble")

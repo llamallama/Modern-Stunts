@@ -87,7 +87,7 @@ func start_waiting(pos: Vector3, heading: float, with_plugins := true) -> void:
 	_start_pos = pos
 	_start_heading = heading
 	state.set_input_mode(0)
-	_reset(pos, heading, with_plugins)
+	_reset(pos, heading, with_plugins, true)
 	# nothing runs while waiting, so frame.c's camera starts from these
 	player.stand_at_start()
 	if opponent != null:
@@ -98,6 +98,7 @@ func start_waiting(pos: Vector3, heading: float, with_plugins := true) -> void:
 ## sim_reset runs here so attachments stay through it; skip_intro reruns it.
 func begin_intro(pos: Vector3, heading: float) -> void:
 	start_waiting(pos, heading, false)
+	pos = player.position  # the opponent's place when starts_swapped
 	var angle: int = map.vm.get_var("track_angle")
 	var x := pos.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), -240)
 	var z := pos.z + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), -240)
@@ -113,13 +114,18 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 		plugins.reset(self)
 
 
-func _reset(pos: Vector3, heading: float, with_plugins := true) -> void:
+func _reset(pos: Vector3, heading: float, with_plugins := true, at_line := false) -> void:
 	state.reset(map.signs.size() if map != null else 0)
 	intro_stage = 0
 	ramp_angle = 0
 	player.reset(pos, heading)
 	if opponent != null:
 		_place_opponent()
+		if at_line and starts_swapped():
+			var at := opponent.position
+			opponent.reset(pos, opponent.heading_units * TAU / CarSim.TWO_PI_UNITS)
+			opponent.stand_at_start()
+			player.reset(at, heading)
 	camera.reset(map)
 	if plugins != null and with_plugins:
 		plugins.reset(self)
@@ -298,19 +304,25 @@ func record(input: int, bits := 0) -> int:
 func _count_to_race_end() -> void:
 	if state.end_kind == 0 or state.end_ticks >= state.end_ticks_needed:
 		if state.end_kind != 0 and opponent != null and opponent.human and not state.race_over \
-				and not state.replaying and not _second_driving():
+				and not state.replaying and not second_driving():
 			state.race_over = true
 		return
 	state.end_ticks += 1
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
 		if player.crash_state == 1 and player.speed2 != 0:
 			state.end_ticks_needed += 1
-		elif not state.replaying and not _second_driving():
+		elif not state.replaying and not second_driving():
 			state.race_over = true
 
 
+## A second player's car and the player's trade start places at the line
+## (drive_opponent's starts_swapped); the start truck moves with the player.
+func starts_swapped() -> bool:
+	return opponent != null and opponent.human and plugins != null and plugins.opponent_starts_swapped
+
+
 ## A second player's car is still racing or sliding after a crash.
-func _second_driving() -> bool:
+func second_driving() -> bool:
 	if opponent == null or not opponent.human:
 		return false
 	return opponent.crash_state == 0 or (opponent.crash_state == 1 and opponent.speed2 != 0)

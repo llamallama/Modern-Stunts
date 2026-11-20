@@ -308,7 +308,7 @@ A plugin can let a second player drive the opponent's car:
 ```gdscript
 # game/plugins/split_screen/main.gd
 drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
-	"starts_race": true, "heard_as_player": true, "picture": _picture})
+	"starts_race": true, "heard_as_player": true, "starts_swapped": true, "picture": _picture})
 ```
 
 The opponent menu then has an entry after the six drivers ([menus.md](menus.md)). When the player
@@ -327,10 +327,12 @@ The entry has these keys:
 | `stand_in` | The driver 1 to 6 that a `.RPL` names in its place. Default 1 |
 | `starts_race` | Its input starts a waiting race, as the player's does. Default false |
 | `heard_as_player` | Its car is heard from the player's position. Default false |
+| `starts_swapped` | Its car and the player's car swap start places. The start truck moves to the player's side. Default false |
 | `picture` | Draws the entry's picture in place of the stand-in's ([menus.md](menus.md)) |
 
 One plugin drives the opponent at a time. A driver picked from the six races as the computer, as in
-the original. The race is over when both cars have ended.
+the original. The race is over when both cars have ended. The sound keeps playing after the player's
+car ends while the second player's car still drives.
 
 ## car_data and track_point
 
