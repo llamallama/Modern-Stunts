@@ -192,8 +192,10 @@ controller. A plugin action's `pad` names are its defaults until the player chan
 
 - `set_light(device, colour, info.id)` sets a controller's light colour during a race. A null colour
   gives the light back. In a race each light shows its player's car colour, which
-  `car_light(car_id, paint)` returns. In the menus and when the game closes, each light goes back to
-  the controller's default colour.
+  `car_light(car_id, paint)` returns. While `picking` holds `[car_id, paint]`, the lights show that
+  car. The car menu sets it, and a car menu of your own sets it the same way and clears it with
+  `[]`. Elsewhere in the menus and when the game closes, each light goes back to the controller's
+  default colour.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 

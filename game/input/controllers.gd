@@ -48,6 +48,9 @@ var threshold := 0.5
 var user_bindings := {}
 var rumble_on := true
 var lights_on := true
+## [car id, paint] while a car menu shows the player's car, else []; the
+## lights show it.
+var picking := []
 var last_device := -1
 ## Nothing is fed while the Controls pages wait for a button.
 var capturing := false
@@ -243,18 +246,25 @@ func set_lights(on: bool) -> void:
 	_lights.clear()
 
 
-## In a race each light shows its player's car colour, or a plugin's; in the
-## menus, and with Lights off, the controller's default.
+## Each light shows its player's car colour in a race (or a plugin's) and the
+## car being picked; elsewhere, and with Lights off, the controller's default.
 func _update_lights() -> void:
 	if _quit:
 		return
 	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
 	var racing := lights_on and menus != null and game.in_race()
-	var own := car_light(str(menus.config["car"]), int(menus.config["paint"])) if racing else Color.WHITE
+	var picked := lights_on and menus != null and not racing and picking.size() == 2
+	var own := Color.WHITE
+	if picked:
+		own = car_light(str(picking[0]), int(picking[1]))
+	elif racing:
+		own = car_light(str(menus.config["car"]), int(menus.config["paint"]))
 	for device: int in _devices:
 		var colour := default_light(device)
-		if racing:
-			colour = (_light_overrides[device] as Array).back()[0] if _light_overrides.has(device) else own
+		if racing and _light_overrides.has(device):
+			colour = (_light_overrides[device] as Array).back()[0]
+		elif racing or picked:
+			colour = own
 		_show_light(device, colour)
 
 
