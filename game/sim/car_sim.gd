@@ -29,6 +29,9 @@ var is_opponent := false
 ## A second player drives the opponent's car (drive_opponent, not original):
 ## the player's rules, times kept as the opponent's plus its own penalty.
 var human := false
+## A plugin puts this car back after a crash with Race.respawn, so its race
+## doesn't end while it waits. Set at each start, as `automatic` is.
+var respawns := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -138,6 +141,37 @@ func _init(car_data: CarData, race_state: RaceState = null) -> void:
 func reset(pos: Vector3, heading: float) -> void:
 	position = pos
 	heading_units = roundi(heading * TWO_PI_UNITS / TAU) & 0x3FF
+	_stand_still()
+	if not plugin_data.is_empty():
+		plugin_data.clear()
+	if not attachments.is_empty():
+		attachments.clear()
+	damage = 0
+	for scale: String in SCALES:
+		set(scale + "_scale", 256)
+		set(scale + "_ticks", 0)
+		set(scale + "_back", 256)
+	if is_opponent and not human:
+		guide.reset_opponent(track_map)
+	else:
+		guide.reset(track_map)
+	_reset_wheels()
+
+
+## Stands the car at `pos`, turned to `heading` in 1/1024 turns, for
+## Race.respawn. Its path progress, penalty, damage and plugin data stay.
+func respawn(pos: Vector3, heading: int) -> void:
+	position = pos
+	heading_units = heading & 0x3FF
+	_stand_still()
+	crash_why = ""
+	guide.back_on_path()
+	_reset_wheels()
+	position.y = wheels.body.y / 64.0 - 6.0  # the body less 6, as begin_intro does
+
+
+## reset's motion, gearbox and crash fields.
+func _stand_still() -> void:
 	steering_angle = 0
 	front_wheel_angle = 0
 	wheel_angle36 = 0
@@ -166,26 +200,12 @@ func reset(pos: Vector3, heading: float) -> void:
 	crash_frame = 0
 	finish_frame = 0
 	touching = false
-	if not plugin_data.is_empty():
-		plugin_data.clear()
-	if not attachments.is_empty():
-		attachments.clear()
-	damage = 0
-	for scale: String in SCALES:
-		set(scale + "_scale", 256)
-		set(scale + "_ticks", 0)
-		set(scale + "_back", 256)
 	is_accelerating = false
 	speed_diff = 0
 	demanded_grip = 0
 	grip_sum = 0x3E8
 	slip = 0
 	skid = 1
-	if is_opponent and not human:
-		guide.reset_opponent(track_map)
-	else:
-		guide.reset(track_map)
-	_reset_wheels()
 
 
 ## init_carstate_from_simd: wheels at hillHeightConsts[hillFlag], unprobed;

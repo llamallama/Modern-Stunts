@@ -85,6 +85,7 @@ const FEATURES := {
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
 	"opponent_driver": "StuntsPlugin.drive_opponent: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; InputRouter.route_source for a controller of its own",
 	"race_container": "StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view)",
+	"respawn": "Race.respawn: a car put back at rest on its path piece mid-race, its crash and the race end it began undone; CarSim.respawns holds the race's end while a crashed car waits for it",
 	"sim_queries": "CarSim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## Underscore methods of a plugin that are not hooks.

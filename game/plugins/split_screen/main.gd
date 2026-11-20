@@ -30,6 +30,8 @@ const HUMAN_INK := 0
 ## Player 2's rumble [weak, strong, seconds] at a crash, a splash and the
 ## finish (by crash_state), as Player 1's (Controllers).
 const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
+## Seconds a crashed car waits before it respawns, with the respawn option on.
+const RESPAWN_SECONDS := 3
 ## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
 const SHADOW := 2
@@ -206,6 +208,10 @@ func _sim_reset(race: Race) -> void:
 	_stats.two = race.opponent != null and race.opponent.human
 	if _stats.two:
 		race.opponent.automatic = str(get_option("gears")) != "Manual"
+	var respawns := _stats.two and bool(get_option("respawning"))
+	race.player.respawns = respawns
+	if race.opponent != null:
+		race.opponent.respawns = respawns
 	_stats.p_top = 0
 	_stats.o_trav = 0
 	_stats.o_impact = 0
@@ -215,6 +221,17 @@ func _sim_reset(race: Race) -> void:
 	_shown = {}
 	_race = weakref(race)
 	_p2_end = 0
+
+
+## A car that crashed RESPAWN_SECONDS ago goes back on the track. Player 2's
+## impact speed is cleared with the crash, as the core clears the player's.
+func _sim_before_player(race: Race) -> void:
+	if not _stats.two:
+		return
+	for car: CarSim in [race.player, race.opponent]:
+		var waited := race.state.game_frame - car.crash_frame
+		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps and race.respawn(car) and car.is_opponent:
+			_stats.o_impact = 0
 
 
 ## After Player 2's player_op: speed2 summed (update_gamestate's game_travDist),

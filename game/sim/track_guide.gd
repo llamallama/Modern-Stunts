@@ -106,6 +106,32 @@ func opponent_advance() -> void:
 		point_step = 0
 
 
+## The place for Race.respawn, piece_now's first guide point, with the heading
+## along the piece as label 0x175AF measures it; {} without a path.
+func piece_start() -> Dictionary:
+	if _map == null:
+		return {}
+	var a := _map.vm.guide_point(piece_now, 0)
+	var b := _map.vm.guide_point(piece_now, 1)
+	if a.done != 0:  # with one point, aim at the next piece's first point
+		b = _map.vm.guide_point(_map.vm.path_link("td01_track_file_cpy", piece_now), 0)
+	var p: Vector3i = a.point
+	var q: Vector3i = b.point
+	var along := BtoVm.polar_angle(p.x - q.x, q.z - p.z) & 0x3FF
+	return {"point": p, "heading": -along & 0x3FF}  # car_rotate.x is -heading
+
+
+## Puts the guide on piece_now going forwards with no arrow, for Race.respawn.
+## The next tail finds the guide point again.
+func back_on_path() -> void:
+	piece_prev = piece_now
+	state45b = 0
+	state45c = 0
+	state45d = 0
+	path_index = NONE
+	point_step = 0
+
+
 ## The first thing player_op does.
 func begin_tick() -> void:
 	if show_penalty > 0:

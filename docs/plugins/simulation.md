@@ -344,6 +344,29 @@ One plugin drives the opponent at a time. A driver picked from the six races as 
 the original. The race is over when both cars have ended. The sound keeps playing after the player's
 car ends while the second player's car still drives.
 
+## Respawning a car
+
+`race.respawn(car)` puts a car back on the track during the race. The car stands still at the start
+of the path piece it last reached, facing along the path. Without a path, it stays where it is. The
+call undoes its crash and the race end that the crash started. Its path progress, penalty, damage,
+plugin data and scales stay. The call returns false when the race is over or the car has finished.
+
+A player's crash ends the race after 4 seconds. To keep a crashed car's race from ending while it
+waits, set `car.respawns` to true in `sim_reset`. The race then waits for the car while it is crashed
+or in water. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
+from a sim hook, as `game/plugins/split_screen/` does 3 seconds after the crash:
+
+```gdscript
+func _sim_before_player(race: Race) -> void:
+	for car: CarSim in [race.player, race.opponent]:
+		var waited := race.state.game_frame - car.crash_frame
+		if race.waits_respawn(car) and waited >= 3 * race.state.fps:
+			race.respawn(car)
+```
+
+Put back every car with `respawns` set, because its race never ends until then. Declare the
+`respawn` feature in `requires`.
+
 ## car_data and track_point
 
 `car_data` (filter, `func _car_data(data: CarData, car_id: String, role: String) -> CarData`) gets a

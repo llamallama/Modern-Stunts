@@ -46,6 +46,7 @@ func _run() -> void:
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
 	_check_scales()
+	_check_respawn()
 	finish(1 if _bad else 0)
 
 
@@ -107,6 +108,45 @@ func _check_scales() -> void:
 	car.count_scales()
 	var got := [during, after_one, car.power_scale, car.grip_scale]
 	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on
+## past 4 seconds, then drives on from its path piece's start.
+func _check_respawn() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	if pre == null or track == null:
+		_expect(false, "respawn: no GAME.PRE or DEFAULT.TRK in STUNTS_DIR")
+		return
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	var start := Vector3.ZERO
+	var heading := 0.0
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var item := map.item_at(c, r)
+			if TrackMap.START_ELEMENTS.has(item):
+				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
+	var race := Race.new(map, CarData.load_car(dir, "COUN"))
+	race.place(start, heading)
+	var car := race.player
+	car.respawns = true
+	for t in 120:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var piece := car.guide.piece_now
+	car.crash(1)
+	for t in 5 * race.state.fps:
+		race.step(0)
+	var waited := [race.waits_respawn(car), race.state.race_over]
+	var place := car.guide.piece_start()
+	var done := race.respawn(car)
+	var back := [car.crash_state, race.state.end_kind, car.heading_units == place["heading"]]
+	for t in 40:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var got := [piece > 0, waited, done, back, car.crash_state, car.speed > 0]
+	_expect(got == [true, [true, false], true, [0, 0, true], 0, true], "respawn: %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

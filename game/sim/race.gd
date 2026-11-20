@@ -29,7 +29,7 @@ const CVX_COUNT := 20
 var cvx: Array = []
 ## word_45D3E: the full-buffer question was asked; next time it moves on.
 var buffer_asked := false
-## The start sequence's end moved the car; the view clears it.
+## The start sequence's end or a respawn moved a car; the view clears it.
 var teleported := false
 var plugins: SimPlugins
 ## Plugin action bits per tick beside `rpl`, only with plugins.
@@ -309,7 +309,7 @@ func _count_to_race_end() -> void:
 		return
 	state.end_ticks += 1
 	if state.end_ticks == state.end_ticks_needed and not state.race_over:
-		if player.crash_state == 1 and player.speed2 != 0:
+		if (player.crash_state == 1 and player.speed2 != 0) or waits_respawn(player):
 			state.end_ticks_needed += 1
 		elif not state.replaying and not second_driving():
 			state.race_over = true
@@ -325,7 +325,37 @@ func starts_swapped() -> bool:
 func second_driving() -> bool:
 	if opponent == null or not opponent.human:
 		return false
-	return opponent.crash_state == 0 or (opponent.crash_state == 1 and opponent.speed2 != 0)
+	return opponent.crash_state == 0 or (opponent.crash_state == 1 and opponent.speed2 != 0) or waits_respawn(opponent)
+
+
+## The car crashed or fell in water, and a plugin will put it back.
+func waits_respawn(car: CarSim) -> bool:
+	return car.respawns and (car.crash_state == 1 or car.crash_state == 2)
+
+
+## Puts `car` at rest on its path piece's start, facing along it, and undoes its
+## crash's race end; false once the race is over or the car has finished.
+func respawn(car: CarSim) -> bool:
+	if state.race_over or car.crash_state == 3:
+		return false
+	var at := car.position
+	var heading := car.heading_units
+	var start := car.guide.piece_start()
+	if not start.is_empty():
+		var p: Vector3i = start["point"]
+		at = Vector3(p.x, maxi(p.y, 0), p.z - CarSim.Z_OFFSET)  # a y of -1 means on the ground
+		heading = start["heading"]
+	car.respawn(at, heading)
+	if car.is_opponent:
+		state.o_end_frame = 0
+	else:
+		state.p_end_frame = 0
+		state.impact_speed = 0
+		state.end_kind = 0
+		state.end_ticks = 0
+		state.end_ticks_needed = 1
+	teleported = true
+	return true
 
 
 ## update_gamestate with game_replay_mode 1; ends when the car has stopped or

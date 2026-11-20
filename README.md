@@ -16,7 +16,7 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
   - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
   - **Boost** fills a meter as you do stunts. Shift or Circle spends it, and the view shakes and blurs while the controller rumbles.
   - **Analog controls** makes the wheel follow the stick, and lets the triggers press the accelerator and the brake part of the way. Its settings have one switch for the steering and one for the pedals.
-  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu.
+  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. A crashed car goes back on the road after 3 seconds; you can switch this off in the plugin's settings.
   - **Quiet intro** silences the stuck high note in the title song on the MT-32.
   - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/godot/app_userdata/Stunts Improved/` on Linux, `%APPDATA%\Godot\app_userdata\Stunts Improved\` on Windows and `~/Library/Application Support/Godot/app_userdata/Stunts Improved/` on macOS.
 
