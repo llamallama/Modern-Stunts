@@ -478,19 +478,33 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
-	var text := "This replay does not match]the plugins running:]}"
+	var lines := PackedStringArray()
 	for line in problem.split("\n"):
-		text += line.left(38) + "]"
-	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
+		lines.append(line.left(38))
+	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+## `lines` as dialog text, each ending in "]": those that fit on screen beside
+## `fixed` pixels of box, the last then counting the rest.
+func _fit_lines(lines: PackedStringArray, fixed: int) -> String:
+	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
+	var shown := lines
+	if lines.size() > room:
+		shown = lines.slice(0, room - 1)
+		shown.append("and %d more" % (lines.size() - room + 1))
+	return "]".join(shown) + "]"
 
 
 ## Asks whether to make `switches` ([on, off] PluginInfo lists); true for yes.
 func _take_switches(switches: Array) -> bool:
-	var text := "This replay needs these]plugins switched:]}"
+	var lines := PackedStringArray()
 	for info: PluginInfo in switches[0]:
-		text += PluginsPage.fit(screen.font, info.name + ": On") + "]"
+		lines.append(PluginsPage.fit(screen.font, info.name + ": On"))
 	for info: PluginInfo in switches[1]:
-		text += PluginsPage.fit(screen.font, info.name + ": Off") + "]"
+		lines.append(PluginsPage.fit(screen.font, info.name + ": Off"))
+	var line_h := screen.font.height() + 2
+	var text := "This replay needs these]plugins switched:]}" + _fit_lines(lines, 4 * line_h + 8)
 	text += "}[Switch and load][Cancel]"
 	var r := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 0)
 	await screen.check_input()
