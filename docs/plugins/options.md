@@ -1,13 +1,15 @@
-Covers: game/modding/stunts_plugin.gd (get_option, set_option, declare_option), game/modding/plugin_info.gd (options, affects_race, fit_value), game/modding/plugin_host.gd (race options), game/menu/plugin_settings.gd, docs/formats.md (.RPX, .TRX)
+Covers: game/modding/stunts_plugin.gd (get_option, set_option, declare_option, unjoin_routine), game/modding/plugin_info.gd (options, affects_race, fit_value), game/modding/plugin_host.gd (race options), game/menu/plugin_settings.gd, game/menu/plugins_page.gd, docs/formats.md (.RPX, .TRX)
 
 # Options
 
-A plugin's settings are options: declared in `plugin.cfg`'s `[options]` or from code, shown on the
-plugin's settings screen, and kept in `user://settings.cfg` under `[plugin.<id>]`.
+A plugin's settings are options. You declare them in the `[options]` section of `plugin.cfg` or from
+code. The game shows them on the plugin's settings screen and keeps their values in
+`user://settings.cfg`, in the section `[plugin.<id>]`.
 
-## Declaring
+## Declaring options
 
-In `plugin.cfg` (types and keys on [plugin-cfg.md](plugin-cfg.md#options)):
+In `plugin.cfg`, each key is an option. [plugin-cfg.md](plugin-cfg.md#options) lists the types and
+their keys.
 
 ```ini
 [options]
@@ -16,24 +18,30 @@ spray={"type": "bool", "label": "Spray", "default": true}
 look={"type": "choice", "label": "Puddles", "choices": ["Dark", "Light"], "default": "Dark", "race": false}
 ```
 
-From code, while the plugin is loaded:
+From code, while the plugin is loaded, call `declare_option`:
 
 ```gdscript
 declare_option("laps", {"type": "int", "label": "Laps", "min": 1, "max": 9, "default": 3})
 ```
 
-`declare_option` returns false, with a warning, for a spec it cannot use; a key declared again is
-replaced. A plugin that is off runs no code, so its settings screen then shows only the
-`plugin.cfg` options; prefer `plugin.cfg` unless the options depend on what the plugin finds at load.
-Options declared from code are forgotten when the plugin is switched off.
+`declare_option` returns false, with a warning, for a spec it cannot use. Declaring a key again
+replaces it. The game forgets options declared from code when the plugin is switched off. A plugin
+that is off runs no code, so its settings screen then shows only the `plugin.cfg` options. Use
+`plugin.cfg` unless the options depend on what the plugin finds when it loads.
 
 ## The settings screen
 
-A plugin with options gets Switch, Settings and Back on the Plugins page. Settings lists each option
-as "label: value": a bool switches On / Off, a choice goes to the next choice (round to the first),
-an int opens Lower / Higher by its step within min and max. Each pick saves the value at once and then
-runs the `option_changed` hook (CALL) with the plugin's id, the key and the new value. The hook goes to
-every plugin, so check the id:
+A plugin with options gets **Switch**, **Settings** and **Back** on the Plugins page. **Settings**
+lists each option as `label: value`. Picking an option changes it:
+
+- A bool switches between On and Off.
+- A choice goes to the next choice, and from the last back to the first.
+- An int opens **Lower**, **Higher** and **Done**, which change it by its `step` within `min` and
+  `max`.
+
+The game saves the new value at once. For an int, it saves when that dialog closes. When the value
+changed, the game then runs the `option_changed` hook (CALL) with the plugin's id, the key and the
+new value. Every plugin gets the hook, so check the id:
 
 ```gdscript
 func _option_changed(plugin_id: String, key: String, value: Variant) -> void:
@@ -49,50 +57,51 @@ var x = get_option("not_declared", 5)      # the saved value, else 5
 set_option("starts", int(get_option("starts", 0)) + 1)
 ```
 
-`get_option(key)` without a default gives the declared one. Values are stored as Godot Variants, so
-read them with the type you expect (`int(...)`, `bool(...)`, `str(...)`). `set_option` saves at once;
-it does not run `option_changed`. Any key can be stored this way, declared or not; only declared ones
-show on the settings screen. Arrays and Dictionaries come back as copies: change one, then set it
-again.
+`get_option(key)` without a default falls back to the declared default. The settings file keeps
+Godot Variants, so convert a value to the type you expect with `int()`, `bool()` or `str()`.
 
-Options are cheap to read: reading one each frame or tick is fine.
+`set_option` saves at once. It does not run `option_changed`. It stores any key, declared or not,
+but only declared keys show on the settings screen. Arrays and Dictionaries come back as copies, so
+change the copy and set it again.
+
+`get_option` is cheap enough to call each frame or tick.
 
 ## Race options
 
-An option that changes the race must give the same value whenever that race is played, or a replay
-would play differently from the drive. These are race options:
+A race option is an option that changes the race. It must have the same value whenever that race is
+played, or a replay plays differently from the drive. These options are race options:
 
-- an option with `"race": true`;
-- without `race`, every option of a plugin that counts for replays: layers `sim` or `track`, a sim
-  reason (any sim registration, see [simulation.md](simulation.md)), or track pieces.
+- An option with `"race": true`.
+- An option without `race`, when its plugin counts for replays. Such a plugin has the `sim` or
+  `track` layer, a sim reason ([simulation.md](simulation.md)), or track pieces.
 
-`"race": false` opts an option out: a look, a dead zone, a controller choice. Declare it so whenever
-the race does not read the option.
+Give `"race": false` to every option that the race does not read, such as a look, a dead zone or a
+controller choice.
 
-What the game does with race options:
+The game handles race options in four ways:
 
-- **Recorded.** A replay made with sim or track plugins gets a `.RPX` sidecar beside the `.RPL`, with
-  an `[options.<id>]` section holding each race option's value at the race's start
-  (`PluginHost.race_option_values`). A track saved in the editor with plugin pieces gets a `.TRX`
-  sidecar with the values of its pieces' plugins' race options (the settings' values when the editor
-  saved the track). Formats: [docs/formats.md](../formats.md).
-- **Stood in for the settings.** While a race runs, `get_option` gives the race's value, not the
-  settings': a replay's recorded value while it plays, a `.TRX`'s on a track with plugin pieces, else
-  the settings' value as it was at the race's start (`PluginHost.use_race_options`). So a `set_option`
-  during a race changes the next race, and Restart plays the same as the drive. The settings are never
-  changed by this.
-- **Fitted.** A race option's value is always one the option takes: an int clamped to its range,
-  anything else invalid replaced by the default (`PluginInfo.fit_value`).
-- **Checked.** A replay or track is refused, with the reasons in a dialog, when its recorded values
-  do not fit the plugins running: values for a plugin it does not name, an option that is not there or
-  is not a race option, a value the option does not take, a race option of a named plugin without a
-  value, or values for a plugin that no longer changes races (for example one that took its routine
-  off since, see `unjoin_routine`), which asks the player to "Set <label> to <value>"
-  (`PluginHost.race_option_problem`).
+- **It records them.** A replay made with sim or track plugins gets a `.RPX` sidecar beside the
+  `.RPL`. Its `[options.<id>]` sections hold each race option's value at the race's start
+  (`PluginHost.race_option_values`). A track that the editor saves with plugin pieces gets a `.TRX`
+  sidecar. It holds the race options of its pieces' plugins, with their values when the editor saved
+  the track. [docs/formats.md](../formats.md) has both formats.
+- **It uses them in place of the settings.** While a race runs, `get_option` gives the race's value.
+  For a replay, that is the recorded value. For a track with plugin pieces, it is the `.TRX` value.
+  Otherwise it is the setting's value at the race's start (`PluginHost.use_race_options`). So a
+  `set_option` during a race changes the next race, and **Restart** plays the same as the drive. The
+  settings themselves do not change.
+- **It fits them.** `get_option` gives a race option only values that the option takes. It clamps an
+  int to its range and replaces any other wrong value with the default (`PluginInfo.fit_value`).
+- **It checks them.** The game refuses a replay or a track whose recorded values do not fit the
+  running plugins, and shows the reasons in a dialog (`PluginHost.race_option_problem`). The reasons
+  are values for a plugin that the file does not name, an option that is missing or is not a race
+  option, a value that the option does not take, and a named plugin's race option with no value.
+  Values for a plugin that no longer changes races are refused too, with "Set <label> to <value>"
+  for each value the settings lack. A plugin stops changing races when, for example, it took its
+  routine off with `unjoin_routine`.
 
-Read race options in the sim (`sim_reset`, a routine, a sim hook) and keep what the race needs in
-plugin race state ([simulation.md](simulation.md#plugin-race-state)), as
-`docs/plugin_examples/wet_road/` does:
+Read race options in the sim, in `sim_reset`, a routine or a sim hook. Keep what the race needs in
+plugin race state ([simulation.md](simulation.md)), as `docs/plugin_examples/wet_road/` does:
 
 ```gdscript
 func _sim_reset(race: Race) -> void:
@@ -103,7 +112,13 @@ func _sim_reset(race: Race) -> void:
 
 ## An option that switches the race's changes off
 
-A plugin whose race changes depend on an option (a routine wrapped only when it is on) can take its
-layer off with `unjoin_routine(routine, fn)` outside a race. With no layer, kind, state or sim hook of
-it left, and its sim reason a routine's, it stops being a sim plugin: its races enter the high score
-tables again and its replays need no sidecar.
+A plugin can change the race only while an option is on, for example by wrapping a routine only
+then. When the option goes off, call `unjoin_routine(routine, fn)` outside a race to take the layer
+off. The plugin then stops being a sim plugin when all of these are true:
+
+- No routine layer, entity or attachment kind, state object, opponent driver or sim hook of the
+  plugin is left.
+- Its sim reason came from a routine layer.
+- `plugin.cfg` gives it neither the `sim` nor the `track` layer.
+
+Its races then enter the high score tables again, and its replays no longer name it.

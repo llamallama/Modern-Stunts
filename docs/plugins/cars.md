@@ -2,73 +2,109 @@ Covers: game/modding/stunts_plugin.gd (cars, copy_car, repaint_car, recolor_car)
 
 # Cars and paint
 
-Cars are game files: `CAR<id>.RES` (names, menu text and the race data `simd`), `ST<id>` (the shape:
-`.P3S`, or `.3SH` for a cars/ folder car) and `STDA<id>` / `STDB<id>` (the cockpit pictures). A plugin
-adds a car by giving those files through its game file layer
-([data-and-services.md](data-and-services.md#game-file-layers)). The car menus list it while the
-plugin is on (feature `plugin_cars`). A new car does not make a sim plugin; changing an existing car's
-`simd` does.
+A car is a set of game files:
 
-## Listing cars
+- `CAR<id>.RES`: the names, the car menu's text and the race data `simd`.
+- `ST<id>.P3S`, or the unpacked `ST<id>.3SH`: the shape.
+- `STDA<id>` and `STDB<id>` (`.PVS`, or the unpacked `.VSH`): the cockpit pictures.
 
-`cars()` gives every car the game has now (the game folder's, the cars/ folders' and those of the
-plugins loaded so far), sorted by id: `id` (four letters), `name`, `short_name`, `source` (`"game"`,
-`"cars"` or `"plugin"`) and `plugin` (the id of the plugin that added it).
+To add a car, give these files through the plugin's game file layer
+([data-and-services.md](data-and-services.md#game-file-layers)). The car menus list the car while
+the plugin is on (feature `plugin_cars`). A new car does not make the plugin a sim plugin. A change
+to the `simd` of an existing car does.
 
-## Copying a car
+## List the cars
+
+`cars()` returns every car the game has now, sorted by id. The list holds the game folder's cars,
+the `cars/` folders' cars and the cars of the plugins loaded so far. Each entry has these keys:
+
+| Key | Value |
+|---|---|
+| `id` | The four-letter id |
+| `name` | The `gnam` text |
+| `short_name` | The `gsna` text |
+| `source` | `"game"`, `"cars"` or `"plugin"` |
+| `plugin` | The id of the plugin that added the car, or `""` |
+
+## Copy a car
+
+No shipped plugin or example calls `copy_car`. This call is an illustration:
 
 ```gdscript
-# an illustration (no shipped plugin or example calls copy_car)
 copy_car("COUN", "XCOU", {"name": "Countach XS", "short_name": "XCOU", "text": "From a plugin]A copy.]"})
 ```
 
-`copy_car(from, to, texts)` gives the game files a new car `to` with every file `from` has (CAR, ST,
-STDA, STDB, and the `.H3D` model when there is one). `texts` sets the name (`gnam`), short name
-(`gsna`) and car menu text (`edes`, lines ended by `]`). It returns false, with a warning, when `from`
-has no CAR or ST file, or `to` is not four letters or is already there.
-`docs/plugin_examples/menus_data/` does the same by hand with `game_file`, `add_file` and `add_chunk`.
+`copy_car(from, to, texts := {})` gives the game files a new car `to` with every file that `from`
+has: `CAR`, `ST`, `STDA`, `STDB`, and the `.H3D` model when there is one. The optional `texts`
+keys set chunks of the new `CAR<to>.RES`:
 
-## Repainting
+- `name` sets `gnam`.
+- `short_name` sets `gsna`.
+- `text` sets `edes`, the car menu's text. A `]` ends each line.
 
-A car shape's primitives each have one material byte per paint job; a material is an index into the
-original's colour list. `CarPaint` sorts primitives into parts:
+`copy_car` returns false, with a warning, in these cases:
+
+- `from` or `to` is not four letters long.
+- The car `to` exists already.
+- `from` has no `CAR` file or no `ST` file.
+
+`docs/plugin_examples/menus_data/` copies a car by hand with `game_file`, `add_file` and
+`add_chunk`.
+
+## Repaint a car
+
+Each primitive of a car shape has one material byte per paint job. A material is an index into the
+original's list of 129 colours, so materials 0 to 128 are the original's. `CarPaint` puts each
+primitive in one part. It checks the rules in this order:
 
 | Part | Primitives |
 |---|---|
+| `wheels` | Wheels. Material m is the tyre, m + 1 the rim and m + 2 the hub. |
+| `lines`, `spheres`, `points` | The primitives of these types |
+| `lights` | Polygons with material 0x2D in a paint job: the brake lights. A light with another material does not light up. |
 | `paint` | Polygons whose material differs between paint jobs: the body colour |
-| `trim` | Any other polygon (glass, grille, bumpers, underside) |
-| `lights` | Polygons of material 0x2D: the brake lights (a light given another material no longer lights up) |
-| `wheels` | Wheels: material m is the tyre, m + 1 the rim, m + 2 the hub |
-| `lines`, `spheres`, `points` | The other primitive types |
+| `trim` | Every other polygon: glass, grille, bumpers and underside |
 | `all` | Every primitive |
 
+`CarPaint.primitives(bytes)` lists the primitives of a shape chunk with their materials and parts.
+Which material numbers a car uses depends on its shape. This snippet is an illustration that no
+shipped code uses:
+
 ```gdscript
-# an illustration: which material numbers a car uses depends on its shape (CarPaint.primitives lists them)
 var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), info.id)
-recolor_car("XCOU", {16: gold}, "paint", 0)     # material 16 becomes gold, body only, first paint job
+recolor_car("XCOU", {16: gold}, "paint", 0)  # material 16 becomes gold, on the body, in paint job 0
 ```
 
-- `recolor_car(id, map, part := "paint", paint := -1)`: materials of `map` (old -> new) changed on
-  the primitives of `part`, in paint job `paint` (-1 every one).
-- `repaint_car(id, fn, chunks := [])`: `fn(prim) -> PackedByteArray` gives each primitive's materials
-  (one per paint job, the same size; anything else leaves it). `prim` is read-only: `index`, `type`,
-  `flags`, `materials`, `part`. By default every `car*` chunk (the menu's, the race's and the far
-  shape) is changed, not the crash pieces.
+- `recolor_car(id, map, part := "paint", paint := -1)` changes the materials in `map` (old to new)
+  on the primitives of `part`, in paint job `paint`. A `paint` of -1 changes every paint job.
+- `repaint_car(id, fn, chunks := PackedStringArray())` calls `fn(prim) -> PackedByteArray` for each
+  primitive. The result is the primitive's new materials, one per paint job. A result of another
+  size or type leaves the primitive unchanged. `prim` is read-only and has `index`, `type`,
+  `flags`, `materials` and `part`. With no `chunks`, the call changes every chunk whose name starts
+  with `car`: the menu's shape, the race's shape and the far shape. It does not change the crash
+  pieces.
 
-Both return the number of primitives changed (-1 without a shape) and give the changed chunks as this
-plugin's game files, above the original's. They do not reach a cars/ car's `.H3D` model.
+Both calls return the number of primitives they changed, or -1 when the car has no shape. They give
+the changed chunks as this plugin's game files, above the original's. They do not change the `.H3D`
+model of a `cars/` car.
 
-## New colours
+## Add a colour
 
-The game's 256 palette entries are all in use by its pictures, so a plugin cannot add a palette colour.
-Instead `CarPaint.add_color(color, owner)` gives a material past the original's list (129 to 255) a
-colour of its own, and `add_colors([...], owner)` several in a row (a wheel's tyre, rim and hub). The
-same colours added again give the same materials. There are at most 127 new colours among all plugins;
--1 with a warning when they do not fit. They reach only the cars' 3D drawing (`ShapeMesh`: the race,
-the car menus, the title), never the track, the 2D pictures or a renderer of a plugin's own that reads
-the palette. A colour goes when the last plugin that added it is switched off.
+The game's 256 palette entries are all in use by its pictures, so a plugin cannot add a palette
+colour. Instead, `CarPaint.add_color(color, owner := "")` gives a new material its own colour.
+New materials are 129 to 255, after the original's list. `CarPaint.add_colors(colors, owner := "")`
+gives several materials in a row, for example a wheel's tyre, rim and hub, and returns the first.
+The default `owner` is the plugin whose code runs now.
 
-## Car values in a race
+- The same colours added again return the same materials.
+- All plugins together can add at most 127 colours. A call that does not fit returns -1 with a
+  warning.
+- A new colour shows only in the cars' 3D drawing (`ShapeMesh`): in the race, the car menus and the
+  title. It does not show on the track, in the 2D pictures, or in a plugin's own renderer that
+  reads the palette.
+- A colour goes when the last plugin that added it is switched off.
 
-To change how a car drives for a race, without changing its files, use the `car_data` filter
-([simulation.md](simulation.md#car_data-and-track_point)). Either way the plugin becomes a sim plugin.
+## Change car values for one race
+
+To change how a car drives in a race without a change to its files, use the `car_data` filter
+([simulation.md](simulation.md)). The filter also makes the plugin a sim plugin.

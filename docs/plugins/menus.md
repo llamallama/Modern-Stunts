@@ -1,20 +1,60 @@
-Covers: game/menu/menus.gd (screens, menu_buttons, options_buttons, extras, controls, display_options, main_picture, main_areas, add_*), game/modding/menu_changes.gd, game/menu/eval_screen.gd (evaluation filter), game/menu/opponent_menu.gd (entry_picture), game/menu/extras_menu.gd, game/menu/plugins_page.gd
+Covers: game/menu/menus.gd (screens, menu_buttons, options_buttons, extras, controls, display_options, main_picture, main_areas, add_*), game/menu/dialog.gd, game/menu/options_menu.gd, game/menu/extras_menu.gd, game/menu/controls_menu.gd, game/menu/replay_panel.gd (display options), game/modding/menu_changes.gd, game/menu/eval_screen.gd (evaluation filter), game/menu/opponent_menu.gd (entry_picture), game/menu/plugins_page.gd
 
 # Menus and screens
 
-The menus are the original's screens, ported, run by a `Menus` object. A plugin gets it in
-`_menus_ready(menus)` (also `host.menus` once it exists) and changes its tables directly. The host
-records each change as the plugin's and puts it back when the plugin is switched off
-([lifecycle.md](lifecycle.md#menu-table-changes)), so change the tables in `_menus_ready` or in a hook
-callable, not from a timer or a signal.
+The menus are the original's screens, ported and run by one `Menus` object. Your plugin gets it in
+`_menus_ready(menus)`, and as `host.menus` once the menus exist. You change its tables directly.
 
-Screens draw in the original's 320x200 pixels and palette: `Dialog.show` for boxes in the original's
-look, `MenuScreen` (`menu.screen`) for drawing, `StuntsPlugin.load_sprite` for a picture of a file in
-the game's palette.
+The host records each change as your plugin's and undoes it when the plugin is switched off
+([lifecycle.md](lifecycle.md#menu-table-changes)). It sees only changes made in `_menus_ready` or in
+a hook callable. A change made from a timer or a signal belongs to no plugin and stays.
+
+Screens draw in the original's 320x200 pixels and palette. Use `Dialog.show` for a box in the
+original's look, `menu.screen` (a `MenuScreen`) to draw, and `load_sprite` for a picture in the
+game's palette.
+
+## Dialog boxes
+
+`Dialog.show` draws a framed black box of text, as the original's `show_dialog` does, and returns an
+int:
+
+```gdscript
+static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int, y: int, border: int, extra: Array = [], initial: int = 0) -> int
+```
+
+`text` is ASCII with these codes:
+
+| Code | Effect |
+|---|---|
+| `]` | Ends a line. End the last line with it too, or the line is not drawn. |
+| `}` | Adds a gap of 4 pixels, or 3 pixels among the buttons. |
+| `@` | A field: drawn as a space. Kind 3 gives its position. |
+| `[` | Starts a button. The button's label runs to the next `[` or the end. A `]` in it ends its line. |
+
+`kind` sets what the call does:
+
+| Kind | Does | Returns |
+|---|---|---|
+| 0 | Draws the box. | 0 |
+| 1 | Draws the box and waits for a key. | 0 for Esc, else 1 |
+| 2 | Draws the box and lets the player pick a button. `extra[i]` other than 0 greys button `i`. `initial` is the button picked first. With exactly two buttons, each label's first letter also picks it. | The button's index, -1 for Esc |
+| 3 | Draws the box and writes each field's x and y into `extra`, two entries per field. `extra` must already have that size. | The number of fields |
+| 4 | Draws the box and shows it for 40 timer ticks (0.4 seconds). | 1 |
+
+`x` and `y` of -1 centre the box. `border` is the frame's palette colour, usually
+`Dialog.BORDER_COLOUR`. With `save` true, kinds 1, 2 and 4 put back the screen under the box before
+they return. Kinds 0 and 3 keep it for `Dialog.restore_saved(screen)`.
+
+```gdscript
+var pick := await Dialog.show(menu.screen, 2, true, "Reset the counter?]}[Yes][No]", -1, -1, Dialog.BORDER_COLOUR, [], 1)
+if pick == 0:
+	set_option("count", 0)
+```
 
 ## Options menu buttons
 
-`Menus.options_buttons` lists the Options menu's buttons in order. A plugin's button:
+`Menus.options_buttons` lists the Options menu's buttons in order. `add_option(entry, before)`
+inserts an entry before the button whose id is `before`, or at the end without one:
 
 ```gdscript
 menus.add_option({
@@ -27,19 +67,22 @@ menus.add_option({
 }, "done")
 ```
 
-`add_option(entry, before)` inserts it before the button with id `before` (at the end without one).
-`run` is awaited; returning null shows the Options menu again, anything else is what the Options menu
-returns (a `ReplayFile` is played). An entry without a `run` Callable is greyed. Labels lose dialog
-control characters and are cut to fit. The menu shows at most `Menus.OPTIONS_CAP` (2) plugin buttons;
-the rest become the first entries of the Extras menu, and the game adds the Extras button when there
-are any. The game's own buttons (`controls`, `graphics`, `music`, `sound`, `card`, `replay`, `dos`,
-`done`, and `plugins`) are entries too and can be moved, but leave their keys alone.
+The game awaits `run` when the player picks the button. A `run` that returns null shows the Options
+menu again. Any other value is what the Options menu returns to the main menu, which plays a
+`ReplayFile`. An entry without a `run` Callable is greyed. Labels lose the dialog codes and are cut
+to fit.
+
+The Options menu shows at most `Menus.OPTIONS_CAP` (2) plugin buttons. The rest become the first
+entries of the Extras menu, and the game then adds an **Extras** button.
+
+The game's own buttons are entries too: `controls`, `graphics`, `music`, `sound`, `card`, `replay`,
+`dos` and `done`, then `plugins` and `extras` when the game adds them. You can move them, but leave
+their keys alone. **Plugins** always shows just above **Done**.
 
 ## Extras menu
 
-`Menus.extras` holds entries for the Extras menu, which the Options menu shows (before Plugins) when
-any plugin added one. The main menu's buttons are areas of a fixed picture, so this is where a
-plugin's own screens are usually reached:
+`Menus.extras` holds entries for the Extras menu. The main menu's buttons are areas of a fixed
+picture, so the Extras menu is where a plugin's own screens usually go:
 
 ```gdscript
 menus.add_extra({
@@ -51,15 +94,19 @@ menus.add_extra({
 })
 ```
 
-The keys and `run`'s return are those of an Options button. (`docs/plugin_examples/menus_data/`.)
+An entry has the keys of an Options button, and its `run` returns the same. The Extras menu lists the
+Options buttons past the cap, then `Menus.extras`, ten to a page. The Options menu shows **Extras**
+while that list has an entry. `docs/plugin_examples/menus_data/` adds one.
 
 ## Controls page entries
 
-`Menus.controls` holds the Controls page's entries after Rumble and Lights: `id`, `label`,
-`greyed`, `run(menu: ControlsMenu, config)`, and an optional `player` (1 or 2) that puts the entry on
-that player's bindings page instead, after the groups. The game's own `player_1` entry (the player's
-keys and buttons) is there from the start: insert settings before it and binding pages after it.
-`menu.edit(source)` shows a `BindingSource`'s pages ([input.md](input.md#players-and-binding-pages)).
+`Menus.controls` holds the Controls page's entries, shown after **Rumble** and **Lights**. An entry
+has `id`, `label`, `greyed`, `run(menu: ControlsMenu, config)` and an optional `player` of 1 or 2.
+With `player`, the entry is on that player's bindings page instead, after the groups.
+
+The game's own `player_1` entry, the player's keys and buttons, is in the list from the start. Put
+settings before it and binding pages after it. `menu.edit(source)` shows a `BindingSource`'s pages
+([input.md](input.md)).
 
 ```gdscript
 # game/plugins/analog_steering/main.gd: each player's dead zone on their own page
@@ -74,10 +121,10 @@ for player in [1, 2]:
 
 ## In-race Display Options
 
-`Menus.display_options` adds buttons after the in-race Display Options dialog's own (the replay
-panel's). Keys: `id`, `label`, `greyed`, `run(panel: ReplayPanel, config)` and `stay` (bool). `run` is
-awaited once the dialog has closed, then the race is drawn again; with `stay` the dialog opens again
-on that entry, labels and greying read anew. `game/plugins/wide_dash/` cycles its options this way:
+`Menus.display_options` adds buttons after the in-race Display Options dialog's own. An entry has
+`id`, `label`, `greyed`, `run(panel: ReplayPanel, config)` and `stay`. The game awaits `run` once the
+dialog has closed, then draws the race again. With `stay` true, the dialog opens again on that entry
+and reads the labels and greying anew. `game/plugins/wide_dash/` cycles its options this way:
 
 ```gdscript
 menus.add_display_option({"id": "wide_dash.method", "label": func() -> String: return "Sides: %s" % get_option("method"),
@@ -87,42 +134,46 @@ menus.add_display_option({"id": "wide_dash.method", "label": func() -> String: r
 ## Screens
 
 `Menus.screens` maps a screen id to a Callable that makes an object with a coroutine
-`run(config: Dictionary)`. The main menu, the Options menu and the race open screens by id
-(`menus.open(id, config)`), so a plugin can replace or wrap one without touching the rest:
+`run(config: Dictionary)`. The main menu, the Options menu and the race open screens by id with
+`menus.open(id, config)`, so you can replace or wrap one screen and leave the rest:
 
 ```gdscript
-# an illustration: MyTrackMenu is the plugin's own class with run(config)
+# MyTrackMenu is the plugin's own class with run(config)
 var original: Callable = menus.screens["track"]
 menus.screens["track"] = func() -> Object: return MyTrackMenu.new(menus, original)
 ```
 
-A replacement keeps the entry's signature and return value. The ids and their returns:
+A replacement keeps the screen's `run` signature and return value:
 
 | Id | Screen | `run` returns |
 |---|---|---|
-| `car`, `opponent`, `opponent_car`, `track`, `options` | The main menu's screens | A `ReplayFile` to play, anything else for the main menu (`track`'s `run(config, entry := 0)`: entry 1 opens the editor first) |
+| `car`, `opponent`, `opponent_car`, `track`, `options` | The main menu's screens | A `ReplayFile` to play, anything else for the main menu. `track` is `run(config, entry := 0)`, and entry 1 opens the editor first. |
 | `replay` | The replay panel after Esc in a race | `"continue"`, `"restart"` or `"main_menu"` |
 | `evaluation` | After a race | 1 to drive again, else the main menu |
-| `track_editor` | New/Edit Tracks | Leaves the track in `config["track_data"]` |
-| `intro` | The 3D intro and credits | 1 after a key; `free_nodes()`, when the object has it, is called once the intro's last picture is gone |
-| `controls`, `graphics`, `plugins`, `extras`, `plugin_settings` | Options menu pages (not in the original) | |
+| `track_editor` | New/Edit Tracks | Nothing. It leaves the track in `config["track_data"]`. |
+| `intro` | The 3D intro and credits | 1 after a key. The game calls the object's `free_nodes()`, when it has one, once the intro's last picture is gone. |
+| `controls`, `graphics`, `plugins`, `extras`, `plugin_settings` | Options menu pages, not in the original | Nothing |
 
-`menus.config` is the game's configuration as plain data (`car`, `paint`, `transmission`, `opponent`,
-`human_opponent`, `opp_car`, `opp_paint`, `track`, `music`, `sound_effects` ...), which screens read
-and write without knowing each other.
+`menus.config` is the game's configuration as plain data, which screens read and write without
+knowing each other. Its keys are `car`, `paint`, `transmission`, `opponent`, `human_opponent`,
+`opp_car`, `opp_paint`, `opp_transmission`, `track`, `track_dir`, `track_file`, `music`,
+`sound_effects`, `replay_dir` and `replay_name`.
 
-A screen that wraps another plugin's screen captures that plugin's callable; list that plugin in
-`depends`.
+A screen that wraps another plugin's screen keeps calling that plugin's callable. List that plugin
+in `depends`, so it cannot be switched off first.
 
 ## The main menu
 
-`Menus.menu_buttons` lists the screen id of each main menu button in the original's order
-(`["", "car", "opponent", "track", "options"]`; the first is Drive). `Menus.main_picture` is null for
-the original's picture, or a `Callable() -> StuntsSprite` drawing a plugin's own (from `load_sprite`),
-buttons and all. `Menus.main_areas` holds one hit area per button: `x1`, `x2`, `y1`, `y2` (inclusive,
-in 320x200 pixels) and `left` / `right` (the area Left and Right go to). A plugin with its own picture
-may move the areas, or add one with its screen id appended to `menu_buttons` and its neighbours'
-`left` / `right` changed to reach it.
+`Menus.menu_buttons` lists the screen id of each main menu button in the original's order,
+`["", "car", "opponent", "track", "options"]`. The empty id is **Drive**.
+
+`Menus.main_picture` is null for the original's picture. Set it to a `Callable() -> StuntsSprite` to
+draw your own picture, buttons and all, for example from `load_sprite`.
+
+`Menus.main_areas` holds one hit area per button: `x1`, `x2`, `y1` and `y2`, inclusive, in 320x200
+pixels, and `left` and `right`, the indexes of the areas that Left and Right go to. With your own
+picture you can move the areas. To add a button, append its screen id to `menu_buttons`, append its
+area, and change its neighbours' `left` and `right` to reach it.
 
 ## The evaluation screen
 
@@ -143,19 +194,33 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 	return shown
 ```
 
-`shown` has `lines` (`[[y, text], ...]`, each drawn outlined and centred at row y in place of the
-original's statistics; empty for the original's), `outcome` (0 the player won, 1 the opponent, 2
-neither; used with `lines`), `driver` (false: no opponent animation or words) and `table` (false: no
-high score table). `about` is read-only: `stats` (`RaceState.stats`), `fps`, `opponent`, `race` (the
-`Race`) and `text` (a Callable giving a MISC.PRE text by id, such as `"elt"`, `"top"`, `"mph"`). A
-key left out of the result keeps its value. `game/plugins/split_screen/` uses it for two players'
-statistics.
+`shown` has these keys:
+
+- `lines`: `[[y, text], ...]`, each line drawn outlined and centred at row y in place of the
+  original's statistics. It is empty for the original's.
+- `outcome`: 0 when the player won, 1 when the opponent won, 2 for neither. It is read only when
+  `lines` has lines.
+- `driver`: false hides the opponent's animation and words.
+- `table`: false hides the high score table.
+
+A key left out of the result keeps its value.
+
+`about` is read-only. It has `stats` (`RaceState.stats`), `fps`, `opponent`, `race` (the `Race`)
+and `text`. `text` is a Callable that gives a MISC.PRE text by id, such as `"elt"`, `"top"` or
+`"mph"`. `game/plugins/split_screen/` uses the hook for two players' statistics.
 
 ## The opponent menu's own entry
 
-A plugin that drives the opponent's car (`drive_opponent`, [simulation.md](simulation.md#the-opponent-driver))
-gets a seventh entry after the six drivers on the opponent menu. Its entry Dictionary gives `label`,
-`text` (the description, `]` between lines) and `stand_in` (the driver whose picture and number stand
-in for it). An optional `picture` key, `Callable(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vector2i)`,
-draws the entry's picture instead of the stand-in's, where a driver's picture stands (`at.x < 0`) or
-with its top left at `at` (the car menu) (`OpponentMenu.entry_picture`).
+A plugin that drives the opponent's car with `drive_opponent`
+([simulation.md](simulation.md)) gets a seventh entry on the opponent menu, after the six
+drivers. The entry Dictionary's keys are on that page. The menu shows the entry's `text`, with `]`
+between lines, and the picture of its `stand_in` driver. The menus do not draw `label`.
+
+An optional `picture` key draws the entry's picture instead of the stand-in's:
+
+```gdscript
+func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vector2i) -> void
+```
+
+With `at.x` below 0, draw where a driver's picture stands on the opponent menu. Otherwise, draw with
+the picture's top left at `at`, as the car menu asks. `OpponentMenu.entry_picture` calls it.

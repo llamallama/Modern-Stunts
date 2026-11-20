@@ -4,61 +4,71 @@ Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, g
 
 ## A plugin's own files
 
-Godot does not import a plugin's files (they are a plain folder, or an archive's raw files), so
-`load()` cannot read them. Use the loaders on `StuntsPlugin`. Each takes a path relative to the folder
-of `plugin.cfg` (or a `res://`, `user://` or absolute path) and returns null (`""` for text), with a
-warning tagged with the plugin's id, when the file cannot be read.
+Godot does not import a plugin's files, because they are a plain folder or an archive's raw files.
+So `load()` cannot read them. Use the loaders of `StuntsPlugin` instead.
 
-| Call | Gives |
+Each loader takes a path relative to the folder of `plugin.cfg`, or a `res://`, `user://` or
+absolute path. When the file cannot be read, the loader logs a warning tagged with the plugin's id
+and returns null, or `""` for text.
+
+| Call | Returns |
 |---|---|
-| `path(relative)` | The file's full path (`info.dir` joined with it) |
-| `read_bytes(file)` | A PackedByteArray, or null |
-| `read_text(file)` | UTF-8 text, or "" |
-| `read_json(file)` | The parsed JSON value, or null (the parse error is logged) |
-| `load_image(file)` | An Image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tga`, `.svg`, `.ktx`) |
-| `load_texture(file)` | An ImageTexture of it |
-| `load_sound(file, loop := false)` | An AudioStream (`.wav`, `.ogg` Vorbis, `.mp3`), looping from its start when `loop` |
-| `load_scene(file)` | A new node tree from glTF (`.gltf` with its files beside it, or `.glb`); the caller owns it |
-| `load_sprite(file, x := 0, y := 0)` | A `StuntsSprite`: the image in the game's palette (each pixel the nearest colour, transparent below half alpha), for the menus' pictures and editor icons |
-| `image_from_buffer(bytes, ext)`, `sound_from_buffer(bytes, ext, loop)` | Static: decode bytes by extension |
+| `path(relative)` | The file's full path: `info.dir` joined with `relative` |
+| `read_bytes(file)` | A `PackedByteArray`, or null |
+| `read_text(file)` | UTF-8 text, or `""` |
+| `read_json(file)` | The parsed JSON value, or null. A parse error is logged. |
+| `load_image(file)` | An `Image` from `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tga`, `.svg` or `.ktx` |
+| `load_texture(file)` | An `ImageTexture` of the image |
+| `load_sound(file, loop := false)` | An `AudioStream` from `.wav`, `.ogg` Vorbis or `.mp3`. With `loop`, it loops from its start. |
+| `load_scene(file)` | A new node tree from glTF: `.gltf` with its files beside it, or `.glb`. The caller owns the tree. |
+| `load_sprite(file, x := 0, y := 0)` | A `StuntsSprite` placed at x, y: the image in the game's palette, for the menus' pictures and the editor's icons. Each pixel takes the nearest colour, and a pixel below half alpha is transparent. |
+| `image_from_buffer(bytes, ext)`, `sound_from_buffer(bytes, ext, loop := false)` | Static: an image or a sound decoded from bytes by extension |
 
-A plugin can only check its files when it runs, so check what it needs in `_plugin_loaded` and
-`fail(why)` when something is missing ([lifecycle.md](lifecycle.md#failing)).
+A plugin can check its files only when it runs. So check what the plugin needs in `_plugin_loaded`,
+and call `fail(why)` when something is missing ([lifecycle.md](lifecycle.md)).
 
 ## Game file layers
 
-Every read of a file of the original's game folder (shapes, pictures, texts, fonts, songs, cars,
-drivers) goes through `GameFiles`, which stacks levels, top first:
+Every read of a file of the original's game folder goes through `GameFiles`. These files include
+shapes, pictures, texts, fonts, songs, cars and drivers. `GameFiles` stacks levels, top first:
 
-1. The plugins' "above" layers, the last loaded first.
+1. The plugins' "above" layers, the last added first.
 2. The game folder itself.
 3. The `cars/` folders.
 4. The plugins' "below" layers, in load order.
 
-A plugin's layer is a folder, or files given from code:
+A plugin's layer is a folder, or files that the plugin gives from code:
 
-- `plugin.cfg`'s `data` folders go above, its `data_below` folders below. Both are added right before
-  `_plugin_loaded`.
-- `add_data(relative := "data", below := false)` adds another folder. It returns how many files and
+- The `data` folders of `plugin.cfg` go above, and its `data_below` folders go below. The host adds
+  both just before `_plugin_loaded`.
+- `add_data(relative := "data", below := false)` adds another folder and returns how many files and
   chunks it gives.
-- `add_file(file, bytes)` gives a whole file from code (above).
-- `add_chunk(file, chunk, bytes)` gives one chunk of a resource file from code (above).
+- `add_file(file, bytes)` gives a whole file from code, above.
+- `add_chunk(file, chunk, bytes)` gives one chunk of a resource file from code, above.
 
-In a layer folder, a file stands for the game folder's file of that name, in any case (`CARNEWC.RES`,
-`sdmsel.pvs`). A folder named after a resource file (`MAIN.RES/`, `SDMSEL.PVS/`) holds single chunks of
-it, each file named by its chunk id with any extension after it: `data/MAIN.RES/ewai.txt` is chunk
-`ewai` of MAIN.RES (the text `wai`), in the bytes the unpacked file holds (a 2D shape's 16-byte header and pixels, a
-text without its 0). A resource file is the whole file of the highest level that has one, with its
-chunks replaced by those of the levels above and given those of the levels below that it lacks. Fonts
-and songs are whole files only. Tracks, replays and high scores are never looked up, and nothing is
-ever written to the game folder.
+In a layer folder, a file replaces the game folder's file of that name, in any case: for example
+`CARNEWC.RES` or `sdmsel.pvs`. A subfolder named after a resource file, such as `MAIN.RES/` or
+`SDMSEL.PVS/`, holds single chunks of that file. Each chunk file is named by its chunk id, with any
+extension after it. For example, `data/MAIN.RES/ewai.txt` is chunk `ewai` of `MAIN.RES`. A chunk
+file holds the bytes that the unpacked file holds: a 2D shape's 16-byte header and pixels, or a text
+without its 0.
 
-A layer below gives only what the game folder lacks: use it for files a user's game might not have.
+The game builds a resource file in three steps:
 
-Reading what the levels give now:
+1. It takes the whole file from the highest level that has one.
+2. It replaces chunks with those of the levels above that level.
+3. It adds the chunks of the levels below that the file lacks.
 
-- `game_file(file) -> PackedByteArray`: the file's bytes (empty when no level has it). The original's
-  is read under the plugins' layers, so a plugin can patch a game file:
+Fonts and songs are whole files only. Tracks, replays and high scores do not go through the layers,
+and nothing is ever written to the game folder.
+
+A layer below gives only what the game folder lacks. Use it for files that a user's game might not
+have.
+
+These calls read what the levels give now:
+
+- `game_file(file) -> PackedByteArray`: the file's bytes, empty when no level has the file. To
+  patch a game file, read it, change the bytes and give them back with `add_file`:
 
   ```gdscript
   # game/plugins/quiet_intro/main.gd, shortened
@@ -68,39 +78,49 @@ Reading what the levels give now:
   add_file(SONG, song)
   ```
 
-- `game_res(file) -> ResFile`: a resource file with its chunks, null when no level has it.
+- `game_res(file) -> ResFile`: a resource file with its chunks, or null when no level has it.
 
-A plugin's layers stay while it is on, and go when it is switched off (with any cars they gave). A
-plugin that fails keeps them. A layer that changes race data the game folder has (a car's `simd`,
-GAME.PRE's `wall` or `plan`, a driver's files) makes its plugin a sim plugin
-([simulation.md](simulation.md#sim-plugins)); a new car or driver does not.
+A plugin's layers stay while the plugin is on. They go when the plugin is switched off, with any
+cars they gave. A plugin that fails keeps its layers.
+
+A layer that changes race data of the game folder or a `cars/` folder makes its plugin a sim plugin
+([simulation.md](simulation.md)). Race data is a car's `simd`, `wall` or `plan` of `GAME.PRE`, or a
+driver's files. A new car or a new driver does not make a sim plugin.
 
 ## The plugin's data folder
 
-`data_dir()` is the plugin's own writable folder, `user://plugin_data/<id>/`, made when first asked
-for (a temporary folder in a scripted launch, removed at quit); "" when there is none. Save there in
-`game_quit` or whenever something changes. For small values, `set_option` is simpler
-([options.md](options.md)).
+`data_dir()` returns the plugin's own writable folder, `user://plugin_data/<id>/`. The host makes
+the folder the first time the plugin asks for it. In a scripted launch, the folder is temporary and
+the host removes it at quit. `data_dir()` returns `""` when there is no folder.
+
+Save to the folder in `game_quit`, or whenever something changes. For small values, use
+`set_option` instead ([options.md](options.md)).
 
 ## Services between plugins
 
-A plugin can publish an object for others by id:
+A plugin can publish an object for other plugins by id:
 
 ```gdscript
-provide("sample.greeter", self)            # the first to provide an id keeps it
+provide("sample.greeter", self)            # the first plugin to provide an id keeps it
 var greeter := service("sample.greeter")   # null when no plugin provides it
 ```
 
-`provide` returns false, with a warning, when the id is taken. Services go when their plugin is
-switched off or fails, so look a service up when you need it rather than keeping it. A plugin that
-cannot work without another's service should list that plugin in `depends`. The game itself provides
-`"controller.rumble"` (the game controllers, when there are any; [input.md](input.md#game-controllers)).
+`provide` returns false, with a warning, when the id is taken. A service goes when its plugin is
+switched off or fails. So look a service up each time you need it, and do not keep it. A plugin
+that cannot work without another plugin's service lists that plugin in `depends`.
 
-Other plugins are also visible as `host.loaded` (their `PluginInfo`s, each with its `plugin` object),
-`host.running(id, version := "")` and `host.info_of(id)`.
+The game itself provides `"controller.rumble"`, its game controllers ([input.md](input.md)), in
+every launch that is not scripted.
+
+Other plugins are also visible through the host:
+
+- `host.loaded`: their `PluginInfo`s, each with its `plugin` object.
+- `host.running(id, version := "")`: true when the plugin is loaded and has not failed, at that
+  version if one is given.
+- `host.info_of(id)`: the plugin's `PluginInfo`, or null.
 
 ## Logging
 
-`log_info(text)`, `log_warning(text)` and `log_error(text)` print with `"[<id>] "` before the text
-(`tag(text)` gives that string). Warnings and errors go through Godot's `push_warning` and
+`log_info(text)`, `log_warning(text)` and `log_error(text)` print the text with `"[<id>] "` before
+it. `tag(text)` returns that string. Warnings and errors go through Godot's `push_warning` and
 `push_error`. The game's own messages about a plugin use the same tag.

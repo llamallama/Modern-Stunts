@@ -1,27 +1,23 @@
-Covers: docs/plugin_sample/plugin.cfg, docs/plugin_sample/main.gd, game/modding/stunts_plugin.gd, game/modding/plugin_info.gd
+Covers: docs/plugin_sample/plugin.cfg, docs/plugin_sample/main.gd, game/modding/stunts_plugin.gd, game/modding/plugin_info.gd, game/menu/plugins_page.gd, game/menu/plugin_settings.gd
 
 # Getting started
 
-This page builds a small plugin from nothing: it logs each race, adds a button to the Options menu
-and has one setting. It follows [docs/plugin_sample/](../plugin_sample/), which has the same layout
-with every line commented out.
+In this tutorial you build a plugin named Hello. It writes a line to the log for each race, adds a
+button to the Options menu, has one setting, and saves a file when the game quits.
+[docs/plugin_sample/](../plugin_sample/) has the same layout, with every line commented out.
 
-You need a build of the game and the original Stunts files. You do not need the Godot editor: plugin
-scripts are plain GDScript files that the game compiles when it loads them.
+You need a build of the game and the original Stunts files. You do not need the Godot editor. The
+game compiles a plugin's GDScript files when it loads them.
 
 ## 1. Make the folder
 
-Make a folder `hello` in one of the search folders ([index.md](index.md#where-plugins-live)), for
-example `plugins/hello/` beside the executable. While you work on it, you can keep it anywhere and
-launch with `--plugins-dir` pointing at its parent folder:
-
-```
-./build/linux/stunts -- --data-dir=PATH --window=1920x1440 --plugins-dir=my_plugins
-```
+Make the folder `my_plugins/hello/` in the folder you launch the game from. Later you can move the
+plugin to one of the folders the game searches ([index.md](index.md)), such as `plugins/` beside the
+executable.
 
 ## 2. Write plugin.cfg
 
-`my_plugins/hello/plugin.cfg` is a Godot ConfigFile with a `[plugin]` section:
+Write `my_plugins/hello/plugin.cfg`. It is a Godot ConfigFile with a `[plugin]` section:
 
 ```ini
 [plugin]
@@ -35,15 +31,14 @@ requires=["lifecycle"]
 description="Logs each race and greets from the Options menu."
 ```
 
-`id`, `api` and `entry` are required. The id must be unique, and is also the name of the plugin's
-settings section (`[plugin.hello]` in `user://settings.cfg`) and of its data folder. `layers` are
-labels of what the plugin touches; `"sim"` there would keep its races out of the high score tables.
-`requires` lists the features it needs; a game without `lifecycle` (the race notifications) would not
-load it. Every key is on [plugin-cfg.md](plugin-cfg.md).
+`id`, `api` and `entry` are required. The id must be unique. It also names the plugin's settings
+section, `[plugin.hello]` in `user://settings.cfg`, and its data folder. `requires` lists the
+features the plugin needs: a game without the race notifications of `lifecycle` does not load it.
+[plugin-cfg.md](plugin-cfg.md) lists every key.
 
 ## 3. Write the entry script
 
-`my_plugins/hello/main.gd`:
+Write `my_plugins/hello/main.gd`:
 
 ```gdscript
 extends StuntsPlugin
@@ -57,35 +52,49 @@ func _race_start(race: Dictionary) -> void:
 	log_info("%s in %s" % [race["track"], race["car"]])
 ```
 
-`extends StuntsPlugin` is required. The base class gives the plugin three variables, set before any
-of its code runs: `host` (the `PluginHost`: other plugins, features, services), `info` (its manifest,
-a `PluginInfo`: `id`, `name`, `version`, `dir` ...) and `game` (the `Game`: settings, sound, views,
-input).
+The entry script must extend `StuntsPlugin`. The game sets three variables before any of your code
+runs:
 
-`_plugin_loaded()` runs once, right after the object is made. The screen, the sound and the settings
-are up; the menus are not made yet.
+- `host`: the `PluginHost`, for other plugins, features and services.
+- `info`: your manifest, a `PluginInfo` with `id`, `name`, `version`, `dir` and more.
+- `game`: the `Game`, for settings, sound, views and input.
 
-`_race_start` is a hook: any method named `_` plus a hook's name joins that hook. `race_start` is a
-CALL hook that gets a read-only Dictionary about the race (`track`, `car`, `opponent` and more; see
-[hooks.md](hooks.md#race_start)). It only notifies: nothing it does changes the race. A method whose
-name is a letter or two off a hook's name gets a warning in the log, as does one that takes the wrong
-number of arguments (it is then not joined).
+`_plugin_loaded()` runs when the plugin loads. The screen, the sound and the settings are ready, but
+the menus are not made yet.
 
-`log_info` prints `[hello] ` before the text. Run the game from a terminal to see it.
+`_race_start` joins the `race_start` hook, because its name is `_` followed by the hook's name. The
+hook gets a read-only Dictionary about the race ([hooks.md](hooks.md#race_start)). It only notifies,
+so nothing it does changes the race.
+
+`log_info` prints `[hello] ` before the text.
 
 ## 4. Try it
 
-Launch the game. The log shows `Plugins: ..., Hello 1.0` and `[hello] loaded, version 1.0`. Options →
-Plugins lists "Hello 1.0: On"; picking it switches it off at once, and on again. Start a race to see
-the `race_start` line.
+1. Launch the game from a terminal with `--plugins-dir` set to the parent folder:
 
-If the plugin does not load, the log says why (`Plugin hello (...) not loaded: ...`) and the
-Plugins page shows the reason: a missing key, an unknown feature in `requires`, an entry script that
-does not compile (the script error is printed above it) or does not extend `StuntsPlugin`.
+	```
+	./build/linux/stunts -- --data-dir=PATH --window=1920x1440 --plugins-dir=my_plugins
+	```
+
+	The log shows `Plugins: ..., Hello 1.0` and `[hello] loaded, version 1.0`.
+
+2. Open **Options**, then **Plugins**. The page lists `Hello 1.0: On`.
+3. Pick it. The plugin switches off at once, and the line shows `Hello 1.0: Off`. Pick it again to
+   switch it on.
+4. Start a race. The log shows a line such as `[hello] DEFAULT in COUN`.
+
+If the plugin does not load, the log says why with a line such as `Plugin hello (...) not loaded:
+...`, and the Plugins page shows the reason. The usual causes are a missing key, an unknown feature
+in `requires`, and an entry script that does not compile or does not extend `StuntsPlugin`. A
+script error is printed above that line.
+
+A method whose name is one or two letters off a hook's name gets a warning in the log. So does a hook
+method that takes the wrong number of arguments, and the game does not join it.
 
 ## 5. Add an Options button
 
-The menus are made after `_plugin_loaded`. The `menus_ready` hook (AWAIT) gets them:
+The game makes the menus after `_plugin_loaded`, then passes them to the `menus_ready` hook. Add this
+method to `main.gd`:
 
 ```gdscript
 func _menus_ready(menus: Menus) -> void:
@@ -98,34 +107,52 @@ func _menus_ready(menus: Menus) -> void:
 	}, "done")
 ```
 
-`add_option` puts the entry into `Menus.options_buttons` before the button with id `"done"`. `run`
-is awaited when the button is picked; returning null shows the Options menu again. `Dialog.show`
-draws a box in the original's look (`]` ends a line). The Options menu shows at most two plugin
-buttons; the rest go to the Extras menu. See [menus.md](menus.md).
+`add_option` puts the button before the button with the id `"done"`. The game awaits `run` when the
+player picks the button. `Dialog.show` with kind 1 draws a box in the original's look and waits for
+a key. `]` ends a line ([menus.md](menus.md#dialog-boxes)). Returning null shows the Options menu
+again.
 
-You do not have to remove the button when the plugin is switched off: the host records what each
-plugin changed in the menus' tables and puts it back ([lifecycle.md](lifecycle.md#switching-off)).
+Quit and launch the game again. **Options** now has a **Hello** button. Pick it: a box says "Hello
+from a plugin." until you press a key.
+
+You do not remove the button when the plugin is switched off. The host records what each plugin
+changes in the menus' tables and undoes it ([lifecycle.md](lifecycle.md)). Switch Hello off on the
+Plugins page, and the button is gone.
 
 ## 6. Add a setting
 
-Declare it in `plugin.cfg`:
+1. Add an `[options]` section to `plugin.cfg`:
 
-```ini
-[options]
-greeting={"type": "choice", "label": "Greeting", "choices": ["Hello", "Howdy"], "default": "Hello"}
-```
+	```ini
+	[options]
+	greeting={"type": "choice", "label": "Greeting", "choices": ["Hello", "Howdy"], "default": "Hello"}
+	```
 
-The Plugins page now asks Switch, Settings or Back for this plugin; Settings shows "Greeting: Hello"
-and a pick goes to the next choice, saved at once. Read it with `get_option`:
+2. Read the option with `get_option` in the button's `run`:
 
-```gdscript
-			await Dialog.show(menu.screen, 1, true, "%s from a plugin.]" % get_option("greeting"), -1, -1, Dialog.BORDER_COLOUR)
-```
+	```gdscript
+	func _menus_ready(menus: Menus) -> void:
+		menus.add_option({
+			"id": "hello.greet",
+			"label": "Hello",
+			"run": func(menu: OptionsMenu, _config: Dictionary) -> Variant:
+				await Dialog.show(menu.screen, 1, true, "%s from a plugin.]" % get_option("greeting"), -1, -1, Dialog.BORDER_COLOUR)
+				return null,
+		}, "done")
+	```
 
-See [options.md](options.md) for the option types, `set_option`, the `option_changed` hook and race
+3. Quit and launch the game again, then open **Options**, then **Plugins**, and pick Hello. The game
+   now asks **Switch Off**, **Settings** or **Back**.
+4. Pick **Settings**. The screen shows `Greeting: Hello`. Pick it, and it shows `Greeting: Howdy`.
+   The game saves the value at once.
+5. Go back to **Options** and pick **Hello**. The box says "Howdy from a plugin."
+
+[options.md](options.md) covers the option types, `set_option`, the `option_changed` hook and race
 options.
 
-## 7. Save something at quit
+## 7. Save a file at quit
+
+Add this method to `main.gd`:
 
 ```gdscript
 func _game_quit() -> void:
@@ -134,15 +161,18 @@ func _game_quit() -> void:
 		f.store_string(Time.get_datetime_string_from_system())
 ```
 
-`data_dir()` is the plugin's own folder, `user://plugin_data/hello/`, made when first asked for (a
-temporary folder in a scripted launch). `game_quit` runs once, before the game quits.
+`game_quit` runs once, before the game quits. `data_dir()` is the plugin's own folder,
+`user://plugin_data/hello/`, which the game makes the first time you ask for it.
 
-## Where to go next
+Launch the game and quit it. The file `user://plugin_data/hello/last.txt` holds the date and time.
+On Linux, `user://` is `~/.local/share/godot/app_userdata/Stunts Improved/`.
 
-- Files beside `main.gd` (images, sounds, glTF models) are read with the loaders, never with
-  `load()`: [data-and-services.md](data-and-services.md).
-- Changing the race (physics, entities, a second driver) makes a sim plugin, with rules of its own:
-  [simulation.md](simulation.md).
+## Next steps
+
+- Read files beside `main.gd`, such as images, sounds and glTF models, with the plugin's loaders,
+  never with `load()`: [data-and-services.md](data-and-services.md).
+- To change the race, such as its physics, its entities or a second driver, write a sim plugin. Sim
+  plugins have rules of their own: [simulation.md](simulation.md).
 - Keys and controller buttons are actions, not options: [input.md](input.md).
-- The example plugins in [docs/plugin_examples/](../plugin_examples/) each cover one area in a
-  hundred or two lines.
+- Each example plugin in [docs/plugin_examples/](../plugin_examples/) covers one area in 40 to 220
+  lines.
