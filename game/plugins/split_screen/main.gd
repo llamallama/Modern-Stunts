@@ -309,25 +309,25 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, trav: int, impact: int, top: int, jumps: int) -> void:
 	var t: Callable = about["text"]
 	var fps := int(about["fps"])
-	var add := func(text: String) -> void:
-		lines.append([y, text])
-		y += 10
-	add.call(("Player %d wins!" if won else "Player %d") % seat)
+	var texts: Array[String] = [("Player %d wins!" if won else "Player %d") % seat]
 	if finish != 0:
-		add.call(t.call("elt") + GameFont.format_time(finish - pen, fps, true))
+		texts.append(t.call("elt") + GameFont.format_time(finish - pen, fps, true))
 		if pen != 0:
-			add.call(t.call("ppt") + GameFont.format_time(pen, fps, true))
+			texts.append(t.call("ppt") + GameFont.format_time(pen, fps, true))
 	else:
-		add.call(t.call("elt") + t.call("dnf"))
+		texts.append(t.call("elt") + t.call("dnf"))
 	var average := 0
 	if end_frame != 0:
 		average = ((trav / end_frame) >> 8) & 0xFFFF
-	add.call(t.call("avs") + GameFont.pad_int(average, 3, false) + t.call("mph"))
+	texts.append(t.call("avs") + GameFont.pad_int(average, 3, false) + t.call("mph"))
 	if impact != 0:
-		add.call(t.call("imp") + GameFont.pad_int(impact >> 8, 3, false) + t.call("mph"))
-	add.call(t.call("top") + GameFont.pad_int(top >> 8, 3, false) + t.call("mph"))
+		texts.append(t.call("imp") + GameFont.pad_int(impact >> 8, 3, false) + t.call("mph"))
+	texts.append(t.call("top") + GameFont.pad_int(top >> 8, 3, false) + t.call("mph"))
 	if jumps != 0:
-		add.call(t.call("jum") + GameFont.pad_int(jumps, 3, false))
+		texts.append(t.call("jum") + GameFont.pad_int(jumps, 3, false))
+	for text in texts:
+		lines.append([y, text])
+		y += 10
 
 
 ## The second player's input byte for a tick from its recorded action bits: accelerate before brake,
@@ -381,6 +381,7 @@ func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vect
 			var in_neck := absf(p.x - cx) <= iw * 0.1 and p.y >= head.y and p.y <= top + ih * 0.64
 			var in_body := pow(absf(p.x - body.x) / body_r.x, 4) + pow(absf(p.y - body.y) / body_r.y, 2.5) <= 1.0
 			sprite.pixels[y * w + x] = HUMAN_INK if in_head or in_neck or in_body else back
+	sprite.hires = null  # opp1's sharper picture (ViewRegistry.set_picture) is the driver's, not this one
 	if at.x < 0:
 		wnd.put_shape_transparent(sprite)
 	else:
