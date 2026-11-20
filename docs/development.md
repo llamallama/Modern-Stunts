@@ -45,3 +45,5 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.
 
+
+`docs/flags.md` lists every flag, and `docs/tools.md` describes every tool and its environment variables.
