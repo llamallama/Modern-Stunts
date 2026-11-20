@@ -18,7 +18,8 @@ extends Node
 ## another player's copy of ("mirrors": a split screen's player 2, whose Controls page shows it as that action).
 ## Groups: race (the input byte and Esc), camera (c, d, t, F1-F4, in the race and the replay panel),
 ## replay (the replay panel's r, + and -, Ctrl), menu (the menus' keys), editor (the track editor's),
-## pointer (the mouse buttons), debug (debug exports: the free camera, the car reset), plugin.
+## pointer (the mouse buttons), window (full screen / window, held: Game toggles on its press,
+## read everywhere), debug (debug exports: the free camera, the car reset), plugin.
 ## Keyboard bindings: each action's keys, the defaults unless user://settings.cfg's [input] has the
 ## action (GameSettings.input_bindings): bind() sets and saves them, reset() goes back to the
 ## defaults. A key matches a binding with the same modifiers first, else one without modifiers.
@@ -65,7 +66,7 @@ const SCROLL_UP_CODE := BIOS_END + 2
 const SCROLL_DOWN_CODE := BIOS_END + 3
 ## The modifiers a binding can have.
 const MODIFIERS := KEY_MASK_SHIFT | KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_META
-const GROUPS := ["race", "camera", "replay", "menu", "editor", "pointer", "debug", "plugin"]
+const GROUPS := ["race", "camera", "replay", "menu", "editor", "pointer", "window", "debug", "plugin"]
 ## The groups whose pressable actions the race takes keys for.
 const RACE_GROUPS := ["race", "camera", "debug"]
 ## The menus' own groups (menu_groups at the start, and in dialogs).
@@ -74,10 +75,10 @@ const MENU_GROUPS := ["menu"]
 ## one): the race, the replay panel (its menu_groups), the menus, the track editor (its own keys
 ## before the menus', which share theirs with it on purpose); plugin actions everywhere.
 const CONTEXTS := {
-	"race": ["race", "camera", "debug", "plugin"],
-	"replay panel": ["camera", "replay", "menu", "plugin"],
-	"menus": ["menu", "plugin"],
-	"track editor": ["editor", "plugin"],
+	"race": ["race", "camera", "debug", "window", "plugin"],
+	"replay panel": ["camera", "replay", "menu", "window", "plugin"],
+	"menus": ["menu", "window", "plugin"],
+	"track editor": ["editor", "window", "plugin"],
 }
 const ACTIONS := {
 	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
@@ -134,6 +135,7 @@ const ACTIONS := {
 	"editor_scroll_down": {"group": "editor", "label": "Scroll bar down", "keys": [], "code": SCROLL_DOWN_CODE},
 	"pointer_left": {"group": "pointer", "label": "Mouse left button", "keys": ["mouse:left"]},
 	"pointer_right": {"group": "pointer", "label": "Mouse right button", "keys": ["mouse:right"]},
+	"window_fullscreen": {"group": "window", "label": "Full screen / window", "keys": ["F11"]},
 	"debug_free_camera": {"group": "debug", "label": "Free camera (debug)", "keys": ["F"], "code": 0x66},
 	"debug_reset": {"group": "debug", "label": "Reset the car (debug)", "keys": ["Backspace"], "code": 0x08},
 }

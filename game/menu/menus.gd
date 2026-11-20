@@ -64,6 +64,8 @@ var screens := {
 	"intro": func() -> Object: return Intro.new(self),
 	# the Options menu's Controls pages (not in the original's form: ControlsMenu)
 	"controls": func() -> Object: return ControlsMenu.new(self),
+	# the Options menu's Graphics page, Fullscreen on / off (not the original's graphic levels: GraphicsMenu)
+	"graphics": func() -> Object: return GraphicsMenu.new(self),
 	# the Options menu's Plugins button (not in the original; PluginHost)
 	"plugins": func() -> Object: return PluginsPage.new(self),
 	# the Options menu's Extras button, shown when extras_entries has one (not in the original)
@@ -109,8 +111,10 @@ var main_areas: Array[Dictionary] = []
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
-## their index ("mop"), Controls opening the Controls pages (ControlsMenu, screen "controls"; a
-## deviation) and Graphics greyed (a deviation); "card" is the sound card button
+## their index ("mop"; Graphics moved up under Controls), Controls ("label" in place of mop's
+## "Driving input device") opening the Controls pages (ControlsMenu, screen "controls"; a
+## deviation) and Graphics ("label" in place of mop's "Set graphic level") opening the Graphics page
+## (GraphicsMenu, screen "graphics"; a deviation); "card" is the sound card button
 ## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
 ## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
@@ -120,12 +124,12 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## OPTIONS_CAP plugin buttons show there (options_shown); the rest are the Extras menu's first
 ## entries (extras_entries), worked out each time either menu is drawn.
 var options_buttons: Array[Dictionary] = [
-	{"id": "controls", "mop": 0},
+	{"id": "controls", "mop": 0, "label": "Controls"},
+	{"id": "graphics", "mop": 4, "label": "Graphics"},
 	{"id": "music", "mop": 1},
 	{"id": "sound", "mop": 2},
 	{"id": "card"},
 	{"id": "replay", "mop": 3},
-	{"id": "graphics", "mop": 4, "greyed": true},
 	{"id": "dos", "mop": 5},
 	{"id": "done", "mop": 6},
 ]
@@ -277,16 +281,24 @@ static func plugin_option(button: Dictionary) -> bool:
 	return not (button.has("mop") or button.get("core", false) or id == "card" or (id == "plugins" and not button.has("run")))
 
 
-## The Options menu's buttons: options_buttons without the plugin buttons past OPTIONS_CAP.
+## The Options menu's buttons: options_buttons without the plugin buttons past OPTIONS_CAP, and
+## Plugins (Game's) just above Done wherever plugins put theirs.
 func options_shown() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var plugins_button := {}
 	var plugin := 0
 	for button in options_buttons:
+		if button.get("id", "") == "plugins" and not button.has("run"):
+			plugins_button = button
+			continue
 		if plugin_option(button):
 			plugin += 1
 			if plugin > OPTIONS_CAP:
 				continue
 		out.append(button)
+	if not plugins_button.is_empty():
+		var done := out.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "done")
+		out.insert(done if done >= 0 else out.size(), plugins_button)
 	return out
 
 

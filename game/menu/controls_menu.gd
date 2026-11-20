@@ -8,7 +8,7 @@ extends RefCounted
 ##                 buttons ("player_1": PlayerBindings, Player 1 controls with a player 2), plugins'
 ##                 binding pages (split screen's Player 2 controls), Done
 ##   bindings (edit, for a player's keys and buttons and any binding source a plugin gives): a list of
-##   groups (race, camera, replay panel, menus, track editor, plugins' actions), the player's settings
+##   groups (race, camera, replay panel, menus, track editor, window, plugins' actions), the player's settings
 ##   (Menus.controls' entries with the source's player: the analog steering plugin's dead zone) and
 ##   all back to the defaults (every action's), then the group's actions, PER_PAGE at a time ("More" turns the
 ##   page), each with its number of bindings ("Accelerate: 2 bindings", "1 binding", "none"); an
@@ -34,7 +34,7 @@ extends RefCounted
 
 const PER_PAGE := 8
 const WAIT_SECONDS := 5.0
-const GROUPS := [["race", "Race"], ["camera", "Cameras"], ["replay", "Replay panel"], ["menu", "Menus"], ["editor", "Track editor"], ["plugin", "Plugins' actions"]]
+const GROUPS := [["race", "Race"], ["camera", "Cameras"], ["replay", "Replay panel"], ["menu", "Menus"], ["editor", "Track editor"], ["window", "Window"], ["plugin", "Plugins' actions"]]
 
 var screen: MenuScreen
 var menus: Menus

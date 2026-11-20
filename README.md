@@ -9,6 +9,7 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
 - **Live sound card switch.** AdLib (emulated YM3812) and MT-32 (Munt, with your own ROMs) can be swapped from the Options menu.
 - **Game controllers.** PS4/PS5, Xbox, Switch Pro and Switch 2 Pro pads work out of the box, with rumble.
 - **Rebindable controls.** Options → Controls has a page per player listing every action, including plugins' actions, with its keys and controller buttons side by side.
+- **Full screen toggle.** Options → Graphics or F11 (rebindable) switches between full screen and a window.
 - **Settings that stick.** Music, sound, sound card, window mode and bindings are saved in `user://settings.cfg`.
 - **No 32-car limit.** The car menu also lists custom cars from `cars/` (3SH, H3D).
 - **Plugins.** They can add menus, views, cameras, sounds, cars, physics hooks and track pieces, and can be switched on or off live under Options → Plugins. Tracks and replays that use plugins get `.TRX` / `.RPX` sidecars, so the original can still open them. Plugins shipped with the game:
