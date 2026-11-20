@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `README.md`: the overview for people. `PROGRESS.md`: feature list. `docs/formats.md`: file formats. Each script's header says what it ports and its flags or env vars.
+Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `README.md`: the overview for people. `PROGRESS.md`: feature list. `docs/formats.md`: file formats. `docs/plugins/`: the plugin guide. Each script's header says what it ports and its flags or env vars.
 
 ## Rules
 - Above all: replies are at most three sentences, no run-ons; otherwise only "It's complicated". Answer questions and stop; act only when told.
@@ -19,6 +19,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change); `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
+- `game/tools/plugin_docs.gd` (headless) regenerates `docs/plugins/`'s generated pages from the code's tables (HOOKS, FEATURES, sim routines, view entries, actions, `StuntsPlugin`); rerun it when they change, and fix the page whose `Covers:` names a changed script.
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.
 
 ## Facts that bite

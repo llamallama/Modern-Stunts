@@ -110,7 +110,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/), outside the search paths
+  - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check

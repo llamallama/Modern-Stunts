@@ -19,7 +19,7 @@ A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 19
   - **Split screen**: pick Player 2 on the opponent menu to race a friend side by side, on the keyboard (I J K L) or a second controller (off by default).
   - **Quiet intro**: silences the stuck high note in the title song on the MT-32 (off by default).
 
-Writing your own plugin: see `docs/plugin_sample/` and `docs/plugin_examples/`. The full feature list is in `PROGRESS.md`, and the file formats are in `docs/formats.md`.
+Writing your own plugin: see the guide in `docs/plugins/`, the sample in `docs/plugin_sample/` and the examples in `docs/plugin_examples/`. The full feature list is in `PROGRESS.md`, and the file formats are in `docs/formats.md`.
 
 ## Build
 
