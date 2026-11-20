@@ -111,7 +111,8 @@ var main_areas: Array[Dictionary] = []
 ## "" for a button with no screen yet.
 var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
-## their index ("mop"), Controls opening the Controls pages (ControlsMenu, screen "controls"; a
+## their index ("mop"; Graphics moved up under Controls), Controls ("label" in place of mop's
+## "Driving input device") opening the Controls pages (ControlsMenu, screen "controls"; a
 ## deviation) and Graphics ("label" in place of mop's "Set graphic level") opening the Graphics page
 ## (GraphicsMenu, screen "graphics"; a deviation); "card" is the sound card button
 ## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
@@ -123,12 +124,12 @@ var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## OPTIONS_CAP plugin buttons show there (options_shown); the rest are the Extras menu's first
 ## entries (extras_entries), worked out each time either menu is drawn.
 var options_buttons: Array[Dictionary] = [
-	{"id": "controls", "mop": 0},
+	{"id": "controls", "mop": 0, "label": "Controls"},
+	{"id": "graphics", "mop": 4, "label": "Graphics"},
 	{"id": "music", "mop": 1},
 	{"id": "sound", "mop": 2},
 	{"id": "card"},
 	{"id": "replay", "mop": 3},
-	{"id": "graphics", "mop": 4, "label": "Graphics"},
 	{"id": "dos", "mop": 5},
 	{"id": "done", "mop": 6},
 ]

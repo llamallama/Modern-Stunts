@@ -21,7 +21,8 @@ extends RefCounted
 ## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
 ## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
 ## plugins add to: the button goes to the next one there (SoundRegistry.next_backend), greyed when none.
-## A mop button with a "label" shows it in place of mop's (Graphics for "Set graphic level").
+## A mop button with a "label" shows it in place of mop's (Controls for "Driving input device",
+## Graphics for "Set graphic level", which sits under Controls).
 ## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
 ## The buttons are Menus.options_shown: Menus.options_buttons, which plugins add to, with only the first
 ## Menus.OPTIONS_CAP plugin buttons (the rest in the Extras menu, Menus.extras_entries, so the box never
