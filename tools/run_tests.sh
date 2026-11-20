@@ -50,6 +50,7 @@ job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
 job leaks test_leaks.gd
 job plugins test_plugins.gd
+job core_names check_core_names.gd
 job bad_files test_bad_files.gd
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" != full ]; then

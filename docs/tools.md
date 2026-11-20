@@ -62,6 +62,7 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
     against car
   - the 3D intro's drive, and one opponent driver for 500 ticks
   - the leak check, the plugin switch check and the bad file check
+  - the core names check
   - the first 5 corpus replays, when `tools/replay_corpus.sh` has set them up
 - `full` also runs every opponent driver for 1500 ticks, one driver to its finish, every element,
   every terrain id, and random drives on the default track and every validation track. It takes
@@ -254,6 +255,15 @@ Most of them also run as a job of `tools/run_tests.sh`. `STUNTS_DIR` is the orig
 with a trailing slash. Every tool extends `HeadlessTool`. Any engine or script error logged during
 the run, but not a warning, makes the tool exit 1, even when its own verdict was a pass. Exit 2
 means that a file could not be read.
+
+### game/tools/check_core_names.gd
+
+Fails when core code names a shipped plugin. Core is every script outside `game/plugins/` and
+`game/tools/`. The check looks for each plugin's id and for the action ids it adds, such as
+`boost.use`. An id without an underscore, such as `boost`, counts only in quotes or before `.` or
+`:`, so a local variable named `boost` passes. Option keys are not checked, because names like
+`steering` are common words. Prints each hit and `core names: N plugins, M hits`. No environment
+variables. `run_tests.sh` runs it as `core_names`.
 
 ### game/tools/check_scripts.gd
 

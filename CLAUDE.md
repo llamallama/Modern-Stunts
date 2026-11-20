@@ -21,6 +21,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change); `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
 - `game/tools/plugin_docs.gd` (headless) regenerates `docs/plugins/`'s generated pages from the code's tables (HOOKS, FEATURES, sim routines, view entries, actions, `StuntsPlugin`); rerun it when they change, and fix the page whose `Covers:` names a changed script.
+- `ONLY="^core_names$" tools/run_tests.sh` fails when core code names a shipped plugin; run it after any plugin or plugin API change.
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.
 
 ## Facts that bite

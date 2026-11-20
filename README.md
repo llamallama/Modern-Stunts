@@ -49,7 +49,7 @@ The controls are the original's: the arrow keys drive, and C cycles the camera.
 - `--place=x,row,deg`, `--camera=N`, `--opponent=N`, `--labels` (element ids over the track), `--soundboard` (every sound on demand).
 - **Pictures:** `--cams="x,h,row,yaw,pitch;..." --out=DIR` for fixed views, and `--drive-shots=T1,T2 --input=BITS --out=DIR` for frames from a scripted drive.
 - **Recording:** `--record=FILE` saves a session's keys per tick, and `--replay=FILE` plays it back.
-- **Scripted input:** `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots (commands are in `game/input_script.gd`).
+- **Scripted input:** `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots (commands are in `docs/flags.md`).
 
 ## Tests and regression checks
 
@@ -57,7 +57,7 @@ All checks run headless in the Godot container against the original's game folde
 
 | Command | What it checks |
 |---|---|
-| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code. The default run takes minutes; `full` takes hours. |
+| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code, plus the plugin checks. The default run takes minutes; `full` takes hours. Every tool is described in `docs/tools.md`. |
 | `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps, which are downloaded on first use. All must match. |
 | `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures. Compare two builds with `tools/compare_pictures.sh A B`. |
 | `tools/screen_check.sh BUILD` | Checks that the real window keeps changing through the title, intro and menus. |
