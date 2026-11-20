@@ -64,6 +64,8 @@ var screens := {
 	"intro": func() -> Object: return Intro.new(self),
 	# the Options menu's Controls pages (not in the original's form: ControlsMenu)
 	"controls": func() -> Object: return ControlsMenu.new(self),
+	# the Options menu's Graphics page, Fullscreen on / off (not the original's graphic levels: GraphicsMenu)
+	"graphics": func() -> Object: return GraphicsMenu.new(self),
 	# the Options menu's Plugins button (not in the original; PluginHost)
 	"plugins": func() -> Object: return PluginsPage.new(self),
 	# the Options menu's Extras button, shown when extras_entries has one (not in the original)
@@ -110,7 +112,7 @@ var main_areas: Array[Dictionary] = []
 var menu_buttons := ["", "car", "opponent", "track", "options"]
 ## The Options menu's buttons in order (OptionsMenu). The original's are MISC "mop"'s buttons by
 ## their index ("mop"), Controls opening the Controls pages (ControlsMenu, screen "controls"; a
-## deviation) and Graphics greyed (a deviation); "card" is the sound card button
+## deviation) and Graphics opening the Graphics page (GraphicsMenu, screen "graphics"; a deviation); "card" is the sound card button
 ## (a deviation) and "plugins" the Plugins button, which Game adds last when any plugin is found.
 ## A plugin's: {"id": String, "label": String or Callable() -> String, "greyed": bool or
 ## Callable() -> bool (optional), "run": Callable(menu: OptionsMenu, config: Dictionary)}; run is
@@ -125,7 +127,7 @@ var options_buttons: Array[Dictionary] = [
 	{"id": "sound", "mop": 2},
 	{"id": "card"},
 	{"id": "replay", "mop": 3},
-	{"id": "graphics", "mop": 4, "greyed": true},
+	{"id": "graphics", "mop": 4},
 	{"id": "dos", "mop": 5},
 	{"id": "done", "mop": 6},
 ]

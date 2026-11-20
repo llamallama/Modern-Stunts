@@ -78,7 +78,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Input and settings
   - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once
-  - F11 (remappable) switches between full screen and the window
+  - Full screen on / off from Options → Graphics or F11 (remappable)
   - Every key, mouse button and controller input as named, remappable actions; the original's keyboard codes with the defaults
   - Game controllers: PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro; menus, track editor, rumble
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins

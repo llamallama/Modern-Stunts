@@ -12,7 +12,8 @@ extends Node
 ## Options buttons than it shows (Menus.options_overflow). --sound
 ## overrides the saved card and --window (debug) the saved window, for that launch only; the window
 ## as it is at the end is saved otherwise. The direct race loads neither. The window_fullscreen
-## action (F11 by default; InputRouter) switches between full screen and the window it left.
+## action (F11 by default; InputRouter) and Options -> Graphics (GraphicsMenu) switch between full
+## screen and the window it left (toggle_fullscreen).
 ## A scripted launch (--input-script, --rpl, --rpl-play, Godot's --write-movie or --fixed-fps, or the
 ## headless display) reads and writes no settings file, takes no controller and loads no plugins: the default settings,
 ## in memory only, unless --settings=PATH names a file to use instead; no plugins unless
@@ -180,12 +181,23 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## window_fullscreen pressed: full screen, or back to the window it left (InputRouter runs first).
+## window_fullscreen pressed (InputRouter runs first): toggle_fullscreen.
 func _process(_delta: float) -> void:
-	if input == null or not input.just_pressed("window_fullscreen") or DisplayServer.get_name() == "headless":
+	if input != null and input.just_pressed("window_fullscreen"):
+		toggle_fullscreen()
+
+
+func is_fullscreen() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+## Full screen, or back to the window it left (the window_fullscreen key, Options -> Graphics); kept
+## in settings.cfg when the game ends, as any window is. Nothing on the headless display.
+func toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
 		return
 	var window := get_window()
-	if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+	if is_fullscreen():
 		window.mode = _mode_before_fullscreen
 	else:
 		_mode_before_fullscreen = Window.MODE_MAXIMIZED if window.mode == Window.MODE_MAXIMIZED else Window.MODE_WINDOWED

@@ -12,8 +12,9 @@ extends RefCounted
 ## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
 ## for the menus to play, else null.
 ## Controls (a deviation): the Controls pages (ControlsMenu, screen "controls": every action's keys,
-## and what plugins add there) in place of MISC "mid" and do_key/joy/mou_restext. Greyed (a deviation,
-## the user's rule): the graphics levels (show_graphic_levels_menu; the game has no detail settings).
+## and what plugins add there) in place of MISC "mid" and do_key/joy/mou_restext. Graphics (a
+## deviation): the Graphics page (GraphicsMenu, screen "graphics": Fullscreen on / off) in place of
+## the graphics levels (show_graphic_levels_menu; the game has no detail settings); greyed without it.
 ## The selection starts on Controls, as the original's (on Music while Controls is greyed: without
 ## the "controls" screen).
 ## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
@@ -104,9 +105,9 @@ func run(config: Dictionary) -> Variant:
 						_draw_back(misc)
 					elif replay != null:
 						return replay
-			"controls":
-				if menus.screens.has("controls"):
-					var result: Variant = await menus.open("controls", config)
+			"controls", "graphics":
+				if menus.screens.has(button["id"]):
+					var result: Variant = await menus.open(button["id"], config)
 					if result != null:
 						return result
 				_draw_back(misc)
@@ -179,8 +180,8 @@ func _top(text: String, mop: String) -> int:
 ## A button greyed: as it says, the sound card's on AdLib without MT-32 ROMs, and a plugin's one
 ## without a run Callable always.
 func _greyed(button: Dictionary) -> bool:
-	if button.get("id", "") == "controls" and not button.has("greyed"):
-		return not menus.screens.has("controls")
+	if button.get("id", "") in ["controls", "graphics"] and not button.has("greyed"):
+		return not menus.screens.has(button["id"])
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
 	if not _core(button) and not (button.get("run") is Callable):
