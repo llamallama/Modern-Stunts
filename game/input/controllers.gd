@@ -32,6 +32,11 @@ const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick
 	"righty-", "righty+", "lefttrigger", "righttrigger"]
 
 const DATA := "res://input/controllers.json"
+## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
+## read a controller's own colour back, so these stand in for it.
+const DEFAULT_LIGHTS: Array[Color] = [Color(0, 0, 0.25), Color(0.25, 0, 0), Color(0, 0.25, 0),
+	Color(0.125, 0, 0.125), Color(0.125, 0.0625, 0), Color(0, 0.0625, 0.0625),
+	Color(0.0625, 0.0625, 0.0625)]
 
 var game: Game
 var input: InputRouter
@@ -60,6 +65,7 @@ var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
 var _light_overrides := {}
 var _car_lights := {}
+var _quit := false
 
 
 func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> void:
@@ -101,6 +107,9 @@ func quit() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 	stop_rumble()
+	_quit = true
+	for device: int in _devices:
+		_show_light(device, default_light(device))
 
 
 func race_event(hook: String) -> void:
@@ -239,19 +248,29 @@ func set_lights(on: bool) -> void:
 	_lights.clear()
 
 
-## Each light shows its player's car colour, or a plugin's; off leaves them
-## as they are (Godot cannot restore a controller's own colour).
+## In a race each light shows its player's car colour, or a plugin's; in the
+## menus, and with Lights off, the controller's default.
 func _update_lights() -> void:
-	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
-	if menus == null or not lights_on:
+	if _quit:
 		return
-	var config := menus.config
-	var own := car_light(str(config["car"]), int(config["paint"]))
+	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
+	var racing := lights_on and menus != null and game.in_race()
+	var own := car_light(str(menus.config["car"]), int(menus.config["paint"])) if racing else Color.WHITE
 	for device: int in _devices:
-		var colour: Color = (_light_overrides[device] as Array).back()[0] if _light_overrides.has(device) else own
-		if _lights.get(device) != colour and Input.has_joy_light(device):
-			Input.set_joy_light(device, colour)
-		_lights[device] = colour
+		var colour := default_light(device)
+		if racing:
+			colour = (_light_overrides[device] as Array).back()[0] if _light_overrides.has(device) else own
+		_show_light(device, colour)
+
+
+func default_light(device: int) -> Color:
+	return DEFAULT_LIGHTS[device % DEFAULT_LIGHTS.size()]
+
+
+func _show_light(device: int, colour: Color) -> void:
+	if _lights.get(device) != colour and Input.has_joy_light(device):
+		Input.set_joy_light(device, colour)
+	_lights[device] = colour
 
 
 ## `colour` null withdraws `owner`'s colour.
