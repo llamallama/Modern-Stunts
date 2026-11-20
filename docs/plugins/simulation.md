@@ -252,7 +252,7 @@ A kind's `node` and `update` are view callables, so they may use floats and the 
 the node each picture, an attachment's node on its car. Then it calls `update` with a read-only copy
 of the thing. It frees the node when the thing is gone.
 
-## Queries and per-car grip
+## Queries and per-car scales
 
 These calls help you place things. They change no later probe.
 
@@ -270,8 +270,18 @@ picture rate.
 0 is none. With `ticks` above 0, the scale lasts that many racing ticks and then goes back. With
 `ticks` 0, it lasts from now on. The state copies keep it, and a reset puts it back to 256.
 
+`car.set_power(scale, ticks := 0)` scales the engine's power, also while the rear wheels are off
+the ground. `car.set_brakes(scale, ticks := 0)` scales the brakes. Their scales and timings work as
+the grip's do. `car.power_scale` and `car.brake_scale` hold the current scales. To scale them for
+one tick on top of another plugin's scale, wrap `update_car_speed` and multiply:
+
+```gdscript
+# game/plugins/analog_controls/main.gd
+car.set_power((car.power_scale * throttle) >> 8, 1)
+```
+
 To make a car skid, lower its grip, so that it slides when it turns. Do not fake the steering.
-`docs/plugin_examples/wet_road/` uses all of these calls.
+`docs/plugin_examples/wet_road/` uses the queries and `set_grip`.
 
 ## Events
 
