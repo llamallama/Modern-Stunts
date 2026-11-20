@@ -185,6 +185,11 @@ has the `sim` or `track` layer, a sim reason, or a track piece. While a race is 
 its routines, so the Plugins page greys it with "switches only outside a race"
 (`PluginHost.switch_problem`).
 
+A replay recorded with other such plugins than the running ones offers to switch them. It does so
+only when each recorded plugin is installed at its recorded version (`ReplayFile.plugin_switches`).
+The game saves the switch in `settings.cfg`, as the Plugins page does. Load REPLAY on the Replay
+Menu leaves the race first, and the main menu loads the replay (`Menus.play_pending`).
+
 ## Failing
 
 A plugin that cannot work calls `fail(why)`:

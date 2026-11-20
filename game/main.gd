@@ -133,6 +133,7 @@ func _ready() -> void:
 		if replay != null and not await menus.replay_refused(replay):
 			menus.replay_play_at_once = flags.has("rpl-play")
 			await menus.play_replay(replay)
+			await menus.play_pending()
 	await menus.run()
 	_sound_player.stop()
 	_remember_window()

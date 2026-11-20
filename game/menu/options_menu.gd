@@ -76,7 +76,8 @@ func run(config: Dictionary) -> Variant:
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
 						_draw_back(misc)  # "Please Wait..." gone first (not in the original)
-						await menus.replay_refused(replay)
+						if not await menus.replay_refused(replay):
+							return replay
 						_draw_back(misc)
 					elif replay != null:
 						return replay

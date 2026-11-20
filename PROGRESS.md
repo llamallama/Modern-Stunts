@@ -101,7 +101,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
   - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
-  - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, race options); a mismatching one is refused with a dialog
+  - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, options); a mismatch offers plugin switches or is refused
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces

@@ -155,6 +155,29 @@ func plugin_problem(host: PluginHost) -> String:
 	return "\n".join(lines)
 
 
+## The switches that make the running plugins this replay's: [on, off] lists of
+## PluginInfo; [] when none do (a plugin missing, failed or another version).
+func plugin_switches(host: PluginHost) -> Array:
+	if host == null:
+		return []
+	var on: Array[PluginInfo] = []
+	var off: Array[PluginInfo] = []
+	for id: String in plugins:
+		var info := host.info_of(id)
+		if info == null or not info.problem.is_empty() or info.version != str(plugins[id]):
+			return []
+		if info.plugin == null:
+			on.append(info)
+		elif PluginHost.replay_version(info) != str(plugins[id]):
+			return []
+	for id: String in host.sim_plugin_versions():
+		if not plugins.has(id):
+			off.append(host.info_of(id))
+	if on.is_empty() and off.is_empty():
+		return []
+	return [on, off]
+
+
 ## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);
 ## actions missing now are dropped.
 func bits_for(router: InputRouter) -> PackedInt64Array:
