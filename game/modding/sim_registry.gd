@@ -305,11 +305,12 @@ func drives_opponent() -> bool:
 
 
 ## drive_opponent's menu entry with its defaults ({} without): text, stand_in,
-## starts_race, heard_as_player, picture (OpponentMenu.entry_picture).
+## starts_race, heard_as_player, starts_swapped, picture
+## (OpponentMenu.entry_picture).
 func opponent_entry() -> Dictionary:
 	if opponent_driver.is_empty():
 		return {}
-	var entry: Dictionary = {"text": "", "stand_in": 1, "starts_race": false, "heard_as_player": false}
+	var entry: Dictionary = {"text": "", "stand_in": 1, "starts_race": false, "heard_as_player": false, "starts_swapped": false}
 	entry.merge(opponent_driver.get("entry", {}), true)
 	entry["stand_in"] = clampi(int(entry["stand_in"]), 1, OpponentMenu.DRIVERS)
 	return entry
