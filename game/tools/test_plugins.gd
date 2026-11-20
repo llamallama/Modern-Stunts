@@ -46,6 +46,7 @@ func _run() -> void:
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
 	await _check_lights(_host.found[0])
+	_check_scales()
 	finish(1 if _bad else 0)
 
 
@@ -109,6 +110,22 @@ func _check_lights(info: PluginInfo) -> void:
 	pads.quit()
 	var reset: bool = pads._lights[5] == pads.default_light(5)
 	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
+
+
+## A timed scale beats a lasting one set meanwhile, which follows when it ends.
+func _check_scales() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	car.set_power(128, 2)
+	car.set_power(200)
+	car.set_brakes(64, 1)
+	var during := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var after_one := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var got := [during, after_one, car.power_scale, car.grip_scale]
+	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

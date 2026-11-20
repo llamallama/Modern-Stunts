@@ -62,7 +62,7 @@ The order is the same at every launch with the same files. Hooks of the same `or
 `takes_over` lets a plugin that replaces an older one, under a new id, keep that plugin's settings:
 
 ```ini
-takes_over={"controller": {"steering": "on", "dead_zone": "dead_zone"}}
+takes_over={"controller": {"steering": "on", "dead_zone": "stick_dead_zone"}}
 ```
 
 Each key is an old plugin id. Its value maps each old key to one of this plugin's options, or to
@@ -70,7 +70,7 @@ Each key is an old plugin id. Its value maps each old key to one of this plugin'
 plugin's `[plugin.<old id>]` section, unless this plugin already has a value. An old key mapped to
 `"on"` switches this plugin on when the old value was `true` and this plugin was never switched on
 or off. The game then removes the old keys, so the copy happens once.
-`game/plugins/analog_steering/plugin.cfg` uses it.
+`game/plugins/analog_controls/plugin.cfg` uses it.
 
 ## [options]
 

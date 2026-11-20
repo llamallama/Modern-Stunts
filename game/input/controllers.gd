@@ -168,8 +168,8 @@ func devices_label() -> String:
 	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
 
 
-## [found, -1 to 1]: the bound stick furthest past `dead_zone` among controllers
-## not routed to another player.
+## [found, -1 to 1]: the bound stick or trigger furthest past `dead_zone`
+## among controllers not routed to another player.
 func stick(action: String, dead_zone: float) -> Array:
 	var found := false
 	var best := 0.0
@@ -177,24 +177,19 @@ func stick(action: String, dead_zone: float) -> Array:
 		if input.routed_action("joy%d" % device, action) != action:
 			continue  # another player's controller (InputRouter.route_source)
 		var dev: Dictionary = _devices[device]
-		var axis := ""
-		var sign := 1.0
 		for binding: String in dev["bindings"].get(action, []):
-			if (binding.ends_with("+") or binding.ends_with("-")) and AXES.has(binding.left(-1)):
-				axis = binding.left(-1)
-				sign = 1.0 if binding.ends_with("+") else -1.0
-				break
-		if axis.is_empty():
-			continue
-		var a := Input.get_joy_axis(device, AXES[axis]) * sign
-		if absf(a) <= threshold:
-			dev["armed"][axis] = true
-		if not dev["armed"].has(axis):
-			continue
-		found = true
-		var out := 0.0 if absf(a) <= dead_zone else signf(a) * minf((absf(a) - dead_zone) / maxf(1.0 - dead_zone, 0.01), 1.0)
-		if absf(out) > absf(best):
-			best = out
+			var axis := binding.trim_suffix("+").trim_suffix("-")
+			if not AXES.has(axis):
+				continue
+			var a := Input.get_joy_axis(device, AXES[axis]) * (-1.0 if binding.ends_with("-") else 1.0)
+			if absf(a) <= threshold:
+				dev["armed"][axis] = true
+			if not dev["armed"].has(axis):
+				continue
+			found = true
+			var out := 0.0 if absf(a) <= dead_zone else signf(a) * minf((absf(a) - dead_zone) / maxf(1.0 - dead_zone, 0.01), 1.0)
+			if absf(out) > absf(best):
+				best = out
 	return [found, best]
 
 

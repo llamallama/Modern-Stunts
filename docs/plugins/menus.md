@@ -109,14 +109,13 @@ settings before it and binding pages after it. `menu.edit(source)` shows a `Bind
 ([input.md](input.md)).
 
 ```gdscript
-# game/plugins/analog_steering/main.gd: each player's dead zone on their own page
-for player in [1, 2]:
-	var option := DEAD_ZONE if player == 1 else DEAD_ZONE2
-	menus.add_control({"id": "analog_steering." + option, "player": player,
-		"label": func() -> String: return "Stick dead zone: %d%%" % dead_zone(option),
-		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_option(option, (dead_zone(option) + 5) % 55)
-			return null})
+# game/plugins/analog_controls/main.gd: a dead zone on one player's page, greyed while its part is off
+menus.add_control({"id": "analog_controls." + option, "player": player,
+	"label": func() -> String: return "%s dead zone: %d%%" % [what, dead_zone(option)],
+	"greyed": func() -> bool: return not get_option(part),
+	"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+		set_option(option, (dead_zone(option) + 5) % 55)
+		return null})
 ```
 
 ## In-race Display Options
