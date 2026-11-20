@@ -1,11 +1,6 @@
 extends HeadlessTool
-## Replay corpus check: plays replay files through the port's Race (as TrackView sets up a loaded replay)
-## and compares the result with the original's own state, the .BIN dumps of Chocolate Stunts' repldump
-## (u16 game_recordedframes, then the raw 0x460-byte GAMESTATE after every update_gamestate).
-## Env: RPLS (the replays' zip), BINS (the dumps' zip, NNNN.BIN for NNNN.rpl), COUNT (the first N in name
-## order, default all) or NAMES (comma-separated, without extension), SHARD/SHARDS (every SHARDS-th of
-## those from SHARD, for parallel runs). One line per replay as it ends: ok, DIFFERS (the first tick whose
-## player or opponent position differs, and the end values) or skipped (why).
+## Replays through Race against the original's state dumps (repldump .BIN: u16
+## frame count, then the 0x460-byte GAMESTATE after every update_gamestate).
 
 const SIZE := 0x460
 const TRAV := 316
@@ -82,7 +77,7 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 	race.state.replaying = true
 	race.rpl = r.inputs
 	race.player.automatic = r.player_transmission != 0
-	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, waiting there
+	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
 	var col := 15
 	var row := 15
 	var angle := 512

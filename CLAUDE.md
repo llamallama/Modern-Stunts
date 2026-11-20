@@ -1,6 +1,6 @@
 # Stunts Improved
 
-Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `README.md`: the overview for players. `docs/development.md`: build, debugging and checks for developers. `PROGRESS.md`: feature list. `docs/formats.md`: file formats. Each script's header says what it ports and its flags or env vars.
+Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `README.md`: the overview for players. `docs/development.md`: build, debugging and checks for developers. `PROGRESS.md`: feature list. `docs/formats.md`: file formats. `docs/plugins/`: the plugin guide. `docs/flags.md`: the game's flags. `docs/tools.md`: the tools' usage and env vars. Each script's header says what it ports.
 
 ## Rules
 - Above all: replies are at most three sentences, no run-ons; otherwise only "It's complicated". Answer questions and stop; act only when told.
@@ -12,14 +12,17 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Change nothing outside this folder without asking. Controls work with arrow keys only in vanilla; plugin actions are added on top. The simulation stays fixed-rate with no scene tree. Screens stay swappable for later plugins.
 - Keep PROGRESS.md and this file current, in the same step, with no history. PROGRESS.md: one line per feature, at most about 150 characters, what it does and never how (no class or API names, argument lists or rules; those go in script headers and docs/); a new detail of a listed feature changes nothing there.
 - Prose for people (README.md, PROGRESS.md, this file, docs/, script headers, comments, commit messages) goes through the `unslop` skill before it is done; `/technical-writing` is on request only.
+- Comments: at most two lines, at most 80 characters from the `#` (or `//`); code that needs more is rewritten until it explains itself. Existing code is not rewritten for this.
 - Before a feature merges into main, decide whether README.md (what the game adds and how to run it, as a player sees them) or docs/development.md (build, debug flags and tools, as a developer sees them) needs a change, and make it on the feature branch. Both stay tight, brief and human readable, and internals never go there.
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
-- `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `game/view/launch_flags.gd`.
+- `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change); `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
+- `game/tools/plugin_docs.gd` (headless) regenerates `docs/plugins/`'s generated pages from the code's tables (HOOKS, FEATURES, sim routines, view entries, actions, `StuntsPlugin`); rerun it when they change, and fix the page whose `Covers:` names a changed script.
+- `ONLY="^core_names$" tools/run_tests.sh` fails when core code names a shipped plugin; run it after any plugin or plugin API change.
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.
 
 ## Facts that bite
@@ -31,6 +34,6 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Sim plugins: a race's `plugins` (SimPlugins) is null unless one registered something (`SimRegistry.for_race`); every plugin path checks it, so with none the race is the original's. Wire a routine as `update_car_speed` is (CarSim call site, `SimPlugins` var, `wired` in `SimRegistry`).
 - Plugins switch live (`PluginHost.switch`): every registry entry records its owner (given, else `PluginHost.acting`), and a new registry needs its `remove_owner` called from `PluginHost._unload`; the menus' plain tables are diffed per plugin (`MenuChanges`).
 - Track plugin pieces: the `.TRK` holds each piece's original stand-in, a `.TRX` beside it the pieces (`Track`, `TrackRegistry`); a race's `PieceMap` is null without them, and the asm always runs on the stand-in. Their plugins' race options are in the `.TRX` and the `.RPX` as sim plugins' are (`PluginHost.option_values_of`, `race_option_problem`).
-- Split screen (`SplitView`): a second `TrackView` (`leader`, `seat` 1) draws the leader's race, which a plugin's `drive_opponent` gives a human opponent (`CarSim.human`; picked as the opponent menu's own entry: `Race.human_opponent`; each car's `TrackGuide.own_tile` keeps detect_penalty's tile, else every tick searches the path; plugins draw on its half through `seat_frame`); view code reads `rig`, `followed()` and `following_other()`, never `race.camera` or `state.follow_opponent`, for what a view shows.
+- Seat views (`TrackView.add_seat_view`): a second `TrackView` (`leader`, `seat` 1) draws the leader's race from the opponent's car, which a plugin's `drive_opponent` drives (`CarSim.human`; picked as the opponent menu's own entry: `Race.human_opponent`; each car's `TrackGuide.own_tile` keeps detect_penalty's tile, else every tick searches the path); a plugin's race container (`set_race_container`) holds both views, and plugins draw on a seat view through `seat_frame`. The split screen plugin is all in `game/plugins/split_screen/`; view code reads `rig`, `followed()` and `following_other()`, never `race.camera` or `state.follow_opponent`, for what a view shows.
 - Godot 4.7 reads a relative path from res:// (the executable's folder), so path flags are made absolute from PWD (`LaunchFlags.PATH_FLAGS`), and its Movie Maker records at `project.godot`'s window size override (1920x1440) whatever the window, so another size needs an `override.cfg` beside the executable (`render_check.sh` writes one for its replay).
 - `tools/replay_corpus.sh` ([`COUNT=`|`NAMES=`]): Chocolate's 6907 replays against the original's per-tick state dumps (`scratch/oracles/BINs.zip`, downloaded when missing); all must match.

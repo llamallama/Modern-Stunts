@@ -1,14 +1,6 @@
 extends StuntsPlugin
-## The quiet intro plugin (res://plugins/quiet_intro/, off until switched on: plugin.cfg's default_on;
-## not in the original): the title song without its whine on the MT-32. No flags or env vars, no options.
-## SKIDTITL.KMS's channel-2 track (program 30) starts with the event DF 7B 79, which MT15.DRV sends as
-## the note-on 92 7B 79: MIDI note 123 (a tone near 10.1 kHz) at velocity 121, never let go while the
-## song plays. The plugin gives the game files (add_file) a copy of the game folder's SKIDTITL.KMS with
-## that event's last byte 0, so the driver sends 92 7B 00, a note-off; every other MIDI byte of the song
-## stays the same, and the AdLib's port writes are the same with or without it. A SKIDTITL.KMS without
-## exactly one DF 7B 79 is left alone (a warning). Its _menu_song passes the song through unchanged:
-## with that hook the host plays the menu song again when the plugin is switched on or off, so the
-## change is heard at once.
+## Quiet intro plugin: SKIDTITL.KMS's stuck note-on DF 7B 79 (note 123, the
+## MT-32 whine) becomes a note-off; _menu_song makes the host replay the song.
 
 const SONG := "SKIDTITL.KMS"
 const EVENT := [0xDF, 0x7B, 0x79]

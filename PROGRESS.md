@@ -91,13 +91,13 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Plugins page from the Options menu: each plugin switched on or off live and saved; one with settings asks Switch, Settings or Back
   - Live switching: everything a plugin registered or changed taken back when it goes off; sim and track plugins switch only outside a race
   - Plugin settings screen: bool, choice and integer range options in settings.cfg; race options recorded in replays and .TRX sidecars
-  - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas
+  - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas, the evaluation's statistics
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and tick values on 63 per-tick bits, recorded in replays; input hooks and filters
   - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
-  - Plugin cameras after the original's four, each acting as an original mode so none is recorded
-  - Split screen: a plugin's second player drives the opponent's car, drawn as a second view of the race
+  - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered
+  - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
   - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
   - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
@@ -110,7 +110,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Sample plugin (docs/plugin_sample/) and examples (docs/plugin_examples/), outside the search paths
+  - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check

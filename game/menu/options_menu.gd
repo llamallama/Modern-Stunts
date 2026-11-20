@@ -1,34 +1,7 @@
 class_name OptionsMenu
 extends RefCounted
-## run_option_menu (asmorig/seg000.asm): the screen cleared to colour 9 (word_407FA) with MISC's
-## "gstu" and "gver" in shadowed text at rows 6 and 16, then MISC's "mop" as a kind 2 dialog, shown
-## again after each pick until Done or Esc. Music (do_mof_restext) and Sound effects
-## (do_sonsof_restext) switch audioflag2 and audioflag6 (Game.sound's audio_toggle_flag2/6; config "music"
-## and "sound_effects" keep what they returned, 1 on)
-## and say so for a moment ("mon"/"mof", "son"/"sof" as kind 4 dialogs); Exit to Dos
-## (do_dos_restext) asks and quits on Yes.
-## Load Replay: the .RPL file dialog (MAIN.RES "rep"; the folder in config "replay_dir", byte_3B85E,
-## the name picked in "replay_name"),
-## "Please Wait..." at row 0x96 and file_load_replay; run returns the ReplayFile (run_option_menu's 1)
-## for the menus to play, else null.
-## Controls (a deviation): the Controls pages (ControlsMenu, screen "controls": every action's keys,
-## and what plugins add there) in place of MISC "mid" and do_key/joy/mou_restext. Graphics (a
-## deviation): the Graphics page (GraphicsMenu, screen "graphics": Fullscreen on / off) in place of
-## the graphics levels (show_graphic_levels_menu; the game has no detail settings); greyed without it.
-## The selection starts on Controls, as the original's (on Music while Controls is greyed: without
-## the "controls" screen).
-## Sound card (a deviation, the user's choice): a button after Sound effects, "Sound card: AdLib" or
-## "Sound card: MT-32", switching Game.sound live (Game.switch_card) and starting the menu song again;
-## greyed on AdLib without MT-32 ROMs (Sound.mt32_roms). The cards are Game.sounds' backends, which
-## plugins add to: the button goes to the next one there (SoundRegistry.next_backend), greyed when none.
-## A mop button with a "label" shows it in place of mop's (Controls for "Driving input device",
-## Graphics for "Set graphic level", which sits under Controls).
-## Music, Sound effects and the card are kept in user://settings.cfg (Game.settings).
-## The buttons are Menus.options_shown: Menus.options_buttons, which plugins add to, with only the first
-## Menus.OPTIONS_CAP plugin buttons (the rest in the Extras menu, Menus.extras_entries, so the box never
-## leaves the screen); when any plugin is found Plugins (PluginsPage, screen "plugins"; not in the
-## original) sits just above Done, and the box keeps the top of the original's box. With the
-## original's buttons alone the menu is as above.
+## run_option_menu (seg000.asm): the "mop" dialog over the gstu/gver screen;
+## Controls, Graphics, Sound card, plugin buttons and Plugins are deviations.
 
 const BACK_COLOUR := 9  # word_407FA
 
@@ -102,7 +75,7 @@ func run(config: Dictionary) -> Variant:
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
-						_draw_back(misc)  # "Please Wait..." gone before the refusal (not in the original, which has none)
+						_draw_back(misc)  # "Please Wait..." gone first (not in the original)
 						await menus.replay_refused(replay)
 						_draw_back(misc)
 					elif replay != null:
@@ -126,7 +99,7 @@ func run(config: Dictionary) -> Variant:
 	return null
 
 
-## The screen cleared to BACK_COLOUR, MISC's "gstu" and "gver" shadowed at rows 6 and 16.
+## Cleared to BACK_COLOUR, MISC's "gstu" and "gver" shadowed at rows 6 and 16.
 func _draw_back(misc: ResFile) -> void:
 	var video := screen.video
 	video.reset_clip()
@@ -136,9 +109,8 @@ func _draw_back(misc: ResFile) -> void:
 		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 
 
-## The dialog's text: mop's text up to its first button, then each of Menus.options_shown (those
-## there are appended to `shown`): mop's own by index, the sound card's, the Plugins button, a
-## plugin's label. With the original's buttons alone it is _with_card's text.
+## The dialog's text: mop's up to its first button, then each shown button
+## (appended to `shown`); the original's buttons alone give _with_card's text.
 func _text(mop: String, shown: Array[Dictionary]) -> String:
 	var parts := mop.split("[")
 	var out := parts[0]
@@ -171,8 +143,8 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 	return out
 
 
-## The dialog's top: centred (show_dialog's -1), except that with buttons other than the original's
-## the box keeps their box's top, so those stay where they are (centred if it would not fit).
+## The dialog's top: centred, but with non-original buttons the original box's
+## top, so those stay put (centred if the box would not fit).
 func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
 	if text == plain:
@@ -181,8 +153,8 @@ func _top(text: String, mop: String) -> int:
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
 
-## A button greyed: as it says, the sound card's on AdLib without MT-32 ROMs, and a plugin's one
-## without a run Callable always.
+## Greyed: Controls/Graphics without their screen, the card with no other
+## backend, a plugin's button without a run Callable, else its "greyed".
 func _greyed(button: Dictionary) -> bool:
 	if button.get("id", "") in ["controls", "graphics"] and not button.has("greyed"):
 		return not menus.screens.has(button["id"])
@@ -194,7 +166,7 @@ func _greyed(button: Dictionary) -> bool:
 	return bool(menus.entry_call(button, "greyed")) if greyed is Callable else bool(greyed)
 
 
-## One of the game's own buttons (mop's, the sound card's, Plugins), which need no run.
+## The game's own buttons (mop's, the sound card's, Plugins) need no run.
 static func _core(button: Dictionary) -> bool:
 	return button.has("mop") or button.get("id", "") in ["card", "plugins"]
 
@@ -211,7 +183,7 @@ func _card_label() -> String:
 	return menus.game.sounds.label(menus.game.sound_card)
 
 
-## mop with the sound card button after its third one (Sound effects): the original's buttons' text.
+## mop with the sound card button after its third (Sound effects).
 func _with_card(text: String) -> String:
 	var at := -1
 	for i in 4:

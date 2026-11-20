@@ -1,11 +1,6 @@
 extends HeadlessTool
-## Leak check: runs the same race ROUNDS times (default 6) and the 3D intro's drive as often, each from
-## files loaded afresh as the game does (TrackMap, cars, opponent), and counts the engine's objects
-## (Performance.OBJECT_COUNT) after each round once its race and intro are dropped. Fails (exit 1) when
-## the count after the last round is above the count after the second (the first fills caches), as it was
-## while CarSim and CarWheels held each other and every finished race stayed. Measured between rounds,
-## never at exit. Env: STUNTS_DIR (trailing slash), TICKS (each race's and intro's ticks, default 600),
-## OPP (the opponent driver, default 1; 0 none).
+## Runs a race and the intro drive several times; fails when the object count
+## after the last round is above the second's (the first fills caches).
 
 
 func _init() -> void:
@@ -27,8 +22,7 @@ func _init() -> void:
 	finish(1 if grew > 0 else 0)
 
 
-## One race of `ticks` ticks (accelerating from the start line, left as the menus leave it) and one
-## intro drive as long; "" or what could not be loaded.
+## One race and one intro drive of `ticks` each; "" or what could not load.
 func _round(dir: String, ticks: int, opp: int) -> String:
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var track := Track.load_file(dir + "DEFAULT.TRK")
@@ -44,7 +38,7 @@ func _round(dir: String, ticks: int, opp: int) -> String:
 			return "cannot read opponent %d" % opp
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var race := Race.new(map, car, driver, opp_car)
-	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, waiting there
+	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
 	var col := 15
 	var row := 15
 	var angle := 512

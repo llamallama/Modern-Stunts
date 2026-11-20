@@ -1,14 +1,7 @@
 class_name Soundboard
 extends Control
-## --soundboard (debug): the race's sounds outside the game. A Race on the track (--track, --car) runs
-## at the game's tick rate with no input, the car standing at the start line, and the original's
-## Sound plays it as in the game. The board sets, for the sound only, the engine's rpm and the bits
-## of field_CF (1 the engine runs: audio_carstate stops its sound without it; 2 road, 4 dirt tyres),
-## and adds the tick's sounds: a wall hit and a hard landing (update_player_state's audio_unk3 with
-## field_CF | 0x10 / 0x20) and a crash (update_crash_state's audio_function2_wrap). With the opponent
-## (OPP1) its car drives its route as in a race. The menus' songs (Sound.play_song,
-## file_load_audiores) play over it. The sound card (--sound) switches while it runs: a new Sound with
-## that driver, the race restarted.
+## --soundboard (debug): a standing race with no input, its sound driven by the
+## board's rpm and field_CF bits (1 engine, 2 road, 4 dirt), plus menu songs.
 
 var _dir := ""
 var _flags := {}
@@ -39,7 +32,7 @@ func _ready() -> void:
 	get_window().size_changed.connect(_scale_to_window)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color(0.3, 0.3, 0.3)  # Godot's default clear colour: the buttons stand out on it
+	bg.color = Color(0.3, 0.3, 0.3)  # Godot's default clear colour
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var car_id := str(_flags.get("car", "COUN"))
@@ -57,7 +50,7 @@ func _ready() -> void:
 	_rpm.grab_focus()
 
 
-## A new Sound with the driver of `card` ("ad", "mt"; the AdLib if the MT-32 cannot start), on a new race.
+## `card` "ad" or "mt"; falls back to the AdLib when the MT-32 cannot start.
 func _switch_card(card: String) -> void:
 	_player.stop()
 	_sound.end_race()
@@ -72,8 +65,7 @@ func _switch_card(card: String) -> void:
 		b.set_pressed_no_signal(b.text == ("MT-32" if _sound.driver == "mt15" else "AdLib"))
 
 
-## Everything (text, switches, buttons) scaled with the window, which the window manager may resize
-## after the start: 720 rows show it at twice its size.
+## Scaled 1x per 720 window rows; the window manager may resize after start.
 func _scale_to_window() -> void:
 	get_window().content_scale_factor = maxf(1.0, get_window().size.y / 720.0)
 
@@ -176,7 +168,7 @@ func _build_ui(car_id: String) -> void:
 		_new_race())
 	box.add_child(race_row)
 
-	# buttons, not a dropdown: its popup window logs signal errors in Godot 4.4
+	# buttons: a dropdown's popup logged signal errors in Godot 4.4
 	var cameras := HBoxContainer.new()
 	cameras.add_theme_constant_override("separation", 12)
 	var camera_label := Label.new()
@@ -212,7 +204,7 @@ func _add_button(parent: Node, text: String, pressed: Callable, width := 180) ->
 	parent.add_child(b)
 
 
-## A hard switch (not the menus' fade): the playing song stops at once, then the next one loads.
+## A hard switch, not the menus' fade.
 func _play_song(part: String) -> void:
 	_stop_song()
 	_sound.play_song("skid" + part.to_lower(), "skidms", part)
@@ -222,7 +214,7 @@ func _stop_song() -> void:
 	_sound.stop_song_now()
 
 
-## A new race: the car at the start line (as game/tools/sound_wav.gd places it), racing at once.
+## The car at the start line as tools/sound_wav.gd places it, racing at once.
 func _new_race() -> void:
 	if _sound == null:
 		return
@@ -254,7 +246,7 @@ func _process(delta: float) -> void:
 		_tick()
 
 
-## One game tick with the board's settings, for the sound only: the sim keeps its own rpm and field_CF.
+## The board's rpm and field_CF reach the sound only, not the sim.
 func _tick() -> void:
 	_race.camera.mode = _camera_mode
 	_race.step(0)

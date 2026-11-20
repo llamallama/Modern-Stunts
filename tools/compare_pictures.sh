@@ -1,6 +1,6 @@
 #!/bin/bash
-# compare_pictures.sh A B: every .png under A against the same path under B, pixel by pixel (sizes first).
-# Prints MISSING / SIZE / DIFF lines and a count; exits 1 if anything differs.
+# compare_pictures.sh A B: every .png under A against the same path under B,
+# pixel by pixel; prints MISSING / SIZE / DIFF lines, exits 1 if any differ
 A=$1; B=$2; n=0; bad=0
 while IFS= read -r f; do
   n=$((n+1)); g="$B/${f#$A/}"

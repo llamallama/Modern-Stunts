@@ -1,12 +1,7 @@
 class_name PlayerBindings
 extends BindingSource
-## A player's binding source for the Controls pages (ControlsMenu.edit, from Player 1 controls, or
-## Keys and buttons without another player; the split screen plugin's Player 2 controls through its
-## p2_bindings.gd): each action's keyboard keys (ControlsMenu.KeyBindings) and controller buttons and
-## stick directions (PadBindings; none in a scripted launch) on one page, a key shown "Key: Up", a
-## button "Pad: LB". Add: one box takes a key or a button, whichever comes first (Esc or 5 seconds of
-## nothing: as it was). Another player's copies of actions (add_action's "mirrors") are left to their
-## own pages. No flags or env vars.
+## One Controls page for a player's keys ("Key: Up") and controller buttons
+## ("Pad: LB"); one box takes whichever comes first. Mirrors excluded.
 
 const KEY := "key:"
 const PAD := "pad:"
@@ -22,9 +17,10 @@ func _init(router: InputRouter, controllers: Controllers) -> void:
 	player = 1
 
 
-## "Player 1 controls" while another player's copies of actions are there, else "Keys and buttons".
+## "<name> controls" while a plugin names player 1, else "Keys and buttons".
 static func page_title(router: InputRouter) -> String:
-	return "Player 1 controls" if router.has_mirrors() else "Keys and buttons"
+	var label := router.player_label(1)
+	return label + " controls" if label != "" else "Keys and buttons"
 
 
 func actions_in(group: String) -> PackedStringArray:
@@ -75,12 +71,12 @@ func reset_actions(actions: PackedStringArray) -> void:
 		pads.reset_actions(actions)
 
 
-## Actions `a` and `b` both on `binding` clash: always on a key, on a button as PadBindings.clashes.
+## Always on a key; on a button as PadBindings.clashes.
 func clashes_on(a: String, b: String, binding: String) -> bool:
 	return pads.clashes(a, b) if binding.begins_with(PAD) and pads != null else true
 
 
-## The key or the button pressed first ("" for Esc or none in time), a button once let go.
+## "" for Esc or nothing in time; a button returns once let go.
 func capture(menu: ControlsMenu, action: String) -> String:
 	var screen := menu.screen
 	var ask := "Press a key or a button." if pads != null else "Press a key."

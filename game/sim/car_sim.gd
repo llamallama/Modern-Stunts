@@ -1,10 +1,7 @@
 class_name CarSim
 extends RefCounted
-## One car of a race (the original's CARSTATE with its SIMD), fixed step (TICKS_PER_SECOND), no
-## scene-tree dependencies: engine, steering, grip (update_car_speed, upd_statef20_from_steer_input,
-## update_grip), the wheels and collisions of update_player_state (CarWheels), its path guide
-## (TrackGuide) and its crash and finish. What the cars share is in `state` (RaceState); Race steps
-## the cars in update_gamestate's order.
+## One car of a race (CARSTATE with its SIMD): player_op and opponent_op with
+## update_car_speed, update_grip and update_crash_state, at a fixed step.
 
 const TICKS_PER_SECOND := 20
 const INPUT_ACCELERATE := 1
@@ -25,17 +22,11 @@ var car: CarData
 var automatic := true
 ## The race's shared state (the same object for every car of a race).
 var state: RaceState
-## update_crash_state's / update_player_state's MplayerFlag: 0 the player, 1 the opponent.
+## MplayerFlag: 0 the player, 1 the opponent.
 var is_opponent := false
-## A second player drives the opponent's car (a plugin's SimRegistry.drive_opponent; never in the
-## original): player_op with the player's rules (its guide, penalties, finish check, grip and
-## brakes), its times kept as the opponent's (field_144, game_oEndFrame) plus its own penalty.
+## A second player drives the opponent's car (drive_opponent, not original):
+## the player's rules, times kept as the opponent's plus its own penalty.
 var human := false
-## Both cars of a race with a second player (SimPlugins.attach_to; never in the original): the slide
-## angle a bump leaves (wheel_angle36) eases to 0 from either side. The original's sar keeps one of
-## -1 to -15 for good, and the car then turns with the wheel straight; a computer opponent seldom
-## bumps the player, two players often.
-var two_players := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -56,25 +47,24 @@ var on_ground := true  # some wheel touches the ground (car_sumSurfAllWheels != 
 
 # Steering and grip state (names follow restunts' CARSTATE).
 var steering_angle := 0  # steering wheel, +-240; positive turns right
-var front_wheel_angle := 0  # car_40MfrontWhlAngle, a quarter of it is the wheel angle in 1/1024 turns
-var wheel_angle36 := 0  # car_36MwhlAngle: direction of travel relative to the body while sliding
+var front_wheel_angle := 0  # car_40MfrontWhlAngle: 4x the wheel angle in 1/1024 turns
+var wheel_angle36 := 0  # car_36MwhlAngle: travel direction relative to the body
 var angle_z := 0  # body rotation relative to the wheels during a large slide
 var sliding := false
 
 ## Collision data; null means open, level ground.
 var track_map: TrackMap
-## Per wheel surface type (TrackMap.ROAD ...), front left, front right, rear right, rear left.
+## Surface per wheel (TrackMap.ROAD ...): front left, front right, rear right,
+## rear left.
 var surface_whl: Array[int] = [1, 1, 1, 1]
-## 0 = running, 1 = crashed into something, 2 = fell in water.
+## 0 running, 1 crashed into something, 2 fell in water, 3 finished.
 var crash_state := 0
-## car_is_braking: set by update_car_speed while the brake input is held; lights the brake lights.
+## car_is_braking: the brake input is held (update_car_speed); the brake lights.
 var is_braking := false
 ## field_C8: the car touched the other one and has not moved freely since.
 var touching := false
-## car_is_accelerating, car_speeddiff (speed2 now minus the tick before), car_demandedGrip,
-## car_surfacegrip_sum (update_grip), field_42 (the slide's cut of the wheel angle, within
-## update_grip) and field_CF (sound: bit 0 the engine runs, set each tick by player_op and
-## opponent_op, 2 and 4 tyre marks, 0x10 a wall, 0x20 a hard landing).
+## car_is_accelerating, car_speeddiff, car_demandedGrip, car_surfacegrip_sum,
+## field_42, field_CF (1 engine, 2/4 tyre marks, 0x10 wall, 0x20 hard landing).
 var is_accelerating := false
 var speed_diff := 0
 var demanded_grip := 0
@@ -83,10 +73,8 @@ var slip := 0
 var skid := 0
 ## oppnentSped[0] of the opponent's driver (update_car_speed).
 var opponent_sped0 := 0
-## Test hook: called with -1 just before player_op's update_car_speed (the input in `tick_input`;
-## game/tools/test_opponent_diff.gd's RPL mode), 0 just before and 1 just after the part of the tick
-## that is the original's update_player_state (game/tools/test_physics_diff.gd), and with 2 just before
-## the rest of player_op, TrackGuide.tail (game/tools/test_guide_diff.gd).
+## Test hook (game/tools/test_*_diff.gd): -1 before update_car_speed, 0 and 1
+## around update_player_state, 2 before TrackGuide.tail.
 var tick_hook := Callable()
 var tick_input := 0
 var crash_why := ""  # which check fired, for debugging
@@ -95,35 +83,32 @@ var wheels := CarWheels.new(self)
 var guide := TrackGuide.new()
 ## state.game_pEndFrame / game_oEndFrame: the frame of the crash or finish.
 var crash_frame := 0
-## The finish time: game_total_finish for the player (with the penalty), field_144 for the opponent.
+## The finish: game_total_finish (with the penalty) or the opponent's field_144.
 var finish_frame := 0
-## Wheel contact point heights (world units, y up) and vertical speeds (car_rc1, 1/64 units
-## per tick, positive = falling).
+## Wheel contact heights (world units) and fall speeds (car_rc1, 1/64 units per
+## tick, positive falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var wheel_fall: Array[int] = [0, 0, 0, 0]
-## Body tilt in radians: pitch is positive nose up, roll is the original's minusRotate z
+## Body tilt in radians: pitch positive nose up, roll is minusRotate z
 ## (negative when the left side is higher).
 var pitch := 0.0
 var roll := 0.0
-## The race's plugin side (SimPlugins; null without plugins: the routines run directly). Wired
-## routines go through its Callables (SimRegistry.ROUTINES).
+## The race's SimPlugins, whose Callables run the wired routines; null without
+## plugins, when the routines run directly.
 var plugins: SimPlugins
-## Plugins' own values for this car: plugin id -> its Dictionary (data_of), its attachments
-## (SimPlugins.attach) and the damage contacts added (SimPlugins); plain values, kept by the state
-## copies, cleared by reset. The original never reads them.
+## Plugins' values for this car (id -> data_of's Dictionary), attachments and
+## damage: kept by state copies, cleared by reset, never read by the original.
 var plugin_data := {}
 var attachments: Array = []
 var damage := 0
-## A plugin's scale of the grip the tyres give (update_grip's car_surfacegrip_sum), 256 = 1x: the
-## original's path (no other arithmetic) unless a plugin sets it (set_grip); with grip_ticks > 0
-## it goes back to grip_back once that many racing ticks have ended (SimPlugins.tick_end). Kept by the
-## state copies, back to 1x at reset.
+## A plugin's scale of car_surfacegrip_sum (set_grip), 256 = 1x; with grip_ticks
+## > 0 it returns to grip_back after that many ticks (SimPlugins.tick_end).
 var grip_scale := 256
 var grip_ticks := 0
 var grip_back := 256
 
-# Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north.
-# The heading is in 1/1024 turns; 0 faces north and positive turns right.
+# Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north
+# heading_units: 1/1024 turns, 0 north, positive turns right.
 var position := Vector3.ZERO
 var heading_units := 512
 
@@ -133,7 +118,7 @@ var yaw: float:
 		return heading_units * TAU / TWO_PI_UNITS
 
 
-## A car on its own gets its own RaceState (pictures, tools); Race gives every car the same one.
+## A car on its own gets its own RaceState; Race gives its cars the same one.
 func _init(car_data: CarData, race_state: RaceState = null) -> void:
 	car = car_data
 	state = race_state if race_state != null else RaceState.new()
@@ -192,17 +177,16 @@ func reset(pos: Vector3, heading: float) -> void:
 	_reset_wheels()
 
 
-## init_carstate_from_simd (restunts.c): the wheels at posY = hillHeightConsts[hillFlag] without
-## looking at the ground (reset probes it and finds 1 on the start tile), car_posWorld1.ly = posY + 512,
-## plus `lift` (1/64 units; the start sequence puts the car 0x580 up on the truck's deck).
+## init_carstate_from_simd: wheels at hillHeightConsts[hillFlag], unprobed;
+## `lift` in 1/64 units (the start sequence's 0x580: on the truck's deck).
 func stand_at_start(lift := 0) -> void:
 	if track_map == null:
 		return
 	stand_at(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0, lift)
 
 
-## init_carstate_from_simd's height: the wheels at `height` (world units), car_posWorld1.ly 512 above
-## (1/64 units) plus `lift`.
+## init_carstate_from_simd's height: wheels at `height` (world units), the body
+## 512 above (1/64 units) plus `lift`.
 func stand_at(height: int, lift := 0) -> void:
 	var hill := float(height)
 	for i in 4:
@@ -226,10 +210,8 @@ func mph() -> float:
 	return speed2 / 256.0
 
 
-## The grip the tyres give scaled by `scale` / 256 (0 none, 256 the original's, 512 twice): for
-## `ticks` racing ticks then back to the scale before (a skid on oil), or with ticks 0 lasting: from
-## now on, or, while a timed one runs, once it has passed (what it goes back to). For plugins
-## (SimPlugins counts the ticks); the opponent slides under it too (update_grip).
+## Grip times `scale` / 256 for `ticks` racing ticks, or lasting with ticks 0
+## (after a running timed one ends). For plugins; docs/plugins/simulation.md.
 func set_grip(scale: int, ticks := 0) -> void:
 	scale = maxi(0, scale)
 	if ticks > 0:
@@ -239,20 +221,19 @@ func set_grip(scale: int, ticks := 0) -> void:
 		grip_scale = scale
 	else:
 		grip_back = scale
-		if grip_ticks == 0:  # a timed one running keeps its scale until it passes
+		if grip_ticks == 0:  # a running timed one keeps its scale until it ends
 			grip_scale = scale
 
 
-## Plugin `id`'s Dictionary of values for this car (plugin_data), made when first asked for.
+## Plugin `id`'s Dictionary for this car (plugin_data), made on first ask.
 func data_of(id: String) -> Dictionary:
 	if not plugin_data.has(id):
 		plugin_data[id] = {}
 	return plugin_data[id]
 
 
-## player_op (seg001.asm) from the input bits, with `other` the other car of the race (null: none).
-## `caller_si`: the SI update_gamestate holds when it calls player_op (80; a state copy's index on the tick
-## it keeps one; the distance to the start line in the start sequence), which update_grip leaves on the stack.
+## player_op (seg001.asm); `other`: the other car or null; `caller_si`: the SI
+## of update_gamestate's call, which update_grip leaves on the stack.
 func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 	guide.begin_tick()
 	skid = 1  # field_CF: the engine runs, no tyre marks yet this tick
@@ -271,7 +252,7 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		_update_speed(input)
 	else:
 		plugins.update_car_speed.call(self, input)
-	if state != null:  # update_car_speed's words left where update_player_state's contact distances go
+	if state != null:  # update_car_speed's words left under the contact distances
 		state.residue_grip[0] = _s16(last_rpm)
 		state.residue_grip[1] = _s16(speed)
 		state.residue_grip[2] = _s16(gear_ratio)
@@ -294,13 +275,11 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		tick_hook.call(2)
 	if state != null and not is_opponent:
 		state.trav_dist += speed2  # update_gamestate: game_travDist
-	elif state != null and two_players:
-		state.o_trav_dist += speed2
 	guide.tail(self)
 
 
-## The words update_grip leaves in that window: the caller's SI, then the operands of its first long
-## multiply, and when sliding those of its long division (Chocolate's update_legacy_grip_stack_words).
+## What update_grip leaves there: the caller's SI, then its long multiply's and
+## divide's operands (Chocolate's update_legacy_grip_stack_words).
 func _grip_residue(speed_before: int, speed2_before: int, caller_si: int) -> void:
 	var r := state.residue_grip
 	r[3] = _s16(caller_si)
@@ -326,12 +305,12 @@ func _grip_residue(speed_before: int, speed2_before: int, caller_si: int) -> voi
 	r[2] = _s16(square >> 16)
 
 
-## update_player_state: the wheels and the collisions with the other car and the track's objects.
+## update_player_state: the wheels, then collisions with the car and objects.
 func _update_player_state(other: CarSim) -> void:
 	wheels.move(other)
 	if state.input_mode == 2:
-		# the intro's drive jumps from loc_1620A to loc_16840: no objects, other car, sounds, top
-		# points or car_sumSurfAllWheels (init_carstate_from_simd's 4 stays)
+		# the intro jumps from loc_1620A to loc_16840: no objects, other car, sounds,
+		# top points or car_sumSurfAllWheels (init_carstate_from_simd's 4 stays)
 		if tick_hook.is_valid():
 			tick_hook.call(1)
 		return
@@ -343,7 +322,7 @@ func _update_player_state(other: CarSim) -> void:
 		state.sound_events.append([RaceState.SOUND_HIT, 1 if is_opponent else 0, skid])
 	if tick_hook.is_valid():
 		tick_hook.call(1)
-	# loc_16428: the player's jumps (all four wheels off the ground after some touched it)
+	# loc_16428: the player's jumps (all wheels off after some touched the ground)
 	var was_on_ground := on_ground
 	on_ground = false
 	for surface in surface_whl:
@@ -351,16 +330,10 @@ func _update_player_state(other: CarSim) -> void:
 			on_ground = true
 	if not is_opponent and not on_ground and was_on_ground and state != null:
 		state.jump_count += 1
-	elif is_opponent and two_players and not on_ground and was_on_ground and state != null:
-		state.o_jump_count += 1
 
 
-## opponent_op (seg001.asm): the computer driver. It steers at its guide point (car_vec_unk3, moved
-## on along its route when it is near or far off to the side), or between that point and one beside
-## it (car_vec_unk4 / 5) when the player is close ahead, which also sets "Opponent Near"
-## (state.field_45E); it accelerates up to the route piece's target speed and brakes above it, when
-## sliding or when its grip is short; then the car moves as the player's does (update_car_speed,
-## update_grip, update_player_state) and it finishes when it is past the start line after a lap.
+## opponent_op (seg001.asm): the computer driver steers at its guide point,
+## pedals to the piece's target speed, then moves as the player's car does.
 func opponent_op(player: CarSim) -> void:
 	var max_turn := 8 if state.fps == 20 else 0x10  # var_14
 	var slow_step := 1 if state.fps == 20 else 2  # var_10
@@ -454,10 +427,8 @@ func opponent_op(player: CarSim) -> void:
 		plugins.finish_check.call(self)
 
 
-## opponent_op from loc_148B3 to loc_148C7: what the opponent steers at. Its guide point, unless the
-## player is close (within 0x5A up, 0xB4 to the side, 0x258 ahead and 0xB4 behind, in the opponent's
-## axes): then halfway to the point beside it on the side away from the player, and "Opponent Near"
-## (1 or 2 by that side) while the player is no more than 0x4E behind and not crashed.
+## loc_148B3 to loc_148C7: the guide point, or with the player close halfway to
+## the point beside it away from the player; sets opponent_near (field_45E).
 func _opponent_aim(player: CarSim, me: Vector3i, pl: Vector3i, to_car: PackedInt32Array) -> Vector3i:
 	var target := guide.point
 	if state.input_mode == 2:
@@ -479,17 +450,17 @@ static func _half(sum: int) -> int:
 	return _s16(sum >> 1)
 
 
-## car_posWorld1 >> 6: the body's position in whole world units, as the original's words.
+## car_posWorld1 >> 6: the body's position in whole world units, as words.
 func _pos64() -> Vector3i:
 	return Vector3i(_s16(floori(wheels.body.x) >> 6), _s16(floori(wheels.body.y) >> 6), _s16(floori(wheels.body.z) >> 6))
 
 
-## restunts upd_statef20_from_steer_input: the steering wheel moves a speed
-## dependent amount per tick towards the pressed side and back to center.
+## upd_statef20_from_steer_input: the steering wheel moves a speed dependent
+## amount per tick towards the pressed side and back to center.
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
 	var base := (speed2 >> 10) & 0xFC
-	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE  # steerWhlRespTable_ptr
+	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE
 	var response: int = table[base + steer_input]
 	var si := response
 	if si > 0:
@@ -512,11 +483,8 @@ func _update_steering(steer_input: int) -> void:
 	steering_angle = di
 
 
-## update_grip (seg001.asm): grass slows the car; the grip the turn asks for (car_demandedGrip) against
-## what the tyres give (car_surfacegrip_sum). For the player (the routine's flag 1) the steering wheel
-## becomes the front wheel angle, cut back while sliding, and the slide turns the body (car_angle_z);
-## the opponent's front wheels follow its steering angle directly (and it slides only under a
-## plugin's grip scale, set_grip: not the original's, never in a vanilla race).
+## update_grip (seg001.asm): grass, demanded grip against the tyres', the
+## player's slide; the opponent slides only under set_grip, never in vanilla.
 func _update_grip() -> void:
 	if not on_ground:  # car_sumSurfAllWheels
 		front_wheel_angle = 0
@@ -538,7 +506,7 @@ func _update_grip() -> void:
 	grip_sum = combined
 	if not is_opponent or human:
 		# with the wheel straight the heading eases onto the nearest quarter turn
-		# (the low byte of car_rotate.x, which is minus our heading)
+		# (car_rotate.x's low byte; car_rotate.x is minus our heading)
 		if steering_angle == 0:
 			var off := heading_units & 0xFF
 			if off > 0x7F:
@@ -581,9 +549,8 @@ func _update_grip() -> void:
 				wheel_angle36 = 0
 	else:
 		if grip_scale != 256 or sliding:
-			# not the original's: under a plugin's grip (set_grip) the opponent slides as the player
-			# does (the slip's speed loss and skid bits); its sliding is never set in a vanilla race,
-			# so this branch never runs there, and it goes back to false with the 1x grip
+			# not the original's: under set_grip the opponent slides as the player does;
+			# never reached in a vanilla race
 			sliding = grip_scale != 256 and _s16(demanded) > combined
 			if sliding:
 				slip = _s16(initial - _slide_wheel(initial, combined, speed8))
@@ -591,10 +558,7 @@ func _update_grip() -> void:
 		if angle_z != 0:
 			angle_z = _s16(angle_z * 15) >> 4
 	if wheel_angle36 != 0 and angle_z == 0:
-		if two_players and wheel_angle36 < 0:
-			wheel_angle36 = -(_s16(-wheel_angle36 * 15) >> 4)  # towards 0, as a positive one goes
-		else:
-			wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
+		wheel_angle36 = _s16(wheel_angle36 * 15) >> 4
 	if angle_z != 0:
 		wheel_angle36 = _s16(wheel_angle36 - angle_z)
 	if sliding:
@@ -614,10 +578,10 @@ func _update_grip() -> void:
 	slip = 0
 
 
-## update_grip's wheel angle while sliding: what the given grip allows at this speed, a quarter of
-## the way back to the turn asked for.
+## update_grip's sliding wheel angle: what the grip allows at this speed, a
+## quarter of the way back to the turn asked for.
 static func _slide_wheel(initial: int, combined: int, speed8: int) -> int:
-	# __aFldiv with the product pushed first, so it is the divisor: (combined << 8) / speed8^2
+	# __aFldiv with the product pushed first, so it is the divisor
 	var square := speed8 * speed8
 	var wheel := _s16(int((combined << 8) / square) if square != 0 else 0)
 	if initial < 0:
@@ -634,12 +598,12 @@ func _grass_wheels() -> int:
 	return grass
 
 
-## update_grip's grass slowdown of `v` with `grass` wheels on grass (grassDecelDivTab).
+## update_grip's slowdown with `grass` wheels on grass (grassDecelDivTab).
 static func _grass_slowed(v: int, grass: int) -> int:
 	return (v - v / GRASS_DECEL_DIV[grass]) & 0xFFFF
 
 
-## The sum of SIMD.sliding over the four wheels' surfaces (car_surfacegrip_sum's operand).
+## SIMD.sliding summed over the wheels' surfaces (for car_surfacegrip_sum).
 func _surface_grip() -> int:
 	var total := 0
 	for surface in surface_whl:
@@ -647,21 +611,18 @@ func _surface_grip() -> int:
 	return total
 
 
-## A signed 16 bit word, as the original's arithmetic keeps it (CarWheels, Debris and IntroDrive use it
-## too).
+## A signed 16 bit word, as the original's arithmetic keeps it.
 static func _s16(v: int) -> int:
 	v &= 0xFFFF
 	return v - 0x10000 if v >= 0x8000 else v
 
 
-## The end of update_player_state: the other car (when there is an opponent), the solid objects on
-## the car's tile, the warning sign there and the start gate posts. A hit returns before the new pose
-## is stored (and before field_C8 is cleared).
+## The end of update_player_state: the other car, the tile's objects, sign and
+## gate posts. A hit returns before the new pose is stored and field_C8 cleared.
 func _hit_objects(other: CarSim = null) -> void:
 	if other != null and (_touches(other) if plugins == null else plugins.touches.call(self, other)):
-		# car_car_coll_detect_maybe: the first tick of a touch (field_C8 still clear) trades speed and
-		# direction (car_car_speed_adjust_maybe, on the stored pose: car_rotate is not updated yet), and a
-		# hard one wrecks both cars
+		# a touch's first tick (field_C8 clear) trades speed and direction on the old
+		# pose (car_rotate is not updated yet); a hard one wrecks both cars
 		wheels.undo_pose()
 		if not touching and (_car_car_speed_adjust(other) if plugins == null else plugins.car_car_speed_adjust.call(self, other)):
 			if plugins == null:
@@ -690,7 +651,7 @@ func _hit_objects(other: CarSim = null) -> void:
 	if index != 0xFF and not state.signs_hit[index]:
 		if (_collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos) if plugins == null else plugins.collides.call(self, p, TrackMap.SIGN_BOX, track_map.signs[index].pos)):
 			state.signs_hit[index] = true
-			# state_op_unk(sign + 2, -car_rotate.x, speed2 * 0x580 / 0x3C00); our heading is -car_rotate.x
+			# state_op_unk(sign + 2, -car_rotate.x, ...); our heading is -car_rotate.x
 			state.debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
@@ -704,8 +665,8 @@ func _hit_objects(other: CarSim = null) -> void:
 	touching = false  # field_C8, cleared with the new pose
 
 
-## car_car_coll_detect_maybe for this car at its new pose against `other` where it stands: the two
-## collision boxes, each turned by its car's rotation.
+## car_car_coll_detect_maybe at the new pose against `other`: both collision
+## boxes, each turned by its car's rotation.
 func _touches(other: CarSim) -> bool:
 	var p := _pos64()
 	var o := other._pos64()
@@ -722,8 +683,8 @@ func _touches(other: CarSim) -> bool:
 	return _corners_in(p, own_rot, own, o, other_rot, box) or _corners_in(o, other_rot, box, p, own_rot, own)
 
 
-## The four corners of box `a` (at `pa`, turned by `ra` = rotation z, x, y) in box `b`'s axes, each
-## tested against `b`'s extent: up to its height above, within its half width and half length.
+## Whether a corner of box `a` (at `pa`, turned by `ra` = rotation z, x, y) lies
+## within box `b`: up to its height above, within its half width and length.
 static func _corners_in(pa: Vector3i, ra: Vector3i, a: Vector4, pb: Vector3i, rb: Vector3i, b: Vector4) -> bool:
 	var out := Mat14.rot_zxy(-ra.x, -ra.y, -ra.z, 0)
 	var into := Mat14.rot_zxy(rb.x, rb.y, rb.z, 1)
@@ -738,9 +699,8 @@ static func _corners_in(pa: Vector3i, ra: Vector3i, a: Vector4, pb: Vector3i, rb
 	return false
 
 
-## car_car_speed_adjust_maybe (seg001.asm), called by the car that ran into `other`: both get field_C8;
-## this car loses speed by the two cars' speed difference (at least 10), each car's sliding direction
-## becomes the angle between them, and the impact counts as a crash above 30.
+## car_car_speed_adjust_maybe, by the car that ran into `other`: it loses the
+## speed difference (at least 10); true (a crash) above 30.
 func _car_car_speed_adjust(other: CarSim) -> bool:
 	touching = true
 	other.touching = true
@@ -765,7 +725,7 @@ func _car_car_speed_adjust(other: CarSim) -> bool:
 	return impact > 0x1E
 
 
-## A difference of two headings brought once towards -0x200..0x200, as car_car_speed_adjust_maybe does.
+## A heading difference wrapped once towards -0x200..0x200, as the asm does.
 static func _turn_between(diff: int) -> int:
 	var t := _s16(diff)
 	if t >= 0x200:
@@ -775,10 +735,8 @@ static func _turn_between(diff: int) -> int:
 	return t
 
 
-## car_car_coll_detect_maybe (asmorig/seg001.asm): the car at `p` against an unrotated box at `o`, in 16 bit
-## words and the 14 bit matrices (Mat14), as the asm does. Boxes are half width, height, half length,
-## bounding radius. First the car's four corners against the box (the box's own rotation is zero, so its
-## matrices are the identity), then the box's four corners against the car's box.
+## car_car_coll_detect_maybe: the car at `p` against an unrotated box at `o`,
+## each one's corners in the other, in 16 bit words and Mat14.
 func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var own := car.collide_box
 	var reach := int(own.w) + int(box.w)
@@ -792,7 +750,7 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var box_x := int(box.x)
 	var box_z := int(box.z)
 	var box_y := int(box.y)
-	var car_matrix := Mat14.rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units, 0)  # mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0)
+	var car_matrix := Mat14.rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units, 0)
 	for i in 4:
 		var corner := Mat14.mul_vector(Vector3i(int(CORNER_X[i]) * own_x, 0, int(CORNER_Z[i]) * own_z), car_matrix) + p
 		var v := o - corner
@@ -801,7 +759,7 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var object_corners: Array[Vector3i] = []
 	for i in 4:
 		object_corners.append(o + Vector3i(int(CORNER_X[i]) * box_x, 0, int(CORNER_Z[i]) * box_z))
-	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)  # mat_rot_zxy(rot.z, rot.x, rot.y, 1)
+	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)
 	var own_y := int(own.y)
 	for i in 4:
 		var v := Mat14.mul_vector(p - object_corners[i], to_car)
@@ -810,15 +768,11 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	return false
 
 
-## The start / finish line once the car has crossed it (guide.crossings, field_CD): update_crash_state(3)
-## when the car is in front of the start tile's centre along track_angle. The player's is player_op's
-## label 0x17771 (TrackGuide.tail: car_posWorld1 >> 6 and the sum as long words), the opponent's
-## opponent_op's own (the differences and the sum cut to words). With plugins it is plugins.finish_check
-## (SimRegistry's finish_check entry), whose default is this routine.
+## After a lap (field_CD), crash(3) once ahead of the start tile's centre: the
+## player's as label 0x17771 in long words, the opponent's cut to words.
 func _finish_check() -> void:
 	if is_opponent and not human:
 		if guide.crossings != 0 and track_map != null:
-			# past the start line: in front of the start tile's centre along the track's direction
 			var vm := track_map.vm
 			var now := _pos64()
 			var angle: int = vm.get_var("track_angle")
@@ -830,7 +784,7 @@ func _finish_check() -> void:
 				else:
 					plugins.crash.call(self, 3, "finish")
 		return
-	# TrackGuide.tail reaches label 0x17771 only with its map (track_map, set up without error)
+	# TrackGuide.tail reaches label 0x17771 only with a track_map set up cleanly
 	if guide.crossings == 0:
 		return
 	var vm := track_map.vm
@@ -845,12 +799,8 @@ func _finish_check() -> void:
 			plugins.crash.call(self, 3, "start line backwards")
 
 
-## The original's update_crash_state (seg001.asm) for this car (MplayerFlag = is_opponent): 1 hit
-## something, 2 fell in water, 3 crossed the finish line, 4 the player leaves the race (Esc, the
-## replay menu, the time limit), 5 a hard hit that also stops the car. Only the player's call counts
-## towards the end of the race.
-## With plugins the callers (CarSim, CarWheels, Race.leave for every crash(4), _finish_check) go through plugins.crash
-## (SimRegistry's crash entry), whose default is this routine.
+## update_crash_state (seg001.asm): 1 a hit, 2 water, 3 the finish, 4 the player
+## leaves the race, 5 a hard hit that also stops the car.
 func crash(kind: int, why := "") -> void:
 	if crash_state != 0:
 		return
@@ -858,7 +808,7 @@ func crash(kind: int, why := "") -> void:
 	if plugins != null:
 		_crash_event(kind, why)
 	var stop := false
-	if kind == 1 or kind == 2 or kind == 5:  # update_crash_state: audio_function2_wrap
+	if kind == 1 or kind == 2 or kind == 5:  # audio_function2_wrap
 		state.sound_events.append([RaceState.SOUND_CRASH, 1 if is_opponent else 0])
 	match kind:
 		1, 5:
@@ -870,32 +820,28 @@ func crash(kind: int, why := "") -> void:
 			if not is_opponent:
 				state.impact_speed = speed2  # game_impactSpeed
 				state.end_ticks_needed = state.fps << 2
-			elif two_players:
-				state.o_impact_speed = speed2
 		2:
 			stop = true
 			crash_state = 2
 			if not is_opponent:
 				state.impact_speed = speed2
 				state.end_ticks_needed = state.fps << 2
-			elif two_players:
-				state.o_impact_speed = speed2
 		3:
 			crash_state = 3
-			# game_frame (+ game_penalty for the player) + elapsed_time1; the race runs one more second
-			# (framespersec ticks)
+			# game_frame (+ game_penalty for the player) + elapsed_time1; the race
+			# runs one more second (framespersec ticks)
 			if is_opponent:
 				finish_frame = state.game_frame + state.elapsed_time1  # state.field_144
 				if human:
 					finish_frame += guide.penalty
 				state.field_144 = finish_frame
 			else:
-				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1  # state.game_total_finish
+				finish_frame = state.game_frame + guide.penalty + state.elapsed_time1
 				state.total_finish = finish_frame
 				state.end_ticks_needed = state.fps
 		4:
-			# the player leaves the race (the replay menu's Return to Evaluation and Main Menu; the
-			# time limit): game_frame_in_sec = game_frames_per_sec = 1, the race ends at once
+			# the player leaves (replay menu, time limit): game_frame_in_sec =
+			# game_frames_per_sec = 1, the race ends at once
 			if not is_opponent:
 				state.end_ticks = 0
 				state.end_ticks_needed = 1
@@ -912,10 +858,8 @@ func crash(kind: int, why := "") -> void:
 	state.copy_stats()
 
 
-## update_car_speed (seg001.asm): gearbox (the automatic shifts only with a rear wheel on the ground),
-## the gear knob's movement, and the speed from gravity, air resistance, the engine's pull (accelerate,
-## input bit 1) or the brakes (bit 2), in the original's unsigned 16 bit words. The opponent (the
-## routine's flag 1) brakes twice as hard and loses pull by its driver's first `sped` value.
+## update_car_speed (seg001.asm): gearbox, knob, speed in unsigned 16 bit words;
+## the computer driver brakes twice as hard and loses pull by its sped[0].
 func _update_speed(input: int) -> void:
 	var knob_step := 6 if state.fps == 20 else 12
 	if engine_limiter_timer != 0:
@@ -983,7 +927,7 @@ func _update_speed(input: int) -> void:
 			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
-			# __aFlmul(delta, 0x19), __aFuldiv by the mass: an unsigned division of the 32 bit product
+			# __aFlmul(delta, 0x19), then __aFuldiv by the mass: unsigned 32 bit
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
 			if is_opponent and not human:
 				var weaker := (((0xC8 - opponent_sped0) & 0xFFFF) >> 1) & 0xFF
@@ -1029,31 +973,27 @@ func _update_speed(input: int) -> void:
 	else:
 		speed = updated
 
-	# update_rpm_from_speed: the engine follows the speed unless shifting; never below idle
+	# update_rpm_from_speed: rpm follows the speed unless shifting, never below idle
 	if not changing_gear:
 		currpm = (speed * gear_ratio) >> 16
 	if currpm < car.idle_rpm:
 		currpm = car.idle_rpm
-	if on_ground and _s16(last_rpm) > _s16(currpm):  # jle on the words and their differences: signed
+	if on_ground and _s16(last_rpm) > _s16(currpm):  # jle on words and differences: signed
 		if _s16(last_rpm - currpm) > 0x7D0:
 			if _s16(car.idle_torque * gear_ratio_shr8) > 0x2EE0:
 				engine_limiter_timer = 0x1E
 		elif _s16(currpm - last_rpm) > 0x7D0:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
-	# loc_17FBF: game_topSpeed, for either car (with a second player each its own)
-	if state != null:
-		if two_players and is_opponent:
-			if speed2 > state.o_top_speed:
-				state.o_top_speed = speed2
-		elif speed2 > state.top_speed:
-			state.top_speed = speed2
+	# loc_17FBF: game_topSpeed, for either car
+	if state != null and speed2 > state.top_speed:
+		state.top_speed = speed2
 
 
-## update_crash_state's sim event (SimPlugins.EVENTS): crash, or finish with its time.
+## update_crash_state's sim event (SimPlugins.EVENTS): crash, or finish (frame).
 func _crash_event(kind: int, why: String) -> void:
 	if kind == 1 or kind == 2 or kind == 5:
-		plugins.event("crash", self, {"crash_kind": kind, "why": why})
+		plugins.event("crash", self, {"crash_kind": kind, "why": why, "speed": speed2})
 	elif kind == 3:
 		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent and not human else guide.penalty)
 		plugins.event("finish", self, {"frame": frame})

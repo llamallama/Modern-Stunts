@@ -1,4 +1,4 @@
-// Loading BtoCore from Godot's types (game/sim/native_program.gd), for NativeSound and NativeTrack.
+// Loading BtoCore from Godot types (native_program.gd), for NativeSound/Track.
 #pragma once
 
 #include <godot_cpp/variant/array.hpp>

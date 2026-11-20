@@ -1,8 +1,7 @@
 class_name ResFile
 extends RefCounted
-## Stunts resource archive: a table of four-character chunk ids with offsets.
-## Load with ResFile.load_file, which also handles packed files; a file of the game folder comes
-## through GameFiles (plugin layers, single chunks), the plain read without plugins.
+## Stunts resource archive (docs/formats.md); packed files are unpacked.
+## Game folder files go through GameFiles so plugin layers apply.
 
 var chunks := {}
 
@@ -17,8 +16,7 @@ static func load_file(path: String) -> ResFile:
 	return from_bytes(raw)
 
 
-## The chunks as a plain archive (size u32, count u16, the ids, the offsets, the data), in their
-## order (GameFiles.bytes, OpponentData's memory of a driver given chunk by chunk).
+## The chunks as a plain, unpacked archive, in their order.
 func to_bytes() -> PackedByteArray:
 	var count := chunks.size()
 	var head := 6 + count * 8
@@ -42,8 +40,8 @@ func to_bytes() -> PackedByteArray:
 
 ## A file's bytes as a resource archive, unpacked when packed.
 static func from_bytes(raw: PackedByteArray) -> ResFile:
-	# a plain archive starts with its own size; its first byte can look like a packed file's type byte
-	# (a size whose low byte is 1 or 2), so a file that states its own length is never unpacked
+	# A plain archive's size low byte can look like a pack type (1 or 2), so
+	# a file that states its own length is never unpacked.
 	if raw.size() >= 6 and raw.decode_u32(0) == raw.size():
 		return parse(raw)
 	var data := Pack.unpack(raw)
@@ -56,7 +54,7 @@ static func parse(data: PackedByteArray) -> ResFile:
 	var size := data.decode_u32(0)
 	var count := data.decode_u16(4)
 	var dataoffset := 6 + count * 8
-	if dataoffset > data.size():  # the table of ids and offsets runs past the file: not an archive
+	if dataoffset > data.size():  # table runs past the file: not an archive
 		return null
 	var ids: Array[String] = []
 	var offsets: Array[int] = []

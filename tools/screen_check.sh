@@ -1,12 +1,6 @@
 #!/bin/bash
-# Screen check: drives a build through the title pictures, the 3D intro and a few menus (--input-script,
-# --fixed-fps 20, on its own Xvfb display at 1920x1440) and saves the window's real picture (the viewport's
-# texture, not MenuScreen's pixels) at each step; fails when two pictures in a row that must differ are the
-# same file, as when MenuScreen.refresh kept a shared copy of its pixels and the screen froze on its first
-# picture. Steps (frame time): the "prod" picture, the "titl" picture, three moments of the 3D intro,
-# Enter to the main menu, the pointer on its Option button, a click into the Options menu, Escape back.
-# Usage: tools/screen_check.sh BUILD [OUTDIR] (default scratch/screen_check); STUNTS_DIR as for the game.
-# One game window, leaving HEADROOM threads free (tools/headroom.sh).
+# Screen check (BUILD [OUTDIR]): fails when the window's real picture stays
+# the same between steps through the title, intro and menus (docs/tools.md)
 set -u
 cd "$(dirname "$0")/.."
 BIN=$1
@@ -20,7 +14,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-# step name|commands before its picture
+# step name|commands before its picture (frame time)
 STEPS=(
   "01_prod|wait 2500"
   "02_titl|wait 5000"

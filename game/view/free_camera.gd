@@ -1,16 +1,14 @@
 class_name FreeCamera
 extends RefCounted
-## The free-flying camera of the debug views (Debug.ENABLED): arrow keys fly and turn, A/S roll,
-## W/R tilt, Z/C up and down, the mouse looks, 1-4 jump to fixed views, H shows the key list.
+## The debug views' free-flying camera; its keys are in build_help's text.
 
 const TILE := TrackScenery.TILE
 const MOVE_SPEED := 5.0
-const FAST_FACTOR := 5.0  # holding Ctrl multiplies the free camera speed
+const FAST_FACTOR := 5.0  # with Ctrl held
 const LOOK_KEY_SPEED := 0.8
 const WHEEL_STEP := 8.0
 
 var camera: Camera3D
-## The key list shown in the debug views.
 var help: Label
 var _yaw := 0.0
 var _pitch := -0.6
@@ -38,18 +36,14 @@ func set_pose(pos: Vector3, yaw: float, pitch: float) -> void:
 	camera.rotation = Vector3(_pitch, _yaw, _roll)
 
 
-## Takes over the camera's current angles (the drive view moved it).
+## After the drive view moved the camera.
 func sync_from_camera() -> void:
 	_yaw = camera.rotation.y
 	_pitch = camera.rotation.x
 	_roll = camera.rotation.z
 
 
-## Arrow keys only: Up/Down move forward and back, Left/Right turn. Shift
-## switches to strafing (Left/Right); Ctrl held flies FAST_FACTOR times faster.
 func process(delta: float) -> void:
-	# Up/Down fly forward and back along the view, Left/Right yaw (strafe with Shift held),
-	# A/S roll left and right, W/R tilt up and down, Z/C elevate up and down
 	var side := _key_axis(KEY_LEFT, KEY_RIGHT)
 	var strafing := Input.is_key_pressed(KEY_SHIFT)
 	var move := Vector3(side if strafing else 0.0, _key_axis(KEY_C, KEY_Z), _key_axis(KEY_UP, KEY_DOWN))
@@ -64,7 +58,7 @@ func process(delta: float) -> void:
 	if move == Vector3.ZERO:
 		return
 	var basis := camera.global_transform.basis
-	var boost := FAST_FACTOR if Input.is_key_pressed(KEY_CTRL) else 1.0  # holding Ctrl flies faster
+	var boost := FAST_FACTOR if Input.is_key_pressed(KEY_CTRL) else 1.0 
 	camera.position += (basis.x * move.x + Vector3.UP * move.y + basis.z * move.z) * _speed * boost * delta
 
 
@@ -72,8 +66,7 @@ func _key_axis(neg: Key, pos: Key) -> float:
 	return float(Input.is_key_pressed(pos)) - float(Input.is_key_pressed(neg))
 
 
-## Mouse look and wheel, the fixed views (1-4), Page Up/Down double or halve the speed, H the key
-## list (not while driving: the game itself has no help text).
+## H toggles the key list only outside the drive view.
 func input(event: InputEvent, driving: bool) -> void:
 	if event is InputEventMouseMotion and event.button_mask != 0:
 		_yaw -= event.relative.x * 0.004

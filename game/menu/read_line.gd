@@ -1,14 +1,7 @@
 class_name ReadLine
 extends RefCounted
-## call_read_line (asmorig/seg008.asm) and the read_line it calls (seg032.asm) with flags 2: a text
-## field of `max_len` characters at (x, y) on the screen, padded with spaces, the cursor at its
-## start; the first character typed clears it. Left, Right, Home and End move the cursor, Insert
-## switches between overwriting (a 1-row cursor) and inserting (8 rows), Delete and Backspace take
-## a character out, characters from Space to "z" go in. Enter, Esc, Up, Down and Tab end it and are
-## returned. The cursor is a rectangle xor the text colour that blinks every 4 counts of the 20 Hz
-## counter (20 ticks). The trailing spaces are cut from the result.
-## Not here: read_line's time-out (call_read_line's caller passes one; it ends the line with 0, which
-## the file dialog answers by looking at the folder again) and the idle callback (seg018:2).
+## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
+## field; read_line's time-out and idle callback are not ported.
 
 const BLINK_TICKS := 20
 
@@ -79,7 +72,7 @@ class _Line:
 		var cy := font.height() + y - cursor_rows
 		screen.video.xor_fill(cx, cy, w, cursor_rows, fg)
 
-	## read_line_helper2: the text cut to the field's width and drawn, the rest of the field cleared.
+	## read_line_helper2: text cut to the field's width, drawn, the rest cleared.
 	func _draw() -> void:
 		var font := screen.font
 		if max_width != 0:

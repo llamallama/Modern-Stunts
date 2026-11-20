@@ -1,17 +1,16 @@
 class_name DebugCaptures
 extends RefCounted
-## Debug captures of the track view (their flags exist only with Debug.ENABLED): fixed camera shots
-## and the hill fly-around, saved as pictures for review.
+## Debug captures of the track view: --cams shots and the --sequence fly-around.
 
 
-## The picture after the scene has been drawn twice with the current camera.
+## Drawn twice first, so the new camera shows.
 static func picture(view: TrackView) -> Image:
 	await view.get_tree().process_frame
 	await view.get_tree().process_frame
 	return view.get_viewport().get_texture().get_image()
 
 
-## --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR saves cam_NN.png per camera.
+## --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR
 static func cams(view: TrackView, spec: String, out: String) -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var list := spec.split(";")
@@ -19,12 +18,11 @@ static func cams(view: TrackView, spec: String, out: String) -> void:
 		var v := list[i].split_floats(",")
 		view.free_camera.set_pose(Vector3(v[0] * TrackView.TILE, v[1], -v[2] * TrackView.TILE), v[3], v[4])
 		if v.size() > 5:
-			view.camera.rotation.z = v[5]  # optional roll
+			view.camera.rotation.z = v[5]
 		(await picture(view)).save_png("%s/cam_%02d.png" % [out, i])
 
 
-## --sequence=DIR: flies the camera around the map's hill in steps, saving a numbered frame at
-## each step plus a contact sheet, to check the scene from many angles.
+## --sequence=DIR: 16 frames around the map's hill, plus a contact sheet.
 static func sequence(view: TrackView, dir: String) -> void:
 	const TILE := TrackView.TILE
 	DirAccess.make_dir_recursive_absolute(dir)

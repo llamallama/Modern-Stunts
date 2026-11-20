@@ -1,12 +1,7 @@
 class_name SidecarText
 extends RefCounted
-## Reads a plugin sidecar (a track's .TRX, a replay's .RPX: docs/formats.md) as ConfigFile.save
-## writes it, without ConfigFile: sidecars come from other people, and ConfigFile's parser builds
-## Objects and loads Resources a file names. It takes only what Track.write_sidecar and
-## ReplayFile.write_sidecar write: [section] lines, then key=value with values null, true, false,
-## numbers, "strings", PackedStringArray("strings"), and [arrays] and {"key": dictionaries} of
-## those, two deep. Anything else (a comment, Object(...), Resource(...), deeper nesting) and the
-## whole file cannot be read.
+## Reads .TRX/.RPX sidecars (docs/formats.md) without ConfigFile, whose parser
+## builds Objects from untrusted files; anything the writers never write fails.
 
 const MAX_DEPTH := 2
 
@@ -16,8 +11,8 @@ var _i := 0
 var _bad := false
 
 
-## The sidecar at `path` as {section: {key: value}} in file order (a key given twice: its last
-## value, as ConfigFile keeps it), or null when it cannot be read.
+## {section: {key: value}} in file order, a repeated key's last value winning
+## as in ConfigFile; null when unreadable.
 static func load_file(path: String) -> Variant:
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
@@ -80,7 +75,7 @@ func _sections() -> Variant:
 	return null
 
 
-## A section name or key as ConfigFile writes it unquoted (String.property_name_encode).
+## A section name or key as ConfigFile writes it (String.property_name_encode).
 static func _bare(name: String) -> bool:
 	if name.is_empty():
 		return false
@@ -180,7 +175,7 @@ func _value(depth: int) -> Variant:
 	return _fail()
 
 
-## A "string" with the escapes VariantParser reads (c_escape_multiline writes \\ and \").
+## A "string" with VariantParser's escapes (c_escape_multiline writes \\, \").
 func _string() -> String:
 	_i += 1
 	var out := ""

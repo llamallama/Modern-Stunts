@@ -1,27 +1,16 @@
 extends StuntsPlugin
-## An example of the sim's per-car values, queries and race options (not in any search path):
-##   race options   plugin.cfg's grip and spray change the race (a sim plugin's options do unless
-##                  "race": false), so get_option gives a replay's recorded values while it plays and
-##                  the race reads them only at sim_reset; look ("race": false) is a view setting
-##   CarSim.set_grip  every car's grip at the Grip % from the race's start (ticks 0: lasting, kept by
-##                  the state copies); a puddle's touch halves it for half a second (ticks: then back
-##                  to the lasting value)
-##   surface_at / on_road  each car on the ground leaves a puddle on the road behind it every two
-##                  seconds (on its level, not on water or grass), at most MAX in all, the oldest dried
-##   owner, ignore_owner  a puddle knows the car whose spray left it and that car drives through it
-##                  (ignore_owner -1); the hit callable's fourth argument is that car
-##   update, frame  the puddle's node fades over its last two seconds (view only)
-## Deterministic: integers, no clock. No flags or env vars.
+## Example of per-car grip, road queries, entity owners and race options (grip,
+## spray; look is view-only). Deterministic: integers, no clock.
 
 const KIND := "wet_road_example.puddle"
 const MAX := 8
-## The puddle's reach (radius, world units) and life (seconds); behind the car's rear (car-local).
+## Puddle radius (world units), life (s), spawn point behind the car (local).
 const RADIUS := 24
 const LIFE := 10
 const BEHIND := Vector3i(0, 0, -140)
 
 
-## Race state (register_sim_state): the grip for this race, the spray, the next puddle's tick.
+## Race state (register_sim_state).
 class RaceVars:
 	extends RefCounted
 	var grip := 256
@@ -39,7 +28,7 @@ func _plugin_loaded() -> void:
 	register_sim_state(vars)
 
 
-## The race's start: the recorded (or set) grip on every car, no puddles.
+## Race options are read only here; a replay's recorded values while it plays.
 func _sim_reset(race: Race) -> void:
 	@warning_ignore("integer_division")
 	vars.grip = int(get_option("grip")) * 256 / 100
@@ -55,7 +44,8 @@ func _sim_reset(race: Race) -> void:
 		race.plugins.remove_entity(race, id)
 
 
-## Every two seconds each car on the ground, not crashed, leaves a puddle behind it.
+## Every 2 s each moving car on the ground leaves a puddle behind it, on its own
+## level, never on water or grass; at most MAX, the oldest dried.
 func _sim_tick_end(race: Race) -> void:
 	if not vars.spray or race.state.game_frame < vars.next_puddle:
 		return
@@ -77,9 +67,8 @@ func _dry_oldest(race: Race) -> void:
 		race.plugins.remove_entity(race, int(mine[0]["id"]))
 
 
-## A car in a puddle: half the wet grip for half a second (then back to the wet grip); a car in
-## its own puddle (only once its ignore_owner has run out: never with -1, but a spawn may give a
-## count) a quarter less.
+## Half the race's grip for half a second; a quarter less in its own puddle
+## (once ignore_owner runs out: never with -1, but a spawn may give a count).
 func _puddle_hit(_puddle: Dictionary, car: CarSim, race: Race, owner: CarSim) -> void:
 	touches += 1
 	@warning_ignore("integer_division")
@@ -105,7 +94,7 @@ func _puddle_node(_puddle: Dictionary) -> Node3D:
 	return root
 
 
-## Each picture: fade over the last two seconds (its ttl between ticks).
+## View only: the node fades over its last two seconds (ttl between ticks).
 func _puddle_update(puddle: Dictionary, node: Node3D, frame: Dictionary) -> void:
 	var left := float(puddle["ttl"]) - float(frame["alpha"])
 	var share := clampf(left / float(int(frame["fps"]) * 2), 0.0, 1.0)

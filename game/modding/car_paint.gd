@@ -1,42 +1,20 @@
 class_name CarPaint
 extends RefCounted
-## A car shape's colours for plugins (not in the original): what StuntsPlugin.repaint_car and
-## recolor_car use on a car's ST<id> shape chunks (car0-car2), and new colours for the cars' drawing.
-## Nothing here reaches the simulation, and a game with no plugin using it draws as before.
-## No flags or env vars.
-##
-## A shape chunk (docs/formats.md): a header (vertices, primitives, paint jobs, 0), the vertices (three
-## s16 each), two culling tables (4 bytes per primitive), then each primitive: type, flags, one
-## material byte per paint job (the car menu's paints), its vertex indices (StuntsShape.vertex_count).
-## A material is an index into the original's material colour list (MaterialColors.PALETTE_INDEX:
-## 129 entries, each a palette index); the race and the menus draw a car through ShapeMesh, which looks
-## the material's colour up there. Parts (part_of), by what the original's car shapes hold:
-##   paint   a polygon whose material differs between paint jobs: the body colour
-##   trim    any other polygon (glass, grille, bumpers, the underside)
-##   lights  a polygon of material 0x2D: the brake lights, which the race draws as 0x2E, or 0x2F while
-##           braking (so a light given another material no longer lights up)
-##   wheels  a wheel (type 12): material m is the tyre, m + 1 the rim and m + 2 the hub
-##   lines, spheres, points (types 2, 11 and 1)
-## New colours (add_color, add_colors): the VGA palette is the game's own 256 entries, every one in
-## use by the pictures, so it takes no colour of a plugin; instead a material past the original's
-## list (FIRST_NEW to 255) gets a colour of its own, which ShapeMesh draws in full colour (the race's
-## cars, the car menus' car, the title's shapes). So a car has at most 127 new colours in all (fewer
-## when other plugins took some), and they reach only the cars' 3D drawing: the track (TrackMesh), the
-## 2D pictures and a shape drawn by a plugin's own renderer that reads the palette never show them.
+## Car shape materials for plugins: parts, repaints, new colours past the
+## original's list (docs/plugins/cars.md; shape chunks in docs/formats.md).
 
-## Material 0x2D: the brake lights (ShapeMesh.build).
+## The brake lights, drawn 0x2E, or 0x2F while braking (ShapeMesh.build).
 const LIGHTS := 0x2D
 ## The first material past the original's list: the first new colour.
 const FIRST_NEW := 129
-## The plugins of each new colour (add_colors; PluginHost.acting): material -> {plugin id: true}; a
-## colour goes when the last of them is switched off (remove_owner).
+## material -> {plugin id: true}; a colour goes with the last of its owners.
 static var color_owners := {}
 ## Every part name; "all" is every primitive.
 const PARTS := ["paint", "trim", "lights", "wheels", "lines", "spheres", "points", "all"]
 
 
-## The primitives of shape chunk `bytes`: one read-only Dictionary each, in order: index, type, flags,
-## materials (PackedByteArray, one per paint job), part (part_of); [] for bytes that are no shape.
+## Read-only {index, type, flags, materials (one per paint job), part} per
+## primitive of shape chunk `bytes`; [] for bytes that are no shape.
 static func primitives(bytes: PackedByteArray) -> Array:
 	var out := []
 	for p in _walk(bytes):
@@ -66,9 +44,8 @@ static func part_of(type: int, materials: PackedByteArray) -> String:
 	return "trim"
 
 
-## Shape chunk `bytes` with each primitive's materials what `fn(prim) -> PackedByteArray` returns for
-## it (prim as primitives gives it; one material per paint job, the same size, else left as it was):
-## {bytes, changed (primitives whose materials changed)}.
+## {bytes, changed}: each primitive's materials set to `fn(prim)`; a result of
+## another size or type leaves that primitive as it was.
 static func repaint(bytes: PackedByteArray, fn: Callable) -> Dictionary:
 	var out := bytes.duplicate()
 	var changed := 0
@@ -87,8 +64,8 @@ static func repaint(bytes: PackedByteArray, fn: Callable) -> Dictionary:
 	return {"bytes": out, "changed": changed}
 
 
-## Shape chunk `bytes` with the materials of `map` (old material -> new) changed on the primitives of
-## `part` (PARTS), in paint job `paint` (-1: every one): {bytes, changed}.
+## {bytes, changed}: materials of `map` (old -> new) changed on `part`'s
+## primitives, in paint job `paint` (-1: every one).
 static func recolor(bytes: PackedByteArray, map: Dictionary, part := "paint", paint := -1) -> Dictionary:
 	return repaint(bytes, recolor_fn(map, part, paint))
 
@@ -104,16 +81,14 @@ static func recolor_fn(map: Dictionary, part := "paint", paint := -1) -> Callabl
 		return mats
 
 
-## A new material drawn in `color` (the same material for a colour added before), -1 with a warning
-## when the 127 are taken. `owner` is the plugin it is of (default the one whose code runs,
-## PluginHost.acting): switched off, the colour goes (remove_owner).
+## A new material drawn in `color` (a colour added before keeps its material);
+## -1 when full. `owner` defaults to PluginHost.acting.
 static func add_color(color: Color, owner := "") -> int:
 	return add_colors([color], owner)
 
 
-## New materials for `colors` one after another (a wheel's tyre, rim and hub), the first one's
-## number; the same for colours added before in that order; -1 with a warning when they do not fit.
-## `owner` as for add_color.
+## Consecutive new materials for `colors` (tyre, rim, hub): the first one's
+## number, reused for the same run; -1 when they do not fit.
 static func add_colors(colors: Array, owner := "") -> int:
 	if colors.is_empty():
 		return -1
@@ -145,8 +120,7 @@ static func _own(start: int, count: int, owner: String) -> void:
 		color_owners[m] = by
 
 
-## Plugin `owner`'s new colours given up (switched off, PluginHost.switch): each that no other plugin
-## added too gone from ShapeMesh.plugin_colors, its material free again.
+## `owner`'s new colours freed, except those another plugin added too.
 static func remove_owner(owner: String) -> void:
 	for m: int in color_owners.keys():
 		var by: Dictionary = color_owners[m]
@@ -158,7 +132,7 @@ static func remove_owner(owner: String) -> void:
 			ShapeMesh.plugin_colors.erase(m)
 
 
-## [index, type, flags, materials' offset, paint jobs] per primitive of `bytes`; [] for no shape.
+## [index, type, flags, materials' offset, paint jobs] per primitive; [] if bad.
 static func _walk(bytes: PackedByteArray) -> Array:
 	var out := []
 	if bytes.size() < 4:

@@ -1,20 +1,12 @@
 class_name StateCopy
 extends RefCounted
-## A copy of a race's GAMESTATE (the original's `state`, 0x460 bytes) with its random seed, as
-## update_gamestate keeps one every 30 seconds in cvxptr and restore_gamestate puts back. The port's
-## state lives in objects: the cars (CarSim with its CarWheels and TrackGuide), what they share
-## (RaceState with its Debris) and the camera's state.game_vec1/3/4 and field_3F7 (CameraRig), plus
-## the state bytes the interpreter's routines write (detect_penalty, sub_18D60). Copied are the
-## objects' script variables, with the globals that are not in GAMESTATE left out (EXCLUDED); objects
-## that are shared or point back (car data, the track, the interpreter) are never copied. With plugins
-## (Race.plugins) their state is copied too: RaceState.entities, each CarSim's plugin_data,
-## attachments and damage (script variables like the rest), and the objects plugins registered
-## (SimRegistry.register_state); after a restore the plugins' change trackers follow (SimPlugins.resync).
+## The GAMESTATE copy update_gamestate keeps in cvxptr: the race objects' script
+## variables minus EXCLUDED, the VM's state bytes and the plugins' state.
 
-## Variables per class that are globals of the original (or the port's own), not GAMESTATE.
+## Per class: the original's globals (or the port's own) that are not GAMESTATE.
 const EXCLUDED := {
 	"RaceState": ["fps", "intro_active", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
-	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "human", "two_players", "opponent_sped0", "yaw", "plugins"],
+	"CarSim": ["tick_hook", "tick_input", "automatic", "is_opponent", "human", "opponent_sped0", "yaw", "plugins"],
 	"TrackGuide": ["penalty_time", "show_penalty", "own_tile"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
@@ -61,7 +53,7 @@ func game_frame() -> int:
 	return 0
 
 
-## Rebases the copy's game frame (replay_unk2 moving the buffer on: cvxptr[i].game_frame -= 30 s).
+## replay_unk2 moving the buffer on: cvxptr[i].game_frame -= 30 s.
 func shift_frame(ticks: int) -> void:
 	for entry in _objects:
 		if entry[0] is RaceState:
@@ -89,7 +81,7 @@ static func _vars(o: Object) -> Dictionary:
 		if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 or skip.has(p.name):
 			continue
 		if p.type == TYPE_OBJECT or p.type == TYPE_CALLABLE or p.type == TYPE_SIGNAL:
-			continue  # declared so: never a plain value, whatever it holds now (null included)
+			continue  # declared so: never a plain value, even when null now
 		if p.type == TYPE_ARRAY and p.hint == PROPERTY_HINT_ARRAY_TYPE and _is_object_type(p.hint_string):
 			continue  # a typed array of objects, empty or not
 		var v: Variant = o.get(p.name)
@@ -101,7 +93,7 @@ static func _vars(o: Object) -> Dictionary:
 	return out
 
 
-## A typed array's element type (its hint_string) names a class, not a built-in type.
+## A typed array's element type (hint_string) names a class, not a built-in.
 static func _is_object_type(element: String) -> bool:
 	element = element.get_slice(":", element.get_slice_count(":") - 1)
 	if element.is_empty():

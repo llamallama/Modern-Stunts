@@ -1,18 +1,10 @@
-class_name SplitView
 extends Control
-## A split screen (ViewRegistry.set_split; not in the original): the race's view (the leader, the
-## player's) and a second TrackView of the same race from the second player's car (CarSim.human),
-## each in a SubViewport with a world of its own filling its half of the window, above and below
-## ("rows") or side by side ("columns"), a thin black line between. Game puts it where the race's
-## view goes and frees it with the race. Without a second player in the race (no opponent, its car
-## missing) the leader fills the window alone. No flags or env vars.
-
-const TRACK_VIEW := preload("res://track_view.tscn")
+## Split screen's race container: the player's view and the human opponent's
+## seat view, each in its own-world SubViewport, as "rows" or "columns".
 
 var leader: TrackView
 var second: TrackView
 var layout := "rows"
-## The second view's camera actions (TrackView.seat_keys).
 var keys := {}
 var _box: BoxContainer
 var _halves: Array[SubViewportContainer] = []
@@ -45,7 +37,7 @@ func _init(view: TrackView, split_layout: String, seat_keys: Dictionary) -> void
 		half.add_child(port)
 		_box.add_child(half)
 		_halves.append(half)
-	leader.split = layout
+	leader.shares_window = true
 	_port(0).add_child(leader)
 
 
@@ -65,32 +57,24 @@ func _ready() -> void:
 	if race == null or race.opponent == null or not race.opponent.human:
 		_alone()
 		return
-	second = TRACK_VIEW.instantiate()
-	second.launch_flags = leader._flags()
-	second.views = leader.views
-	second.plugins = leader.plugins
-	second.sounds = leader.sounds
-	second.router = leader.router
-	second.from_menu = leader.from_menu
-	second.replay = leader.replay
-	second.track_data = leader.track_data
-	second.demo = leader.demo
-	second.demo_camera = leader.demo_camera
-	second.leader = leader
-	second.seat = 1
-	second.split = layout
-	second.seat_keys = keys
-	_port(1).add_child(second)
-	leader.follower = second
+	second = leader.add_seat_view(1, keys, _port(1))
+	if second == null:
+		_alone()
 
 
-## The leader alone in the window (no second player in this race).
 func _alone() -> void:
 	_halves[1].visible = false
-	leader.split = ""
+	leader.shares_window = false
 	leader.drive_camera.apply_view()
 
 
-## The line between the halves: two pixels, more on a big window (height / 360).
+## The replay panel's camera keys: both halves get the leader's camera mode.
+func same_camera() -> void:
+	if second != null and is_instance_valid(second) and second.rig != null and leader.rig != null:
+		second.rig.dashboard_on = leader.rig.dashboard_on
+		second.drive_camera.set_mode(leader.rig.mode)
+
+
+## The line between the halves: at least 2 px, height / 360.
 func _fit() -> void:
 	_box.add_theme_constant_override("separation", maxi(2, roundi(size.y / 360.0)))

@@ -1,15 +1,7 @@
 class_name FileSelect
 extends RefCounted
-## do_fileselect_dialog (asmorig/seg008.asm): MAIN.RES "loa" as a kind 3 dialog ("Load @" with the
-## title in its field, "Path:" with the folder in the next, then a line and eight rows). The files of
-## the folder with the extension (up to 128, sorted as strcmp sorts) fill seven rows from `top`, the
-## picked one dark on light; with more than seven, "(Scroll Up)" and "(Scroll Down)" stand in the rows
-## above and below. Up and Down move the pick, a letter picks the first name starting with it, the
-## mouse picks the row it is over and scrolls with a button held on the scroll rows; Enter or Space
-## takes the name, Esc gives up. Up from the first name, a click on the path, or a folder with no such
-## files edits the path (read_line); after that the folder is read again.
-## The folder: "" is the game folder; a path is taken from the game folder unless it starts with "/".
-## Its keys are the menus' (InputRouter.MENU_GROUPS), also over the track editor or the replay panel.
+## do_fileselect_dialog and do_savefile_dialog (seg008.asm): the load and
+## save dialogs, with the menus' keys even over the editor or replay panel.
 
 const MAX_FILES := 0x80
 const ROWS := 7
@@ -19,7 +11,7 @@ const PATH_LEN := 0x12
 const NAME_LEN := 8
 
 
-## Returns {"ok": bool, "path": the path as edited, "name": the name picked, without its extension}.
+## Returns {ok, path (as edited), name (picked, without its extension)}.
 static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
 	var groups := screen.input.menu_groups
 	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
@@ -90,7 +82,7 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 						buf = names[top + si]
 						shown = buf
 					video.text(font, shown, di, y1[si + 2], row_fg, row_bg)
-					# the rest of the row cleared from the width of resID_byte1 (the last name copied)
+					# cleared from the width of resID_byte1, the last name copied
 					var w := font.text_width(buf)
 					video.fill(w + di, y1[si + 2], (di + ROW_WIDTH) - w - di, 8, bg)
 			await screen.frame()
@@ -158,11 +150,8 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 	return result
 
 
-## do_savefile_dialog (asmorig/seg008.asm): MAIN.RES "sav" as a kind 3 dialog ("Save @" with the
-## title, "Path:" and "Name:" with the folder and the name in their fields). The name is edited first
-## (read_line, 8 characters; its spaces become "_"), Enter takes it, Esc gives up, any other key that
-## ends the line (Up, Down, Tab) edits the path (18 characters; Esc gives up), then the name again.
-## Returns {"ok": Enter, "path", "name"}: the buffers as edited, given up or not.
+## do_savefile_dialog: the name (spaces become "_"), Enter takes it; Up, Down
+## or Tab edit the path, then the name again. "ok" is Enter.
 static func save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
 	var groups := screen.input.menu_groups
 	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
@@ -210,7 +199,7 @@ static func _centre(font: GameFont, s: String) -> int:
 	return Dialog._trunc_half(320 - font.text_width(s))
 
 
-## g_ascii_props: a letter as lower case, else 0 (keys past ASCII are no letters).
+## g_ascii_props: a letter in lower case, else 0 (keys past ASCII too).
 static func _letter(c: int) -> int:
 	if c >= 0x41 and c <= 0x5A:
 		return c + 0x20
@@ -219,7 +208,7 @@ static func _letter(c: int) -> int:
 	return 0
 
 
-## The folder that `path` names: "" the game folder, else from the game folder unless absolute.
+## `path`'s folder: "" is the game folder; relative paths start from it.
 static func folder(data_dir: String, path: String) -> String:
 	var p := path.replace("\\", "/")
 	if p == "":
@@ -229,9 +218,8 @@ static func folder(data_dir: String, path: String) -> String:
 	return data_dir.path_join(p)
 
 
-## file_combine_and_find(path, "*", ext) and file_find_next_alt: the names of the folder's files with
-## the extension (any case, as DOS matches), without it (parse_filepath_separators), the first 128.
-## DOS gives the names in upper case (Test.TRK is TEST), so they are shown and sorted that way.
+## file_combine_and_find/file_find_next_alt: the first 128 names with `ext` (any
+## case), without it, upper case as DOS gives them.
 static func _find(data_dir: String, path: String, ext: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	var dir := DirAccess.open(folder(data_dir, path))
@@ -259,7 +247,7 @@ static func _strcmp(a: String, b: String) -> int:
 	return x.size() - y.size()
 
 
-## The file `name` + `ext` in the folder `path`, matched in any case (DOS names have no case), or "".
+## The file `name` + `ext` in folder `path`, in any case as DOS matches, or "".
 static func file_path(data_dir: String, path: String, name: String, ext: String) -> String:
 	var dir_path := folder(data_dir, path)
 	var want := (name + ext).to_lower()

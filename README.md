@@ -27,13 +27,13 @@ You build the game yourself, as `docs/development.md` describes. Then launch it 
 ./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable. Plugins go in `plugins/` beside the executable or in `user://plugins/`. The top of `game/view/launch_flags.gd` lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable. Plugins go in `plugins/` beside the executable or in `user://plugins/`. `docs/flags.md` lists every flag.
 
 The controls are the original's. The arrow keys drive, and C cycles the camera.
 
 ## Writing plugins and working on the game
 
-`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from `docs/plugin_sample/` and `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
+`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from the guide in `docs/plugins/`, the sample in `docs/plugin_sample/` and the examples in `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
 
 ## Credits
 

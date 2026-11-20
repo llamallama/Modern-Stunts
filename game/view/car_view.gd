@@ -1,14 +1,13 @@
 class_name CarView
 extends RefCounted
-## A car of the race (the player's, the opponent's). It goes through the depth buffer like every other shape, as the HyperVision
-## renderer of Chocolate Stunts draws it: a static body mesh (braking swaps the backlight colour),
-## and the wheels and the lines that follow them rebuilt when they move.
+## A race car, depth-buffered as Chocolate's HyperVision draws it: a static body
+## (a mesh per brake light state); wheels and their lines rebuilt as they move.
 
 var node: MeshInstance3D
 var shape: StuntsShape
 var wheel_shape: CarWheelShape
 var ground_offset := 0  # CarGround.offset of the neutral model
-var paint := 0  # the paint job (game_playermaterial / game_opponentmaterial)
+var paint := 0  # game_playermaterial / game_opponentmaterial
 var _meshes: ShapeMesh
 var _depth_meshes: Array[ArrayMesh] = []
 var _wheel_mesh := ArrayMesh.new()
@@ -18,7 +17,6 @@ var _lines_built := false
 var _lines_follow_wheels := false  # a line uses one of the wheel vertices 8-31
 
 
-## A new car node under `parent` for `car_shape`, with its wheels and lines.
 func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job := 0) -> void:
 	_meshes = meshes
 	paint = paint_job
@@ -44,19 +42,18 @@ func setup(parent: Node, car_shape: StuntsShape, meshes: ShapeMesh, paint_job :=
 				_lines_follow_wheels = _lines_follow_wheels or (index >= CarWheelShape.FIRST_VERT and index < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS)
 
 
-## Puts the car at `body` (car_posWorld1 >> 6, original axes) turned by `turn`.
+## `body`: car_posWorld1 >> 6 in the original's axes (the body, not the wheels).
 func place(body: Vector3, turn: Basis, sim: CarSim) -> void:
-	# frame.c: the car shape is at (car_posWorld1 >> 6) minus the camera, the body, not the wheels' ground contact
 	node.position = Vector3(body.x, body.y, -body.z) * ShapeMesh.SCALE
-	# frame.c gives a car in water (crash state 2) no tile, so it is not drawn from outside
+	# frame.c gives a car in water (crash state 2) no tile: not drawn from outside
 	node.visible = sim.crash_state != 2
 	node.basis = turn
-	# frame_hires_car_render_offset: the model's lowest point goes to the tire contact plane, then the road bias lower
+	# frame_hires_car_render_offset: lowest point onto the tyre plane, minus bias
 	var bias := CarGround.surface_bias(sim.surface_whl, sim.wheels.whl1, TrackMap.GRASS)
 	node.position += (node.basis * Vector3(0, -ground_offset, 0) - Vector3(0, bias, 0)) * ShapeMesh.SCALE
 
 
-## Applies the steering and suspension to the car's wheels (vertices 8-31) and redraws what follows them.
+## Steering and suspension move wheel vertices 8-31.
 func update_wheels(sim: CarSim, camera: Camera3D) -> void:
 	if wheel_shape == null:
 		return
@@ -66,7 +63,7 @@ func update_wheels(sim: CarSim, camera: Camera3D) -> void:
 	if moved or facing != _wheel_facing:
 		_wheel_facing = facing
 		_meshes.update_wheels(_wheel_mesh, shape, paint, facing)
-	# the lines do not depend on the facing, only on the wheel vertices they use
+	# lines depend on the wheel vertices they use, not on the facing
 	if not _lines_built or (moved and _lines_follow_wheels):
 		_lines_built = true
 		_lines.mesh = _meshes.build_lines(shape, paint)

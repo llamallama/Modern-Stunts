@@ -1,13 +1,7 @@
 class_name CarWheels
 extends RefCounted
-## Port of the original's update_player_state (asmorig/seg001.asm; the names of restunts'
-## stateply.c): the four wheels move along the car's forward direction, are tested against the
-## track (surface, walls, the plane under them), fall with gravity or are pushed out of planes,
-## and the car's position, heading, pitch and roll are rebuilt from them.
-##
-## Coordinates are the original's (x east, y up, z north, south-west corner of the map at the
-## origin) and wheel positions are kept in 1/64 world units as whole numbers, like the original's
-## long vectors.
+## update_player_state (seg001.asm): the wheels against the track, the pose from
+## them. Original axes (x east, y up, z north); wheels in 1/64 units.
 
 const FALL := [21, 21, 15, 15]  # word_3BD72, per tick gravity step
 const UNIT := TAU / 1024.0
@@ -21,13 +15,13 @@ var rot_z := 0
 var rc2: Array[int] = [0, 0, 0, 0]  # suspension
 var rc4: Array[int] = [0, 0, 0, 0]
 var rc5: Array[int] = [0, 0, 0, 0]
-## Wheel contact positions after the last tick, world units (car_whlWorldCrds1), and the
-## positions of the points on top of the car (car_whlWorldCrds2).
+## Wheel contacts after the last tick, world units (car_whlWorldCrds1), and the
+## points on top of the car (car_whlWorldCrds2).
 var whl1: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var whl2: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var passes := 0  # wheel passes the last tick took (5: gave up, the "5 passes" crash)
-## Set when this tick used a wheel's stored angle (var_140someWhlData) although the car had no speed: the
-## original only stores that angle while moving and otherwise reads what an earlier call left on the stack.
+## Set when a stopped car used a wheel's stored angle (var_140someWhlData),
+## the original stores only while moving: a stack leftover otherwise.
 var stale_angle_used := false
 var debug := false  # test_physics_diff.gd: print the wheel passes of this tick
 
@@ -78,7 +72,7 @@ func _wheel_local(i: int, rc: int) -> Vector3:
 	return Vector3(raw.x, -(rc + 0x180), raw.z)
 
 
-## The 14 bit fixed point versions the physics uses, as the original does (Mat14).
+## The physics' 14 bit fixed point rotation (Mat14).
 static func _mat(z: int, x: int, y: int) -> PackedInt32Array:
 	return Mat14.rot_zxy(z, x, y, 0)
 
@@ -87,8 +81,8 @@ static func _imul(m: PackedInt32Array, v: Vector3) -> Vector3:
 	return Vector3(Mat14.mul_vector(Vector3i(v), m))
 
 
-## vector_op_unk(a, b, out, 0) of seg012.asm: where the segment b -> a crosses z = 0, 16 bit words,
-## `imul`/`idiv`, and a LOGICAL `shr` when a.z - b.z is negative. Returns (x, y, 0).
+## seg012.asm vector_op_unk(a, b, out, 0): where b -> a crosses z = 0, in 16 bit
+## words with a LOGICAL `shr` when a.z - b.z is negative. Returns (x, y, 0).
 static func _vector_op_unk(a: Vector3i, b: Vector3i) -> Vector3i:
 	var var4 := CarSim._s16(0 - b.z) & 0xFFFF
 	var var2 := CarSim._s16(a.z - b.z) & 0xFFFF
@@ -101,14 +95,14 @@ static func _vector_op_unk(a: Vector3i, b: Vector3i) -> Vector3i:
 		0)
 
 
-## polarRadius3D of (a - cross) << 6, the length the wall and plane crossings travel.
+## polarRadius3D of (a - cross) << 6: how far a wall or plane crossing travels.
 static func _crossing_length(a: Vector3i, cross: Vector3i) -> int:
 	var d := Vector3i(CarSim._s16((a.x - cross.x) << 6), CarSim._s16((a.y - cross.y) << 6), CarSim._s16((a.z - cross.z) << 6))
-	# the result is a 16 bit word that the callers go on to use as a signed number
+	# a 16 bit word, which the callers use as signed
 	return CarSim._s16(BtoVm.polar_radius(CarSim._s16(BtoVm.polar_radius(d.x, d.y)), d.z))
 
 
-## A 32 bit product as __aFlmul leaves it (wrapped), then divided like __aFldiv (truncating).
+## A 32 bit product wrapped as __aFlmul leaves it, divided as __aFldiv does.
 static func _muldiv32(a: int, b: int, divisor: int) -> int:
 	var product := (a * b) & 0xFFFFFFFF
 	if product >= 0x80000000:
@@ -120,14 +114,14 @@ static func _w(v: Vector3) -> Vector3i:
 	return Vector3i((v / 64.0).floor())
 
 
-## One tick of update_player_state. `other`: the opponent, for the player's call (its stopped crashed
-## car reads words the opponent's wheel positions left).
+## One tick of update_player_state. `other`: the opponent, whose wheel positions
+## a stopped, crashed player car reads as angles.
 func move(other: CarSim = null) -> void:
 	var s := sim
 	var map := s.track_map
 	var res: RaceState = s.state
 	if res != null:
-		for i in 4:  # the contact distances start from what update_car_speed and update_grip left there
+		for i in 4:  # contact distances: what update_car_speed and update_grip left
 			_ip[i] = res.residue_grip[i]
 	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
@@ -238,22 +232,21 @@ func move(other: CarSim = null) -> void:
 		else:
 			_wp[i] += _imul(_mat_unk, Vector3(0, ee + 0x180, 0))
 	_update_pose()
-	if s.state.input_mode != 2:  # game_inputmode 2 jumps from loc_1620A to loc_16840
+	if s.state.input_mode != 2:  # input mode 2 jumps from loc_1620A to loc_16840
 		_check_top_points()
 	_publish()
 
 
-## The player's wall and plane rotations: their words 4-7 lie where a stopped opponent reads its wheel
-## angles.
+## The player's wall and plane rotations: their words 4-7 lie where a stopped
+## opponent reads its wheel angles.
 func _keep_rotation_words(m: PackedInt32Array) -> void:
 	if sim.state != null and not sim.is_opponent:
 		for k in 4:
 			sim.state.residue_opp[k] = CarSim._s16(m[4 + k])
 
 
-## The words a stopped, crashed player car reads as wheel angles: the opponent's rear wheels in world
-## coordinates, as its update left them (the high word of wheel 2's z, wheel 3's x low and high, its
-## y low), from its present pose (Chocolate's restore_crash_wheel_headings).
+## A stopped, crashed player's wheel angles: the opponent's wheel 2 z high,
+## wheel 3 x low, high, y low (Chocolate's restore_crash_wheel_headings).
 func rear_wheel_words() -> PackedInt32Array:
 	var s := sim
 	var m := _mat(-rot_z, -rot_x, s.heading_units)
@@ -311,7 +304,7 @@ func _plane_move(plane: int, length: int, wheel_angle: int) -> Vector3:
 	return _imul(p.matrix, v)
 
 
-## Tests wheel i; returns true when a wall changed the move and the pass must restart.
+## Tests wheel i; true when a wall changed the move and the pass must restart.
 func _wheel_pass(i: int) -> bool:
 	var s := sim
 	var map := s.track_map
@@ -390,7 +383,7 @@ func _wheel_pass(i: int) -> bool:
 			else:
 				s.plugins.push_out.call(self, i, hit, penalty)
 		else:
-			# asmorig `loc_159AD`: from the start-of-tick position again, also after a wall moved the wheels
+			# loc_159AD: from the tick's start again, even after a wall moved the wheels
 			if sim.plugins == null:
 				_wp[i] = _wprev[i] + _plane_move(hit.plane, _speed_scaled, _wheel_ang[i])
 			else:
@@ -409,8 +402,8 @@ func _wheel_pass(i: int) -> bool:
 	return false
 
 
-## The wheel's tile (build_track_object); in game_inputmode 2 (the intro's drive, loc_15D94) none: no
-## wall, tarmac, plane 0, the other results as the last probe left them.
+## The wheel's tile (build_track_object); in input mode 2 (the intro, loc_15D94)
+## none: no wall, tarmac, plane 0.
 func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
 	if sim.state.input_mode != 2:
 		return sim.track_map.probe3(pos, prev)
@@ -421,7 +414,7 @@ func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
 	return hit
 
 
-## The height above the wheel's plane (plane_origin_op); in game_inputmode 2 the wheel's y.
+## The height above the wheel's plane (plane_origin_op); in input mode 2 its y.
 func _height(hit: TrackMap.Hit, pos: Vector3i) -> int:
 	if sim.state.input_mode == 2:
 		return pos.y
@@ -431,7 +424,7 @@ func _height(hit: TrackMap.Hit, pos: Vector3i) -> int:
 ## The wheel went from above the plane to below it during the move: advance it
 ## to the crossing point, then the rest of the way along the plane.
 func _cross_plane(i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3) -> void:
-	# asmorig/seg001.asm `loc_15A30`: both points swap y and z (z = -y), vector_op_unk finds the crossing
+	# loc_15A30: both points swap y and z (z = -y) for vector_op_unk's crossing
 	var a := Vector3i(int(new_rel.x), int(new_rel.z), int(-new_rel.y))  # vec_1C
 	var b := Vector3i(int(old_rel.x), int(old_rel.z), int(-old_rel.y))  # vec_C
 	var cross := _vector_op_unk(a, b)
@@ -472,11 +465,8 @@ func _land(i: int) -> void:
 	s.wheel_fall[i] = 0
 
 
-## A wheel crossed a wall line: stop it there, push every wheel off the wall
-## and slide the remainder of the move along it. Returns true if it did.
-## Follows asmorig/seg001.asm (update_player_state, from `loc_1527C`) in 16 bit words and the
-## 14 bit matrices (Mat14), and seg012.asm vector_op_unk, whose `shr` is a LOGICAL shift: the
-## restunts C port (`>> 1` on a long) and the earlier float port here computed another crossing point.
+## loc_1527C: a wheel crossed a wall line; stop it, push all wheels off the wall
+## and slide the rest of the move along it. True if it did.
 func _wall(hit: TrackMap.Hit, i: int) -> bool:
 	var s := sim
 	var start_x := int(hit.wall_start.x)
@@ -556,7 +546,7 @@ static func _tdiv(a: int, b: int) -> int:
 	return -q if (a < 0) != (b < 0) else q
 
 
-## carState_rc_op: suspension travel of wheel w given its height above the plane.
+## carState_rc_op: wheel w's suspension travel from its height above the plane.
 func _suspension(ip: int, w: int) -> int:
 	var old := rc2[w]
 	var delta := 0
@@ -569,7 +559,7 @@ func _suspension(ip: int, w: int) -> int:
 			rc5[w] -= 4
 			if rc5[w] < 0:
 				rc5[w] = 0
-	# carState_rc_op works in 16 bit words; the contact distance can be a stack leftover of any size
+	# 16 bit words; the contact distance can be a stack leftover of any size
 	ip = CarSim._s16(ip)
 	if ip < 0 and rc2[w] > CarSim._s16(-ip):
 		ip = 0
@@ -599,8 +589,8 @@ func _suspension(ip: int, w: int) -> int:
 	return CarSim._s16(old + delta)
 
 
-## Body position, heading, pitch and roll from the four wheel positions
-## (asmorig/seg001.asm from `code_update_globalPos`): 16 bit words, polarAngle's table, Mat14.
+## code_update_globalPos: body position, heading, pitch and roll from wheels,
+## in 16 bit words, polarAngle's table and Mat14.
 func _update_pose() -> void:
 	var s := sim
 	body = ((_wp[0] + _wp[1] + _wp[2] + _wp[3]) / 4.0).floor()  # the sum >> 2
@@ -641,7 +631,7 @@ func _update_pose() -> void:
 			rot_z = 0
 
 
-## The position clamp of the asm: past 0x1DF100 it becomes 0x1DF0FF, below 0xF00 it becomes 0xF00.
+## The asm's position clamp: past 0x1DF100 to 0x1DF0FF, below 0xF00 to 0xF00.
 static func _clamp_position(v: float) -> float:
 	if v > 0x1DF100:
 		return 0x1DF0FF
@@ -654,7 +644,7 @@ static func _clamp_position(v: float) -> float:
 func _check_top_points() -> void:
 	var s := sim
 	var map := s.track_map
-	# asmorig/seg001.asm `loc_16336`: mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0) on (wheel x, collide_points.y2 << 6, wheel z)
+	# loc_16336: mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0) on (x, box y << 6, z)
 	var m := Mat14.rot_zxy(-rot_z, -rot_x, s.heading_units, 0)
 	var top := int(s.car.collide_box.y) * 64
 	for i in 4:
@@ -673,7 +663,7 @@ func _check_top_points() -> void:
 			var plane := hit.plane
 			var before_pos := Vector3i(whl2[i])
 			var hit2 := map.probe3(before_pos, pos)
-			# update_player_state skips this check while game_replay_mode is 1 (the start sequence)
+			# skipped while game_replay_mode is 1 (the start sequence)
 			if hit2.plane == plane and not s.state.intro_active:
 				var was := map.height_above(hit2, before_pos.x, before_pos.y, before_pos.z)
 				if (here < 0 and was > 0) or (here > 0 and was < 0):

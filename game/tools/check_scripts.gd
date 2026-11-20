@@ -1,6 +1,6 @@
 extends HeadlessTool
-## Compiles every script of the project (the export does not), so parse and type errors show up as
-## "SCRIPT ERROR" lines. Prints "scripts: N loaded, M failed". Run headless from game/.
+## Compiles every script of the project, which the export does not, so parse
+## and type errors show up as "SCRIPT ERROR" lines.
 
 
 func _init() -> void:

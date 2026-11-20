@@ -1,50 +1,10 @@
 extends StuntsPlugin
-## The boost plugin (res://plugins/boost/, off until switched on: plugin.cfg's default_on; not in the
-## original): stunts fill a meter, the boost action spends it. No flags or env vars; its option is in
-## user://settings.cfg's [plugin.boost]: strength (a race option: the push as a percentage of the car's
-## own first-gear push, 10-100, 25). The boost action's keys (Shift by default: Space is Shift up) and
-## buttons are bound on the Options menu's Controls pages, as every action's.
-## A sim plugin (its races enter no high score table, its replays need it), the player's car and a
-## second player's (CarSim.human, a split screen), each with its own meter and action: the second
-## player's P2_ACTION (M by default; "mirrors" the boost action, so it is set on the Controls pages'
-## Player 2 controls), never the computer's car.
-## Meter (BoostState, one per car, kept by the state copies; 0 to METER_MAX, empty at each sim_reset), filled at
-## sim_tick_end in units of 1/20 s (2 a tick at 10 fps), nothing while the car is crashed:
-##   loop or corkscrew  FLIP_FILL once the car leaves a loop (0x40, 0x41) or corkscrew (0x55, 0x56,
-##                      0x75-0x7C; the anchor tile through TrackMap.element_at) on which it went upside
-##                      down (the body's up below level: the cosines of pitch and roll of opposite sign)
-##   big air            AIR_FILL per unit off the ground (on_ground false) at a touchdown after
-##                      BIG_AIR units or more
-##   clean landing      CLEAN_FILL CLEAN units after such a touchdown with no crash in between
-## Boost: update_car_speed wrapped; while the action's bit is set in state.plugin_bits (game.input:
-## its keys, Circle (the right face button) through the game controllers' pad binding "face_right"), the meter is not empty,
-## the car runs, is not in reverse and has a rear wheel on the ground, the speed the original left is
-## kept from falling (the rev limiter's and the air's cut; not under the brake) and raised by the push
-## (1st gear's ratio and the torque curve's peak through the original's force formula, times strength
-## / 100, twice at 10 fps) up to 0xF500, so it goes past top speed; the rpm follows, held at max_rpm;
-## the meter drains DRAIN a unit (METER_MAX / DRAIN = 60 units: 3 s from full, in any number of spurts).
-## Picture (race_frame; seat_frame for a split screen's second view): a bar at the view's bottom right
-## on overlay(ORDER), its fill the view's player's meter, brighter while boosting; the border height /
-## 864 thick.
-## Rumble (view only, the same pictures): while the view's player boosts and the race moves (the
-## frame's time going on; not in a replay or the demo), that player's controllers (Game.controllers,
-## the second player's those whose race_accelerate is routed away) shake at RUMBLE_WEAK / RUMBLE_STRONG
-## in RUMBLE_SECONDS pulses started again every RUMBLE_REFRESH ms, so it dies out on its own when the
-## pictures stop; stopped when the boost ends, the race stands or the plugin is switched off; nothing
-## while the Controls pages' Rumble is off. A boost's first RUMBLE_KICK ms are one harder pulse
-## (KICK_WEAK / KICK_STRONG) before the steady ones.
-## Boost effects (view only; each view's own, eased in and out by EASE a second of race time, so they
-## hold while the race stands): the camera (the frame's live Camera3D, placed again each picture) turned
-## by a small shake (SHAKE radians at full) and widened by FOV_WIDEN (its fov, or a cockpit frustum's
-## size and offset; the unwidened values taken again whenever something else set them); a radial blur
-## (the post-process pass "boost.blur", race scope) towards the view's centre, stronger towards its
-## edges (BLUR at full), not in a replay or with the cockpit dashboard up; the bar flashing white when
-## the meter fills (FLASH_FADE a second); the rev needle pegged at the gauge's end while the
-## dashboard's car boosts (the "dashboard" entry wrapped: BoostDash, the made Dashboard's variables
-## copied, with the rpm past the gauge's last point).
+## Boost plugin (sim): loops, corkscrews, big air and clean landings fill each
+## human's meter; holding boost spends it to push the car past top speed.
 
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
+## Meter units are 1/20 s of race (2 a tick at 10 fps).
 const METER_MAX := 600
 const DRAIN := 10
 const FLIP_FILL := 200
@@ -115,12 +75,12 @@ class BoostState:
 	var air := 0
 	## Units since a big air's touchdown, -1 none.
 	var landed := -1
-	## The loop or corkscrew the car is on (its anchor's key, -1 none), and whether it went upside down there.
+	## The loop or corkscrew under it (anchor key, -1 none); whether it flipped.
 	var flip_tile := -1
 	var inverted := false
 
 
-## The dashboard with its rev needle pegged while `pegged` (Callable(CarData) -> bool) says so.
+## A Dashboard whose rev needle pegs while `pegged.call(car)` is true.
 class BoostDash:
 	extends Dashboard
 	var pegged: Callable
@@ -135,14 +95,13 @@ class BoostDash:
 var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
 ## Each car's push a tick (sim_reset).
 var _pushes := [0, 0]
-## Each view's bar (seat 0, 1): [frame, back, fill] ColorRects, [] before it is drawn.
+## Each seat's bar: [frame, back, fill] ColorRects, [] before it is drawn.
 var _bars := [[], []]
-## Each seat's last rumble pulse (Time.get_ticks_msec), -1 none; the frame time it saw last.
+## Per seat: last rumble pulse (ticks msec, -1 none); frame time last seen.
 var _rumbled := [-1, -1]
 var _last_time := [-1.0, -1.0]
-## Each seat's harder first pulse's end (ms), eased boost (0-1), flash (0-1), meter at the last picture,
-## camera state ({camera, base, set}: the unshaken transform and the projection as found and as set),
-## and the process frame of its last picture; each race car's CarData (sim_reset).
+## Per seat: kick end (ms), eased boost, flash, last meter, camera state, last
+## picture's process frame; each car's CarData (sim_reset).
 var _kick_until := [0, 0]
 var _boost := [0.0, 0.0]
 var _flash := [0.0, 0.0]
@@ -190,7 +149,6 @@ func _sim_reset(race: Race) -> void:
 		_cars[i] = race.cars[i].car if i < race.cars.size() else null
 
 
-## The meters of the player's car and a second player's.
 func _sim_tick_end(race: Race) -> void:
 	for i in race.cars.size():
 		if i == 0 or race.cars[i].human:
@@ -226,7 +184,8 @@ func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
 		s.inverted = true
 
 
-## update_car_speed with the boost after the original's (the computer's car none).
+## After the original: boost keeps the speed from falling (not when braking) and
+## adds the push, to 0xF500; not in reverse, a rear wheel down, meter left.
 func _speed(car: CarSim, input: int, original: Callable) -> void:
 	var before := car.speed
 	original.call(car, input)
@@ -263,7 +222,7 @@ static func _fill_meter(s: BoostState, amount: int) -> void:
 	s.meter = mini(METER_MAX, s.meter + amount)
 
 
-## The original's force formula (update_car_speed) for 1st gear at the torque curve's peak, times strength.
+## update_car_speed's force formula for 1st gear at peak torque, x strength %.
 func _car_push(data: CarData) -> int:
 	if data == null or data.gear_ratios.size() < 2 or data.mass == 0:
 		return 0
@@ -275,7 +234,7 @@ func _car_push(data: CarData) -> int:
 	return maxi(1, d * int(get_option("strength")) / 100)
 
 
-## The key of the loop or corkscrew under the car's body (its anchor tile), -1 for anything else.
+## Anchor-tile key of the loop or corkscrew under the body, else -1.
 func _flip_tile(race: Race, car: CarSim) -> int:
 	var map := race.map
 	if map == null:
@@ -291,7 +250,7 @@ func _flip_tile(race: Race, car: CarSim) -> int:
 	return int(centre.y) * 0x10000 + int(centre.x)
 
 
-## The body's up points below level: cos(pitch) and cos(roll) of opposite sign (1/1024 turns).
+## Up points below level: cos(pitch), cos(roll) of opposite sign (1/1024 turn).
 static func _upside_down(car: CarSim) -> bool:
 	return _cos_negative(car.wheels.rot_x) != _cos_negative(car.wheels.rot_z)
 
@@ -305,7 +264,6 @@ func _race_frame(frame: Dictionary) -> void:
 	_draw(0, frame)
 
 
-## A split screen's second view: the second player's meter.
 func _seat_frame(frame: Dictionary) -> void:
 	_draw(1, frame)
 
@@ -357,8 +315,8 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
 
 
-## The view's camera shaken and widened by the seat's eased boost (from its unshaken, unwidened state:
-## taken again whenever the game placed or set it since this picture's last change).
+## Shakes and widens the camera by the eased boost from its own state, taken
+## again whenever the game moved or set it since this changed it.
 func _camera_effect(seat: int, camera: Camera3D, time: float) -> void:
 	if camera == null or not is_instance_valid(camera):
 		return
@@ -390,7 +348,7 @@ func _camera_effect(seat: int, camera: Camera3D, time: float) -> void:
 		lens["size_set"] = camera.size
 
 
-## The blur pass's strength and place for the seat's view; a view not drawn for a frame gets none.
+## The seat's blur; the other seat's drops to 0 once its view goes undrawn.
 func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
 	if _blur == null:
 		return
@@ -405,7 +363,7 @@ func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
 		_blur.set_shader_parameter("strength%d" % other, 0.0)
 
 
-## The "dashboard" entry: the game's Dashboard as a BoostDash (its variables copied).
+## The "dashboard" entry: the game's Dashboard copied into a BoostDash.
 func _make_dashboard(car_dir: String, car_id: String, car: CarData, original: Callable) -> Dashboard:
 	var made: Dashboard = original.call(car_dir, car_id, car)
 	if made == null or made is BoostDash:
@@ -426,7 +384,8 @@ func _pegged(data: CarData) -> bool:
 	return false
 
 
-## Seat `seat`'s controllers shake while `on` (pulses refreshed), and stop when it turns off.
+## Short pulses refreshed while `on`, so rumble dies out if pictures stop; the
+## first is a harder kick.
 func _rumble(seat: int, on: bool) -> void:
 	var pads: Controllers = game.controllers if game != null else null
 	if pads == null:
@@ -448,7 +407,7 @@ func _rumble(seat: int, on: bool) -> void:
 		_rumbled[seat] = -1
 
 
-## The connected controllers giving seat `seat`'s actions: the second player's those routed away.
+## Seat 1's controllers are those whose race_accelerate is routed away.
 func _seat_devices(seat: int) -> Array[int]:
 	var out: Array[int] = []
 	for d in Input.get_connected_joypads():

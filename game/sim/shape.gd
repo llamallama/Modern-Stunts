@@ -1,6 +1,6 @@
 class_name StuntsShape
 extends RefCounted
-## One 3D shape from a Stunts shape resource (see restunts src/resfile/shape.cpp).
+## One 3D shape from a shape resource (format in docs/formats.md).
 
 const PRIM_PARTICLE := 1
 const PRIM_LINE := 2
@@ -12,12 +12,12 @@ const PRIM_FLAG_ZBIAS := 2
 
 var verts := PackedVector3Array()
 var num_paints := 0
-## For a car shape from an H3D file (Chocolate Stunts' high resolution model): the car's own 3SH shape,
-## whose wheel vertices the physics and steering drive, and how the H3D shape is scaled (see `parse_h3d`).
+## For an H3D car: its 3SH shape, whose wheel vertices the physics and
+## steering drive, and the H3D scaling (see `parse_h3d`).
 var classic: StuntsShape = null
 var h3d_scale := 1.0
 var h3d_ground := -6.0
-## Each primitive: {type, flags, materials: PackedByteArray, indices: PackedInt32Array, cull1, cull2: view sector masks}
+## {type, flags, materials, indices, cull1, cull2 (view sector masks)}
 var prims: Array[Dictionary] = []
 
 
@@ -45,7 +45,7 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 		s.verts.append(Vector3(data.decode_s16(pos), data.decode_s16(pos + 2), data.decode_s16(pos + 4)))
 		pos += 6
 	var cull1_start := pos
-	pos += num_prims * 8  # two culling tables, 4 bytes per primitive each
+	pos += num_prims * 8  # two culling tables
 	for i in num_prims:
 		if pos + 2 + s.num_paints > data.size():
 			return null
@@ -65,12 +65,8 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 	return s
 
 
-## Chocolate Stunts' H3D car mesh (shape3d_mesh.c `hires_shape3d_mesh_decode`, `hires_shape3d_decode_car_meshes`): the
-## shape header is verts, prims, paints and the fraction bits as u16; vertices are s16 triples, the first 32
-## (the native body controls and the four wheels) whole numbers, the rest divided by 2^fraction bits; then the
-## two cull tables, then the primitives, whose indices are u16 when there are more than 255 vertices. The
-## wheel vertices 8-31 are those of the classic 3SH shape; every vertex is scaled by `scale` about the ground
-## plane (x and z about 0, y about `ground`: -6 for the racing shapes, 0 for car0).
+## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is -6
+## for the racing shapes, 0 for car0.
 static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float, ground: float) -> StuntsShape:
 	if data.size() < 8 or classic == null or classic.verts.size() < 32:
 		return null
@@ -113,14 +109,14 @@ static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float,
 	return s if pos == data.size() else null
 
 
-## A vertex scaled as the H3D car mesh asks: x and z about 0, y about the ground plane.
+## x and z scaled about 0, y about the ground plane.
 func scaled(v: Vector3) -> Vector3:
 	if h3d_scale == 1.0:
 		return v
 	return Vector3(v.x * h3d_scale, h3d_ground + (v.y - h3d_ground) * h3d_scale, v.z * h3d_scale)
 
 
-## Copies the classic shape's wheel vertices (8-31), which steering and suspension move, scaled.
+## Wheel vertices 8-31 follow the classic shape, moved by steering and springs.
 func sync_wheels_from_classic() -> void:
 	if classic == null:
 		return

@@ -1,15 +1,7 @@
 class_name OpponentData
 extends RefCounted
-## A computer driver from the game folder's OPP<n>.RES or OPP<n>.PRE (file_load_resfile tries .RES
-## first), n = gameconfig.game_opponenttype. The race uses `nam` (the driver's initials, text
-## resource "enam"), `sped` (16 speeds: [0] lowers the engine's pull in update_car_speed, the rest
-## are the target speeds sub_18D60 picks per path piece) and the route load_opponent_data
-## (BtoVm.load_opponent) works out from them. A driver with single chunks from a plugin (GameFiles)
-## is held as the plain archive of its chunks. The rest of the file (`edes`, `ed*`/`ev*`
-## texts, `winn`/`lose`) belongs to the menus and the evaluation screen.
-##
-## The opponent's car is not part of the file: the original's menu gives it the player's car with
-## the other paint (game_playermaterial xor 1) unless another is picked.
+## A computer driver (OPP<n>.RES else .PRE): `nam` (initials), `sped` ([0] cuts
+## the engine's pull, the rest are sub_18D60's per-piece targets) and `path`.
 
 var number := 0
 var initials := ""
@@ -17,14 +9,14 @@ var sped := PackedByteArray()
 var path := PackedByteArray()
 var nam := PackedByteArray()
 var res: ResFile
-## The file as load_opponent_data holds it in memory (PackLayout, with the 256 bytes after it that
-## sped[element] can reach), and where its sped and path chunks sit in it.
+## The file as load_opponent_data holds it (PackLayout, plus the 256 bytes that
+## sped[element] can reach past it), and where its sped and path chunks sit.
 var memory := PackedByteArray()
 var sped_at := -1
 var path_at := -1
 
 
-## The drivers in the game folder: OPP1, OPP2, ... up to the first number with no file.
+## OPP1, OPP2, ... up to the first number with no file.
 static func numbers(dir: String) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var n := 1
@@ -49,7 +41,7 @@ static func load_driver(dir: String, n: int) -> OpponentData:
 	o.nam = r.chunks.get("enam", PackedByteArray([0]))
 	o.initials = o.nam.get_string_from_ascii()
 	if GameFiles.has_chunks(file):
-		# a driver given chunk by chunk: its archive as a plain .RES, zeros after it
+		# a plugin's driver given chunk by chunk: a plain .RES, zeros after it
 		o.memory = r.to_bytes()
 		o.memory.resize((PackLayout.paragraphs(o.memory.size()) + PackLayout.paragraphs(256)) * PackLayout.PARAGRAPH)
 	else:
@@ -67,7 +59,7 @@ static func load_driver(dir: String, n: int) -> OpponentData:
 	return o
 
 
-## OPP<n>.RES, else OPP<n>.PRE; in the game (GameFiles) the one of the highest level, so a
-## plugin's OPP1.RES stands for the original's OPP1.PRE and one below it does not.
+## OPP<n>.RES else .PRE, of the highest level (GameFiles): a plugin's OPP1.RES
+## replaces the original's OPP1.PRE, one from a lower level does not.
 static func _file(dir: String, n: int) -> String:
 	return GameFiles.first_of(PackedStringArray([dir.path_join("OPP%d.RES" % n), dir.path_join("OPP%d.PRE" % n)]))

@@ -1,21 +1,17 @@
 class_name Gallery
 extends RefCounted
-## Review gallery (debug only, Debug.ENABLED): `--gallery=DIR --track=tracks/gallery_empty.trk`
-## writes DIR/shapes/NAME/VIEW.png (the shapes of GAME1/GAME2) and DIR/cars/ID/VIEW.png (every car, steering
-## and brake lights) with the same camera set for every asset, relative to the asset's bounding sphere, so two
-## runs can be compared. tools/gallery.py runs it and the track and sequence shots, and writes index.html.
-## Windowed 1280x720 so the pictures do not depend on the monitor. Env (debug): GALLERY_ONLY=NAME (one shape or
-## car), GALLERY_KIND=shapes|cars (only those), GALLERY_SHARD=I/N (assets I, I+N, I+2N, ... of each sorted
-## list, I from 1), so N game processes can share a run.
+## --gallery=DIR (debug): DIR/shapes/NAME/VIEW.png and DIR/cars/ID/VIEW.png from
+## one camera set per bounding sphere, for tools/gallery.py; see docs/flags.md.
 
 const SIZE := Vector2i(1280, 720)
-## Stage: an empty tile in the middle of the map.
+## An empty tile in the middle of the map.
 const STAGE_TILE := 15.5
 
-## Shapes nobody can judge on their own (crash pieces, clouds, hill and water fragments, flat blocks and thin lines).
+## Shapes nobody can judge alone: crash pieces, clouds, fragments, flat blocks.
 const SKIP := ["exp0", "exp1", "exp2", "exp3", "cld1", "cld2", "cld3", "goup", "gouo", "goui", "lake", "lakc", "hig1", "hig2", "hig3", "high", "rdup", "zrdu", "zroa"]
 
-## Camera set: [name, azimuth degrees (0 = camera south of the asset looking north, 90 = camera east), elevation degrees, distance in bounding radii].
+## [name, azimuth (0 south of the asset looking north, 90 east), elevation,
+## distance in bounding radii], in degrees.
 const VIEWS := [
 	["near_south", 0.0, 15.0, 1.8],
 	["near_east", 90.0, 15.0, 1.8],
@@ -39,11 +35,10 @@ const VIEWS := [
 
 var view: TrackView
 var out := ""
-## GALLERY_SHARD as [index from 0, count].
+## GALLERY_SHARD I/N as [I - 1, N].
 var _shard := [0, 1]
 
 
-## Whether the asset at `index` of its sorted list is this process's share.
 func _mine(index: int) -> bool:
 	return index % _shard[1] == _shard[0]
 
@@ -58,7 +53,7 @@ func run(track_view: TrackView, dir: String) -> void:
 	view.free_camera.help.visible = false
 	await view.get_tree().process_frame
 	await view.get_tree().process_frame
-	var only := OS.get_environment("GALLERY_ONLY")  # debug: a car id or shape name limits the run
+	var only := OS.get_environment("GALLERY_ONLY")
 	var kind := OS.get_environment("GALLERY_KIND")
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
 	if shard.size() == 2 and shard[1].to_int() > 0:
@@ -74,7 +69,7 @@ func _stage() -> Vector3:
 	return Vector3(STAGE_TILE * view.TILE, 0.0, -STAGE_TILE * view.TILE)
 
 
-## Bounding sphere of a shape in Godot units: [center, radius].
+## [center, radius] in Godot units.
 func _bounds(shape: StuntsShape) -> Array:
 	var lo := Vector3(1e9, 1e9, 1e9)
 	var hi := Vector3(-1e9, -1e9, -1e9)
@@ -85,7 +80,7 @@ func _bounds(shape: StuntsShape) -> Array:
 	return [(lo + hi) * 0.5, maxf((hi - lo).length() * 0.5, 0.4)]
 
 
-## Camera on the sphere around `center` for a VIEWS entry (azimuth 0 = south of it, looking north = -z in Godot).
+## Azimuth 0 looks north, -z in Godot.
 func _aim(center: Vector3, radius: float, v: Array) -> void:
 	var az := deg_to_rad(v[1])
 	var el := deg_to_rad(v[2])
@@ -119,11 +114,11 @@ func _shapes(only: String) -> void:
 		var center: Vector3 = _stage() + b[0]
 		for v in VIEWS:
 			if v[2] < 0.0:
-				continue  # a camera below the ground sees only sky; only the lifted cars get an under view
+				continue  # below the ground: only lifted cars get an under view
 			_aim(center, b[1], v)
 			view.scenery.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/%s.png" % [out, shape_name, v[0]])
-		# every other paint job from the near high three-quarter view
+		# the other paint jobs from the near high three-quarter view
 		for paint in range(1, mini(paints, 8)):
 			node.mesh = view.track_meshes.get_mesh(shape_name, paint)
 			view.scenery.placed[0].sector = -2
@@ -138,8 +133,8 @@ func _shapes(only: String) -> void:
 
 func _cars(only: String) -> void:
 	var ids := StuntsData.car_ids(view.data_dir)
-	view.camera.near = 0.1  # the car's line depth is pulled towards the camera; keep it from being clipped at close range
-	var only_views := OS.get_environment("GALLERY_VIEWS")  # debug: a comma list of view names; only those, straight, no brake
+	view.camera.near = 0.1  # line depth is pulled towards the camera: not clipped up close
+	var only_views := OS.get_environment("GALLERY_VIEWS")  # view names: only those, straight, no brake
 	for i in ids.size():
 		var id: String = ids[i]
 		if (only != "" and only != id) or not _mine(i):
@@ -152,7 +147,7 @@ func _cars(only: String) -> void:
 		view.car_view.setup(view, shape, view.meshes)
 		var node := view.car_view.node
 		var b := _bounds(shape)
-		b[1] = 0.55  # a car is about a unit across
+		b[1] = 0.55
 		for lock in [["straight", 0], ["lock_right", 240], ["lock_left", -240]]:
 			for brake in [false, true]:
 				if lock[1] != 0 and brake:
@@ -165,10 +160,10 @@ func _cars(only: String) -> void:
 					if lock[1] != 0 and not v[0] in ["near_south", "near_north", "top", "near_3q_high_se"]:
 						continue
 					var lifted: bool = v[2] < 0.0
-					# the car stands on the stage: its contact plane (6 units below the origin, moved by the ground offset) at y 0
+					# its contact plane (6 below the origin plus ground offset) at y 0
 					node.position = _stage() + Vector3(0, (6.0 - view.car_view.ground_offset) * ShapeMesh.SCALE + (1.5 if lifted else 0.0), 0)
 					_aim(node.position + b[0], b[1], v)
 					view.car_view.update_wheels(view.sim, view.camera)
 					await _shot("%s/cars/%s/%s%s_%s.png" % [out, id, lock[0], "_brake" if brake else "", v[0]])
 		node.queue_free()
-		view.sim.wheels.sim = null  # no Race to break the CarSim <-> CarWheels cycle
+		view.sim.wheels.sim = null  # no Race breaks the CarSim <-> CarWheels cycle

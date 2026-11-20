@@ -1,21 +1,9 @@
 class_name EvalScreen
 extends RefCounted
-## end_hiscore (asmorig/seg000.asm), the evaluation after a race: two panels; in the lower one the
-## race's statistics as update_crash_state last copied them (RaceState.stats: elapsed time or DNF,
-## penalty, the opponent's time, average, impact and top speed, jumps), outlined and centred from row
-## 0x6B. The upper one shows, with an opponent, its win or lose animation (OPPnWIN/OPPnLOSE.PVS
-## frames in the order of OPPn's "winn"/"lose", one every 30 ticks) in a bevelled frame and what it
-## says (OPPn's v/d texts, picked at random, word-wrapped in FONTN), else the track's high score
-## table. A time better than the table's last asks for a name (enter_hiscore) and goes in the .HIG
-## file, unless the track on disk differs from the one raced ("High score table is unavailable!") or a
-## sim plugin is on (PluginHost.any_sim_plugin_on: never a .HIG entry; not in the original). A second
-## player's race (CarSim.human; not in the original): the player's statistics in the upper panel and the
-## second player's in the lower (RaceState's o_ counts), no driver's animation or words, no table.
-## The buttons View High/View Eval (switch the upper panel; only with an opponent and a table),
-## View Replay, Drive (Race with an opponent) and Main Menu, picked with Left/Right or the mouse.
-## run returns end_hiscore's value: 0 the replay (View Replay), 1 drive again, 2 the main menu.
+## end_hiscore (seg000.asm): the race's statistics, the opponent's animation or
+## the high score table; returns 0 View Replay, 1 Drive again, 2 Main Menu.
 
-## The buttons' rectangles (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); the fifth is Continue.
+## Button rects (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); 5th: Continue.
 const BUTTONS_X1 := [4, 84, 164, 244, 128]
 const BUTTONS_X2 := [75, 155, 235, 315, 199]
 const BUTTONS_Y1 := [174, 174, 174, 174, 174]
@@ -75,20 +63,13 @@ func _run(config: Dictionary) -> int:
 	wnd.clear(0)
 	CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	CarMenu.draw_button(wnd, null, "", 0, 0x65, 0x140, 0x63, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-	# the statistics; a second player's race (CarSim.human, not in the original): the player's in the
-	# upper panel, the second player's in the lower, under "Player 1" / "Player 2" (" wins!" the winner)
-	var two := view != null and view.race != null and view.race.opponent != null and view.race.opponent.human
+	# the statistics, or the evaluation filter's lines (not in the original)
+	var shown := _evaluation(view, stats, fps, opponent)
 	var outcome := 2  # var_18: 0 the player won, 1 the opponent, 2 neither
-	if two:
-		if field_144 == 0:
-			if total != 0:
-				outcome = 0
-		elif total == 0 or field_144 < total:
-			outcome = 1
-		else:
-			outcome = 0
-		_player_stats(wnd, 0x0C, 1, outcome == 0, total, penalty, p_end, stats, "", fps)
-		_player_stats(wnd, 0x69, 2, outcome == 1, field_144, int(stats.get("o_penalty", 0)), o_end, stats, "o_", fps)
+	if not (shown["lines"] as Array).is_empty():
+		outcome = clampi(int(shown["outcome"]), 0, 2)
+		for line: Variant in shown["lines"]:
+			_line(wnd, str(line[1]), int(line[0]))
 	else:
 		var y := 0x6B
 		var text := _t("elt")
@@ -129,8 +110,8 @@ func _run(config: Dictionary) -> int:
 	var with_opponent := opponent  # var_16
 	if outcome == 2 and p_end != o_end:
 		with_opponent = 0
-	if two:
-		with_opponent = 0  # not the stand-in driver's animation and words
+	if not bool(shown["driver"]):
+		with_opponent = 0  # not the driver's animation and words (the evaluation filter's)
 	var letter := "d"
 	if with_opponent != 0:
 		_pick_texts(outcome, total)
@@ -157,7 +138,7 @@ func _run(config: Dictionary) -> int:
 			on_disk = FileAccess.get_file_as_bytes(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
 		table = 0xFF
-	# a race with a sim plugin on (or a replay's of one, which needs it on) never enters a .HIG table
+	# not in the original: a race with a sim plugin on never enters a .HIG table
 	if menus.game != null and menus.game.plugins != null and menus.game.plugins.any_sim_plugin_on():
 		table = 0xFF
 	if view != null and view.race != null and view.race.plugins != null and view.race.plugins.registry.changes_race():
@@ -225,10 +206,10 @@ func _run(config: Dictionary) -> int:
 				await _enter_hiscore(wnd, config, new_time, 0)
 				table = 0
 				first_blit = -2
-			elif table == 0xFF and not two:
+			elif table == 0xFF and bool(shown["table"]):
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog._trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
-			elif not two:
+			elif bool(shown["table"]):
 				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		# loc_13FDA: the buttons
 		var drawn := 1
@@ -303,34 +284,30 @@ func _line(wnd: Bitmap8, text: String, y: int) -> int:
 	return y + 10
 
 
-## A second player's race: one player's statistics from row `y` (prefix "o_" the second player's
-## counts), as the lower panel's lines, under the player's name.
-func _player_stats(wnd: Bitmap8, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, stats: Dictionary, prefix: String, fps: int) -> void:
-	y = _line(wnd, ("Player %d wins!" if won else "Player %d") % seat, y)
-	if finish != 0:
-		y = _line(wnd, _t("elt") + GameFont.format_time(finish - pen, fps, true), y)
-		if pen != 0:
-			y = _line(wnd, _t("ppt") + GameFont.format_time(pen, fps, true), y)
-	else:
-		y = _line(wnd, _t("elt") + _t("dnf"), y)
-	var average := 0
-	if end_frame != 0:
-		average = ((int(stats.get(prefix + "trav_dist", 0)) / end_frame) >> 8) & 0xFFFF
-	y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
-	var impact := int(stats.get(prefix + "impact_speed", 0))
-	if impact != 0:
-		y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
-	y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get(prefix + "top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
-	var jumps := int(stats.get(prefix + "jump_count", 0))
-	if jumps != 0:
-		_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
+## The plugins' evaluation filter's `shown` (docs/plugins/menus.md); without
+## plugins, the original's.
+func _evaluation(view: TrackView, stats: Dictionary, fps: int, opponent: int) -> Dictionary:
+	var shown := {"lines": [], "outcome": 2, "driver": true, "table": true}
+	var host: PluginHost = menus.game.plugins if menus.game != null else null
+	if host == null or not host.joined("evaluation"):
+		return shown
+	var about := {"stats": stats.duplicate(), "fps": fps, "opponent": opponent, "race": view.race if view != null else null, "text": _t}
+	about.make_read_only()
+	var out: Variant = host.filter_hook("evaluation", shown.duplicate(true), [about])
+	if out is Dictionary:
+		for key: String in shown:
+			if (out as Dictionary).has(key):
+				shown[key] = out[key]
+	if not shown["lines"] is Array:
+		shown["lines"] = []
+	return shown
 
 
 func _t(id: String) -> String:
 	return Menus.text(_misc, id) if _misc != null else ""
 
 
-## The texts' letters: a or b or c for the first and third (not the last one's again), and the second.
+## The three texts' letters (a, b, c...), none repeating the last race's pick.
 func _pick_texts(outcome: int, total: int) -> void:
 	var last: Array = menus.eval_picks.duplicate()
 	var first := randi() % 3
@@ -349,7 +326,7 @@ func _pick_texts(outcome: int, total: int) -> void:
 	menus.eval_picks = [first, second, third]
 
 
-## The opponent in its frame at the right of the upper panel, and its words at the left.
+## The opponent framed at the right of the upper panel, its words at the left.
 func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 	var first := StuntsSprite.parse(_pictures.chunks["op01"])
 	_pic_x = 0x138 - first.width
@@ -364,7 +341,7 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 		var picks: Array = menus.eval_picks
 		for i in 3:
 			ids.append(letter + str(i + 1) + char(0x61 + int(picks[i])))
-	# word-wrapped from (8, 8), 8 rows a line, short of the picture by 16 columns and 80 characters
+	# wrapped at (8, 8), 8 rows a line, 16 columns before the picture, < 80 chars
 	var line_y := 8
 	var line := ""
 	var line_w := 0
@@ -408,10 +385,8 @@ func _animate(delta: int) -> void:
 		screen.video.put_at(_picture(_frame), _pic_x, _pic_y)
 
 
-## enter_hiscore: when `time` beats the table's last, the new entry (no name yet; the car's name,
-## the outcome, the driver and the opponent's car) at its place in the table, which dissolves in;
-## "inh" asks for the name (read_line, 16 characters, the last name given to start with), the table
-## dissolves in again with it and is written to the .HIG file.
+## enter_hiscore: when `time` beats the table's last, the new entry shown in
+## place, "inh" asks for the name (read_line, 16 characters), the .HIG written.
 func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -> void:
 	var view: TrackView = menus.race_view
 	if view != null and view.race != null and view.race.state.fps == 10:
@@ -478,8 +453,8 @@ static func _same_track(bytes: PackedByteArray, track: Track) -> bool:
 	return bytes[Track.SIZE * Track.SIZE] == track.skybox
 
 
-## draw_lines_unk(x, y, w, h, light, inner, dark): three lines each side, the outer two light on
-## the top and left and dark on the bottom and right, the inner one `inner` all round.
+## draw_lines_unk(x, y, w, h, light, inner, dark): two light/dark bevel lines
+## each side (light top and left), then one `inner` all round.
 static func draw_bevel(b: Bitmap8, x: int, y: int, w: int, h: int, light: int, inner: int, dark: int) -> void:
 	var r := x + w
 	var bottom := y + h

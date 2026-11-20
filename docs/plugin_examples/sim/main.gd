@@ -1,24 +1,12 @@
 extends StuntsPlugin
-## An example sim plugin: every simulation hook of PluginHost.HOOKS and SimRegistry's registries once.
-## No flags or env vars.
-##   _plugin_loaded       two recorded actions (B boost, O oil: per-tick bits, kept in a replay's
-##                        sidecar) and a cosmetic one (N, no bit); update_car_speed wrapped; the
-##                        oil entity and spike attachment kinds; its RaceVars kept by the state copies
-##   _car_data            FILTER: the player's car gets an eighth more grip (CarData.grip)
-##   _track_point         ice (TrackMap.ICE) reads as dirt
-##   _sim_reset           the spike on the player's front bumper, the boost tank full
-##   _sim_before_player   O pressed this tick (race.state.plugin_bits, never the keys): a slick behind
-##   _sim_after_opponent  the slicks counted in the player's CarSim.data_of
-##   _sim_after_camera, _sim_tick_end  joined, nothing to do
-##   _sim_event           counts each kind of event; logs the finish and the damage
+## Example sim plugin: each simulation hook and SimRegistry registry once.
 ## Deterministic: integers, the tick's recorded bits, no clock.
 
 const BOOST := "sim_example.boost"
 const OIL := "sim_example.oil"
 const BEEP := "sim_example.beep"
 
-## The race state of this plugin, kept by the race's state copies (register_sim_state): rewinds,
-## replay jumps and Restart put its variables back.
+## Race state (register_sim_state): rewinds, replay jumps and Restart reset it.
 class RaceVars:
 	extends RefCounted
 	var boost_left := 0
@@ -32,6 +20,7 @@ var _boost_bit := -1
 var _oil_bit := -1
 
 
+## B and O are recorded per tick (kept in a replay's sidecar); N is cosmetic.
 func _plugin_loaded() -> void:
 	if game != null and game.input != null:
 		game.input.add_action(BOOST, {"label": "Boost", "keys": ["B"]})
@@ -45,18 +34,20 @@ func _plugin_loaded() -> void:
 	register_sim_state(vars)
 
 
-## The bits this plugin's actions have in a launch without game.input (a headless check sets them).
+## The actions' bits in a launch without game.input (a headless check's).
 func set_bits(boost: int, oil: int) -> void:
 	_boost_bit = boost
 	_oil_bit = oil
 
 
+## FILTER: the player's car gets an eighth more grip.
 func _car_data(data: CarData, _car_id: String, role: String) -> CarData:
 	if role == "player":
 		data.grip += data.grip >> 3
 	return data
 
 
+## Ice reads as dirt.
 func _track_point(hit: TrackMap.Hit, _pos: Vector3i, _prev: Vector3i) -> void:
 	if hit.surface == TrackMap.ICE:
 		hit.surface = TrackMap.DIRT
@@ -68,6 +59,7 @@ func _sim_reset(race: Race) -> void:
 	race.plugins.attach(race.player, "sim_example.spike")
 
 
+## O pressed this tick (race.state.plugin_bits, never the keys): a slick behind.
 func _sim_before_player(race: Race) -> void:
 	var oil := _oil_bit >= 0 and race.state.plugin_bits & (1 << _oil_bit) != 0
 	if oil and not vars.oil_was_down:
@@ -77,8 +69,8 @@ func _sim_before_player(race: Race) -> void:
 	vars.oil_was_down = oil
 
 
-## update_car_speed wrapped: the original, then while B is held (and the tank lasts) the player's
-## car gains 0x40 (a quarter mph) a tick up to 0xF000.
+## While B is held and the tank lasts, the player's car gains 0x40 (a quarter
+## mph) a tick, up to 0xF000.
 func _boosted_speed(car: CarSim, input: int, original: Callable) -> void:
 	original.call(car, input)
 	if car.is_opponent or _boost_bit < 0 or car.state.plugin_bits & (1 << _boost_bit) == 0 or vars.boost_left <= 0:
@@ -89,8 +81,7 @@ func _boosted_speed(car: CarSim, input: int, original: Callable) -> void:
 		car.speed = car.speed2
 
 
-## The slicks on the track after the opponent's move: counted in the player's own data (CarSim.data_of,
-## kept by the state copies).
+## Slicks counted in the player's CarSim.data_of, kept by the state copies.
 func _sim_after_opponent(race: Race) -> void:
 	race.player.data_of(info.id)["slicks"] = race.state.entities.size()
 
@@ -103,7 +94,7 @@ func _sim_tick_end(_race: Race) -> void:
 	pass
 
 
-## A car over a slick: it slides (car_36MwhlAngle turned) and loses an eighth of its speed.
+## A car on a slick slides (wheel_angle36 turned) and loses an eighth of speed.
 func _oil_hit(_slick: Dictionary, car: CarSim, _race: Race) -> void:
 	car.wheel_angle36 = _s16(car.wheel_angle36 + 0x20)
 	car.speed2 -= car.speed2 >> 3

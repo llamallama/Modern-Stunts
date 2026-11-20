@@ -1,12 +1,9 @@
 class_name GdSoundMachine
 extends RefCounted
-## The GDScript machine for Sound (the tools' reference for the native one, NativeSound in native/,
-## with the same methods): the translated sound engine and sound driver in a BtoVm, the card's ports
-## (the AdLib's chip, Opl2, on 388h/389h; the MT-32's MPU-401 on 330h/331h and the timer chip on
-## 42h/43h/61h, without the MT-32 itself: it plays silence, for the port log), and the original's timer
-## running the callbacks between samples. The tools render its samples (render); it does not play.
+## NativeSound in GDScript, for the tools: the sound code in a BtoVm, card ports
+## and timer. The MT-32 renders silence (its port log is what counts).
 
-## timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977, about 99.6 callbacks a second.
+## timer_setup_interrupt: the PIT's 1193182 Hz / 11977, about 99.6 Hz.
 const TIMER_HZ := 1193182.0 / 11977.0
 const OPL_PORT := 0x388
 const MPU_PORT := 0x330
@@ -32,7 +29,7 @@ var _pit_write_high := false
 var _port61 := 0
 
 
-## `driver`: the sound driver the machine runs (BtoData.DRIVERS).
+## `driver`: a BtoData.DRIVERS key.
 func _init(driver := "ad15") -> void:
 	opl = ClassDB.instantiate("Opl2")
 	vm.enable_sound(driver)
@@ -40,7 +37,6 @@ func _init(driver := "ad15") -> void:
 	vm.port_out = _port_out
 
 
-## The card for `driver` (NativeSound.set_card); the MT-32 is not played here.
 func set_card(driver: String, _roms: PackedStringArray) -> bool:
 	_mt = driver == "mt15"
 	return true
@@ -91,12 +87,11 @@ func remove_timer_callback(offset: int, segment: int) -> void:
 	vm.timer_callbacks.erase([offset, segment])
 
 
-## The timer waits of the sound code take their time (BtoVm.timer_waits): on while samples are made.
+## BtoVm.timer_waits: on while samples are made.
 func set_timer_waits(on: bool) -> void:
 	vm.timer_waits = on
 
 
-## A routine of the sound code is waiting on the timer.
 func is_waiting() -> bool:
 	return vm.waiting
 
@@ -105,7 +100,7 @@ func finish_waits() -> void:
 	vm.finish_waits()
 
 
-## A plugin's note (Sound.note_on): `value` written to the card's port `port`, as NativeSound's.
+## For a plugin's note (Sound.note_on).
 func write_port(port: int, value: int) -> void:
 	_port_out(port, value & 0xFF)
 
@@ -122,11 +117,10 @@ func sample_rate() -> int:
 	return MT32_RATE if _mt else opl.sample_rate()
 
 
-## The next `frames` stereo samples, with the timer callbacks run at their rate in between.
 func render(frames: int) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	while out.size() < frames:
-		# one timer tick's worth at a time, the chip included, so the game's thread never waits long
+		# a timer tick's worth per lock, so the game's thread never waits long
 		_lock.lock()
 		if _owed < 1.0:
 			vm.timer_tick()
@@ -144,8 +138,7 @@ func render(frames: int) -> PackedVector2Array:
 	return out
 
 
-## The tools' check: every port write from now on as (sample, port, value), the sample being how
-## many samples were made before it.
+## Logs each port write as (samples made before it, port, value).
 func log_ports(on: bool) -> void:
 	_logging = on
 	_log.clear()
@@ -155,7 +148,7 @@ func port_log() -> PackedInt32Array:
 	return _log
 
 
-## The cards' ports, as NativeSound's (see there).
+## AdLib 388h/389h, MPU-401 330h/331h, PIT 42h/43h/61h, as NativeSound's.
 func _port_in(port: int) -> int:
 	match port:
 		OPL_PORT:

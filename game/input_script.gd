@@ -1,24 +1,7 @@
 class_name InputScript
 extends Node
-## Debug (--input-script=FILE): keyboard and mouse input from a command file, fed to the game through
-## Input.parse_input_event, so it reaches the menus and the race as real input does. The file is
-## followed while the game runs: lines added later are run too, until `quit`. After each line the
-## number of lines run so far is written to FILE.ack (tools/input.sh waits on it); each command run,
-## `log` text and error goes to FILE.log at once (stdout reaches a redirect only at exit).
-##
-## One command per line; `#` starts a comment. Times are in milliseconds of frame time (fixed with
-## --fixed-fps). Key names are Godot's (Up, Enter, Escape, Space, Backspace, F1, A, Shift ...).
-##   key NAME [MS]        press and release (held MS, default 100)
-##   down NAME / up NAME  hold or release a key
-##   type TEXT            type the characters of TEXT, one per frame
-##   mouse X Y            move the pointer to pixel X Y of the original's 320x200 screen
-##   mouse_px X Y         move the pointer to window pixel X Y
-##   click [left|right] [X Y] [MS]   move there, press and release (held MS, default 100)
-##   mouse_down [left|right] / mouse_up [left|right]
-##   wait MS / frames N   let time pass
-##   shot FILE            save the window's picture after the next frame is drawn (PNG)
-##   log TEXT             write TEXT to FILE.log
-##   quit                 end the program
+## --input-script=FILE (debug): keys and mouse from a followed command file,
+## as real input; commands in docs/flags.md.
 
 const HOLD_MS := 100
 
@@ -146,11 +129,12 @@ func _run(line: String) -> void:
 		"shot":
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
-			var dir := rest.get_base_dir()
+			var file := LaunchFlags.from_start_dir(rest)
+			var dir := file.get_base_dir()
 			if dir != "":
 				DirAccess.make_dir_recursive_absolute(dir)
-			if img.save_png(rest) != OK:
-				_error("cannot save %s" % rest)
+			if img.save_png(file) != OK:
+				_error("cannot save %s" % file)
 		"log":
 			_write_log(rest)
 		"quit":
@@ -199,8 +183,7 @@ func _key(k: Key, pressed: bool, unicode := -1) -> void:
 	Input.parse_input_event(e)
 
 
-## The window pixel at the middle of pixel `p` of the 320x200 screen (MenuScreen.to_screen, Hud):
-## one original pixel vh/240 wide and vh/200 tall, centred.
+## The middle of 320x200 pixel `p`, as MenuScreen.to_screen maps it.
 func _from_screen(p: Vector2) -> Vector2:
 	var view := get_viewport().get_visible_rect().size
 	var px := Vector2(view.y / 240.0, view.y / 200.0)

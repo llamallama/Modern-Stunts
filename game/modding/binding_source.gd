@@ -1,15 +1,18 @@
 @abstract
 class_name BindingSource
 extends RefCounted
-## What ControlsMenu.edit pages through (feature "controls_menu"): one device kind's bindings of the
-## game's actions, kept by what gives it (the keyboard's KeyBindings, the controllers' PadBindings, a plugin's own). A plugin's
-## source extends this and has every method below, or it does not load. No flags or env vars.
+## One device kind's bindings, paged by ControlsMenu.edit ("controls_menu").
+## A source must implement each @abstract method; the others have defaults.
 
 ## The pages' title.
 var title := ""
-## The player whose pages these are (1 or 2; 0 none): that player's settings (Menus.controls' entries
-## with their "player") are shown after the groups.
+## The pages' player (1 or 2; 0 none): Menus.controls' entries with that
+## "player" are shown after the groups.
 var player := 0
+## The router whose groups actions_in lists; ControlsMenu.edit sets it if null.
+var input: InputRouter
+## The source keeping real()'s bindings, for the clash checks; null for self.
+var inner: BindingSource
 
 
 ## The bindings of `action`, in the order shown.
@@ -32,5 +35,31 @@ var player := 0
 @abstract func reset_all() -> void
 
 
-## The binding pressed for `action` on `menu` (awaited; "" for Esc or none in time).
+## The binding pressed for `action` (awaited; "" for Esc or none in time).
 @abstract func capture(menu: ControlsMenu, action: String) -> String
+
+
+## The group's actions these pages list (by default all of them).
+func actions_in(group: String) -> PackedStringArray:
+	return input.actions_in(group)
+
+
+## The action whose bindings `action`'s entry edits, in `inner` (by default
+## `action` itself): for pages whose entries stand for other actions.
+func real(action: String) -> String:
+	return action
+
+
+## Whether `a` and `b`, read at once, clash on `binding` (by default clashes).
+func clashes_on(a: String, b: String, _binding: String) -> bool:
+	return clashes(a, b)
+
+
+## Whether `a` and `b`, read at once, clash on any binding (by default true).
+func clashes(_a: String, _b: String) -> bool:
+	return true
+
+
+## The actions in `actions` back to the source's defaults (by default none).
+func reset_actions(_actions: PackedStringArray) -> void:
+	pass

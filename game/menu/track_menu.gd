@@ -1,12 +1,7 @@
 class_name TrackMenu
 extends RefCounted
-## run_tracks_menu (asmorig/seg000.asm): the track's preview (TrackPreview), its name in quotes and,
-## when its .HIG file has a time, "FASTEST TIME" with the best entry (print_highscore_entry: name,
-## car, opponent, time) along the top, and TEDIT's three buttons along the bottom: Select Track (the
-## file dialog, FileSelect, over the .TRK files), the track editor, and Main Menu. Left/Right or the
-## mouse pick, Enter or Space presses, Esc leaves. A new track draws the menu again.
-## The editor is the screen "track_editor" of Menus.screens (TrackEditor, which runs track_setup and
-## load_tracks_menu_shapes); without it the button only redraws the menu, as the original does after it.
+## run_tracks_menu (seg000.asm): the track's preview, name and best time, and
+## Select Track, the editor (screen "track_editor") and Main Menu.
 
 ## trackmenu_buttons_* (dseg).
 const BUTTONS_X1 := [16, 112, 208]
@@ -18,7 +13,7 @@ const BUTTON_LEFT := [0x11, 0x71, 0xD1]
 const BUTTON_TEXTS := ["bmt", "bet", "bmm"]
 ## The best entry's columns (font_draw_text at y 0x1E).
 const ENTRY_COLUMNS := [0x10, 0x78, 0xE0, 0x110]
-## td11_highscores: 7 entries of 0x34 bytes; the time (a word, 0xFFFF for none) at 0x32.
+## td11_highscores' entry size (docs/formats.md).
 const ENTRY_SIZE := 0x34
 ## print_highscore_entry sets framespersec to 20 for the time.
 const HIGHSCORE_FPS := 20
@@ -34,8 +29,8 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-## `entry` is run_tracks_menu's argument: not 0 (Drive with a track that track_setup rejects) opens the
-## editor first (loc_1156A), then the menu.
+## `entry`, run_tracks_menu's argument: not 0 (Drive with a track track_setup
+## rejects) opens the editor first (loc_1156A).
 func run(config: Dictionary, entry := 0) -> void:
 	var data := StuntsData.load_dir(screen.data_dir)
 	var preview := TrackPreview.new(screen, data)
@@ -111,7 +106,7 @@ func run(config: Dictionary, entry := 0) -> void:
 				var picked := await FileSelect.run(screen, menus.main_res, str(config["track_dir"]), ".trk", Menus.text(menus.main_res, "trk"))
 				config["track_dir"] = picked["path"]
 				var file := FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".trk") if picked["ok"] else ""
-				# a track whose .TRX needs plugin pieces that are not here is not taken (not in the original)
+				# not in the original: a track whose .TRX needs missing pieces is refused
 				var refused := false
 				if file != "":
 					refused = await menus.track_refused(Track.load_file(file))
@@ -131,7 +126,7 @@ func run(config: Dictionary, entry := 0) -> void:
 	preview.free_nodes()
 
 
-## loc_1156A: check_input, show_waiting, track_setup and load_tracks_menu_shapes (the editor).
+## loc_1156A: check_input, show_waiting, then the editor (track_setup).
 func _edit(config: Dictionary) -> void:
 	await screen.check_input()
 	menus.show_waiting()
@@ -141,8 +136,8 @@ func _edit(config: Dictionary) -> void:
 		await menus.open("track_editor", config)
 
 
-## highscore_write_a(0) (the track's .HIG into td11_highscores) and print_highscore_entry(0): the
-## best entry's four columns, or [] when the file is missing or has no time.
+## highscore_write_a(0) and print_highscore_entry(0): the best entry's four
+## columns, or [] when the .HIG is missing or has no time.
 func _best_entry(config: Dictionary) -> PackedStringArray:
 	var path := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".hig")
 	if path == "":
@@ -160,7 +155,7 @@ func _best_entry(config: Dictionary) -> PackedStringArray:
 	return PackedStringArray([_cstr(e, 0), _cstr(e, 0x11), opponent, GameFont.format_time(time, HIGHSCORE_FPS, true)])
 
 
-## The C string at `offset` (strcpy: up to the first 0, through the following fields if need be).
+## The C string at `offset`: up to the first 0, running into later fields.
 static func _cstr(b: PackedByteArray, offset: int) -> String:
 	var end := offset
 	while end < b.size() and b[end] != 0:

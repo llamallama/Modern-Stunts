@@ -1,11 +1,7 @@
 class_name OpponentTime
 extends RefCounted
-## The end of run_game (asmorig/seg005.asm, loc_222F1): when the opponent is still racing as the race
-## ends, GAME.PRE's "cop" ("Calculating Opponent Time" and a field) as a kind 3 dialog at row 0x50
-## with a grey frame over the race's last picture, and the race run on (replay_unk2 and
-## update_gamestate, no drawing) until the opponent finishes or crashes, Esc, or game_frame reaches
-## 1500 seconds; once a second the time is drawn centred in the field. The original runs it as fast
-## as the machine can; here a few hundred ticks a frame.
+## End of run_game (seg005.asm, loc_222F1): "Calculating Opponent Time" while
+## the race runs on undrawn until the opponent stops, Esc, or 1500 seconds.
 
 const TICKS_PER_FRAME := 400
 

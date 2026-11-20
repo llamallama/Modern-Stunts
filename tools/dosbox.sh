@@ -1,6 +1,6 @@
 #!/bin/bash
-# The original in the DOSBox Staging Flatpak with tools/dosbox/stunts.conf (~/Downloads as C:,
-# 10000 cycles, STUNTS_K.EXE). X11=1 runs it under XWayland instead of Wayland (this run only).
+# The original in the DOSBox Staging Flatpak with tools/dosbox/stunts.conf;
+# X11=1 runs it under XWayland instead of Wayland
 cd "$(dirname "$0")/.."
 conf="$PWD/tools/dosbox/stunts.conf"
 if [ "${X11:-0}" = 1 ]; then

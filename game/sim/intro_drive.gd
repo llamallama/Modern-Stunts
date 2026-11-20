@@ -1,18 +1,15 @@
 class_name IntroDrive
 extends RefCounted
-## The 3D intro's simulation (setup_intro, asmorig/seg003.asm): the computer driver in the Countach
-## (setup_aero_trackdata(carcoun, 1)) round init_plantrak's loop of four corners at columns 0-1, rows
-## 28-29 of the track in memory (game_inputmode 2), one opponent_op per tick, and the eye: riding in
-## the car for 6 seconds, then standing at the loop's centre (the logo's place) looking at the car,
-## and after 11 seconds rising and turning towards the centre. No scene tree.
+## The 3D intro (setup_intro, seg003.asm): the Countach's computer driver round
+## init_plantrak's four-corner loop, and the eye that watches it.
 
-## The logo's place (transformed_shape_op at 0x400 - eye.x, -eye.y, 0x400 - eye.z).
+## The logo's place: transformed_shape_op at (0x400, 0, 0x400) - eye.
 const LOGO := Vector3i(0x400, 0, 0x400)
 
 var map: TrackMap
 var state: RaceState
 var car: CarSim
-## state.playerstate as init_game_state(-3) leaves it: not set up again, so where it was; here at the
+## state.playerstate, which init_game_state(-3) does not set up: here at the
 ## world's origin (a fresh start), far from the loop.
 var player: CarSim
 ## var_5D4: the ticks run.
@@ -24,7 +21,7 @@ var eye := Vector3i(0x400, 0x12C, 0x400)
 var target := Vector3i.ZERO
 
 
-## `track_map` is the track in memory (TrackMap.create), `carcoun` the Countach's data.
+## `track_map`: the track in memory (TrackMap.create); `carcoun`: the Countach.
 func _init(track_map: TrackMap, carcoun: CarData) -> void:
 	map = track_map
 	state = RaceState.new(map.vm)
@@ -36,7 +33,7 @@ func _init(track_map: TrackMap, carcoun: CarData) -> void:
 	_init_plantrak()
 
 
-## The cars' CarSim <-> CarWheels cycle broken when the intro goes (as Race does).
+## Breaks the cars' CarSim <-> CarWheels cycle, as Race does.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for c in [player, car]:
@@ -44,10 +41,8 @@ func _notification(what: int) -> void:
 				c.wheels.sim = null
 
 
-## init_plantrak (asmorig/seg001.asm): game_inputmode 2, the start at column 1, row 0x1C, the path
-## pieces of the loop in td17/td21/td22/trackdata18, the route in trackdata3, oppnentSped 0xC8, and the
-## opponent at (0x17700 / 64, 0, trackpos[0x1C] + 0x12E) facing north (init_carstate_from_simd), its
-## first guide point from sub_18D60.
+## init_plantrak (seg001.asm): input mode 2, loop's pieces, route, sped 0xC8,
+## and the opponent facing north at column 1, row 0x1C on its first guide point.
 func _init_plantrak() -> void:
 	var vm := map.vm
 	state.set_input_mode(2)
@@ -72,8 +67,8 @@ func _init_plantrak() -> void:
 	player.reset(Vector3(0.0, 0.0, -CarSim.Z_OFFSET), 0.0)
 
 
-## One tick of setup_intro's loop: do_opponent_op, then after 11 seconds the eye's move (up 20, south
-## 5, to the centre's column by 10) and its target's (towards the centre by 1).
+## A tick of setup_intro's loop: opponent_op; after 11 s the eye rises 20, goes
+## south 5 and to the centre's column by 10, its target to the centre by 1.
 func step() -> void:
 	car.opponent_op(player)
 	ticks += 1
@@ -97,10 +92,8 @@ func car_position() -> Vector3i:
 	return CameraRig.car_position(car)
 
 
-## The picture's view as setup_intro picks it before intro_op: {"eye", "yaw", "pitch" (1/1024 turns,
-## yaw counted to the left), "car" (drawn or not)}. Riding in the car for 6 seconds (its heading, 20
-## units above its body); to 11 seconds the eye at (0x400, 0x5A, 0x400) and the target the car;
-## after that the moving eye and target of `step`.
+## setup_intro's view {eye, yaw (leftwards), pitch (1/1024 turn), car drawn}: in
+## the car 6 s, at (0x400, 0x5A, 0x400) watching it to 11 s, then `step`'s eye.
 func view() -> Dictionary:
 	var at := car_position()
 	var yaw := -1

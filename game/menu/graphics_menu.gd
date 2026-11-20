@@ -1,9 +1,7 @@
 class_name GraphicsMenu
 extends RefCounted
-## The Options menu's Graphics page (a deviation: the original's Graphics shows the graphic levels,
-## show_graphic_levels_menu, and the game has no detail settings): a kind 2 dialog in the original's
-## look (Dialog.show), screen "graphics", with Fullscreen: On / Off (Game.toggle_fullscreen, as the
-## window_fullscreen key does; greyed with no window to see) and Done. No flags or env vars.
+## The Options menu's Graphics page: Fullscreen On/Off and Done (kind 2 dialog).
+## A deviation: the original's Graphics shows show_graphic_levels_menu.
 
 var screen: MenuScreen
 var menus: Menus

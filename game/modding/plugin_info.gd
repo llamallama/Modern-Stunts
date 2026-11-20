@@ -1,42 +1,7 @@
 class_name PluginInfo
 extends RefCounted
-## One plugin found by PluginHost: its manifest, plugin.cfg (a ConfigFile, section [plugin]), and
-## what became of it this launch.
-##   id       required: letters, digits, "_", "-" and ".", starting with a letter or digit; unique among the plugins found
-##   name     shown on the Plugins page (default: the id)
-##   version  any text (default "")
-##   api      required: the plugin API version it was written for (PluginHost.API_VERSION)
-##   entry    required: its script, relative to the folder of plugin.cfg; it extends StuntsPlugin
-##   layers   what it touches, from PluginHost.LAYERS: input, menu, data, view, sound, sim, track;
-##            advisory labels, not enforced: recording (which plugins a replay needs) and the
-##            high-score rule (a race with a "sim" plugin on never enters the high score tables) go
-##            by them; a sim plugin's hooks stay deterministic and run at the fixed 20 Hz tick
-##   requires features it needs, from PluginHost.FEATURES (such as "assets"); it does not load in a
-##            game without one, whatever its api
-##   depends  ids of plugins it needs; it loads after them, and not at all without them
-##   after, before  ids it loads after or before when those are on (load order only)
-##   description  one line about it (default "")
-##   default_on   false: a plugin found stays off until switched on on the Plugins page (default true)
-##   data     folders (relative to plugin.cfg's) of game files it puts above the original's
-##            (GameFiles: a file stands in for the game folder's of that name, a folder named after
-##            a resource file holds single chunks of it); data_below: folders below the original's,
-##            which only give what the game folder lacks
-## Section [options]: the plugin's settings, shown on its settings screen (PluginSettings, from the
-## Plugins page) and kept in user://settings.cfg (StuntsPlugin.get_option / set_option), in the
-## order written: key = {"type": ..., "label": ..., "default": ...} with type
-##   "bool"    default true or false
-##   "choice"  "choices": ["Low", "High"]; default one of them (else the first); kept as the text
-##   "int"     "min", "max" (integers), "step" (default 1); default in the range (else min)
-## label defaults to the key. StuntsPlugin.declare_option adds one from code.
-## "race" (bool): the option changes the race, so a replay's sidecar records its value and plays
-## with it (PluginHost.race_option_values; a track's .TRX records those of its pieces' plugins);
-## without it, every option of a plugin that counts for replays (layers sim or track, or a
-## sim_reason) or adds track pieces (has_pieces) does (affects_race). Keys are no option: a plugin
-## adds an action (InputRouter.add_action), bound on the Options menu's Controls pages (ControlsMenu).
-## Lists are ConfigFile arrays (["a", "b"]) or one comma-separated string; api may be a number or
-## a string of one ("1").
-## A plugin.cfg that cannot be read or has no valid id is broken: its id is "" (it takes no id), its
-## name the folder's, and problem says why. So is an archive PluginHost would not mount (broken()).
+## One plugin found by PluginHost: its plugin.cfg and what became of it this
+## launch (keys and rules in docs/plugins/plugin-cfg.md).
 
 var id := ""
 var name := ""
@@ -52,34 +17,35 @@ var description := ""
 var default_on := true
 var data := PackedStringArray()
 var data_below := PackedStringArray()
-## The settings it declares (plugin.cfg's [options], declare_option), in order: each with key,
-## type, label, default (and choices, or min, max and step).
+## plugin.cfg's takes_over: old plugin id -> {old key: option or "on"}.
+var takes_over := {}
+## [options] and declare_option's, in order: key, type, label, default (and
+## choices, or min, max and step; "race" when given).
 var options: Array[Dictionary] = []
-## plugin.cfg's [options] alone, which options goes back to when the plugin is switched off.
+## plugin.cfg's [options] alone; `options` goes back to it when switched off.
 var manifest_options: Array[Dictionary] = []
-## Why its game files make it a sim plugin whatever its layers say (GameFiles: they change a car's,
-## a driver's or the track pieces' race data); "" when they do not.
+## Why its game files make it a sim plugin whatever its layers (GameFiles: race
+## data of a car, a driver or the pieces); "" when they do not.
 var sim_reason := ""
-## It added a track piece (TrackRegistry.add_piece): its options change the race by default, as a
-## sim plugin's do (affects_race).
+## It added a track piece, so its options are race options by default.
 var has_pieces := false
-## The folder of plugin.cfg (res://plugins/<folder> for default plugins and archives).
+## plugin.cfg's folder (res://plugins/<folder> for default plugins, archives).
 var dir := ""
 ## Where it came from: its folder, or the .pck / .zip it was in.
 var source := ""
-## Shipped in the game's own pack (res://plugins/): it can be switched off but not removed.
+## Shipped in the game's own pack: it can be switched off but not removed.
 var is_default := false
-## Why it can never load (a bad manifest, another API version, a taken id, an archive not mounted);
-## "" when it can.
+## Why it can never load (bad manifest, API version, taken id, unmounted
+## archive); "" when it can.
 var problem := ""
 ## Why it did not load this launch ("" when it did, or was off).
 var skipped := ""
-## Why it took itself out after loading (StuntsPlugin.fail: missing assets ...); "" when it did not.
+## Why it took itself out after loading (StuntsPlugin.fail); "" when not.
 var failed := ""
-## On in the settings when the game started, or when last switched (the Plugins page).
+## On in the settings at start, or as last switched on the Plugins page.
 var was_on := false
-## Its entry script's object once made, kept when it fails (its registry entries still call it);
-## null when it did not load, and after PluginHost.shutdown.
+## Its entry script's object, kept when it fails (its registry entries still
+## call it); null when not loaded and after PluginHost.shutdown.
 var plugin: StuntsPlugin
 
 
@@ -113,6 +79,8 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.requires = _list(cfg.get_value("plugin", "requires", []))
 	info.data = _list(cfg.get_value("plugin", "data", []))
 	info.data_below = _list(cfg.get_value("plugin", "data_below", []))
+	var over: Variant = cfg.get_value("plugin", "takes_over", {})
+	info.takes_over = over if over is Dictionary else {}
 	if cfg.has_section("options"):
 		for key in cfg.get_section_keys("options"):
 			var spec: Variant = cfg.get_value("options", key)
@@ -138,9 +106,8 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	return info
 
 
-## Its plugin.cfg read again (switching it on: PluginHost.switch): the manifest's fields and problem
-## as read now (another API version, a feature the game lacks); an id that changed is a problem
-## (until the next start). Only while it is not loaded.
+## plugin.cfg read again before switching on, only while not loaded; a changed
+## id is a problem until the next start.
 func refresh() -> void:
 	if plugin != null or id.is_empty():
 		return
@@ -148,12 +115,11 @@ func refresh() -> void:
 	if again.id != id:
 		problem = "its id changed to %s (restart the game)" % again.id if again.problem.is_empty() else again.problem
 		return
-	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]:
+	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]:
 		set(field, again.get(field))
 
 
-## What a launch gave it, gone once it is switched off (PluginHost.switch): why it failed or was
-## skipped, its sim_reason, its pieces, the options its code declared.
+## What a launch gave it, cleared once it is switched off.
 func reset_runtime() -> void:
 	failed = ""
 	skipped = ""
@@ -162,7 +128,7 @@ func reset_runtime() -> void:
 	options = manifest_options.duplicate(true)
 
 
-## A broken entry for `from` (an archive) that is never loaded: `why` its problem.
+## A never-loaded entry for archive `from`, with problem `why`.
 static func broken(from: String, why: String) -> PluginInfo:
 	var info := PluginInfo.new()
 	info.source = from
@@ -171,8 +137,8 @@ static func broken(from: String, why: String) -> PluginInfo:
 	return info
 
 
-## Option `key` declared with `spec` (type, label, default ...; see the header), normalised; returns
-## why it cannot be ("" when added). A key declared again is replaced.
+## Option `key` from `spec`, normalised; a key declared again is replaced.
+## Returns why it cannot be ("" when added).
 func add_option(key: String, spec: Dictionary) -> String:
 	if key.strip_edges().is_empty():
 		return "has no key"
@@ -223,8 +189,8 @@ func option_spec(key: String) -> Dictionary:
 	return {}
 
 
-## Option `spec` changes the race (its "race", else any of a plugin with the sim or track layer, a
-## sim_reason or track pieces).
+## Option `spec` changes the race: its "race", else whether the plugin counts
+## for replays (sim or track layer, sim_reason, pieces).
 func affects_race(spec: Dictionary) -> bool:
 	if spec.has("race"):
 		return bool(spec["race"])
@@ -240,7 +206,7 @@ func race_options() -> Array[Dictionary]:
 	return out
 
 
-## `v` is a value option `spec` takes (the right type, one of its choices, in its range).
+## `v` has the right type for `spec` and is one of its choices or in range.
 static func takes_value(spec: Dictionary, v: Variant) -> bool:
 	match str(spec.get("type", "")):
 		"bool":
@@ -252,7 +218,7 @@ static func takes_value(spec: Dictionary, v: Variant) -> bool:
 	return false
 
 
-## `v` as option `spec` keeps it: the value when it takes it, an int's clamped, else the default.
+## `v` if `spec` takes it, a number clamped for an int, else the default.
 static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	if str(spec.get("type", "")) == "int" and (v is int or v is float):
 		return clampi(int(v), int(spec["min"]), int(spec["max"]))
@@ -281,8 +247,8 @@ static func _list(v: Variant) -> PackedStringArray:
 	return out
 
 
-## Letters, digits, "_", "-" and ".", starting with a letter or digit (so never "." or "..",
-## which would put data_dir outside plugin_data/).
+## Starting with a letter or digit keeps "." and ".." out, which would put
+## data_dir outside plugin_data/.
 static func _valid_id(s: String) -> bool:
 	if s.is_empty() or not (s[0] >= "a" and s[0] <= "z" or s[0] >= "A" and s[0] <= "Z" or s[0] >= "0" and s[0] <= "9"):
 		return false

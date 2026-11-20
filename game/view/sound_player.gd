@@ -1,7 +1,7 @@
 class_name SoundPlayer
 extends RefCounted
-## Plays a SoundBackend's stream. To swap backends while the game runs: stop(), then build() with
-## the new one (after its begin_race).
+## Plays a SoundBackend's stream. To swap backends live: stop(), then build()
+## with the new one after its begin_race.
 
 var _backend: SoundBackend
 var _player: AudioStreamPlayer

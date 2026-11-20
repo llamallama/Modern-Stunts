@@ -1,16 +1,9 @@
 extends HeadlessTool
-## Bad file check: feeds truncated copies of the game's own files and random garbage (fixed seed) to
-## Pack.unpack, PackLayout.unpack_with_tail, ResFile.from_bytes and SidecarText.parse (the .TRX / .RPX
-## reader). Each call must come back within LIMIT_MS without an engine or script error (an index past
-## the input, a loop that never ends: run_tests.sh's time limit catches one that never comes back, and
-## the case printed last is the one; a pass of random bytes can state an output of up to 16 MB, which
-## takes a few seconds); a reader's first case with an error ends its cases. A sidecar
-## with a broken line must come back from SidecarText as failure (random bytes can unpack to something).
-## Prints each case before it runs, then how many of each reader's came back as failure. Env: STUNTS_DIR
-## (trailing slash), CASES (random buffers per reader, default 200), SEED (default 1).
+## Truncated game files and random bytes through the file readers: each must
+## return within LIMIT_MS without an error; a hang's case is the last printed.
 
 const LIMIT_MS := 10000
-## Files of the game folder that are packed (Pack's input), and resource archives.
+## Packed files of the game folder (Pack's input), and resource archives.
 const PACKED := ["GAME1.P3S", "SDMAIN.PVS", "CITY.PVS", "GAME.PRE"]
 const ARCHIVES := ["CARCOUN.RES", "CRED.RES"]
 ## A sidecar as Track.write_sidecar writes one (docs/formats.md).
@@ -22,7 +15,8 @@ var _rng := RandomNumberGenerator.new()
 var _bad := 0
 var _cases := 0
 var _failed := {}
-## Readers that logged an error: their later cases are skipped (one bad index can repeat thousands of times).
+## Readers that logged an error: their later cases are skipped, since one bad
+## index can repeat thousands of times.
 var _broken := {}
 
 
@@ -76,7 +70,7 @@ func _init() -> void:
 	finish(1 if _bad else 0)
 
 
-## The lengths a file of `size` bytes is cut to: its first bytes one by one, then a few up to the last.
+## The lengths a file of `size` bytes is cut to.
 func _cuts(size: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	for n in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 24, 32, 64, size / 4, size / 2, size * 3 / 4, size - 1]:
@@ -85,8 +79,8 @@ func _cuts(size: int) -> PackedInt32Array:
 	return out
 
 
-## Random bytes, 4 to 2048 of them, mostly starting as a packed file does (type 1 or 2, or passes with
-## bit 7) with a stated size under 64 KiB, so that a reader that works through them stays quick.
+## Random bytes, mostly with a packed file's lead byte and a stated size under
+## 64 KiB, so a reader that works through them stays quick.
 func _garbage() -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(_rng.randi_range(4, 2048))

@@ -1,13 +1,7 @@
 class_name Track
 extends RefCounted
-## Parsed Stunts .TRK file: 30x30 grid of items and terrain, plus skybox.
-## Both grids are stored in file order; index with row * SIZE + col.
-## Plugin pieces (not in the original; TrackRegistry): a .TRX sidecar beside the .TRK (TRX beside TRK,
-## trx beside trk), a ConfigFile (docs/formats.md) naming the plugins and their versions and each piece
-## placed (plugin, piece, col, row: its anchor tile in file order), and those plugins' race options'
-## values (TrackRegistry; [options.<id>] as a replay's .RPX has them). The .TRK holds each piece's
-## stand-in original piece, so it opens in DOS Stunts; with no sidecar the track is exactly the .TRK.
-## SidecarText reads the sidecar (ConfigFile would build what an untrusted file names).
+## A .TRK (30x30 items and terrain in file order, row * SIZE + col) and its .TRX
+## sidecar of plugin pieces (docs/formats.md).
 
 const SIZE := 30
 const FILE_SIZE := 1802
@@ -17,14 +11,14 @@ var terrain := PackedByteArray()
 var skybox := 0
 ## The file's last byte (td15_terr_map_main's 901st), kept for a replay file.
 var tail := 0
-## The sidecar's plugin pieces: {plugin, piece, col, row} (empty: a vanilla track), and its plugins:
-## id -> version. sidecar_problem: why a sidecar could not be read ("" none or read).
+## {plugin, piece, col, row} per piece and plugin id -> version;
+## sidecar_problem says why a sidecar could not be read.
 var pieces: Array[Dictionary] = []
 var plugins := {}
 var sidecar_problem := ""
-## The race option values of those plugins: id -> {key: value} (PluginHost.option_values_of).
+## Those plugins' race option values: id -> {key: value}.
 var options := {}
-## Format 2 has [options.<id>] sections; a sidecar without them is written as format 1.
+## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
 
 
@@ -38,7 +32,7 @@ static func load_file(path: String) -> Track:
 	return track
 
 
-## A track from its file's 1802 bytes (a .TRK, or td14 and td15 in a replay file).
+## A track from 1802 bytes: a .TRK, or a replay file's td14 and td15.
 static func from_bytes(bytes: PackedByteArray) -> Track:
 	var track := Track.new()
 	track.items = bytes.slice(0, SIZE * SIZE)
@@ -57,7 +51,7 @@ func to_bytes() -> PackedByteArray:
 	return bytes
 
 
-## The sidecar's path for the track at `path`: TRX beside a TRK (trx beside trk), else ".trx" added.
+## TRX beside a TRK (trx beside trk), else ".trx" appended.
 static func sidecar_path(path: String) -> String:
 	var ext := path.get_extension()
 	if ext.to_lower() != "trk":
@@ -65,7 +59,7 @@ static func sidecar_path(path: String) -> String:
 	return path.get_basename() + "." + ("TRX" if ext == ext.to_upper() else "trx")
 
 
-## The sidecar beside `path`, found in either case (a DOS name), "" when there is none.
+## The sidecar beside `path` in either case (DOS names), "" when there is none.
 static func find_sidecar(path: String) -> String:
 	var own := sidecar_path(path)
 	if FileAccess.file_exists(own):
@@ -88,7 +82,7 @@ func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
-	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: it builds what an untrusted file names
+	var cfg: Variant = SidecarText.load_file(file)  # not ConfigFile: untrusted file
 	var loaded := cfg is Dictionary
 	var format := SidecarText.number(SidecarText.value(cfg, "trx", "format", 0)) if loaded else 0
 	if not loaded:
@@ -104,7 +98,7 @@ func read_sidecar(path: String) -> void:
 		push_warning("%s: %s; the track is refused." % [path, sidecar_problem])
 
 
-## pieces and plugins from a sidecar's values (a .TRX's or a replay's .RPX); a malformed one sets
+## pieces and plugins from a .TRX's or .RPX's values; malformed ones set
 ## sidecar_problem.
 func take_pieces(versions: Variant, tiles: Variant) -> void:
 	pieces = []
@@ -134,8 +128,8 @@ func pieces_value() -> Array:
 	return [plugins.duplicate(), tiles]
 
 
-## Writes (or, with no pieces, removes) the sidecar of the track written at `path`. Returns 0, or
-## the error of the write or removal.
+## Writes, or with no pieces removes, the sidecar of the track at `path`;
+## returns the error, 0 for none.
 func write_sidecar(path: String) -> int:
 	var old := find_sidecar(path)
 	if pieces.is_empty():

@@ -1,10 +1,7 @@
 class_name Mat14
 extends RefCounted
-## The original's 3x3 matrices in 14 bit fixed point (0x4000 = 1), ported from
-## asmorig: mat_rot_x/y/z (seg024), mat_multiply and mat_mul_vector (seg012) and
-## mat_rot_zxy (seg006). A matrix is 9 words in the original's memory order
-## _11 _21 _31 _12 _22 _32 _13 _23 _33 (first digit the row); every product is
-## floored (>> 14) before it is added, as the asm does. Angles in 1/1024 turns.
+## 3x3 matrices in 14 bit fixed point, order _11 _21 _31 _12 ..., angles /1024;
+## ports mat_rot_x/y/z (seg024), mat_multiply/mat_mul_vector (seg012).
 
 const ONE := 0x4000
 
@@ -50,9 +47,8 @@ static func multiply(left: PackedInt32Array, right: PackedInt32Array) -> PackedI
 	return out
 
 
-## mat_rot_zxy(z, x, y, flag) of seg006.asm: flag 0 is Y*X*Z (Z applied first), flag 1 is Z*X*Y; an
-## angle that is a whole turn is left out. With all three angles the original multiplies the inner pair
-## first, Y * (X * Z) and Z * (X * Y); every product is floored, so the grouping changes the last bit.
+## mat_rot_zxy (seg006): flag 0 is Y*(X*Z), 1 is Z*(X*Y), whole turns left out;
+## products are floored, so the grouping matters to the last bit.
 static func rot_zxy(z: int, x: int, y: int, flag := 0) -> PackedInt32Array:
 	var has_z := z & 0x3FF != 0
 	var has_x := x & 0x3FF != 0
