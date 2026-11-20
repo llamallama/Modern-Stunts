@@ -379,7 +379,9 @@ func _toggle(entry: String) -> int:
 
 ## The race-end count and replay mode for frame_callback and audio_carstate.
 func _race_state(race: Race) -> void:
-	_set_var("state.game_frame_in_sec", race.state.end_ticks)
+	# a second player still driving keeps frame_callback from ending the sound
+	var held := not race.state.race_over and race.second_driving()
+	_set_var("state.game_frame_in_sec", 0 if held else race.state.end_ticks)
 	_set_var("state.game_frames_per_sec", race.state.end_ticks_needed)
 	_set_byte("byte_449DA", 1 if race.state.race_over else 0)
 	_set_byte("game_replay_mode", 2 if race.state.replaying else (1 if race.state.intro_active else 0))

@@ -196,13 +196,22 @@ func _watch_end() -> void:
 	if kind == _end_kind:
 		return
 	_end_kind = kind
-	match kind:
-		1:
-			rumble(0.5, 1.0, 0.6)  # a crash
-		2:
-			rumble(0.8, 0.3, 0.8)  # into water
-		3:
-			rumble(0.25, 0.0, 0.3)  # the finish
+	for d in _player_devices():
+		match kind:
+			1:
+				rumble(0.5, 1.0, 0.6, d)  # a crash
+			2:
+				rumble(0.8, 0.3, 0.8, d)  # into water
+			3:
+				rumble(0.25, 0.0, 0.3, d)  # the finish
+
+
+## The player's controllers, the one used last alone if it is one; never one
+## routed to another player's actions (InputRouter.route_source).
+func _player_devices() -> Array:
+	var own := _devices.keys().filter(func(d: int) -> bool:
+		return input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate")
+	return [last_device] if own.has(last_device) else own
 
 
 func _save(key: String, value: Variant) -> void:

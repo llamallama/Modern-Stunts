@@ -27,6 +27,9 @@ const NOT_P1 := ["camera_1", "camera_2", "camera_3", "camera_4"]
 ## Player 2's picture: background (nearest palette colour) and ink index.
 const HUMAN_BACK := Color(0.42, 0.0, 0.0)
 const HUMAN_INK := 0
+## Player 2's rumble [weak, strong, seconds] at a crash, a splash and the
+## finish (by crash_state), as Player 1's (Controllers).
+const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
 ## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
 const SHADOW := 2
@@ -44,6 +47,8 @@ var _stats := Stats.new()
 var _shown := {}
 ## The race now (_sim_reset), a WeakRef.
 var _race: WeakRef
+## Player 2's crash_state as _p2_rumble last saw it.
+var _p2_end := 0
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -67,7 +72,7 @@ func _plugin_loaded() -> void:
 		var spec: Dictionary = CAMERA[action]
 		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
 	drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
-		"starts_race": true, "heard_as_player": true, "picture": _picture})
+		"starts_race": true, "heard_as_player": true, "starts_swapped": true, "picture": _picture})
 	set_race_container(_contain)
 	register_sim_state(_stats)
 	wrap_routine("update_car_speed", _count_speed)
@@ -133,6 +138,7 @@ func _plugin_unloading() -> void:
 ## redone when the controllers, the actions or the option change.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	_p2_light()
+	_p2_rumble()
 	var pads := Input.get_connected_joypads()
 	pads.sort()
 	var want := ""
@@ -180,6 +186,21 @@ func _p2_light() -> void:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
 
+## Player 2's controller rumbles when Player 2's car crashes, lands in water
+## or finishes, outside replays.
+func _p2_rumble() -> void:
+	var race: Race = _race.get_ref() if _race != null else null
+	if race == null or not _stats.two or game == null or game.controllers == null:
+		return
+	var kind := race.opponent.crash_state
+	if kind == _p2_end:
+		return
+	_p2_end = kind
+	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying:
+		var r: Array = END_RUMBLE[kind]
+		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+
+
 ## Each start: Player 2's gearbox (a race option), the counts cleared.
 func _sim_reset(race: Race) -> void:
 	_stats.two = race.opponent != null and race.opponent.human
@@ -193,6 +214,7 @@ func _sim_reset(race: Race) -> void:
 	_stats.o_ground = race.opponent.on_ground if _stats.two else false
 	_shown = {}
 	_race = weakref(race)
+	_p2_end = 0
 
 
 ## After Player 2's player_op: speed2 summed (update_gamestate's game_travDist),

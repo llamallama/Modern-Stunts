@@ -62,9 +62,10 @@ var touches: Callable
 var car_car_speed_adjust: Callable
 var collides: Callable
 ## drive_opponent's options: its input starts a waiting race; its car is heard
-## from the player's position.
+## from the player's position; its car and the player's trade start places.
 var opponent_starts_race := false
 var opponent_heard_as_player := false
+var opponent_starts_swapped := false
 
 
 func _init(sim_registry: SimRegistry) -> void:
@@ -79,6 +80,7 @@ func _init(sim_registry: SimRegistry) -> void:
 		var entry := registry.opponent_entry()
 		opponent_starts_race = bool(entry["starts_race"])
 		opponent_heard_as_player = bool(entry["heard_as_player"])
+		opponent_starts_swapped = bool(entry["starts_swapped"])
 	for hook_name: String in SIM_HOOKS:
 		_hook_entries[hook_name] = host.hook_entries(hook_name) if host != null else []
 	track_point_on = not _hook_entries["track_point"].is_empty()

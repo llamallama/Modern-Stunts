@@ -10,7 +10,8 @@ var _meshes_by_angle := {}
 var _angle := -1
 
 
-## 0x24 to the side and 0x1B6 behind the start tile's centre.
+## 0x24 to the side and 0x1B6 behind the start tile's centre; on the other
+## side when the cars start swapped.
 func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> void:
 	_meshes = meshes
 	var shared: StuntsShape = data.shapes.get("truk")
@@ -28,12 +29,13 @@ func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> v
 	parent.add_child(_node)
 	var vm := race.map.vm
 	var angle: int = vm.get_var("track_angle")
+	var side := angle + (0x300 if race.starts_swapped() else 0x100)
 	var tile := race.map.gate_tile()
 	var x := ((tile.x << 10) + 0x200
-			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x100), 0x24)
+			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(side), 0x24)
 			+ BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1B6))
 	var z := (((29 - tile.y) << 10) + 0x200
-			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x100), 0x24)
+			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(side), 0x24)
 			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1B6))
 	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
 	_node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
