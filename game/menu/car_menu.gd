@@ -44,7 +44,7 @@ func _init(owner: Menus, opponent_type := 0, human_entry := {}) -> void:
 		_k_trans = "opp_transmission"
 
 
-## The controller lights follow the player's car (not the opponent's).
+## The controller lights follow the player's car, never the opponent's.
 func _show_picking(car: Array) -> void:
 	if opponent == 0 and menus.game != null and menus.game.controllers != null:
 		menus.game.controllers.picking = car

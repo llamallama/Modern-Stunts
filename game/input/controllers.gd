@@ -246,8 +246,8 @@ func set_lights(on: bool) -> void:
 	_lights.clear()
 
 
-## Each light shows its player's car colour in a race (or a plugin's) and the
-## car being picked; elsewhere, and with Lights off, the controller's default.
+## A light shows its player's car colour or a plugin's in a race, and the car
+## being picked; elsewhere, and with Lights off, the controller's default.
 func _update_lights() -> void:
 	if _quit:
 		return
