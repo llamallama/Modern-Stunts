@@ -170,8 +170,8 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 		input.route_source(source, not_p1 if source == want else not_p2, info.id)
 
 
-## In a race, Player 2's controller lights in the opponent car's colour while
-## Player 2 is picked on the opponent menu, else dark.
+## Player 2's controller lights in the opponent car's colour, or the car being
+## picked for it, while Player 2 is picked on the opponent menu, else dark.
 func _p2_light() -> void:
 	var controllers: Controllers = game.controllers if game != null else null
 	var menus: Menus = host.menus if host != null else null
@@ -182,6 +182,9 @@ func _p2_light() -> void:
 	if bool(config.get("human_opponent", false)) and int(config["opponent"]) != 0:
 		var opp := str(config["opp_car"])
 		colour = controllers.car_light(opp if opp != "" else str(config["car"]), int(config["opp_paint"]))
+		var picked := controllers.picking_opponent
+		if picked.size() == 2:
+			colour = controllers.car_light(str(picked[0]), int(picked[1]))
 	for pad: int in _pads:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
