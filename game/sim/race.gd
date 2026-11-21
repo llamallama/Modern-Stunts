@@ -108,6 +108,7 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	# average (0 until the first tick), so use the body less its usual 6 units.
 	player.position.y = player.wheels.body.y / 64.0 - 6.0
 	state.intro_active = true
+	state.intro_mirrored = starts_swapped()
 	intro_stage = 1
 	ramp_angle = 0
 	if plugins != null:

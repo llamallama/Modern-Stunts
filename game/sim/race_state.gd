@@ -16,6 +16,9 @@ var game_frame := 0
 var input_mode := 1
 ## game_replay_mode == 1: the start sequence, played as a replay.
 var intro_active := false
+## The start sequence on the swapped side (Race.starts_swapped). The wheels
+## probe the mirrored point, since sfLine has the truck deck on one side only.
+var intro_mirrored := false
 ## game_replay_mode == 2: input from Race.rpl; the race never ends by itself.
 var replaying := false
 ## state.field_3FA: signs knocked over.
@@ -95,6 +98,7 @@ func reset(sign_count: int) -> void:
 	end_ticks_needed = 1
 	race_over = false
 	intro_active = false
+	intro_mirrored = false
 	opponent_near = 0
 	signs_hit.clear()
 	signs_hit.resize(sign_count)

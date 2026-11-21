@@ -226,6 +226,16 @@ func gate_tile() -> Vector2i:
 	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
 
 
+## `p` mirrored across the start tile's centre line along track_angle.
+func mirror_at_start(p: Vector3i) -> Vector3i:
+	var tile := gate_tile()
+	if vm.get_var("track_angle") & 0x100 == 0:
+		p.x = (tile.x << 11) + 0x400 - p.x
+	else:
+		p.z = ((29 - tile.y) << 11) + 0x400 - p.z
+	return p
+
+
 ## The two posts either side of the start line (update_player_state).
 func gate_posts() -> Array[Vector3i]:
 	var tile := gate_tile()
