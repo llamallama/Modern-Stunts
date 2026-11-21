@@ -106,6 +106,35 @@ func opponent_advance() -> void:
 		point_step = 0
 
 
+## A respawn point's path state: the pieces now and before, the crossings
+## and detect_penalty's tile words.
+func place() -> Dictionary:
+	var words := tile.duplicate()
+	if not own_tile and _map != null:
+		for i in TILE_VARS.size():
+			words[i] = _map.vm.get_var(TILE_VARS[i])
+	return {"piece": piece_now, "prev": piece_prev, "crossings": crossings, "tile": words}
+
+
+## Puts back a place() for Race.respawn, going forwards with no arrow. The
+## next tail finds the guide point again.
+func back_to(at: Dictionary) -> void:
+	piece_now = int(at["piece"])
+	piece_prev = int(at["prev"])
+	crossings = int(at["crossings"])
+	var words: PackedInt32Array = at["tile"]
+	if own_tile:
+		tile = words.duplicate()
+	elif _map != null:
+		for i in TILE_VARS.size():
+			_map.vm.set_var(TILE_VARS[i], words[i])
+	state45b = 0
+	state45c = 0
+	state45d = 0
+	path_index = NONE
+	point_step = 0
+
+
 ## The first thing player_op does.
 func begin_tick() -> void:
 	if show_penalty > 0:

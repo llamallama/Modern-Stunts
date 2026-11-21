@@ -77,7 +77,7 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
 
 ### tools/replay_corpus.sh
 
-`[COUNT=N] [NAMES=0001,0002] [JOBS=N] tools/replay_corpus.sh` plays the 6907 replays of Chocolate
+`[COUNT=N] [NAMES=0001,0002] [JOBS=N] [PLUGINS=ids|all|path] tools/replay_corpus.sh` plays the 6907 replays of Chocolate
 Stunts. On every tick it compares the port's state with the original's own state
 (`game/tools/replay_corpus.gd`). All the replays must match.
 
@@ -88,6 +88,10 @@ Stunts. On every tick it compares the port's state with the original's own state
 - Once, it copies the cars with upper-case names into `scratch/oracles/cars/`. It copies the cars
   of the main checkout's `cars/` and the cars of Chocolate's packs.
 - `COUNT`: only the first N replays. `NAMES`: only these replays.
+- `PLUGINS`: the game's own plugins to switch on, as comma-separated ids or `all`. Each plugin
+  uses its options' defaults, and the other plugins are off. `path` runs the race through the
+  plugin path with no plugin registered. Without `PLUGINS`, the race is vanilla. The replays are
+  vanilla, so a difference comes from a plugin or from the plugin path.
 - `JOBS`: the shards at once, default `LOAD_MAX`. There are four shards per job.
 - Without `game/bin/`, the native library, it runs about 15 times slower.
 - Progress: one line every 10 seconds. Each replay's line goes to
@@ -125,6 +129,11 @@ output. Then compare the two folders with `tools/compare_pictures.sh`.
 `tools/compare_pictures.sh A B` compares every `.png` under `A` with the file at the same path under
 `B`. It compares the sizes first, then the pixels with ffmpeg. It prints `MISSING`, `SIZE` and `DIFF`
 lines and a count, and exits 1 when anything differs.
+
+- `JOBS`: the shards that run at once, default `LOAD_MAX`. The script splits the pictures into four
+  times as many shards. A shard compares its pictures one after another, and ffmpeg decodes each
+  picture on one thread.
+- `SETTLE`: default 0 here, because one comparison takes a fraction of a second.
 
 ### tools/screen_check.sh
 

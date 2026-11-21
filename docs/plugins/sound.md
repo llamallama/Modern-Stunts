@@ -68,7 +68,9 @@ func _crashed(event: Array) -> void:
   frees the player when the sound ends. Keep the player only to pass it to the calls below.
 - `stop(player, delay := 0.0)` stops a sound, and `fade_out(player, seconds := 0.1, delay := 0.0)`
   fades it out. `stop_looping(player)` lets a looping stream play on to its end. `playing(player)`
-  says whether it still plays. `stop_all()` stops every sound.
+  says whether it still plays. `stop_all()` stops every sound. `set_volume(player, volume_db)`
+  changes a playing sound's volume. `set_paused(player, on)` holds a sound where it is, or lets it
+  go on from there.
 - `play_effect(effect, car := 0) -> bool` plays one of the original's sound effects on a car's voice
   of the current card. `effect` is audio_unk3's number, as a hit or a landing plays it. It works only
   in a race.
@@ -81,11 +83,27 @@ func _crashed(event: Array) -> void:
 `play_effect` and `note_on` return false while the sound effects are off, or when the card cannot
 play the effect or the note.
 
+## Music
+
+```gdscript
+player = game.sounds.play_music(load_sound("track.ogg"), 0.0, _ended)
+```
+
+`play_music(stream, volume_db := 0.0, ended := Callable(), owner := "") -> AudioStreamPlayer`
+plays a stream as music. The music switch on the Options menu controls it, not the sound effects
+switch. It does not count towards the 16 sounds. While the music is off, the stream waits,
+paused, and it goes on when the music comes back on. `ended` runs, as the owner's code, when the
+stream plays to its end, but not when it is stopped. `stop`, `fade_out`, `stop_looping`,
+`playing`, `set_volume`, `set_paused` and `stop_all` take the player as they take a sound's. A
+held stream stays held when the music switch comes on. The music stops
+when its owner is switched off. It returns null without a stream. `game/plugins/jukebox/` plays its radio with it.
+
 ## The menu song
 
-The `menu_song` filter hook gets each menu song as `{song, voice, part, stream}`. Return other names
-to play another song of the game files, such as a plugin's own `.KMS`. Or set `stream` to an
-AudioStream. It then plays looped in the card's place while the music is on:
+The `menu_song` filter hook gets each menu song as `{song, voice, part, stream, volume_db}`.
+Return other names to play another song of the game files, such as a plugin's own `.KMS`. Or set
+`stream` to an AudioStream. It then plays looped in the card's place while the music is on, at
+`volume_db`, which is 0 by default:
 
 ```gdscript
 func _menu_song(song: Dictionary) -> Dictionary:
@@ -96,6 +114,7 @@ func _menu_song(song: Dictionary) -> Dictionary:
 	return song
 ```
 
-A key that the result leaves out keeps its value. When a plugin with this hook is switched on or off,
+A key that the result leaves out keeps its value. `game.sounds.set_song_volume(volume_db)` changes
+the volume of a stream that plays as the menu song. It does nothing to the card's own song. When a plugin with this hook is switched on or off,
 the menu song starts again, so the player hears the change at once. `game/plugins/quiet_intro/` joins
 the hook only for that restart.

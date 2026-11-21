@@ -81,7 +81,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once
   - Full screen on / off from Options → Graphics or F11 (remappable)
   - Every key, mouse button and controller input as named, remappable actions; the original's keyboard codes with the defaults
-  - Game controllers: PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro; menus, track editor, rumble
+  - Game controllers: PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro; menus, track editor, rumble, lights in the car's colour
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins
 - Plugins
   - Plugin host (PluginHost, API version 1): plugin.cfg manifests, GDScript entry scripts, named features, contract checks warned about at load
@@ -98,21 +98,22 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
   - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered
   - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
-  - Sound: plugin sound cards, sound events and listeners, streams, notes on the card's voices, the menu song filter
+  - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, the menu song filter
   - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
-  - Sim plugin tools: per-car grip, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
-  - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, options); a mismatch offers plugin switches or is refused
+  - Sim plugin tools: per-car grip, engine power and brakes, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
+  - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, race options); a mismatch offers plugin switches or is refused
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces
-  - Analog steering plugin (off by default, sim plugin): the wheel towards the stick's angle at the original's per-tick steps, a dead zone per player
+  - Analog controls plugin (off by default, sim plugin): the stick steers and the triggers press accelerator and brake part way, each with its own switch
   - Boost plugin (off by default, sim plugin): stunts fill a meter; boosting widens and shakes the view, blurs its edges, pegs the needle and rumbles
-  - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
+  - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller; crashed cars respawn
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
+  - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
-  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps, with or without the game's own plugins

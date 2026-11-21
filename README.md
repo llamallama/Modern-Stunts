@@ -7,17 +7,18 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
 - **Full resolution.** The game draws at the window's resolution with no pixelation and no detail levels. Cars follow Chocolate Stunts' drawing rules.
 - **Sharper pictures.** Menu backgrounds, opponent portraits and horizons are Chocolate Stunts' AI-upscaled versions. The horizon stays in view at any tilt.
 - **Live sound card switch.** You can swap AdLib and MT-32 in the Options menu while the game runs. AdLib is an emulated YM3812, and MT-32 is Munt with your own ROMs.
-- **Game controllers.** PS4, PS5, Xbox, Switch Pro and Switch 2 Pro controllers work without setup and rumble.
+- **Game controllers.** PS4, PS5, Xbox, Switch Pro and Switch 2 Pro controllers work without setup and rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
 - **Rebindable controls.** Every action, plugin actions included, can take new keys and controller buttons. Options has a Controls page for each player that shows both side by side.
 - **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
 - **Saved settings.** Music, sound, sound card, window mode and bindings stay as you left them. The game saves them in `user://settings.cfg`.
 - **No 32-car limit.** Custom cars in 3SH or H3D format from `cars/` appear in the car menu after the original's.
-- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. The game ships with five plugins, and only Wide dashboard is on by default:
+- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. A replay made with other plugins asks to switch them and play. The game ships with six plugins, and only Wide dashboard is on by default:
   - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
   - **Boost** fills a meter as you do stunts. Shift or Circle spends it, and the view shakes and blurs while the controller rumbles.
-  - **Analog steering** makes the wheel follow the stick.
-  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu.
+  - **Analog controls** makes the wheel follow the stick, and lets the triggers press the accelerator and the brake part of the way. Its settings have one switch for the steering and one for the pedals.
+  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. A crashed car goes back on the road after 3 seconds; you can switch this off in the plugin's settings.
   - **Quiet intro** silences the stuck high note in the title song on the MT-32.
+  - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/godot/app_userdata/Stunts Improved/` on Linux, `%APPDATA%\Godot\app_userdata\Stunts Improved\` on Windows and `~/Library/Application Support/Godot/app_userdata/Stunts Improved/` on macOS.
 
 ## Run
 

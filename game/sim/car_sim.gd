@@ -17,6 +17,8 @@ const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
 ## Box corner signs, word_3BE04 and word_3BE0C.
 const CORNER_X := [-1.0, 1.0, 1.0, -1.0]
 const CORNER_Z := [1.0, 1.0, -1.0, -1.0]
+## The plugins' scales, each in <name>_scale, <name>_ticks and <name>_back.
+const SCALES := ["grip", "power", "brake"]
 
 var car: CarData
 var automatic := true
@@ -27,6 +29,9 @@ var is_opponent := false
 ## A second player drives the opponent's car (drive_opponent, not original):
 ## the player's rules, times kept as the opponent's plus its own penalty.
 var human := false
+## A plugin puts this car back after a crash with Race.respawn, so its race
+## doesn't end while it waits. Set at each start, as `automatic` is.
+var respawns := false
 
 # Engine state (names follow restunts' CARSTATE).
 var speed := 0  # unsigned 16 bit, 256 per mph
@@ -106,6 +111,14 @@ var damage := 0
 var grip_scale := 256
 var grip_ticks := 0
 var grip_back := 256
+## The same for update_car_speed's engine power (set_power) and brakes
+## (set_brakes); never in a vanilla race.
+var power_scale := 256
+var power_ticks := 0
+var power_back := 256
+var brake_scale := 256
+var brake_ticks := 0
+var brake_back := 256
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north
 # heading_units: 1/1024 turns, 0 north, positive turns right.
@@ -128,6 +141,43 @@ func _init(car_data: CarData, race_state: RaceState = null) -> void:
 func reset(pos: Vector3, heading: float) -> void:
 	position = pos
 	heading_units = roundi(heading * TWO_PI_UNITS / TAU) & 0x3FF
+	_stand_still()
+	if not plugin_data.is_empty():
+		plugin_data.clear()
+	if not attachments.is_empty():
+		attachments.clear()
+	damage = 0
+	for scale: String in SCALES:
+		set(scale + "_scale", 256)
+		set(scale + "_ticks", 0)
+		set(scale + "_back", 256)
+	if is_opponent and not human:
+		guide.reset_opponent(track_map)
+	else:
+		guide.reset(track_map)
+	_reset_wheels()
+
+
+## Where the car is now, for a later Race.respawn: its place, heading and
+## path progress.
+func respawn_point() -> Dictionary:
+	return {"position": position, "heading": heading_units, "path": guide.place()}
+
+
+## Stands the car still at a respawn_point() for Race.respawn, not crashed.
+## The penalty, damage and plugin data stay.
+func respawn(point: Dictionary) -> void:
+	position = point["position"]
+	heading_units = int(point["heading"]) & 0x3FF
+	_stand_still()
+	crash_why = ""
+	guide.back_to(point["path"])
+	_reset_wheels()
+	position.y = wheels.body.y / 64.0 - 6.0  # the body less 6, as begin_intro does
+
+
+## reset's motion, gearbox and crash fields.
+func _stand_still() -> void:
 	steering_angle = 0
 	front_wheel_angle = 0
 	wheel_angle36 = 0
@@ -156,25 +206,12 @@ func reset(pos: Vector3, heading: float) -> void:
 	crash_frame = 0
 	finish_frame = 0
 	touching = false
-	if not plugin_data.is_empty():
-		plugin_data.clear()
-	if not attachments.is_empty():
-		attachments.clear()
-	damage = 0
-	grip_scale = 256
-	grip_ticks = 0
-	grip_back = 256
 	is_accelerating = false
 	speed_diff = 0
 	demanded_grip = 0
 	grip_sum = 0x3E8
 	slip = 0
 	skid = 1
-	if is_opponent and not human:
-		guide.reset_opponent(track_map)
-	else:
-		guide.reset(track_map)
-	_reset_wheels()
 
 
 ## init_carstate_from_simd: wheels at hillHeightConsts[hillFlag], unprobed;
@@ -213,16 +250,43 @@ func mph() -> float:
 ## Grip times `scale` / 256 for `ticks` racing ticks, or lasting with ticks 0
 ## (after a running timed one ends). For plugins; docs/plugins/simulation.md.
 func set_grip(scale: int, ticks := 0) -> void:
+	_set_scale("grip", scale, ticks)
+
+
+## The engine's power times `scale` / 256, timed as set_grip is.
+func set_power(scale: int, ticks := 0) -> void:
+	_set_scale("power", scale, ticks)
+
+
+## The brakes times `scale` / 256, timed as set_grip is.
+func set_brakes(scale: int, ticks := 0) -> void:
+	_set_scale("brake", scale, ticks)
+
+
+func _set_scale(scale_name: String, scale: int, ticks: int) -> void:
 	scale = maxi(0, scale)
+	var now := scale_name + "_scale"
+	var timed := scale_name + "_ticks"
 	if ticks > 0:
-		if grip_ticks == 0:
-			grip_back = grip_scale
-		grip_ticks = ticks
-		grip_scale = scale
+		if get(timed) == 0:
+			set(scale_name + "_back", get(now))
+		set(timed, ticks)
+		set(now, scale)
 	else:
-		grip_back = scale
-		if grip_ticks == 0:  # a running timed one keeps its scale until it ends
-			grip_scale = scale
+		set(scale_name + "_back", scale)
+		if get(timed) == 0:  # a running timed one keeps its scale until it ends
+			set(now, scale)
+
+
+## One racing tick off each timed scale; one that ends goes back.
+func count_scales() -> void:
+	for scale_name: String in SCALES:
+		var timed := scale_name + "_ticks"
+		var left: int = get(timed)
+		if left > 0:
+			set(timed, left - 1)
+			if left == 1:
+				set(scale_name + "_scale", get(scale_name + "_back"))
 
 
 ## Plugin `id`'s Dictionary for this car (plugin_data), made on first ask.
@@ -917,7 +981,7 @@ func _update_speed(input: int) -> void:
 			currpm = (currpm - (0x28 if state.fps != 10 else 0x50)) & 0xFFFF
 		elif rear == 0:
 			if currpm < car.max_rpm and updated < 0xFA00:
-				delta = _s16(delta + 0x300)
+				delta = _s16(delta + ((0x300 * power_scale) >> 8))
 		else:
 			var torque: int
 			if current_gear <= 1 and _s16(currpm) < 0xA28:  # jge: signed, as is the 1388h test
@@ -926,6 +990,8 @@ func _update_speed(input: int) -> void:
 				torque = car.torque_curve[currpm >> 7]
 			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
+			if power_scale != 256:  # a plugin's (set_power); never in a vanilla race
+				torque = (torque * power_scale) >> 8
 			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
 			# __aFlmul(delta, 0x19), then __aFuldiv by the mass: unsigned 32 bit
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
@@ -939,7 +1005,10 @@ func _update_speed(input: int) -> void:
 		is_accelerating = false
 		engine_limiter_timer = 0
 		is_braking = true
-		delta = _s16(delta - (_s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff))
+		var brakes := _s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff
+		if brake_scale != 256:  # a plugin's (set_brakes); never in a vanilla race
+			brakes = (brakes * brake_scale) >> 8
+		delta = _s16(delta - brakes)
 	else:
 		is_accelerating = false
 		is_braking = false

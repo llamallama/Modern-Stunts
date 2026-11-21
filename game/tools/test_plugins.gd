@@ -44,6 +44,10 @@ func _run() -> void:
 		await _off(info)
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	await _check_calls(_host.found[0])
+	await _check_music(_host.found[0])
+	await _check_lights(_host.found[0])
+	_check_scales()
+	_check_respawn()
 	finish(1 if _bad else 0)
 
 
@@ -70,6 +74,102 @@ func _check_calls(info: PluginInfo) -> void:
 		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
 		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"])]
 	_expect(got == [false, 0, 0, 0, false, -1], "calls after switch-off: %s" % [got])
+
+
+## Music held by set_paused stays held when the music comes on, and is freed
+## with its owner. Game is outside the tree here, so nothing may play.
+func _check_music(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	_game.settings.set_music(0)
+	var tone := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(800)
+	tone.data = silence
+	var player := _game.sounds.play_music(tone, 0.0, Callable(), info.id)
+	_game.sounds.set_paused(player, true)
+	_game.settings.set_music(1)
+	_game.sounds.set_music(1)
+	var waits := player != null and not player.playing
+	await _off(info)
+	var gone := not is_instance_valid(player) or player.is_queued_for_deletion()
+	_expect(waits and gone, "play_music: held after the music comes on %s, gone with its owner %s" % [waits, gone])
+
+
+## Outside a race a plugin's light colour waits and the default shows; the
+## colour goes with its owner, and quitting shows the default. Device 5 is fake.
+func _check_lights(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	pads._devices[5] = {}
+	pads.set_light(5, Color.MAGENTA, info.id)
+	pads._update_lights()
+	var waits: bool = pads._lights[5] == pads.default_light(5) and pads._light_overrides.has(5)
+	await _off(info)
+	pads.remove_owner(info.id)
+	var gone := not pads._light_overrides.has(5)
+	pads._lights[5] = Color.MAGENTA
+	pads.quit()
+	var reset: bool = pads._lights[5] == pads.default_light(5)
+	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
+
+
+## A timed scale beats a lasting one set meanwhile, which follows when it ends.
+func _check_scales() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	car.set_power(128, 2)
+	car.set_power(200)
+	car.set_brakes(64, 1)
+	var during := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var after_one := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var got := [during, after_one, car.power_scale, car.grip_scale]
+	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on
+## past 4 seconds, then drives on from a respawn point it gave earlier.
+func _check_respawn() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	if pre == null or track == null:
+		_expect(false, "respawn: no GAME.PRE or DEFAULT.TRK in STUNTS_DIR")
+		return
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	var start := Vector3.ZERO
+	var heading := 0.0
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var item := map.item_at(c, r)
+			if TrackMap.START_ELEMENTS.has(item):
+				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
+	var race := Race.new(map, CarData.load_car(dir, "COUN"))
+	race.place(start, heading)
+	var car := race.player
+	car.respawns = true
+	for t in 60:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var point := car.respawn_point()
+	for t in 60:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var piece := car.guide.piece_now
+	car.crash(1)
+	for t in 5 * race.state.fps:
+		race.step(0)
+	var waited := [race.waits_respawn(car), race.state.race_over]
+	var done := race.respawn(car, point)
+	var at: Vector3 = point["position"]
+	var back := [car.crash_state, race.state.end_kind, car.heading_units == point["heading"],
+		car.guide.piece_now == point["path"]["piece"], absf(car.position.x - at.x) + absf(car.position.z - at.z) < 1.0]
+	for t in 40:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var got := [piece > 0, waited, done, back, car.crash_state, car.speed > 0]
+	_expect(got == [true, [true, false], true, [0, 0, true, true, true], 0, true], "respawn: %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

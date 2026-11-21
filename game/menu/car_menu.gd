@@ -44,6 +44,16 @@ func _init(owner: Menus, opponent_type := 0, human_entry := {}) -> void:
 		_k_trans = "opp_transmission"
 
 
+## Tells the controller lights which car is being picked, and whose.
+func _show_picking(car: Array) -> void:
+	if menus.game == null or menus.game.controllers == null:
+		return
+	if opponent == 0:
+		menus.game.controllers.picking = car
+	else:
+		menus.game.controllers.picking_opponent = car
+
+
 ## Every car id found (StuntsData.car_ids, no limit), sorted as strcmp sorts.
 func car_ids() -> PackedStringArray:
 	return StuntsData.car_ids(screen.data_dir)
@@ -119,6 +129,7 @@ func run(config: Dictionary) -> void:
 			config[_k_paint] = 0
 		if shape != null:
 			_car.set_car(shape, int(config[_k_paint]))
+		_show_picking([ids[index], int(config[_k_paint])])
 		_car.set_rotation(rotation)
 		if selected != drawn:
 			if drawn != 0xFF:
@@ -161,6 +172,7 @@ func run(config: Dictionary) -> void:
 			MenuScreen.KEY_DOWN_CODE:
 				selected = 0 if selected >= 4 else selected + 1
 	config[_k_car] = ids[index]
+	_show_picking([])
 	menus.idle_expired = 0  # loc_12768: the main menu starts its own minute
 	if cover != null:
 		screen.remove_cover(cover)

@@ -403,9 +403,12 @@ func _wheel_pass(i: int) -> bool:
 
 
 ## The wheel's tile (build_track_object); in input mode 2 (the intro, loc_15D94)
-## none: no wall, tarmac, plane 0.
+## none: no wall, tarmac, plane 0. Mirrored in a swapped start sequence.
 func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
 	if sim.state.input_mode != 2:
+		if sim.state.intro_mirrored:
+			var map := sim.track_map
+			return map.probe3(map.mirror_at_start(pos), map.mirror_at_start(prev))
 		return sim.track_map.probe3(pos, prev)
 	var hit := TrackMap.Hit.new()
 	hit.surface = TrackMap.ROAD  # tarmac

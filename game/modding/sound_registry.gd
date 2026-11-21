@@ -5,6 +5,10 @@ extends RefCounted
 
 ## At most this many plugin sounds at once; the oldest stops for a new one.
 const VOICES := 16
+## Player metadata: play() has run, so unpausing goes on from where it was.
+const STARTED := "sound_registry_started"
+## Player metadata: set_paused holds it, whatever the music switch says.
+const HELD := "sound_registry_held"
 
 ## The backends: {id, label, make, available, owner}.
 var backends: Array[Dictionary] = []
@@ -17,6 +21,8 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
+## Playing or waiting plugin music (play_music), oldest first; untyped as above.
+var _music: Array = []
 var _song_player: AudioStreamPlayer
 
 
@@ -118,7 +124,7 @@ func remove_owner(owner: String) -> void:
 		_listeners[kind] = _listeners[kind].filter(func(l: Array) -> bool: return l[1] != owner)
 		if _listeners[kind].is_empty():
 			_listeners.erase(kind)
-	for p: Variant in _players.duplicate():
+	for p: Variant in _players + _music:
 		if is_instance_valid(p) and _player_owner.get((p as Object).get_instance_id(), "") == owner:
 			_end(p)
 
@@ -167,11 +173,39 @@ func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0, owner := "") -> A
 	player.finished.connect(_end.bind(player))
 	game.add_child(player)
 	player.play()
+	player.set_meta(STARTED, true)
 	_players.append(player)
 	owner = PluginHost.owner_or(owner)
 	if owner != "":
 		_player_owner[player.get_instance_id()] = owner
 	return player
+
+
+## Music follows the music switch, not the effects', and is outside VOICES.
+## With the switch off it waits, paused; `ended` runs when it plays to its end.
+func play_music(stream: AudioStream, volume_db := 0.0, ended := Callable(), owner := "") -> AudioStreamPlayer:
+	if stream == null or game == null:
+		return null
+	var player := AudioStreamPlayer.new()
+	player.stream = stream.duplicate() if _loops(stream) else stream
+	player.volume_db = volume_db
+	owner = PluginHost.owner_or(owner)
+	player.finished.connect(_music_ended.bind(player, ended, owner))
+	game.add_child(player)
+	_music.append(player)
+	if owner != "":
+		_player_owner[player.get_instance_id()] = owner
+	_run_or_hold(player)
+	return player
+
+
+func _music_ended(player: Variant, ended: Callable, owner: String) -> void:
+	_end(player)
+	if ended.is_valid():
+		var was := PluginHost.acting
+		PluginHost.acting = owner
+		ended.call()
+		PluginHost.acting = was
 
 
 func playing(player: Variant) -> bool:
@@ -185,6 +219,32 @@ func stop(player: Variant, delay := 0.0) -> void:
 		_fade(player, delay, 0.0)
 	else:
 		_end(player)
+
+
+## A sound or music held where it is, or let go on; the music switch leaves
+## a held one held.
+func set_paused(player: Variant, on: bool) -> void:
+	if _ours(player):
+		(player as Node).set_meta(HELD, on)
+		_run_or_hold(player)
+
+
+## Plays unless held, or music with the music switch off; paused otherwise.
+func _run_or_hold(player: AudioStreamPlayer) -> void:
+	var run: bool = not player.get_meta(HELD, false) and not (player in _music and game.settings.music() == 0)
+	if not run:
+		player.stream_paused = player.get_meta(STARTED, false)
+	elif player.get_meta(STARTED, false):
+		player.stream_paused = false
+	else:
+		player.play()
+		player.set_meta(STARTED, true)
+
+
+## A sound's or music's volume; a fade under way goes on from it.
+func set_volume(player: Variant, volume_db: float) -> void:
+	if _ours(player):
+		(player as AudioStreamPlayer).volume_db = volume_db
 
 
 ## A later fade_out or delayed stop of the same player replaces this one.
@@ -207,15 +267,16 @@ func stop_looping(player: Variant) -> void:
 
 
 func stop_all() -> void:
-	for p: Variant in _players.duplicate():
+	for p: Variant in _players + _music:
 		if is_instance_valid(p):
 			_end(p)
 	_players.clear()
+	_music.clear()
 	_player_owner.clear()
 
 
 func _ours(player: Variant) -> bool:
-	return player != null and is_instance_valid(player) and player in _players and not (player as AudioStreamPlayer).is_queued_for_deletion()
+	return player != null and is_instance_valid(player) and (player in _players or player in _music) and not (player as AudioStreamPlayer).is_queued_for_deletion()
 
 
 func _fade(player: AudioStreamPlayer, delay: float, seconds: float) -> void:
@@ -233,6 +294,7 @@ func _fade(player: AudioStreamPlayer, delay: float, seconds: float) -> void:
 
 func _end(player: Variant) -> void:
 	_players.erase(player)
+	_music.erase(player)
 	if is_instance_valid(player):
 		_player_owner.erase((player as Object).get_instance_id())
 	if is_instance_valid(player) and not (player as Node).is_queued_for_deletion():
@@ -279,7 +341,7 @@ func note_off(channel: int, note: int) -> void:
 ## file_load_audiores through the menu_song hook: the card's song or a stream.
 func play_song(names: PackedStringArray) -> void:
 	stop_song()
-	var wanted := {"song": names[0], "voice": names[1], "part": names[2], "stream": null}
+	var wanted := {"song": names[0], "voice": names[1], "part": names[2], "stream": null, "volume_db": 0.0}
 	var host := game.plugins if game != null else null
 	if host != null and host.joined("menu_song"):
 		var out: Variant = host.filter_hook("menu_song", wanted.duplicate())
@@ -288,6 +350,7 @@ func play_song(names: PackedStringArray) -> void:
 	if wanted.get("stream") is AudioStream:
 		_song_player = AudioStreamPlayer.new()
 		_song_player.stream = wanted["stream"]
+		_song_player.volume_db = float(wanted["volume_db"])
 		_song_player.finished.connect(_song_player.play)  # looped
 		game.add_child(_song_player)
 		if game.settings.music() != 0:
@@ -304,12 +367,21 @@ func stop_song() -> void:
 		_song_player = null
 
 
+## The volume of a plugin's menu song stream while it plays.
+func set_song_volume(volume_db: float) -> void:
+	if _song_player != null:
+		_song_player.volume_db = volume_db
+
+
 ## is_audioloaded for a plugin's song stream.
 func song_playing() -> bool:
 	return _song_player != null
 
 
 func set_music(on: int) -> void:
+	for p: Variant in _music:
+		if is_instance_valid(p):
+			_run_or_hold(p)
 	if _song_player == null:
 		return
 	if on != 0 and not _song_player.playing:
