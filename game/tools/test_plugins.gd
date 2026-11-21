@@ -111,7 +111,7 @@ func _check_scales() -> void:
 
 
 ## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on
-## past 4 seconds, then drives on from its path piece's start.
+## past 4 seconds, then drives on from a respawn point it gave earlier.
 func _check_respawn() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
@@ -133,20 +133,24 @@ func _check_respawn() -> void:
 	race.place(start, heading)
 	var car := race.player
 	car.respawns = true
-	for t in 120:
+	for t in 60:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var point := car.respawn_point()
+	for t in 60:
 		race.step(CarSim.INPUT_ACCELERATE)
 	var piece := car.guide.piece_now
 	car.crash(1)
 	for t in 5 * race.state.fps:
 		race.step(0)
 	var waited := [race.waits_respawn(car), race.state.race_over]
-	var place := car.guide.piece_start()
-	var done := race.respawn(car)
-	var back := [car.crash_state, race.state.end_kind, car.heading_units == place["heading"]]
+	var done := race.respawn(car, point)
+	var at: Vector3 = point["position"]
+	var back := [car.crash_state, race.state.end_kind, car.heading_units == point["heading"],
+		car.guide.piece_now == point["path"]["piece"], absf(car.position.x - at.x) + absf(car.position.z - at.z) < 1.0]
 	for t in 40:
 		race.step(CarSim.INPUT_ACCELERATE)
 	var got := [piece > 0, waited, done, back, car.crash_state, car.speed > 0]
-	_expect(got == [true, [true, false], true, [0, 0, true], 0, true], "respawn: %s" % [got])
+	_expect(got == [true, [true, false], true, [0, 0, true, true, true], 0, true], "respawn: %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before

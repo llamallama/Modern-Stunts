@@ -158,14 +158,20 @@ func reset(pos: Vector3, heading: float) -> void:
 	_reset_wheels()
 
 
-## Stands the car at `pos`, turned to `heading` in 1/1024 turns, for
-## Race.respawn. Its path progress, penalty, damage and plugin data stay.
-func respawn(pos: Vector3, heading: int) -> void:
-	position = pos
-	heading_units = heading & 0x3FF
+## Where the car is now, for a later Race.respawn: its place, heading and
+## path progress.
+func respawn_point() -> Dictionary:
+	return {"position": position, "heading": heading_units, "path": guide.place()}
+
+
+## Race.respawn: standing still at a respawn_point(), not crashed. The
+## penalty, damage and plugin data stay.
+func respawn(point: Dictionary) -> void:
+	position = point["position"]
+	heading_units = int(point["heading"]) & 0x3FF
 	_stand_still()
 	crash_why = ""
-	guide.back_on_path()
+	guide.back_to(point["path"])
 	_reset_wheels()
 	position.y = wheels.body.y / 64.0 - 6.0  # the body less 6, as begin_intro does
 

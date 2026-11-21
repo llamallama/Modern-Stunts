@@ -333,19 +333,12 @@ func waits_respawn(car: CarSim) -> bool:
 	return car.respawns and (car.crash_state == 1 or car.crash_state == 2)
 
 
-## Puts `car` at rest on its path piece's start, facing along it, and undoes its
-## crash's race end; false once the race is over or the car has finished.
-func respawn(car: CarSim) -> bool:
+## Puts `car` back at a respawn_point() it gave earlier and undoes its crash's
+## race end; false once the race is over or the car has finished.
+func respawn(car: CarSim, point: Dictionary) -> bool:
 	if state.race_over or car.crash_state == 3:
 		return false
-	var at := car.position
-	var heading := car.heading_units
-	var start := car.guide.piece_start()
-	if not start.is_empty():
-		var p: Vector3i = start["point"]
-		at = Vector3(p.x, maxi(p.y, 0), p.z - CarSim.Z_OFFSET)  # a y of -1 means on the ground
-		heading = start["heading"]
-	car.respawn(at, heading)
+	car.respawn(point)
 	if car.is_opponent:
 		state.o_end_frame = 0
 	else:

@@ -106,25 +106,28 @@ func opponent_advance() -> void:
 		point_step = 0
 
 
-## The place for Race.respawn, piece_now's first guide point, with the heading
-## along the piece as label 0x175AF measures it; {} without a path.
-func piece_start() -> Dictionary:
-	if _map == null:
-		return {}
-	var a := _map.vm.guide_point(piece_now, 0)
-	var b := _map.vm.guide_point(piece_now, 1)
-	if a.done != 0:  # with one point, aim at the next piece's first point
-		b = _map.vm.guide_point(_map.vm.path_link("td01_track_file_cpy", piece_now), 0)
-	var p: Vector3i = a.point
-	var q: Vector3i = b.point
-	var along := BtoVm.polar_angle(p.x - q.x, q.z - p.z) & 0x3FF
-	return {"point": p, "heading": -along & 0x3FF}  # car_rotate.x is -heading
+## A respawn point's path state: the pieces now and before, the crossings
+## and detect_penalty's tile words.
+func place() -> Dictionary:
+	var words := tile.duplicate()
+	if not own_tile and _map != null:
+		for i in TILE_VARS.size():
+			words[i] = _map.vm.get_var(TILE_VARS[i])
+	return {"piece": piece_now, "prev": piece_prev, "crossings": crossings, "tile": words}
 
 
-## Puts the guide on piece_now going forwards with no arrow, for Race.respawn.
-## The next tail finds the guide point again.
-func back_on_path() -> void:
-	piece_prev = piece_now
+## Puts back a place() for Race.respawn, going forwards with no arrow. The
+## next tail finds the guide point again.
+func back_to(at: Dictionary) -> void:
+	piece_now = int(at["piece"])
+	piece_prev = int(at["prev"])
+	crossings = int(at["crossings"])
+	var words: PackedInt32Array = at["tile"]
+	if own_tile:
+		tile = words.duplicate()
+	elif _map != null:
+		for i in TILE_VARS.size():
+			_map.vm.set_var(TILE_VARS[i], words[i])
 	state45b = 0
 	state45c = 0
 	state45d = 0
