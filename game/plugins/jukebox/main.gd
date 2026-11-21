@@ -52,8 +52,10 @@ func _race_start(_race: Dictionary) -> void:
 	_start_radio()
 
 
+## Re-Start Driving plays the radio's track again from its start.
 func _race_restart(_race: Dictionary) -> void:
-	_start_radio()
+	_on = true
+	_play(0 if _last in _music_in(_folder("radio")) else 1)
 
 
 func _race_resume(_race: Dictionary) -> void:
