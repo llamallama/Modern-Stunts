@@ -190,9 +190,12 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   	rumble.rumble(0.8, 0.2, 0.15)
   ```
 
-- `set_light(device, colour, info.id)` sets a controller's light colour. A null colour gives the
-  light back. By default each light shows its player's car colour, which `car_light(car_id, paint)`
-  returns.
+- `set_light(device, colour, info.id)` sets a controller's light colour for races. A null colour
+  gives the light back. Without a plugin's colour, a light shows its player's car colour in a race,
+  which `car_light(car_id, paint)` returns. While `picking` holds `[car_id, paint]`, the lights show
+  that car. The car menu sets `picking`, and a car menu of your own sets it the same way and clears
+  it with `[]`. In the other menus and when the game closes, each light shows the controller's
+  default colour.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 
