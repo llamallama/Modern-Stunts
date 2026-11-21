@@ -110,6 +110,9 @@ var last_name := ""
 var replay_focus := 6
 ## --rpl-play (debug): the replay panel starts by playing from the start.
 var replay_play_at_once := false
+## A replay picked in a race whose plugin switches wait for the race to go;
+## play_pending plays it.
+var replay_after_race: ReplayFile = null
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
 var _blink_time := 0
 var _blink_colour := 0
@@ -166,6 +169,7 @@ func run() -> void:
 							await with_screen("track", func(menu: Object) -> Variant: return await menu.run(config, 1))
 						else:
 							await drive()
+							await play_pending()
 					_:
 						await screen.check_input()
 						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
@@ -177,6 +181,7 @@ func run() -> void:
 								return
 							if result is ReplayFile:
 								await play_replay(result)  # run_option_menu's Load Replay
+								await play_pending()
 
 
 ## file_load_audiores: song `song_file`, voices `voice`, part `part`, e.g.
@@ -440,17 +445,87 @@ func play_replay(replay: ReplayFile) -> void:
 	await _drive_with(cfg, view)
 
 
-## A replay whose sim or track plugins differ from those running: a dialog
-## says which until a key; true then (not loaded).
+## A replay whose sim or track plugins differ from those running: true (not
+## loaded) unless the player takes the switches that fix it (plugin_switches).
 func replay_refused(replay: ReplayFile) -> bool:
-	var problem := replay.plugin_problem(game.plugins if game != null else null)
+	var host := game.plugins if game != null else null
+	var problem := replay.plugin_problem(host)
 	if problem.is_empty():
 		return false
-	var text := "This replay does not match]the plugins running:]}"
-	for line in problem.split("\n"):
-		text += line.left(38) + "]"
-	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
+	var switches := replay.plugin_switches(host)
+	if not switches.is_empty():
+		if not await _take_switches(switches):
+			return true
+		if game.in_race():
+			replay_after_race = replay  # race plugins switch only outside a race
+			return true
+		problem = await _switch_for(replay, switches)
+		if problem.is_empty():
+			return false
+	await _refuse(problem)
 	return true
+
+
+## Makes `switches` ([on, off] PluginInfo lists); what still keeps `replay`
+## from playing (plugin_problem).
+func _switch_for(replay: ReplayFile, switches: Array) -> String:
+	for info: PluginInfo in switches[1]:
+		await game.plugins.switch(info, false)
+	for info: PluginInfo in switches[0]:
+		await game.plugins.switch(info, true)
+	return replay.plugin_problem(game.plugins)
+
+
+## Says why a replay does not play until a key, one `problem` line each.
+func _refuse(problem: String) -> void:
+	var lines := PackedStringArray()
+	for line in problem.split("\n"):
+		lines.append(line.left(38))
+	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+## `lines` as dialog text, each ending in "]": those that fit on screen beside
+## `fixed` pixels of box, the last then counting the rest.
+func _fit_lines(lines: PackedStringArray, fixed: int) -> String:
+	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
+	var shown := lines
+	if lines.size() > room:
+		shown = lines.slice(0, room - 1)
+		shown.append("and %d more" % (lines.size() - room + 1))
+	return "]".join(shown) + "]"
+
+
+## Asks whether to make `switches` ([on, off] PluginInfo lists); true for yes.
+func _take_switches(switches: Array) -> bool:
+	var lines := PackedStringArray()
+	for info: PluginInfo in switches[0]:
+		lines.append(PluginsPage.fit(screen.font, info.name + ": On"))
+	for info: PluginInfo in switches[1]:
+		lines.append(PluginsPage.fit(screen.font, info.name + ": Off"))
+	var line_h := screen.font.height() + 2
+	var text := "This replay needs these]plugins switched:]}" + _fit_lines(lines, 4 * line_h + 8)
+	text += "}[Switch and load][Cancel]"
+	var r := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 0)
+	await screen.check_input()
+	return r == 0
+
+
+## Plays replay_after_race once the race that picked it has gone, after the
+## switches the player took for it.
+func play_pending() -> void:
+	while replay_after_race != null:
+		var replay := replay_after_race
+		replay_after_race = null
+		game.free_race()
+		var switches := replay.plugin_switches(game.plugins)
+		var problem := replay.plugin_problem(game.plugins)
+		if not switches.is_empty():
+			problem = await _switch_for(replay, switches)
+		if problem.is_empty():
+			await play_replay(replay)
+		else:
+			await _refuse(problem)
 
 
 ## A track whose .TRX cannot load (TrackRegistry.problem): a dialog says why

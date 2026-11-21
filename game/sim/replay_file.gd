@@ -134,25 +134,49 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	return cfg.save(target)
 
 
-## Why this replay cannot play with the plugins running, one line each; "" when
-## it can. Pieces and options are checked only once the plugins match.
+## Why this replay cannot play with the plugins running, one line each ("Name:
+## On" or "Name: Off"); "" when it can. Pieces and options come once they match.
 func plugin_problem(host: PluginHost) -> String:
 	var lines := PackedStringArray()
 	for id: String in plugins:
 		var want := str(plugins[id])
 		var info := host.info_of(id) if host != null else null
+		var name := info.name if info != null else id
 		if info == null or info.plugin == null:
-			lines.append("%s %s (not on)" % [id, want])
+			lines.append("%s: On" % name)
 		elif PluginHost.replay_version(info) != want:
-			lines.append("%s %s (on: %s)" % [id, want, PluginHost.replay_version(info)])
+			lines.append("%s %s: On" % [name, want])  # another version is on
 	var now := host.sim_plugin_versions() if host != null else {}
 	for id: String in now:
 		if not plugins.has(id):
-			lines.append("%s %s (on, not in it)" % [id, now[id]])
+			lines.append("%s: Off" % host.info_of(id).name)
 	if host != null and lines.is_empty():
 		lines.append_array(TrackRegistry.missing_pieces(host, track))
 		lines.append_array(host.race_option_problem(options, plugins))
 	return "\n".join(lines)
+
+
+## The switches that make the running plugins this replay's: [on, off] lists of
+## PluginInfo; [] when none do (a plugin missing, failed or another version).
+func plugin_switches(host: PluginHost) -> Array:
+	if host == null:
+		return []
+	var on: Array[PluginInfo] = []
+	var off: Array[PluginInfo] = []
+	for id: String in plugins:
+		var info := host.info_of(id)
+		if info == null or not info.problem.is_empty() or info.version != str(plugins[id]):
+			return []
+		if info.plugin == null:
+			on.append(info)
+		elif PluginHost.replay_version(info) != str(plugins[id]):
+			return []
+	for id: String in host.sim_plugin_versions():
+		if not plugins.has(id):
+			off.append(host.info_of(id))
+	if on.is_empty() and off.is_empty():
+		return []
+	return [on, off]
 
 
 ## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);

@@ -434,7 +434,9 @@ func _menu() -> String:
 			race.leave()  # loc_24760: update_crash_state(4, 0), byte_43966 = 0 (no evaluation)
 			return "main_menu"
 		LOAD:
-			await _load()
+			if await _load():
+				race.leave()  # as Main Menu: the main menu loads the replay
+				return "main_menu"
 		SAVE:
 			await _save()
 		DISPLAY_OPTIONS:
@@ -492,19 +494,22 @@ func _greyed(entry: Dictionary) -> bool:
 
 
 ## loc_2450A, Load REPLAY: never an evaluation after (byte_43966 0); the file
-## dialog, then file_load_replay; the replay stands stopped at its first tick.
-func _load() -> void:
+## dialog, then file_load_replay; true when it waits for the race to go.
+func _load() -> bool:
 	_view.race.state.eval_replay = false
 	var picked := await FileSelect.run(screen, menus.main_res, str(_config.get("replay_dir", "")), ".rpl", Menus.text(menus.main_res, "rep"))
 	_config["replay_dir"] = picked["path"]
 	if not picked["ok"]:
-		return
+		return false
 	_config["replay_name"] = picked["name"]
 	menus.waitflag = 0x96
 	menus.show_waiting()
 	await screen.frame()
 	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-	if replay != null and await menus.replay_refused(replay):
+	if replay != null and not replay.plugin_problem(menus.game.plugins).is_empty():
+		_clear_view_rows()  # "Please Wait..." gone first (not in the original)
+		_layout()
+		await menus.replay_refused(replay)
 		replay = null
 	if replay != null:
 		Menus.take_replay(_config, replay)
@@ -514,6 +519,7 @@ func _load() -> void:
 		_view.replay_ended = false
 	_clear_view_rows()  # run_game draws the picture over "Please Wait..."
 	_layout()
+	return menus.replay_after_race != null
 
 
 ## loc_24630, Save REPLAY: asks until written or given up; an existing name
