@@ -1,26 +1,28 @@
 class_name MenuScreen
 extends CanvasLayer
-## The original's 320x200 screen for the menus: the visible picture (`video`), the mouse pointer
-## drawn over it, the 100 Hz timer (timer_get_delta) and the keyboard and mouse as input_checking
-## reads them (asmorig/seg008.asm), through the InputRouter (`input`: its key codes, its mouse
-## buttons and the pointer moves of devices; one of its own when none is given). The menus' loops
-## `await frame()` once per pass, where the original loops as fast as it can. Shown like the Hud: one
-## original pixel vh/240 wide and vh/200 tall, centred, black around it.
+## The original's 320x200 menu screen (seg008.asm): picture, pointer, 100 Hz
+## timer and input_checking, one pass per frame; a pixel is vh/240 x vh/200.
 
-## The palette colour of each index; where the picture's 3D layer is set (Bitmap8.layer), the 3D
-## picture (`scene_tex`, made for this 320x200 rectangle) over it.
+## Palette colours; where `layer` is set the 3D picture over them, where it
+## is LAYER_HIRES the sharper picture (LAYER_SCENE_HIRES: 3D over that).
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D palette_tex : filter_nearest;
 uniform sampler2D layer_tex : filter_nearest;
 uniform sampler2D scene_tex : filter_linear;
+uniform sampler2D hires_tex : filter_nearest;
 uniform bool has_layer = false;
+uniform bool has_scene = false;
 uniform bool see_through = false;
 void fragment() {
 	float i = texture(TEXTURE, UV).r;
 	vec3 c = texture(palette_tex, vec2((i * 255.0 + 0.5) / 256.0, 0.5)).rgb;
 	float a = 1.0;
-	if (has_layer && texture(layer_tex, UV).r > 0.0) {
+	float v = has_layer ? texture(layer_tex, UV).r * 255.0 : 0.0;
+	if (v > 1.5) {
+		c = texture(hires_tex, UV).rgb;
+	}
+	if ((v > 0.5 && v < 1.5 || v > 2.5) && (has_scene || see_through)) {
 		if (see_through) {
 			a = 0.0;
 		} else {
@@ -32,7 +34,7 @@ void fragment() {
 }
 """
 
-## BIOS key codes as kb_get_char returns them (ASCII, or the scan code in the high byte).
+## BIOS key codes as kb_get_char returns them (ASCII, or scan code << 8).
 const KEY_ENTER_CODE := 0x0D
 const KEY_ESC_CODE := 0x1B
 const KEY_SPACE_CODE := 0x20
@@ -48,7 +50,7 @@ const KEY_F1_CODE := 0x3B00
 const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
-## Where the keys, the mouse buttons and the devices' presses come from (Game.input; set before setup).
+## Keys, mouse buttons and devices' presses (Game.input; set before setup).
 var input: InputRouter
 var palette := PackedColorArray()
 var video := Bitmap8.new()
@@ -58,15 +60,14 @@ var font: GameFont
 var _mmou: StuntsSprite
 var _smou: StuntsSprite
 
-## input_checking's state: kbormouse (the mouse was used last, so its pointer shows), the mouse in
-## original pixels and its buttons (bit 0 left, bit 1 right), the frame counters for the pointer's
-## time-out and the held button's repeat.
+## input_checking's state: kbormouse (the mouse was last used, its pointer
+## shows), the mouse in original pixels, buttons (bit 0 left, bit 1 right).
 var kbormouse := false
 var mouse_x := 0
 var mouse_y := 0
 var mouse_buttons := 0
-## kbjoyflags as input_checking leaves it: get_kb_or_joy_flags, plus 0x20 for the left mouse button and
-## 0x10 for the right one while held (the replay panel's held buttons read it).
+## kbjoyflags after input_checking: get_kb_or_joy_flags, plus 0x20 left / 0x10
+## right mouse button while held (the replay panel reads it).
 var kbjoyflags := 0
 var _mouse_old := Vector3i(-1, -1, 0)
 var _input_framecount := 0
@@ -75,7 +76,7 @@ var _input_framecounter := 0
 var _mousebut_code := 0
 var _keys: Array[int] = []
 
-## The frame clock in microseconds (process time, so --fixed-fps captures keep the timing).
+## The frame clock in microseconds (process time: --fixed-fps keeps timing).
 var _clock_usec := 0
 var _last_usec := 0
 var _rest_usec := 0
@@ -83,22 +84,23 @@ var _rect: TextureRect
 var _index_image: Image
 var _texture: ImageTexture
 var _layer_texture: ImageTexture
-## Copies of the pixels and layer last uploaded (refresh skips an upload of the same picture); copies, as
-## a packed array assigned in GDScript shares its later element writes.
+## Copies of the pixels and layer last uploaded, to skip an unchanged upload
+## (copies, as an assigned packed array shares later element writes).
 var _shown_pixels := PackedByteArray()
 var _shown_layer := PackedByteArray()
+var _hires_texture: ImageTexture
+var _shown_hires_rev := -1
 ## The 3D picture shown where `video`'s layer is set (null: none).
 var _scene: Texture2D
-## Where `video`'s layer is set the screen is clear and what is under it shows (the race's last
-## picture, which the original's screen still holds when the menus come back).
+## Where `video`'s layer is set the screen is clear, showing the race's last
+## picture, as the original's screen still holds it when the menus return.
 var _see_through := false
 var _back: ColorRect
-## The mouse pointer: mmou's 0 pixels in smou's colours (its mask is 0 or 0xFF and smou 0 where the
-## mask is 0xFF, so the and-then-or of mouse_draw_transparent is a transparent sprite), drawn above
-## everything, the 3D car of the car menu too.
+## mmou's 0 pixels in smou's colours (mouse_draw_transparent's and-then-or as
+## a transparent sprite), above everything, the car menu's 3D car too.
 var _pointer: TextureRect
 var _covers: Array[TextureRect] = []
-## mouse_draw_opaque_check / mouse_draw_transparent_check: the pointer taken off the screen (read_line).
+## mouse_draw_*_check: the pointer taken off the screen (read_line).
 var pointer_hidden := false
 
 
@@ -140,14 +142,14 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 	add_child(_pointer)
 	_layout()
 	_update_mouse(get_viewport().get_mouse_position())
-	# ported_stuntsmain_: input_do_checking twice, then kbormouse = 0 (the pointer hidden until the mouse moves)
+	# ported_stuntsmain_: input_do_checking twice, then kbormouse = 0 (no pointer)
 	input_checking(1)
 	input_checking(1)
 	kbormouse = false
 	refresh()
 
 
-## The screen shown again: `video`, and the mouse pointer when kbormouse (mouse_draw_transparent).
+## `video` shown again, and the pointer when kbormouse (mouse_draw_transparent).
 func refresh() -> void:
 	if _texture == null or video.pixels != _shown_pixels:
 		_shown_pixels = video.pixels.duplicate()
@@ -158,8 +160,16 @@ func refresh() -> void:
 		else:
 			_texture.update(_index_image)
 	var mat := _rect.material as ShaderMaterial
-	var show := (_scene != null or _see_through) and not video.layer.is_empty()
+	var show := (_scene != null or _see_through or video.hires != null) and not video.layer.is_empty()
 	mat.set_shader_parameter("has_layer", show)
+	mat.set_shader_parameter("has_scene", _scene != null)
+	if show and video.hires != null and video.hires_rev != _shown_hires_rev:
+		_shown_hires_rev = video.hires_rev
+		if _hires_texture == null or _hires_texture.get_size() != Vector2(video.hires.get_size()):
+			_hires_texture = ImageTexture.create_from_image(video.hires)
+			mat.set_shader_parameter("hires_tex", _hires_texture)
+		else:
+			_hires_texture.update(video.hires)
 	if show and (_layer_texture == null or video.layer != _shown_layer):
 		_shown_layer = video.layer.duplicate()
 		var layer_image := Image.create_from_data(320, 200, false, Image.FORMAT_R8, video.layer)
@@ -176,7 +186,7 @@ func is_see_through() -> bool:
 	return _see_through
 
 
-## The screen clear where `video`'s layer is set, so the race under it shows (no black around it).
+## Clear where `video`'s layer is set: the race under it shows, no black border.
 func set_see_through(on: bool) -> void:
 	_see_through = on
 	_back.visible = not on
@@ -204,8 +214,8 @@ func _layout() -> void:
 		_pointer.position = to_screen(Vector2(mouse_x, mouse_y))
 
 
-## A piece of the screen (`region` of the 320x200 picture) shown again above the layers under
-## z_index `z` (the car menu's opponent picture over its car). It follows `video`.
+## `region` of the picture shown again above the layers at z_index `z` (the
+## car menu's opponent picture over its car); it follows `video`.
 func cover(region: Rect2i, z: int) -> TextureRect:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = _texture
@@ -250,13 +260,13 @@ func _pixel() -> Vector2:
 func frame() -> void:
 	refresh()
 	await get_tree().process_frame
-	# process_frame comes before every _process: the router's frame (devices, hooks) first
+	# process_frame precedes every _process: the router's frame (devices, hooks)
 	if input != null:
 		input.update(get_process_delta_time())
 
 
-## timer_get_delta: hundredths of a second since the last call (the timer interrupt runs at
-## 1193182 / 11932 Hz, timer_setup_interrupt).
+## timer_get_delta: hundredths of a second since the last call (the timer
+## interrupt runs at 1193182 / 11932 Hz, timer_setup_interrupt).
 func timer_get_delta() -> int:
 	var now := _clock_usec
 	_rest_usec += now - _last_usec
@@ -297,15 +307,15 @@ func _update_mouse(pos: Vector2) -> void:
 	mouse_y = clampi(int(pos.y / px.y), 0, 199)
 
 
-## kb_call_readchar_callback: the next key of the keyboard buffer (devices' presses after the keys),
+## kb_call_readchar_callback: the next key (devices' presses after the keys),
 ## or 0 (no mouse, no pointer).
 func read_key() -> int:
 	_keys.append_array(input.take_codes())
 	return _keys.pop_front() if not _keys.is_empty() else 0
 
 
-## get_kb_or_joy_flags: the held keys (0x10 Space, 0x20 Enter; the arrows' bits are not needed here),
-## as the actions menu_select and menu_accept.
+## get_kb_or_joy_flags: 0x10 Space (menu_select), 0x20 Enter (menu_accept);
+## the arrows' bits are not needed here.
 func kb_flags() -> int:
 	var flags := 0
 	if input.held("menu_select"):
@@ -315,9 +325,8 @@ func kb_flags() -> int:
 	return flags
 
 
-## input_checking(delta): the next key; a mouse that moved or clicked shows its pointer (kbormouse),
-## which goes again after 500 ticks without a move or a key; the left button gives Space, the right
-## Enter, repeated every 20 ticks while held. No joystick.
+## input_checking(delta): the next key; the mouse shows its pointer until 500
+## ticks idle; left gives Space, right Enter, every 20 ticks while held.
 func input_checking(delta: int) -> int:
 	_input_framecount += delta
 	if _input_framecount > 20000:
@@ -328,8 +337,8 @@ func input_checking(delta: int) -> int:
 	if not _keys.is_empty():
 		si = _keys.pop_front()
 		kbormouse = false
-	# mouse_get_state asks the driver for the buttons held now (no events, so a release during a race
-	# counts); a device's pointer moves come on top
+	# mouse_get_state: the buttons held now (a release during a race counts);
+	# a device's pointer moves come on top
 	mouse_buttons = input.pointer_buttons()
 	var moved := input.take_pointer_motion()
 	if moved != Vector2i.ZERO:
@@ -373,8 +382,8 @@ func input_checking(delta: int) -> int:
 	return si
 
 
-## check_input: waits until Space, Enter and the mouse buttons are let go and the keyboard buffer
-## is empty.
+## check_input: waits until Space, Enter and the mouse buttons are let go and
+## the keyboard buffer is empty.
 func check_input() -> void:
 	while true:
 		var busy := (kb_flags() & 0x30) != 0
@@ -387,8 +396,8 @@ func check_input() -> void:
 		await frame()
 
 
-## mouse_multi_hittest: the first rectangle (inclusive bounds) holding the mouse while its pointer
-## shows, or -1.
+## mouse_multi_hittest: the first rectangle (inclusive) holding the mouse
+## while its pointer shows, or -1.
 func hit_test(count: int, x1: Array, x2: Array, y1: Array, y2: Array) -> int:
 	if not kbormouse:
 		return -1
@@ -398,7 +407,7 @@ func hit_test(count: int, x1: Array, x2: Array, y1: Array, y2: Array) -> int:
 	return -1
 
 
-## input_repeat_check(ticks): waits that many ticks or until a key, which it returns (else 0).
+## input_repeat_check(ticks): waits that long or for a key; the key, else 0.
 func input_repeat_check(ticks: int) -> int:
 	var waited := 0
 	timer_get_delta()
@@ -412,9 +421,8 @@ func input_repeat_check(ticks: int) -> int:
 	return 0
 
 
-## sprite_blit_to_video(wnd, mode): mode -2 puts the window on the screen at once; otherwise the
-## four dissolve passes (sprite_1_unk3), each after a look at the keys: a key puts the rest at once
-## and is returned. The original runs the passes as fast as the machine draws; here one per frame.
+## sprite_blit_to_video(wnd, mode): -2 at once, else four dissolve passes, one
+## a frame (the original's as fast as it draws); a key ends it and is returned.
 func blit_to_video(wnd: Bitmap8, mode: int) -> int:
 	if mode == -2:
 		video.copy_from(wnd)
@@ -434,8 +442,8 @@ func load_pvs(name: String) -> ResFile:
 	return ResFile.load_file(data_dir.path_join(name.to_upper() + ".PVS"))
 
 
-## The game folder's palette, font and mouse pointer read again (GameFiles: after the plugins'
-## layers are there, Game), `game_palette` the palette.
+## The game folder's palette, font and pointer read again once the plugins'
+## layers are there (GameFiles).
 func reload_files(game_palette: PackedColorArray) -> void:
 	palette = game_palette
 	var f := GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))

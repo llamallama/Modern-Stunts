@@ -1,20 +1,14 @@
 class_name CarMenu
 extends RefCounted
-## run_car_menu (asmorig/seg000.asm) for the player's car or, with `opponent` (arg_opponenttype, the
-## driver 1-6), the opponent's: every car of the game folder, the custom car folders and the plugins on
-## (GameFiles), sorted (DEVIATION, the user's choice: the original lists the game folder's first 32
-## CAR*.RES), SDCSEL's "stop" backdrop with the turning car (MenuCar) over it, the panels
-## (draw_button), the acceleration graph from update_car_speed, the car's "des" text in FONTN and
-## the buttons Done, Next, Last, Auto/Manual and Color, picked with Up/Down or the mouse; Enter,
-## Space and Esc all press the picked one. For an opponent its SDOSEL picture stands at x 240 over the
-## backdrop, and the car is not drawn there (rect_unk16 ends at 240).
+## run_car_menu (seg000.asm), for the opponent's car with `opponent`; lists
+## every car found, sorted (deviation: the original, the first 32 CAR*.RES).
 
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
 const BUTTONS_X2 := [316, 316, 316, 316, 316]
 const BUTTONS_Y1 := [107, 125, 143, 161, 179]
 const BUTTONS_Y2 := [124, 142, 160, 178, 196]
-## draw_button's colours here: word_407F4 (light edge), word_407F6 (dark edge), word_407F8 (face).
+## word_407F4, word_407F6, word_407F8: draw_button's light, dark and face.
 const LIGHT := 15
 const DARK := 8
 const FACE := 7
@@ -29,30 +23,43 @@ var _sdcsel: ResFile
 var _car: MenuCar
 var _blink_time := 0
 var _blink_colour := 0
-## 0 for the player's car, else the opponent (gameconfig.game_opponenttype) whose car this picks.
+## 0 for the player's car, else the opponent (game_opponenttype) it picks for.
 var opponent := 0
-## The config entries this menu sets (game_playercarid ... or game_opponentcarid ...).
+## The second player's opponent menu entry when it picks its car, {} otherwise.
+var human := {}
+## Config keys set (game_playercarid ... or game_opponentcarid ...).
 var _k_car := "car"
 var _k_paint := "paint"
 var _k_trans := "transmission"
 
 
-func _init(owner: Menus, opponent_type := 0) -> void:
+func _init(owner: Menus, opponent_type := 0, human_entry := {}) -> void:
 	menus = owner
 	screen = owner.screen
 	opponent = opponent_type
+	human = human_entry
 	if opponent != 0:
 		_k_car = "opp_car"
 		_k_paint = "opp_paint"
 		_k_trans = "opp_transmission"
 
 
-## The car ids (StuntsData.car_ids: the game folder and cars/, no limit), sorted as strcmp would.
+## Tells the controller lights which car is being picked, and whose.
+func _show_picking(car: Array) -> void:
+	if menus.game == null or menus.game.controllers == null:
+		return
+	if opponent == 0:
+		menus.game.controllers.picking = car
+	else:
+		menus.game.controllers.picking_opponent = car
+
+
+## Every car id found (StuntsData.car_ids, no limit), sorted as strcmp sorts.
 func car_ids() -> PackedStringArray:
 	return StuntsData.car_ids(screen.data_dir)
 
 
-## Runs the menu; config's car, paint and transmission (or the opponent's) change as they are picked.
+## config's car, paint and transmission (or the opponent's) change as picked.
 func run(config: Dictionary) -> void:
 	menus.game.backlights = 0x2D  # run_car_menu: the shape's own back lights
 	var ids := car_ids()
@@ -68,9 +75,13 @@ func run(config: Dictionary) -> void:
 	data.palette = screen.palette
 	_car = MenuCar.new(screen, data)
 	var opp_picture: StuntsSprite = null
+	var human_sdosel: ResFile = null
 	var cover: TextureRect = null
 	if opponent != 0:
-		opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
+		if human.is_empty():
+			opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
+		else:
+			human_sdosel = screen.load_pvs("sdosel")
 		cover = screen.cover(Rect2i(240, 0, 80, MenuCar.CLIP_ROWS), 2)
 	var prev_index := 0xFF
 	var rotation := 0
@@ -98,6 +109,8 @@ func run(config: Dictionary) -> void:
 			wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
 			if opp_picture != null:
 				wnd.put_transparent_at(opp_picture, 240, 0)
+			elif human_sdosel != null:
+				OpponentMenu.entry_picture(human, wnd, human_sdosel, screen.palette, Vector2i(240, 0))
 			drawn = 0xFF
 			if int(config[_k_paint]) >= paint_count:
 				config[_k_paint] = 0
@@ -116,6 +129,7 @@ func run(config: Dictionary) -> void:
 			config[_k_paint] = 0
 		if shape != null:
 			_car.set_car(shape, int(config[_k_paint]))
+		_show_picking([ids[index], int(config[_k_paint])])
 		_car.set_rotation(rotation)
 		if selected != drawn:
 			if drawn != 0xFF:
@@ -158,6 +172,7 @@ func run(config: Dictionary) -> void:
 			MenuScreen.KEY_DOWN_CODE:
 				selected = 0 if selected >= 4 else selected + 1
 	config[_k_car] = ids[index]
+	_show_picking([])
 	menus.idle_expired = 0  # loc_12768: the main menu starts its own minute
 	if cover != null:
 		screen.remove_cover(cover)
@@ -165,7 +180,7 @@ func run(config: Dictionary) -> void:
 	_car = null
 
 
-## A new car's screen in the window: the three panels, the graph's frame and labels, the five
+## A new car's screen: three panels, the graph's frame and labels, the five
 ## buttons, the acceleration curve and the description.
 func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: String) -> void:
 	draw_button(wnd, null, "", 0, 0x67, 0x140, 0x61, LIGHT, DARK, FACE, 0)
@@ -199,9 +214,8 @@ func _transmission_button(bitmap: Bitmap8, config: Dictionary) -> void:
 	draw_button(bitmap, screen.font, label, BUTTONS_X1[3] + 1, BUTTONS_Y1[3] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
 
 
-## The acceleration curve: init_game_state(-2) with the automatic gearbox, then 800 ticks of
-## update_car_speed with the accelerator held at 20 ticks a second; tick i is a pixel at
-## x = 38 i / 800 + 28, y = 181 - speed_mph * 64 / 150 until y is above 117.
+## The acceleration curve: 800 ticks of update_car_speed, automatic, throttle
+## held; tick i at x = 38 i / 800 + 28, y = 181 - mph * 64 / 150, until y < 117.
 func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
 	var sim := CarSim.new(car)
 	sim.automatic = true
@@ -216,9 +230,8 @@ func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
 	sim.wheels.sim = null  # no Race to break the CarSim <-> CarWheels cycle
 
 
-## draw_button (asmorig/seg008.asm): a face of w x h at (x, y) with three-pixel bevel lines, light
-## on the top and left, dark on the bottom and right (drawn last), then the text's lines ("]"
-## breaks them) centred, 8 rows apart, in text_colour.
+## draw_button (seg008.asm): a w x h face with 3-pixel bevels, light top/left,
+## dark bottom/right; the label's lines ("]" between) centred, 8 rows apart.
 static func draw_button(b: Bitmap8, font: GameFont, label: String, x: int, y: int, w: int, h: int, light: int, dark: int, face: int, text_colour: int) -> void:
 	var r := x + w
 	var bottom := y + h
@@ -249,7 +262,7 @@ static func _trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 
-## sprite_set_1_size + sprite_putimage: the window's pixels in a rectangle put on the screen.
+## sprite_set_1_size + sprite_putimage: a rectangle of `src` copied to `dst`.
 static func _copy_rect(src: Bitmap8, dst: Bitmap8, left: int, right: int, top: int, bottom: int) -> void:
 	for py in range(top, mini(bottom, dst.height)):
 		for px in range(left, mini(right, dst.width)):

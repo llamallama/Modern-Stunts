@@ -117,12 +117,8 @@ bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) 
 	return ok;
 }
 
-// The cards' ports. The AdLib: each status read at 388h takes about a microsecond of the chip's time
-// (the driver's detection counts on it). The MPU-401 (status 331h: bit 7 clear when a byte waits at 330h,
-// bit 6 clear when it takes one; it acknowledges each command with FEh, in UART mode only a reset). The
-// timer chip's channel 2: each read of its count takes one of its clocks (about a microsecond, like the
-// AdLib's), so the MT-32 driver's waits end. Each MIDI byte reaches the MT-32 at the sample it is written
-// at: the driver's waits do not delay it, as on a PC the timer interrupt (the song) plays on during them.
+// An AdLib status or PIT count read takes about a microsecond, so the drivers'
+// waits end; MIDI reaches the MT-32 at its sample (the song plays on in waits)
 int NativeSound::port_in(int port) {
 	switch (port) {
 		case OPL_PORT:
@@ -202,7 +198,7 @@ void NativeSound::port_out(int port, int value) {
 	}
 }
 
-// Channel 2's count: the MT-32 driver sets mode 3, which counts down by two each clock from the reload.
+// Channel 2's count: the MT-32 driver's mode 3 counts down by two each clock.
 int NativeSound::pit_count() const {
 	int64_t period = pit_reload != 0 ? pit_reload : 0x10000;
 	return int(period - (2 * pit_clocks) % period) & 0xFFFF;

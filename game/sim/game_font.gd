@@ -1,18 +1,12 @@
 class_name GameFont
 extends RefCounted
-## A .FNT file (FONTDEF, FONTN, FONTLED), loaded as raw bytes by file_load_resource
-## and drawn by font_draw_text / font_op2 / font_set_unk (asmorig/seg012.asm).
-##
-## Header (words): 0 foreground colour, 2 background colour (unused by the draw),
-## 8 x, 0xA y, 0xC bytes per glyph row, 0xE glyph height, 0x10 character width,
-## 0x14 non-zero = proportional (a glyph then starts with its width byte).
-## At 0x16: 256 word offsets of the glyphs in the file (0 = no glyph). A glyph row
-## is bytes-per-row bytes of bits, most significant first.
+## A .FNT file (format in docs/formats.md) drawn as font_draw_text, font_op2
+## and font_set_unk (seg012) do.
 
 var bytes := PackedByteArray()
 
 
-## A font file; one of the game folder through GameFiles (a plugin's stands in for it).
+## The game folder's through GameFiles, where a plugin's file can stand in.
 static func load_file(path: String) -> GameFont:
 	var font := GameFont.new()
 	if GameFiles.covers(path):
@@ -31,17 +25,17 @@ func _word(offset: int) -> int:
 	return bytes[offset] | (bytes[offset + 1] << 8)
 
 
-## The colour the file keeps for its text (word 0; font_set_unk changes it in memory).
+## Word 0, which font_set_unk changes in memory.
 func colour() -> int:
 	return _word(0)
 
 
-## fontdef_unk_0E: the glyph height.
+## fontdef_unk_0E.
 func height() -> int:
 	return _word(0x0E)
 
 
-## font_op2: the width of the whole text.
+## font_op2.
 func text_width(text: String) -> int:
 	var total := 0
 	var proportional := bytes[0x14] != 0
@@ -53,8 +47,8 @@ func text_width(text: String) -> int:
 	return total
 
 
-## font_draw_text: draws `text` with its top left at (x, y) into `image` (LA8, L = palette
-## index, A = 255), set bits only, no clipping in the original (here: outside the image is dropped).
+## font_draw_text into an LA8 image, set bits only; it drops what is outside,
+## where the original never clips.
 func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 	var proportional := bytes[0x14] != 0
 	var row_bytes := bytes[0x0C]
@@ -82,9 +76,8 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 		pen += width
 
 
-## font_draw_text into a Bitmap8 (bg -1), or sub_345BC (bg >= 0): every bit of each glyph row's
-## bytes drawn, set ones in fg and unset ones in bg, so the background covers whole bytes (the next
-## glyph draws over what passes its width). Outside the picture is dropped (the original never clips).
+## font_draw_text (bg -1) or sub_345BC: bg fills whole bytes, which the next
+## glyph overdraws; drops what is outside, where the original never clips.
 func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
 	var proportional := bytes[0x14] != 0
 	var row_bytes := bytes[0x0C]
@@ -120,9 +113,8 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 		pen += width
 
 
-## format_frame_as_string (asmorig/seg008.asm): minutes (width 2, space padded), ':', seconds
-## (width 2, zero padded), at 60 * framespersec frames a minute; with `fraction` '.' and the
-## hundredths (100 / framespersec times the frames left, width 2, zero padded).
+## format_frame_as_string (seg008): minutes space padded, ":ss", and with
+## `fraction` ".hh" from (100 / framespersec) * frames left.
 static func format_time(frames: int, framespersec: int, fraction := false) -> String:
 	var per_minute := 60 * framespersec
 	var minutes := frames / per_minute
@@ -135,8 +127,7 @@ static func format_time(frames: int, framespersec: int, fraction := false) -> St
 	return text
 
 
-## print_int_as_string_maybe(value, zeros, width): itoa, then cut from the left or padded to `width`
-## with spaces, or zeros if asked.
+## print_int_as_string_maybe: cut from the left or padded to `width`.
 static func pad_int(value: int, width: int, zeros: bool) -> String:
 	var s := str(value)
 	if s.length() > width:
@@ -146,7 +137,7 @@ static func pad_int(value: int, width: int, zeros: bool) -> String:
 	return s
 
 
-## print_int_as_string_maybe: itoa, then cut from the left or pad with spaces to width 2, zeros if asked.
+## print_int_as_string_maybe at width 2.
 static func _pad(value: int, zeros: bool) -> String:
 	var s := str(value)
 	if s.length() > 2:

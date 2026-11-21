@@ -1,17 +1,6 @@
 extends HeadlessTool
-## Runs the original's player_op after update_player_state (seg001.asm, from `mov al, state.field_45B`
-## to the end; translated by tools/gen_bto.py as `player_op_tail`, run in BtoVm) next to
-## TrackGuide.tail and compares them tick by tick: path pieces, guide point, its direction, the
-## wrong way / arrow state (field_45B/C/D), penalty, penalty_time, show_penalty_counter, start line
-## crossings and the update_crash_state(3) call. Each tick starts both from the port's state before
-## the tail (CarSim.tick_hook stage 2), so a difference does not carry over.
-## Drives: the scripted drive of test_camera_diff, an autopilot that steers at the guide point for
-## laps (finishes), the same from the start heading reversed (wrong way), and random inputs from
-## random headings near the start (shortcuts, penalties, arrows). A case that never came up fails the
-## run on DEFAULT.TRK (where all of them come up) and is only reported on other tracks.
-## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), RANDOM=N random
-## drives (default 40), SHOW=N differences printed (default 10), DEBUG=1 prints the autopilot's progress
-## and crashes. Exit code 1 on any difference.
+## TrackGuide.tail against player_op's tail (seg001, from `mov al,
+## state.field_45B`) in BtoVm, each tick from the port's state.
 
 var _vm: BtoVm
 var _race: Race
@@ -21,7 +10,7 @@ var _compared := 0
 var _bad := 0
 var _show := 10
 var _fields_bad := {}
-## How often each case came up in the compared ticks (the test is only as good as this).
+## How often each case came up; the test is only as good as this.
 var _seen := {"arrow left": 0, "arrow right": 0, "wrong way": 0, "penalty": 0, "show penalty": 0, "crossing": 0, "finish": 0, "45b=1": 0, "45b=2": 0, "no path": 0}
 
 
@@ -59,7 +48,7 @@ func _init() -> void:
 		for t in part[0]:
 			_step(part[1])
 	print("scripted: %d compared, %d differ" % [_compared, _bad])
-	# 2 and 3: the autopilot, forwards (laps, the finish) and from the start heading reversed
+	# 2 and 3: the autopilot, forwards and from the start heading reversed
 	for back in [false, true]:
 		_begin(car, map, start, heading + (PI if back else 0.0))
 		var finished := 0
@@ -91,7 +80,7 @@ func _init() -> void:
 	var missing := _seen.keys().filter(func(k): return _seen[k] == 0)
 	if not missing.is_empty():
 		print("NOT COVERED: %s" % str(missing))
-	# every case comes up on DEFAULT.TRK, so there a missing one fails the run; other tracks only report it
+	# every case comes up on DEFAULT.TRK; other tracks only report a missing one
 	var covered := missing.is_empty() or track_name != ""
 	finish(0 if _bad == 0 and covered else 1)
 
@@ -108,9 +97,8 @@ func _begin(car: CarData, map: TrackMap, pos: Vector3, heading: float) -> void:
 	_sim.tick_hook = _hook
 
 
-## Accelerates and steers at the centre of the tile two path pieces ahead (td01_track_file_cpy
-## links, td21/td22 tiles), worked out as player_op does for the guide point's direction; brakes in
-## sharp turns and keeps under 55 mph. Reversed, it turns away now and then, so the wrong way and going-back cases come up.
+## Steers at the tile two path pieces ahead under 55 mph; `back` turns away now
+## and then, so the wrong way and going-back cases come up.
 func _autopilot(back: bool, t: int) -> int:
 	var piece := _sim.guide.piece_now
 	for i in 2:
@@ -145,8 +133,8 @@ func _guide_state() -> Dictionary:
 	}
 
 
-## state.game_startcol/col2/row/row2: the car's tile as detect_penalty keeps it. TrackGuide leaves
-## these in the interpreter's memory, so the original's run is undone before the port's.
+## The car's tile as detect_penalty keeps it; TrackGuide uses these in the VM's
+## memory too, so the original's run is undone before the port's.
 const TILE_VARS := ["state.game_startcol", "state.game_startcol2", "state.game_startrow", "state.game_startrow2"]
 
 
@@ -162,7 +150,7 @@ func _set_tile(values: Array) -> void:
 func _hook(stage: int) -> void:
 	if stage != 2:
 		return
-	# stage 2: just before TrackGuide.tail; load the original's state, run its tail, then wait for ours
+	# just before TrackGuide.tail: run the original's tail, then wait for ours
 	_pre = _guide_state()
 	var p := _pre
 	var b := _sim.wheels.body
@@ -199,11 +187,11 @@ func _hook(stage: int) -> void:
 		"direction": _vm.get_var("state.playerstate.field_48"), "b6": _vm.get_var("state.playerstate.field_B6"),
 		"penalty": _vm.get_var("state.game_penalty"), "penalty_time": _vm.get_var("penalty_time"),
 		"show_penalty": _vm.get_byte("show_penalty_counter"),
-		"crash": 3 if _vm.crash_calls.has(3) and p.crash == 0 else p.crash,  # update_crash_state does nothing to a crashed car
+		"crash": 3 if _vm.crash_calls.has(3) and p.crash == 0 else p.crash,  # update_crash_state leaves a crashed car
 		"tile": _tile(),
 	}
 	_set_tile(p.tile)
-	_compare_later = asm  # TrackGuide.tail runs when this returns; _step compares after it
+	_compare_later = asm  # TrackGuide.tail runs next; _step compares after it
 
 
 var _compare_later := {}

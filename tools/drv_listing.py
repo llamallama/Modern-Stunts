@@ -31,8 +31,8 @@ def _operand(text):
 
 
 RENAME = {'jne': 'jnz', 'je': 'jz', 'jae': 'jnb', 'ret': 'retn', 'cli': 'nop', 'sti': 'nop',
-          # the direction flag is always clear in the interpreters; the flags are pushed only to keep the
-          # interrupt flag (MT15.DRV), and nothing reads the stack between them
+          # the interpreters keep the direction flag clear; MT15.DRV pushes flags
+          # only to keep the interrupt flag, and nothing reads them in between
           'cld': 'nop', 'pushf': 'nop', 'popf': 'nop'}
 
 

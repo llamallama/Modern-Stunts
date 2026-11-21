@@ -1,22 +1,14 @@
 class_name DriveRecorder
 extends RefCounted
-## Recording and replay of a drive (debug only). `--record=FILE` writes the keys of a
-## normal play session per game tick, with the camera and restart keys as events, when
-## the window closes (and every 20 ticks); `--replay=FILE` plays it back with the
-## session's flags. For a capture: `stunts --write-movie out.avi --fixed-fps 60 -- --replay=FILE`
-## (Godot's Movie Maker steps a fixed time per frame, so the replay is repeatable). Movie Maker records at project.godot's window size override, 1920x1440 (a window of
-## another shape cropped to it); for another size, an override.cfg beside the executable with [display]
-## window/size/window_width_override and window_height_override.
+## --record and --replay (debug): a session's flags, keys per tick and events.
+## Saved every 20 ticks and on close; see docs/flags.md.
 
-## The game tick being recorded or replayed.
 var tick := 0
 var _inputs: Array[int] = []
 var _events: Array[String] = []
-## The flags of the recorded session.
 var replay_flags := {}
-## The input of every recorded tick.
 var replay_inputs := PackedInt32Array()
-## Tick -> the event codes of that tick ("c", "1"-"4", "d", "t", "r", "s" for a key that ended the start sequence).
+## Tick -> event codes: "c", "1"-"4", "d", "t", "r"; "s" a key ending the start.
 var replay_events := {}
 var replaying := false
 ## Frames drawn after the last recorded tick.
@@ -55,17 +47,14 @@ func load_replay(path: String) -> void:
 	replaying = true
 
 
-## A camera or restart key at the current tick.
 func add_event(code: String) -> void:
 	_events.append("e %d %s" % [tick, code])
 
 
-## The input of the current tick.
 func add_input(input: int) -> void:
 	_inputs.append(input)
 
 
-## Writes the recording to flags["record"]: the session's flags, input changes, events and the length.
 func save(flags: Dictionary) -> void:
 	var lines: PackedStringArray = ["# stunts recording v1, 20 ticks per second"]
 	for name in flags:

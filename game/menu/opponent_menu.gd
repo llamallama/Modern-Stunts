@@ -1,11 +1,7 @@
 class_name OpponentMenu
 extends RefCounted
-## run_opponent_menu (asmorig/seg000.asm): SDOSEL's "scrn", the driver's picture and the "clip" over
-## it, the driver's "des" text from OPPn (MISC's "rac" for the clock) in FONTN, and the buttons
-## Last, Next, Clock, Car and Done along the bottom, picked with Left/Right or the mouse; Enter,
-## Space and Esc press the picked one. Car opens the car menu for the opponent's car (not for the
-## clock, whose Car button is skipped). Done gives a new opponent the player's car in the other
-## paint; the clock clears the opponent's car.
+## run_opponent_menu (seg000.asm): the opponent's picture, text and Last, Next,
+## Clock, Car, Done; a plugin driving the opponent adds a 7th entry (HUMAN).
 
 ## opponentmenu_buttons_* (dseg).
 const BUTTONS_X1 := [20, 76, 132, 188, 244]
@@ -18,6 +14,8 @@ const BUTTON_TEXTS := ["bla", "bnx", "bcl", "bca", "bdo"]
 const CAR_BUTTON := 3
 ## The drivers Last and Next go round (game_opponenttype 1-6; 0 is the clock).
 const DRIVERS := 6
+## The second player's place after them (human_entry), shown only here.
+const HUMAN := DRIVERS + 1
 
 var screen: MenuScreen
 var menus: Menus
@@ -42,10 +40,14 @@ func run(config: Dictionary) -> void:
 	_blink_colour = 0
 	var wnd := Bitmap8.new()
 	while true:
-		var type := int(config["opponent"])
+		var entry := menus.human_entry()
+		if bool(config["human_opponent"]) and (entry.is_empty() or int(config["opponent"]) == 0):
+			config["human_opponent"] = false  # its plugin was switched off
+		var last := HUMAN if not entry.is_empty() else DRIVERS
+		var type := HUMAN if bool(config["human_opponent"]) else int(config["opponent"])
 		if shown_type != type:
 			var opp_res: ResFile = null
-			if type != 0:
+			if type != 0 and type != HUMAN:
 				var driver := OpponentData.load_driver(screen.data_dir, type)
 				opp_res = driver.res if driver != null else null
 			wnd = Bitmap8.new()
@@ -55,9 +57,14 @@ func run(config: Dictionary) -> void:
 			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["scrn"]))
 			for i in 5:
 				CarMenu.draw_button(wnd, screen.font, Menus.text(misc, BUTTON_TEXTS[i]), BUTTON_LEFT[i], BUTTONS_Y1[i] + 1, 0x36, 0x12, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["opp%d" % type]))
+			if type == HUMAN:
+				entry_picture(entry, wnd, sdosel, screen.palette)
+			else:
+				wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["opp%d" % type]))
 			wnd.put_shape_transparent(StuntsSprite.parse(sdosel.chunks["clip"]))
 			var description := Menus.text(opp_res, "des") if opp_res != null else Menus.text(misc, "rac")
+			if type == HUMAN:
+				description = str(entry["text"])
 			var line := ""
 			var y := 0
 			for c in description:
@@ -85,11 +92,11 @@ func run(config: Dictionary) -> void:
 			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_SPACE_CODE:
 				match selected:
 					0:
-						config["opponent"] = DRIVERS if type - 1 < 1 else type - 1
+						_pick(config, last if type - 1 < 1 else type - 1, entry)
 					1:
-						config["opponent"] = 1 if type + 1 == DRIVERS + 1 else type + 1
+						_pick(config, 1 if type + 1 > last else type + 1, entry)
 					2:
-						config["opponent"] = 0
+						_pick(config, 0, entry)
 					3:
 						if type != 0:
 							await screen.check_input()
@@ -114,6 +121,27 @@ func run(config: Dictionary) -> void:
 				selected = 0 if selected >= 4 else selected + 1
 				if type == 0 and selected == CAR_BUTTON:
 					selected += 1
+
+
+## Entry `slot` picked: the clock (0), a driver (1-6) or the second player
+## (HUMAN; config's opponent becomes its stand-in).
+static func _pick(config: Dictionary, slot: int, entry: Dictionary) -> void:
+	config["human_opponent"] = slot == HUMAN
+	config["opponent"] = int(entry["stand_in"]) if slot == HUMAN else slot
+
+
+## A driven opponent's picture where a driver's stands (at.x < 0) or at `at`:
+## the entry's "picture" Callable, else its stand-in driver's.
+static func entry_picture(entry: Dictionary, wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at := Vector2i(-1, -1)) -> void:
+	var picture: Variant = entry.get("picture")
+	if picture is Callable and (picture as Callable).is_valid():
+		(picture as Callable).call(wnd, sdosel, palette, at)
+		return
+	var sprite := StuntsSprite.parse(sdosel.chunks["opp%d" % int(entry.get("stand_in", 1))])
+	if at.x < 0:
+		wnd.put_shape_transparent(sprite)
+	else:
+		wnd.put_transparent_at(sprite, at.x, at.y)
 
 
 ## mouse_timer_sprite_unk on the opponent menu's buttons.

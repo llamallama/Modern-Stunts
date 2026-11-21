@@ -1,26 +1,6 @@
 extends HeadlessTool
-## Runs the original's opponent_op (seg001.asm, translated by tools/gen_bto.py with update_car_speed,
-## update_grip, car_car_speed_adjust_maybe and update_player_state, run in BtoVm) next to
-## CarSim.opponent_op and compares the opponent after every tick: position, angles, engine and
-## gearbox, steering and grip, wheels and suspension, surfaces, its guide point and the points beside
-## it, route index, laps, target speed, "Opponent Near" (field_45E), field_C8 of both cars, what a
-## collision did to the player, and the update_crash_state calls. Each tick starts both from the
-## port's state just before opponent_op (Race.opponent_hook), so a difference does not carry over.
-## Drives, for every driver: the player chasing the opponent (contacts, "Opponent Near") and the
-## player standing at the start while the opponent races its laps (finish).
-## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default DEFAULT.TRK), MODE=chase or alone
-## (default both), FROM=N (compare from tick N of each drive on; before it only the port runs, much
-## faster), OPP=1,2 drivers (default all), TICKS per drive (default 3000), SHOW=N differences printed
-## (default 10), FPS=10 (the race's framespersec, default 20), DEBUG_AT="opp 1 alone t1338": for that
-## tick, the original's path through update_player_state, its wheel positions and plane data at each
-## height check (loc_15257), and the port's wheel debug lines.
-## MODE=intro: instead, the 3D intro's drive (IntroDrive) on TRACK for TICKS ticks, compared the same way.
-## RPL=FILE (a path, or a name in the game folder): instead, a replay file's drive (its track, car, tick rate
-## and inputs) with the player's part of player_op before update_player_state compared each tick: the
-## original's update_car_speed, upd_statef20_from_steer_input and update_grip from the port's state just
-## before CarSim._update_speed (CarSim.tick_hook -1) against CarSim after _update_grip (hook 0): engine,
-## gearbox, speed, steering and grip. FROM, SHOW and DEBUG_AT as above (DEBUG_AT="rpl t340").
-## Exit code 1 on any difference.
+## CarSim.opponent_op against seg001's opponent_op in BtoVm, tick by tick; each
+## tick both start from the port's state, so no difference carries over.
 
 var _vm: BtoVm
 var _race: Race
@@ -33,12 +13,11 @@ var _show := 10
 var _fields_bad := {}
 var _seen := {"near 1": 0, "near 2": 0, "contact": 0, "car crash": 0, "finish": 0, "new piece": 0, "lap": 0, "braking": 0, "shift": 0}
 var _context := ""
-## Ticks ending in the "5 passes" crash: the original then runs carState_rc_op with wheel words it did
-## not set this tick (stack leftovers), so suspension and pose after it are not defined by the routine
-## alone; not compared, as in test_physics_diff.gd.
+## Ticks ending in the "5 passes" crash, not compared: carState_rc_op then reads
+## wheel words left on the stack, as in test_physics_diff.gd.
 var _undefined := 0
 var _tick := 0
-## What _hook compares: the opponent, the player, their RaceState and gameconfig.game_opponenttype.
+## What _hook compares, with gameconfig.game_opponenttype.
 var _opp_car: CarSim
 var _player_car: CarSim
 var _rstate: RaceState
@@ -117,8 +96,8 @@ func _init() -> void:
 	finish(0 if _bad == 0 else 1)
 
 
-## MODE=intro: the 3D intro's drive (IntroDrive: init_plantrak's loop, game_inputmode 2, no opponent
-## type) on TRACK, compared each tick as the others.
+## The 3D intro's drive (init_plantrak's loop, game_inputmode 2, no opponent
+## type) on TRACK.
 func _run_intro(dir: String, ticks: int) -> void:
 	var car := CarData.load_car(dir, "COUN")
 	var simd := _simd_chunk(dir + "CARCOUN.RES")
@@ -153,7 +132,7 @@ func _run_intro(dir: String, ticks: int) -> void:
 	finish(0 if _bad == 0 else 1)
 
 
-## The car file's simd chunk, or an empty one after finish(2) when it cannot be read.
+## The car file's simd chunk, or an empty one after finish(2).
 func _simd_chunk(path: String) -> PackedByteArray:
 	var res := ResFile.load_file(path)
 	if res == null or not res.chunks.has("simd"):
@@ -169,7 +148,7 @@ func _load_track(dir: String) -> Track:
 	return Track.load_file(dir + "DEFAULT.TRK" if track_name == "" else ProjectSettings.globalize_path("res://../tracks/") + track_name)
 
 
-## RPL: the replay's drive; _player_hook compares the player's speed, steering and grip each tick.
+## RPL: the replay's drive; _player_hook compares speed, steering and grip.
 func _run_rpl(dir: String) -> void:
 	var path := OS.get_environment("RPL")
 	var r := ReplayFile.load_file(path if path.begins_with("/") else dir + path)
@@ -214,8 +193,8 @@ func _run_rpl(dir: String) -> void:
 	finish(0 if _bad == 0 else 1)
 
 
-## The fields of the player's CARSTATE that player_op's update_car_speed, upd_statef20_from_steer_input
-## and update_grip change.
+## The player's CARSTATE fields that update_car_speed,
+## upd_statef20_from_steer_input and update_grip change.
 const HEAD_FIELDS := ["steer", "rpm", "last_rpm", "speed_diff", "speed", "speed2", "last_speed", "ratio", "ratio8",
 	"knob", "knob_to", "angle36", "angle_z", "angle40", "demanded", "grip_sum", "braking", "accel", "gear",
 	"limiter", "sliding", "changing", "timer"]
@@ -271,7 +250,7 @@ func _start() -> void:
 	_race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
 
 
-## The player steers at the opponent at full throttle, braking when close and fast.
+## The player steers at the opponent, braking when close and faster.
 func _chase() -> int:
 	var p := _race.player
 	var o := _race.opponent
@@ -290,7 +269,7 @@ func _chase() -> int:
 	return input
 
 
-## The car's SIMD as the file has it, and its air resistance table where aerorestable points.
+## The car's SIMD as in its file, and its air resistance table at aerorestable.
 func _load_simd(simd_name: String, aero_table: String, simd: PackedByteArray, car: CarData) -> void:
 	var at: int = BtoData.SYMBOLS[simd_name]
 	var s: Dictionary = BtoData.STRUCTS["SIMD"]
@@ -414,7 +393,7 @@ func _write(base: int, p: Dictionary) -> void:
 	_w8(base, "field_CF", p.cf)
 
 
-## A CARSTATE of the data segment in _snap's form (the fields opponent_op can change).
+## A CARSTATE of the data segment as _snap's fields.
 func _read(base: int) -> Dictionary:
 	var out := {}
 	var pos := Vector3i.ZERO
@@ -521,8 +500,8 @@ func _hook(stage: int) -> void:
 	port.erase("on_ground")
 	var asm_p := _read(base_p)
 	var port_p := _snap(player)
-	# update_crash_state is a stub in BtoVm that only logs (kind, MplayerFlag): apply the first call
-	# per car that has not crashed yet as the routine would (crashBmpFlag; kinds 2 and 5 stop the car)
+	# BtoVm's update_crash_state only logs: apply each uncrashed car's first call
+	# as the routine would (kinds 2 and 5 stop the car)
 	var calls := []
 	for i in _vm.crash_calls.size():
 		calls.append([_vm.crash_calls[i], _vm.crash_flags[i]])

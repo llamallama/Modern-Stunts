@@ -1,15 +1,16 @@
 class_name SkyView
 extends RefCounted
-## The horizon (skybox_op): a full-screen quad drawn first, the scenery file's skyline strips, the 8 clouds.
+## The horizon (skybox_op), drawn behind the scene at any tilt as Chocolate
+## does, and frame.c's 8 clouds.
 
-## The clouds are drawn this many times as far and as big (the same on screen), inside the far plane.
+## Clouds drawn this many times as far and as big, inside the far plane.
 const CLOUD_SCALE := 9.0
 
 var _view: TrackView
 var _horizon: Horizon
 var _sky_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
-## run_game_random: restunts.c sets get_kevinrandom() << 3 when a race starts; it turns the clouds around the horizon.
+## run_game_random: get_kevinrandom() << 3 at race start turns the clouds.
 var _cloud_random := 0
 
 
@@ -17,9 +18,8 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## The shader of the horizon: `Horizon.plan` says which part of the 3D view is sky and ground and how the
-## skyline strips sit on it; this draws it per pixel in the original's 320x200 picture (columns vh / 240
-## wide, rows vh / 200 tall, the 4:3 picture in the middle of the window, the panorama continuing to the sides).
+## DEVIATION (Chocolate's Horizon.tilted): per 320x200 pixel, the height above
+## the line picks sky, ground or a strip row; the 4:3 picture sits centred.
 const SKY_SHADER := """
 shader_type canvas_item;
 uniform sampler2D pano : filter_nearest, repeat_disable;
@@ -28,60 +28,28 @@ uniform vec4 grd_col;
 uniform vec2 view_size = vec2(1920.0, 1080.0);
 uniform float col_px = 1.0;
 uniform float row_px = 1.0;
-uniform int mode = 0;
-uniform int skyheight = 0;
-uniform int slices = 1;
-uniform int y0 = 0;
-uniform int dy = 0;
-uniform vec2 p1 = vec2(0.0);
-uniform vec2 p2 = vec2(0.0);
-uniform float param = 1.0;
-uniform int heading = 0;
 uniform int pano_h = 1;
-vec4 strips(int col, int row, int sh) {
-	int tr = row - sh + pano_h;
-	if (tr < 0) {
-		return sky_col;
-	}
-	float pc = mod(float(col - heading - 512), 1024.0);
-	vec4 t = texelFetch(pano, ivec2(int(pc), tr), 0);
-	return t.a > 0.5 ? vec4(t.rgb, 1.0) : sky_col;
-}
+uniform int pano_scale = 1;
+uniform vec2 t_center = vec2(160.0, 100.0);
+uniform float t_ny = 1.0;
+uniform float t_along_y = 0.0;
+uniform float t_above_x = 0.0;
+uniform float t_horizon = 0.0;
+uniform float t_length = 1.0;
+uniform float t_phase = 0.0;
 void fragment() {
 	vec2 px = FRAGCOORD.xy;
-	float ox = 160.0 + (px.x - view_size.x * 0.5) / col_px;
-	float oy = px.y / row_px;
-	int col = int(floor(ox));
-	int row = int(floor(oy));
-	vec4 c = sky_col;
-	if (mode == 1) {
-		c = grd_col;
-	} else if (mode == 2) {
-		c = row >= skyheight ? grd_col : strips(col, row, skyheight);
-	} else if (mode == 3) {
-		int i = 0;
-		for (int k = 0; k < 32; k++) {
-			if (k >= slices - 1) {
-				i = slices - 1;
-				break;
-			}
-			if (col < (320 * (k + 1)) / slices) {
-				i = k;
-				break;
-			}
+	vec2 r = vec2(160.0 + (px.x - view_size.x * 0.5) / col_px, px.y / row_px) - t_center;
+	float above = t_horizon - t_ny * r.y + t_above_x * r.x;
+	vec4 c = above > 0.0 ? sky_col : grd_col;
+	if (t_length > 0.0 && above > 0.0 && above <= float(pano_h)) {
+		float along = mod(t_phase + t_along_y * r.y + t_ny * r.x, 1024.0);
+		vec2 s = vec2(along, float(pano_h) - above) * float(pano_scale);
+		ivec2 at = clamp(ivec2(floor(s)), ivec2(0), ivec2(1024 * pano_scale - 1, pano_h * pano_scale - 1));
+		vec4 t = texelFetch(pano, at, 0);
+		if (t.a > 0.5) {
+			c = vec4(t.rgb, 1.0);
 		}
-		if (col < 0) {
-			i = 0;
-		}
-		float t = float(dy) * float(i) / float(slices);
-		int sh = y0 + int(trunc(t));
-		c = row >= sh ? grd_col : strips(col, row, sh);
-	} else if (mode == 4) {
-		c = row < skyheight ? grd_col : sky_col;
-	} else if (mode == 5) {
-		vec2 q = vec2(float(col) + 0.5, float(row) + 0.5);
-		float side = (p2.x - p1.x) * (q.y - p1.y) - (p2.y - p1.y) * (q.x - p1.x);
-		c = side * param < 0.0 ? grd_col : sky_col;
 	}
 	COLOR = vec4(c.rgb, 1.0);
 }
@@ -100,9 +68,11 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	_sky_material.shader = shader
 	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(17))
 	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(16))
-	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.panorama))
+	var sharp := _horizon.sharp != null
+	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.sharp if sharp else _horizon.panorama))
+	_sky_material.set_shader_parameter("pano_scale", _horizon.sharp_scale if sharp else 1)
 	_sky_material.set_shader_parameter("pano_h", _horizon.max_height)
-	# drawn behind the 3D scene: the environment's canvas background (layers up to -1)
+	# the environment's canvas background (layers up to -1)
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	var rect := ColorRect.new()
@@ -119,16 +89,15 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 		_cloud_nodes.append(cloud)
 	_cloud_random = (randi() & 0xFFFF) << 3
 	if Debug.ENABLED and flags.has("cloud-random"):
-		_cloud_random = int(flags["cloud-random"])  # --cloud-random=N: run_game_random, to see the same clouds again
+		_cloud_random = int(flags["cloud-random"])
 	RenderingServer.frame_pre_draw.connect(_update)
 
 
-## skybox_op and the 8 cloud shapes of frame.c for this frame's camera. The camera's heading, pitch and roll
-## in the original's units and signs.
-## The roll counts only between 2 and 0x3FE (car_rot_z_3); the angles are whole units as in the original.
+## skybox_op and frame.c's clouds; angles in the original's units and signs.
+## A roll outside 2..0x3FE counts as 0 (car_rot_z_3).
 func _update() -> void:
 	if not is_instance_valid(_view):
-		return  # kept past its TrackView: the global signal still calls it
+		return  # the global signal outlives its TrackView
 	var camera := _view.camera
 	if _horizon == null or camera == null or not _view.is_inside_tree():
 		return
@@ -140,34 +109,22 @@ func _update() -> void:
 	if roll <= 1 or roll >= 0x3FF:
 		roll = 0
 	var cam_y := floori(camera.global_position.y / ShapeMesh.SCALE)
-	var view := _view.drive_camera.view_rows()
 	var rows := _view.drive_camera.projection_rows()
-	var plan := Horizon.plan(cam_y, pitch, roll, view.x, view.x + view.y, rows)
 	var size := _view.get_viewport().get_visible_rect().size
 	_sky_material.set_shader_parameter("view_size", size)
 	_sky_material.set_shader_parameter("col_px", size.y / 240.0)
 	_sky_material.set_shader_parameter("row_px", size.y / 200.0)
-	_sky_material.set_shader_parameter("heading", heading)
-	_sky_material.set_shader_parameter("param", float(plan.param))
-	var modes := {"sky": 0, "ground": 1, "flat": 2, "steps": 3, "ground_above": 4, "line": 5}
-	_sky_material.set_shader_parameter("mode", modes[plan.mode])
-	_sky_material.set_shader_parameter("skyheight", plan.skyheight)
-	if plan.mode == "steps":
-		_sky_material.set_shader_parameter("slices", plan.slices)
-		_sky_material.set_shader_parameter("y0", plan.y0)
-		_sky_material.set_shader_parameter("dy", plan.dy)
-	if plan.mode == "line":
-		_sky_material.set_shader_parameter("p1", plan.p1)
-		_sky_material.set_shader_parameter("p2", plan.p2)
-	# frame.c draws the clouds only at the highest detail level, which is the only one here
+	var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
+	for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
+		_sky_material.set_shader_parameter("t_" + key, t[key])
+	# frame.c draws clouds only at the highest detail, the only one here
 	for node in _cloud_nodes:
 		node.visible = false
 	var clouds := Horizon.clouds(cam_y, heading, pitch, roll, _cloud_random)
 	for i in clouds.size():
 		var node := _cloud_nodes[i]
 		node.mesh = _view.track_meshes.get_mesh(clouds[i].shape, 0)
-		# the shape is turned by the same matrix as its position (heading cancels), original axes -> Godot's (x, y, -z).
-		# It is placed CLOUD_SCALE times as far and as big, which looks the same, so that the camera's far plane does not cut it.
+		# turned by the same matrix as its position (the heading cancels)
 		var bx := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.RIGHT), pitch, roll))
 		var by := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.UP), pitch, roll))
 		var bz := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.BACK), pitch, roll))

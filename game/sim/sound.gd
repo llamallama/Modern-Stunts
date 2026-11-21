@@ -1,22 +1,17 @@
 class_name Sound
 extends SoundBackend
-## The original's sound (the faithful backend), run as the original's code: the sound engine (seg007,
-## seg027-029), the AdLib driver (AD15.DRV, loaded from the game folder like the original does), the
-## race's timer callback (frame_callback) and the per-tick car sound (audio_carstate), all translated
-## by tools/gen_bto.py. They run in a machine: NativeSound (native/: the C++ interpreter, the chip
-## and the timer on Godot's audio thread; the game's) or GdSoundMachine (BtoVm in GDScript, the
-## tools' reference, which only renders). No scene tree: Race calls tick() after each game tick; the machine's lock keeps
-## it apart from the timer callbacks.
+## The original's sound code (seg007, seg027-029, the .DRV, frame_callback and
+## audio_carstate, by tools/gen_bto.py) run in NativeSound or GdSoundMachine.
 
 const NATIVE := "native"
 const GD := "gd"
 
 var sample_rate := 49716
 var _m: Object  # NativeSound or GdSoundMachine
-## The driver running (audiodriverstring): "ad15" or "mt15".
+## audiodriverstring: "ad15" or "mt15".
 var driver := ""
 var _dir := ""
-var _names := {}  # the game folder's files, upper case -> as named; listed once (reads run under the lock)
+var _names := {}  # upper case -> as named; listed once, as reads run under the lock
 var _heap_after_driver := 0
 var _heap_after_race := 0
 var _race_ref: Race
@@ -24,20 +19,18 @@ var _song := false
 var _racing := false
 var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
-## note_on's AdLib patch when a plugin gives none: a plain organ-like tone (not one of the game's).
+## note_on's AdLib patch when a plugin gives none: an organ-like tone.
 const DEFAULT_PATCH := [0x21, 0x21, 0x10, 0x00, 0xF2, 0xF2, 0x54, 0x54, 0x00, 0x00, 0x08]
-## The operator registers a patch sets, modulator and carrier each: 20h, 40h, 60h, 80h, E0h.
+## The operator registers a patch sets, for modulator and carrier each.
 const OPL_PATCH_REGISTERS := [0x20, 0x40, 0x60, 0x80, 0xE0]
-## The modulator operator of each of the AdLib chip's 9 channels (its carrier is 3 further on).
+## Each AdLib channel's modulator operator (its carrier is 3 further on).
 const OPL_OPERATORS := [0x00, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x10, 0x11, 0x12]
-## The B0h register of each AdLib channel note_on played last, without its key-on bit.
+## Each channel's last B0h from note_on, without its key-on bit.
 var _opl_b0 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 
 
-## main (seg031): audio_load_driver with the driver of the sound card `card` (the original's /s switch,
-## the driver name's first two letters: "ad" the AdLib, "mt" the MT-32), in the machine `kind`; `log`
-## starts the port log (log_ports) before the driver. The MT-32 needs its ROMs (mt32_roms); without
-## them, or with an MT15.DRV other than the one translated, it is the AdLib.
+## main (seg031): audio_load_driver; `card` is the /s switch ("ad", "mt"). The
+## MT-32 needs its ROMs and the translated MT15.DRV, else it is the AdLib.
 func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void:
 	_dir = data_dir
 	driver = card.to_lower() + "15"
@@ -73,9 +66,8 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
 
 
-## The MT-32's ROM files: every .rom and .bin in the first `roms/` folder that has any: beside the
-## executable, or in the project root (above build/<platform>/ or build/release/<platform>/, or
-## res://.. in the editor), as custom cars' `cars/`.
+## Every .rom and .bin in the first roms/ that has any: beside the executable,
+## else in the project root (above build/<platform>/ or build/release/<p>/).
 static func mt32_roms() -> PackedStringArray:
 	var base := OS.get_executable_path().get_base_dir()
 	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
@@ -94,7 +86,7 @@ static func mt32_roms() -> PackedStringArray:
 	return PackedStringArray()
 
 
-## The race's start (seg005, before run_game; set_frame_callback): the engine sounds of the cars.
+## seg005 before run_game, through set_frame_callback: the cars' engine sounds.
 func begin_race(race: Race) -> void:
 	if not ok:
 		return
@@ -103,7 +95,7 @@ func begin_race(race: Race) -> void:
 		_end_race()
 	if _song:
 		_stop_song()  # its files are released with the race's
-		_m.finish_waits()  # its fade, should it still be waiting, ends before the race's files load
+		_m.finish_waits()  # a waiting fade ends before the race's files load
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
 	var framespersec := race.state.fps
 	_set_var("framespersec", framespersec)
@@ -126,15 +118,16 @@ func begin_race(race: Race) -> void:
 	_set_var("word_449E4", 0)
 	_set_var("word_443F4", 0)
 	_set_byte("is_in_replay", 0)
-	# init_game_state sets the race-end count before the timer runs frame_callback, which would take
-	# 0 of 0 ticks for the race's end and silence the cars
+	# init_game_state sets the race-end count before frame_callback runs, which
+	# would otherwise read 0 of 0 ticks as the race's end and silence the cars
 	_race_state(race)
 	# set_frame_callback
 	_set_var("word_46468", 0)
 	_m.add_timer_callback(BtoData.ENTRY["frame_callback"], BtoVm.CODE_SEG)
 	_set_byte("byte_442E4", 0)
+	var second := _heard_as_player(race)
 	for i in race.cars.size():
-		_prev_pos[i] = _pos(race.cars[i])
+		_prev_pos[i] = _pos(race.cars[0] if second else race.cars[i])
 		_prev_cam[i] = race.camera.vecs[i]
 	_racing = true
 	_race_ref = race
@@ -142,7 +135,7 @@ func begin_race(race: Race) -> void:
 	_m.unlock()
 
 
-## The race's end (run_game: is_in_replay = 1, audio_carstate, audio_remove_driver_timer): silence.
+## run_game's end: is_in_replay = 1, audio_carstate, audio_remove_driver_timer.
 func end_race() -> void:
 	if not ok:
 		return
@@ -162,7 +155,6 @@ func _end_race() -> void:
 	_race_ref = null
 
 
-## is_in_replay 1 (a replay stopped) or 0 (playing), then audio_carstate.
 func set_stopped(on: bool) -> void:
 	if not ok or not _racing:
 		return
@@ -173,19 +165,20 @@ func set_stopped(on: bool) -> void:
 	_m.unlock()
 
 
-## update_gamestate's last step: audio_carstate on the cars' state of this tick.
+## update_gamestate's last step: audio_carstate on this tick's car state.
 func tick(race: Race) -> void:
 	if not _racing:
 		return
 	_m.lock()
 	var base: int = BtoData.SYMBOLS["state.playerstate"]
 	var f: Dictionary = BtoData.STRUCTS["CARSTATE"]
+	var second := _heard_as_player(race)
 	for i in race.cars.size():
 		var car := race.cars[i]
 		var at: int = base if i == 0 else BtoData.SYMBOLS["state.opponentstate"]
-		var pos := _pos(car)
+		var pos := _pos(race.cars[0] if second else car)
 		_w32_vec(at + f["car_posWorld1"], pos)
-		_w32_vec(at + f["car_posWorld2"], _prev_pos[i])  # update_player_state copies posWorld1 there first
+		_w32_vec(at + f["car_posWorld2"], _prev_pos[i])  # update_player_state's copy
 		_prev_pos[i] = pos
 		_m.w16(at + f["car_currpm"], car.currpm)
 		_m.poke(at + f["field_CF"], car.skid)
@@ -198,11 +191,11 @@ func tick(race: Race) -> void:
 	_set_byte("followOpponentFlag", 1 if race.state.follow_opponent else 0)
 	_set_var("word_44D20", race.camera.path_height)
 	_race_state(race)
-	# the sounds started during the tick: update_crash_state and update_player_state play them only
-	# outside replays and once audio_carstate has run (byte_459D8)
+	# update_crash_state and update_player_state play them only outside replays
+	# and once audio_carstate has run (byte_459D8)
 	for e in race.state.sound_events:
 		if e[0] >= RaceState.SOUND_PLUGIN:
-			continue  # a plugin's (SoundRegistry), not the original's
+			continue  # a plugin's (SoundRegistry)
 		var handle := _get_var("word_43964" if e[1] == 0 else "word_4408C")
 		if _get_byte("is_in_replay") != 0:
 			continue
@@ -215,9 +208,8 @@ func tick(race: Race) -> void:
 	_m.unlock()
 
 
-## A plugin's sound: audio_unk3(effect, the car's engine handle) during a race outside a stopped
-## replay, as update_player_state plays a hit (it checks byte_459D8 itself). Not the original's.
-## Car 0 the player, 1 the opponent (when there is one); no other has an engine handle.
+## audio_unk3 on the car's engine handle, as update_player_state plays a hit;
+## only cars 0 and 1 have one.
 func play_effect(effect: int, car: int) -> bool:
 	if not _racing or not (car == 0 or (car == 1 and _race_ref.opponent != null)):
 		return false
@@ -229,12 +221,8 @@ func play_effect(effect: int, car: int) -> bool:
 	return played
 
 
-## A plugin's note (not the original's), in the menus or a race: on the AdLib `channel` (0-8) of its
-## chip with `instrument` an operator patch (11 bytes: the modulator's and the carrier's 20h, 40h, 60h,
-## 80h and E0h registers in turn, then C0h; DEFAULT_PATCH when it is not one), `velocity` lowering the
-## carrier's level; on the MT-32 MIDI channel `channel` (0-15; the game's parts are 1-8, its rhythm 9)
-## with `instrument` a program change (0-127) first when it is an int. The card's driver plays its song
-## and the race's sounds on the same voices, so either may cut the other.
+## AdLib patch: 11 bytes, modulator then carrier per register, then C0h; MT-32:
+## a program. It shares the driver's voices, so either may cut the other.
 func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> bool:
 	if not ok or note < 0 or note > 127:
 		return false
@@ -276,7 +264,6 @@ func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> boo
 	return true
 
 
-## The note `note` on `channel` let go (note_on's).
 func note_off(channel: int, note: int) -> void:
 	if not ok:
 		return
@@ -298,19 +285,17 @@ func _midi(bytes: Array) -> void:
 		_m.write_port(0x330, int(b))
 
 
-## file_load_audiores (seg008): the voice file `voice` (load_voice_file: e.g. "skidms", ADSKIDMS.VCE for
-## the AdLib), the song `song` (load_song_file: e.g. "skidtitl", SKIDTITL.KMS) and its part `part`
-## ("TITL", "SLCT", "VICT", "OVER"), started by load_audio_finalize. The menus play these; the
-## files go after the race's (begin_race releases them).
+## file_load_audiores (seg008); `part`: "TITL", "SLCT", "VICT" or "OVER". The
+## files go after the race's, and begin_race releases them.
 func play_song(song: String, voice: String, part: String) -> void:
 	if not ok:
 		return
 	_m.lock()
 	if _song:
 		_stop_song()
-	_m.finish_waits()  # a fade still waiting ends before the new song's files load (callers wait on busy())
+	_m.finish_waits()  # a waiting fade ends before the new files load
 	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
-	var names := BtoVm.ARGS + 0x80  # free words of the data segment for the three names
+	var names := BtoVm.ARGS + 0x80  # free data segment words for the three names
 	_poke_string(names, voice)
 	_poke_string(names + 0x10, song)
 	_poke_string(names + 0x20, part)
@@ -324,9 +309,8 @@ func play_song(song: String, voice: String, part: String) -> void:
 	_m.unlock()
 
 
-## audio_unload (seg008): the song stops (audio_driver_func3F(2): it fades out over 50 steps two
-## timer ticks apart, then on the card's volume path waits 50 ticks more); its files are released.
-## While the samples are being made the waits take their time: busy() until it is done.
+## audio_unload (seg008): audio_driver_func3F(2) fades out over 50 steps two
+## timer ticks apart, then waits 50 ticks more; busy() until done.
 func stop_song() -> void:
 	if not ok:
 		return
@@ -341,8 +325,8 @@ func _stop_song() -> void:
 		_song = false
 
 
-## The soundboard's hard switch (not the original's): the song stops with its fade's steps at once,
-## and the MT-32 plays the queued messages now.
+## Not the original's: the song stops without its fade, and the MT-32 plays its
+## queued messages now.
 func stop_song_now() -> void:
 	if not ok or not _song:
 		return
@@ -375,12 +359,12 @@ func finish_waits() -> void:
 	_m.unlock()
 
 
-## audio_toggle_flag2: the music on or off (audio_disable_flag2 stops the song's notes).
+## audio_toggle_flag2 (audio_disable_flag2 stops the song's notes).
 func toggle_music() -> int:
 	return _toggle("audio_toggle_flag2") if ok else super()
 
 
-## audio_toggle_flag6: the sound effects on or off (audio_disable_flag6 silences voices 10h-17h).
+## audio_toggle_flag6 (audio_disable_flag6 silences voices 10h-17h).
 func toggle_effects() -> int:
 	return _toggle("audio_toggle_flag6") if ok else super()
 
@@ -393,27 +377,27 @@ func _toggle(entry: String) -> int:
 	return on
 
 
-## The race-end count and the start sequence flag, which frame_callback and audio_carstate read.
+## The race-end count and replay mode for frame_callback and audio_carstate.
 func _race_state(race: Race) -> void:
-	_set_var("state.game_frame_in_sec", race.state.end_ticks)
+	# a second player still driving keeps frame_callback from ending the sound
+	var held := not race.state.race_over and race.second_driving()
+	_set_var("state.game_frame_in_sec", 0 if held else race.state.end_ticks)
 	_set_var("state.game_frames_per_sec", race.state.end_ticks_needed)
 	_set_byte("byte_449DA", 1 if race.state.race_over else 0)
 	_set_byte("game_replay_mode", 2 if race.state.replaying else (1 if race.state.intro_active else 0))
 
 
-## The next `frames` stereo samples, with the timer callbacks run at their rate in between (tools;
-## the game's NativeSound makes them on the audio thread).
+## For the tools; in the game NativeSound renders on the audio thread.
 func render(frames: int) -> PackedVector2Array:
 	if not ok:
 		var silence := PackedVector2Array()
 		silence.resize(frames)
 		return silence
-	_m.set_timer_waits(true)  # samples are being made: the timer waits take their time
+	_m.set_timer_waits(true)
 	return _m.render(frames)
 
 
-## The tools' check of the machines against each other: every port write from now on as (sample,
-## port, value).
+## The tools compare the machines' port writes: (sample, port, value).
 func log_ports(on: bool) -> void:
 	if _m != null:
 		_m.log_ports(on)
@@ -431,7 +415,7 @@ func started(playback: AudioStreamPlayback) -> void:
 	if not ok:
 		return
 	_m.lock()
-	_m.set_timer_waits(true)  # samples are being made: the timer waits take their time
+	_m.set_timer_waits(true)  # samples are being made, so the waits take time
 	_m.unlock()
 	if _m.has_method("started"):
 		_m.started(playback)
@@ -451,7 +435,13 @@ func _call(entry: String, args: Array) -> void:
 	_m.call_proc(BtoData.ENTRY[entry], PackedInt32Array(args))
 
 
-## car_posWorld1 in 1/64 units, as the original's 32 bit values.
+## Not the original's: a human opponent heard at the player's position, so as
+## loud (the sound engine's copy only).
+func _heard_as_player(race: Race) -> bool:
+	return race.opponent != null and race.opponent.human and race.plugins != null and race.plugins.opponent_heard_as_player
+
+
+## car_posWorld1: the original's 32-bit values.
 func _pos(car: CarSim) -> Vector3i:
 	return Vector3i(floori(car.wheels.body.x), floori(car.wheels.body.y), floori(car.wheels.body.z))
 
@@ -494,9 +484,8 @@ func _poke_string(at: int, text: String) -> void:
 	_m.poke(at + text.length(), 0)
 
 
-## A file of the game folder, the name in any case; a song (.KMS) through GameFiles (a plugin's
-## stands in for it), the drivers and voices only the game folder's; unpacked when `packed`
-## (file_decomp_nofatal).
+## Any case; a .KMS goes through GameFiles so a plugin's can stand in. `packed`:
+## file_decomp_nofatal.
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
 	if _names.is_empty():

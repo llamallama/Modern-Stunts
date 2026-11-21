@@ -1,13 +1,11 @@
 class_name Coplanar
 extends RefCounted
-## TrackMesh's depth layers: finds polygons of a shape that lie in the same plane and overlap, which
-## the original draws in list order (and with a z-bias flag) but a depth buffer cannot tell apart. Each
-## primitive gets a layer: 0 for the lowest, higher for polygons that must be drawn on top of an
-## overlapping coplanar one. The tolerances are not the original's (it has no such test).
+## TrackMesh's depth layers for overlapping coplanar polygons, which a depth
+## buffer can't order; the original has no such test, so tolerances are ours.
 
 const PLANE_EPS := 1.5  # distance tolerance in shape units
 const NORMAL_EPS := 0.0005  # 1 - |dot| of the normals
-const OVERLAP_EPS := 0.5  # shared extent needed on every axis to count as overlap
+const OVERLAP_EPS := 0.5  # shared extent on every axis to count as overlap
 
 
 ## The layer of each primitive (0 for lines, points and other non-polygons).
@@ -57,8 +55,7 @@ static func analyze(shape: StuntsShape) -> PackedInt32Array:
 	return layers
 
 
-## Unit normal of a polygon by Newell's method, robust for any simple polygon; zero for fewer than
-## three corners or no area.
+## Newell's method; zero for fewer than three corners or no area.
 static func poly_normal(poly: PackedVector3Array) -> Vector3:
 	if poly.size() < 3:
 		return Vector3.ZERO
@@ -72,8 +69,7 @@ static func poly_normal(poly: PackedVector3Array) -> Vector3:
 	return n.normalized() if n.length() > 1e-6 else Vector3.ZERO
 
 
-## Overlap test for two coplanar convex polygons: project along the dominant
-## normal axis and look for a separating axis.
+## Separating axis test in the plane that drops the normal's dominant axis.
 static func _overlap(a: PackedVector3Array, b: PackedVector3Array, normal: Vector3) -> bool:
 	var drop := 0
 	if absf(normal.y) >= absf(normal.x) and absf(normal.y) >= absf(normal.z):

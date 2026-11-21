@@ -1,20 +1,37 @@
 class_name StuntsSprite
 extends RefCounted
-## A 2D shape (SHAPE2D in the original): 16 header bytes, then width * height
-## palette indices row by row. Index 0xFF is transparent (the blit in
-## shape_op_explosion skips it).
+## A 2D shape (SHAPE2D; format in docs/formats.md).
 
 const TRANSPARENT := 0xFF
 
 var width := 0
 var height := 0
-## s2d_unk1 / s2d_unk2: where the sprite's anchor lies in the picture; the blit puts it at the given point.
+## s2d_unk1/2: the point in the picture that the blit puts at its target.
 var anchor_x := 0
 var anchor_y := 0
-## s2d_pos_x / s2d_pos_y: where the shape sits on the screen (or in its window).
+## s2d_pos_x/y: on the screen, or in its window.
 var pos_x := 0
 var pos_y := 0
 var pixels := PackedByteArray()
+## A sharper picture (ViewRegistry.set_picture), a whole multiple of the size;
+## not in the original.
+var hires: Image
+var _hires_at := {}
+
+
+func hires_scale() -> int:
+	return hires.get_width() / width if hires != null and width > 0 else 0
+
+
+## Resized to the nearest pixel and cached.
+func hires_at(scale: int) -> Image:
+	if hires == null or hires_scale() == scale:
+		return hires
+	if not _hires_at.has(scale):
+		var image := hires.duplicate() as Image
+		image.resize(width * scale, height * scale, Image.INTERPOLATE_NEAREST)
+		_hires_at[scale] = image
+	return _hires_at[scale]
 
 
 static func parse(data: PackedByteArray) -> StuntsSprite:
@@ -27,15 +44,13 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 	s.pos_y = data.decode_u16(10)
 	s.pixels = data.slice(16, 16 + s.width * s.height)
 	s.pixels = _unflip(s.pixels, s.width, s.height, data[14], data[15])
+	if ViewRegistry.current != null:
+		s.hires = ViewRegistry.current.picture_for(data, s)
 	return s
 
 
-## A shape of an EGA file (.PES, c/shape2d.c) as file_load_shape2d makes it for the screen: up to four
-## bit planes of width bytes by height rows (file_unflip_shape2d_pes: with s2d_unk6's high nibble
-## clear, the planes whose bit is set in s2d_unk5's high nibble are stored column by column), each
-## pixel starting at s2d_unk4's high nibble and or-ed with the low nibble of s2d_unk3 ... s2d_unk6 (one
-## per plane, the first 0 ends them) where the plane's bit is set, eight pixels to a byte
-## (file_load_shape2d_expand), then through `palmap` (file_load_shape2d_palmap_apply).
+## An EGA .PES shape as file_load_shape2d makes it (format in docs/formats.md),
+## through `palmap` (file_load_shape2d_palmap_apply).
 static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsSprite:
 	var s := StuntsSprite.new()
 	var w := data.decode_u16(0)
@@ -79,9 +94,8 @@ static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsS
 	return s
 
 
-## file_unflip_shape2d (seg012.asm, c/shape2d.c): a shape whose s2d_unk6 has no
-## high nibble and whose s2d_unk5 high nibble is 1 is stored column by column
-## (2: two interlaced halves) and is turned into rows when the file is loaded.
+## file_unflip_shape2d (seg012): unk5's high nibble 1 is column by column,
+## 2 two interlaced halves; only when unk6's high nibble is 0.
 static func _unflip(src: PackedByteArray, width: int, height: int, unk5: int, unk6: int) -> PackedByteArray:
 	if (unk6 & 0xF0) != 0:
 		return src
@@ -98,20 +112,16 @@ static func _unflip(src: PackedByteArray, width: int, height: int, unk5: int, un
 		for j in range(0, height, 2):
 			for i in width:
 				out[i + j * width] = src[(j >> 1) + i * height]
-		# the odd rows below height only (loc_32BBA: dx from 1 while dx < height), so an odd height ends
-		# on the even pass
+		# loc_32BBA: odd rows only below height, so an odd height ends on
+		# the even pass
 		for j in range(1, height, 2):
 			for i in width:
 				out[i + j * width] = src[((height + j) >> 1) + i * height]
 	return out
 
 
-## shape_op_explosion (asmorig/seg012.asm): the sprite scaled by `scale` / 256
-## (at least 2), its anchor at (x, y), nearest-neighbour with the original's 8.8
-## fixed-point stepping, clipped to `clip` (left, top, right and bottom
-## exclusive, in the original's 320x200 pixels). Returns {x, y, image} for the
-## part that is drawn (image is RGBA, transparent where the sprite is), or an
-## empty dictionary when nothing is drawn.
+## shape_op_explosion (seg012): scaled by `scale` / 256 in 8.8 steps, anchor at
+## (x, y), clipped; {x, y, image} of what is drawn, {} for nothing.
 func blit(scale: int, x: int, y: int, clip: Rect2i, palette: PackedColorArray) -> Dictionary:
 	if scale < 2:
 		return {}
@@ -175,8 +185,8 @@ func blit(scale: int, x: int, y: int, clip: Rect2i, palette: PackedColorArray) -
 	return {"x": x, "y": y, "image": img}
 
 
-## A picture from `image` in `palette`'s colours (the nearest of the first 255 to each pixel; one
-## below half alpha see-through, TRANSPARENT), placed at (x, y): plugins' pictures.
+## Plugins' pictures: the nearest of the palette's first 255 colours; below
+## half alpha is TRANSPARENT.
 static func from_image(image: Image, palette: PackedColorArray, x := 0, y := 0) -> StuntsSprite:
 	var s := StuntsSprite.new()
 	var img := image.duplicate() as Image

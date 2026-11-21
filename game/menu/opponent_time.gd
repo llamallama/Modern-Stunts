@@ -1,19 +1,15 @@
 class_name OpponentTime
 extends RefCounted
-## The end of run_game (asmorig/seg005.asm, loc_222F1): when the opponent is still racing as the race
-## ends, GAME.PRE's "cop" ("Calculating Opponent Time" and a field) as a kind 3 dialog at row 0x50
-## with a grey frame over the race's last picture, and the race run on (replay_unk2 and
-## update_gamestate, no drawing) until the opponent finishes or crashes, Esc, or game_frame reaches
-## 1500 seconds; once a second the time is drawn centred in the field. The original runs it as fast
-## as the machine can; here a few hundred ticks a frame.
+## End of run_game (seg005.asm, loc_222F1): "Calculating Opponent Time" while
+## the race runs on undrawn until the opponent stops, Esc, or 1500 seconds.
 
 const TICKS_PER_FRAME := 400
 
 
 static func run(screen: MenuScreen, data_dir: String, view: TrackView) -> void:
 	var race := view.race
-	if race.opponent == null or race.opponent.crash_state != 0:
-		return
+	if race.opponent == null or race.opponent.crash_state != 0 or race.opponent.human:
+		return  # a second player's car (CarSim.human) has no computer to drive it on
 	var game_res := ResFile.load_file(data_dir.path_join("GAME.PRE"))
 	var fields := [0, 0]
 	await Dialog.show(screen, 3, false, Menus.text(game_res, "cop"), -1, 0x50, Dialog.GREY_COLOUR, fields)

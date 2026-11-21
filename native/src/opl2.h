@@ -1,6 +1,5 @@
-// The AdLib card's YM3812 (OPL2), emulated by ymfm. The sound driver's port
-// writes arrive through write(); generate() makes the samples and runs the
-// chip's two timers, which the driver's detection reads back through status().
+// The AdLib's YM3812 (OPL2) by ymfm; generate() also runs its two timers,
+// which the driver's detection reads back through status()
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -20,7 +19,7 @@ public:
 	Opl2();
 	void write(int reg, int value);
 	int status();
-	// Runs the chip for count clocks without making samples (time the driver spends between port accesses).
+	// the driver's time between port accesses, run without making samples
 	void advance(int clocks);
 	PackedVector2Array generate(int frames);
 	// the same samples as generate(), mono, into out (NativeSound)
@@ -39,7 +38,7 @@ private:
 	int64_t timer_left[2] = {-1, -1};
 };
 
-// mono samples as stereo frames, the same value on both sides (generate(), NativeSound::render)
+// mono samples as stereo frames (generate(), NativeSound::render)
 PackedVector2Array stereo(const float *mono, int frames);
 
 } // namespace godot

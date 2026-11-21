@@ -44,9 +44,7 @@ SIG_DIR = os.path.join(SCRATCH, "signatures")
 TRACKS = os.path.join(SCRATCH, "tracks")
 GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "stunts"))
 
-# tools/headroom.sh's limit: a scenario starts only while the busier of the 1-minute load and the processes
-# running now is below LOAD_MAX (all threads but HEADROOM, default a quarter of them, at least 2), except the
-# first, and SETTLE seconds after the last start; each game window gets its share of LOAD_MAX's threads
+# tools/headroom.sh's limits in Python (HEADROOM, SETTLE, LOAD_MAX)
 NPROC = len(os.sched_getaffinity(0))
 LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
 SETTLE = float(os.environ.get("SETTLE", 3))
@@ -136,7 +134,7 @@ def xvfb(num, size):
     return p
 
 
-# ---------------------------------------------------------------------------------------------- DOSBox
+# --------------------------------------------------------------------- DOSBox
 
 class DosBox:
     """One DOSBox on its own Xvfb display."""
@@ -424,7 +422,7 @@ def calibrate():
         shutil.rmtree(work, ignore_errors=True)
 
 
-# ----------------------------------------------------------------------------------------------- Godot
+# --------------------------------------------------------------------- Godot
 
 def godot_lines(sc, sdir):
     """The scenario as input_script.gd commands (frame time, --fixed-fps 60), its shots and the
@@ -499,7 +497,7 @@ def run_godot(num, sc, outdir):
         res["errors"] += [l.strip() for l in log.splitlines() if "SCRIPT ERROR" in l]
     except subprocess.TimeoutExpired:
         res["errors"].append("timeout")
-    # the 640x480 window is the 320x200 picture (2.67 x 2.4 window pixels each); -sample takes centres
+    # 640x480 window: 2 x 2.4 pixels per 320x200 pixel; -sample takes centres
     for f in sorted(os.listdir(sdir)):
         if f.startswith("raw_"):
             subprocess.run(["convert", os.path.join(sdir, f), "-sample", "320x200!", os.path.join(sdir, f[4:])])
@@ -526,7 +524,7 @@ def godot_worker(num, scenarios, outdir):
     return results
 
 
-# ------------------------------------------------------------------------------------------------ main
+# --------------------------------------------------------------------- main
 
 def report(num, r):
     print(f"[:{num}] {r['id']} {r['seconds']}s {len(r['shots'])} shots" + (f" ERRORS {r['errors'][:3]}" if r["errors"] else ""), flush=True)

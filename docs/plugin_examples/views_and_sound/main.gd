@@ -1,20 +1,6 @@
 extends StuntsPlugin
-## An example of the view and sound tables (game/modding/view_registry.gd, sound_registry.gd): every
-## piece only changes what is seen or heard, so races and replays stay the original's. No flags or
-## env vars; its option "car" (settings.cfg [plugin.views_and_sound], default true) switches the car.
-##   lighting       an Environment with tone mapping and glow, and a sun with shadows (the game's own
-##                  drawings are unshaded: it lights only this plugin's models)
-##   models         palms (element 0x97) as a lit trunk and crown, lakes (terrain 1) as a lit water plane
-##   car_view       the cars as lit boxes (car.glb beside this file instead, when there) whose wheels
-##                  turn with the steering and spin with the speed, at the simulation's interpolated pose
-##   camera         "Helicopter" after the original's four on C, high above the followed car
-##   post_process   a vignette over the whole picture
-##   race_frame     the followed car's speed and gear in an overlay
-##   sound          a "Silent" card on the Options menu's Sound card button; a beep, and the card's wall
-##                  hit, on every crash; a "ping" event kind, emitted when the followed car passes
-##                  100 mph, heard as a beep and a note on the card's own voice (an AdLib channel or
-##                  an MT-32 MIDI channel)
-##   menu_song      the title song replaced by title.ogg beside this file, when there
+## Example of the view and sound tables: lighting, models, a car view, a camera,
+## a pass, an overlay, a sound card, events, the menu song; races unchanged.
 
 const VIGNETTE := """
 shader_type canvas_item;
@@ -32,6 +18,7 @@ var _fast := false
 var _frames := 0
 
 
+## The "car" option switches the box car (car.glb beside this file, if there).
 func _plugin_loaded() -> void:
 	var views := game.views
 	views.replace("lighting", func(_view: TrackView, _previous: Callable) -> RaceLighting: return Lighting.new(), info.id)
@@ -94,8 +81,8 @@ func _helicopter(frame: Dictionary) -> Transform3D:
 	return Transform3D(Basis.looking_at(at - eye, Vector3.UP), eye)
 
 
-## A ping: a beep, and C6 for a fifth of a second on the card's voice (AdLib channel 8 with the
-## default patch, or the MT-32's MIDI channel 2 as program 11, a vibraphone).
+## Past 100 mph: a beep and C6 for 0.2 s on the card's voice (AdLib channel 8,
+## or the MT-32's MIDI channel 2 as program 11, a vibraphone).
 func _pinged(_event: Array) -> void:
 	game.sounds.play(beep, -6.0, 2.0)
 	if game.sound_card == "mt":
@@ -166,6 +153,7 @@ static func _tone(hz: float, seconds: float) -> AudioStreamWAV:
 	return wav
 
 
+## Tone mapping, glow, a shadowed sun: lights only this plugin's models.
 class Lighting extends RaceLighting:
 	func environment(view: TrackView) -> Environment:
 		var env := super(view)
@@ -182,8 +170,8 @@ class Lighting extends RaceLighting:
 		view.add_child(sun)
 
 
-## The car as a lit box with four wheels (or car.glb), at CarView's pose: the original's own meshes are
-## left out (update_wheels does not build them).
+## The car as a lit box with four wheels (or car.glb) at CarView's pose; the
+## original's meshes are left out (update_wheels does not build them).
 class BoxCar extends CarView:
 	var _plugin: StuntsPlugin
 	var _glb := ""

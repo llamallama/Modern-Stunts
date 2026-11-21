@@ -1,14 +1,8 @@
 extends HeadlessTool
-## Plugin switch check: the game's own plugins (res://plugins/: analog_steering, boost, quiet_intro, wide_dash) found and
-## loaded as a launch loads them, on a Game that is not in the tree (no screen, no sound, no menus; its
-## InputRouter is), then each switched off, on and off again with PluginHost.switch. After each switch
-## off nothing that a plugin registers may still hold it: no entry with its id or a callable or reference
-## to its object in the host's hooks and services, the sim and track registries, the menu changes, the
-## game's views, sounds and input, CarPaint and GameFiles; and it is out of `loaded`. Each plugin must
-## also be found there while on (the search itself works). Settings stay in memory. Exit 1 on any
-## leftover, 2 when a plugin does not load.
+## Switches each of res://plugins/ off, on and off, then tries the car and
+## option calls; once off, nothing may still name a plugin or reach it.
 
-## Objects the search does not go into: they name plugins by id by design, or lead back to the roots.
+## Not searched: they name plugins by id by design, or lead back to the roots.
 var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
 
 var _game: Game
@@ -49,7 +43,139 @@ func _run() -> void:
 		_check_on(info, "switched on")
 		await _off(info)
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
+	await _check_calls(_host.found[0])
+	await _check_music(_host.found[0])
+	await _check_lights(_host.found[0])
+	_check_scales()
 	finish(1 if _bad else 0)
+
+
+## The car paint and option calls while on; once off, each does nothing.
+func _check_calls(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var dir := OS.get_environment("STUNTS_DIR")
+	if FileAccess.file_exists(dir.path_join("GAME1.P3S")):
+		_check_cars(plugin, dir)
+	else:
+		print("cars: skipped (no STUNTS_DIR game folder)")
+	var told := []
+	var listen := func(id: String, key: String, value: Variant) -> void:
+		told.append([id, key, value])
+		plugin.set_option(key, "again")
+	_host.add_hook("option_changed", listen, 0, info.id)
+	plugin.set_option("test.key", 1)
+	plugin.set_option("test.key", "again")
+	_expect(told == [[info.id, "test.key", 1]] and plugin.get_option("test.key") == "again",
+		"set_option: option_changed once, not re-entered: %s" % [told])
+	await _off(info)
+	var got := [plugin.drive_opponent(func(_race: Race) -> int: return 0), plugin.add_data(),
+		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
+		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"])]
+	_expect(got == [false, 0, 0, 0, false, -1], "calls after switch-off: %s" % [got])
+
+
+## Music held by set_paused stays held when the music comes on, and is freed
+## with its owner. Game is outside the tree here, so nothing may play.
+func _check_music(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	_game.settings.set_music(0)
+	var tone := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(800)
+	tone.data = silence
+	var player := _game.sounds.play_music(tone, 0.0, Callable(), info.id)
+	_game.sounds.set_paused(player, true)
+	_game.settings.set_music(1)
+	_game.sounds.set_music(1)
+	var waits := player != null and not player.playing
+	await _off(info)
+	var gone := not is_instance_valid(player) or player.is_queued_for_deletion()
+	_expect(waits and gone, "play_music: held after the music comes on %s, gone with its owner %s" % [waits, gone])
+
+
+## Outside a race a plugin's light colour waits and the default shows; the
+## colour goes with its owner, and quitting shows the default. Device 5 is fake.
+func _check_lights(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	pads._devices[5] = {}
+	pads.set_light(5, Color.MAGENTA, info.id)
+	pads._update_lights()
+	var waits: bool = pads._lights[5] == pads.default_light(5) and pads._light_overrides.has(5)
+	await _off(info)
+	pads.remove_owner(info.id)
+	var gone := not pads._light_overrides.has(5)
+	pads._lights[5] = Color.MAGENTA
+	pads.quit()
+	var reset: bool = pads._lights[5] == pads.default_light(5)
+	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
+
+
+## A timed scale beats a lasting one set meanwhile, which follows when it ends.
+func _check_scales() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	car.set_power(128, 2)
+	car.set_power(200)
+	car.set_brakes(64, 1)
+	var during := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var after_one := [car.power_scale, car.brake_scale]
+	car.count_scales()
+	var got := [during, after_one, car.power_scale, car.grip_scale]
+	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## Game.data_dir comes from its screen: a bare one, taken away again before
+## a switch would make it reread the files.
+func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
+	GameFiles.setup(dir)
+	_game._screen = MenuScreen.new()
+	_game._screen.data_dir = dir
+	var id := plugin.info.id
+	_expect(plugin.copy_car("COUN", "XTST", {"name": "Test car"}), "copy_car COUN to XTST")
+	var listed := plugin.cars().filter(func(c: Dictionary) -> bool: return c["id"] == "XTST")
+	_expect(listed.size() == 1 and listed[0]["name"] == "Test car" and listed[0]["plugin"] == id,
+		"cars() lists XTST as the plugin's: %s" % [listed])
+	_expect(not plugin.copy_car("COUN", "XTST"), "copy_car refuses a taken id")
+	var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), id)
+	_expect(gold >= CarPaint.FIRST_NEW and CarPaint.add_color(Color(0.85, 0.65, 0.1), id) == gold,
+		"add_color gives one new material (%d)" % gold)
+	var body := _body_material(plugin, "XTST")
+	var changed := plugin.recolor_car("XTST", {body: gold}, "paint", 0)
+	_expect(changed > 0 and gold in _body_materials(plugin, "XTST", 0),
+		"recolor_car: %d primitives, material %d to %d" % [changed, body, gold])
+	var same := plugin.repaint_car("XTST", func(p: Dictionary) -> PackedByteArray: return p["materials"])
+	_expect(same == 0, "repaint_car with the same materials changes none (%d)" % same)
+	_expect(plugin.repaint_car("NONE", func(p: Dictionary) -> PackedByteArray: return p["materials"]) == -1,
+		"repaint_car of a car without a shape: -1")
+	_game._screen.free()
+	_game._screen = null
+
+
+## The first paint material of car `car`'s body (car0) in paint job 0.
+func _body_material(plugin: StuntsPlugin, car: String) -> int:
+	var mats := _body_materials(plugin, car, 0)
+	return mats[0] if not mats.is_empty() else -1
+
+
+func _body_materials(plugin: StuntsPlugin, car: String, paint: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	var res := plugin.game_res("ST%s.P3S" % car)
+	if res == null or not res.chunks.has("car0"):
+		return out
+	for prim: Dictionary in CarPaint.primitives(res.chunks["car0"]):
+		if prim["part"] == "paint":
+			out.append(prim["materials"][paint])
+	return out
+
+
+func _expect(ok: bool, what: String) -> void:
+	print("%s %s" % ["ok" if ok else "FAIL", what])
+	if not ok:
+		_bad += 1
 
 
 func _check_on(info: PluginInfo, when: String) -> void:

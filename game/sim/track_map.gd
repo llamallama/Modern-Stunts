@@ -1,11 +1,7 @@
 class_name TrackMap
 extends RefCounted
-## A track as the original game sees it. Runs the original's track_setup and build_track_object
-## through BtoVm (build_track_object in its NativeTrack when there is one): surface, plane and walls
-## per point, solid objects per tile, and the warning signs the original adds along the path.
-##
-## Coordinates are the original's: +X east, +Y up, +Z north, 1024 units per tile.
-## A tile's row here is Z >> 10: `items` in file order, `terrain` reversed.
+## A track as the original sees it: track_setup and build_track_object in BtoVm.
+## Original coordinates (+Z north); row is Z >> 10, `terrain` rows reversed.
 
 const SIZE := 30
 const TILE := 1024
@@ -35,16 +31,15 @@ var planes: Array[TrackPlane] = []
 var vm := BtoVm.new()
 ## track_setup's result: 0 for a valid track.
 var setup_error := 0
-## Warning signs: {"pos": Vector3i, "rotation": 1/1024 turns, "type": index after element 212}.
+## Warning signs: {pos, rotation (1/1024 turns), type (index past element 212)}
 var signs: Array[Dictionary] = []
 ## Sign index per tile (row * SIZE + col), 0xFF for none (trackdata19).
 var sign_tiles := PackedByteArray()
-## The race's plugin side when a plugin joined the track_point hook (SimPlugins), else null: each
-## probe's result goes through it after build_track_object, so a plugin changes a point's surface,
-## plane or walls (ice grip, wall heights) without touching the translated asm.
+## Set when a plugin joined the track_point hook: it may change each probe's
+## result after build_track_object.
 var plugins: SimPlugins
-## The track's plugin pieces (PieceMap; TrackView), null for a track without: a probe on one of their
-## tiles goes through its piece's point callable after build_track_object (the stand-in's results).
+## Plugin pieces, null without; their point callables change the stand-in's
+## probe results.
 var pieces: PieceMap
 
 
@@ -65,9 +60,9 @@ class Hit:
 	var wall_height := DEFAULT_WALL_HEIGHT
 	var wall_start := Vector2.ZERO
 	var wall_orientation := 0
-	## Walls only act while the height above the plane is in (wall_min, wall_height).
+	## (wall_min, wall_height): heights above the plane where walls act.
 	var wall_min := -1000
-	## Final plane index (4 per plane: one per element rotation) and ground level shift.
+	## Final plane index (4 per plane, one per rotation) and ground level shift.
 	var plane := 0
 	var terrain_height := 0
 	## Center of the element the plane origin is relative to (original coordinates).
@@ -100,11 +95,10 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 	m.vm.load_planes(plane_chunk)
 	m.vm.load_track(m.items, m.terrain, m.walls)
 	m._run_track_setup()
-	# state.game_inputmode: 0 before the start, when build_track_object raises the
-	# start line's east half (planes 0x83/0x84); 1 while racing. Tools keep 1;
-	# RaceState.set_input_mode changes it for the pre-race state.
+	# game_inputmode 0 raises the start line's east half (planes 0x83/0x84);
+	# RaceState.set_input_mode sets 0 before the start.
 	m.vm.set_byte("state.game_inputmode", 1)
-	m.vm.attach_native()  # build_track_object in C++ when the native library is there
+	m.vm.attach_native()  # build_track_object in C++ when available
 	return m
 
 
@@ -121,16 +115,14 @@ func _run_track_setup() -> void:
 		sign_tiles[i] = vm.far_byte("trackdata19", i)
 
 
-## plane_origin_op for the plane the probe found (or `plane`): the height above it at (x, y, z).
+## plane_origin_op for the probe's plane (or `plane`) at (x, y, z).
 func height_above(hit: Hit, x: int, y: int, z: int, plane := -1) -> int:
 	var idx := hit.plane if plane < 0 else plane
 	return plane_origin_op(planes[idx], idx, hit.terrain_height, int(hit.center.x), int(hit.center.y), x, y, z)
 
 
-## plane_origin_op (seg001.asm): the height above plane `p` (index `idx`) at (x, y, z), measured along
-## its normal (negative below it), with the ground level shifted by `terrain_height` and the plane's
-## origin relative to the element centre (`cx`, `cz`); integer arithmetic like the original. Level
-## planes (0-3) just compare heights.
+## plane_origin_op (seg001.asm): height above plane `p` along its normal, origin
+## relative to element centre (`cx`, `cz`); planes 0-3 compare heights.
 static func plane_origin_op(p: TrackPlane, idx: int, terrain_height: int, cx: int, cz: int, x: int, y: int, z: int) -> int:
 	var oy := p.origin.y + terrain_height
 	if idx < 4:
@@ -138,7 +130,7 @@ static func plane_origin_op(p: TrackPlane, idx: int, terrain_height: int, cx: in
 	var dx := x - (p.origin.x + cx)
 	var dz := z - (p.origin.z + cz)
 	var sum := p.normal.x * dx + p.normal.z * dz + p.normal.y * (y - oy)
-	return int(sum / 0x2000)  # truncates toward zero like the original's long division
+	return int(sum / 0x2000)  # truncates toward zero like the original
 
 
 ## World height of the plane under (x, z): where height_above would be zero.
@@ -165,9 +157,8 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same with full 3D positions in world units (x east, y up, z north); `hooks` false leaves out the
-## plugin pieces' point callables and the plugins' track_point hook (a query from the view:
-## SimPlugins.surface_at), so a piece's tiles give its stand-in's results.
+## Same in 3D; `hooks` false skips the pieces' point callables and track_point
+## (SimPlugins.surface_at), giving the stand-in's results.
 func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()
@@ -195,9 +186,8 @@ func element_at(col: int, row: int) -> Array:
 	return _element_at(col, row)
 
 
-## The element id on a tile (0 if none) and the centre its coordinates are
-## relative to: fillers resolve to their anchor, multi-tile elements centre on
-## the shared corner.
+## Fillers resolve to their anchor; multi-tile elements centre on the shared
+## corner.
 func _element_at(col: int, row: int) -> Array:
 	var id := item_at(col, row)
 	var acol := col
@@ -231,9 +221,19 @@ const START_ELEMENTS := {
 }
 
 
-## The start line's tile as (col, tile_south), as the original's checks use it.
+## The start line's tile as (col, tile_south).
 func gate_tile() -> Vector2i:
 	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
+
+
+## `p` mirrored across the start tile's centre line along track_angle.
+func mirror_at_start(p: Vector3i) -> Vector3i:
+	var tile := gate_tile()
+	if vm.get_var("track_angle") & 0x100 == 0:
+		p.x = (tile.x << 11) + 0x400 - p.x
+	else:
+		p.z = ((29 - tile.y) << 11) + 0x400 - p.z
+	return p
 
 
 ## The two posts either side of the start line (update_player_state).
@@ -252,8 +252,8 @@ func gate_posts() -> Array[Vector3i]:
 	return posts
 
 
-## Solid objects on a tile (the original's bto_auxiliary1), then a plugin piece's solids callable on
-## its tiles (PieceMap).
+## bto_auxiliary1's solid objects on a tile, then a plugin piece's solids
+## callable.
 func objects_near(col: int, tile_south: int) -> Array[Vector3i]:
 	var out := vm.auxiliary_objects(col, tile_south)
 	if pieces != null:

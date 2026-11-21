@@ -1,24 +1,6 @@
 extends HeadlessTool
-## Runs the original's update_player_state (translated from asmorig/seg001.asm by tools/gen_bto.py,
-## run in BtoVm) next to CarSim's wheels.move() + _hit_objects() and compares the car's state after
-## every tick: position, angles, wheel contact points, top points, suspension, fall speeds, surfaces,
-## wheel angle, pseudo gravity and the crash calls. Each tick starts from CarSim's own state, so a
-## difference does not carry over to the next tick.
-## Env: STUNTS_DIR (trailing slash), TRACK (file in tracks/, default the game's DEFAULT.TRK),
-## SCRIPT="ticks:input,ticks:input,..." (input bits: 1 accelerate, 2 brake, 4 right, 8 left),
-## SHOW=N differences printed in full (default 10). Exit code 1 on any difference.
-## OPP=N: an opponent (driver N, in the same car) races too and its state is loaded into the original's
-## opponentstate, so the car-car collision (car_car_coll_detect_maybe, car_car_speed_adjust_maybe) is
-## compared: the player's and the opponent's speed, sliding angle and field_C8 after the tick. With
-## OPP, the drive from the start line chases the opponent for TICKS ticks (default 3000) instead of
-## following SCRIPT.
-## RPL=FILE (a path, or a name in the game folder): a replay file's drive instead, with its track, car,
-## opponent, tick rate and inputs, from the start line as the replay plays it (game_replay_mode 2).
-## FROM=N: compare only from tick N on.
-## RANDOM, EXTRA, ELEMENTS and TERRAIN: other drives, see their functions below. DBGTICK=N (EXTRA,
-## ELEMENTS, TERRAIN): the port's wheel debug lines on that tick of each drive. TRACE=1: the original's
-## path through the routine on the first difference, with WATCH="label:off,off;..." (bp offsets of local
-## words recorded at those labels).
+## CarSim's wheels.move() and _hit_objects() against update_player_state
+## (seg001) in BtoVm, each tick from CarSim's state so no difference carries.
 
 var _vm: BtoVm
 var _race: Race
@@ -41,11 +23,11 @@ var _context := ""
 var _local := 0
 var _from := 0  # RPL mode's FROM
 var _traced := false
-## Ticks ending in the "5 passes" crash: the original then runs carState_rc_op with var_16 words it never
-## set this tick (stack leftovers), so suspension and pose after it are not defined by the routine alone.
+## Ticks ending in the "5 passes" crash: carState_rc_op then reads var_16 words
+## left on the stack, so suspension and pose are not the routine's alone.
 var _undefined := 0
-## Ticks where a stopped car's wheel went under a plane: the original then reads a wheel angle it did not
-## store this tick (a stack leftover).
+## Ticks where a stopped car's wheel went under a plane: the original then reads
+## a wheel angle left on the stack.
 var _stale := 0
 
 
@@ -89,8 +71,8 @@ func _init() -> void:
 	finish(0 if _bad == 0 else 1)
 
 
-## RPL: the replay's drive, each tick's input from its buffer (Race.step_replay); false after finish(2)
-## when the replay cannot be read.
+## RPL: the replay's drive (Race.step_replay); false after finish(2) when it
+## cannot be read.
 func _run_rpl(dir: String, pre: ResFile) -> bool:
 	var path := OS.get_environment("RPL")
 	_from = int(OS.get_environment("FROM"))
@@ -151,7 +133,7 @@ func _run_track(dir: String, pre: ResFile) -> void:
 			script.append([int(part.split(":")[0]), int(part.split(":")[1])])
 	if _driver != null:
 		script = [[int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 3000, -1]]
-		# the player's place at the start line (210 back, 36 to the side), beside the opponent
+		# the player's start place (210 back, 36 aside), beside the opponent
 		start += Vector3(-sin(heading) * 210.0 + cos(heading) * 36.0, 0.0, -cos(heading) * 210.0 - sin(heading) * 36.0)
 		_begin(map, start, heading)
 	for part in script:
@@ -177,8 +159,8 @@ func _start_of(map: TrackMap) -> Array:
 	return [Vector3(15360, 0, 15360 - CarSim.Z_OFFSET), 0.0]
 
 
-## RANDOM=ticks: a drive with random throttle, brake and steering from the start line of TRACK (SEED=n);
-## after a crash the car has come to rest it starts again from the line.
+## Random throttle, brake and steering from TRACK's start line, back to the line
+## once a crashed car has come to rest.
 func _run_random(dir: String, pre: ResFile) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 1
@@ -207,8 +189,8 @@ func _run_random(dir: String, pre: ResFile) -> void:
 	print("random drive: %d restarts after crashes" % restarts)
 
 
-## EXTRA=1 on TRACK: the start gate posts, every warning sign, and the four map edges. ONLY=TEXT runs only
-## the drives whose label contains it; VERBOSE=1 prints every drive's end, not only those that differ.
+## Drives into TRACK's start gate posts, every warning sign and the four map
+## edges.
 func _run_extra(dir: String, pre: ResFile) -> void:
 	var track := _load_track(dir)
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
@@ -255,15 +237,14 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 	print("extra: %d runs (gate, %d signs, edges)" % [runs.size(), map.signs.size()])
 
 
-## Every element alone on an empty map (ELEMENTS=all or ids "64,65"), driven into from four
-## directions (QUARTERS=0,2 limits them) on several lanes (LANES, sideways offsets in units) at SPEED mph
-## (default 60), so walls, objects and structures get hit.
+## Every element (or terrain id) alone on an empty map, driven into from four
+## directions on several lanes, so walls, objects and structures get hit.
 func _run_elements(pre: ResFile) -> void:
 	# configs: [element id (0 = empty tile), terrain id of the tile]
 	var configs: Array = []
 	if OS.get_environment("TERRAIN") != "":
-		# TERRAIN=all: every terrain id alone, under a road in both directions, and (plateau, id 6) under
-		# TERRAIN_ITEMS (default a few road pieces); TERRAIN=6 is one id
+		# each terrain id under every one of TERRAIN_ITEMS (default empty, road N-S,
+		# road E-W)
 		var only := -1 if OS.get_environment("TERRAIN") == "all" else int(OS.get_environment("TERRAIN"))
 		var items: Array = [0, 4, 5]
 		if OS.get_environment("TERRAIN_ITEMS") != "":
@@ -310,7 +291,7 @@ func _run_elements(pre: ResFile) -> void:
 			var h := quarter * TAU / 4.0
 			var fwd := Vector2(sin(h), cos(h))
 			var perp := Vector2(fwd.y, -fwd.x)
-			# plus one lane aimed at every solid point of the element (pillars, posts, buildings)
+			# plus one lane aimed at every solid point of the element
 			var all_lanes := lanes.duplicate()
 			var probe_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 			var probe_center: Vector2 = probe_map._element_at(14, 14)[1]
@@ -325,7 +306,7 @@ func _run_elements(pre: ResFile) -> void:
 				var start: Vector2 = center - fwd * 1300.0 + perp * lane
 				_begin(map, Vector3(start.x, 0, start.y - CarSim.Z_OFFSET), h)
 				_context = "%d %s terrain %d q%d lane %d" % [id, obj[0], config[1], quarter, int(lane)]
-				for t in int(110.0 * maxf(1.0, 60.0 / mph)):  # a slower car needs longer to reach the element
+				for t in int(110.0 * maxf(1.0, 60.0 / mph)):  # a slower car takes longer to get there
 					_local = t
 					if _sim.mph() < mph and _sim.crash_state == 0:
 						_sim.speed = int(mph * 256)
@@ -377,7 +358,7 @@ func _r32(offset: int) -> int:
 	return _vm._r32s(_state + offset)
 
 
-## The car data update_player_state reads: wheel positions, collision box, height.
+## The car data update_player_state reads.
 func _load_simd() -> void:
 	var s: Dictionary = BtoData.STRUCTS["SIMD"]
 	for i in 4:
@@ -406,7 +387,7 @@ func _snapshot() -> Dictionary:
 	}
 
 
-## The opponent's part that car_car_coll_detect_maybe and car_car_speed_adjust_maybe read and write.
+## The opponent fields the car-car collision routines read and write.
 func _opponent_snapshot() -> Dictionary:
 	var o := _race.opponent
 	if o == null:
@@ -419,7 +400,7 @@ func _hook(stage: int) -> void:
 	if _from > 0 and _local < _from:
 		return  # RPL with FROM: only the port runs before that tick
 	if stage == 2 or stage < 0:
-		return  # TrackGuide.tail, checked by test_guide_diff.gd; before the speed step, by test_opponent_diff.gd's RPL mode
+		return  # checked by test_guide_diff.gd and test_opponent_diff.gd
 	if stage == 0:
 		_pre = _snapshot()
 		_pre["on_ground"] = _sim.on_ground
@@ -476,7 +457,7 @@ func _hook(stage: int) -> void:
 	_vm.trace.clear()
 	_vm.watch_log.clear()
 	if _vm.tracing and _vm.watches.is_empty():
-		# WATCH="label:off,off;label:off" records local words (bp offsets) when the routine passes a label
+		# WATCH="label:off,off;...": local words (bp offsets) logged at labels
 		for part in OS.get_environment("WATCH").split(";", false):
 			var label := part.split(":")[0]
 			var offs := []
@@ -530,8 +511,8 @@ func _hook(stage: int) -> void:
 	if not diffs.is_empty() and _sim.wheels.stale_angle_used:
 		_stale += 1
 		diffs.clear()
-	# both gave up after five wheel passes: the original's pass counter var_2 is the word at bp - 2 of its frame
-	# (bp = STACK_TOP - 16: five argument words, cs, the return address and the pushed bp)
+	# both gave up after five wheel passes: var_2 is at bp - 2, and bp is
+	# STACK_TOP - 16 (five arguments, cs, return address, pushed bp)
 	if not diffs.is_empty() and _sim.wheels.passes == 5 and _vm.mem[BtoVm.STACK_TOP - 18] == 5:
 		_undefined += 1
 		diffs.clear()

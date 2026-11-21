@@ -1,67 +1,41 @@
 # Stunts Improved
 
-A faithful reimplementation of **Stunts** (Distinctive Software / Broderbund, 1990) in Godot 4.7. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply; no game data is bundled.
+Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 racing game by Distinctive Software and Broderbund. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply and bundles no game data.
 
 ## What it adds
 
-- **Full resolution.** No pixelation and no detail levels; the cars are drawn with Chocolate Stunts' render rules.
-- **Live sound card switch.** AdLib (emulated YM3812) and MT-32 (Munt, with your own ROMs) can be swapped from the Options menu.
-- **Settings that stick.** Music, sound, sound card, window mode and key bindings are saved in `user://settings.cfg`.
-- **No 32-car limit.** The car menu also lists custom cars from `cars/` (3SH, H3D).
-- **Plugins.** They can add menus, views, cameras, sounds, cars, physics hooks and track pieces, and can be switched on or off live under Options → Plugins. Tracks and replays that use plugins get `.TRX` / `.RPX` sidecars, so the original can still open them. Plugins shipped with the game:
-  - **Controller**: PS4/PS5, Xbox, Switch Pro pads, rumble, optional analog steering (on by default).
-  - **Wide dashboard**: fills the window's sides beside the cockpit (on by default).
-  - **Boost**: stunts fill a meter, and Shift or Circle spends it (off by default).
-
-Writing your own plugin: see `docs/plugin_sample/` and `docs/plugin_examples/`. The full feature list is in `PROGRESS.md`, and the file formats are in `docs/formats.md`.
-
-## Build
-
-You need podman. No local Godot install is required.
-
-```sh
-./build.sh Linux            # debug export → build/linux/stunts (includes the native library)
-RELEASE=1 ./build.sh Linux  # release export → build/release/linux/stunts
-native/build.sh             # only the native library (sound, C++ interpreter) → game/bin/
-```
-
-Debug exports include the debug flags and keys; release exports leave them out. Windows exports build too, but without the native library, so they have no AdLib or MT-32 sound and use a slower interpreter.
+- **Full resolution.** The game draws at the window's resolution with no pixelation and no detail levels. Cars follow Chocolate Stunts' drawing rules.
+- **Sharper pictures.** Menu backgrounds, opponent portraits and horizons are Chocolate Stunts' AI-upscaled versions. The horizon stays in view at any tilt.
+- **Live sound card switch.** You can swap AdLib and MT-32 in the Options menu while the game runs. AdLib is an emulated YM3812, and MT-32 is Munt with your own ROMs.
+- **Game controllers.** PS4, PS5, Xbox, Switch Pro and Switch 2 Pro controllers work without setup and rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
+- **Rebindable controls.** Every action, plugin actions included, can take new keys and controller buttons. Options has a Controls page for each player that shows both side by side.
+- **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
+- **Saved settings.** Music, sound, sound card, window mode and bindings stay as you left them. The game saves them in `user://settings.cfg`.
+- **No 32-car limit.** Custom cars in 3SH or H3D format from `cars/` appear in the car menu after the original's.
+- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. The game ships with six plugins, and only Wide dashboard is on by default:
+  - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
+  - **Boost** fills a meter as you do stunts. Shift or Circle spends it, and the view shakes and blurs while the controller rumbles.
+  - **Analog controls** makes the wheel follow the stick, and lets the triggers press the accelerator and the brake part of the way. Its settings have one switch for the steering and one for the pedals.
+  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu.
+  - **Quiet intro** silences the stuck high note in the title song on the MT-32.
+  - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/godot/app_userdata/Stunts Improved/` on Linux, `%APPDATA%\Godot\app_userdata\Stunts Improved\` on Windows and `~/Library/Application Support/Godot/app_userdata/Stunts Improved/` on macOS.
 
 ## Run
+
+You build the game yourself, as `docs/development.md` describes. Then launch it with the folder that holds the original's files:
 
 ```sh
 ./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
 ```
 
-`--data-dir` can also be given as the `STUNTS_DIR` environment variable. Add `--sound=mt` for the MT-32; it needs its ROMs in `roms/` (in the project root or beside the executable). Plugins go in `plugins/` beside the executable or in `user://plugins/`. All flags are listed at the top of `game/view/launch_flags.gd`.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable. Plugins go in `plugins/` beside the executable or in `user://plugins/`. `docs/flags.md` lists every flag.
 
-The controls are the original's: the arrow keys drive, and C cycles the camera.
+The controls are the original's. The arrow keys drive, and C cycles the camera.
 
-## Debugging (debug builds)
+## Writing plugins and working on the game
 
-- **Free camera** with F, **car reset** with Backspace.
-- `--place=x,row,deg`, `--camera=N`, `--opponent=N`, `--labels` (element ids over the track), `--soundboard` (every sound on demand).
-- **Pictures:** `--cams="x,h,row,yaw,pitch;..." --out=DIR` for fixed views, and `--drive-shots=T1,T2 --input=BITS --out=DIR` for frames from a scripted drive.
-- **Recording:** `--record=FILE` saves a session's keys per tick, and `--replay=FILE` plays it back.
-- **Scripted input:** `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots (commands are in `game/input_script.gd`).
+`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from the guide in `docs/plugins/`, the sample in `docs/plugin_sample/` and the examples in `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
 
-## Tests and regression checks
+## Credits
 
-All checks run headless in the Godot container against the original's game folder (`STUNTS_DIR`, default `~/Downloads/stunts`).
-
-| Command | What it checks |
-|---|---|
-| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code. The default run takes minutes; `full` takes hours. |
-| `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps, which are downloaded on first use. All must match. |
-| `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures. Compare two builds with `tools/compare_pictures.sh A B`. |
-| `tools/editor_compare/runner.py` + `compare.py` | Runs the track editor's scenarios in the original (DOSBox) and in ours, then shows them side by side. |
-| `tools/inspection.sh` | Eight views of each of 20 random cars, for checking the drawing by eye. |
-
-A single headless script runs with:
-
-```sh
-podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game \
-  docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd
-```
-
-`res://tools/check_scripts.gd` catches script errors that the export hides.
+The sharper menu backgrounds, opponent portraits and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102, and so does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.

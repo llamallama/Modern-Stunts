@@ -1,25 +1,10 @@
 class_name MenuChanges
 extends RefCounted
-## What each plugin changed in the menus' plain tables (not in the original; PluginHost): Menus.screens,
-## menu_buttons, options_buttons, extras, controls, display_options, main_picture and main_areas, which plugins change directly
-## rather than through a call that names them. PluginHost takes a snapshot before a plugin's code
-## that may change them runs (its _plugin_loaded once the menus are there, its menus_ready, each of its
-## hooks' callables but those of each frame or tick, PluginHost._UNRECORDED and the sim ones) and
-## records the difference afterwards as that plugin's (record); undo(owner) puts back what it changed,
-## its own changes in reverse: an entry it added taken out, one it replaced or removed put back, a
-## field it set on an entry of another's set back. When a
-## later plugin changed the same thing again, that one's change is given what was there before this
-## one's, so taking out any plugin in any order leaves what the others did. What a snapshot cannot
-## see stays a plugin's own: a field a later plugin set to the value it already had goes back with the
-## first, and a callable that captured another plugin's (a screen wrapping its screen) calls it
-## still, so such a plugin `depends` on the one it wraps (it then goes off first). No flags or env vars.
+## What each plugin changed in Menus' plain tables, to undo it when the plugin
+## goes off; other plugins' later changes survive (docs/plugins/lifecycle.md).
 
-## owner id -> [change, ...] in the order made. A change is an Array: [kind, ...]:
-##   ["screen", key, before (null: none), after (null: removed)]
-##   ["value", field, before, after]    menu_buttons, main_picture, main_areas as whole values
-##   ["entry_add", table, entry]        an entry (by identity) of options_buttons, extras, controls or display_options
-##   ["entry_del", table, entry, index]
-##   ["entry_set", table, entry, key, before, after, had]   a field of an entry there before
+## owner id -> [[kind, ...], ...] in order; kinds: screen, value, entry_add,
+## entry_del, entry_set (fields as `record` appends them).
 var changes := {}
 
 const _TABLES := ["options_buttons", "extras", "controls", "display_options"]
@@ -40,7 +25,7 @@ static func snapshot(menus: Menus) -> Dictionary:
 	return out
 
 
-## The difference between `before` (snapshot) and the tables now, kept as `owner`'s.
+## What changed since `before` (a snapshot), kept as `owner`'s.
 func record(menus: Menus, before: Dictionary, owner: String) -> void:
 	if owner.is_empty():
 		return
@@ -123,9 +108,8 @@ func undo(menus: Menus, owner: String) -> void:
 					_splice(func(o: Array) -> bool: return o[0] == "entry_set" and is_same(o[2], e) and o[3] == key and _same(o[4], c[5]), {4: c[4], 6: c[6]})
 
 
-## The plugin whose code put field `key` of `entry` (an entry of one of the tables, by identity)
-## there: the last one that set it on another's entry, else the one that added the entry; "" for
-## the core's.
+## The plugin that put field `key` of `entry` there: the last to set it, else
+## the one that added the entry; "" for the core's.
 func owner_of(entry: Dictionary, key: String) -> String:
 	var adder := ""
 	var setter := ""
@@ -140,13 +124,24 @@ func owner_of(entry: Dictionary, key: String) -> String:
 	return setter if setter != "" else adder
 
 
+## The plugin whose callable screen `id` is now ("" the core's).
+func screen_owner(menus: Menus, id: String) -> String:
+	var now: Variant = menus.screens.get(id)
+	var by := ""
+	for owner: String in changes:
+		for c: Array in changes[owner]:
+			if c[0] == "screen" and c[1] == id and _same(c[3], now):
+				by = owner
+	return by
+
+
 ## Every plugin's changes forgotten (PluginHost.shutdown).
 func clear() -> void:
 	changes = {}
 
 
-## The later change of another plugin that `match_fn` finds is given what this one replaced
-## (`fields`: index -> value).
+## The later change that `match_fn` finds gets what this one replaced
+## (`fields`: index -> value), so undoing in any order works.
 func _splice(match_fn: Callable, fields: Dictionary) -> void:
 	for owner: String in changes:
 		for o: Array in changes[owner]:

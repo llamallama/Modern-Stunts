@@ -1,10 +1,7 @@
 class_name Debris
 extends RefCounted
-## Flying debris, ported from the original's state_op_unk (spawn) and sub_19BA0
-## (one tick), asmorig/seg001.asm. Up to 24 pieces share the slots, as in the
-## original's state arrays. A piece's owner is 0 or 1 for a crashed car (player,
-## opponent) and 2 + the sign index for a knocked-over warning sign; its position
-## is relative to that owner, in 1/64 world units.
+## Flying debris: state_op_unk (spawn) and sub_19BA0 (tick), seg001. Offsets
+## are from the owner in 1/64 units: car 0 or 1, 2 + index for a sign.
 
 const SLOTS := 24
 
@@ -20,13 +17,13 @@ var pitch: Array[int] = []
 var roll: Array[int] = []
 ## game_longs1..3: offset from the owner.
 var offset: Array[Vector3i] = []
-## field_443 and field_42B: the owner and the index into sceneshapes3 (0-3 the
-## exp0-exp3 shapes of GAME*.P3S, 4-7 the player car's, 8-11 the opponent's).
+## field_443, field_42B: owner and sceneshapes3 index (0-3 exp0-exp3 of
+## GAME*.P3S, 4-7 the player car's, 8-11 the opponent's).
 var owner: Array[int] = []
 var shape: Array[int] = []
 
-## g_kevinrandom_seed. The original seeds it with "kevin" and then advances it
-## by a timing-dependent amount at start-up (random_wait); here it starts at "kevin".
+## g_kevinrandom_seed: "kevin", which the original then advances by a
+## timing-dependent amount at start-up (random_wait); here it is not.
 var _seed := PackedByteArray([107, 101, 118, 105, 110, 0])
 
 
@@ -59,8 +56,7 @@ func random() -> int:
 	return _seed[0]
 
 
-## state_op_unk: throws pieces for `who` in a fan around `angle`, at least
-## `base_speed` fast.
+## state_op_unk: a fan of pieces about `angle`, at least `base_speed` fast.
 func spawn(who: int, angle: int, base_speed: int) -> void:
 	var start: int
 	var spread: int
@@ -100,17 +96,16 @@ func spawn(who: int, angle: int, base_speed: int) -> void:
 		made += 1
 
 
-## sub_19BA0: moves every piece one tick. A piece is gone once it is below the
-## player car's height (the original compares every piece with the player car).
+## sub_19BA0; a piece is gone below the player car's height, whoever owns it.
 func update(car_y64: int, fps: int) -> void:
 	var flying := false
 	for i in SLOTS:
 		if speed[i] == 0:
 			continue
-		var step := Mat14.mul_vector(Vector3i(0, 0, speed[i]), Mat14.rot_zxy(0, 0, heading[i], 1))  # mat_rot_zxy(0, 0, field_35E, 1), mat_mul_vector
+		var step := Mat14.mul_vector(Vector3i(0, 0, speed[i]), Mat14.rot_zxy(0, 0, heading[i], 1))
 		rise[i] = CarSim._s16(rise[i] - 0x13)
 		offset[i] += Vector3i(step.x, rise[i], step.z)
-		if fps == 10:  # the fall twice in a tick twice as long
+		if fps == 10:  # a tick twice as long falls twice
 			rise[i] = CarSim._s16(rise[i] - 0x13)
 			offset[i].y += rise[i]
 		if offset[i].y + car_y64 < 0:

@@ -1,10 +1,6 @@
 extends StuntsPlugin
-## An example of the menus and resources layer: an Extras menu entry (Menus.extras) that greets as
-## its settings say, the settings themselves (plugin.cfg's [options]: bool, choice, int) heard
-## through option_changed, MAIN.RES's "wai" text from data/ (plugin.cfg's data), and the car
-## "XCOU" made from code: the Countach's files from the game folder (game_file) under a new id,
-## with its own description chunk (add_chunk). A new car leaves the plugin out of the sim plugins;
-## replacing CARCOUN.RES's "simd" would make it one. No flags or env vars.
+## Example of menus and data: an Extras entry, [options] via option_changed,
+## data/'s MAIN.RES "wai" text, and car XCOU copied from the Countach in code.
 
 ## What option_changed told it last: [key, value].
 var last_change := []
@@ -15,8 +11,8 @@ func _plugin_loaded() -> void:
 		_copy_car("COUN", "XCOU")
 
 
-## Car `from`'s files of the game folder as car `to`: its CAR .RES with a new "edes", its shape
-## (ST .P3S) and its dashboards (STDA / STDB .PVS).
+## A new car leaves this out of the sim plugins; replacing a car's "simd" would
+## not. Copies CAR .RES (new "edes"), ST .P3S and STDA / STDB .PVS.
 func _copy_car(from: String, to: String) -> void:
 	var car := game_file("CAR%s.RES" % from)
 	if car.is_empty():

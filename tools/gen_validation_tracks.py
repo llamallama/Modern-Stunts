@@ -575,7 +575,7 @@ def scenery_track(start):
     return route
 
 
-# Track name, route, scenery byte (0 desert, 1 tropical, 2 alpine, 3 city, 4 country).
+# name, route, scenery (0 desert, 1 tropical, 2 alpine, 3 city, 4 country)
 TRACKS = [
     ('V01ROAD', lambda: surface_track(0, 0x01), 0),
     ('V02DIRT', lambda: surface_track(1, 0x86), 1),

@@ -1,63 +1,56 @@
 class_name RaceState
 extends RefCounted
-## The part of the original's GAMESTATE (`state`) and globals that every car of a race shares: the
-## frame counter, the input mode, the start sequence flag, flying debris and knocked-over signs, the
-## race-end count (driven by the player's car, as update_crash_state only counts for it), "Opponent
-## Near" and the camera's follow-opponent flag. Each CarSim holds the same RaceState; Race steps it.
+## The GAMESTATE fields and globals the race's cars share; each CarSim holds the
+## same RaceState and Race steps it.
 
-## framespersec: the race's ticks per second, 20 (framespersec2) or a replay's 10 or 20
-## (gameconfig.game_framespersec). init_game_state picks the steering table and the timer's step from it.
+## framespersec: 20, or a replay's 10 or 20; init_game_state picks the steering
+## table and timer step from it.
 var fps := CarSim.TICKS_PER_SECOND
-## elapsed_time1: the ticks the replay buffer has moved on by (30 seconds each time it was full); the
-## race's time is elapsed_time1 + game_frame.
+## elapsed_time1: ticks the full replay buffer moved on by (30 s each time);
+## race time is elapsed_time1 + game_frame.
 var elapsed_time1 := 0
-## state.game_frame (counted from the first step).
+## state.game_frame
 var game_frame := 0
-## state.game_inputmode: 0 before the first input, 1 racing, 2 the 3D intro's drive (init_plantrak).
-## Tools that drive a car directly keep 1.
+## state.game_inputmode: 0 before the first input, 1 racing, 2 the intro's drive
+## (init_plantrak).
 var input_mode := 1
-## game_replay_mode == 1: the start sequence plays (the original runs it as a replay).
+## game_replay_mode == 1: the start sequence, played as a replay.
 var intro_active := false
-## game_replay_mode == 2: a replay plays (each tick's input from Race.rpl; the race never ends by itself).
+## The start sequence on the swapped side (Race.starts_swapped). The wheels
+## probe the mirrored point, since sfLine has the truck deck on one side only.
+var intro_mirrored := false
+## game_replay_mode == 2: input from Race.rpl; the race never ends by itself.
 var replaying := false
-## Signs knocked over (state.field_3FA).
+## state.field_3FA: signs knocked over.
 var signs_hit: Array[bool] = []
-## Pieces of crashed cars and knocked-over signs in flight (state_op_unk, sub_19BA0).
+## Crash pieces and signs in flight (state_op_unk, sub_19BA0).
 var debris := Debris.new()
-## The end of the race (update_crash_state, update_gamestate): state.game_3F6autoLoadEvalFlag (the
-## player's first crash kind, 3 for the finish), game_frame_in_sec / game_frames_per_sec (the ticks
-## run since, and how many to run before the race ends) and byte_449DA (the race is over: the
-## original leaves for the evaluation screen there).
+## game_3F6autoLoadEvalFlag (first crash kind, 3 finish), game_frame_in_sec,
+## game_frames_per_sec, byte_449DA (off to the evaluation screen).
 var end_kind := 0
 var end_ticks := 0
 var end_ticks_needed := 1
 var race_over := false
-## state.field_45E, set by opponent_op: 1 the opponent is close beside or behind the player
-## ("Opponent Near" and an arrow), 2 the same on the other side; 0 none.
+## state.field_45E (opponent_op): "Opponent Near" and its arrow, 1 or 2 by
+## side; 0 none.
 var opponent_near := 0
-## followOpponentFlag: the cameras follow the opponent (key T).
+## followOpponentFlag (key T).
 var follow_opponent := false
-## The sounds the cars started this tick, in order, for Sound: [SOUND_CRASH, car] (update_crash_state's
-## audio_function2_wrap), [SOUND_HIT, car, field_CF] (update_player_state's audio_unk3). Race.step clears it.
+## This tick's sounds: [SOUND_CRASH, car] (audio_function2_wrap), [SOUND_HIT,
+## car, field_CF] (audio_unk3). Race.step clears it.
 var sound_events: Array = []
 const SOUND_CRASH := 0
 const SOUND_HIT := 1
-## Kinds from here on are plugins' (SoundRegistry.event_kind), appended after the original's; the
-## original's sound passes over them.
+## Plugin event kinds (SoundRegistry.event_kind) start here; the original's
+## sound skips them.
 const SOUND_PLUGIN := 0x100
-## Stack words the original reads without having written them this tick (Chocolate Stunts' execution
-## residue, checked against the original's state dumps): the contact distances update_player_state starts
-## from (left by player_op's update_car_speed and update_grip), the wheel angles a stopped player car
-## reads (and the words written there by the moving cars), and the ones a stopped opponent reads
-## (and the player's wall and plane rotation words written there). Zero before the first tick; never
-## part of a state copy.
+## Stack residue (Chocolate's reconstruction): grip = update_player_state's
+## start distances, plane/opp = a stopped player's/opponent's wheel angles.
 var residue_grip := PackedInt32Array([0, 0, 0, 0])
 var residue_plane := PackedInt32Array([0, 0, 0, 0])
 var residue_opp := PackedInt32Array([0, 0, 0, 0])
-## The race's statistics (GAMESTATE game_travDist ... game_jumpCount): the player's speed2 added up
-## each tick, the player's finish (game_total_finish, with the penalty) and the opponent's (field_144),
-## the frames of the player's and the opponent's end (game_pEndFrame, game_oEndFrame), the penalty, the
-## player's speed at its crash, the highest speed of either car and the player's jumps.
+## GAMESTATE game_travDist ... game_jumpCount; total_finish includes the
+## penalty, field_144 is the opponent's finish.
 var trav_dist := 0
 var total_finish := 0
 var field_144 := 0
@@ -67,18 +60,18 @@ var penalty := 0
 var impact_speed := 0
 var top_speed := 0
 var jump_count := 0
-## gState_*: the statistics as update_crash_state last copied them (the evaluation screen reads these).
+## gState_*: the statistics as update_crash_state last copied them.
 var stats := {}
-## byte_43966 & 4: a replay from the evaluation plays (update_crash_state leaves gState_* as they are).
+## byte_43966 & 4: a replay from the evaluation, which leaves gState_* alone.
 var eval_replay := false
-## The plugins' race-wide entities (SimPlugins.spawn: projectiles, oil slicks), plain Dictionaries
-## kept by the state copies, and the last id given to an entity or attachment. Empty without plugins.
+## Plugins' race-wide entities (SimPlugins.spawn) and the last entity or
+## attachment id; kept by the state copies.
 var entities: Array = []
 var entity_serial := 0
-## This tick's plugin action bits (InputRouter.plugin_bit's order; Race.step), what a plugin action
-## that changes the race reads, so replays play it back; 0 without plugins. Not part of a state copy.
+## This tick's plugin action bits (InputRouter.plugin_bit order), recorded in
+## replays; not in a state copy.
 var plugin_bits := 0
-## The race's plugin side (SimPlugins), null without (vanilla).
+## Null without sim plugins.
 var plugins: SimPlugins
 var _vm: BtoVm
 
@@ -105,6 +98,7 @@ func reset(sign_count: int) -> void:
 	end_ticks_needed = 1
 	race_over = false
 	intro_active = false
+	intro_mirrored = false
 	opponent_near = 0
 	signs_hit.clear()
 	signs_hit.resize(sign_count)
@@ -114,8 +108,7 @@ func reset(sign_count: int) -> void:
 	entity_serial = 0
 
 
-## update_crash_state's copy of the statistics into gState_* (not while a replay from the evaluation
-## plays).
+## update_crash_state's copy of the statistics into gState_*.
 func copy_stats() -> void:
 	if eval_replay:
 		return

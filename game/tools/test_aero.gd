@@ -1,9 +1,6 @@
 extends HeadlessTool
-## Runs the original's setup_aero_trackdata (seg001.asm, translated by tools/gen_bto.py, run in BtoVm)
-## on the `simd` chunk of every car in the game folder (the original cars), for the player's and the
-## opponent's table, and compares the 64 words of air resistance with CarData.aero_table (as the 16 bit
-## words update_car_speed uses).
-## Env: STUNTS_DIR (trailing slash). Exit code 1 on any difference.
+## setup_aero_trackdata (seg001.asm, in BtoVm) on every original car's `simd`,
+## player and opponent table, against CarData.aero_table as 16-bit words.
 
 
 func _init() -> void:

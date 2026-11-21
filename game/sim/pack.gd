@@ -1,13 +1,11 @@
 class_name Pack
 extends RefCounted
-## Decompressor for Stunts packed files (multi-pass RLE / variable-length codes).
-## Ported from restunts' file_decomp in fileio.c.
+## Stunts packed files, multi-pass RLE / variable-length (docs/formats.md).
+## Ports file_decomp.
 
 
-## Returns the unpacked bytes, or an empty array on failure. Files that are
-## not packed (first byte neither 0x01, 0x02 nor has bit 7 set) pass through.
-## A file cut short or not packed at all fails (no read past its end; a valid file never does).
-## In the passes below, the checks that return empty fire only on input the original would read past.
+## Empty on failure: every empty return below is input the original would read
+## past the end of, which no valid file does.
 static func unpack(src: PackedByteArray) -> PackedByteArray:
 	if src.is_empty():
 		return src
@@ -18,7 +16,7 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		pos = 4
 	var data := src.slice(pos)
 	for _p in passes:
-		if data.size() < 4:  # a pass starts with its type and 24-bit size
+		if data.size() < 4:  # type byte and 24-bit size
 			return PackedByteArray()
 		match data[0]:
 			1: data = _rle(data)
@@ -82,7 +80,7 @@ static func _rle(data: PackedByteArray) -> PackedByteArray:
 			rep = kind - 1
 		var value := _at(src, pos)
 		pos += 1
-		if rep == 0 and pos > src.size():  # past the input with a zero count: no progress (garbage only)
+		if rep == 0 and pos > src.size():  # zero count past the input: no progress
 			return PackedByteArray()
 		for _r in rep:
 			if o >= length:
@@ -201,7 +199,7 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 				code = (code << 1) & 0xff
 				curwdt -= 1
 				k += 1
-				if k >= esclen:  # a code longer than any width: as the other checks, failure without an error
+				if k >= esclen:  # a code longer than any width
 					return PackedByteArray()
 				if curword < esc2[k]:
 					curword = (curword + esc1[k]) & 0xffff

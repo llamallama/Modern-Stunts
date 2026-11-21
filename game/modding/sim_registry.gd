@@ -1,87 +1,15 @@
 class_name SimRegistry
 extends RefCounted
-## The race simulation's plugin registry (not in the original; PluginHost.sim, feature "sim"): the
-## ported routines of CarSim and CarWheels as named entries a plugin replaces or wraps, the kinds of
-## race-wide entities (RaceState.entities: projectiles, oil slicks) and car attachments, plugin state
-## objects the state copies keep (StateCopy), and the car_data filter. With nothing registered and no
-## sim hook joined, for_race gives null and the race runs the original's routines by direct calls
-## (vanilla, bit for bit). No flags or env vars.
-##
-## Routines (ROUTINES; one table per group): name -> {group, args, returns, reads, writes, wired}.
-## Each has a default (_default_<name>: the port's own routine, called directly). A plugin's
-##   replace(name, fn): fn takes the entry's args and returns its result; the original does not run.
-##   wrap(name, fn, order): fn takes the entry's args then `original` (a Callable of the same args,
-##     the layer below: the original or an earlier wrap) and returns the result, calling original or not.
-## Layers by order, then the order joined: the first is closest to the original, each later one wraps
-## it; a replace drops the layers below it (a warning when there are any). An entry not wired yet
-## (wired false) takes the plugin's function and warns: it runs nothing until its group wires it.
-## A replace or wrap makes the plugin a sim plugin. Routines run in the fixed tick: deterministic,
-## integer arithmetic as the original's, no clock or unseeded randomness. They read and write the car
-## (CarSim, or CarWheels with its `sim`) as the original's CARSTATE: the "reads" and "writes" below are
-## the contract each entry keeps (a replacement writes what it lists, so the rest of the tick reads
-## what it expects).
-## Wiring an entry (the pattern of update_car_speed): its call site in CarSim / CarWheels calls
-## `plugins.<name>.call(<args>)` when `plugins` (the car's SimPlugins) is not null, else the routine
-## directly; SimPlugins has a Callable var of that name (resolve); `wired` true here.
-##
-## Entities (add_entity_kind) and attachments (add_attachment_kind): kinds with their defaults and
-## callables (tick, hit, node); the race's instances are plain Dictionaries in RaceState.entities and
-## CarSim.attachments, kept by the state copies (SimPlugins: spawn, attach and how they are stepped).
-## State (register_state): objects whose script variables the state copies keep beside the race's
-## (StateCopy), so a replay jump, a rewind and Restart put them back.
-##
-## The order of one racing tick (Race.step; the start sequence and the wait at the line run none):
-##   stage / routine                 cars           when
-##   sim_before_player               -              each racing tick, the frame counted
-##   update_car_speed                player         player_op (not for a crashed player at rest:
-##                                                  player_op then returns before anything)
-##   upd_statef20_from_steer_input   player only    player_op (the opponent steers in opponent_op)
-##   update_grip                     player         player_op; called every tick, but off the ground
-##                                                  (no wheel on a surface) it only clears
-##                                                  front_wheel_angle and sliding
-##   wheel_pass (per wheel, again    player         update_player_state (CarWheels.move); each pass
-##     from wheel 0 when one                        may call plane_move, cross_plane, push_out, land
-##     returns true), suspension                    and wall; suspension per wheel after the passes
-##   hit_objects                     player         after the wheels (touches, car_car_speed_adjust,
-##                                                  collides, crash); not in the intro's drive
-##   finish_check                    player         TrackGuide.tail, after update_player_state
-##   update_car_speed, update_grip,  opponent       opponent_op, in that order, then its finish_check
-##     wheels as above, hit_objects
-##   sim_after_opponent              -              after opponent_op (after player_op without one)
-##   sim_after_camera                -              after the camera's follow step (sub_2298C)
-##   grip countdown, entities,       -              tick_end, after the debris: CarSim.set_grip's
-##     attachments, sim_tick_end                    ticks, then each entity's tick, move, contacts
-##   sim_event                       -              this tick's events, then audio_carstate
-## crash runs wherever a check fires (a wall, a landing, an object, the finish, the water).
-##
-## Skid and sliding (CarSim; the sound reads them after the tick, audio_carstate and audio_unk3):
-##   skid (field_CF), bits   set by                                 sound
-##     1     the engine runs  player_op / opponent_op each tick (0    the engine on (audio_op_unk) or
-##                            for a crashed car that has stopped)    off (audio_function2) on a change
-##     2     tyres on road    update_grip while sliding, not         the road skid (audio_op_unk5)
-##                            crashed, some wheel on ROAD
-##     4     tyres off road   the same with no wheel on ROAD         the off-road skid (audio_op_unk6)
-##                                                                   (neither 2 nor 4: audio_op_unk7
-##                                                                   stops the skid sound)
-##     0x10  a wall           wall                                   the wall hit (audio_op_unk4)
-##     0x20  a hard landing   land (a fall above 0xFA)               the landing bump (audio_op_unk3)
-##   0x10 and 0x20 go out as a RaceState.SOUND_HIT event at the end of update_player_state.
-##   sliding (car_slidingFlag): update_grip's demanded grip above the given grip (the player's; the
-##   opponent's is kept, false, unless a plugin's set_grip scale is on: then it slides the same way,
-##   not the original's); it makes the slip's speed loss and skid's 2 / 4, and the opponent never
-##   advances its guide point on a sharp angle while it is set. slip (field_42) is the slide's cut
-##   of the wheel angle, used up within update_grip; wheel_angle36 is the direction of travel off the
-##   body's (eased back by 15/16 each grounded tick), angle_z the body's turn in a large slide.
-##   A plugin making a car skid: CarSim.set_grip (a lower given grip: it slides when it turns), maybe
-##   a turn of wheel_angle36 (a car-car hit does that), rather than faking the steering.
+## The race simulation's plugin registry (feature "sim"); empty, the race is the
+## original's. docs/plugins/simulation.md has the API.
 
-## speed_steer_grip: update_car_speed, upd_statef20_from_steer_input, update_grip (CarSim.player_op,
-## opponent_op).
+## Wire a routine as update_car_speed is: its CarSim call site, a SimPlugins var
+## (resolve) and `wired` here. speed_steer_grip: player_op's and opponent_op's.
 const SPEED_STEER_GRIP := {
 	"update_car_speed": {
 		"args": "car: CarSim, input: int", "returns": "void", "wired": true,
 		"doc": "update_car_speed (CarSim._update_speed): gearbox, knob, speed from gravity, air, engine or brakes",
-		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), state.fps, state.top_speed",
+		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), state.fps, state.top_speed",
 		"writes": "speed, speed2, last_speed, last_rpm, currpm, current_gear, changing_gear, gear_ratio, gear_ratio_shr8, knob, knob_target, gear_timer, engine_limiter_timer, is_braking, is_accelerating, speed_diff, state.top_speed (player_op then copies last_rpm, speed, gear_ratio to state.residue_grip[0..2])",
 	},
 	"upd_statef20_from_steer_input": {
@@ -97,7 +25,7 @@ const SPEED_STEER_GRIP := {
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
 }
-## crash_finish: update_crash_state, the start / finish line checks, the solid objects, signs and gate.
+## crash_finish: update_crash_state, finish line, solid objects, signs, gate.
 const CRASH_FINISH := {
 	"crash": {
 		"args": "car: CarSim, kind: int, why: String", "returns": "void", "wired": true,
@@ -118,7 +46,7 @@ const CRASH_FINISH := {
 		"writes": "touching, wheel_angle36, state.signs_hit, state.debris, the pose (wheels.undo_pose), crash; the car-car steps (walls_cars) for a touch",
 	},
 }
-## wheels_planes: CarWheels' wheel pass, the plane moves and crossings, the suspension, the landing.
+## wheels_planes: CarWheels' wheel pass, plane moves, suspension and landing.
 const WHEELS_PLANES := {
 	"wheel_pass": {
 		"args": "w: CarWheels, i: int", "returns": "bool (a wall moved the wheels: the pass starts again)", "wired": true,
@@ -151,7 +79,7 @@ const WHEELS_PLANES := {
 		"writes": "sim.skid (0x20), crash(1), sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)",
 	},
 }
-## walls_cars: the wall crossing, the push out of a plane, and the car-car collision steps.
+## walls_cars: the wall crossing, the push out of a plane, car-car collisions.
 const WALLS_CARS := {
 	"wall": {
 		"args": "w: CarWheels, hit: TrackMap.Hit, i: int", "returns": "bool (it stopped the wheels: the pass starts again)", "wired": true,
@@ -188,7 +116,7 @@ const WALLS_CARS := {
 const GROUPS := {"speed_steer_grip": SPEED_STEER_GRIP, "crash_finish": CRASH_FINISH, "wheels_planes": WHEELS_PLANES, "walls_cars": WALLS_CARS}
 
 var host: PluginHost
-## Routine name -> [[order, sequence, Callable, owner id, replace], ...], sorted.
+## Routine -> [[order, sequence, Callable, owner, replace], ...], sorted.
 var _layers := {}
 var _sequence := 0
 ## Entity and attachment kinds: kind -> spec (with "owner").
@@ -196,13 +124,15 @@ var entity_kinds := {}
 var attachment_kinds := {}
 ## [object, owner id]: plugin state the state copies keep.
 var states: Array = []
+## drive_opponent's {fn, owner, entry}, {} without.
+var opponent_driver := {}
 
 
 func _init(plugin_host: PluginHost = null) -> void:
 	host = plugin_host
 
 
-## The entry `routine` (its group's table entry with "group"), {} when there is none.
+## Its group's table entry plus "group"; {} when there is none.
 static func routine(routine_name: String) -> Dictionary:
 	for group: String in GROUPS:
 		if GROUPS[group].has(routine_name):
@@ -212,7 +142,6 @@ static func routine(routine_name: String) -> Dictionary:
 	return {}
 
 
-## Every routine's name, in the groups' order.
 static func routine_names() -> PackedStringArray:
 	var out := PackedStringArray()
 	for group: String in GROUPS:
@@ -221,12 +150,11 @@ static func routine_names() -> PackedStringArray:
 	return out
 
 
-## Routine `routine_name` replaced by `fn` (same args, returns its result), for plugin `owner`.
 func replace(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	return _join(routine_name, fn, order, owner, true)
 
 
-## Routine `routine_name` wrapped by `fn` (its args, then the original as a Callable), for `owner`.
+## `fn` gets the routine's args, then the layer below as a Callable.
 func wrap(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	return _join(routine_name, fn, order, owner, false)
 
@@ -250,7 +178,7 @@ func _join(routine_name: String, fn: Callable, order: int, owner: String, is_rep
 	return true
 
 
-## Layer `fn` taken off routine `routine_name` (the others kept); false when it has no such layer.
+## False when `fn` is no layer of the routine.
 func unjoin(routine_name: String, fn: Callable) -> bool:
 	var layers: Array = _layers.get(routine_name, [])
 	var kept := layers.filter(func(e: Array) -> bool: return e[2] != fn)
@@ -263,7 +191,6 @@ func unjoin(routine_name: String, fn: Callable) -> bool:
 	return true
 
 
-## Plugin `owner` has a routine layer, an entity or attachment kind or a state object here.
 func owns(owner: String) -> bool:
 	for routine_name: String in _layers:
 		if _layers[routine_name].any(func(e: Array) -> bool: return e[3] == owner):
@@ -272,10 +199,12 @@ func owns(owner: String) -> bool:
 		for kind: String in table:
 			if table[kind].get("owner", "") == owner:
 				return true
+	if opponent_driver.get("owner", "") == owner:
+		return true
 	return states.any(func(e: Array) -> bool: return e[1] == owner)
 
 
-## Takes plugin `owner`'s layers off every routine (its kinds and state stay, as registry entries do).
+## Layers only: kinds, states and the opponent driver stay (unload_owner).
 func remove_owner(owner: String) -> void:
 	for routine_name in _layers.keys():
 		_layers[routine_name] = _layers[routine_name].filter(func(e: Array) -> bool: return e[3] != owner)
@@ -283,8 +212,7 @@ func remove_owner(owner: String) -> void:
 			_layers.erase(routine_name)
 
 
-## Everything plugin `owner` registered gone (switched off, PluginHost.switch): its layers, its entity
-## and attachment kinds, its state objects.
+## Everything `owner` registered, when it is switched off.
 func unload_owner(owner: String) -> void:
 	remove_owner(owner)
 	for table: Dictionary in [entity_kinds, attachment_kinds]:
@@ -292,9 +220,11 @@ func unload_owner(owner: String) -> void:
 			if table[kind].get("owner", "") == owner:
 				table.erase(kind)
 	states = states.filter(func(e: Array) -> bool: return e[1] != owner)
+	if opponent_driver.get("owner", "") == owner:
+		opponent_driver = {}
 
 
-## Routine `routine_name` as the race calls it: the default, or the plugins' layers over it.
+## The default with the layers over it; a replace drops the layers below it.
 func resolve(routine_name: String) -> Callable:
 	var fn := Callable(self, "_default_" + routine_name)
 	var layers: Array = _layers.get(routine_name, [])
@@ -309,7 +239,6 @@ func resolve(routine_name: String) -> Callable:
 	return fn
 
 
-## Some routine has a layer.
 func routines_changed() -> bool:
 	for routine_name: String in _layers:
 		if not _layers[routine_name].is_empty():
@@ -317,29 +246,18 @@ func routines_changed() -> bool:
 	return false
 
 
-## An entity kind (RaceState.entities; SimPlugins.spawn): spec {radius (world units, 0: never
-## touches), damage (per contact), ttl (ticks, 0 forever), once (gone after its first contact),
-## ignore_owner (ticks the car that spawned it passes through it, -1 always, 0 never),
-## tick: Callable(entity: Dictionary, race: Race) each racing tick before it moves by its vel,
-## hit: Callable(entity, car: CarSim, race[, owner: CarSim or null]) on each tick of a contact,
-## node: Callable(entity) -> Node3D for the view (PluginViews places it each picture), update:
-## Callable(entity, node: Node3D, frame: Dictionary) each picture once it is placed (a fade, a
-## shrink: view only, the entity a read-only copy)}. A sim registration.
+## Kinds of RaceState.entities (SimPlugins.spawn); ENTITY_KEYS lists the spec.
 func add_entity_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 	return _add_kind(entity_kinds, "entity", kind, spec, owner)
 
 
-## An attachment kind (CarSim.attachments; SimPlugins.attach): spec {mount: Vector3i (car-local world
-## units: x right, y up, z forward), radius, damage, once (as an entity's, against the other cars),
-## tick: Callable(attachment: Dictionary, car: CarSim, race: Race), hit: Callable(attachment, owner:
-## CarSim, car: CarSim, race), node: Callable(attachment) -> Node3D drawn at the mount on the car,
-## update: Callable(attachment, node: Node3D, frame: Dictionary) each picture, as an entity's}.
+## Kinds of CarSim.attachments (SimPlugins.attach); `mount` is car-local world
+## units, x right, y up, z forward.
 func add_attachment_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 	return _add_kind(attachment_kinds, "attachment", kind, spec, owner)
 
 
-## The keys an entity kind's and an attachment kind's spec may have, and their types (warned
-## otherwise, PluginHost.warn_spec).
+## The kinds' spec keys and types (PluginHost.warn_spec warns otherwise).
 const _NUMBER := [TYPE_INT, TYPE_FLOAT]
 const ENTITY_KEYS := {"radius": _NUMBER, "damage": _NUMBER, "ttl": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
 	"ignore_owner": _NUMBER, "tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
@@ -360,8 +278,7 @@ func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, 
 	return true
 
 
-## `object`'s script variables kept by the race's state copies (StateCopy) beside the race's own, in
-## the order registered: plain values (numbers, vectors, arrays and dictionaries of them).
+## StateCopy keeps `object`'s script variables, which must be plain values.
 func register_state(object: Object, owner := "") -> void:
 	owner = PluginHost.owner_or(owner)
 	for entry: Array in states:
@@ -371,23 +288,48 @@ func register_state(object: Object, owner := "") -> void:
 	_mark(owner, "keeps race state")
 
 
-## The race's plugin side (SimPlugins), or null with nothing registered and no sim hook or sim_event
-## joined: the vanilla race.
+## `fn(race) -> int` is the input byte each racing tick, built from plugin_bits,
+## never the keys. One plugin at a time.
+func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not opponent_driver.is_empty() and opponent_driver["owner"] != owner:
+		push_warning("%sthe opponent's car is driven by %s already; not taken." % [_tag(owner), opponent_driver["owner"]])
+		return false
+	opponent_driver = {"fn": fn, "owner": owner, "entry": entry}
+	_mark(owner, "drives the opponent's car")
+	return true
+
+
+func drives_opponent() -> bool:
+	return not opponent_driver.is_empty()
+
+
+## drive_opponent's menu entry with its defaults ({} without): text, stand_in,
+## starts_race, heard_as_player, starts_swapped, picture
+## (OpponentMenu.entry_picture).
+func opponent_entry() -> Dictionary:
+	if opponent_driver.is_empty():
+		return {}
+	var entry: Dictionary = {"text": "", "stand_in": 1, "starts_race": false, "heard_as_player": false, "starts_swapped": false}
+	entry.merge(opponent_driver.get("entry", {}), true)
+	entry["stand_in"] = clampi(int(entry["stand_in"]), 1, OpponentMenu.DRIVERS)
+	return entry
+
+
+## Null with nothing registered and no sim hook or sim_event: the vanilla race.
 func for_race() -> SimPlugins:
 	if not active():
 		return null
 	return SimPlugins.new(self)
 
 
-## Anything for the race: a routine layer, a kind, a state, a sim hook or sim_event joined.
 func active() -> bool:
 	return changes_race() or (host != null and host.joined("sim_event"))
 
 
-## Something that can change the race, whoever registered it: a routine layer, a kind, a state or a
-## sim hook joined (not sim_event, which only notifies). EvalScreen: no high score then.
+## Not sim_event, which only notifies. EvalScreen enters no high score then.
 func changes_race() -> bool:
-	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty():
+	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty() or drives_opponent():
 		return true
 	if host == null:
 		return false
@@ -397,8 +339,7 @@ func changes_race() -> bool:
 	return false
 
 
-## The car_data filter for a race's car (`role` "player" or "opponent"): `data` through each
-## callable; one that changes a value makes its plugin a sim plugin. Returns the values to race with.
+## A callable that changes a value makes its plugin a sim plugin.
 func filter_car(data: CarData, car_id: String, role: String) -> CarData:
 	if host == null or not host.joined("car_data"):
 		return data
@@ -417,12 +358,12 @@ func filter_car(data: CarData, car_id: String, role: String) -> CarData:
 	return data
 
 
-## Everything let go (PluginHost.shutdown).
 func clear() -> void:
 	_layers = {}
 	entity_kinds = {}
 	attachment_kinds = {}
 	states = []
+	opponent_driver = {}
 
 
 func _mark(owner: String, why: String) -> void:

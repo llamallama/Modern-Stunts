@@ -1,6 +1,6 @@
 extends HeadlessTool
-## Runs the original's track_setup on every file in tracks/validation/ and prints
-## its verdict. A track that does not print "ok" would be refused by the game.
+## The original's track_setup on every file in tracks/validation/; a track
+## that does not print "ok" would be refused by the game.
 
 const ERRORS := ["ok", "no_sf", "int_err", "many_sf", "elem_mism", "wrong_way", "many_elem", "no_path", "many_path", "no_runway", "long_jump", "terr_mism", "elem_wat", "elem_stsl", "elem_ansl"]
 

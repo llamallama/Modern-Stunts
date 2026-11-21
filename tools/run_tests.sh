@@ -1,19 +1,6 @@
 #!/bin/bash
-# Runs the headless checks against the original's code. Usage: [ONLY=regex] tools/run_tests.sh [full]
-#   default: track check, interpreter tests (BtoVm and the C++ one), camera test, player_op tail test (default track and
-#            V01ROAD), physics test on the default track, the gate/sign/map-edge drives and four elements,
-#            the car-car collisions, the 3D intro's drive, one opponent driver for 500 ticks, the first 5
-#            corpus replays against the original's dumps (when tools/replay_corpus.sh has set them up; a few
-#            minutes), the leak check (test_leaks.gd: the same race and intro six times), the plugin switch
-#            check (test_plugins.gd) and the bad file check (test_bad_files.gd);
-#   full:    also every opponent driver for 1500 ticks, one to its finish, every element, every terrain id and
-#            random drives on all tracks (hours).
-# ONLY=regex runs only the tests whose names match (e.g. ONLY="physics|camera"; the names are the job lines below).
-# Every test runs in one container (started and imported once, podman exec per test), JOBS at once (default
-# LOAD_MAX), leaving HEADROOM threads free (tools/headroom.sh).
-# Each test has TIME_LIMIT seconds (default 1800, full 14400) and fails when it runs longer; a tool also fails on
-# any engine or script error it logs (game/tools/headless_tool.gd).
-# STUNTS_DIR is the original game folder (default ~/Downloads/stunts). Run from anywhere.
+# [ONLY=regex] tools/run_tests.sh [full]: the headless checks against the
+# original's code, in one container; env vars and tests in docs/tools.md
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 IMAGE=docker.io/barichello/godot-ci:4.7.2
@@ -63,6 +50,7 @@ job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
 job leaks test_leaks.gd
 job plugins test_plugins.gd
+job core_names check_core_names.gd
 job bad_files test_bad_files.gd
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" != full ]; then

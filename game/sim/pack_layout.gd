@@ -1,16 +1,12 @@
 class_name PackLayout
 extends RefCounted
-## A resource as the original holds it in memory, bytes past its end included: file_decomp unpacks in
-## place (the packed file read to the end of a buffer of the unpacked size plus 4 paragraphs, each pass
-## written from the start, a pass's output moved to the end for the next), so the bytes after the
-## resource are what the passes left there. load_opponent_data reads its route costs as sped[element],
-## up to 255 bytes on from the 16-byte chunk. Chocolate Stunts' file_decomp_internal with tail_bytes
-## (file_decomp.c), byte for byte, overshoots included; an unpacked .RES gets zeros after it.
+## A resource in memory with the passes' leftovers after it, which sped[element]
+## reads. Chocolate's file_decomp_internal with tail_bytes, overshoots included.
 
 const PARAGRAPH := 16
 
 
-## `path`'s bytes as loaded with `tail` extra bytes kept (file_load_resfile_with_tail).
+## file_load_resfile_with_tail: `path`'s bytes plus `tail` bytes after them.
 static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	var raw := GameFiles.read(path)
 	if path.to_upper().ends_with(".RES") or raw.size() < 4:
@@ -20,8 +16,8 @@ static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	return unpack_with_tail(raw, tail)
 
 
-## Empty on failure: `raw` shorter than 4 bytes, or larger than the buffer the original reads it into (its
-## stated size plus 4 paragraphs), or a pass that would move its output before the buffer's start.
+## Empty when `raw` is under 4 bytes or overflows its buffer (stated size + 4
+## paragraphs), or a pass would move its output before the buffer's start.
 static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
 	if raw.size() < 4:
 		return PackedByteArray()
@@ -62,13 +58,13 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 	return buf
 
 
-## file_paras: whole paragraphs for `length` bytes (LegacyLayout uses it too).
+## file_paras: whole paragraphs for `length` bytes.
 static func paragraphs(length: int) -> int:
 	return (length + PARAGRAPH - 1) / PARAGRAPH
 
 
-## file_relocate_decomp_output: the pass's output, whole paragraphs, moved to the buffer's end; -1 when
-## it is longer than the buffer (garbage only).
+## file_relocate_decomp_output: output moved to the buffer's end; -1 when it
+## is longer than the buffer.
 static func _relocate(buf: PackedByteArray, decomp: int, length: int) -> int:
 	var paras := paragraphs(length)
 	var to := (decomp - paras) * PARAGRAPH
@@ -125,7 +121,7 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				src += 1
 				if cur == esc:
 					break
-				if src > buf.size():  # unterminated past the input: zeros forever (garbage only)
+				if src > buf.size():  # unterminated past the input: zeros forever
 					return dst - start
 				_store(buf, dst, cur)
 				dst += 1
@@ -169,7 +165,7 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 			rep = (code - 1) & 0xFF
 			cur = _byte(buf, src)
 			src += 1
-		if rep == 0 and src > buf.size():  # past the input with a zero count: no progress (garbage only)
+		if rep == 0 and src > buf.size():  # zero count past the input: no progress
 			return
 		while rep > 0:
 			rep -= 1

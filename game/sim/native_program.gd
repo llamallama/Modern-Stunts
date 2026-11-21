@@ -1,10 +1,10 @@
 class_name NativeProgram
 extends RefCounted
-## BtoData's translated program, jump tables and driver offsets packed into ints for the C++
-## interpreter (native/src/bto_core.h: NativeSound, NativeTrack), once per run. An instruction is
-## RECORD ints: opcode, bits, then the destination and the source as kind, a, b, c, d (kind -1 none,
-## 0 register, 1 immediate, 2 memory, 3 pc, 4 table index and register, 5 native index).
+## BtoData's program, jump tables and driver offsets packed as ints once,
+## for the C++ VM (native/src/bto_core.h: NativeSound, NativeTrack).
 
+# opcode, bits, then dest and source as kind, a, b, c, d (kind -1 none,
+# 0 register, 1 immediate, 2 memory, 3 pc, 4 table and register, 5 native)
 const RECORD := 12
 
 static var _program := PackedInt32Array()
@@ -14,8 +14,8 @@ static var _tables: Array = []
 static var _drivers := {}  # name -> offset, pc pairs
 
 
-## Gives `native` (a NativeSound) the memory of a sound BtoVm and BtoData's program, with the sound driver
-## `driver` (BtoData.DRIVERS).
+## Gives a NativeSound a sound BtoVm's memory and the program with `driver`
+## (a BtoData.DRIVERS key).
 static func load_into(native: Object, driver := "ad15") -> void:
 	var vm := BtoVm.new()
 	var mem := vm.mem
@@ -24,8 +24,8 @@ static func load_into(native: Object, driver := "ad15") -> void:
 	load_program(native, driver)
 
 
-## Gives `native` (a NativeSound or NativeTrack, its memory already set) BtoData's program, jump
-## tables, the offsets of the sound driver `driver` (BtoData.DRIVERS) and the helpers' tables.
+## Gives a NativeSound or NativeTrack (memory already set) the program, jump
+## tables, `driver`'s offsets and the helpers' tables.
 static func load_program(native: Object, driver := "ad15") -> void:
 	if _program.is_empty():
 		_load_table_names()
@@ -43,7 +43,7 @@ static func load_program(native: Object, driver := "ad15") -> void:
 	native.set_helpers(PackedInt32Array(BtoVm.SINTAB), BtoData.SYMBOLS["atantable"], BtoData.SYMBOLS["audio_filetemp"])
 
 
-## Packs `program` (BtoData.PROGRAM's form); the native names it calls are added to `natives`.
+## Packs `program` (BtoData.PROGRAM's form); natives it calls join `natives`.
 static func pack(program: Array, natives: PackedStringArray) -> PackedInt32Array:
 	_load_table_names()
 	var out := PackedInt32Array()
@@ -58,7 +58,7 @@ static func pack(program: Array, natives: PackedStringArray) -> PackedInt32Array
 	return out
 
 
-## The jump tables' names in BtoData.TABLES' order (a table operand's index), once.
+## Jump table names in BtoData.TABLES' order: a table operand's index.
 static func _load_table_names() -> void:
 	if _table_names.is_empty():
 		_table_names = BtoData.TABLES.keys()

@@ -13,7 +13,7 @@ enum Op {
 	CALLNEAR, ROL, REPMOVSB,
 };
 
-// the natives the sound code calls (BtoVm._call), and the maths ones that are easy to have here
+// the natives the sound code calls (BtoVm._call), and the easy maths ones
 enum Native {
 	N_UNKNOWN, N_SIN, N_COS, N_POLAR_ANGLE, N_POLAR_RADIUS, N_LMUL, N_LDIV, N_ULDIV, N_COMPARE_DS_SS,
 	N_TIMER_REG, N_TIMER_REMOVE, N_NOTHING, N_REPLAY_UNK2, N_FATAL, N_TOUPPER, N_MAKE_FILENAME,
@@ -649,7 +649,7 @@ void BtoCore::call(const BtoOperand &target) {
 			}
 			break;
 		case N_REPLAY_UNK2:
-			pop();  // called as `push cs; call near ptr`: its retf would take that word off the stack
+			pop();  // called as `push cs; call near ptr`: the retf's word
 			break;
 		case N_FATAL:
 			error("original fatal_error: " + string_at(r16(sp)));

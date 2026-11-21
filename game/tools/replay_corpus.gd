@@ -1,16 +1,6 @@
 extends HeadlessTool
-## Replay corpus check: plays replay files through the port's Race (as TrackView sets up a loaded replay)
-## and compares the result with the original's own state, the .BIN dumps of Chocolate Stunts' repldump
-## (u16 game_recordedframes, then the raw 0x460-byte GAMESTATE after every update_gamestate).
-## Env: RPLS (the replays' zip), BINS (the dumps' zip, NNNN.BIN for NNNN.rpl), COUNT (the first N in name
-## order, default all) or NAMES (comma-separated, without extension), SHARD/SHARDS (every SHARDS-th of
-## those from SHARD, for parallel runs). One line per replay as it ends: ok, DIFFERS (the first tick whose
-## player or opponent position differs, and the end values) or skipped (why).
-## PLUGINS: unset, the vanilla race (plugins null); "path", every routine and stage through SimPlugins
-## with nothing registered (the plugin path's defaults); "all", or ids comma-separated, those of the
-## game's own plugins (res://plugins/) switched on, the others off, with their options' defaults, set up
-## as TrackView sets up a race (car_data filter, race options, for_race). The replays are vanilla, so
-## any difference is a plugin's (or the plugin path's) change to the race.
+## Replays through Race against the original's state dumps (repldump .BIN: u16
+## frame count, then the 0x460-byte GAMESTATE after every update_gamestate).
 
 const SIZE := 0x460
 const TRAV := 316
@@ -110,7 +100,7 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 	race.state.replaying = true
 	race.rpl = r.inputs
 	race.player.automatic = r.player_transmission != 0
-	# TrackView._reset_car: 210 units behind the start tile's centre, 36 to the left, waiting there
+	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
 	var col := 15
 	var row := 15
 	var angle := 512
@@ -166,7 +156,7 @@ func _pos_diff(bin: PackedByteArray, at: int, sim: CarSim, who: String) -> Strin
 	return "" if got == want else "%s %s (original %s)" % [who, str(got), str(want)]
 
 
-## PLUGINS's set up (see the header): "" when it is, else why not.
+## Sets up the plugins that PLUGINS names (docs/tools.md); returns "" or why not.
 func _setup_plugins(which: String) -> String:
 	if which == "":
 		return ""
