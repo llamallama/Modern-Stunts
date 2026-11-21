@@ -47,7 +47,7 @@ START=$(date +%s)
   for k in $(seq 0 $((SHARDS - 1))); do
     wait_slot
     podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD=$k -e SHARDS=$SHARDS \
-      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" "$CONTAINER" \
+      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" -e PLUGINS="${PLUGINS:-}" "$CONTAINER" \
       godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$k.txt" 2>&1 &
   done
   wait
