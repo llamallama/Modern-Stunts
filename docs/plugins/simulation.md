@@ -346,26 +346,29 @@ car ends while the second player's car still drives.
 
 ## Respawning a car
 
-`race.respawn(car)` puts a car back on the track during the race. The car stands still at the start
-of the path piece it last reached, facing along the path. Without a path, it stays where it is. The
-call undoes its crash and the race end that the crash started. Its path progress, penalty, damage,
-plugin data and scales stay. The call returns false when the race is over or the car has finished.
+`car.respawn_point()` returns where the car is now: its position, heading and path progress. Keep
+these points while the car drives. `race.respawn(car, point)` later puts the car back at one of
+them, standing still. The call undoes the car's crash and the race end that the crash started. The
+penalty, damage, plugin data and scales stay. The call returns false when the race is over or the
+car has finished.
 
 A player's crash ends the race after 4 seconds. To keep a crashed car's race from ending while it
 waits, set `car.respawns` to true in `sim_reset`. The race then waits for the car while it is crashed
 or in water. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
-from a sim hook, as `game/plugins/split_screen/` does 3 seconds after the crash:
+from a sim hook:
 
 ```gdscript
 func _sim_before_player(race: Race) -> void:
 	for car: CarSim in [race.player, race.opponent]:
 		var waited := race.state.game_frame - car.crash_frame
 		if race.waits_respawn(car) and waited >= 3 * race.state.fps:
-			race.respawn(car)
+			race.respawn(car, car.data_of(info.id)["point"])
 ```
 
-Put back every car with `respawns` set, because its race never ends until then. Declare the
-`respawn` feature in `requires`.
+Keep the points in `car.data_of(info.id)`, so that the state copies keep them. Take a point only
+while the car is on the ground and not sliding. `game/plugins/split_screen/` takes one on each new
+tile and respawns the car 3 tiles back. Put back every car with `respawns` set, because its race
+never ends until then. Declare the `respawn` feature in `requires`.
 
 ## car_data and track_point
 

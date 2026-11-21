@@ -164,8 +164,8 @@ func respawn_point() -> Dictionary:
 	return {"position": position, "heading": heading_units, "path": guide.place()}
 
 
-## Race.respawn: standing still at a respawn_point(), not crashed. The
-## penalty, damage and plugin data stay.
+## Stands the car still at a respawn_point() for Race.respawn, not crashed.
+## The penalty, damage and plugin data stay.
 func respawn(point: Dictionary) -> void:
 	position = point["position"]
 	heading_units = int(point["heading"]) & 0x3FF

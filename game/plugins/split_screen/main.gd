@@ -32,11 +32,11 @@ const HUMAN_INK := 0
 const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
 ## Seconds a crashed car waits before it respawns, with the respawn option on.
 const RESPAWN_SECONDS := 3
-## Tiles back a crashed car respawns, one more for each crash before it
-## reaches a new tile; the tiles kept; how far off (world units) the other
-## car must drive for a respawn there.
+## Tiles back a crashed car respawns, one more per crash before a new tile.
 const BACK_TILES := 3
+## Respawn points kept per car.
 const TRAIL := 16
+## World units the other car must be away from a respawn point.
 const CLEAR := 300
 ## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
@@ -258,8 +258,8 @@ func _sim_before_player(race: Race) -> void:
 				_stats.o_impact = 0
 
 
-## Each car's trail: a respawn point where it first drives on a new tile,
-## on the ground and not sliding.
+## Adds a respawn point to each car's trail where it first drives on a new
+## tile, on the ground and not sliding.
 func _keep_trail(race: Race) -> void:
 	for car: CarSim in [race.player, race.opponent]:
 		if not car.respawns or car.crash_state != 0 or not car.on_ground or car.sliding:
