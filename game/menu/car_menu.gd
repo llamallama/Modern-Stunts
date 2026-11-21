@@ -44,10 +44,14 @@ func _init(owner: Menus, opponent_type := 0, human_entry := {}) -> void:
 		_k_trans = "opp_transmission"
 
 
-## The controller lights follow the player's car, never the opponent's.
+## Tells the controller lights which car is being picked, and whose.
 func _show_picking(car: Array) -> void:
-	if opponent == 0 and menus.game != null and menus.game.controllers != null:
+	if menus.game == null or menus.game.controllers == null:
+		return
+	if opponent == 0:
 		menus.game.controllers.picking = car
+	else:
+		menus.game.controllers.picking_opponent = car
 
 
 ## Every car id found (StuntsData.car_ids, no limit), sorted as strcmp sorts.
