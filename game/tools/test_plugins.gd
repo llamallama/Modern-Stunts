@@ -45,6 +45,7 @@ func _run() -> void:
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
+	await _check_lights(_host.found[0])
 	_check_scales()
 	_check_respawn()
 	finish(1 if _bad else 0)
@@ -92,6 +93,24 @@ func _check_music(info: PluginInfo) -> void:
 	await _off(info)
 	var gone := not is_instance_valid(player) or player.is_queued_for_deletion()
 	_expect(waits and gone, "play_music: held after the music comes on %s, gone with its owner %s" % [waits, gone])
+
+
+## Outside a race a plugin's light colour waits and the default shows; the
+## colour goes with its owner, and quitting shows the default. Device 5 is fake.
+func _check_lights(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	pads._devices[5] = {}
+	pads.set_light(5, Color.MAGENTA, info.id)
+	pads._update_lights()
+	var waits: bool = pads._lights[5] == pads.default_light(5) and pads._light_overrides.has(5)
+	await _off(info)
+	pads.remove_owner(info.id)
+	var gone := not pads._light_overrides.has(5)
+	pads._lights[5] = Color.MAGENTA
+	pads.quit()
+	var reset: bool = pads._lights[5] == pads.default_light(5)
+	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
 
 
 ## A timed scale beats a lasting one set meanwhile, which follows when it ends.

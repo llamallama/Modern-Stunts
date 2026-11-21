@@ -32,6 +32,11 @@ const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick
 	"righty-", "righty+", "lefttrigger", "righttrigger"]
 
 const DATA := "res://input/controllers.json"
+## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
+## read a controller's own colour back, so these stand in for it.
+const DEFAULT_LIGHTS: Array[Color] = [Color(0, 0, 0.25), Color(0.25, 0, 0), Color(0, 0.25, 0),
+	Color(0.125, 0, 0.125), Color(0.125, 0.0625, 0), Color(0, 0.0625, 0.0625),
+	Color(0.0625, 0.0625, 0.0625)]
 
 var game: Game
 var input: InputRouter
@@ -43,6 +48,9 @@ var threshold := 0.5
 var user_bindings := {}
 var rumble_on := true
 var lights_on := true
+## [car id, paint] while a car menu shows the player's car, else []; the
+## lights show it.
+var picking := []
 var last_device := -1
 ## Nothing is fed while the Controls pages wait for a button.
 var capturing := false
@@ -60,6 +68,7 @@ var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
 var _light_overrides := {}
 var _car_lights := {}
+var _quit := false
 
 
 func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> void:
@@ -101,6 +110,9 @@ func quit() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 	stop_rumble()
+	_quit = true
+	for device: int in _devices:
+		_show_light(device, default_light(device))
 
 
 func race_event(hook: String) -> void:
@@ -234,19 +246,36 @@ func set_lights(on: bool) -> void:
 	_lights.clear()
 
 
-## Each light shows its player's car colour, or a plugin's; off leaves them
-## as they are (Godot cannot restore a controller's own colour).
+## A light shows its player's car colour or a plugin's in a race, and the car
+## being picked; elsewhere, and with Lights off, the controller's default.
 func _update_lights() -> void:
-	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
-	if menus == null or not lights_on:
+	if _quit:
 		return
-	var config := menus.config
-	var own := car_light(str(config["car"]), int(config["paint"]))
+	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
+	var racing := lights_on and menus != null and game.in_race()
+	var picked := lights_on and menus != null and not racing and picking.size() == 2
+	var own := Color.WHITE
+	if picked:
+		own = car_light(str(picking[0]), int(picking[1]))
+	elif racing:
+		own = car_light(str(menus.config["car"]), int(menus.config["paint"]))
 	for device: int in _devices:
-		var colour: Color = (_light_overrides[device] as Array).back()[0] if _light_overrides.has(device) else own
-		if _lights.get(device) != colour and Input.has_joy_light(device):
-			Input.set_joy_light(device, colour)
-		_lights[device] = colour
+		var colour := default_light(device)
+		if racing and _light_overrides.has(device):
+			colour = (_light_overrides[device] as Array).back()[0]
+		elif racing or picked:
+			colour = own
+		_show_light(device, colour)
+
+
+func default_light(device: int) -> Color:
+	return DEFAULT_LIGHTS[device % DEFAULT_LIGHTS.size()]
+
+
+func _show_light(device: int, colour: Color) -> void:
+	if _lights.get(device) != colour and Input.has_joy_light(device):
+		Input.set_joy_light(device, colour)
+	_lights[device] = colour
 
 
 ## `colour` null withdraws `owner`'s colour.
@@ -267,44 +296,58 @@ func remove_owner(owner: String) -> void:
 		set_light(device, null, owner)
 
 
-## car0's face colours weighted by area, raised to full brightness to show the
-## hue; white for a car that cannot be read, or before the menus.
+## car0's light colour; white for a car that cannot be read, or before the
+## menus.
 func car_light(id: String, paint: int) -> Color:
 	var menus: Menus = game.plugins.menus if game != null and game.plugins != null else null
 	if menus == null:
 		return Color.WHITE
 	var key := "%s/%d/%d" % [id, paint, GameFiles.version]  # a plugin's game files change cars
-	if _car_lights.has(key):
-		return _car_lights[key]
-	var colour := Color.WHITE
-	var dir := StuntsData.car_dir(menus.screen.data_dir, id)
-	var shape := StuntsData.load_car_chunk(dir, id, "car0")
-	var palette := menus.screen.palette
-	if shape != null and shape.num_paints > 0 and palette.size() >= 256:
-		var sum := Vector3.ZERO
-		var weight := 0.0
-		for prim: Dictionary in shape.prims:
-			var idx: PackedInt32Array = prim["indices"]
-			var type := int(prim["type"])
-			if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
-				continue  # particles, lines, spheres and wheels have no face to weigh
-			var material := int((prim["materials"] as PackedByteArray)[paint % shape.num_paints])
-			if material < MaterialColors.PATTERN_MASK.size() and int(MaterialColors.PATTERN_MASK[material]) == 0:
-				continue  # see-through
-			var area := 0.0
-			for k in range(1, idx.size() - 1):
-				area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
-			var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
-			var c := palette[index & 0xFF]
-			sum += Vector3(c.r, c.g, c.b) * area
-			weight += area
-		if weight > 0.0:
-			var mean := sum / weight
-			var top := maxf(mean.x, maxf(mean.y, mean.z))
-			if top > 0.0:
-				colour = Color(mean.x / top, mean.y / top, mean.z / top)
-	_car_lights[key] = colour
-	return colour
+	if not _car_lights.has(key):
+		var dir := StuntsData.car_dir(menus.screen.data_dir, id)
+		var shape := StuntsData.load_car_chunk(dir, id, "car0")
+		_car_lights[key] = shape_light(shape, paint, menus.screen.palette)
+	return _car_lights[key]
+
+
+## The paint job's colour on the most face area, a face counting once per other
+## colour it takes in other jobs; linear, as the LED is, at full brightness.
+static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArray) -> Color:
+	if shape == null or shape.num_paints == 0 or palette.size() < 256:
+		return Color.WHITE
+	var areas := {}
+	for prim: Dictionary in shape.prims:
+		var idx: PackedInt32Array = prim["indices"]
+		var type := int(prim["type"])
+		if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
+			continue  # particles, lines, spheres and wheels have no face to weigh
+		var materials: PackedByteArray = prim["materials"]
+		var others := -1
+		var seen := {}
+		for m in materials:
+			if not seen.has(m):
+				seen[m] = true
+				others += 1
+		if others == 0:
+			continue  # trim, the same in every paint job
+		var material := int(materials[paint % shape.num_paints])
+		if material < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[material] == 1 \
+				and MaterialColors.PATTERN_MASK[material] == 0:
+			continue  # see-through, as ShapeMesh reads it
+		var area := 0.0
+		for k in range(1, idx.size() - 1):
+			area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
+		var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
+		areas[index & 0xFF] = float(areas.get(index & 0xFF, 0.0)) + area * others
+	var best := Color.WHITE
+	var most := 0.0
+	for index: int in areas:
+		if areas[index] > most:
+			most = areas[index]
+			best = palette[index]
+	var c := best.srgb_to_linear()
+	var top := maxf(c.r, maxf(c.g, c.b))
+	return Color(c.r / top, c.g / top, c.b / top) if top > 0.0 else Color.WHITE
 
 
 func set_rumble(on: bool) -> void:

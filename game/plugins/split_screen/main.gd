@@ -178,8 +178,8 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 		input.route_source(source, not_p1 if source == want else not_p2, info.id)
 
 
-## Player 2's controller lights in the opponent car's colour while Player 2 is
-## picked on the opponent menu, else dark.
+## In a race, Player 2's controller lights in the opponent car's colour while
+## Player 2 is picked on the opponent menu, else dark.
 func _p2_light() -> void:
 	var controllers: Controllers = game.controllers if game != null else null
 	var menus: Menus = host.menus if host != null else null

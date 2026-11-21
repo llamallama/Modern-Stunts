@@ -81,7 +81,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once
   - Full screen on / off from Options → Graphics or F11 (remappable)
   - Every key, mouse button and controller input as named, remappable actions; the original's keyboard codes with the defaults
-  - Game controllers: PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro; menus, track editor, rumble
+  - Game controllers: PS4, PS5, Xbox 360 to Series, Switch Pro and Switch 2 Pro; menus, track editor, rumble, lights in the car's colour
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins
 - Plugins
   - Plugin host (PluginHost, API version 1): plugin.cfg manifests, GDScript entry scripts, named features, contract checks warned about at load
