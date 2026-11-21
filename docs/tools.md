@@ -130,6 +130,11 @@ output. Then compare the two folders with `tools/compare_pictures.sh`.
 `B`. It compares the sizes first, then the pixels with ffmpeg. It prints `MISSING`, `SIZE` and `DIFF`
 lines and a count, and exits 1 when anything differs.
 
+- `JOBS`: the shards that run at once, default `LOAD_MAX`. The script splits the pictures into four
+  times as many shards. A shard compares its pictures one after another, and ffmpeg decodes each
+  picture on one thread.
+- `SETTLE`: default 0 here, because one comparison takes a fraction of a second.
+
 ### tools/screen_check.sh
 
 `tools/screen_check.sh BUILD [OUTDIR]` drives a debug build through the title pictures, the 3D intro
