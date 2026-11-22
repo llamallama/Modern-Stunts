@@ -26,6 +26,8 @@ var models: ViewRegistry
 var plugin_models: Array[Node3D] = []
 ## Null without plugin pieces.
 var pieces: PieceMap
+## Row * Track.SIZE + col -> [{node, shape_name, paint}] of that tile's element.
+var _drawings := {}
 
 
 func _init(parent: Node3D) -> void:
@@ -113,11 +115,12 @@ func _build_items() -> void:
 			var piece := pieces.anchored(col, row) if pieces != null else {}
 			if _plugin_model(false, id, item_at(col, row), terrain, col, row, obj[1], height, obj[4], piece):
 				continue  # the plugin's model replaces the element and its overlay
-			_add_object(obj, col, row, height)
+			var tiles := _element_tiles(obj[4], col, row)
+			_add_object(obj, col, row, height, tiles)
 			var overlay: int = obj[2]
 			if overlay != 0:
 				# e.g. a road under the finish line; same height, or seams show
-				_add_object(_overlay_object(overlay), col, row, height)
+				_add_object(_overlay_object(overlay), col, row, height, tiles)
 
 
 ## False when no plugin has a model. On a plugin piece's anchor its piece_model
@@ -160,7 +163,22 @@ func _build_hill_base(span: int, col: int, row: int) -> void:
 			place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT)
 
 
-func _add_object(obj: Array, col: int, row: int, height: float) -> void:
+## The tiles a span covers: the anchor, the one east and the row south.
+func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	for dc in (2 if span & 2 else 1):
+		for dr in (2 if span & 1 else 1):
+			tiles.append(Vector2i(col + dc, row - dr))
+	return tiles
+
+
+## The original's drawings of the element on a tile and its overlay, as
+## read-only {node, shape_name, paint}; [] for none or a plugin's model.
+func tile_drawings(col: int, row: int) -> Array:
+	return _drawings.get(row * Track.SIZE + col, [])
+
+
+func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vector2i] = []) -> void:
 	# multi-tile elements cover the tile east and the row south: centred on the
 	# shared corner
 	var span: int = obj[4]
@@ -171,8 +189,17 @@ func _add_object(obj: Array, col: int, row: int, height: float) -> void:
 	if span & 1:
 		z -= 0.5
 	var node := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
-	if obj[3] < 0 and node != null:
+	if node == null:
+		return
+	if obj[3] < 0:
 		_animated.append(placed[-1])
+	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
+	drawing.make_read_only()
+	for tile in tiles:
+		var key := tile.y * Track.SIZE + tile.x
+		if not _drawings.has(key):
+			_drawings[key] = []
+		_drawings[key].append(drawing)
 
 
 ## Height in original units. `unk`: ts_unk for the view sectors; 0 takes

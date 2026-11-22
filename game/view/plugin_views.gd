@@ -118,6 +118,19 @@ func jumped(from: int, to: int) -> void:
 	host.call_hook("replay_jump", [about])
 
 
+## The original's drawings of a tile's element and overlay, each as a
+## read-only {node, shape_name, paint, shape}; rows count from the south.
+func tile_drawings(col: int, row: int) -> Array:
+	var out := []
+	for drawing: Dictionary in _view.scenery.tile_drawings(col, row):
+		var copy := drawing.duplicate()
+		copy["shape"] = _view.data.shapes.get(drawing["shape_name"])
+		copy.make_read_only()
+		out.append(copy)
+	out.make_read_only()
+	return out
+
+
 ## Made once per picture; `keep` false makes a fresh one, for a plugin camera
 ## before the rest of the picture is updated.
 func frame(keep := true) -> Dictionary:
@@ -156,7 +169,7 @@ func frame(keep := true) -> Dictionary:
 		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
-		"root": root(), "overlay": overlay, "cars": cars, "steering_wheel": _steering_wheel(),
+		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

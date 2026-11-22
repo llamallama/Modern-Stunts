@@ -47,6 +47,7 @@ func _run() -> void:
 	await _check_music(_host.found[0])
 	await _check_lights(_host.found[0])
 	_check_scales()
+	_check_drawings()
 	_check_respawn()
 	finish(1 if _bad else 0)
 
@@ -127,6 +128,32 @@ func _check_scales() -> void:
 	car.count_scales()
 	var got := [during, after_one, car.power_scale, car.grip_scale]
 	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its
+## drawings, a bare tile has none.
+func _check_drawings() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	if not FileAccess.file_exists(dir.path_join("DEFAULT.TRK")):
+		return
+	var parent := Node3D.new()
+	var scenery := TrackScenery.new(parent)
+	var data := StuntsData.load_dir(dir)
+	scenery.setup(Track.load_file(dir.path_join("DEFAULT.TRK")), TrackMesh.new(data))
+	scenery.build()
+	var found := 0
+	var bare := 0
+	for row in Track.SIZE:
+		for col in Track.SIZE:
+			var drawings := scenery.tile_drawings(col, row)
+			var id := scenery.item_at(col, row)
+			if id != 0 and id < TrackScenery.FILLER_MIN and not drawings.is_empty():
+				var first: Dictionary = drawings[0]
+				found += 1 if first["node"] is MeshInstance3D and data.shapes.has(first["shape_name"]) else 0
+			elif id == 0 and drawings.is_empty():
+				bare += 1
+	_expect(found > 0 and bare > 0, "tile_drawings: %d element tiles, %d bare" % [found, bare])
+	parent.free()
 
 
 ## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on
