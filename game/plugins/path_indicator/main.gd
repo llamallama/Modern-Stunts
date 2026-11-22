@@ -1,7 +1,7 @@
 extends StuntsPlugin
 ## Path indicator plugin: after a crash, a spin or a wrong turn, each view tints
-## the road tile its car must reach next and floats an arrow over it until the
-## car gets there. Option always keeps a faint tint on that tile.
+## the road tile its car must reach next and puts a small arrow just above it
+## until the car gets there. Option always keeps a faint tint on that tile.
 
 const TINT := Color(0.8, 1.0, 0.25)
 const LOST := 0.55
@@ -14,7 +14,9 @@ const OFF_GRACE := 0.75
 const FADE_IN := 0.3
 const FADE_OUT := 0.5
 ## The arrow's tip above the road, in Godot units (a tile is 10.24).
-const ARROW_LIFT := 3.0
+const ARROW_LIFT := 0.5
+## The overlay the arrows draw on, below the other plugins' usual 10.
+const ORDER := 5
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
@@ -36,33 +38,17 @@ void fragment() {
 	ALPHA = strength * (0.8 + 0.2 * sin(time * 5.0));
 }
 """
-## Faces the camera but keeps the world's up, bobs, and draws over everything
-## so hills and buildings never hide it.
-const ARROW_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_mix, cull_disabled, depth_test_disabled, depth_draw_never;
-uniform vec3 tint;
-uniform float strength;
-uniform float time;
-void vertex() {
-	vec3 centre = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	vec3 side = cross(up, vec3(0.0, 0.0, 1.0));
-	side = length(side) > 0.01 ? normalize(side) : vec3(1.0, 0.0, 0.0);
-	float bob = 0.6 * sin(time * 3.0);
-	vec3 v = centre + side * VERTEX.x + up * (VERTEX.y + bob);
-	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
-	POSITION.x *= %s;
-}
-void fragment() {
-	ALBEDO = tint * COLOR.r;
-	ALPHA = strength;
-}
-"""
-## A down-pointing arrow, tip at the origin: head then shaft.
+## The arrow in the original's pixels, drawn as the HUD's sprites are:
+## X black, W white.
 const ARROW := [
-	Vector2(0.0, 0.0), Vector2(2.2, 2.8), Vector2(0.8, 2.8), Vector2(0.8, 6.0),
-	Vector2(-0.8, 6.0), Vector2(-0.8, 2.8), Vector2(-2.2, 2.8),
+	"..XXX..",
+	"..XWX..",
+	"..XWX..",
+	"XXXWXXX",
+	"XWWWWWX",
+	".XWWWX.",
+	"..XWX..",
+	"...X...",
 ]
 
 const RoadMesh := preload("road_mesh.gd")
@@ -71,7 +57,7 @@ const RoadMesh := preload("road_mesh.gd")
 class Seat:
 	extends RefCounted
 	var view_root := 0
-	## Path piece -> {nodes, material, alpha, arrow, arrow_material, arrow_alpha}.
+	## Path piece -> {nodes, material, alpha, arrow, point, arrow_alpha}.
 	var pieces := {}
 	var lost := false
 	## While lost: the piece the car was on and the pieces that end it.
@@ -89,8 +75,7 @@ var _seats: Array[Seat] = [Seat.new(), Seat.new()]
 ## "shape/paint" -> ArrayMesh, shared by the seats; null for no road.
 var _meshes := {}
 var _shader: Shader
-var _arrow_shader: Shader
-var _arrow_mesh: ArrayMesh
+var _arrow_texture: ImageTexture
 
 
 func _plugin_unloading() -> void:
@@ -216,9 +201,7 @@ func _show(s: Seat, f: Dictionary, targets: Dictionary, dt: float) -> void:
 		e.material.set_shader_parameter("time", time)
 		for node: MeshInstance3D in e.nodes:
 			node.visible = e.alpha > 0.001
-		e.arrow_material.set_shader_parameter("strength", e.arrow_alpha)
-		e.arrow_material.set_shader_parameter("time", time)
-		e.arrow.visible = e.arrow_alpha > 0.001
+		_place_arrow(e, f)
 
 
 static func _fade(alpha: float, goal: float, dt: float) -> float:
@@ -249,17 +232,40 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	if nodes.is_empty():
 		return {}
 	var centre: Vector2 = e.centre * ShapeMesh.SCALE
-	var arrow := MeshInstance3D.new()
-	arrow.mesh = _arrow()
-	var arrow_material := _arrow_material()
-	arrow.material_override = arrow_material
-	arrow.position = Vector3(centre.x, height + ARROW_LIFT, -centre.y)
+	var arrow := TextureRect.new()
+	arrow.texture = _arrow()
+	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	arrow.stretch_mode = TextureRect.STRETCH_SCALE
+	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arrow.visible = false
-	root.add_child(arrow)
+	(f["overlay"] as Callable).call(ORDER).add_child(arrow)
 	return {
-		"nodes": nodes, "material": material, "alpha": 0.0,
-		"arrow": arrow, "arrow_material": arrow_material, "arrow_alpha": 0.0,
+		"nodes": nodes, "material": material, "alpha": 0.0, "arrow": arrow,
+		"point": Vector3(centre.x, height + ARROW_LIFT, -centre.y), "arrow_alpha": 0.0,
 	}
+
+
+## Puts the arrow's tip on its point as the track's shader would draw it, in
+## whole pixels of the original's 320x200 picture stretched to 4:3.
+static func _place_arrow(e: Dictionary, f: Dictionary) -> void:
+	var arrow: TextureRect = e.arrow
+	var camera: Camera3D = f["camera"]
+	var point: Vector3 = e.point
+	if e.arrow_alpha <= 0.001 or not is_instance_valid(camera) or camera.is_position_behind(point):
+		arrow.visible = false
+		return
+	var view := camera.get_viewport().get_visible_rect().size
+	var pixel := Vector2(view.y / 240.0, view.y / 200.0)
+	var stretch := 1.91878 / absf(camera.get_camera_projection().y.y)
+	var at := camera.unproject_position(point)
+	at.x = view.x / 2.0 + (at.x - view.x / 2.0) * stretch
+	var size := Vector2(ARROW[0].length(), ARROW.size()) * pixel
+	var corner := ((at - Vector2(size.x / 2.0, size.y)) / pixel).round() * pixel
+	arrow.size = size
+	arrow.position = corner
+	arrow.modulate.a = e.arrow_alpha
+	arrow.visible = true
 
 
 func _mesh(d: Dictionary) -> ArrayMesh:
@@ -269,29 +275,16 @@ func _mesh(d: Dictionary) -> ArrayMesh:
 	return _meshes[key]
 
 
-## A dark outline a quarter larger, then the bright arrow in front of it.
-func _arrow() -> ArrayMesh:
-	if _arrow_mesh != null:
-		return _arrow_mesh
-	var points := PackedVector3Array()
-	var colours := PackedColorArray()
-	for layer in [[1.25, 0.15], [1.0, 1.0]]:
-		var outline: Array = []
-		for p: Vector2 in ARROW:
-			outline.append((p - Vector2(0.0, 3.0)) * layer[0] + Vector2(0.0, 3.0))
-		var triangles := [[0, 1, 6], [2, 3, 4], [2, 4, 5]]
-		for tri: Array in triangles:
-			for i: int in tri:
-				points.append(Vector3(outline[i].x, outline[i].y, 0.0))
-				colours.append(Color(layer[1], layer[1], layer[1]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_COLOR] = colours
-	_arrow_mesh = ArrayMesh.new()
-	_arrow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_arrow_mesh.custom_aabb = AABB(Vector3(-4.0, -4.0, -4.0), Vector3(8.0, 14.0, 8.0))
-	return _arrow_mesh
+func _arrow() -> ImageTexture:
+	if _arrow_texture == null:
+		var img := Image.create(ARROW[0].length(), ARROW.size(), false, Image.FORMAT_RGBA8)
+		for y in ARROW.size():
+			for x in ARROW[y].length():
+				match ARROW[y][x]:
+					"X": img.set_pixel(x, y, Color.BLACK)
+					"W": img.set_pixel(x, y, Color.WHITE)
+		_arrow_texture = ImageTexture.create_from_image(img)
+	return _arrow_texture
 
 
 func _material() -> ShaderMaterial:
@@ -300,16 +293,6 @@ func _material() -> ShaderMaterial:
 		_shader.code = SHADER % [str(TrackMesh.LAYER_DEPTH_PUSH), str(TrackMesh.LAYER_DEPTH_BIAS), ShapeMesh.H_STRETCH]
 	var material := ShaderMaterial.new()
 	material.shader = _shader
-	material.set_shader_parameter("tint", Vector3(TINT.r, TINT.g, TINT.b))
-	return material
-
-
-func _arrow_material() -> ShaderMaterial:
-	if _arrow_shader == null:
-		_arrow_shader = Shader.new()
-		_arrow_shader.code = ARROW_SHADER % ShapeMesh.H_STRETCH
-	var material := ShaderMaterial.new()
-	material.shader = _arrow_shader
 	material.set_shader_parameter("tint", Vector3(TINT.r, TINT.g, TINT.b))
 	return material
 

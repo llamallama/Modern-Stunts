@@ -19,7 +19,7 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
   - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. A crashed car goes back on the road after 3 seconds; you can switch this off in the plugin's settings.
   - **Quiet intro** silences the stuck high note in the title song on the MT-32.
   - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/Stunts Improved/` on Linux, `%APPDATA%\Stunts Improved\` on Windows and `~/Library/Application Support/Stunts Improved/` on macOS.
-  - **Path indicator** marks the next road tile you need to reach after a spin, a crash or a wrong turn. The tile glows and an arrow floats over it until you get there. Its settings can turn the arrow off and keep a faint glow on that tile all the time. It stays hidden in replays.
+  - **Path indicator** marks the next road tile you need to reach after a spin, a crash or a wrong turn. The tile glows under a small arrow until you get there. Its settings can turn the arrow off and keep a faint glow on that tile all the time. It stays hidden in replays.
 
 ## Run
 
