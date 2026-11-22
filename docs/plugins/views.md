@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back)
 
 # Views, cameras and the HUD
 
@@ -235,6 +235,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `dashboard` | True when the dashboard shows |
 | `root`, `overlay` | As in `race_scene` |
 | `cars` | One read-only Dictionary per car, the player first. See below |
+| `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |
 | `steering_wheel` | The cockpit's wheel. See below |
 | `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
 
@@ -250,6 +251,8 @@ Each car's Dictionary has these keys:
 | `transform` | Its Transform3D in the scene |
 | `body` | The interpolated body position (`car_posWorld1 >> 6`), in original units and axes |
 | `heading` | Radians |
+| `piece`, `next_piece` | The last path piece reached, and the one the car makes for next. `piece` is -1 for the computer driver |
+| `arrow`, `going_back` | The guide's arrow (0 none, 1 left, 2 right, 3 wrong way) and whether the car goes back along the path. 0 and false for the computer driver |
 | `speed` | 256 per mph |
 | `mph`, `rpm`, `gear` | The speed in mph, the engine's rpm and the current gear |
 | `steering` | The steering wheel, -240 to 240, positive to the right |
@@ -265,6 +268,20 @@ Each car's Dictionary has these keys:
 
 A car shape without the original's 24 wheel vertices has empty `wheels` and `wheel_contacts`, a
 `wheel_radius` of 0, and `rear` and `front` at the car's origin.
+
+### The track's path
+
+`path` holds one read-only Dictionary per path piece, in path order, with these keys:
+
+| Key | Value |
+|---|---|
+| `col`, `row` | The piece's anchor tile, with `row` counted from the south as in `item_at` |
+| `element` | The element id. A plugin piece gives its stand-in |
+| `next`, `fork` | The next piece, and the second one at a split. -1 for none |
+| `tiles` | A Rect2i of the tiles the piece covers |
+| `centre` | The piece's centre in original units: x east, y = Z north |
+
+The world is drawn at (x, y, -z), so a map with north up uses Godot's (x, z) as its screen x and y.
 
 `steering_wheel` describes this view's car's cockpit wheel. It is {} without a dashboard. Its points
 are Vector2 in window pixels:

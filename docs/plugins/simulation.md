@@ -1,4 +1,4 @@
-Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd, game/sim/car_sim.gd (plugin fields)
+Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd, game/sim/car_sim.gd (plugin fields, path_piece, next_path_piece, arrow, going_back), game/sim/track_map.gd (path)
 
 # The simulation
 
@@ -261,6 +261,8 @@ These calls help you place things. They change no later probe.
 - `SimPlugins.on_road(race, pos, lift := 0)` returns the point moved onto the road, `lift` units
   above it.
 - `SimPlugins.body_height(car)` returns the height of the car's body above its wheels' contacts.
+- `race.map.path`, `car.path_piece()`, `car.next_path_piece()`, `car.arrow()` and `car.going_back()` read
+  the track's path and each car's progress along it. They change nothing.
 
 Called from the sim, the first two run the `track_point` hook and plugin pieces' `point` callables,
 as the wheels' probes do. From the view, pass `hooks` false, so that no plugin code runs at the

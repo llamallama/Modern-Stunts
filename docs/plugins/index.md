@@ -74,6 +74,7 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | `boost` | Sim routines, overlays, a post-process pass, a dashboard wrap, rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, per-car engine and brake scales, the `race_input` filter, `takes_over` |
 | `wide_dash` | Overlays, Display Options entries |
+| `minimap` | Overlays per seat view, the frame's path, options |
 | `quiet_intro` | A game file patched from code, the menu song hook |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
 

@@ -48,6 +48,7 @@ func _run() -> void:
 	await _check_lights(_host.found[0])
 	_check_scales()
 	_check_respawn()
+	_check_path()
 	finish(1 if _bad else 0)
 
 
@@ -127,6 +128,53 @@ func _check_scales() -> void:
 	car.count_scales()
 	var got := [during, after_one, car.power_scale, car.grip_scale]
 	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## TrackMap.path and CarSim.path_piece, next_path_piece on DEFAULT.TRK: the
+## path is read-only and consistent, and the queries change nothing.
+func _check_path() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	if pre == null or track == null:
+		_expect(false, "path: no GAME.PRE or DEFAULT.TRK in STUNTS_DIR")
+		return
+	var ends := []
+	for query in [false, true]:
+		var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+		map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+		var count := map.vm.get_var("track_pieces_counter")
+		_expect(count > 0 and map.path.size() == count and map.path.is_read_only(), "path: %d pieces for %d" % [map.path.size(), count])
+		var bad := 0
+		var start := Vector3.ZERO
+		var heading := 0.0
+		for r in Track.SIZE:
+			for c in Track.SIZE:
+				var item := map.item_at(c, r)
+				if TrackMap.START_ELEMENTS.has(item):
+					start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+					heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
+		for e in map.path:
+			var ok: bool = e.tiles.has_point(Vector2i(e.col, e.row)) and map.item_at(e.col, e.row) != 0 and e.is_read_only()
+			for link in [e.next, e.fork]:
+				ok = ok and link >= -1 and link < count
+			bad += 0 if ok else 1
+		_expect(bad == 0, "path: %d entries with a bad tile or link" % bad)
+		var race := Race.new(map, CarData.load_car(dir, "COUN"))
+		race.place(start, heading)
+		var car := race.player
+		var mismatch := 0
+		for t in 120:
+			race.step(CarSim.INPUT_ACCELERATE)
+			if query:
+				var now := car.guide.piece_now
+				var want: int = map.path[now].next
+				var same: bool = car.path_piece() == now and car.next_path_piece() == maxi(want, 0)
+				same = same and car.arrow() == car.guide.state45d and car.going_back() == (car.guide.state45b == 2)
+				mismatch += 0 if same else 1
+		_expect(mismatch == 0, "path: %d ticks where the queries differ from the guide" % mismatch)
+		ends.append([car.position, car.heading_units])
+	_expect(ends[0] == ends[1], "path: the queries changed the race: %s" % [ends])
 
 
 ## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on
