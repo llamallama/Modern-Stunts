@@ -165,7 +165,7 @@ func _game_quit() -> void:
 `user://plugin_data/hello/`, which the game makes the first time you ask for it.
 
 Launch the game and quit it. The file `user://plugin_data/hello/last.txt` holds the date and time.
-On Linux, `user://` is `~/.local/share/godot/app_userdata/Stunts Improved/`.
+On Linux, `user://` is `~/.local/share/Stunts Improved/`.
 
 ## Next steps
 
