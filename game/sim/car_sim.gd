@@ -138,6 +138,37 @@ func _init(car_data: CarData, race_state: RaceState = null) -> void:
 	reset(Vector3.ZERO, 0.0)
 
 
+## The last path piece reached on the player's rules (TrackGuide.piece_now);
+## TrackGuide.NONE for the computer driver or without a path.
+func path_piece() -> int:
+	if track_map == null or track_map.path.is_empty() or (is_opponent and not human):
+		return TrackGuide.NONE
+	return clampi(guide.piece_now, 0, track_map.path.size() - 1)
+
+
+## The path piece the car makes for next: the computer driver's route piece,
+## else the one after path_piece() (piece 0 past the last); NONE without a path.
+func next_path_piece() -> int:
+	if track_map == null or track_map.path.is_empty():
+		return TrackGuide.NONE
+	if is_opponent and not human:
+		return track_map.vm.route_piece(maxi(guide.path_index, 0))
+	var next: int = track_map.path[path_piece()].next
+	return next if next >= 0 and next < track_map.path.size() else 0
+
+
+## The guide's arrow (TrackGuide.state45d: 0 none, 1 left, 2 right, 3 wrong
+## way); 0 for the computer driver.
+func arrow() -> int:
+	return 0 if is_opponent and not human else guide.state45d
+
+
+## Whether the guide counts the car as going back along the path
+## (TrackGuide.state45b is 2); false for the computer driver.
+func going_back() -> bool:
+	return not (is_opponent and not human) and guide.state45b == 2
+
+
 func reset(pos: Vector3, heading: float) -> void:
 	position = pos
 	heading_units = roundi(heading * TWO_PI_UNITS / TAU) & 0x3FF
