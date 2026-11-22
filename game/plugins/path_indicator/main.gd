@@ -1,7 +1,7 @@
 extends StuntsPlugin
-## Road tint plugin: tints the road tile or tiles a car must reach next, per
-## view, after a crash, a spin or a wrong turn, until it is back on the path
-## facing the right way; option always keeps a faint tint on it.
+## Path indicator plugin: after a crash, a spin or a wrong turn, each view tints
+## the road tile its car must reach next and floats an arrow over it until the
+## car gets there. Option always keeps a faint tint on that tile.
 
 const TINT := Color(0.8, 1.0, 0.25)
 const LOST := 0.55
@@ -13,6 +13,8 @@ const CRASH_DELAY := 1.5
 const OFF_GRACE := 0.75
 const FADE_IN := 0.3
 const FADE_OUT := 0.5
+## The arrow's tip above the road, in Godot units (a tile is 10.24).
+const ARROW_LIFT := 3.0
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
@@ -34,6 +36,34 @@ void fragment() {
 	ALPHA = strength * (0.8 + 0.2 * sin(time * 5.0));
 }
 """
+## Faces the camera but keeps the world's up, bobs, and draws over everything
+## so hills and buildings never hide it.
+const ARROW_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_test_disabled, depth_draw_never;
+uniform vec3 tint;
+uniform float strength;
+uniform float time;
+void vertex() {
+	vec3 centre = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	vec3 side = cross(up, vec3(0.0, 0.0, 1.0));
+	side = length(side) > 0.01 ? normalize(side) : vec3(1.0, 0.0, 0.0);
+	float bob = 0.6 * sin(time * 3.0);
+	vec3 v = centre + side * VERTEX.x + up * (VERTEX.y + bob);
+	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
+	POSITION.x *= %s;
+}
+void fragment() {
+	ALBEDO = tint * COLOR.r;
+	ALPHA = strength;
+}
+"""
+## A down-pointing arrow, tip at the origin: head then shaft.
+const ARROW := [
+	Vector2(0.0, 0.0), Vector2(2.2, 2.8), Vector2(0.8, 2.8), Vector2(0.8, 6.0),
+	Vector2(-0.8, 6.0), Vector2(-0.8, 2.8), Vector2(-2.2, 2.8),
+]
 
 const RoadMesh := preload("road_mesh.gd")
 
@@ -41,9 +71,12 @@ const RoadMesh := preload("road_mesh.gd")
 class Seat:
 	extends RefCounted
 	var view_root := 0
-	## Path piece -> {nodes, material, alpha}.
+	## Path piece -> {nodes, material, alpha, arrow, arrow_material, arrow_alpha}.
 	var pieces := {}
 	var lost := false
+	## While lost: the piece the car was on and the pieces that end it.
+	var lost_from := -1
+	var lost_goal := {}
 	var crash_at := -1.0
 	var off_for := 0.0
 	var last_time := -1.0
@@ -56,6 +89,8 @@ var _seats: Array[Seat] = [Seat.new(), Seat.new()]
 ## "shape/paint" -> ArrayMesh, shared by the seats; null for no road.
 var _meshes := {}
 var _shader: Shader
+var _arrow_shader: Shader
+var _arrow_mesh: ArrayMesh
 
 
 func _plugin_unloading() -> void:
@@ -83,29 +118,24 @@ func _draw(s: Seat, f: Dictionary) -> void:
 		s.cover = _cover(path)
 	var t: float = f["time"]
 	if t < s.last_time:
-		s.lost = false
-		s.crash_at = -1.0
-		s.off_for = 0.0
+		_reset(s)
 	var dt := clampf(t - s.last_time, 0.0, 0.25) if s.last_time >= 0.0 else 0.0
 	s.last_time = t
 	var car: Dictionary = f["cars"][f["followed"]]
 	var piece: int = car["piece"]
 	var targets := {}
 	if not path.is_empty() and not f["demo"] and piece >= 0:
-		targets = _targets(s, f, car, piece, t, dt)
+		targets = _targets(s, car, piece, t, dt)
 	else:
-		s.lost = false
-		s.crash_at = -1.0
-		s.off_for = 0.0
+		_reset(s)
 	_show(s, f, targets, dt)
 
 
-## Piece -> strength of the tint it should have now.
-func _targets(s: Seat, f: Dictionary, car: Dictionary, piece: int, t: float, dt: float) -> Dictionary:
+## Piece -> Vector2(tint strength, arrow strength) it should have now.
+func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dictionary:
 	var path := s.path
 	var body: Vector3 = car["body"]
 	var here := Vector2i(floori(body.x) >> 10, floori(body.z) >> 10)
-	var on_expected: bool = path[piece].tiles.has_point(here)
 	var weights := {}
 	for key in ["next", "fork"]:
 		var n: int = path[piece][key]
@@ -119,22 +149,30 @@ func _targets(s: Seat, f: Dictionary, car: Dictionary, piece: int, t: float, dt:
 		s.crash_at = -1.0
 	elif s.crash_at < 0.0:
 		s.crash_at = t
-	if crashed and t - s.crash_at >= CRASH_DELAY:
-		s.lost = true
-	var on_path := on_expected
+	var on_path: bool = path[piece].tiles.has_point(here)
 	for n: int in weights:
 		on_path = on_path or path[n].tiles.has_point(here)
 	s.off_for = s.off_for + dt if not crashed and not on_path else 0.0
-	var arrow: int = car["arrow"]
-	if car["going_back"] or arrow == 3 or s.off_for >= OFF_GRACE:
+	var wrong: bool = car["going_back"] or car["arrow"] == 3
+	if s.lost and piece != s.lost_from:
+		if s.lost_goal.has(piece) and not crashed and not wrong:
+			s.lost = false
+		else:
+			s.lost_from = piece
+			s.lost_goal = weights
+	var crash_lost := crashed and t - s.crash_at >= CRASH_DELAY
+	if wrong or s.off_for >= OFF_GRACE or crash_lost:
+		if not s.lost:
+			s.lost_from = piece
+			s.lost_goal = weights
 		s.lost = true
-	elif not crashed and on_expected and arrow == 0:
-		s.lost = false
 	var strength := LOST if s.lost else (FAINT if get_option("always") else 0.0)
+	var arrow := 1.0 if s.lost and get_option("arrow") else 0.0
 	var targets := {}
 	if strength > 0.0:
 		for n: int in weights:
-			targets[n] = strength * weights[n]
+			var w: float = weights[n]
+			targets[n] = Vector2(strength * w, arrow if w == 1.0 else 0.0)
 	return targets
 
 
@@ -167,10 +205,10 @@ func _show(s: Seat, f: Dictionary, targets: Dictionary, dt: float) -> void:
 	var time: float = f["time"]
 	for n: int in s.pieces.keys():
 		var e: Dictionary = s.pieces[n]
-		var goal: float = targets.get(n, 0.0)
-		var alpha: float = e.alpha
-		e.alpha = alpha + clampf(goal - alpha, -dt / FADE_OUT, dt / FADE_IN)
-		if goal == 0.0 and e.alpha <= 0.001:
+		var goal: Vector2 = targets.get(n, Vector2.ZERO)
+		e.alpha = _fade(e.alpha, goal.x, dt)
+		e.arrow_alpha = _fade(e.arrow_alpha, goal.y, dt)
+		if goal == Vector2.ZERO and e.alpha <= 0.001 and e.arrow_alpha <= 0.001:
 			_free(e)
 			s.pieces.erase(n)
 			continue
@@ -178,14 +216,24 @@ func _show(s: Seat, f: Dictionary, targets: Dictionary, dt: float) -> void:
 		e.material.set_shader_parameter("time", time)
 		for node: MeshInstance3D in e.nodes:
 			node.visible = e.alpha > 0.001
+		e.arrow_material.set_shader_parameter("strength", e.arrow_alpha)
+		e.arrow_material.set_shader_parameter("time", time)
+		e.arrow.visible = e.arrow_alpha > 0.001
 
 
-## The piece's drawings (its element and overlay) with a tint mesh each.
+static func _fade(alpha: float, goal: float, dt: float) -> float:
+	return alpha + clampf(goal - alpha, -dt / FADE_OUT, dt / FADE_IN)
+
+
+## The piece's drawings (its element and overlay) with a tint mesh each, and
+## the arrow over the piece's centre.
 func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	var e: Dictionary = s.path[n]
 	var drawings: Array = (f["tile_drawings"] as Callable).call(e.col, e.row)
 	var material := _material()
+	var root: Node3D = f["root"]
 	var nodes := []
+	var height := 0.0
 	for d: Dictionary in drawings:
 		var mesh := _mesh(d)
 		if mesh == null or not is_instance_valid(d["node"]):
@@ -195,11 +243,23 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 		node.material_override = material
 		node.transform = (d["node"] as Node3D).transform
 		node.visible = false
-		(f["root"] as Node3D).add_child(node)
+		root.add_child(node)
 		nodes.append(node)
+		height = node.position.y
 	if nodes.is_empty():
 		return {}
-	return {"nodes": nodes, "material": material, "alpha": 0.0}
+	var centre: Vector2 = e.centre * ShapeMesh.SCALE
+	var arrow := MeshInstance3D.new()
+	arrow.mesh = _arrow()
+	var arrow_material := _arrow_material()
+	arrow.material_override = arrow_material
+	arrow.position = Vector3(centre.x, height + ARROW_LIFT, -centre.y)
+	arrow.visible = false
+	root.add_child(arrow)
+	return {
+		"nodes": nodes, "material": material, "alpha": 0.0,
+		"arrow": arrow, "arrow_material": arrow_material, "arrow_alpha": 0.0,
+	}
 
 
 func _mesh(d: Dictionary) -> ArrayMesh:
@@ -207,6 +267,31 @@ func _mesh(d: Dictionary) -> ArrayMesh:
 	if not _meshes.has(key):
 		_meshes[key] = RoadMesh.build(d["shape"], d["paint"]) if d["shape"] != null else null
 	return _meshes[key]
+
+
+## A dark outline a quarter larger, then the bright arrow in front of it.
+func _arrow() -> ArrayMesh:
+	if _arrow_mesh != null:
+		return _arrow_mesh
+	var points := PackedVector3Array()
+	var colours := PackedColorArray()
+	for layer in [[1.25, 0.15], [1.0, 1.0]]:
+		var outline: Array = []
+		for p: Vector2 in ARROW:
+			outline.append((p - Vector2(0.0, 3.0)) * layer[0] + Vector2(0.0, 3.0))
+		var triangles := [[0, 1, 6], [2, 3, 4], [2, 4, 5]]
+		for tri: Array in triangles:
+			for i: int in tri:
+				points.append(Vector3(outline[i].x, outline[i].y, 0.0))
+				colours.append(Color(layer[1], layer[1], layer[1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colours
+	_arrow_mesh = ArrayMesh.new()
+	_arrow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_arrow_mesh.custom_aabb = AABB(Vector3(-4.0, -4.0, -4.0), Vector3(8.0, 14.0, 8.0))
+	return _arrow_mesh
 
 
 func _material() -> ShaderMaterial:
@@ -219,19 +304,37 @@ func _material() -> ShaderMaterial:
 	return material
 
 
+func _arrow_material() -> ShaderMaterial:
+	if _arrow_shader == null:
+		_arrow_shader = Shader.new()
+		_arrow_shader.code = ARROW_SHADER % ShapeMesh.H_STRETCH
+	var material := ShaderMaterial.new()
+	material.shader = _arrow_shader
+	material.set_shader_parameter("tint", Vector3(TINT.r, TINT.g, TINT.b))
+	return material
+
+
 static func _free(e: Dictionary) -> void:
 	for node: MeshInstance3D in e.nodes:
 		if is_instance_valid(node):
 			node.queue_free()
+	if is_instance_valid(e.arrow):
+		e.arrow.queue_free()
+
+
+static func _reset(s: Seat) -> void:
+	s.lost = false
+	s.lost_from = -1
+	s.lost_goal = {}
+	s.crash_at = -1.0
+	s.off_for = 0.0
 
 
 func _drop(s: Seat) -> void:
 	for n: int in s.pieces:
 		_free(s.pieces[n])
 	s.pieces.clear()
-	s.lost = false
-	s.crash_at = -1.0
-	s.off_for = 0.0
+	_reset(s)
 	s.last_time = -1.0
 	s.path = []
 	s.cover = {}

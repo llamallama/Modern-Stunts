@@ -315,7 +315,7 @@ Each entry is a read-only Dictionary:
 
 A multi-tile element answers on each tile it covers. The array is empty for a tile without an element
 and for an element that a plugin's model replaces. To draw over a road, build a mesh and put it under
-`frame["root"]` with `node.transform` of the drawing. `game/plugins/road_tint/` does this.
+`frame["root"]` with `node.transform` of the drawing. `game/plugins/path_indicator/` does this.
 
 ### Pause and jump notifications
 
