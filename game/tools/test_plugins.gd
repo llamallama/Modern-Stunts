@@ -47,6 +47,7 @@ func _run() -> void:
 	await _check_music(_host.found[0])
 	await _check_lights(_host.found[0])
 	_check_scales()
+	_check_car_rumble()
 	_check_drawings()
 	_check_respawn()
 	_check_path()
@@ -129,6 +130,40 @@ func _check_scales() -> void:
 	car.count_scales()
 	var got := [during, after_one, car.power_scale, car.grip_scale]
 	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## The player's car rumble: a wall, a hard landing for two ticks, a skid on
+## ice, grass at speed, and nothing once crashed.
+func _check_car_rumble() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	car.skid = 0x11
+	var got := [pads._car_rumble(car)]
+	car.skid = 0x21
+	car.landed_fall = 0x5AEB
+	got.append(pads._car_rumble(car))
+	car.skid = 1
+	got.append(pads._car_rumble(car))
+	got.append(pads._car_rumble(car))
+	car.skid = 5
+	car.surface_whl = [3, 3, 3, 3]
+	got.append(pads._car_rumble(car))
+	car.skid = 1
+	car.surface_whl = [4, 4, 0, 0]
+	car.speed2 = 120 << 8
+	got.append(pads._car_rumble(car))
+	car.crash_state = 1
+	car.skid = 0x31
+	got.append(pads._car_rumble(car))
+	pads.quit()
+	var want := [Vector2(0.6, 0.2), Vector2(0.1, 0.9), Vector2(0.1, 0.9), Vector2.ZERO,
+		Vector2(0.05, 0.0), Vector2(0.0, 0.15), Vector2.ZERO]
+	var ok := true
+	for i in want.size():
+		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])
+	_expect(ok, "car rumble: %s" % [got])
 
 
 ## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its

@@ -30,6 +30,17 @@ const HUMAN_INK := 0
 ## Player 2's rumble [weak, strong, seconds] at a crash, a splash and the
 ## finish (by crash_state), as Player 1's (Controllers).
 const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
+## Player 2's car each tick as Player 1's (Controllers): [weak, strong] pulses
+## of CAR_PULSE seconds for walls, hard landings, skids and rough ground.
+const CAR_PULSE := 0.1
+const WALL_RUMBLE := Vector2(0.6, 0.2)
+const LANDING_WEAK := 0.1
+const LANDING_STRONG := Vector2(0.3, 0.9)
+const LANDING_TICKS := 2
+const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
+	4: Vector2(0.1, 0.25)}
+const ROUGH_RUMBLE := {2: Vector2(0.15, 0.1), 4: Vector2(0.0, 0.15)}
+const ROUGH_MPH := 60.0
 ## Seconds a crashed car waits before it respawns, with the respawn option on.
 const RESPAWN_SECONDS := 3
 ## Tiles back a crashed car respawns, one more per crash before a new tile.
@@ -57,6 +68,9 @@ var _shown := {}
 var _race: WeakRef
 ## Player 2's crash_state as _p2_rumble last saw it.
 var _p2_end := 0
+## The game_frame _p2_rumble last felt; a landing's strong motor, ticks left.
+var _p2_frame := -1
+var _p2_thump := Vector2.ZERO
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -197,12 +211,17 @@ func _p2_light() -> void:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
 
-## Player 2's controller rumbles when Player 2's car crashes, lands in water
-## or finishes, outside replays.
+## Player 2's controller rumbles as Player 1's does: at walls, hard landings,
+## skids, rough ground, a crash, water and the finish, outside replays.
 func _p2_rumble() -> void:
 	var race: Race = _race.get_ref() if _race != null else null
 	if race == null or not _stats.two or game == null or game.controllers == null:
 		return
+	if _p2_pad != "" and not race.state.replaying and race.state.game_frame != _p2_frame:
+		_p2_frame = race.state.game_frame
+		var r := _car_rumble(race.opponent)
+		if r != Vector2.ZERO:
+			game.controllers.rumble(r.x, r.y, CAR_PULSE, int(_p2_pad.trim_prefix("joy")))
 	var kind := race.opponent.crash_state
 	if kind == _p2_end:
 		return
@@ -210,6 +229,29 @@ func _p2_rumble() -> void:
 	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying:
 		var r: Array = END_RUMBLE[kind]
 		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+
+
+## This tick's [weak, strong] for `car`, the strongest of each motor.
+func _car_rumble(car: CarSim) -> Vector2:
+	if car.crash_state != 0:
+		_p2_thump = Vector2.ZERO
+		return Vector2.ZERO
+	var r := Vector2.ZERO
+	if car.skid & 0x10 != 0:
+		r = r.max(WALL_RUMBLE)
+	if car.skid & 0x20 != 0:
+		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
+		_p2_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
+	if _p2_thump.y > 0:
+		r = r.max(Vector2(LANDING_WEAK, _p2_thump.x))
+		_p2_thump.y -= 1
+	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
+	for surface: int in car.surface_whl:
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface):
+			r = r.max(SKID_RUMBLE[surface])
+		if ROUGH_RUMBLE.has(surface):
+			r = r.max(ROUGH_RUMBLE[surface] * rough)
+	return r
 
 
 ## Each start: Player 2's gearbox (a race option), the counts cleared.

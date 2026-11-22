@@ -94,6 +94,9 @@ var finish_frame := 0
 ## tick, positive falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var wheel_fall: Array[int] = [0, 0, 0, 0]
+## Not the original's: this tick's largest wheel_fall at a landing, for the
+## controllers' rumble; cleared with skid each tick.
+var landed_fall := 0
 ## Body tilt in radians: pitch positive nose up, roll is minusRotate z
 ## (negative when the left side is higher).
 var pitch := 0.0
@@ -332,6 +335,7 @@ func data_of(id: String) -> Dictionary:
 func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 	guide.begin_tick()
 	skid = 1  # field_CF: the engine runs, no tyre marks yet this tick
+	landed_fall = 0
 	if crash_state != 0:
 		guide.crashed_tick()
 		input = INPUT_BRAKE
@@ -436,6 +440,7 @@ func opponent_op(player: CarSim) -> void:
 	var me := _pos64()
 	var pl := player._pos64()
 	skid = 0
+	landed_fall = 0
 	state.opponent_near = 0
 	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)
 	skid = 1

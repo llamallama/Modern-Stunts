@@ -179,8 +179,12 @@ controller. A plugin action's `pad` names are its defaults until the player chan
 - `rumble(weak, strong, seconds, device := -1)` and `stop_rumble(device := -1)` drive the motors.
   `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
   controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles
-  the player's controllers when the player crashes, lands in water or finishes. It skips a
-  controller routed away to another player. A plugin that adds a second player rumbles that
+  the player's controllers when the player's car scrapes a wall, lands hard, skids, or drives fast
+  on dirt or grass. A skid rumbles differently on road, dirt, ice, and grass. These rumbles are
+  pulses of 0.1 seconds that the game starts again each tick. A pulse replaces any rumble that a
+  plugin started on the same controller. The game also rumbles the controllers when the player
+  crashes, lands in water, or finishes. Nothing rumbles in a replay. The game skips a controller
+  routed away to another player. A plugin that adds a second player rumbles that
   player's controller itself. The same object is the service `"controller.rumble"`, so a plugin
   without the `controllers` feature can use it when it is there:
 

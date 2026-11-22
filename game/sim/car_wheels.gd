@@ -465,6 +465,7 @@ func _land(i: int) -> void:
 			s.crash(1, "fall too fast")
 		else:
 			s.plugins.crash.call(s, 1, "fall too fast")
+	s.landed_fall = maxi(s.landed_fall, s.wheel_fall[i])
 	s.wheel_fall[i] = 0
 
 

@@ -32,6 +32,22 @@ const BINDING_NAMES := ["a", "b", "x", "y", "back", "guide", "start", "leftstick
 	"righty-", "righty+", "lefttrigger", "righttrigger"]
 
 const DATA := "res://input/controllers.json"
+## The player's car each tick: [weak, strong] pulses of CAR_PULSE seconds,
+## past the next tick, so each lasts as long as its cause.
+const CAR_PULSE := 0.1
+const WALL_RUMBLE := Vector2(0.6, 0.2)
+## A hard landing, for LANDING_TICKS: strong from LANDING_STRONG.x just past
+## the sound's fall (0xFA) to .y at the crash's (0x5AEB).
+const LANDING_WEAK := 0.1
+const LANDING_STRONG := Vector2(0.3, 0.9)
+const LANDING_TICKS := 2
+## Sliding tyres by the surface under them (TrackMap: road, dirt, ice, grass);
+## ice is nearly still, as it gives no grip to feel.
+const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
+	4: Vector2(0.1, 0.25)}
+## Dirt and grass at speed, sliding or not; full at ROUGH_MPH.
+const ROUGH_RUMBLE := {2: Vector2(0.15, 0.1), 4: Vector2(0.0, 0.15)}
+const ROUGH_MPH := 60.0
 ## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
 ## read a controller's own colour back, so these stand in for it.
 const DEFAULT_LIGHTS: Array[Color] = [Color(0, 0, 0.25), Color(0.25, 0, 0), Color(0, 0.25, 0),
@@ -65,6 +81,9 @@ var _action_count := -1
 ## Not in a replay or the demo; _end_kind is Game.race_end_kind last seen.
 var _driving := false
 var _end_kind := 0
+## The race's game_frame last felt; a landing's strong motor and ticks left.
+var _car_frame := -1
+var _thump := Vector2.ZERO
 ## Device -> Color shown; _car_lights: "<id>/<paint>/<files version>" -> Color.
 var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
@@ -131,6 +150,7 @@ func race_event(hook: String) -> void:
 
 func frame(delta: float) -> void:
 	_watch_end()
+	_watch_car()
 	_update_lights()
 	if input.order.size() != _action_count:
 		_rebuild()
@@ -213,6 +233,41 @@ func _watch_end() -> void:
 				rumble(0.8, 0.3, 0.8, d)  # into water
 			3:
 				rumble(0.25, 0.0, 0.3, d)  # the finish
+
+
+func _watch_car() -> void:
+	var race: Race = game.current_race() if _driving and game != null else null
+	if race == null or race.state.replaying or race.state.game_frame == _car_frame:
+		return
+	_car_frame = race.state.game_frame
+	var r := _car_rumble(race.cars[0])
+	if r != Vector2.ZERO:
+		for d in _player_devices():
+			rumble(r.x, r.y, CAR_PULSE, d)
+
+
+## This tick's [weak, strong] for `car`: walls, hard landings, sliding tyres
+## and rough ground, the strongest of each motor.
+func _car_rumble(car: CarSim) -> Vector2:
+	if car.crash_state != 0:
+		_thump = Vector2.ZERO
+		return Vector2.ZERO
+	var r := Vector2.ZERO
+	if car.skid & 0x10 != 0:
+		r = r.max(WALL_RUMBLE)
+	if car.skid & 0x20 != 0:
+		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
+		_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
+	if _thump.y > 0:
+		r = r.max(Vector2(LANDING_WEAK, _thump.x))
+		_thump.y -= 1
+	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
+	for surface: int in car.surface_whl:
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface):
+			r = r.max(SKID_RUMBLE[surface])
+		if ROUGH_RUMBLE.has(surface):
+			r = r.max(ROUGH_RUMBLE[surface] * rough)
+	return r
 
 
 ## The player's controllers, the one used last alone if it is one; never one
