@@ -35,6 +35,9 @@ var setup_error := 0
 var signs: Array[Dictionary] = []
 ## Sign index per tile (row * SIZE + col), 0xFF for none (trackdata19).
 var sign_tiles := PackedByteArray()
+## track_setup's path pieces in path order, read-only; empty for a rejected
+## track. col, row (from the south), element, next, fork, tiles, centre.
+var path: Array[Dictionary] = []
 ## Set when a plugin joined the track_point hook: it may change each probe's
 ## result after build_track_object.
 var plugins: SimPlugins
@@ -113,6 +116,29 @@ func _run_track_setup() -> void:
 	sign_tiles.resize(SIZE * SIZE)
 	for i in SIZE * SIZE:
 		sign_tiles[i] = vm.far_byte("trackdata19", i)
+	_read_path()
+
+
+## Each piece's anchor tile (fillers resolved), links (-1 for none), the tiles
+## it covers (Rect2i) and its centre in original units.
+func _read_path() -> void:
+	if setup_error != 0:
+		return
+	for i in vm.get_var("track_pieces_counter"):
+		var col := vm.far_byte("td21_col_from_path", i)
+		var row := 29 - vm.far_byte("td22_row_from_path", i)
+		var element := vm.far_byte("td17_trk_elem_ordered", i)
+		var span: int = TrackObjects.TABLE[element][4] if element < TrackObjects.TABLE.size() else 0
+		var piece := {
+			"col": col, "row": row, "element": element,
+			"next": vm.path_link("td01_track_file_cpy", i),
+			"fork": vm.path_link("td02_penalty_related", i),
+			"tiles": Rect2i(col, row - 1 if span & 1 else row, 2 if span & 2 else 1, 2 if span & 1 else 1),
+			"centre": _element_at(col, row)[1],
+		}
+		piece.make_read_only()
+		path.append(piece)
+	path.make_read_only()
 
 
 ## plane_origin_op for the probe's plane (or `plane`) at (x, y, z).

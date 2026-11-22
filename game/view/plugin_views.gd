@@ -9,6 +9,7 @@ var registry: ViewRegistry
 var _root: Node3D
 var _layer: CanvasLayer
 var _overlays := {}
+const _NO_PATH: Array[Dictionary] = []
 var _frame := {}
 var _alpha := 1.0
 ## Entity or attachment id -> its Node3D.
@@ -147,6 +148,8 @@ func frame(keep := true) -> Dictionary:
 		var pose := node.transform if node != null else Transform3D.IDENTITY
 		var car_info := {
 			"node": node, "transform": pose,
+			"piece": car.path_piece(), "next_piece": car.next_path_piece(),
+			"arrow": car.arrow(), "going_back": car.going_back(),
 			"body": _view.car_body_at(i, _alpha), "heading": car.heading_units * CarWheels.UNIT,
 			"speed": car.speed, "mph": car.speed / 256.0, "rpm": car.currpm, "gear": car.current_gear,
 			"steering": car.steering_angle, "wheel_angle": car.front_wheel_angle / 4.0 * CarWheels.UNIT,
@@ -169,6 +172,7 @@ func frame(keep := true) -> Dictionary:
 		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
+		"path": race.map.path if race.map != null else _NO_PATH,
 		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
