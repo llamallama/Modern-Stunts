@@ -5,8 +5,8 @@
 	"repeat_rate": 0.08,
 	"repeat": ["menu_up", "menu_down", "menu_left", "menu_right", "editor_up", "editor_down", "editor_left", "editor_right", "editor_scroll_left", "editor_scroll_right", "editor_scroll_up", "editor_scroll_down", "editor_next_category", "editor_prev_category", "replay_zoom_in", "replay_zoom_out"],
 	"default_bindings": {
-		"race_accelerate": ["righttrigger", "dpup", "lefty-"],
-		"race_brake": ["lefttrigger", "dpdown", "lefty+"],
+		"race_accelerate": ["righttrigger", "dpup"],
+		"race_brake": ["lefttrigger", "dpdown"],
 		"race_left": ["dpleft", "leftx-"],
 		"race_right": ["dpright", "leftx+"],
 		"race_shift_up": ["rightshoulder"],

@@ -5,9 +5,9 @@ extends StuntsPlugin
 ## Player 2's driving actions and the input byte bit each sets (CarSim's).
 const DRIVE := {
 	"split.p2_accelerate": {"mirrors": "race_accelerate", "label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
-		"pad": ["trigger_right", "dpad_up", "left_stick_up"]},
+		"pad": ["trigger_right", "dpad_up"]},
 	"split.p2_brake": {"mirrors": "race_brake", "label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE,
-		"pad": ["trigger_left", "dpad_down", "left_stick_down"]},
+		"pad": ["trigger_left", "dpad_down"]},
 	"split.p2_left": {"mirrors": "race_left", "label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT,
 		"pad": ["dpad_left", "left_stick_left"]},
 	"split.p2_right": {"mirrors": "race_right", "label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT,
