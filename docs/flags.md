@@ -31,7 +31,7 @@ race at once, the direct race. The direct race reads no settings file and loads 
 | Flag | Meaning |
 |---|---|
 | `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses `stunts/` beside the executable, or beside the `.AppImage` file. |
-| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/`, in the project root or beside the executable. Without them the game uses the AdLib. |
+| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/`, in the project root or beside the executable or the `.AppImage` file. Without them the game uses the AdLib. |
 | `--window=WxH` | *Debug.* A normal window of that size instead of the saved window. |
 
 On the way to the title, `--sound` and `--window` override the saved sound card and window for that
