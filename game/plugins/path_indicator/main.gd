@@ -38,18 +38,10 @@ void fragment() {
 	ALPHA = strength * (0.8 + 0.2 * sin(time * 5.0));
 }
 """
-## The arrow in the original's pixels, drawn as the HUD's sprites are:
-## X black, W white.
-const ARROW := [
-	"..XXX..",
-	"..XWX..",
-	"..XWX..",
-	"XXXWXXX",
-	"XWWWWWX",
-	".XWWWX.",
-	"..XWX..",
-	"...X...",
-]
+## The arrow in the original's pixels, the size of the HUD's turn arrow
+## turned to point down: a shaft, then a head narrowing to the tip.
+const ARROW_SIZE := Vector2i(15, 24)
+const SHAFT := Vector2i(9, 14)
 
 const RoadMesh := preload("road_mesh.gd")
 
@@ -260,7 +252,7 @@ static func _place_arrow(e: Dictionary, f: Dictionary) -> void:
 	var stretch := 1.91878 / absf(camera.get_camera_projection().y.y)
 	var at := camera.unproject_position(point)
 	at.x = view.x / 2.0 + (at.x - view.x / 2.0) * stretch
-	var size := Vector2(ARROW[0].length(), ARROW.size()) * pixel
+	var size := Vector2(ARROW_SIZE) * pixel
 	var corner := ((at - Vector2(size.x / 2.0, size.y)) / pixel).round() * pixel
 	arrow.size = size
 	arrow.position = corner
@@ -276,14 +268,27 @@ func _mesh(d: Dictionary) -> ArrayMesh:
 
 
 func _arrow() -> ImageTexture:
-	if _arrow_texture == null:
-		var img := Image.create(ARROW[0].length(), ARROW.size(), false, Image.FORMAT_RGBA8)
-		for y in ARROW.size():
-			for x in ARROW[y].length():
-				match ARROW[y][x]:
-					"X": img.set_pixel(x, y, Color.BLACK)
-					"W": img.set_pixel(x, y, Color.WHITE)
-		_arrow_texture = ImageTexture.create_from_image(img)
+	if _arrow_texture != null:
+		return _arrow_texture
+	var w := ARROW_SIZE.x
+	var h := ARROW_SIZE.y
+	var inside := func(x: int, y: int) -> bool:
+		if x < 0 or y < 0 or x >= w or y >= h:
+			return false
+		var half := (SHAFT.x - 1) / 2
+		if y >= SHAFT.y:
+			var left := h - 1 - y
+			half = roundi((w - 1) / 2.0 * left / (h - 1 - SHAFT.y))
+		return absi(x - (w - 1) / 2) <= half
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			if not inside.call(x, y):
+				continue
+			var edge: bool = not (inside.call(x - 1, y) and inside.call(x + 1, y)
+					and inside.call(x, y - 1) and inside.call(x, y + 1))
+			img.set_pixel(x, y, Color.BLACK if edge else Color.WHITE)
+	_arrow_texture = ImageTexture.create_from_image(img)
 	return _arrow_texture
 
 
