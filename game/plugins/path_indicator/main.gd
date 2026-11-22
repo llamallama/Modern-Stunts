@@ -124,7 +124,7 @@ func _draw(s: Seat, f: Dictionary) -> void:
 	var car: Dictionary = f["cars"][f["followed"]]
 	var piece: int = car["piece"]
 	var targets := {}
-	if not path.is_empty() and not f["demo"] and piece >= 0:
+	if not path.is_empty() and not f["demo"] and not f["replaying"] and piece >= 0:
 		targets = _targets(s, car, piece, t, dt)
 	else:
 		_reset(s)
