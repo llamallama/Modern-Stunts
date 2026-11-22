@@ -1,6 +1,6 @@
 extends Control
-## One view's minimap: draws the TrackShape in a corner, the followed car as a
-## red arrow, the other car blue and the next path piece to reach in yellow.
+## One view's minimap: the TrackShape in a corner, the followed car's arrow
+## red, the other's blue, and the next path piece flashing yellow and white.
 
 const MARGIN := 0.02
 const PAD := 4.0
@@ -66,11 +66,12 @@ func _draw() -> void:
 	if bar.size() == 2:
 		draw_line(bar[0], bar[1], Color.BLACK, width * 2.2)
 		draw_line(bar[0], bar[1], Color.WHITE, width * 1.2)
-	var pulse := 0.65 + 0.35 * sin(float(_frame["time"]) * TAU * 1.5)
+	# Flashes three times a second, yellow (red going back) then white.
+	var lit := fmod(float(_frame["time"]) * 3.0, 1.0) < 0.5
 	var next: int = me["next_piece"]
-	var yellow := Color(1.0, 0.85, 0.1, pulse)
-	if me["going_back"]:
-		yellow = Color(1.0, 0.25, 0.2, pulse)
+	var yellow := Color(1.0, 0.9, 0.0) if not me["going_back"] else Color(1.0, 0.2, 0.15)
+	if not lit:
+		yellow = Color.WHITE
 	if next >= 0 and next < pieces.size():
 		_mark(pieces[next], yellow, width)
 	var piece: int = me["piece"]
