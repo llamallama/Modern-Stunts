@@ -78,6 +78,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Input and settings
+  - Finds the original's files in stunts/ beside the game when no folder is given
   - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once
   - Full screen on / off from Options → Graphics or F11 (remappable)
   - Every key, mouse button and controller input as named, remappable actions; the original's keyboard codes with the defaults

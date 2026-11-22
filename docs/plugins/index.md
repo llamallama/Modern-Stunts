@@ -85,7 +85,7 @@ The game searches these folders in this order:
    player can switch them off but not remove them.
 2. `plugins/` beside the executable.
 3. `user://plugins/`, in Godot's user folder for the game. On Linux, that is
-   `~/.local/share/godot/app_userdata/Stunts Improved/plugins/`.
+   `~/.local/share/Stunts Improved/plugins/`.
 
 `--plugins-dir=PATH` searches that one folder in place of 2 and 3. The game still finds its own
 plugins. A scripted launch loads no plugins, not even the game's own, unless `--plugins-dir` is

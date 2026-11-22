@@ -18,17 +18,17 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
   - **Analog controls** makes the wheel follow the stick, and lets the triggers press the accelerator and the brake part of the way. Its settings have one switch for the steering and one for the pedals.
   - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. A crashed car goes back on the road after 3 seconds; you can switch this off in the plugin's settings.
   - **Quiet intro** silences the stuck high note in the title song on the MT-32.
-  - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/godot/app_userdata/Stunts Improved/` on Linux, `%APPDATA%\Godot\app_userdata\Stunts Improved\` on Windows and `~/Library/Application Support/Godot/app_userdata/Stunts Improved/` on macOS.
+  - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/Stunts Improved/` on Linux, `%APPDATA%\Stunts Improved\` on Windows and `~/Library/Application Support/Stunts Improved/` on macOS.
 
 ## Run
 
-You build the game yourself, as `docs/development.md` describes. Then launch it with the folder that holds the original's files:
+You build the game yourself, as `docs/development.md` describes. Put the original's files in `stunts/` beside the executable and launch it, or name their folder:
 
 ```sh
 ./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable. Plugins go in `plugins/` beside the executable or in `user://plugins/`. `docs/flags.md` lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable. Plugins go in `plugins/` beside the executable or in `user://plugins/`. `docs/flags.md` lists every flag.
 
 The controls are the original's. The arrow keys drive, and C cycles the camera.
 

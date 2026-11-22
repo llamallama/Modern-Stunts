@@ -119,9 +119,9 @@ signal left_race
 
 func _ready() -> void:
 	var flags := _flags()
-	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	var dir := LaunchFlags.data_dir(flags)
 	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		push_error("Give the original Stunts game folder: --data-dir=PATH (or env STUNTS_DIR).")
+		push_error("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
 		get_tree().quit(1)
 		return
 	data_dir = dir

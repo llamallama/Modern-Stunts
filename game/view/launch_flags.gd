@@ -18,6 +18,19 @@ static func from_start_dir(path: String) -> String:
 	return start.path_join(path).simplify_path()
 
 
+## The folder the game runs from; the .AppImage file's when it runs as one.
+static func app_dir() -> String:
+	var image := OS.get_environment("APPIMAGE")
+	return image.get_base_dir() if image != "" else OS.get_executable_path().get_base_dir()
+
+
+## The folder of the original's files from --data-dir, else STUNTS_DIR,
+## else stunts/ beside the game.
+static func data_dir(flags: Dictionary) -> String:
+	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	return app_dir().path_join("stunts") if dir.is_empty() else dir
+
+
 ## Every flag as given, true without a value; PATH_FLAGS' values absolute.
 static func read() -> Dictionary:
 	var flags := {}
