@@ -23,7 +23,7 @@ func _seat_frame(frame: Dictionary) -> void:
 
 
 func _draw(i: int, frame: Dictionary) -> void:
-	if frame["demo"] or (frame["path"] as Array).is_empty():
+	if frame["demo"] or frame["replaying"] or (frame["path"] as Array).is_empty():
 		if is_instance_valid(_maps[i]):
 			_maps[i].visible = false
 		return
