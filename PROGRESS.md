@@ -112,6 +112,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
   - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
+  - Road tint plugin (off by default): the next road tile to reach glows after a spin, a crash or a wrong turn, or always faintly
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
