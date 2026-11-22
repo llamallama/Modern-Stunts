@@ -38,11 +38,6 @@ void fragment() {
 	ALPHA = strength * (0.8 + 0.2 * sin(time * 5.0));
 }
 """
-## The arrow in the original's pixels, as big on screen as the HUD's turn
-## arrow turned to point down: a shaft, then a head narrowing to the tip.
-const ARROW_SIZE := Vector2i(17, 20)
-const SHAFT := Vector2i(11, 11)
-
 const RoadMesh := preload("road_mesh.gd")
 
 ## One view's state (seat 0, or 1 a split screen's second player's).
@@ -68,6 +63,7 @@ var _seats: Array[Seat] = [Seat.new(), Seat.new()]
 var _meshes := {}
 var _shader: Shader
 var _arrow_texture: ImageTexture
+var _arrow_read := false
 
 
 func _plugin_unloading() -> void:
@@ -224,6 +220,16 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	if nodes.is_empty():
 		return {}
 	var centre: Vector2 = e.centre * ShapeMesh.SCALE
+	var arrow: TextureRect = null
+	if _arrow() != null:
+		arrow = _arrow_rect(f)
+	return {
+		"nodes": nodes, "material": material, "alpha": 0.0, "arrow": arrow,
+		"point": Vector3(centre.x, height + ARROW_LIFT, -centre.y), "arrow_alpha": 0.0,
+	}
+
+
+func _arrow_rect(f: Dictionary) -> TextureRect:
 	var arrow := TextureRect.new()
 	arrow.texture = _arrow()
 	arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -232,27 +238,26 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arrow.visible = false
 	(f["overlay"] as Callable).call(ORDER).add_child(arrow)
-	return {
-		"nodes": nodes, "material": material, "alpha": 0.0, "arrow": arrow,
-		"point": Vector3(centre.x, height + ARROW_LIFT, -centre.y), "arrow_alpha": 0.0,
-	}
+	return arrow
 
 
-## Puts the arrow's tip on its point as the track's shader would draw it, in
-## whole pixels of the original's 320x200 picture stretched to 4:3.
+## Puts the arrow's tip on its point as the track's shader would draw it. The
+## sprite turned a quarter keeps its look, so its pixels swap width and height.
 static func _place_arrow(e: Dictionary, f: Dictionary) -> void:
 	var arrow: TextureRect = e.arrow
+	if arrow == null:
+		return
 	var camera: Camera3D = f["camera"]
 	var point: Vector3 = e.point
 	if e.arrow_alpha <= 0.001 or not is_instance_valid(camera) or camera.is_position_behind(point):
 		arrow.visible = false
 		return
 	var view := camera.get_viewport().get_visible_rect().size
-	var pixel := Vector2(view.y / 240.0, view.y / 200.0)
+	var pixel := Vector2(view.y / 200.0, view.y / 240.0)
 	var stretch := 1.91878 / absf(camera.get_camera_projection().y.y)
 	var at := camera.unproject_position(point)
 	at.x = view.x / 2.0 + (at.x - view.x / 2.0) * stretch
-	var size := Vector2(ARROW_SIZE) * pixel
+	var size := arrow.texture.get_size() * pixel
 	var corner := ((at - Vector2(size.x / 2.0, size.y)) / pixel).round() * pixel
 	arrow.size = size
 	arrow.position = corner
@@ -267,25 +272,26 @@ func _mesh(d: Dictionary) -> ArrayMesh:
 	return _meshes[key]
 
 
+## The HUD's right turn arrow from the game's files, turned to point down;
+## null when the files lack it.
 func _arrow() -> ImageTexture:
-	if _arrow_texture != null:
+	if _arrow_read:
 		return _arrow_texture
-	var w := ARROW_SIZE.x
-	var h := ARROW_SIZE.y
-	var inside := func(x: int, y: int) -> bool:
-		if x < 0 or y < 0 or x >= w or y >= h:
-			return false
-		# The head narrows one pixel a side per row, a clean diagonal.
-		var half := (SHAFT.x - 1) / 2 if y < SHAFT.y else (w - 1) / 2 - (y - SHAFT.y)
-		return absi(x - (w - 1) / 2) <= half
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in h:
-		for x in w:
-			if not inside.call(x, y):
-				continue
-			var edge: bool = not (inside.call(x - 1, y) and inside.call(x + 1, y)
-					and inside.call(x, y - 1) and inside.call(x, y + 1))
-			img.set_pixel(x, y, Color.BLACK if edge else Color.WHITE)
+	_arrow_read = true
+	var sprites := game_res("SDGAME2.PVS")
+	var main := game_res("SDMAIN.PVS")
+	if sprites == null or main == null or not sprites.chunks.has("righ") or not main.chunks.has("!pal"):
+		return null
+	var sprite := StuntsSprite.parse(sprites.chunks["righ"])
+	var palette: PackedByteArray = main.chunks["!pal"]
+	var img := Image.create(sprite.width, sprite.height, false, Image.FORMAT_RGBA8)
+	for y in sprite.height:
+		for x in sprite.width:
+			var index := sprite.pixels[x + y * sprite.width]
+			var o := 16 + index * 3
+			if index != StuntsSprite.TRANSPARENT and o + 2 < palette.size():
+				img.set_pixel(x, y, Color(palette[o] / 63.0, palette[o + 1] / 63.0, palette[o + 2] / 63.0))
+	img.rotate_90(CLOCKWISE)
 	_arrow_texture = ImageTexture.create_from_image(img)
 	return _arrow_texture
 
@@ -304,7 +310,7 @@ static func _free(e: Dictionary) -> void:
 	for node: MeshInstance3D in e.nodes:
 		if is_instance_valid(node):
 			node.queue_free()
-	if is_instance_valid(e.arrow):
+	if e.arrow != null and is_instance_valid(e.arrow):
 		e.arrow.queue_free()
 
 
