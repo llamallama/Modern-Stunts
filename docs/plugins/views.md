@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back)
 
 # Views, cameras and the HUD
 
@@ -234,6 +234,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `plugin_camera` | The plugin camera's id, or "" |
 | `dashboard` | True when the dashboard shows |
 | `root`, `overlay` | As in `race_scene` |
+| `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile. See below |
 | `cars` | One read-only Dictionary per car, the player first. See below |
 | `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |
 | `steering_wheel` | The cockpit's wheel. See below |
@@ -298,6 +299,23 @@ are Vector2 in window pixels:
 The camera and the cars' nodes are the live ones. You can read them, for example to unproject a
 point. You can also move them for this picture only, because the next picture places them again.
 `game/plugins/boost/` shakes the camera this way.
+
+### A tile's drawings
+
+`frame["tile_drawings"].call(col, row)` returns the original's drawings of the element on that tile
+and of its overlay, for this view. `col` and `row` count from 0, and the row counts from the south.
+Each entry is a read-only Dictionary:
+
+| Key | Value |
+|---|---|
+| `node` | The drawing's MeshInstance3D, a child of the race view with its transform in the scene |
+| `shape_name` | The shape's four-character name |
+| `paint` | The paint the drawing uses (0 for an animated one) |
+| `shape` | The `StuntsShape`, to build a mesh from its polygons |
+
+A multi-tile element answers on each tile it covers. The array is empty for a tile without an element
+and for an element that a plugin's model replaces. To draw over a road, build a mesh and put it under
+`frame["root"]` with `node.transform` of the drawing. `game/plugins/path_indicator/` does this.
 
 ### Pause and jump notifications
 

@@ -12,7 +12,7 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
 - **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
 - **Saved settings.** Music, sound, sound card, window mode and bindings stay as you left them. The game saves them in `user://settings.cfg`.
 - **No 32-car limit.** Custom cars in 3SH or H3D format from `cars/` appear in the car menu after the original's.
-- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. A replay made with other plugins asks to switch them and play. The game ships with seven plugins, and only Wide dashboard is on by default:
+- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. A replay made with other plugins asks to switch them and play. The game ships with eight plugins, and only Wide dashboard is on by default:
   - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
   - **Minimap** draws a small map of the track in a corner of the race: your car, the opponent and the next stretch of road to reach. Its settings pick the corner, the size and whether the map turns with the car. It stays hidden in replays.
   - **Boost** fills a meter as you do stunts. Shift or Circle spends it, and the view shakes and blurs while the controller rumbles.
@@ -20,6 +20,7 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
   - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. A crashed car goes back on the road after 3 seconds; you can switch this off in the plugin's settings.
   - **Quiet intro** silences the stuck high note in the title song on the MT-32.
   - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/Stunts Improved/` on Linux, `%APPDATA%\Stunts Improved\` on Windows and `~/Library/Application Support/Stunts Improved/` on macOS.
+  - **Path indicator** marks the next road tile you need to reach after a spin, a crash or a wrong turn. The tile glows under a small arrow until you get there. Its settings can turn the arrow off and keep a faint glow on that tile all the time. It stays hidden in replays.
 
 ## Run
 

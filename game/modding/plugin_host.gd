@@ -56,6 +56,7 @@ const FEATURES := {
 	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
 	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a seat view's too; each picture's race time, the cars' wheels, rear and front, the dashboard's steering wheel",
+	"tile_drawings": "the frame's tile_drawings: the original's drawings (node, shape, paint) of a tile's element and overlay, per view",
 	"track_path": "the frame's path (TrackMap.path: track_setup's path pieces, their tiles and links) and each car's piece, next_piece, arrow and going_back (CarSim.path_piece, next_path_piece, arrow, going_back)",
 	"view_events": "the camera_changed, race_pause and replay_jump notifications (PluginViews) and the camera_mode filter",
 	"pictures": "ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon",
