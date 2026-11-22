@@ -5,13 +5,13 @@ extends StuntsPlugin
 ## Player 2's driving actions and the input byte bit each sets (CarSim's).
 const DRIVE := {
 	"split.p2_accelerate": {"mirrors": "race_accelerate", "label": "Player 2: accelerate", "keys": ["I"], "bit": CarSim.INPUT_ACCELERATE,
-		"pad": ["trigger_right", "dpad_up"]},
+		"pad": ["trigger_right"]},
 	"split.p2_brake": {"mirrors": "race_brake", "label": "Player 2: brake", "keys": ["K"], "bit": CarSim.INPUT_BRAKE,
-		"pad": ["trigger_left", "dpad_down"]},
+		"pad": ["trigger_left"]},
 	"split.p2_left": {"mirrors": "race_left", "label": "Player 2: steer left", "keys": ["J"], "bit": CarSim.INPUT_STEER_LEFT,
-		"pad": ["dpad_left", "left_stick_left"]},
+		"pad": ["left_stick_left"]},
 	"split.p2_right": {"mirrors": "race_right", "label": "Player 2: steer right", "keys": ["L"], "bit": CarSim.INPUT_STEER_RIGHT,
-		"pad": ["dpad_right", "left_stick_right"]},
+		"pad": ["left_stick_right"]},
 	"split.p2_shift_up": {"mirrors": "race_shift_up", "label": "Player 2: shift up", "keys": ["U"], "bit": 0x10, "pad": ["shoulder_right"]},
 	"split.p2_shift_down": {"mirrors": "race_shift_down", "label": "Player 2: shift down", "keys": ["O"], "bit": 0x20, "pad": ["shoulder_left"]},
 }
