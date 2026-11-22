@@ -38,10 +38,10 @@ void fragment() {
 	ALPHA = strength * (0.8 + 0.2 * sin(time * 5.0));
 }
 """
-## The arrow in the original's pixels, the size of the HUD's turn arrow
-## turned to point down: a shaft, then a head narrowing to the tip.
-const ARROW_SIZE := Vector2i(15, 24)
-const SHAFT := Vector2i(9, 14)
+## The arrow in the original's pixels, as big on screen as the HUD's turn
+## arrow turned to point down: a shaft, then a head narrowing to the tip.
+const ARROW_SIZE := Vector2i(17, 20)
+const SHAFT := Vector2i(11, 12)
 
 const RoadMesh := preload("road_mesh.gd")
 
