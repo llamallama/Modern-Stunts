@@ -41,7 +41,7 @@ void fragment() {
 ## The arrow in the original's pixels, as big on screen as the HUD's turn
 ## arrow turned to point down: a shaft, then a head narrowing to the tip.
 const ARROW_SIZE := Vector2i(17, 20)
-const SHAFT := Vector2i(11, 12)
+const SHAFT := Vector2i(11, 11)
 
 const RoadMesh := preload("road_mesh.gd")
 
@@ -275,10 +275,8 @@ func _arrow() -> ImageTexture:
 	var inside := func(x: int, y: int) -> bool:
 		if x < 0 or y < 0 or x >= w or y >= h:
 			return false
-		var half := (SHAFT.x - 1) / 2
-		if y >= SHAFT.y:
-			var left := h - 1 - y
-			half = roundi((w - 1) / 2.0 * left / (h - 1 - SHAFT.y))
+		# The head narrows one pixel a side per row, a clean diagonal.
+		var half := (SHAFT.x - 1) / 2 if y < SHAFT.y else (w - 1) / 2 - (y - SHAFT.y)
 		return absi(x - (w - 1) / 2) <= half
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
