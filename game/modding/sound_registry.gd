@@ -348,6 +348,7 @@ func play_song(names: PackedStringArray) -> void:
 		if out is Dictionary:
 			wanted.merge(out, true)  # a key it leaves out keeps its value
 	if wanted.get("stream") is AudioStream:
+		_stop_card_song()  # a plugin switched on live replaces the card's song
 		_song_player = AudioStreamPlayer.new()
 		_song_player.stream = wanted["stream"]
 		_song_player.volume_db = float(wanted["volume_db"])
@@ -358,6 +359,13 @@ func play_song(names: PackedStringArray) -> void:
 		return
 	if game.sound != null:
 		game.sound.play_song(str(wanted["song"]), str(wanted["voice"]), str(wanted["part"]))
+
+
+func _stop_card_song() -> void:
+	if game.sound is Sound:
+		game.sound.stop_song_now()  # no fade under the stream
+	elif game.sound != null:
+		game.sound.stop_song()
 
 
 ## audio_unload, and a race's start.
