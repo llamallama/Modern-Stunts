@@ -66,10 +66,10 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
 
 
-## Every .rom and .bin in the first roms/ that has any: beside the executable,
-## else in the project root (above build/<platform>/ or build/release/<p>/).
+## Every .rom and .bin in the first roms/ that has any: beside the executable or
+## the .AppImage file, else in the project root, two or three folders up.
 static func mt32_roms() -> PackedStringArray:
-	var base := OS.get_executable_path().get_base_dir()
+	var base := LaunchFlags.app_dir()
 	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
 	if OS.has_feature("editor"):
 		dirs.append(ProjectSettings.globalize_path("res://.."))
