@@ -125,7 +125,10 @@ func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dict
 	var on_path: bool = path[piece].tiles.has_point(here)
 	for n: int in weights:
 		on_path = on_path or path[n].tiles.has_point(here)
-	s.off_for = s.off_for + dt if not crashed and not on_path else 0.0
+	# A jump leaves the path's tiles without leaving the path.
+	var flying: bool = not car["on_ground"]
+	if not flying:
+		s.off_for = s.off_for + dt if not crashed and not on_path else 0.0
 	var wrong: bool = car["going_back"] or car["arrow"] == 3
 	if s.lost and piece != s.lost_from:
 		if s.lost_goal.has(piece) and not crashed and not wrong:
@@ -142,7 +145,7 @@ func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dict
 	var strength := LOST if s.lost else (FAINT if get_option("always") else 0.0)
 	var arrow := 1.0 if s.lost and get_option("arrow") else 0.0
 	var targets := {}
-	if strength > 0.0:
+	if strength > 0.0 and not flying:
 		for n: int in weights:
 			var w: float = weights[n]
 			targets[n] = Vector2(strength * w, arrow if w == 1.0 else 0.0)
