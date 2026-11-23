@@ -97,7 +97,7 @@ func _draw(s: Seat, f: Dictionary) -> void:
 	var car: Dictionary = f["cars"][f["followed"]]
 	var piece: int = car["piece"]
 	var targets := {}
-	if not path.is_empty() and not f["demo"] and not f["replaying"] and piece >= 0:
+	if not path.is_empty() and not f["demo"] and not f["replaying"] and piece >= 0 and car["crash"] != 3:
 		targets = _targets(s, car, piece, t, dt)
 	else:
 		_reset(s)
@@ -117,7 +117,7 @@ func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dict
 		weights[n] = 1.0
 		if _crossing(s, n) and path[n].next >= 0:
 			weights[path[n].next] = maxf(weights.get(path[n].next, 0.0), AHEAD)
-	var crashed: bool = car["crash"] != 0
+	var crashed: bool = car["crash"] == 1 or car["crash"] == 2
 	if not crashed:
 		s.crash_at = -1.0
 	elif s.crash_at < 0.0:
@@ -190,8 +190,9 @@ func _show(s: Seat, f: Dictionary, targets: Dictionary, dt: float) -> void:
 			continue
 		e.material.set_shader_parameter("strength", e.alpha)
 		e.material.set_shader_parameter("time", time)
-		for node: MeshInstance3D in e.nodes:
-			node.visible = e.alpha > 0.001
+		for node in e.nodes:
+			if is_instance_valid(node):
+				node.visible = e.alpha > 0.001
 		_place_arrow(e, f)
 
 
@@ -310,7 +311,8 @@ func _material() -> ShaderMaterial:
 
 
 static func _free(e: Dictionary) -> void:
-	for node: MeshInstance3D in e.nodes:
+	# Untyped: the race's scene may have freed these nodes already.
+	for node in e.nodes:
 		if is_instance_valid(node):
 			node.queue_free()
 	if e.arrow != null and is_instance_valid(e.arrow):

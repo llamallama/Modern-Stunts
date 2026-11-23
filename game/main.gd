@@ -212,12 +212,12 @@ func plugins_changed() -> void:
 		menus.config["opp_paint"] = 0
 
 
-## Plugins above Done when any plugin is found; Extras before it while
+## Plugins above Exit to DOS when any plugin is found; Extras before it while
 ## Menus.extras or options_overflow has an entry.
 func _plugin_buttons(menus: Menus) -> void:
 	var at := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "plugins" and not b.has("run"))
 	if at < 0 and not plugins.found.is_empty() and menus.screens.has("plugins"):
-		menus.add_option({"id": "plugins"}, "done")
+		menus.add_option({"id": "plugins"}, "dos")
 	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
 	var want := not menus.extras_entries().is_empty() and menus.screens.has("extras")
 	if want and extras < 0:

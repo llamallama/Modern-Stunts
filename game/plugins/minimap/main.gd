@@ -1,6 +1,6 @@
 extends StuntsPlugin
-## Minimap plugin: a corner map in each seat view with the track's path, both
-## cars and the next path tile to reach (options corner, size, turn, opponent).
+## Minimap plugin: a corner map per seat view with the path, both cars and,
+## when lost, the next tile (options corner, size, turn, opponent, assist).
 
 const ORDER := 10
 
@@ -36,7 +36,7 @@ func _draw(i: int, frame: Dictionary) -> void:
 		_shape_path = frame["path"]
 		_shape = (load(path("track_shape.gd")) as GDScript).build(_shape_path)
 	var options := {}
-	for key in ["corner", "size", "turn", "opponent"]:
+	for key in ["corner", "size", "turn", "opponent", "assist"]:
 		options[key] = get_option(key)
 	_maps[i].visible = true
 	_maps[i].show_frame(frame, _shape, options)

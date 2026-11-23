@@ -280,7 +280,7 @@ A car shape without the original's 24 wheel vertices has empty `wheels` and `whe
 | `element` | The element id. A plugin piece gives its stand-in |
 | `next`, `fork` | The next piece, and the second one at a split. -1 for none |
 | `tiles` | A Rect2i of the tiles the piece covers |
-| `centre` | The piece's centre in original units: x east, y = Z north |
+| `centre` | The piece's centre in original units: x east, and y is Z, north |
 
 The world is drawn at (x, y, -z), so a map with north up uses Godot's (x, z) as its screen x and y.
 
