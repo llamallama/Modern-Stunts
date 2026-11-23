@@ -662,6 +662,7 @@ func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
 	if res == null or not res.chunks.has("prod") or not res.chunks.has("titl"):
+		await audio_unload()  # the menu then loads its own song
 		return 1
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
