@@ -808,6 +808,7 @@ func fail(info: PluginInfo, why: String) -> void:
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
+	var song_hook: bool = _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id)
 	for hook_name in _hooks:
 		_hooks[hook_name] = _hooks[hook_name].filter(func(e: Array) -> bool: return e[3] != info.id)
 	for id in _services.keys():
@@ -828,6 +829,9 @@ func fail(info: PluginInfo, why: String) -> void:
 	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
 		# its card was on: the game's own, as _unload does
 		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
+		song_hook = true
+	if song_hook and game != null and menus != null and menus.song.size() == 3:
+		game.sounds.play_song(menus.song)  # its song or card is gone
 
 
 ## At quit (after game_quit): hooks and services gone, each plugin object let go
@@ -1057,6 +1061,8 @@ func _instantiate(info: PluginInfo) -> void:
 	if menus != null:
 		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
+		if menus != null:
+			menu_changes.undo(menus, info.id)  # it failed in _plugin_loaded
 		return
 	var methods := script.get_script_method_list()
 	for hook in HOOKS:
