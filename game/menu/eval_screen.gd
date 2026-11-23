@@ -128,6 +128,9 @@ func _run(config: Dictionary) -> int:
 			menus.eval_picks[1] = (randi() + int(stats.get("frame", 0))) & 3
 		if _pictures == null or _sequence.is_empty() or _sequence[0] == 0:
 			with_opponent = 0
+		elif not _pictures.chunks.has("op01") or not _frames_exist():
+			push_warning("An opponent picture file lacks a frame its sequence uses.")
+			with_opponent = 0
 	# the high score table: only for the track on disk as it was raced
 	var table := 0  # var_6E: 0 the table, 1 a new entry, 2 the table asked for, 0xFF unavailable
 	var trk := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
@@ -366,6 +369,16 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 			word = " "
 	if line.length() != 0:
 		wnd.text(_fontn, line, 8, line_y, 0)
+
+
+## Every frame the sequence names, up to its 0, is a chunk of the pictures.
+func _frames_exist() -> bool:
+	for id in _sequence:
+		if id == 0:
+			break
+		if not _pictures.chunks.has("op0" + char(0x30 + id)):
+			return false
+	return true
 
 
 func _picture(index: int) -> StuntsSprite:
