@@ -1,4 +1,4 @@
-Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders)
+Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/track_mesh.gd (the depth and width constants), game/sim/game_font.gd (format_time, pad_int), game/input/player_bindings.gd
 
 # Data files and services
 
@@ -125,7 +125,7 @@ These core classes are public for plugins. The game keeps their names and signat
 
 | Class | What a plugin may use |
 |---|---|
-| `BtoVm` | `polar_angle(z, y)`: the original's angle of a vector, 0 to 1023 |
+| `BtoVm` | `polar_angle(z, y)`: the original's angle of a vector, -512 to 512 on a 1024-unit circle; `& 0x3FF` gives 0 to 1023 |
 | `Coplanar` | `analyze(shape)` and `poly_normal(poly)`: a shape's coplanar layers and a polygon's normal |
 | `MaterialColors` | `PATTERN` and `PALETTE_INDEX`: a material's dither flag and palette colour |
 | `TrackMesh`, `ShapeMesh` | `LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` and `H_STRETCH`: the depth and width values that a shader matches to the drawn shapes |
