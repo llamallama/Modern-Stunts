@@ -77,24 +77,22 @@ func _ad15_valid() -> bool:
 	return false
 
 
-## Every .rom and .bin in the first roms/ that has any: beside the executable or
-## the .AppImage file, else in the project root, two or three folders up.
+## Every .rom and .bin in the roms/ beside the executable or the .AppImage file,
+## then in the project root, two or three folders up.
 static func mt32_roms() -> PackedStringArray:
 	var base := LaunchFlags.app_dir()
 	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
 	if OS.has_feature("editor"):
 		dirs.append(ProjectSettings.globalize_path("res://.."))
+	var found := PackedStringArray()
 	for dir in dirs:
 		var roms := dir.path_join("roms").simplify_path()
 		if not DirAccess.dir_exists_absolute(roms):
 			continue
-		var found := PackedStringArray()
 		for f in DirAccess.get_files_at(roms):
 			if f.get_extension().to_lower() in ["rom", "bin"]:
 				found.append(roms.path_join(f))
-		if not found.is_empty():
-			return found
-	return PackedStringArray()
+	return found
 
 
 ## seg005 before run_game, through set_frame_callback: the cars' engine sounds.
