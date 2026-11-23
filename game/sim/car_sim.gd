@@ -57,7 +57,7 @@ var wheel_angle36 := 0  # car_36MwhlAngle: travel direction relative to the body
 var angle_z := 0  # body rotation relative to the wheels during a large slide
 var sliding := false
 
-## Collision data; null means open, level ground.
+## Collision data; always set (a race without a map is refused).
 var track_map: TrackMap
 ## Surface per wheel (TrackMap.ROAD ...): front left, front right, rear right,
 ## rear left.

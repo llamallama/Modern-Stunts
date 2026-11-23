@@ -38,8 +38,8 @@ var _start_pos := Vector3.ZERO
 var _start_heading := 0.0
 
 
-## `map` null is open level ground. The opponent stays out when track_setup
-## rejected the track (no route).
+## `map` is always set: track_view refuses a race without one. The opponent stays
+## out when track_setup rejected the track (no route).
 func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentData = null, opponent_car: CarData = null) -> void:
 	map = track_map
 	state = RaceState.new(map.vm if map != null else null)

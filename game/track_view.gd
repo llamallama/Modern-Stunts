@@ -301,10 +301,11 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		push_error("Cannot load car %s" % car_id)
 		return
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
-	var map: TrackMap = null
-	if pre != null and pre.chunks.has("wall"):
-		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		map.pieces = piece_map
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		push_error("GAME.PRE has no wall and plan chunks: cannot start a race")
+		return
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.pieces = piece_map
 	var flags := _flags()
 	# the opponent menu's driver N (or --opponent=N, debug) from OPPn, in
 	# --opp-car's car, by default the player's
