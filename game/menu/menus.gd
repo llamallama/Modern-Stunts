@@ -381,6 +381,8 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			first = null
 		else:
 			await audio_unload()  # _init_replay
+			if await start_refused(str(cfg["car"])):
+				return
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
@@ -441,6 +443,8 @@ func play_replay(replay: ReplayFile) -> void:
 	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
+	if await start_refused(replay.player_car):
+		return
 	var view := game.run_replay(replay)
 	view.escaped = true
 	await _drive_with(cfg, view)
@@ -464,6 +468,27 @@ func replay_refused(replay: ReplayFile) -> bool:
 		if problem.is_empty():
 			return false
 	await _refuse(problem)
+	return true
+
+
+## Why a race with `car_id` cannot start (its car or GAME.PRE's wall and plan
+## chunks are missing), "" when it can.
+func start_problem(car_id: String) -> String:
+	var car_dir := StuntsData.car_dir(screen.data_dir, car_id)
+	if CarData.load_car(car_dir, car_id) == null or StuntsData.load_car_shape(car_dir, car_id) == null:
+		return "Car %s cannot load" % car_id
+	var pre := ResFile.load_file(screen.data_dir.path_join("GAME.PRE"))
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		return "GAME.PRE has no wall and plan"
+	return ""
+
+
+## start_problem's dialog until a key; true when the race cannot start.
+func start_refused(car_id: String) -> bool:
+	var problem := start_problem(car_id)
+	if problem.is_empty():
+		return false
+	await Dialog.show(screen, 1, true, "This race cannot start:]}" + problem.left(38) + "]", -1, -1, Dialog.BORDER_COLOUR)
 	return true
 
 
@@ -570,6 +595,8 @@ func demo() -> void:
 	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
 	var replay := ReplayFile.load_file(path) if path != "" else null
 	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
+		return
+	if not start_problem(replay.player_car).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
