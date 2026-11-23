@@ -235,24 +235,25 @@ static func plugin_option(button: Dictionary) -> bool:
 	return not (button.has("mop") or button.get("core", false) or id == "card" or (id == "plugins" and not button.has("run")))
 
 
-## The Options menu's buttons: no plugin buttons past OPTIONS_CAP, and
-## Plugins (Game's) just above Done wherever plugins put theirs.
+## The Options menu's buttons: no plugin buttons past OPTIONS_CAP, then
+## Plugins (Game's), Exit to DOS and Done last wherever plugins put theirs.
 func options_shown() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var plugins_button := {}
+	var last := {}
 	var plugin := 0
 	for button in options_buttons:
-		if button.get("id", "") == "plugins" and not button.has("run"):
-			plugins_button = button
+		var id: String = button.get("id", "")
+		if (id == "plugins" and not button.has("run")) or id == "dos" or id == "done":
+			last[id] = button
 			continue
 		if plugin_option(button):
 			plugin += 1
 			if plugin > OPTIONS_CAP:
 				continue
 		out.append(button)
-	if not plugins_button.is_empty():
-		var done := out.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "done")
-		out.insert(done if done >= 0 else out.size(), plugins_button)
+	for id in ["plugins", "dos", "done"]:
+		if last.has(id):
+			out.append(last[id])
 	return out
 
 

@@ -33,7 +33,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
   - Track editor: map, piece box by category, placing and undo, terrain rules, track check with its path, Horizon, Load, Save, New, Done
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: Music, Sound effects, Sound card (live, a deviation), Load Replay, Exit to DOS, Done; Graphics greyed; Controls, Extras, Plugins
+  - Options menu: Controls, Graphics (greyed), Music, Sound effects, Sound card (live, a deviation), Load Replay, Extras, Plugins, Exit to DOS, Done
   - Controls pages: a page per player, each action's keys and controller buttons together, remappable, conflicts asked about; Rumble, Lights
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: DEFAULT.RPL after a minute on the main or track menu, "Professional Driver", until a key or its end
@@ -110,10 +110,10 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Boost plugin (off by default, sim plugin): stunts fill a meter; boosting widens and shakes the view, blurs its edges, pegs the needle and rumbles
   - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller; crashed cars respawn
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
-  - Minimap plugin (off by default): a corner map in each view with the track's path, both cars and the next path tile to reach
+  - Minimap plugin (off by default): a corner map in each view with the track's path, both cars and, when off the road, the next path tile to reach
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
   - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
-  - Path indicator plugin (off by default): after a spin, a crash or a wrong turn, the next road tile glows under a floating arrow until reached
+  - Path indicator plugin (off by default): after a spin, a crash or a wrong turn, the next road tile glows under a small arrow until reached
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
