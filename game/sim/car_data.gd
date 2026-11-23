@@ -51,7 +51,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 		return null
 	var c := CarData.new()
 	c.num_gears = clampi(simd[0], 1, MAX_GEARS)
-	c.mass = simd.decode_s16(2)
+	c.mass = simd.decode_u16(2)  # the asm divides by it unsigned
 	c.braking_eff = simd.decode_s16(4)
 	c.idle_rpm = simd.decode_u16(6)  # the asm compares the rpm fields unsigned (jb, jbe, jnb)
 	c.downshift_rpm = simd.decode_u16(8)
