@@ -122,6 +122,8 @@ var plugin_actions := PackedStringArray()
 var _tick_values := {}
 var _tick_bits := {}
 var _holds := {}
+## Counts each added or removed action, for what is built from `order`.
+var revision := 0
 ## Source -> the plugin acting when it first held something.
 var _hold_owners := {}
 ## Source -> {"map": {action: target, "" none}, "owner"}.
@@ -184,6 +186,7 @@ func remove_owner(owner: String) -> void:
 			continue
 		actions.erase(action)
 		order.remove_at(order.find(action))
+		revision += 1
 		var bit := plugin_actions.find(action)
 		if bit >= 0:
 			plugin_actions[bit] = ""
@@ -671,6 +674,7 @@ func _add(action: String, spec: Dictionary) -> void:
 	entry["bound"] = bound
 	actions[action] = entry
 	order.append(action)
+	revision += 1
 
 
 ## "-" when a core action had `b` as a default but no longer binds it (the key
