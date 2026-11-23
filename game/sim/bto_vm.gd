@@ -254,7 +254,10 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 	for row in 30:
 		for col in 30:
 			mem[terrain_map + row * 30 + col] = terrain[(29 - row) * 30 + col]
-	for i in walls.size():
+	var wall_room := (PLANES_OFFSET - WALLS_OFFSET) / 6
+	if walls.size() > wall_room:
+		push_warning("GAME.PRE has %d walls; only %d fit" % [walls.size(), wall_room])
+	for i in mini(walls.size(), wall_room):
 		var a := FAR_LINEAR + WALLS_OFFSET + i * 6
 		_w16(a, walls[i].x)
 		_w16(a + 2, walls[i].y)
