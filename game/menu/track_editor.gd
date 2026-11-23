@@ -1224,7 +1224,7 @@ func _add_icon(spec: Dictionary) -> void:
 	var s := icon as StuntsSprite
 	var mask := _blank(s.width, s.height)
 	var fill := _blank(s.width, s.height)
-	for i in s.pixels.size():
+	for i in mini(s.pixels.size(), s.width * s.height):
 		var v := s.pixels[i]
 		mask.pixels[i] = 0xFF if v == StuntsSprite.TRANSPARENT else 0
 		fill.pixels[i] = 0 if v == StuntsSprite.TRANSPARENT else v
