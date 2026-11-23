@@ -301,10 +301,11 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		push_error("Cannot load car %s" % car_id)
 		return
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
-	var map: TrackMap = null
-	if pre != null and pre.chunks.has("wall"):
-		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		map.pieces = piece_map
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		push_error("GAME.PRE has no wall and plan chunks: cannot start a race")
+		return
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.pieces = piece_map
 	var flags := _flags()
 	# the opponent menu's driver N (or --opponent=N, debug) from OPPn, in
 	# --opp-car's car, by default the player's
@@ -651,11 +652,13 @@ func _process_drive(delta: float) -> void:
 		_accum = 0.0
 	while _accum >= tick:
 		var tick_input := input
+		var tick_bits := router.tick_plugin_bits
 		if _recorder.replaying:
 			if _recorder.tick >= _recorder.replay_inputs.size():
 				_accum = 0.0
 				break
 			tick_input = _recorder.replay_inputs[_recorder.tick]
+			tick_bits = _recorder.replay_bits[_recorder.tick]
 			for code in _recorder.replay_events.get(_recorder.tick, ""):
 				if _free:
 					continue
@@ -668,15 +671,16 @@ func _process_drive(delta: float) -> void:
 					drive_camera.key(code)
 		else:
 			tick_input = router.tick_input(input, race.state.game_frame)
+			tick_bits = router.tick_plugin_bits
 			if Debug.ENABLED and _flags().has("record"):
-				_recorder.add_input(tick_input)
+				_recorder.add_input(tick_input, tick_bits)
 				if _recorder.tick % 20 == 19:
 					_rec_save()
 		_recorder.tick += 1
 		var intro := race.state.intro_active
-		if intro or race.state.input_mode != 0 or race.starts_race(tick_input, router.tick_plugin_bits):
+		if intro or race.state.input_mode != 0 or race.starts_race(tick_input, tick_bits):
 			# replay_unk2: the tick's input into the replay buffer, 0 in the intro
-			var r := race.record(0 if intro else tick_input, 0 if intro else router.tick_plugin_bits)
+			var r := race.record(0 if intro else tick_input, 0 if intro else tick_bits)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -695,7 +699,7 @@ func _process_drive(delta: float) -> void:
 				_escape_to_replay()
 				return
 		_remember_pose()
-		race.step(tick_input, router.tick_plugin_bits)
+		race.step(tick_input, tick_bits)
 		game_frame += 1
 		_accum -= tick
 		_after_step()

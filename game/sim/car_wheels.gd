@@ -653,7 +653,7 @@ func _check_top_points() -> void:
 	var map := s.track_map
 	# loc_16336: mat_rot_zxy(-rot.z, -rot.x, -rot.y, 0) on (x, box y << 6, z)
 	var m := Mat14.rot_zxy(-rot_z, -rot_x, s.heading_units, 0)
-	var top := int(s.car.collide_box.y) * 64
+	var top := CarSim._s16(int(s.car.collide_box.y) << 6)
 	for i in 4:
 		var raw := s.car.wheel_coords[i]
 		var p := Vector3(Mat14.mul_vector(Vector3i(int(raw.x), top, int(raw.z)), m)) + body

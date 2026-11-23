@@ -149,6 +149,7 @@ func _check_rumble_switch(info: PluginInfo) -> void:
 func _check_scales() -> void:
 	var blank := PackedByteArray()
 	blank.resize(CarData.SIMD_SIZE)
+	blank.encode_u16(2, 1)  # a mass of 0 is refused
 	var car := CarSim.new(CarData.parse(blank))
 	car.set_power(128, 2)
 	car.set_power(200)
@@ -166,6 +167,7 @@ func _check_scales() -> void:
 func _check_car_rumble() -> void:
 	var blank := PackedByteArray()
 	blank.resize(CarData.SIMD_SIZE)
+	blank.encode_u16(2, 1)  # a mass of 0 is refused
 	var car := CarSim.new(CarData.parse(blank))
 	var pads := Controllers.new(_game, _game.input, _game.settings)
 	car.skid = 0x11

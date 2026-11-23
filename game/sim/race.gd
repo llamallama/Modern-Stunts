@@ -38,8 +38,8 @@ var _start_pos := Vector3.ZERO
 var _start_heading := 0.0
 
 
-## `map` null is open level ground. The opponent stays out when track_setup
-## rejected the track (no route).
+## track_view refuses a race without a map. The opponent stays out when
+## track_setup rejected the track (no route).
 func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentData = null, opponent_car: CarData = null) -> void:
 	map = track_map
 	state = RaceState.new(map.vm if map != null else null)
@@ -244,14 +244,16 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 	if frame == 0 and state.elapsed_time1 == 0:
 		restart.call()
 	var cur := frame / _cvx_interval()
-	if cur == CVX_COUNT:
-		cur -= 1
+	cur = mini(cur, CVX_COUNT - 1)  # at 10 fps the original indexes past them
 	if frame >= state.game_frame:
 		while true:
 			if cur * _cvx_interval() <= state.game_frame:
 				return
 			elif cur < cvx.size() and cvx[cur] != null:
 				break
+			cur -= 1
+	else:  # a copy a shift emptied: the one before it, then step forward
+		while cur > 0 and (cur >= cvx.size() or cvx[cur] == null):
 			cur -= 1
 	if cur < cvx.size() and cvx[cur] != null:
 		(cvx[cur] as StateCopy).restore(self)

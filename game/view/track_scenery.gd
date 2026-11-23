@@ -196,6 +196,8 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
+		if tile.x < 0 or tile.x >= Track.SIZE or tile.y < 0 or tile.y >= Track.SIZE:
+			continue  # off the grid, its key would be another tile's
 		var key := tile.y * Track.SIZE + tile.x
 		if not _drawings.has(key):
 			_drawings[key] = []

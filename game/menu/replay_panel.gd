@@ -514,6 +514,10 @@ func _load() -> bool:
 		_layout()
 		await menus.replay_refused(replay)
 		replay = null
+	if replay != null and await menus.start_refused(replay.player_car, replay.track):
+		_clear_view_rows()
+		_layout()
+		replay = null
 	if replay != null:
 		Menus.take_replay(_config, replay)
 		_view = menus.game.load_replay(replay)

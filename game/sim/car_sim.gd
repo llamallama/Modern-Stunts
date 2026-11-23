@@ -57,7 +57,7 @@ var wheel_angle36 := 0  # car_36MwhlAngle: travel direction relative to the body
 var angle_z := 0  # body rotation relative to the wheels during a large slide
 var sliding := false
 
-## Collision data; null means open, level ground.
+## Collision data; null outside a race (the car menu, the gallery).
 var track_map: TrackMap
 ## Surface per wheel (TrackMap.ROAD ...): front left, front right, rear right,
 ## rear left.
@@ -617,7 +617,7 @@ func _update_grip() -> void:
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
 	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
 	if grip_scale != 256:  # a plugin's (set_grip); never in a vanilla race
-		combined = _s16((combined * grip_scale) >> 8)
+		combined = mini((combined * grip_scale) >> 8, 0x7FFF)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent or human:
@@ -651,7 +651,7 @@ func _update_grip() -> void:
 			el = track_map.vm.far_byte("td14_elem_map_main", row * 30 + col)
 			if el >= 0x34 and el <= 0x37:
 				front_wheel_angle = _s16(front_wheel_angle + int(wheels.rot_z / 5))
-		if combined + 0x3E8 < _s16(demanded):
+		if _s16(combined + 0x3E8) < _s16(demanded):
 			angle_z = _s16(angle_z + int(_s16(wheel - initial) / 14))
 			angle_z = int(angle_z / 2)
 		elif angle_z != 0:
@@ -1042,9 +1042,10 @@ func _update_speed(input: int) -> void:
 				torque = car.torque_curve[currpm >> 7]
 			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
+			var pull := (gear_ratio_shr8 * torque) & 0xFFFF
 			if power_scale != 256:  # a plugin's (set_power); never in a vanilla race
-				torque = (torque * power_scale) >> 8
-			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
+				pull = mini((pull * power_scale) >> 8, 0xFFFF)
+			delta = _s16(delta + (pull >> 4))
 			# __aFlmul(delta, 0x19), then __aFuldiv by the mass: unsigned 32 bit
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
 			if is_opponent and not human:
@@ -1059,8 +1060,11 @@ func _update_speed(input: int) -> void:
 		is_braking = true
 		var brakes := _s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff
 		if brake_scale != 256:  # a plugin's (set_brakes); never in a vanilla race
-			brakes = (brakes * brake_scale) >> 8
-		delta = _s16(delta - brakes)
+			# kept in range, 10 fps doubling too, so braking never wraps forward
+			var floor_delta := -0x4000 if state.fps == 10 else -0x8000
+			delta = maxi(delta - ((brakes * brake_scale) >> 8), floor_delta)
+		else:
+			delta = _s16(delta - brakes)
 	else:
 		is_accelerating = false
 		is_braking = false
