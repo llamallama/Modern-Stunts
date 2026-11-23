@@ -275,8 +275,15 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		for f in DirAccess.get_files_at(dir.path_join(folder)):
-			parts[f.get_slice(".", 0)] = dir.path_join(folder).path_join(f)
+		var chunk_files := Array(DirAccess.get_files_at(dir.path_join(folder)))
+		chunk_files.sort()
+		for f: String in chunk_files:
+			var stem := f.get_slice(".", 0)
+			if stem.is_empty():
+				continue
+			if parts.has(stem):
+				push_warning("[%s] %s/%s repeats chunk %s." % [owner.id, folder, f, stem])
+			parts[stem] = dir.path_join(folder).path_join(f)
 			count += 1
 		if not parts.is_empty():
 			layer.chunks[layer.key(folder)] = parts
