@@ -323,7 +323,7 @@ func _poly_normal(poly: PackedVector3Array) -> Vector3:
 ## Through material_color_list, or a plugin's colour past its end.
 func material_color(material: int) -> Color:
 	if material >= MaterialColors.PALETTE_INDEX.size() and plugin_colors.has(material):
-		return plugin_colors[material]
+		return Color(plugin_colors[material], 1.0)  # alpha marks dither in decals
 	var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
 	return _data.palette[index & 0xFF]
 
