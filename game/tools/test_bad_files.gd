@@ -53,6 +53,7 @@ func _init() -> void:
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
 	_inner_readers(dir)
+	_seq_count_one()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -172,6 +173,17 @@ func _garbage() -> PackedByteArray:
 		out[at + 3] = 0
 		out[at + 2] = 0
 	return out
+
+
+## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.
+func _seq_count_one() -> void:
+	var raw := PackedByteArray([1, 0, 2, 0, 5, 0, 0, 0, 2, 0xAA, 0xBB, 0xBB, 0x41, 0x42, 0xBB, 1])
+	var plain := Pack.unpack(raw)
+	var laid := PackLayout.unpack_with_tail(raw, 0)
+	_cases += 1
+	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
+		print("FAIL Pack and PackLayout differ on a sequence count byte of 1")
+		_bad += 1
 
 
 func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:

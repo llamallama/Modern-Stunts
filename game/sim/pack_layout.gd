@@ -130,6 +130,8 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				_store(buf, dst, cur)
 				dst += 1
 			var rep := (_byte(buf, src) - 1) & 0xFF
+			if rep == 0:  # the asm's do-while copies once, then wraps to 255
+				rep = 256
 			src += 1
 			var seq_end := src
 			while rep > 0:
