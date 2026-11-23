@@ -227,7 +227,7 @@ func _p2_off() -> Array:
 
 
 ## Player 2's rumble on or off, then each kind, as Player 1's sub-menu; a
-## switch turned on gives a short buzz.
+## kind switched on plays its rumble (_sample).
 func _rumble_menu(menu: ControlsMenu) -> void:
 	var initial := 0
 	while true:
@@ -245,6 +245,7 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 		var kinds := Controllers.RUMBLE_KINDS.keys()
 		if pick < 0 or pick > kinds.size():
 			return
+		var r: Array = [0.3, 0.6, 0.3]
 		var on: bool
 		if pick == 0:
 			on = not all
@@ -258,8 +259,25 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 			else:
 				off.append(kind)
 			set_option("rumble_off", off)
+			r = _sample(kind)
 		if on and _p2_pad != "" and game.controllers != null:
-			game.controllers.rumble(0.3, 0.6, 0.3, int(_p2_pad.trim_prefix("joy")))
+			game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+
+
+## [weak, strong, seconds]: a kind's rumble as a drive plays it, half a second
+## of a lasting one, a landing from halfway up.
+static func _sample(kind: String) -> Array:
+	match kind:
+		"wall":
+			return [WALL_RUMBLE.x, WALL_RUMBLE.y, 0.5]
+		"landing":
+			return [LANDING_WEAK, lerpf(LANDING_STRONG.x, LANDING_STRONG.y, 0.5), LANDING_TICKS * 0.05 + CAR_PULSE]
+		"skid":
+			return [SKID_RUMBLE[1].x, SKID_RUMBLE[1].y, 0.5]
+		"ground":
+			return [ROUGH_RUMBLE[2].x, ROUGH_RUMBLE[2].y, 0.5]
+	var end: Variant = Controllers.END_KINDS.find_key(kind)
+	return END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
 
 
 ## Player 2's controller follows the plugin's rumble option, not the Controls

@@ -65,8 +65,8 @@ func run(config: Dictionary) -> Variant:
 	return null
 
 
-## All rumble on or off, then each race kind (Controllers.RUMBLE_KINDS);
-## a switch turned on gives a short buzz.
+## All rumble on or off, then each race kind (Controllers.RUMBLE_KINDS); a
+## kind switched on plays its rumble, All a short buzz.
 func _rumble_menu(pads: Controllers, title: String) -> void:
 	var initial := 0
 	while true:
@@ -82,6 +82,7 @@ func _rumble_menu(pads: Controllers, title: String) -> void:
 		var kinds := Controllers.RUMBLE_KINDS.keys()
 		if pick < 0 or pick > kinds.size():
 			return
+		var r: Array = [0.3, 0.6, 0.3]
 		var on: bool
 		if pick == 0:
 			on = not pads.rumble_on
@@ -90,8 +91,28 @@ func _rumble_menu(pads: Controllers, title: String) -> void:
 			var kind: String = kinds[pick - 1]
 			on = pads.rumble_off.has(kind)
 			pads.set_rumble_kind(kind, on)
+			r = rumble_sample(kind)
 		if on:
-			pads.rumble(0.3, 0.6, 0.3)
+			pads.rumble(r[0], r[1], r[2])
+
+
+## [weak, strong, seconds]: a race kind's rumble as a drive plays it, half a
+## second of a lasting one, a landing from halfway up.
+static func rumble_sample(kind: String) -> Array:
+	match kind:
+		"wall":
+			return [Controllers.WALL_RUMBLE.x, Controllers.WALL_RUMBLE.y, 0.5]
+		"landing":
+			var strong := lerpf(Controllers.LANDING_STRONG.x, Controllers.LANDING_STRONG.y, 0.5)
+			return [Controllers.LANDING_WEAK, strong, Controllers.LANDING_TICKS * 0.05 + Controllers.CAR_PULSE]
+		"skid":
+			var road: Vector2 = Controllers.SKID_RUMBLE[TrackMap.ROAD]
+			return [road.x, road.y, 0.5]
+		"ground":
+			var dirt: Vector2 = Controllers.ROUGH_RUMBLE[TrackMap.DIRT]
+			return [dirt.x, dirt.y, 0.5]
+	var end: Variant = Controllers.END_KINDS.find_key(kind)
+	return Controllers.END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
 
 
 ## `source`'s pages: the groups of actions, then a group's, then an action's.
