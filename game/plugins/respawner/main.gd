@@ -62,12 +62,14 @@ func _sim_before_player(race: Race) -> void:
 
 
 ## Adds a point to each car's trail when it reaches a new path piece, standing
-## on that piece's tiles, on the ground and not sliding.
+## on that piece's tiles with every wheel on its road, and not sliding.
 func _sim_tick_end(race: Race) -> void:
 	for car in _cars(race):
 		var own := car.data_of(info.id)
 		var piece := car.path_piece()
 		if piece < 0 or piece == own["piece"] or car.crash_state != 0 or not car.on_ground or car.sliding:
+			continue
+		if not _on_road(car):
 			continue
 		var tiles: Rect2i = race.map.path[piece]["tiles"]
 		if not tiles.has_point(_tile(car.position)):
@@ -133,6 +135,14 @@ static func _cars(race: Race) -> Array[CarSim]:
 	if race.opponent != null and race.opponent.human:
 		cars.append(race.opponent)
 	return cars
+
+
+## Every wheel on road, dirt or ice: a road tile's grass is not its road.
+static func _on_road(car: CarSim) -> bool:
+	for surface in car.surface_whl:
+		if surface < TrackMap.ROAD or surface > TrackMap.ICE:
+			return false
+	return true
 
 
 static func _tile(at: Vector3) -> Vector2i:

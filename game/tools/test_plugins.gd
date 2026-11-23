@@ -399,6 +399,9 @@ func _check_respawner() -> void:
 	var axes := true
 	for i in range(1, n):
 		axes = axes and int(trail[i]["heading"]) in [0, 256, 512, 768]
+	car.surface_whl = [TrackMap.GRASS, TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD]
+	_expect(not plugin.call("_on_road", car), "respawner: a wheel on grass takes no trail point")
+	car.surface_whl = [TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD]
 	_expect(n >= 2 and axes, "respawner: %d trail points, each facing along an axis" % n)
 	var want: Vector3 = trail[maxi(n - 4, 0)]["position"]
 	var spots := []
