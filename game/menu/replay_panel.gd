@@ -72,7 +72,8 @@ func _init(owner: Menus) -> void:
 
 func run(config: Dictionary) -> String:
 	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(["camera", "replay", "menu"])
+	# Menu first: Circle backs out here, though it is Next camera in a race.
+	screen.input.menu_groups = PackedStringArray(["menu", "camera", "replay"])
 	var picked := await _run(config)
 	screen.input.menu_groups = groups
 	return picked
