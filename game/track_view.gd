@@ -247,11 +247,15 @@ func human_opponent() -> bool:
 
 
 func _rec_event(code: String) -> void:
+	if leader != null:
+		return
 	if Debug.ENABLED and _flags().has("record"):
 		_recorder.add_event(code)
 
 
 func _rec_save() -> void:
+	if leader != null:
+		return
 	var flags := _flags()
 	if not (Debug.ENABLED and flags.has("record")) or _recorder.replaying:
 		return
