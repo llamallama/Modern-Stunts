@@ -501,8 +501,15 @@ func menu_code(event: InputEventKey) -> int:
 
 
 func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
-	var found := _lookup(event_binding(event), PackedStringArray(groups))
-	return "" if found == "-" else found
+	var b := event_binding(event)
+	var found := _lookup(b, PackedStringArray(groups))
+	if found == "-":
+		return ""
+	if found != "" and actions[found]["group"] != "plugin" and not b in actions[found]["bound"]:
+		# the original's exact codes: Shift+C and Shift+D are 'C' and 'D' too
+		var shifted: bool = b == (event.keycode | KEY_MASK_SHIFT) and event.keycode in [KEY_C, KEY_D]
+		return found if shifted else ""
+	return found
 
 
 ## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
