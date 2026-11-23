@@ -182,11 +182,11 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 		var key: int = edited[0]
 		if key == MenuScreen.KEY_ESC_CODE:
 			break
-		if key == MenuScreen.KEY_ENTER_CODE and name != "":
+		if key == MenuScreen.KEY_ENTER_CODE and name_ok(name):
 			result["ok"] = true
 			break
 		if key == MenuScreen.KEY_ENTER_CODE:
-			continue  # an empty name would save as a hidden ".ext" file
+			continue  # DEVIATION: the original saves "", "../x" or "c:x" as given
 		edited = await ReadLine.run(screen, path, PATH_LEN, fields[2], fields[3], fg, bg)
 		path = edited[1]
 		result["path"] = path
@@ -260,3 +260,9 @@ static func file_path(data_dir: String, path: String, name: String, ext: String)
 		if f.to_lower() == want:
 			return dir_path.path_join(f)
 	return ""
+
+
+## A name that stays a file in the chosen folder: not empty, no leading dot,
+## no folder separators or drive colon.
+static func name_ok(name: String) -> bool:
+	return name != "" and not name.begins_with(".") and not ("/" in name or "\\" in name or ":" in name)

@@ -53,6 +53,11 @@ func _init() -> void:
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
 	_inner_readers(dir)
+	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
+		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
+	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
+		print("FAIL FileSelect: a plain save name is refused")
+		_bad += 1
 	_seq_count_one()
 	_zero_pass_header()
 	var massless := PackedByteArray()
