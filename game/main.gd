@@ -50,6 +50,9 @@ func _ready() -> void:
 	var flags := LaunchFlags.read()
 	if Debug.ENABLED and flags.has("input-script"):
 		add_child(InputScript.new(str(flags["input-script"])))
+	if Debug.ENABLED and flags.has("rumble-board"):
+		add_child(RumbleBoard.new(self))
+		return
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:

@@ -48,6 +48,8 @@ const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0
 ## Dirt and grass at speed, sliding or not; full at ROUGH_MPH.
 const ROUGH_RUMBLE := {2: Vector2(0.05, 0.05), 4: Vector2(0.05, 0.05)}
 const ROUGH_MPH := 60.0
+## A drive's end by end_kind: crash, water, finish, as [weak, strong, seconds].
+const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
 ## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
 ## read a controller's own colour back, so these stand in for it.
 const DEFAULT_LIGHTS: Array[Color] = [Color(0, 0, 0.25), Color(0.25, 0, 0), Color(0, 0.25, 0),
@@ -225,14 +227,11 @@ func _watch_end() -> void:
 	if kind == _end_kind:
 		return
 	_end_kind = kind
+	if not END_RUMBLE.has(kind):
+		return
+	var r: Array = END_RUMBLE[kind]
 	for d in _player_devices():
-		match kind:
-			1:
-				rumble(0.5, 1.0, 0.6, d)  # a crash
-			2:
-				rumble(0.8, 0.3, 0.8, d)  # into water
-			3:
-				rumble(0.25, 0.0, 0.3, d)  # the finish
+		rumble(r[0], r[1], r[2], d)
 
 
 func _watch_car() -> void:
