@@ -297,6 +297,19 @@ func guide_point(piece: int, step: int) -> Dictionary:
 	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54)), "word12": _r16s(ARGS + 0x50 + 0x12)}
 
 
+## Every sub_18D60 point of path piece `piece`, in step order; its vector and
+## speed byte go to scratch words that no routine of the race reads.
+func guide_points(piece: int) -> Array[Vector3i]:
+	var out := ARGS + 0x80
+	var points: Array[Vector3i] = []
+	for step in 256:
+		_start("sub_18D60", [piece, out, step, ARGS + 0xA0])
+		points.append(_vec(out))
+		if regs[0] & 0xFF != 0:
+			break
+	return points
+
+
 ## A word of td01_track_file_cpy or td02_penalty_related.
 func path_link(table: String, piece: int) -> int:
 	return far_s16(table, piece * 2)

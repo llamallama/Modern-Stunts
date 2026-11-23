@@ -19,6 +19,10 @@ var state45d := 0
 var path_index := 0
 var point := Vector3i.ZERO
 var point_step := 0
+## Not the original's: the path piece and step `point` came from (NONE for
+## the computer driver's route), for CarSim.guide_target.
+var point_piece := NONE
+var point_index := 0
 var crossings := 0
 var direction := 0
 var field_b6 := 0  # field_B6: sub_18D60's car_vec_unk3+12h; stops the right arrow
@@ -49,6 +53,7 @@ func reset(map: TrackMap) -> void:
 	path_index = 0
 	point = Vector3i.ZERO
 	point_step = 0
+	point_piece = NONE
 	crossings = 0
 	direction = 0
 	penalty = 0
@@ -66,6 +71,8 @@ func reset(map: TrackMap) -> void:
 	tile = PackedInt32Array([vm.get_byte("startcol2"), vm.get_byte("startcol2"), vm.get_byte("startrow2"), vm.get_byte("startrow2")])
 	var first := vm.guide_point(path_index, point_step)
 	point = first.point
+	point_piece = path_index
+	point_index = point_step
 	field_b6 = first.word12
 	point_step += 1
 
@@ -76,6 +83,7 @@ func reset_opponent(map: TrackMap) -> void:
 	reset(map)
 	point = Vector3i.ZERO
 	point_step = 0
+	point_piece = NONE
 	field_b6 = 0
 	if _map == null:
 		return
@@ -88,6 +96,7 @@ func opponent_point() -> bool:
 	var got := _map.vm.opponent_point(path_index, point_step)
 	point_step = (point_step + 1) & 0xFF
 	point = got.point
+	point_piece = NONE
 	left = got.left
 	right = got.right
 	field_b6 = got.b6
@@ -292,6 +301,8 @@ func tail(sim: CarSim) -> void:
 				var g := vm.guide_point(piece, step_i)
 				done = g.done
 				point = g.point
+				point_piece = piece
+				point_index = step_i
 				field_b6 = g.word12
 				v28 = point - car
 				v28.y = -car.y if point.y == NONE else point.y - car.y
@@ -328,6 +339,8 @@ func tail(sim: CarSim) -> void:
 				label = 0x1764C
 			0x1764C:
 				var g2 := vm.guide_point(path_index, point_step)
+				point_piece = path_index
+				point_index = point_step
 				point_step = (point_step + 1) & 0xFF
 				point = g2.point
 				field_b6 = g2.word12

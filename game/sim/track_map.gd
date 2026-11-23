@@ -44,6 +44,7 @@ var plugins: SimPlugins
 ## Plugin pieces, null without; their point callables change the stand-in's
 ## probe results.
 var pieces: PieceMap
+var _guide := {}  # guide_points per path piece, made on the first ask
 
 
 ## One of the 536 planes of GAME.PRE's `plan` chunk.
@@ -139,6 +140,16 @@ func _read_path() -> void:
 		piece.make_read_only()
 		path.append(piece)
 	path.make_read_only()
+
+
+## The computer driver's line through path piece `piece` (sub_18D60's guide
+## points) in probe3's units; y is -1 where the line gives no height.
+func guide_points(piece: int) -> Array[Vector3i]:
+	if piece < 0 or piece >= path.size():
+		return []
+	if not _guide.has(piece):
+		_guide[piece] = vm.guide_points(piece)
+	return (_guide[piece] as Array[Vector3i]).duplicate()
 
 
 ## plane_origin_op for the probe's plane (or `plane`) at (x, y, z).

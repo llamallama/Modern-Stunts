@@ -98,6 +98,8 @@ var wheel_fall: Array[int] = [0, 0, 0, 0]
 ## its largest wheel_fall, kept for the controllers' rumble.
 var landed_tick := -1
 var landed_fall := 0
+## Not the original's: the game_frame of the last respawn (-1 none).
+var respawn_tick := -1
 ## Body tilt in radians: pitch positive nose up, roll is minusRotate z
 ## (negative when the left side is higher).
 var pitch := 0.0
@@ -161,6 +163,19 @@ func next_path_piece() -> int:
 	return next if next >= 0 and next < track_map.path.size() else 0
 
 
+## The guide point player_op steers for (TrackGuide.point): its path piece
+## and step in TrackMap.guide_points; {} for the computer driver or none yet.
+func guide_target() -> Dictionary:
+	if track_map == null or (is_opponent and not human) or guide.point_piece < 0:
+		return {}
+	return {"piece": guide.point_piece, "step": guide.point_index, "point": guide.point}
+
+
+## Start line crossings so far (TrackGuide.crossings): 0 on the first lap.
+func lap() -> int:
+	return guide.crossings
+
+
 ## The guide's arrow (TrackGuide.state45d: 0 none, 1 left, 2 right, 3 wrong
 ## way); 0 for the computer driver.
 func arrow() -> int:
@@ -181,6 +196,7 @@ func reset(pos: Vector3, heading: float) -> void:
 		plugin_data.clear()
 	if not attachments.is_empty():
 		attachments.clear()
+	respawn_tick = -1
 	damage = 0
 	for scale: String in SCALES:
 		set(scale + "_scale", 256)
@@ -204,6 +220,7 @@ func respawn_point() -> Dictionary:
 func respawn(point: Dictionary) -> void:
 	position = point["position"]
 	heading_units = int(point["heading"]) & 0x3FF
+	respawn_tick = state.game_frame
 	_stand_still()
 	crash_why = ""
 	guide.back_to(point["path"])
