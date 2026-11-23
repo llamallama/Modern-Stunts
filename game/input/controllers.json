@@ -92,7 +92,7 @@
 			"match": {"vendor": "057e", "product": ["2069"], "name": ["Switch 2 Pro"]},
 			"mapping": "",
 			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "paddle1": "GR", "paddle2": "GL", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
-			"rumble": {"weak": [0.0, 1.0, 0.6], "strong": [0.0, 0.75, 1.0], "blend": 0.35}
+			"rumble": {"weak": [0.0, 1.0, 0.1], "strong": [0.0, 0.6, 1.0], "blend": 1.0}
 		},
 		{
 			"id": "switchpro",
@@ -100,7 +100,7 @@
 			"match": {"vendor": "057e", "product": ["2009"], "name": ["Switch Pro", "Pro Controller"]},
 			"mapping": "",
 			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
-			"rumble": {"weak": [0.0, 1.0, 0.6], "strong": [0.0, 0.75, 1.0], "blend": 0.35}
+			"rumble": {"weak": [0.0, 1.0, 0.1], "strong": [0.0, 0.6, 1.0], "blend": 1.0}
 		},
 		{
 			"id": "joycon",
@@ -108,7 +108,7 @@
 			"match": {"vendor": "057e", "product": ["2006", "2007", "200e", "2066", "2067"], "name": ["Joy-Con"]},
 			"mapping": "",
 			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
-			"rumble": {"weak": [0.0, 1.0, 0.6], "strong": [0.0, 0.75, 1.0], "blend": 0.35}
+			"rumble": {"weak": [0.0, 1.0, 0.1], "strong": [0.0, 0.6, 1.0], "blend": 1.0}
 		},
 		{
 			"id": "steamdeck",
