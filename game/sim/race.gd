@@ -244,8 +244,7 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 	if frame == 0 and state.elapsed_time1 == 0:
 		restart.call()
 	var cur := frame / _cvx_interval()
-	if cur == CVX_COUNT:
-		cur -= 1
+	cur = mini(cur, CVX_COUNT - 1)  # at 10 fps the original indexes past them
 	if frame >= state.game_frame:
 		while true:
 			if cur * _cvx_interval() <= state.game_frame:
