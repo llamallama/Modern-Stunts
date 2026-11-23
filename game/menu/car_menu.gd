@@ -56,7 +56,12 @@ func _show_picking(car: Array) -> void:
 
 ## Every car id found (StuntsData.car_ids, no limit), sorted as strcmp sorts.
 func car_ids() -> PackedStringArray:
-	return StuntsData.car_ids(screen.data_dir)
+	var ids := PackedStringArray()
+	for id in StuntsData.car_ids(screen.data_dir):
+		var dir := StuntsData.car_dir(screen.data_dir, id)
+		if ResFile.load_file(dir.path_join("CAR%s.RES" % id)) != null:
+			ids.append(id)
+	return ids
 
 
 ## config's car, paint and transmission (or the opponent's) change as picked.
