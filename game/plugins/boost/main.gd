@@ -90,7 +90,12 @@ class BoostState:
 	var flip_tile := -1
 	var inverted := false
 	var flip_due := 0
-	## Each fill as Vector2i(tick, amount), for a respawn to take back.
+	## Path progress: a step count that rises at each new piece or lap, and
+	## the step at which the car last entered each Vector2i(lap, piece).
+	var step := 0
+	var at := Vector2i(-1, -2)
+	var entered := {}
+	## Each fill as Vector2i(step, amount), for a respawn to take back.
 	var fills: Array[Vector2i] = []
 	## The car's last respawn tick seen.
 	var respawned := -1
@@ -158,6 +163,9 @@ func _sim_reset(race: Race) -> void:
 		s.meter = 0
 		s.boosting = false
 		_drop_pending(s)
+		s.step = 0
+		s.at = Vector2i(-1, -2)
+		s.entered = {}
 		s.fills = []
 		s.respawned = -1
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
@@ -171,11 +179,16 @@ func _sim_tick_end(race: Race) -> void:
 
 
 func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
+	var place := Vector2i(car.lap(), car.path_piece())
 	if car.respawn_tick != s.respawned:
 		s.respawned = car.respawn_tick
-		_take_back(s, car)
+		_take_back(s, place)
 		_drop_pending(s)
 		return
+	if place != s.at:
+		s.at = place
+		s.step += 1
+		s.entered[place] = s.step
 	if car.crash_state != 0:
 		_drop_pending(s)
 		return
@@ -233,20 +246,25 @@ static func _drop_pending(s: BoostState) -> void:
 	s.flip_due = 0
 
 
-## A respawn takes back what filled the meter after its point was taken.
-static func _take_back(s: BoostState, car: CarSim) -> void:
-	var since: Variant = car.get("respawn_point_tick")
-	if since == null or int(since) < 0:
+## A respawn to `place` takes back the fills made after the car last entered
+## it, by driving order, so a fork's piece numbers don't matter.
+static func _take_back(s: BoostState, place: Vector2i) -> void:
+	var since := int(s.entered.get(place, -1))
+	if since < 0:
 		return
 	var kept: Array[Vector2i] = []
 	var lost := 0
 	for f in s.fills:
-		if f.x > int(since):
+		if f.x > since:
 			lost += f.y
 		else:
 			kept.append(f)
 	s.fills = kept
 	s.meter = maxi(0, s.meter - lost)
+	for key: Vector2i in s.entered.keys():
+		if int(s.entered[key]) > since:
+			s.entered.erase(key)
+	s.at = place
 
 
 ## After the original: boost keeps the speed from falling (not when braking) and
@@ -287,7 +305,7 @@ static func _fill(s: BoostState, car: CarSim, amount: int) -> void:
 	var before := s.meter
 	s.meter = mini(METER_MAX, s.meter + amount)
 	if s.meter > before:
-		s.fills.append(Vector2i(car.state.game_frame, s.meter - before))
+		s.fills.append(Vector2i(s.step, s.meter - before))
 
 
 ## update_car_speed's force formula for 1st gear at peak torque, x strength %.

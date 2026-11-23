@@ -662,13 +662,13 @@ func _check_boost_once() -> void:
 	for t in 15:
 		boost.call("_jump_tick", fall, car, 1)
 	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
-	if "respawn_point_tick" in car:
-		var back: Object = state_class.new()
-		back.set("meter", 300)
-		back.set("fills", [Vector2i(5, 100), Vector2i(20, 200)] as Array[Vector2i])
-		car.set("respawn_point_tick", 10)
-		boost.call("_take_back", back, car)
-		_expect(back.get("meter") == 100, "boost: a respawn takes back later fills (meter %d)" % back.get("meter"))
+	var back: Object = state_class.new()
+	back.set("meter", 350)
+	back.set("entered", {Vector2i(0, 3): 1, Vector2i(0, 9): 2, Vector2i(0, 5): 3})
+	back.set("fills", [Vector2i(1, 100), Vector2i(2, 50), Vector2i(3, 200)] as Array[Vector2i])
+	boost.call("_take_back", back, Vector2i(0, 9))
+	var left := [back.get("meter"), (back.get("entered") as Dictionary).has(Vector2i(0, 5))]
+	_expect(left == [150, false], "boost: a respawn takes back later fills, by driving order: %s" % [left])
 	var plugin: Object = boost.new()
 	var state: Object = state_class.new()
 	car.on_ground = false
