@@ -105,6 +105,6 @@ static func _is_object_type(element: String) -> bool:
 
 
 static func _dup(v: Variant) -> Variant:
-	if v is Array or v is Dictionary or v is PackedByteArray or v is PackedInt32Array or v is PackedFloat64Array or v is PackedVector3Array or v is PackedVector2Array:
+	if v is Array or v is Dictionary or (typeof(v) >= TYPE_PACKED_BYTE_ARRAY and typeof(v) <= TYPE_PACKED_VECTOR4_ARRAY):
 		return v.duplicate(true) if (v is Array or v is Dictionary) else v.duplicate()
 	return v
