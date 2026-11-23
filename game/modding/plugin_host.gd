@@ -398,6 +398,7 @@ func unmark_sim(owner: String) -> void:
 		if HOOKS[hook].get("sim", false) and _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[3] == owner):
 			return
 	info.sim_reason = ""
+	GameFiles.recheck_sim(info)
 
 
 ## Hook `hook_name`'s callables in order, each [Callable, owner id].

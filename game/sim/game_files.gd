@@ -395,6 +395,13 @@ static func _check_sim(layer: Layer, keys: Array) -> void:
 		return
 
 
+## Marks `owner` again when a layer of its own still changes race data.
+static func recheck_sim(owner: PluginInfo) -> void:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner and owner.sim_reason.is_empty():
+			_check_sim(layer, layer.names.keys())
+
+
 ## "car", "track" or "driver" for a file the race reads, else "".
 static func _race_kind(name: String) -> String:
 	if _car_id(name) != "":
