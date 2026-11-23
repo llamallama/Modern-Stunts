@@ -19,7 +19,6 @@ Debug exports include the debug flags and keys, and release exports leave them o
 - F switches to a free camera, and Backspace resets the car.
 - `--place=x,row,deg` puts the car on a tile with a heading, `--camera=N` picks the camera, and `--opponent=N` picks the opponent.
 - `--labels` writes each element's id over the track, and `--soundboard` plays every sound on demand.
-- `--rumble-board` plays each race rumble on one controller at a time, with sliders for each controller's profile. **Save** writes the profiles to `user://rumble_board.json`.
 - `--cams="x,h,row,yaw,pitch;..." --out=DIR` saves pictures from fixed views. `--drive-shots=T1,T2 --input=BITS --out=DIR` saves frames at those ticks of a scripted drive.
 - `--record=FILE` saves a session's keys per tick, and `--replay=FILE` plays them back.
 - `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots. `docs/flags.md` lists its commands.

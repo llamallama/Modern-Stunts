@@ -122,7 +122,6 @@ All of these flags are *debug*.
 | `--near=N` | The camera's near plane. Default 0.5. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--soundboard` | In place of the race, a board that plays the race's sounds and the menus' songs. |
-| `--rumble-board` | In place of the game, a board that plays each race rumble, with a button for each connected controller, beside sliders for each connected controller's rumble profile. **Save** writes the profiles to `user://rumble_board.json` and to the log, and the next launch starts from them. |
 | `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. |
 | `--replay=FILE` | Plays a `--record` file back. The file's flags apply unless the command line gives them again. |
 
