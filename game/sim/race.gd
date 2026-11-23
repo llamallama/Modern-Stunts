@@ -271,7 +271,7 @@ func record(input: int, bits := 0) -> int:
 	if 1500 * state.fps <= rpl.size() + state.elapsed_time1:
 		leave()
 		return 2
-	if rpl.size() >= ReplayFile.BUFFER_SIZE:
+	if rpl.size() == ReplayFile.BUFFER_SIZE:
 		if state.elapsed_time1 == 0 and not buffer_asked:
 			buffer_asked = true
 			return 1
