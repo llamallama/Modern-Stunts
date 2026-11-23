@@ -19,7 +19,7 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		passes = src[0] & 0x7f
 		pos = 4
 	var data := src.slice(pos)
-	for _p in passes:
+	for _p in maxi(passes, 1):  # the asm's do-while runs at least once
 		if data.size() < 4 or _size(data) > MAX_SIZE:  # type byte and 24-bit size
 			return PackedByteArray()
 		match data[0]:
