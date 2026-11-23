@@ -74,6 +74,11 @@ func _init() -> void:
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
+	var escapes := "[s]\nk=\"" + "\\n".repeat(500000) + "\"\n"
+	_case("SidecarText", "500000 escapes in one string", func() -> Variant: return SidecarText.parse(escapes), false)
+	for bad_escape: String in ["\\u-001", "\\ud800", "\\U110000", "\\u0000"]:
+		var text := "[s]\nk=\"%s\"\n" % bad_escape
+		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
