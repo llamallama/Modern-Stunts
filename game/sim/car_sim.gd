@@ -651,7 +651,7 @@ func _update_grip() -> void:
 			el = track_map.vm.far_byte("td14_elem_map_main", row * 30 + col)
 			if el >= 0x34 and el <= 0x37:
 				front_wheel_angle = _s16(front_wheel_angle + int(wheels.rot_z / 5))
-		if combined + 0x3E8 < _s16(demanded):
+		if _s16(combined + 0x3E8) < _s16(demanded):
 			angle_z = _s16(angle_z + int(_s16(wheel - initial) / 14))
 			angle_z = int(angle_z / 2)
 		elif angle_z != 0:
