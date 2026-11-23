@@ -1060,8 +1060,11 @@ func _update_speed(input: int) -> void:
 		is_braking = true
 		var brakes := _s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff
 		if brake_scale != 256:  # a plugin's (set_brakes); never in a vanilla race
-			brakes = mini((brakes * brake_scale) >> 8, 0x7FFF)
-		delta = _s16(delta - brakes)
+			# kept in range, 10 fps doubling too, so braking never wraps forward
+			var floor_delta := -0x4000 if state.fps == 10 else -0x8000
+			delta = maxi(delta - ((brakes * brake_scale) >> 8), floor_delta)
+		else:
+			delta = _s16(delta - brakes)
 	else:
 		is_accelerating = false
 		is_braking = false
