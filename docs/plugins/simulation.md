@@ -115,6 +115,11 @@ The sound reads a car's `skid` (the original's field_CF) and `sliding` after eac
 
 At the end of `update_player_state`, bits 0x10 and 0x20 go out as a `RaceState.SOUND_HIT` event.
 
+`landed_tick` holds the `game_frame` of the car's last hard landing, -1 before the first.
+`landed_fall` holds that landing's largest `wheel_fall`. `land` sets both when it sets bit 0x20,
+and nothing clears them. The original has no such fields. The game controllers' rumble reads them,
+so it feels a landing even when two ticks run between two pictures.
+
 `update_grip` sets `sliding` when the grip that the car demands is more than the grip that the tyres
 give. `sliding` causes the slide's speed loss and skid bits 2 and 4. While it is set, the opponent
 never moves its guide point on at a sharp angle. The opponent's `sliding` stays false unless

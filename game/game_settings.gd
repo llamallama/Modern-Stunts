@@ -121,7 +121,7 @@ func has_value(section: String, key: String) -> bool:
 	return _cfg.has_section_key(section, key)
 
 
-## [controllers]: bindings, rumble, lights.
+## [controllers]: bindings, rumble, rumble_off, lights.
 func controller_value(key: String, default: Variant = null) -> Variant:
 	return _cfg.get_value("controllers", key, default)
 

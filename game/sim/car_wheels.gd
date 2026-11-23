@@ -460,6 +460,10 @@ func _land(i: int) -> void:
 		s.plugins.event("landing", s, {"wheel": i, "fall": s.wheel_fall[i]})
 	if s.wheel_fall[i] > 0xFA:
 		s.skid |= 0x20  # field_CF, for the sound
+		if s.landed_tick != s.state.game_frame:
+			s.landed_tick = s.state.game_frame
+			s.landed_fall = 0
+		s.landed_fall = maxi(s.landed_fall, s.wheel_fall[i])
 	if s.wheel_fall[i] > 0x5AEB:
 		if s.plugins == null:
 			s.crash(1, "fall too fast")

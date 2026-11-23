@@ -100,7 +100,7 @@ while that list has an entry. `docs/plugin_examples/menus_data/` adds one.
 
 ## Controls page entries
 
-`Menus.controls` holds the Controls page's entries, shown after **Rumble** and **Lights**. An entry
+`Menus.controls` holds the Controls page's entries, shown after **Lights** and **Rumble**. An entry
 has `id`, `label`, `greyed`, `run(menu: ControlsMenu, config)` and an optional `player` of 1 or 2.
 With `player`, the entry is on that player's bindings page instead, after the groups.
 

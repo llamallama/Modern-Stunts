@@ -177,10 +177,17 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   moved furthest, and gives -1 to 1 past the dead zone. A trigger gives 0 to 1. It leaves out
   controllers whose `action` is routed away to another player.
 - `rumble(weak, strong, seconds, device := -1)` and `stop_rumble(device := -1)` drive the motors.
-  `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
-  controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles
-  the player's controllers when the player crashes, lands in water or finishes. It skips a
-  controller routed away to another player. A plugin that adds a second player rumbles that
+  `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Give the values that
+  feel right on a PS4 controller. The game changes the values for a controller that has a `rumble`
+  entry in `game/input/controllers.json`, so that it feels close to the PS4. Device -1 is the
+  controller used last, and `player_devices()` lists player 1's controllers. Nothing happens while
+  the Controls page's Rumble is off. The game rumbles
+  the player's controllers when the player's car scrapes a wall, lands hard, skids, or drives fast
+  on dirt or grass. A skid rumbles differently on road, dirt, ice, and grass. These rumbles are
+  pulses of 0.1 seconds that the game starts again each tick. A pulse replaces any rumble that a
+  plugin started on the same controller. The game also rumbles the controllers when the player
+  crashes, lands in water, or finishes. Nothing rumbles in a replay. The game skips a controller
+  routed away to another player. A plugin that adds a second player rumbles that
   player's controller itself. The same object is the service `"controller.rumble"`, so a plugin
   without the `controllers` feature can use it when it is there:
 
@@ -197,8 +204,16 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   `picking_opponent` for the opponent's, and clears each with `[]`. A car menu of your own sets them
   the same way. In the other menus and when the game closes, each light shows the controller's
   default colour.
+- `set_device_rumble(device, on, info.id)` switches one controller's rumble on or off over the
+  Controls page's **Rumble**. A null `on` gives the controller back to **Rumble**. Switching it off
+  stops the rumble that plays. `rumble_on_for(device)` tells whether a controller rumbles. A plugin
+  that adds a second player switches that player's controller with its own setting, and
+  **Rumble** is then the first player's. With a label for player 1, the Controls page shows
+  **Rumble** under that player's name. **Rumble** opens a page that switches all rumble, and each
+  of the game's own kinds in `RUMBLE_KINDS`, on or off. `rumble_off` holds the kinds switched off,
+  and `set_rumble_kind(kind, on)` sets one. A plugin's own rumbles follow only the switch for all.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 
-Stop a rumble that your plugin started in `_plugin_unloading`. Lights set with an owner go back
-without your help.
+Stop a rumble that your plugin started in `_plugin_unloading`. Lights and rumble switches set with
+an owner go back without your help.

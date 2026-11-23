@@ -30,6 +30,17 @@ const HUMAN_INK := 0
 ## Player 2's rumble [weak, strong, seconds] at a crash, a splash and the
 ## finish (by crash_state), as Player 1's (Controllers).
 const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
+## Player 2's car each tick as Player 1's (Controllers): [weak, strong] pulses
+## of CAR_PULSE seconds for walls, hard landings, skids and rough ground.
+const CAR_PULSE := 0.1
+const WALL_RUMBLE := Vector2(0.6, 0.2)
+const LANDING_WEAK := 0.1
+const LANDING_STRONG := Vector2(0.3, 0.9)
+const LANDING_TICKS := 2
+const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
+	4: Vector2(0.08, 0.2)}
+const ROUGH_RUMBLE := {2: Vector2(0.05, 0.05), 4: Vector2(0.05, 0.05)}
+const ROUGH_MPH := 60.0
 ## Seconds a crashed car waits before it respawns, with the respawn option on.
 const RESPAWN_SECONDS := 3
 ## Tiles back a crashed car respawns, one more per crash before a new tile.
@@ -57,6 +68,11 @@ var _shown := {}
 var _race: WeakRef
 ## Player 2's crash_state as _p2_rumble last saw it.
 var _p2_end := 0
+## The game_frame _p2_rumble last felt; a landing's strong motor, ticks left.
+var _p2_frame := -1
+var _p2_thump := Vector2.ZERO
+## Player 2's car's landed_tick last felt.
+var _p2_landed_seen := -1
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -128,6 +144,13 @@ func _camera_changed(camera: Dictionary) -> void:
 
 ## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
 func _menus_ready(menus: Menus) -> void:
+	menus.add_control({"id": "split_screen.rumble",
+		"label": func() -> String:
+			var state := "Off" if not bool(get_option("rumble", true)) else ("On" if _p2_off().is_empty() else "Some")
+			return "Player 2 rumble: " + state,
+		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+			await _rumble_menu(menu)
+			return null}, "player_1")
 	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
@@ -142,21 +165,15 @@ func _plugin_unloading() -> void:
 	_actions = -1
 
 
-## Routes each controller to one player's actions ("mirrors" copies or not);
-## redone when the controllers, the actions or the option change.
+## Routes each controller to one player's actions ("mirrors" copies or not),
+## the second one to Player 2's; redone when the controllers or actions change.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	_p2_light()
+	_p2_rumble_switch()
 	_p2_rumble()
 	var pads := Input.get_connected_joypads()
 	pads.sort()
-	var want := ""
-	match str(get_option("controller")):
-		"Second controller":
-			if pads.size() > 1:
-				want = "joy%d" % pads[1]
-		"First controller":
-			if pads.size() > 0:
-				want = "joy%d" % pads[0]
+	var want := "joy%d" % pads[1] if pads.size() > 1 else ""
 	if want == _p2_pad and pads == _pads and input.order.size() == _actions:
 		return
 	for pad: int in _pads:
@@ -197,19 +214,124 @@ func _p2_light() -> void:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
 
-## Player 2's controller rumbles when Player 2's car crashes, lands in water
-## or finishes, outside replays.
+## The race's rumble kinds (Controllers.RUMBLE_KINDS) Player 2 switched off;
+## kept in the undeclared option rumble_off.
+func _p2_off() -> Array:
+	var off: Variant = get_option("rumble_off", [])
+	return (off as Array).duplicate() if off is Array else []
+
+
+## Player 2's rumble on or off, then each kind, as Player 1's sub-menu; a
+## kind switched on plays its rumble (_sample).
+func _rumble_menu(menu: ControlsMenu) -> void:
+	var initial := 0
+	while true:
+		var all := bool(get_option("rumble", true))
+		var off := _p2_off()
+		var text := "Player 2 rumble]}[All: %s]" % ("On" if all else "Off")
+		var greyed := [0]
+		for kind: String in Controllers.RUMBLE_KINDS:
+			text += "[%s]" % menu.fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if kind in off else "On"])
+			greyed.append(0 if all else 1)
+		text += "}[Done]"
+		greyed.append(0)
+		var pick := await Dialog.show(menu.screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+		initial = pick
+		var kinds := Controllers.RUMBLE_KINDS.keys()
+		if pick < 0 or pick > kinds.size():
+			return
+		var r: Array = [0.3, 0.6, 0.3]
+		var on: bool
+		if pick == 0:
+			on = not all
+			set_option("rumble", on)
+			_p2_rumble_switch()
+		else:
+			var kind: String = kinds[pick - 1]
+			on = kind in off
+			if on:
+				off.erase(kind)
+			else:
+				off.append(kind)
+			set_option("rumble_off", off)
+			r = _sample(kind)
+		if on and _p2_pad != "" and game.controllers != null:
+			game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+
+
+## [weak, strong, seconds]: a kind's rumble as a drive plays it, half a second
+## of a lasting one, a landing from halfway up.
+static func _sample(kind: String) -> Array:
+	match kind:
+		"wall":
+			return [WALL_RUMBLE.x, WALL_RUMBLE.y, 0.5]
+		"landing":
+			return [LANDING_WEAK, lerpf(LANDING_STRONG.x, LANDING_STRONG.y, 0.5), LANDING_TICKS * 0.05 + CAR_PULSE]
+		"skid":
+			return [SKID_RUMBLE[1].x, SKID_RUMBLE[1].y, 0.5]
+		"ground":
+			return [ROUGH_RUMBLE[2].x, ROUGH_RUMBLE[2].y, 0.5]
+	var end: Variant = Controllers.END_KINDS.find_key(kind)
+	return END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
+
+
+## Player 2's controller follows the undeclared option rumble (the Controls
+## page's Player 2 rumble), not Rumble, which is then Player 1's.
+func _p2_rumble_switch() -> void:
+	var controllers: Controllers = game.controllers if game != null else null
+	if controllers == null:
+		return
+	var on := bool(get_option("rumble", true))
+	for pad: int in _pads:
+		controllers.set_device_rumble(pad, on if "joy%d" % pad == _p2_pad else null, info.id)
+
+
+## Player 2's controller rumbles as Player 1's does: at walls, hard landings,
+## skids, rough ground, a crash, water and the finish, outside replays.
 func _p2_rumble() -> void:
 	var race: Race = _race.get_ref() if _race != null else null
 	if race == null or not _stats.two or game == null or game.controllers == null:
 		return
+	if _p2_pad != "" and not race.state.replaying and race.state.game_frame != _p2_frame:
+		_p2_frame = race.state.game_frame
+		var r := _car_rumble(race.opponent)
+		if r != Vector2.ZERO:
+			game.controllers.rumble(r.x, r.y, CAR_PULSE, int(_p2_pad.trim_prefix("joy")))
 	var kind := race.opponent.crash_state
 	if kind == _p2_end:
 		return
 	_p2_end = kind
-	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying:
+	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying \
+			and not Controllers.END_KINDS[kind] in _p2_off():
 		var r: Array = END_RUMBLE[kind]
 		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+
+
+## This tick's [weak, strong] for `car`, the strongest of each motor, without
+## the kinds Player 2 switched off.
+func _car_rumble(car: CarSim) -> Vector2:
+	var landed := car.landed_tick >= 0 and car.landed_tick != _p2_landed_seen
+	_p2_landed_seen = car.landed_tick
+	if car.crash_state != 0:
+		_p2_thump = Vector2.ZERO
+		return Vector2.ZERO
+	var off := _p2_off()
+	var r := Vector2.ZERO
+	if car.skid & 0x10 != 0 and not "wall" in off:
+		r = r.max(WALL_RUMBLE)
+	if landed and not "landing" in off:
+		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
+		_p2_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
+	if _p2_thump.y > 0:
+		r = r.max(Vector2(LANDING_WEAK, _p2_thump.x))
+		_p2_thump.y -= 1
+	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
+	for surface: int in car.surface_whl:
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not "skid" in off:
+			r = r.max(SKID_RUMBLE[surface])
+		if ROUGH_RUMBLE.has(surface) and not "ground" in off:
+			r = r.max(ROUGH_RUMBLE[surface] * rough)
+	return r
 
 
 ## Each start: Player 2's gearbox (a race option), the counts cleared.
@@ -229,6 +351,7 @@ func _sim_reset(race: Race) -> void:
 	_stats.o_ground = race.opponent.on_ground if _stats.two else false
 	_shown = {}
 	_race = weakref(race)
+	_p2_landed_seen = race.opponent.landed_tick if race.opponent != null else -1
 	_p2_end = 0
 	if respawns:
 		for car: CarSim in [race.player, race.opponent]:
