@@ -21,7 +21,7 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
-## Owner to its open notes, each [backend, channel, note].
+## Owner to its held notes (no timeout), each [backend, channel, note].
 var _notes := {}
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
 var _music: Array = []
@@ -331,15 +331,17 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	var backend := game.sound
 	if not backend.note_on(channel, note, velocity, instrument):
 		return false
-	var who := PluginHost.owner_or("")
-	if not _notes.has(who):
-		_notes[who] = []
-	_notes[who].append([backend, channel, note])
 	if seconds > 0.0:
 		var off := func() -> void:
 			if game.sound == backend:  # a card switched meanwhile let go of it already
 				backend.note_off(channel, note)
 		game.get_tree().create_timer(seconds).timeout.connect(off)
+		return true
+	# held notes only: a timed one ends on its own
+	var who := PluginHost.owner_or("")
+	if not _notes.has(who):
+		_notes[who] = []
+	_notes[who].append([backend, channel, note])
 	return true
 
 
