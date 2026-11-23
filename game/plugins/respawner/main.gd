@@ -28,8 +28,11 @@ var _bits := [-1, -1]
 
 
 func _plugin_loaded() -> void:
-	game.input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"]})
-	game.input.add_action(P2_ACTION, {"label": "Player 2: respawn", "keys": ["H"], "pad": ["face_top"], "mirrors": ACTION})
+	var added: bool = game.input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"]})
+	added = game.input.add_action(P2_ACTION, {"label": "Player 2: respawn", "keys": ["H"], "pad": ["face_top"], "mirrors": ACTION}) and added
+	if not added:
+		fail("a respawn action name is taken or the plugin bits are used up")
+		return
 	_bits = [game.input.plugin_bit(ACTION), game.input.plugin_bit(P2_ACTION)]
 
 
