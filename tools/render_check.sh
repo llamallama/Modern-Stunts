@@ -120,7 +120,7 @@ run() {  # one entry of RUNS
   rm -rf "$dir"; mkdir -p "$dir"
   xvfb "$size"
   if [ "${flags%% *}" = "@gallery" ]; then
-    GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
+    GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
     # Movie Maker records at project.godot's size override: an override.cfg
     # beside the build sets this run's; one already there is put back after
@@ -129,14 +129,14 @@ run() {  # one entry of RUNS
     [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
     printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
       "${size%x*}" "${size#*x}" > "$cfg"
-    timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
+    timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
     trap - EXIT
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}
     # shellcheck disable=SC2086
-    timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
+    timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
   fi
   kill "$XPID"; wait "$XPID" 2>/dev/null
   if [ -n "$names" ]; then  # cam_NN.png -> the name of what it shows
