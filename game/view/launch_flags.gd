@@ -55,6 +55,10 @@ static func parse(recorder: DriveRecorder) -> Dictionary:
 	if Debug.ENABLED and flags.has("replay"):
 		recorder.load_replay(flags["replay"])
 		for name in recorder.replay_flags:
-			if not flags.has(name):
-				flags[name] = recorder.replay_flags[name]
+			if flags.has(name) or name in ["record", "replay"]:
+				continue
+			var value: Variant = recorder.replay_flags[name]
+			if value is String and value != "" and name in PATH_FLAGS:
+				value = from_start_dir(value)
+			flags[name] = value
 	return flags

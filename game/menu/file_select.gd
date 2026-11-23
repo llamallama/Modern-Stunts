@@ -182,9 +182,11 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 		var key: int = edited[0]
 		if key == MenuScreen.KEY_ESC_CODE:
 			break
-		if key == MenuScreen.KEY_ENTER_CODE:
+		if key == MenuScreen.KEY_ENTER_CODE and name != "":
 			result["ok"] = true
 			break
+		if key == MenuScreen.KEY_ENTER_CODE:
+			continue  # an empty name would save as a hidden ".ext" file
 		edited = await ReadLine.run(screen, path, PATH_LEN, fields[2], fields[3], fg, bg)
 		path = edited[1]
 		result["path"] = path

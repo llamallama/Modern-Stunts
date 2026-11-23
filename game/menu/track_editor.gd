@@ -663,13 +663,17 @@ func _save() -> void:
 			else:
 				path = FileSelect.folder(screen.data_dir, str(r["path"])).path_join(str(r["name"]) + ".TRK")
 		if state == 1:
+			var old_bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
 			var f := FileAccess.open(path, FileAccess.WRITE)
 			if f != null:
 				var bytes := _td14.duplicate()
 				bytes.append_array(_td15)
 				f.store_buffer(bytes.slice(0, FILE_BYTES))
+				var failed := f.get_error() != OK
 				f.close()
-				if _with_pieces(Track.new()).write_sidecar(path) != OK:  # the .TRX, or none (not in the original)
+				# the .TRX, or none (not in the original)
+				if failed or _with_pieces(Track.new()).write_sidecar(path) != OK:
+					_restore_file(path, old_bytes)
 					await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 					state = 0
 					continue
@@ -679,6 +683,17 @@ func _save() -> void:
 			else:
 				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 				state = 0
+
+
+# Puts back what a failed save overwrote; empty bytes mean there was no file.
+static func _restore_file(path: String, old_bytes: PackedByteArray) -> void:
+	if old_bytes.is_empty():
+		DirAccess.remove_absolute(path)
+		return
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(old_bytes)
+		f.close()
 
 
 func _next_category() -> void:
