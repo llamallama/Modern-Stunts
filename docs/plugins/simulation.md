@@ -366,9 +366,9 @@ them, standing still. The call undoes the car's crash and the race end that the 
 penalty, damage, plugin data and scales stay. The call returns false when the race is over or the
 car has finished.
 
-A player's crash ends the race after 4 seconds. To keep a crashed car's race from ending while it
-waits, set `car.respawns` to true in `sim_reset`. The race then waits for the car while it is crashed
-or in water. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
+A player's crash ends the race after 4 seconds. To keep the race going while a crashed car waits,
+set `car.respawns` to true in `sim_reset`. The race then waits for the player's car and a second
+player's car while they are crashed or in water. It never waits for the computer driver's car. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
 from a sim hook:
 
 ```gdscript
@@ -386,8 +386,7 @@ Keep the points in `car.data_of(info.id)`, so that the state copies keep them. T
 while the car is on the ground and not sliding. `game/plugins/respawner/` builds its own points from
 the guide point the car last passed on each path piece, read with `car.guide_target()` and
 `race.map.guide_points`. It respawns a crashed car 3 pieces back. The computer driver's car
-respawns the same way. Put back every car that has `respawns` set. The race does not end while such
-a car waits. Declare the `respawn` feature in `requires`.
+respawns the same way. Put back every car that has `respawns` set. Declare the `respawn` feature in `requires`.
 
 ## car_data and track_point
 
