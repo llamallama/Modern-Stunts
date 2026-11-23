@@ -381,7 +381,7 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			first = null
 		else:
 			await audio_unload()  # _init_replay
-			if await start_refused(str(cfg["car"])):
+			if await start_refused(str(cfg["car"]), track_of(screen.data_dir, cfg)):
 				return
 			show_waiting()
 			await screen.frame()
@@ -443,7 +443,7 @@ func play_replay(replay: ReplayFile) -> void:
 	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
-	if await start_refused(replay.player_car):
+	if await start_refused(replay.player_car, replay.track):
 		return
 	var view := game.run_replay(replay)
 	view.escaped = true
@@ -471,9 +471,11 @@ func replay_refused(replay: ReplayFile) -> bool:
 	return true
 
 
-## Why a race with `car_id` cannot start (its car or GAME.PRE's wall and plan
-## chunks are missing), "" when it can.
-func start_problem(car_id: String) -> String:
+## Why a race with `car_id` on `track` cannot start (no track, or its car or
+## GAME.PRE's wall and plan chunks are missing), "" when it can.
+func start_problem(car_id: String, track: Track) -> String:
+	if track == null:
+		return "The track file is not a track"
 	var car_dir := StuntsData.car_dir(screen.data_dir, car_id)
 	if CarData.load_car(car_dir, car_id) == null or StuntsData.load_car_shape(car_dir, car_id) == null:
 		return "Car %s cannot load" % car_id
@@ -484,8 +486,8 @@ func start_problem(car_id: String) -> String:
 
 
 ## start_problem's dialog until a key; true when the race cannot start.
-func start_refused(car_id: String) -> bool:
-	var problem := start_problem(car_id)
+func start_refused(car_id: String, track: Track) -> bool:
+	var problem := start_problem(car_id, track)
 	if problem.is_empty():
 		return false
 	await Dialog.show(screen, 1, true, "This race cannot start:]}" + problem.left(38) + "]", -1, -1, Dialog.BORDER_COLOUR)
@@ -596,7 +598,7 @@ func demo() -> void:
 	var replay := ReplayFile.load_file(path) if path != "" else null
 	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
 		return
-	if not start_problem(replay.player_car).is_empty():
+	if not start_problem(replay.player_car, replay.track).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
