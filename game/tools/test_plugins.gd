@@ -391,19 +391,23 @@ func _check_respawner() -> void:
 	_expect(not car.respawns, "respawner: a one-player race keeps the original's crash by default")
 	plugin.set_option("crashes", "Always")
 	plugin.call("_sim_reset", race)
-	for t in 120:
+	for t in 240:
 		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
 	var own: Dictionary = car.data_of(info.id)
 	var trail: Array = own["trail"]
 	var n := trail.size()
-	var axes := true
-	for i in range(1, n):
-		axes = axes and int(trail[i]["heading"]) in [0, 256, 512, 768]
-	car.surface_whl = [TrackMap.GRASS, TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD]
-	_expect(not plugin.call("_on_road", car), "respawner: a wheel on grass takes no trail point")
-	car.surface_whl = [TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD, TrackMap.ROAD]
-	_expect(n >= 2 and axes, "respawner: %d trail points, each facing along an axis" % n)
-	var want: Vector3 = trail[maxi(n - 4, 0)]["position"]
+	var bad := []
+	var deck := 64.0
+	for piece in race.map.path.size():
+		var pt: Dictionary = plugin.call("point_of", race, {"piece": piece, "path": {}, "y": deck})
+		deck = (pt["position"] as Vector3).y
+		var at: Vector3 = pt["position"]
+		var under: int = SimPlugins.surface_at(race, Vector3i(int(at.x), int(at.y) + 64, int(at.z + CarSim.Z_OFFSET)))["surface"]
+		if not int(pt["heading"]) in [0, 256, 512, 768] or under < TrackMap.ROAD or under > TrackMap.ICE:
+			bad.append(piece)
+	_expect(bad.is_empty(), "respawner: every piece's point is on its road, facing along an axis (bad: %s)" % [bad])
+	_expect(n >= 5, "respawner: %d pieces in the trail after 12 seconds" % n)
+	var want: Vector3 = plugin.call("point_of", race, trail[maxi(n - 4, 0)])["position"]
 	var spots := []
 	for crash in 2:
 		car.crash(1)
@@ -415,7 +419,7 @@ func _check_respawner() -> void:
 	for t in 60:
 		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
 	trail = own["trail"]
-	var last: Vector3 = trail[trail.size() - 1]["position"]
+	var last: Vector3 = plugin.call("point_of", race, trail[trail.size() - 1])["position"]
 	_tick(plugin, race, 0, 1 << bit)
 	_expect(bit >= 0 and _flat(car.position, last) < 16.0 and car.crash_state == 0, "respawner: the button goes to the last piece reached")
 	var two := _default_race(true)
@@ -426,21 +430,23 @@ func _check_respawner() -> void:
 	var m := points.size()
 	if m >= 2:
 		two.opponent.crash(1)
-		two.opponent.position = points[m - 1]["position"]
+		two.opponent.position = plugin.call("point_of", two, points[m - 1])["position"]
 		_tick(plugin, two, 0, 1 << bit)
-		var older: Vector3 = points[m - 2]["position"]
+		var older: Vector3 = plugin.call("point_of", two, points[m - 2])["position"]
 		_expect(_flat(two.player.position, older) < 16.0, "respawner: a wreck on the last point sends the car one point back")
 	else:
-		_expect(false, "respawner: only %d trail points with an opponent" % m)
+		_expect(false, "respawner: only %d trail pieces with an opponent" % m)
 	var still := _default_race(true)
 	plugin.call("_sim_reset", still)
 	var mine: Dictionary = still.player.data_of(info.id)
-	still.opponent.position = mine["trail"][0]["position"]
-	_tick(plugin, still, 0, 1 << bit)
-	var waiting: int = mine["press"]
-	for t in still.state.fps + 1:
-		_tick(plugin, still, 0)
-	_expect(waiting >= 0 and mine["press"] == -1, "respawner: a press on a blocked point lapses after 1 second")
+	var spot: Vector3 = plugin.call("point_of", still, mine["trail"][0])["position"]
+	var presses := []
+	for t in still.state.fps + 2:
+		still.opponent.position = spot
+		_tick(plugin, still, 0, (1 << bit) if t == 0 else 0)
+		if t == 0 or t == still.state.fps - 1 or t == still.state.fps + 1:
+			presses.append(mine["press"] >= 0)
+	_expect(presses == [true, true, false], "respawner: a press on a point kept blocked lapses after 1 second: %s" % [presses])
 	plugin.set_option("crashes", "Two players")
 	await _host.switch(info, false)
 
