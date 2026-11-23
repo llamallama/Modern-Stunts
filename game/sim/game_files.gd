@@ -293,7 +293,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 ## Plugin `owner` gives `file` from code, above every earlier layer.
 static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
-	layer.files[layer.key(file)] = bytes
+	layer.files[layer.key(file)] = bytes.duplicate()
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
 	_check_sim(layer, [layer.key(file)])
@@ -303,7 +303,7 @@ static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -
 static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
 	var parts: Dictionary = layer.chunks.get(layer.key(file), {})
-	parts[chunk] = bytes
+	parts[chunk] = bytes.duplicate()
 	layer.chunks[layer.key(file)] = parts
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
@@ -355,7 +355,8 @@ static func _chunks(level: Variant, path: String) -> Dictionary:
 
 
 static func _bytes(src: Variant) -> PackedByteArray:
-	return src if src is PackedByteArray else FileAccess.get_file_as_bytes(str(src))
+	return (src as PackedByteArray).duplicate() if src is PackedByteArray \
+			else FileAccess.get_file_as_bytes(str(src))
 
 
 static func _memory_layer(owner: PluginInfo) -> Layer:
