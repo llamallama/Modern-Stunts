@@ -75,6 +75,8 @@ func _run(config: Dictionary) -> int:
 		var text := _t("elt")
 		if total != 0:
 			text += GameFont.format_time(total - penalty, fps, true)
+			if view.race.state.continued:
+				text += _t("con")  # loc_13281: a continued race says so
 			y = _line(wnd, text, y)
 			if penalty != 0:
 				y = _line(wnd, _t("ppt") + GameFont.format_time(penalty, fps, true), y)
@@ -150,8 +152,9 @@ func _run(config: Dictionary) -> int:
 		if not _hs.load(hig) and not _hs.write_empty(hig):
 			table = 0xFF
 	var new_time := 0  # var_88
-	# the original's test byte_43966, 6: a replay from here never adds an entry
-	var replayed: bool = view != null and view.race != null and view.race.state.eval_replay
+	# loc_139E1's test byte_43966, 6: no entry after a replay from here or a
+	# continued race
+	var replayed: bool = view != null and view.race != null and (view.race.state.eval_replay or view.race.state.continued)
 	if table == 0 and total != 0 and not replayed:
 		new_time = total
 		if _hs.time_of(6) > total:

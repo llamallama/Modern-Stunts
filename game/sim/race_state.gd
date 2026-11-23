@@ -64,6 +64,8 @@ var jump_count := 0
 var stats := {}
 ## byte_43966 & 4: a replay from the evaluation, which leaves gState_* alone.
 var eval_replay := false
+## byte_43966 & 2: continued from a rewound point ("con"), until Re-Start.
+var continued := false
 ## Plugins' race-wide entities (SimPlugins.spawn) and the last entity or
 ## attachment id; kept by the state copies.
 var entities: Array = []

@@ -943,6 +943,10 @@ func resume_drive(restart: bool) -> void:
 	race.state.replaying = false  # game_replay_mode 0
 	race.state.eval_replay = false  # byte_43966 1 (Re-Start) or 3
 	if restart:
+		race.state.continued = false
+	elif replay_target != replay_recorded:
+		race.state.continued = true  # loc_24453, after "con"
+	if restart:
 		# loc_24416: framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND
 		replay = null
