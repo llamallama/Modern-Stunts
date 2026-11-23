@@ -33,7 +33,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
   - Track editor: map, piece box by category, placing and undo, terrain rules, track check with its path, Horizon, Load, Save, New, Done
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: Music, Sound effects, Sound card (live, a deviation), Load Replay, Exit to DOS, Done; Graphics greyed; Controls, Extras, Plugins
+  - Options menu: Controls, Graphics (greyed), Music, Sound effects, Sound card (live, a deviation), Load Replay, Extras, Plugins, Exit to DOS, Done
   - Controls pages: a page per player, each action's keys and controller buttons together, remappable, conflicts asked about; Rumble, Lights
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: DEFAULT.RPL after a minute on the main or track menu, "Professional Driver", until a key or its end
