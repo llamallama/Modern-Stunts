@@ -64,7 +64,7 @@ func _ready() -> void:
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
-		scripted = scripted or flags.has(name)
+		scripted = scripted or (Debug.ENABLED and flags.has(name))
 	for arg in OS.get_cmdline_args():
 		scripted = scripted or arg in SCRIPTED_ENGINE_ARGS
 	if flags.get("settings") is String:

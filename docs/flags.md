@@ -48,7 +48,7 @@ launch only.
 
 A launch is scripted in these cases:
 
-- It has `--input-script`, `--rpl` or `--rpl-play`.
+- It has `--input-script`, `--rpl` or `--rpl-play`, in a debug build.
 - Godot gets `--write-movie` or `--fixed-fps`.
 - It runs headless.
 
