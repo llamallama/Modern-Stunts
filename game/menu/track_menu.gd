@@ -56,7 +56,7 @@ func run(config: Dictionary, entry := 0) -> void:
 		var title := "'" + str(config["track"]) + "'"
 		Menus.draw_shadowed(wnd, screen.font, title, _centre(screen.font, title), 6, Dialog.DIALOG_FNT_COLOUR, 0)
 		var best := _best_entry(config)
-		if not best.is_empty():
+		if not best.is_empty() and fontn != null:
 			var fastest := Menus.text(menus.main_res, "hs0")
 			Menus.draw_shadowed(wnd, screen.font, fastest, _centre(screen.font, fastest), 0x12, Dialog.DIALOG_FNT_COLOUR, 0)
 			for i in 4:

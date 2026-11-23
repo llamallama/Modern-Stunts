@@ -27,7 +27,9 @@ static func app_dir() -> String:
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
 ## else stunts/ beside the game.
 static func data_dir(flags: Dictionary) -> String:
-	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	var dir := str(flags.get("data-dir", ""))
+	if dir.is_empty():
+		dir = OS.get_environment("STUNTS_DIR")
 	return app_dir().path_join("stunts") if dir.is_empty() else dir
 
 
@@ -39,7 +41,7 @@ static func read() -> Dictionary:
 			continue
 		var parts := arg.substr(2).split("=", true, 1)
 		var value: Variant = parts[1] if parts.size() > 1 else true
-		flags[parts[0]] = from_start_dir(value) if value is String and parts[0] in PATH_FLAGS else value
+		flags[parts[0]] = from_start_dir(value) if value is String and value != "" and parts[0] in PATH_FLAGS else value
 	return flags
 
 

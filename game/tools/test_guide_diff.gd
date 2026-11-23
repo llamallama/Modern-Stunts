@@ -82,7 +82,7 @@ func _init() -> void:
 		print("NOT COVERED: %s" % str(missing))
 	# every case comes up on DEFAULT.TRK; other tracks only report a missing one
 	var covered := missing.is_empty() or track_name != ""
-	finish(0 if _bad == 0 and covered else 1)
+	finish(0 if _bad == 0 and covered and _compared > 0 else 1)
 
 
 func _step(input: int) -> void:

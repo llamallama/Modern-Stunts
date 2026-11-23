@@ -45,7 +45,7 @@ func _init() -> void:
 	if song != "":
 		sound.play_song("skid" + song.to_lower(), "skidms", song)
 	var frames := PackedVector2Array()
-	var per_tick := sound.sample_rate / CarSim.TICKS_PER_SECOND
+	var rate: int = sound.sample_rate
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 200
 	var steer_env := OS.get_environment("STEER")
 	var crash_env := OS.get_environment("CRASH")
@@ -73,7 +73,7 @@ func _init() -> void:
 		var a := Time.get_ticks_usec()
 		sound.tick(race)
 		var b := Time.get_ticks_usec()
-		frames.append_array(sound.render(per_tick))
+		frames.append_array(sound.render(rate * (t + 1) / CarSim.TICKS_PER_SECOND - rate * t / CarSim.TICKS_PER_SECOND))
 		in_tick += b - a
 		in_render += Time.get_ticks_usec() - b
 		if t % 20 == 0:

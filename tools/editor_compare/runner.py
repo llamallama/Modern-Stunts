@@ -131,6 +131,8 @@ def xvfb(num, size):
     p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
+    if p.poll() is not None:
+        raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
     return p
 
 
@@ -304,7 +306,12 @@ def run_dosbox(box, sc, outdir):
     sdir = os.path.join(outdir, sc["id"])
     shutil.rmtree(sdir, ignore_errors=True)
     os.makedirs(sdir)
-    game = fresh_game(box.work, sc["steps"])
+    try:
+        game = fresh_game(box.work, sc["steps"])
+    except Exception as e:
+        res["errors"].append(f"setup: {e!r}")
+        res["seconds"] = round(time.time() - t0, 1)
+        return res
     clock, mouse = [0.0], [None]
 
     def at(dt):  # a fixed schedule, as Godot's frame time
@@ -480,7 +487,12 @@ def run_godot(num, sc, outdir):
     os.makedirs(sdir)
     work = os.path.join(SCRATCH, "work", f"g{num}")
     os.makedirs(work, exist_ok=True)
-    game = fresh_game(work, sc["steps"])
+    try:
+        game = fresh_game(work, sc["steps"])
+    except Exception as e:
+        res["errors"].append(f"setup: {e!r}")
+        res["seconds"] = round(time.time() - t0, 1)
+        return res
     lines, shots, res["mouse"] = godot_lines(sc, sdir)
     cmds = os.path.join(work, "cmds.txt")
     for f in (cmds + ".ack", cmds + ".log"):
@@ -556,7 +568,7 @@ def main():
     scenarios = [s for s in parse_scenarios() if not ids or s["id"] in ids]
     outdir = os.path.join(SCRATCH, "out", run, side)
     os.makedirs(outdir, exist_ok=True)
-    workers = max(1, min(workers, len(scenarios)))
+    workers = max(1, min(workers, len(scenarios), LOAD_MAX))
     os.environ["LP_NUM_THREADS"] = str(max(1, LOAD_MAX // workers))  # each game window's rendering threads
     t0 = time.time()
     shares = [scenarios[k::workers] for k in range(workers)]

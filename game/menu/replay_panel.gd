@@ -426,8 +426,9 @@ func _menu() -> String:
 		RESTART:
 			return "restart"
 		CONTINUE:
-			if _view.replay_target != _view.replay_recorded:
-				# loc_2445A: "con" asks before the replay after this point is dropped
+			if _view.replay_target != _view.replay_recorded and not race.state.continued:
+				# loc_2445A: "con" asks before the replay after this point is dropped,
+				# once: loc_2444C skips it when the race was continued before
 				var r := await Dialog.show(screen, 2, true, Menus.text(_game_res, "con"), -1, -1, Dialog.GREY_COLOUR, [], 0)
 				await screen.check_input()
 				if r < 1:

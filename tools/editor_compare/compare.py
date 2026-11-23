@@ -77,8 +77,12 @@ def main():
                 for x in burst("dosbox", ds):
                     for y in burst("godot", gs):
                         m = diff(x, y, os.path.join(ddir, "tmp.png"), mouse, ddir)
-                        if best is None or 0 <= m < best[0]:
+                        if best is None or (m >= 0 and (best[0] < 0 or m < best[0])):
                             best = (m, x, y)
+                if best is None:
+                    notes.append(f"picture {k + 1}: no file to compare")
+                    pairs.append((ds and f"dosbox/{sid}/{ds}", gs and f"godot/{sid}/{gs}", None, None))
+                    continue
                 n = diff(best[1], best[2], os.path.join(base, dpath), mouse, ddir)
                 ds, gs = os.path.basename(best[1]), os.path.basename(best[2])
                 if n >= LIMIT or n < 0:

@@ -36,6 +36,10 @@ func _init() -> void:
 	_car = CarData.load_car(dir, "COUN")
 	if OS.get_environment("OPP") != "":
 		_driver = OpponentData.load_driver(dir, int(OS.get_environment("OPP")))
+		if _driver == null:
+			print("cannot load opponent ", OS.get_environment("OPP"))
+			finish(2)
+			return
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
@@ -86,6 +90,10 @@ func _run_rpl(dir: String, pre: ResFile) -> bool:
 	if r.opponent != 0:
 		_driver = OpponentData.load_driver(dir, r.opponent)
 		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+		if _driver == null or opp_car == null:
+			print("cannot load the replay's opponent")
+			finish(2)
+			return false
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	var begin := _start_of(map)
 	var heading: float = begin[1]
@@ -510,7 +518,12 @@ func _hook(stage: int) -> void:
 		diffs.append("crash: asm %s port %s (%s)" % [str(_vm.crash_calls), str(port.crash), _sim.crash_why])
 	if not diffs.is_empty() and _sim.wheels.stale_angle_used:
 		_stale += 1
-		diffs.clear()
+		# the stale angle feeds only the player's wheels and motion
+		var kept := PackedStringArray()
+		for d in diffs:
+			if d.begins_with("opp") or d.begins_with("crash"):
+				kept.append(d)
+		diffs = kept
 	# both gave up after five wheel passes: var_2 is at bp - 2, and bp is
 	# STACK_TOP - 16 (five arguments, cs, return address, pushed bp)
 	if not diffs.is_empty() and _sim.wheels.passes == 5 and _vm.mem[BtoVm.STACK_TOP - 18] == 5:

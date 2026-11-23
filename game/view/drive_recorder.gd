@@ -3,6 +3,9 @@ extends RefCounted
 ## --record and --replay (debug): a session's flags, keys per tick and events.
 ## Saved every 20 ticks and on close; see docs/flags.md.
 
+## Longest recording a replay accepts (one hour).
+const MAX_TICKS := 72000
+
 var tick := 0
 var _inputs: Array[int] = []
 var _bits: Array[int] = []
@@ -33,11 +36,14 @@ func load_replay(path: String) -> void:
 				var parts := line.substr(5).split("=", true, 1)
 				replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
 			"i":
-				changes.append(Vector3i(int(f[1]), int(f[2]), int(f[3]) if f.size() > 3 else 0))
+				if f.size() >= 3:
+					changes.append(Vector3i(int(f[1]), int(f[2]), int(f[3]) if f.size() > 3 else 0))
 			"e":
-				replay_events[int(f[1])] = replay_events.get(int(f[1]), "") + f[2]
+				if f.size() >= 3:
+					replay_events[int(f[1])] = replay_events.get(int(f[1]), "") + f[2]
 			"end":
-				end = int(f[1])
+				if f.size() >= 2:
+					end = clampi(int(f[1]), 0, MAX_TICKS)
 	replay_inputs.resize(end)
 	replay_bits.resize(end)
 	var value := 0

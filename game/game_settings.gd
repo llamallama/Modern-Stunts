@@ -16,6 +16,10 @@ var _no_save := false
 func load_file() -> void:
 	if path.is_empty():
 		return
+	if DirAccess.dir_exists_absolute(path):
+		_no_save = true
+		push_warning("%s is a folder, not a settings file: the default settings, not saved." % path)
+		return
 	var err := _cfg.load(path)
 	if err == OK or err == ERR_FILE_NOT_FOUND:
 		return

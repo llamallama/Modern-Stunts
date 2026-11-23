@@ -134,7 +134,8 @@ func _ready() -> void:
 		set_process_unhandled_input(false)  # the leader takes the keys
 	if Debug.ENABLED and flags.has("window") and leader == null:
 		var size: PackedStringArray = str(flags["window"]).split("x")
-		if size.size() == 2:
+		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
+				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	if Debug.ENABLED and flags.has("soundboard"):
@@ -200,20 +201,28 @@ func _ready() -> void:
 		await Gallery.new().run(self, flags["gallery"])
 		return
 	if _drive and flags.has("drive-shots"):
-		await _drive_shots(flags)
-		get_tree().quit()
+		var shot: bool = await _drive_shots(flags)
+		get_tree().quit(0 if shot else 1)
 		return
 	if flags.has("sequence"):
 		await DebugCaptures.sequence(self, flags["sequence"])
 		get_tree().quit()
 	elif flags.has("cams"):
-		await DebugCaptures.cams(self, flags["cams"], flags["out"])
-		get_tree().quit()
+		if flags["cams"] is String and flags.get("out") is String:
+			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+			get_tree().quit()
+		else:
+			push_error("--cams needs a list of cameras and --out=DIR.")
+			get_tree().quit(1)
 
 
 ## --drive-shots (debug): fixed input, drive_NN.png at each tick; --crash-at.
-func _drive_shots(flags: Dictionary) -> void:
+## False when its flags are missing.
+func _drive_shots(flags: Dictionary) -> bool:
 	_scripted = true  # the frame loop must not step the sim with live keys
+	if not flags.get("out") is String or not flags.get("drive-shots") is String:
+		push_error("--drive-shots needs a list of ticks and --out=DIR.")
+		return false
 	DirAccess.make_dir_recursive_absolute(flags["out"])
 	var done := 0
 	var input := int(flags.get("input", "1"))
@@ -230,6 +239,7 @@ func _drive_shots(flags: Dictionary) -> void:
 		_accum = 0.0
 		_update_drive_view(1.0)
 		(await DebugCaptures.picture(self)).save_png("%s/drive_%02d.png" % [flags["out"], i])
+	return true
 
 
 ## Game's launch_flags, else the command line's, parsed once.
@@ -376,7 +386,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# cameramode 0 with the dashboard at every race start
 	drive_camera.set_mode(0)
-	if flags.has("place"):
+	if flags.get("place") is String:
 		_start_place = flags["place"].split_floats(",")
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = views.make("dashboard", [car_dir, car_id, car]) as Dashboard
@@ -852,6 +862,7 @@ func enter_replay() -> void:
 ## dashboard, run to its end and stopped.
 func view_replay() -> void:
 	race.state.eval_replay = true
+	race.state.continued = false  # byte_43966 4 clears bit 2
 	race.state.replaying = true
 	replay_recorded = race.rpl.size()
 	race.camera.dashboard_on = false
@@ -946,6 +957,10 @@ func _leave_race() -> void:
 func resume_drive(restart: bool) -> void:
 	race.state.replaying = false  # game_replay_mode 0
 	race.state.eval_replay = false  # byte_43966 1 (Re-Start) or 3
+	if restart:
+		race.state.continued = false
+	elif replay_target != replay_recorded:
+		race.state.continued = true  # loc_24453, after "con"
 	if restart:
 		# loc_24416: framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND
