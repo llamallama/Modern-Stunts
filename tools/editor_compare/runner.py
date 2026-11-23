@@ -489,7 +489,7 @@ def run_godot(num, sc, outdir):
     open(cmds, "w").write("\n".join(lines) + "\n")
     env = dict(os.environ, DISPLAY=f":{num}")
     try:
-        p = subprocess.run([GODOT_BUILD, "--rendering-driver", "opengl3", "--fixed-fps", "60", "--disable-vsync", "--",
+        p = subprocess.run([GODOT_BUILD, "--audio-driver", "Dummy", "--rendering-driver", "opengl3", "--fixed-fps", "60", "--disable-vsync", "--",
                             f"--data-dir={game}", "--window=640x480", f"--input-script={cmds}"],
                            env=env, capture_output=True, text=True, timeout=300)
         log = p.stdout + p.stderr
