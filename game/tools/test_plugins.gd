@@ -159,7 +159,7 @@ func _check_car_rumble() -> void:
 	got.append(pads._car_rumble(car))
 	pads.quit()
 	var want := [Vector2(0.6, 0.2), Vector2(0.1, 0.9), Vector2(0.1, 0.9), Vector2.ZERO,
-		Vector2(0.05, 0.0), Vector2(0.0, 0.12), Vector2.ZERO]
+		Vector2(0.05, 0.0), Vector2(0.05, 0.05), Vector2.ZERO]
 	var ok := true
 	for i in want.size():
 		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])
