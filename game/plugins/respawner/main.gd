@@ -1,14 +1,13 @@
 extends StuntsPlugin
 ## Respawn plugin (sim): each driven car keeps a trail of points, one per path
-## piece reached. The respawn action puts the car back at the last one and holds
-## it still for PAUSE_SECONDS. With option crashes, a crashed car waits
-## RESPAWN_SECONDS, then goes BACK_PIECES back once the other car is clear.
+## piece reached, each facing along the path. The respawn action puts the car
+## at the last one and holds it still for PAUSE_SECONDS. With option crashes, a
+## crashed car waits RESPAWN_SECONDS, then goes BACK_PIECES back.
 
 const ACTION := "respawner.use"
 const P2_ACTION := "respawner.p2_use"
 const RESPAWN_SECONDS := 3
-## Pieces back a crashed car respawns. Each later respawn before a new piece
-## goes one further back.
+## Pieces back from the last one reached that a crashed car respawns.
 const BACK_PIECES := 3
 ## Seconds the respawn action holds the car still: long enough to cost time.
 const PAUSE_SECONDS := 1.5
@@ -34,7 +33,6 @@ func _sim_reset(race: Race) -> void:
 		var own := car.data_of(info.id)
 		own["trail"] = [car.respawn_point()]
 		own["piece"] = car.path_piece()
-		own["fresh"] = true
 		own["held"] = false
 		own["press"] = false
 		own["pause_end"] = -1
@@ -51,7 +49,7 @@ func _sim_before_player(race: Race) -> void:
 			own["press"] = true
 		own["held"] = held
 		if own["press"]:
-			if _respawn(race, car, 0 if own["fresh"] else 1):
+			if _respawn(race, car, 0):
 				own["press"] = false
 				var ticks := int(PAUSE_SECONDS * race.state.fps)
 				car.set_power(0, ticks)
@@ -59,7 +57,7 @@ func _sim_before_player(race: Race) -> void:
 			continue
 		var waited := race.state.game_frame - car.crash_frame
 		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps:
-			_respawn(race, car, BACK_PIECES if own["fresh"] else 1)
+			_respawn(race, car, BACK_PIECES)
 
 
 ## Adds a point to each car's trail when it reaches a new path piece, standing
@@ -73,16 +71,17 @@ func _sim_tick_end(race: Race) -> void:
 		var tiles: Rect2i = race.map.path[piece]["tiles"]
 		if not tiles.has_point(_tile(car.position)):
 			continue
+		var point := car.respawn_point()
+		point["heading"] = _forward(race.map.path, int(own["piece"]), piece, car.heading_units)
 		var trail: Array = own["trail"]
-		trail.append(car.respawn_point())
+		trail.append(point)
 		if trail.size() > TRAIL:
 			trail.pop_front()
 		own["piece"] = piece
-		own["fresh"] = true
 
 
-## Puts the car `back` points back along its trail once the other car is clear
-## of that point. The trail then ends there.
+## Puts the car `back` points back from the end of its trail, once the other
+## car is clear of that point. The trail stays, so respawns never add up.
 func _respawn(race: Race, car: CarSim, back: int) -> bool:
 	var own := car.data_of(info.id)
 	var trail: Array = own["trail"]
@@ -93,10 +92,24 @@ func _respawn(race: Race, car: CarSim, back: int) -> bool:
 		return false
 	if not race.respawn(car, trail[i]):
 		return false
-	trail.resize(i + 1)
 	own["piece"] = car.path_piece()
-	own["fresh"] = false
 	return true
+
+
+## The heading along the path from piece `from` into piece `to` (from `to` to
+## its next one without a `from`), turned to the nearest of the four axes.
+static func _forward(path: Array, from: int, to: int, fallback: int) -> int:
+	var a := from
+	var b := to
+	if a < 0 or a == b:
+		a = to
+		b = path[to]["next"]
+		if b < 0:
+			return fallback
+	var d := Rect2(path[b]["tiles"]).get_center() - Rect2(path[a]["tiles"]).get_center()
+	if absf(d.x) >= absf(d.y):
+		return 256 if d.x > 0 else 768
+	return 0 if d.y > 0 else 512
 
 
 ## The cars a player drives: the player's, and the opponent's when a person
