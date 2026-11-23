@@ -5,9 +5,11 @@ extends RefCounted
 
 var tick := 0
 var _inputs: Array[int] = []
+var _bits: Array[int] = []
 var _events: Array[String] = []
 var replay_flags := {}
 var replay_inputs := PackedInt32Array()
+var replay_bits := PackedInt64Array()
 ## Tick -> event codes: "c", "1"-"4", "d", "t", "r"; "s" a key ending the start.
 var replay_events := {}
 var replaying := false
@@ -20,7 +22,7 @@ func load_replay(path: String) -> void:
 	if text.is_empty():
 		push_error("Cannot read the recording %s" % path)
 		return
-	var changes: Array[Vector2i] = []
+	var changes: Array[Vector3i] = []
 	var end := 0
 	for line in text.split("\n", false):
 		var f := line.split(" ", false)
@@ -31,19 +33,23 @@ func load_replay(path: String) -> void:
 				var parts := line.substr(5).split("=", true, 1)
 				replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
 			"i":
-				changes.append(Vector2i(int(f[1]), int(f[2])))
+				changes.append(Vector3i(int(f[1]), int(f[2]), int(f[3]) if f.size() > 3 else 0))
 			"e":
 				replay_events[int(f[1])] = replay_events.get(int(f[1]), "") + f[2]
 			"end":
 				end = int(f[1])
 	replay_inputs.resize(end)
+	replay_bits.resize(end)
 	var value := 0
+	var bits := 0
 	var at := 0
 	for t in end:
 		while at < changes.size() and changes[at].x <= t:
 			value = changes[at].y
+			bits = changes[at].z
 			at += 1
 		replay_inputs[t] = value
+		replay_bits[t] = bits
 	replaying = true
 
 
@@ -51,8 +57,9 @@ func add_event(code: String) -> void:
 	_events.append("e %d %s" % [tick, code])
 
 
-func add_input(input: int) -> void:
+func add_input(input: int, bits := 0) -> void:
 	_inputs.append(input)
+	_bits.append(bits)
 
 
 func save(flags: Dictionary) -> void:
@@ -61,10 +68,12 @@ func save(flags: Dictionary) -> void:
 		if name != "record" and name != "replay":
 			lines.append("flag %s" % name if flags[name] is bool else "flag %s=%s" % [name, flags[name]])
 	var last := -1
+	var last_bits := 0
 	for t in _inputs.size():
-		if _inputs[t] != last:
+		if _inputs[t] != last or _bits[t] != last_bits:
 			last = _inputs[t]
-			lines.append("i %d %d" % [t, last])
+			last_bits = _bits[t]
+			lines.append("i %d %d %d" % [t, last, last_bits])
 	lines.append_array(_events)
 	lines.append("end %d" % _inputs.size())
 	var file := FileAccess.open(flags["record"], FileAccess.WRITE)
