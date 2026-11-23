@@ -253,7 +253,8 @@ original can load them. Run `game/tools/check_tracks.gd` after a change to the s
 `python3 tools/gallery.py [--index-only] [DIR]` builds the review gallery in `DIR`, default
 `gallery/`. It runs `./build/linux/stunts`, so run `./build.sh Linux` first. The gallery has
 shapes, cars, the validation tracks and a few sequences. `DIR/index.html` lists every picture with
-the view it shows. `--index-only` only rewrites the index.
+the view it shows. `--index-only` only rewrites the index. It exits 1 when the game fails, keeps a
+picture ffmpeg cannot read and runs at most as many ffmpegs as the headroom leaves.
 
 ## Headless tools (game/tools/)
 

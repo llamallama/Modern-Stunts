@@ -11,6 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "gallery"))
 EXE = os.path.join(ROOT, "build/linux/stunts")
 
+# tools/headroom.sh's limits in Python
+NPROC = os.cpu_count() or 1
+LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
+
 SHAPE_VIEWS = {
     "near_south": "camera south of the asset, level-ish (15 deg up), 1.8 radii away",
     "near_east": "camera east, 15 deg, 1.8 radii", "near_north": "camera north, 15 deg, 1.8 radii",
@@ -26,7 +30,9 @@ SHAPE_VIEWS = {
 
 def run(args, **kw):
     print(" ".join(args), flush=True)
-    subprocess.run([EXE, "--"] + args, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600, **kw)
+    done = subprocess.run([EXE, "--"] + args, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600, **kw)
+    if done.returncode != 0:
+        sys.exit(f"the game exited with {done.returncode}: {' '.join(args)}")
 
 
 def track_cams():
@@ -47,13 +53,17 @@ def drop_sparse():
     ground, sky = (35, 105, 30), (92, 255, 255)
 
     def content(path):
-        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-vf", "scale=160:90:flags=neighbor,format=rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+        done = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-vf", "scale=160:90:flags=neighbor,format=rgb24", "-f", "rawvideo", "-"], capture_output=True)
+        raw = done.stdout
+        if done.returncode != 0 or not raw:
+            print(f"cannot read {path}, kept", file=sys.stderr)
+            return path, 1.0
         n = len(raw) // 3
         other = sum(1 for k in range(0, len(raw), 3) if (raw[k], raw[k + 1], raw[k + 2]) not in (ground, sky))
         return path, other / max(n, 1)
 
     files = glob.glob(os.path.join(OUT, "shapes", "*", "*.png")) + glob.glob(os.path.join(OUT, "tracks", "*", "*.png"))
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(LOAD_MAX) as ex:
         for path, frac in ex.map(content, files):
             limit = 0.005 if "/shapes/" in path else 0.012
             if frac < limit:
