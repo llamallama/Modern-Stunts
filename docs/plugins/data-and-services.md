@@ -119,6 +119,19 @@ Other plugins are also visible through the host:
   version if one is given.
 - `host.info_of(id)`: the plugin's `PluginInfo`, or null.
 
+## Core helpers plugins may call
+
+These core classes are public for plugins. The game keeps their names and signatures.
+
+| Class | What a plugin may use |
+|---|---|
+| `BtoVm` | `polar_angle(z, y)`: the original's angle of a vector, 0 to 1023 |
+| `Coplanar` | `analyze(shape)` and `poly_normal(poly)`: a shape's coplanar layers and a polygon's normal |
+| `MaterialColors` | `PATTERN` and `PALETTE_INDEX`: a material's dither flag and palette colour |
+| `TrackMesh`, `ShapeMesh` | `LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` and `H_STRETCH`: the depth and width values that a shader matches to the drawn shapes |
+| `GameFont` | `format_time(frames, fps, fraction)` and `pad_int(value, width, zeros)`: the game's own text for times and numbers |
+| `PlayerBindings` | `new(router, controllers)`: the key and pad bindings of one player, for a Controls page |
+
 ## Logging
 
 `log_info(text)`, `log_warning(text)` and `log_error(text)` print the text with `"[<id>] "` before
