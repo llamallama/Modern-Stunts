@@ -9,6 +9,9 @@ var _s := ""
 var _n := 0
 var _i := 0
 var _bad := false
+## The next backslash at or after _i, _n when there is none: one search per
+## backslash for the whole file, so many strings stay linear.
+var _bs := -1
 
 
 ## {section: {key: value}} in file order, a repeated key's last value winning
@@ -184,8 +187,12 @@ func _string() -> String:
 		return ""
 	var out := PackedStringArray()
 	while true:
-		var b := _s.find("\\", _i)
-		if b < 0 or b > q:
+		if _bs < _i:
+			_bs = _s.find("\\", _i)
+			if _bs < 0:
+				_bs = _n
+		var b := _bs
+		if b > q:
 			out.append(_s.substr(_i, q - _i))
 			_i = q + 1
 			return "".join(out)
