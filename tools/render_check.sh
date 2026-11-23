@@ -131,6 +131,7 @@ run() {  # one entry of RUNS
       "${size%x*}" "${size#*x}" > "$cfg"
     timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
+    trap - EXIT
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}
