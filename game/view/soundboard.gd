@@ -220,6 +220,9 @@ func _new_race() -> void:
 		return
 	var track := Track.load_file(_flags.get("track", _dir.path_join("DEFAULT.TRK")))
 	var pre := ResFile.load_file(_dir.path_join("GAME.PRE"))
+	if track == null or pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		push_error("Soundboard: the track or GAME.PRE cannot be read.")
+		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var driver: OpponentData = null
 	if _opponent != null and _opponent.button_pressed:
@@ -240,7 +243,7 @@ func _process(delta: float) -> void:
 	if _race == null:
 		return
 	var tick := 1.0 / CarSim.TICKS_PER_SECOND
-	_accum += delta
+	_accum = minf(_accum + delta, tick * 4.0)
 	while _accum >= tick:
 		_accum -= tick
 		_tick()
