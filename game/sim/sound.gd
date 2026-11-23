@@ -299,7 +299,7 @@ func _midi(bytes: Array) -> void:
 ## file_load_audiores (seg008); `part`: "TITL", "SLCT", "VICT" or "OVER". The
 ## files go after the race's, and begin_race releases them.
 func play_song(song: String, voice: String, part: String) -> void:
-	if not ok:
+	if not ok or not (_name_fits(voice) and _name_fits(song) and _name_fits(part)):
 		return
 	_m.lock()
 	if _song:
@@ -487,6 +487,11 @@ func _get_var(name: String) -> int:
 
 func _get_byte(name: String) -> int:
 	return _m.peek(_sym(name))
+
+
+## A file name fits its 16-byte slot: at most 12 ASCII characters.
+func _name_fits(text: String) -> bool:
+	return text.length() <= 12 and text.to_ascii_buffer().get_string_from_ascii() == text
 
 
 func _poke_string(at: int, text: String) -> void:
