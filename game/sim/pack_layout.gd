@@ -16,12 +16,14 @@ static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	return unpack_with_tail(raw, tail)
 
 
-## Empty when `raw` is under 4 bytes or overflows its buffer (stated size + 4
-## paragraphs), or a pass would move its output before the buffer's start.
+## Empty when `raw` is under 4 bytes, states over Pack.MAX_SIZE or overflows
+## its buffer (size + 4 paragraphs), or a pass moves output before its start.
 static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
 	if raw.size() < 4:
 		return PackedByteArray()
 	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
+	if size > Pack.MAX_SIZE:
+		return PackedByteArray()
 	var decomp := paragraphs(size)
 	var retained := decomp + paragraphs(tail)
 	decomp += 4

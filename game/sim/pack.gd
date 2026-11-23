@@ -4,6 +4,10 @@ extends RefCounted
 ## Ports file_decomp.
 
 
+## A stated size above DOS's 640 KB, which the original could never allocate.
+const MAX_SIZE := 0xA0000
+
+
 ## Empty on failure: every empty return below is input the original would read
 ## past the end of, which no valid file does.
 static func unpack(src: PackedByteArray) -> PackedByteArray:
@@ -16,7 +20,7 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		pos = 4
 	var data := src.slice(pos)
 	for _p in passes:
-		if data.size() < 4:  # type byte and 24-bit size
+		if data.size() < 4 or _size(data) > MAX_SIZE:  # type byte and 24-bit size
 			return PackedByteArray()
 		match data[0]:
 			1: data = _rle(data)
