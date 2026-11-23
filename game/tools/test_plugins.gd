@@ -46,6 +46,7 @@ func _run() -> void:
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
 	await _check_lights(_host.found[0])
+	await _check_rumble_switch(_host.found[0])
 	_check_scales()
 	_check_car_rumble()
 	_check_rumble_feel()
@@ -115,6 +116,29 @@ func _check_lights(info: PluginInfo) -> void:
 	pads.quit()
 	var reset: bool = pads._lights[5] == pads.default_light(5)
 	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
+
+
+## A plugin's rumble switch beats Rumble for its controller alone and goes
+## with its owner. Device 5 is fake.
+func _check_rumble_switch(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	pads._devices[5] = {}
+	pads._devices[6] = {}
+	pads.rumble_on = true
+	pads.set_device_rumble(5, false, info.id)
+	var got := [pads.rumble_on_for(5), pads.rumble_on_for(6)]
+	pads.rumble_on = false
+	got.append(pads.rumble_on_for(5))
+	pads.set_device_rumble(5, true, info.id)
+	got.append(pads.rumble_on_for(5))
+	got.append(pads.rumble_on_for(6))
+	await _off(info)
+	pads.remove_owner(info.id)
+	got.append(pads.rumble_on_for(5))
+	pads._devices.clear()
+	pads.quit()
+	_expect(got == [false, true, false, true, false, false], "rumble switch: %s" % [got])
 
 
 ## A timed scale beats a lasting one set meanwhile, which follows when it ends.

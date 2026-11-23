@@ -27,7 +27,9 @@ func run(config: Dictionary) -> Variant:
 		var lines := []
 		if pads != null:
 			lines.append(["devices", pads.devices_label(), true, {}])
-			lines.append(["rumble", "Rumble: " + ("On" if pads.rumble_on else "Off"), false, {}])
+			var player := input.player_label(1) if input != null else ""
+			var rumble_label := "%s rumble" % player if player != "" else "Rumble"
+			lines.append(["rumble", "%s: %s" % [rumble_label, "On" if pads.rumble_on else "Off"], false, {}])
 			lines.append(["lights", "Lights: " + ("Car colour" if pads.lights_on else "Off"), false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
 			if int(entry.get("player", 0)) != 0:

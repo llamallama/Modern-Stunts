@@ -142,6 +142,14 @@ func _camera_changed(camera: Dictionary) -> void:
 
 ## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
 func _menus_ready(menus: Menus) -> void:
+	menus.add_control({"id": "split_screen.rumble", "player": 2,
+		"label": func() -> String: return "Rumble: " + ("On" if bool(get_option("rumble")) else "Off"),
+		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
+			set_option("rumble", not bool(get_option("rumble")))
+			_p2_rumble_switch()
+			if _p2_pad != "" and game.controllers != null:
+				game.controllers.rumble(0.3, 0.6, 0.3, int(_p2_pad.trim_prefix("joy")))
+			return null})
 	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
@@ -160,6 +168,7 @@ func _plugin_unloading() -> void:
 ## redone when the controllers, the actions or the option change.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	_p2_light()
+	_p2_rumble_switch()
 	_p2_rumble()
 	var pads := Input.get_connected_joypads()
 	pads.sort()
@@ -209,6 +218,17 @@ func _p2_light() -> void:
 			colour = controllers.car_light(str(picked[0]), int(picked[1]))
 	for pad: int in _pads:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
+
+
+## Player 2's controller follows the plugin's rumble option, not the Controls
+## page's Rumble, which is then Player 1's.
+func _p2_rumble_switch() -> void:
+	var controllers: Controllers = game.controllers if game != null else null
+	if controllers == null:
+		return
+	var on := bool(get_option("rumble"))
+	for pad: int in _pads:
+		controllers.set_device_rumble(pad, on if "joy%d" % pad == _p2_pad else null, info.id)
 
 
 ## Player 2's controller rumbles as Player 1's does: at walls, hard landings,

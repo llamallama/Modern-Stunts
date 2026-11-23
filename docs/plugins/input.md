@@ -203,8 +203,14 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   `picking_opponent` for the opponent's, and clears each with `[]`. A car menu of your own sets them
   the same way. In the other menus and when the game closes, each light shows the controller's
   default colour.
+- `set_device_rumble(device, on, info.id)` switches one controller's rumble on or off over the
+  Controls page's **Rumble**. A null `on` gives the controller back to **Rumble**. Switching it off
+  stops the rumble that plays. `rumble_on_for(device)` tells whether a controller rumbles. A plugin
+  that adds a second player switches that player's controller with its own setting, and
+  **Rumble** is then the first player's. With a label for player 1, the Controls page shows
+  **Rumble** under that player's name.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 
-Stop a rumble that your plugin started in `_plugin_unloading`. Lights set with an owner go back
-without your help.
+Stop a rumble that your plugin started in `_plugin_unloading`. Lights and rumble switches set with
+an owner go back without your help.

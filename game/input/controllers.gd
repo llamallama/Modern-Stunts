@@ -90,6 +90,8 @@ var _thump := Vector2.ZERO
 var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
 var _light_overrides := {}
+## Device -> [[on, owner], ...]: plugins' rumble switches, the last one used.
+var _rumble_switches := {}
 var _car_lights := {}
 var _quit := false
 
@@ -285,11 +287,11 @@ func _save(key: String, value: Variant) -> void:
 ## Also the service "controller.rumble". `device` -1: the one used last;
 ## weak is the high-frequency motor, strong the low, 0 to 1, as on a PS4.
 func rumble(weak: float, strong: float, seconds: float, device := -1) -> void:
-	if not rumble_on:
-		return
 	weak = clampf(weak, 0.0, 1.0)
 	strong = clampf(strong, 0.0, 1.0)
 	for d in _targets(device):
+		if not rumble_on_for(d):
+			continue
 		var feel: Dictionary = _devices[d]["entry"].get("rumble", {})
 		var s := maxf(strong, weak * float(feel.get("blend", 0.0)))
 		Input.start_joy_vibration(d, _shaped(weak, feel.get("weak", [])), _shaped(s, feel.get("strong", [])), seconds)
@@ -364,6 +366,8 @@ func set_light(device: int, colour: Variant, owner := "") -> void:
 func remove_owner(owner: String) -> void:
 	for device: int in _light_overrides.keys():
 		set_light(device, null, owner)
+	for device: int in _rumble_switches.keys():
+		set_device_rumble(device, null, owner)
 
 
 ## car0's light colour; white for a car that cannot be read, or before the
@@ -424,7 +428,33 @@ func set_rumble(on: bool) -> void:
 	rumble_on = on
 	_save("rumble", on)
 	if not on:
-		stop_rumble()
+		for d: int in _devices:
+			if not _rumble_switches.has(d):
+				stop_rumble(d)
+
+
+## Whether `device` rumbles: a plugin's switch for it, else the Controls
+## page's Rumble.
+func rumble_on_for(device: int) -> bool:
+	if _rumble_switches.has(device):
+		return bool((_rumble_switches[device] as Array).back()[0])
+	return rumble_on
+
+
+## A switch of `owner`'s for one controller's rumble, over the Controls page's
+## Rumble; `on` null withdraws it. Switching off stops what plays.
+func set_device_rumble(device: int, on: Variant, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
+	var was := rumble_on_for(device)
+	var list: Array = (_rumble_switches.get(device, []) as Array).filter(func(e: Array) -> bool: return e[1] != owner)
+	if on is bool:
+		list.append([on, owner])
+	if list.is_empty():
+		_rumble_switches.erase(device)
+	else:
+		_rumble_switches[device] = list
+	if was and not rumble_on_for(device):
+		stop_rumble(device)
 
 
 func devices() -> Array:
