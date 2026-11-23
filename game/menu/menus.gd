@@ -483,7 +483,7 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 func _refuse(problem: String) -> void:
 	var lines := PackedStringArray()
 	for line in problem.split("\n"):
-		lines.append(line.left(38))
+		lines.append(PluginsPage.fit(screen.font, line.left(38)))
 	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
 
@@ -539,9 +539,10 @@ func track_refused(track: Track) -> bool:
 	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
 	if problem.is_empty():
 		return false
-	var text := "This track needs plugin]pieces that are not here:]}"
+	var lines := PackedStringArray()
 	for line in problem.split("\n"):
-		text += line.left(38) + "]"
+		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
