@@ -313,6 +313,7 @@ func switch_card(card: String, music: int, effects: int) -> void:
 		next = Sound.new(_screen.data_dir)
 		card = "ad"
 	sound = next
+	sounds.card_switched()
 	sound_card = SoundRegistry.id_of(sound, card)
 	if music == 0:
 		sound.toggle_music()
