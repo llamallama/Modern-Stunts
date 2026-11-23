@@ -459,12 +459,24 @@ func _check_respawn_computer(plugin: Object) -> void:
 	_expect(n >= 5, "respawner: the computer driver has %d pieces in its trail after 12 seconds" % n)
 	if n < 5:
 		return
-	var want: Vector3 = plugin.call("point_of", race, trail[n - 4])["position"]
+	var entry: Dictionary = trail[n - 4]
+	var want: Vector3 = plugin.call("point_of", race, entry)["position"]
 	cpu.crash(1)
 	for t in 3 * race.state.fps + 2:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+		race.state.plugin_bits = 0
+		plugin.call("_sim_before_player", race)
+		if cpu.crash_state == 0:
+			break
+		race.step(CarSim.INPUT_ACCELERATE, 0)
+		plugin.call("_sim_tick_end", race)
 	var back := [cpu.crash_state, _flat(cpu.position, want) < 16.0, race.state.o_end_frame]
 	_expect(back == [0, true, 0], "respawner: a crashed computer driver goes back 3 pieces: %s" % [back])
+	var route: Array = entry["path"]["route"]
+	var aim := cpu.guide_target()
+	var last: bool = entry["index"] == race.map.guide_points(entry["line"]).size() - 1
+	var ahead := [aim.get("piece"), aim.get("step")] == ([route[3], 0] if last else [entry["line"], entry["index"] + 1])
+	var kept := [cpu.guide.path_index == route[0], aim.get("piece") == route[3], aim.get("step") == route[4], ahead]
+	_expect(kept == [true, true, true, true], "respawner: the computer driver's route comes back, aimed past the respawn point: %s" % [kept])
 	var from := cpu.position
 	for t in 200:
 		_tick(plugin, race, CarSim.INPUT_ACCELERATE)

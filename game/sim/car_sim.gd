@@ -29,8 +29,8 @@ var is_opponent := false
 ## A second player drives the opponent's car (drive_opponent, not original):
 ## the player's rules, times kept as the opponent's plus its own penalty.
 var human := false
-## A plugin puts this car back after a crash with Race.respawn, so its race
-## doesn't end while it waits. Set at each start, as `automatic` is.
+## A plugin puts this car back after a crash with Race.respawn; the race waits
+## for a driven car. Set at each start, as `automatic` is.
 var respawns := false
 
 # Engine state (names follow restunts' CARSTATE).
