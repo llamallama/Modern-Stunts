@@ -226,7 +226,7 @@ static func _find(data_dir: String, path: String, ext: String) -> PackedStringAr
 	if dir == null:
 		return out
 	for f in dir.get_files():
-		if f.to_lower().ends_with(ext.to_lower()):
+		if f.to_lower().ends_with(ext.to_lower()) and f.length() > ext.length():
 			out.append(f.substr(0, f.length() - ext.length()).to_upper())
 			if out.size() == MAX_FILES:
 				break
