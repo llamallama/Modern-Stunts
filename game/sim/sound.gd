@@ -246,6 +246,15 @@ func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> boo
 		if channel < 0 or channel > 8:
 			_m.unlock()
 			return false
+		var freq := 440.0 * pow(2.0, (note - 69) / 12.0)
+		var block := 0
+		var fnum := roundi(freq * 1048576.0 / sample_rate)
+		while fnum > 1023 and block < 7:
+			block += 1
+			fnum = roundi(freq * (1 << (20 - block)) / sample_rate)
+		if fnum > 1023:  # above the OPL2's top, about 6.2 kHz
+			_m.unlock()
+			return false
 		var patch := PackedByteArray(DEFAULT_PATCH)
 		if instrument is PackedByteArray and (instrument as PackedByteArray).size() == 11:
 			patch = instrument
@@ -258,13 +267,6 @@ func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> boo
 			_opl(OPL_PATCH_REGISTERS[k] + op, mod)
 			_opl(OPL_PATCH_REGISTERS[k] + op + 3, car)
 		_opl(0xC0 + channel, patch[10])
-		var freq := 440.0 * pow(2.0, (note - 69) / 12.0)
-		var block := 0
-		var fnum := roundi(freq * 1048576.0 / sample_rate)
-		while fnum > 1023 and block < 7:
-			block += 1
-			fnum = roundi(freq * (1 << (20 - block)) / sample_rate)
-		fnum = mini(fnum, 1023)
 		_opl(0xB0 + channel, 0)  # the note before let go, so the new one starts its attack
 		_opl(0xA0 + channel, fnum & 0xFF)
 		_opl_b0[channel] = (block << 2) | (fnum >> 8)
