@@ -338,9 +338,14 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 		game.get_tree().create_timer(seconds).timeout.connect(off)
 		return true
 	# held notes only: a timed one ends on its own
+	for k: String in _notes:  # a switched card let go of its notes already
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == backend)
 	var who := PluginHost.owner_or("")
 	if not _notes.has(who):
 		_notes[who] = []
+	for n: Array in _notes[who]:
+		if n[1] == channel and n[2] == note:
+			return true
 	_notes[who].append([backend, channel, note])
 	return true
 
