@@ -1,6 +1,6 @@
 extends StuntsPlugin
-## Minimap plugin: a corner map in each seat view with the track's path, both
-## cars and the next path tile to reach (options corner, size, turn, opponent).
+## Minimap plugin: a corner map per seat view with the path, both cars and,
+## when lost, the next tile (options corner, size, turn, opponent, assist).
 
 const ORDER := 10
 
