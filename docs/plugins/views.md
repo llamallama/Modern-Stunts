@@ -258,7 +258,7 @@ Each car's Dictionary has these keys:
 | `mph`, `rpm`, `gear` | The speed in mph, the engine's rpm and the current gear |
 | `steering` | The steering wheel, -240 to 240, positive to the right |
 | `wheel_angle` | The front wheels' turn, in radians |
-| `crash` | 0 running, 1 crashed, 2 in water |
+| `crash` | 0 running, 1 crashed, 2 in water, 3 finished |
 | `braking`, `on_ground` | Booleans |
 | `respawned` | The tick of the car's last respawn (`CarSim.respawn`), -1 for none |
 | `drawn` | False while hidden. The cockpit camera hides the car that it sits in |
