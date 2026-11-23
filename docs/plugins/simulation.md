@@ -1,4 +1,4 @@
-Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd, game/sim/car_sim.gd (plugin fields, path_piece, next_path_piece, arrow, going_back), game/sim/track_map.gd (path)
+Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd, game/sim/car_sim.gd (plugin fields, path_piece, next_path_piece, arrow, going_back, guide_target, lap, respawn_tick), game/sim/track_map.gd (path, guide_points)
 
 # The simulation
 
@@ -268,6 +268,12 @@ These calls help you place things. They change no later probe.
 - `SimPlugins.body_height(car)` returns the height of the car's body above its wheels' contacts.
 - `race.map.path`, `car.path_piece()`, `car.next_path_piece()`, `car.arrow()` and `car.going_back()` read
   the track's path and each car's progress along it. They change nothing.
+- `race.map.guide_points(piece)` returns the computer driver's line through a path piece: its points
+  in order, in the units `surface_at` takes. A point's `y` is -1 where the line gives no height.
+- `car.guide_target()` returns the guide point the game steers the car for: `piece` and `step` (its
+  place in `guide_points(piece)`) and `point`. It is empty for the computer driver.
+- `car.lap()` returns how often the car has crossed the start line: 0 on the first lap.
+- `car.respawn_tick` is the tick of the car's last respawn (`CarSim.respawn`), -1 for none.
 
 Called from the sim, the first two run the `track_point` hook and plugin pieces' `point` callables,
 as the wheels' probes do. From the view, pass `hooks` false, so that no plugin code runs at the
@@ -373,9 +379,10 @@ func _sim_before_player(race: Race) -> void:
 ```
 
 Keep the points in `car.data_of(info.id)`, so that the state copies keep them. Take a point only
-while the car is on the ground and not sliding. `game/plugins/respawner/` takes one on each new path
-piece and respawns a crashed car 3 pieces back. Put back every car with `respawns` set, because its race
-never ends until then. Declare the `respawn` feature in `requires`.
+while the car is on the ground and not sliding. `game/plugins/respawner/` builds its own points from
+the guide point the car last passed on each path piece, read with `car.guide_target()` and
+`race.map.guide_points`. It respawns a crashed car 3 pieces back. Put back every car with
+`respawns` set, because its race never ends until then. Declare the `respawn` feature in `requires`.
 
 ## car_data and track_point
 

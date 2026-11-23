@@ -1,6 +1,7 @@
 extends StuntsPlugin
 ## Boost plugin (sim): loops, corkscrews, big air and clean landings fill each
-## human's meter; holding boost spends it to push the car past top speed.
+## human's meter, once per piece and lap; holding boost spends it to push the
+## car past top speed.
 
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
@@ -12,6 +13,8 @@ const AIR_FILL := 5
 const BIG_AIR := 15
 const CLEAN := 10
 const CLEAN_FILL := 100
+## The kinds of stunt in BoostState.earned's keys.
+enum { FLIP, AIR, LANDING }
 const FLIP_ELEMENTS := [0x40, 0x41, 0x55, 0x56, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C]
 const ORDER := 10
 const BORDER := Color(0.85, 0.85, 0.85)
@@ -78,6 +81,10 @@ class BoostState:
 	## The loop or corkscrew under it (anchor key, -1 none); whether it flipped.
 	var flip_tile := -1
 	var inverted := false
+	## What filled the meter this race: Vector3i(kind, where, lap).
+	var earned := {}
+	## The car's last respawn tick seen; a respawn is no landing.
+	var respawned := -1
 
 
 ## A Dashboard whose rev needle pegs while `pegged.call(car)` is true.
@@ -145,6 +152,8 @@ func _sim_reset(race: Race) -> void:
 		s.landed = -1
 		s.flip_tile = -1
 		s.inverted = false
+		s.earned = {}
+		s.respawned = -1
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
 		_cars[i] = race.cars[i].car if i < race.cars.size() else null
 
@@ -156,7 +165,8 @@ func _sim_tick_end(race: Race) -> void:
 
 
 func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
-	if car.crash_state != 0:
+	if car.crash_state != 0 or car.respawn_tick != s.respawned:
+		s.respawned = car.respawn_tick
 		s.air = 0
 		s.landed = -1
 		s.flip_tile = -1
@@ -166,18 +176,18 @@ func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
 		s.air += unit
 	else:
 		if s.air >= BIG_AIR:
-			_fill_meter(s, s.air * AIR_FILL)
+			_fill_once(s, Vector3i(AIR, car.path_piece(), car.lap()), s.air * AIR_FILL)
 			s.landed = 0
 		s.air = 0
 	if s.landed >= 0:
 		s.landed += unit
 		if s.landed >= CLEAN:
-			_fill_meter(s, CLEAN_FILL)
+			_fill_once(s, Vector3i(LANDING, car.path_piece(), car.lap()), CLEAN_FILL)
 			s.landed = -1
 	var tile := _flip_tile(race, car)
 	if tile != s.flip_tile:
 		if s.flip_tile >= 0 and s.inverted:
-			_fill_meter(s, FLIP_FILL)
+			_fill_once(s, Vector3i(FLIP, s.flip_tile, car.lap()), FLIP_FILL)
 		s.flip_tile = tile
 		s.inverted = false
 	if tile >= 0 and _upside_down(car):
@@ -220,6 +230,15 @@ func _held(car: CarSim, action: String) -> bool:
 
 static func _fill_meter(s: BoostState, amount: int) -> void:
 	s.meter = mini(METER_MAX, s.meter + amount)
+
+
+## Fills the meter unless `key` already did this race, so a stunt done again
+## after a respawn earns nothing.
+static func _fill_once(s: BoostState, key: Vector3i, amount: int) -> void:
+	if s.earned.has(key):
+		return
+	s.earned[key] = true
+	_fill_meter(s, amount)
 
 
 ## update_car_speed's force formula for 1st gear at peak torque, x strength %.

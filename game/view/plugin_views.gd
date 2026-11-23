@@ -154,6 +154,7 @@ func frame(keep := true) -> Dictionary:
 			"speed": car.speed, "mph": car.speed / 256.0, "rpm": car.currpm, "gear": car.current_gear,
 			"steering": car.steering_angle, "wheel_angle": car.front_wheel_angle / 4.0 * CarWheels.UNIT,
 			"crash": car.crash_state, "braking": car.is_braking, "on_ground": car.on_ground,
+			"respawned": car.respawn_tick,
 			"drawn": node != null and node.visible,
 		}
 		car_info.merge(_wheels(views[i], pose))

@@ -1,8 +1,8 @@
 extends StuntsPlugin
-## Respawn plugin (sim): each driven car keeps a trail of the path pieces it
-## reaches. A respawn puts it on the centre of the road where it entered one,
-## facing along the path: the button the last one, a crash BACK_PIECES back
-## after RESPAWN_SECONDS (option crashes). Another car on a point skips it.
+## Respawn plugin (sim): each driven car keeps, per path piece, the guide point
+## it last passed on its road. A respawn stands it on that point: the button
+## the last piece, a crash BACK_PIECES back after RESPAWN_SECONDS. Another car
+## on a point skips it.
 
 const ACTION := "respawner.use"
 const P2_ACTION := "respawner.p2_use"
@@ -11,16 +11,18 @@ const RESPAWN_SECONDS := 3
 const BACK_PIECES := 3
 ## Pieces kept per car.
 const TRAIL := 16
+## Pieces no respawn stands on, so it goes before them: loops and corkscrews.
+const TWISTS := ["loop", "vcor", "lco0", "rco0"]
+## Pieces that need speed: a respawn on or before one goes RUN_UP tiles back.
+const STUNTS := ["loop", "vcor", "lco0", "rco0", "ramp", "sram", "brid"]
+## Tiles of run-up; the slowest car (LM02) reaches 70 mph in 2.3 tiles.
+const RUN_UP := 3
+## Pieces whose line runs up the wall: a respawn stands on the bottom instead.
+const PIPES := ["pipe", "spip", "hpip"]
 ## World units the other car must be away from a respawn point.
 const CLEAR := 300
 ## Seconds a respawn press waits for its point to clear before it lapses.
 const PRESS_WAIT := 1
-## Tiles past the entry edge the car stands, and units above the road.
-const INSET := 0.3
-const LIFT := 2
-## Tiles to the side tried in turn when the edge's middle is not road (a
-## highway's median, a big corner's two-tile edge); positive is to the right.
-const SIDES := [0.0, 0.2, -0.2, 0.3, -0.3, 0.1, -0.1, 0.4, -0.4, 0.5, -0.5]
 
 var _bits := [-1, -1]
 
@@ -31,18 +33,14 @@ func _plugin_loaded() -> void:
 	_bits = [game.input.plugin_bit(ACTION), game.input.plugin_bit(P2_ACTION)]
 
 
-## Each start: the driven cars wait after a crash as option crashes says (two
-## players by default, so a one-player race and its replays stay the original's).
+## Each start: the driven cars wait after a crash to respawn.
 func _sim_reset(race: Race) -> void:
-	var mode := str(get_option("crashes"))
-	var two := race.opponent != null and race.opponent.human
 	for car in _cars(race):
-		car.respawns = mode == "Always" or (mode == "Two players" and two)
+		car.respawns = true
 		var own := car.data_of(info.id)
 		var start := car.respawn_point()
-		own["trail"] = [{"piece": car.path_piece(), "path": start["path"], "y": car.position.y, "start": start}]
+		own["trail"] = [{"piece": car.path_piece(), "start": start}]
 		own["floor"] = 0
-		own["piece"] = car.path_piece()
 		own["held"] = false
 		own["press"] = -1
 
@@ -68,29 +66,70 @@ func _sim_before_player(race: Race) -> void:
 			_respawn(race, car, BACK_PIECES, true)
 
 
-## Adds each new path piece a car reaches to its trail, with the guide's place
-## and the car's height there (to pick the right deck at a bridge).
+## Keeps, per path piece but TWISTS, where each car last drove on it: upright,
+## every wheel on road, dirt or ice; the guide point it passed, its height.
 func _sim_tick_end(race: Race) -> void:
 	for car in _cars(race):
-		var own := car.data_of(info.id)
 		var piece := car.path_piece()
-		if piece < 0 or piece == own["piece"] or car.crash_state != 0:
+		if piece < 0 or car.crash_state != 0 or not car.on_ground or not _upright(car) or not _on_road(car):
 			continue
+		if TrackObjects.TABLE[race.map.path[piece].element][0] in TWISTS:
+			continue
+		var tile := Vector2i(floori(car.position.x) >> 10, floori(car.position.z + CarSim.Z_OFFSET) >> 10)
+		var passed := _passed(race, car, piece)
+		if passed.is_empty() or not (race.map.path[piece]["tiles"] as Rect2i).has_point(tile):
+			continue
+		var own := car.data_of(info.id)
 		var trail: Array = own["trail"]
-		trail.append({"piece": piece, "path": car.respawn_point()["path"], "y": car.position.y})
-		if trail.size() > TRAIL:
-			trail.pop_front()
-			own["floor"] = maxi(int(own["floor"]) - 1, 0)
-		own["piece"] = piece
+		var last: Dictionary = trail[trail.size() - 1]
+		if last.has("start") or last["piece"] != piece:
+			trail.append({})
+			if trail.size() > TRAIL:
+				trail.pop_front()
+				own["floor"] = maxi(int(own["floor"]) - 1, 0)
+		var y := car.position.y
+		if TrackObjects.TABLE[race.map.path[passed[0]].element][0] in PIPES and trail.size() >= 2:
+			y = _height(trail[trail.size() - 2])  # a pipe's bottom is level with its way in
+		trail[trail.size() - 1] = {"piece": piece, "line": passed[0], "index": passed[1],
+			"y": y, "path": car.respawn_point()["path"]}
 
 
-## Puts the car `back` pieces back from the end of its trail, or at the first
-## older one that no car stands on. A crash never goes behind the last
-## respawn's piece. The trail then ends there, so respawns never add up.
+## The height a trail entry stands the car at.
+static func _height(entry: Dictionary) -> float:
+	return (entry["start"]["position"] as Vector3).y if entry.has("start") else float(entry["y"])
+
+
+## The guide point the car has passed on its way to the one it steers for, as
+## [line piece, index]; [] unless the car is strictly between the two.
+static func _passed(race: Race, car: CarSim, piece: int) -> Array:
+	var target := car.guide_target()
+	if target.is_empty():
+		return []
+	var line: int = target["piece"]
+	var index: int = target["step"] - 1
+	if index < 0:
+		if line == piece:
+			return []
+		line = piece
+		index = race.map.guide_points(piece).size() - 1
+	var from := race.map.guide_points(line)[index]
+	var to: Vector3i = target["point"]
+	var d := Vector2(to.x - from.x, to.z - from.z)
+	var at := Vector2(car.position.x, car.position.z + CarSim.Z_OFFSET)
+	if d.dot(at - Vector2(from.x, from.z)) <= 0.0 or d.dot(Vector2(to.x, to.z) - at) <= 0.0:
+		return []
+	return [line, index]
+
+
+## Puts the car `back` pieces back from the end of its trail, a run-up more
+## before a stunt, or at the first older one that no car stands on. A crash
+## never goes behind the last respawn's piece. The trail then ends there, so
+## respawns never add up.
 func _respawn(race: Race, car: CarSim, back: int, crash: bool) -> bool:
 	var own := car.data_of(info.id)
 	var trail: Array = own["trail"]
 	var start := maxi(trail.size() - 1 - back, int(own["floor"]) if crash else 0)
+	start = _run_up(race, trail, mini(start, trail.size() - 1))
 	for i in range(mini(start, trail.size() - 1), -1, -1):
 		var point := point_of(race, trail[i])
 		if _blocked(race, car, point["position"]):
@@ -99,80 +138,51 @@ func _respawn(race: Race, car: CarSim, back: int, crash: bool) -> bool:
 			return false
 		trail.resize(i + 1)
 		own["floor"] = i
-		own["piece"] = car.path_piece()
 		return true
 	return false
 
 
-## A trail entry's respawn point: the race's start for the first, else on
-## the road nearest the middle of the edge where the path enters the piece.
+## Entry `at`, or when it is a stunt or leads into one, the entry RUN_UP tiles
+## of trail before it (the oldest if the trail is shorter).
+static func _run_up(race: Race, trail: Array, at: int) -> int:
+	var piece: int = trail[at]["piece"]
+	var path := race.map.path
+	if not (_stunt(path[piece]) or (path[piece]["next"] >= 0 and _stunt(path[path[piece]["next"]]))):
+		return at
+	var run := 0
+	while at > 0 and run < RUN_UP:
+		var tiles: Rect2i = path[trail[at]["piece"]]["tiles"]
+		run += maxi(tiles.size.x, tiles.size.y)
+		at -= 1
+	return at
+
+
+static func _stunt(piece: Dictionary) -> bool:
+	return TrackObjects.TABLE[piece.element][0] in STUNTS
+
+
+## A trail entry's respawn point: the race's start for the first, else the
+## guide point the car last passed, facing along the line.
 static func point_of(race: Race, entry: Dictionary) -> Dictionary:
 	if entry.has("start"):
 		return entry["start"]
-	var path := race.map.path
-	var piece: int = entry["piece"]
-	var to: Rect2i = path[piece]["tiles"]
-	var from := _before(path, piece)
-	var gate := _gate(path[from]["tiles"], to) if from >= 0 else []
-	if gate.is_empty():
-		var next: int = path[piece]["next"]
-		gate = [Rect2(to).get_center(), _axis(Rect2(path[maxi(next, 0)]["tiles"]).get_center() - Rect2(to).get_center())]
-	var heading: int = gate[1]
-	var inside: Vector2 = gate[0] + _step(heading) * INSET
-	var right := _step((heading + 256) & 0x3FF)
-	var x := int(inside.x * 1024.0)
-	var z := int(inside.y * 1024.0)
-	var ground := -1
-	# The deck at the car's height first, then one higher (a ramp's top).
-	for lift: int in [64, 600]:
-		for side: float in SIDES:
-			var at := inside + right * side
-			var probe := Vector3i(int(at.x * 1024.0), int(entry["y"]) + lift, int(at.y * 1024.0))
-			var under := SimPlugins.surface_at(race, probe)
-			if ground < 0:
-				ground = under["height"]
-			if under["surface"] >= TrackMap.ROAD and under["surface"] <= TrackMap.ICE:
-				return {"position": Vector3(probe.x, int(under["height"]) + LIFT, probe.z - CarSim.Z_OFFSET),
-					"heading": heading, "path": entry["path"]}
-	return {"position": Vector3(x, ground + LIFT, z - CarSim.Z_OFFSET), "heading": heading, "path": entry["path"]}
+	var line := race.map.guide_points(entry["line"])
+	var i: int = entry["index"]
+	var from := line[mini(i, line.size() - 2)]
+	var to := line[mini(i + 1, line.size() - 1)]
+	var at := line[i]
+	if TrackObjects.TABLE[race.map.path[entry["line"]].element][0] in PIPES:
+		at = _pipe_bottom(at, to - from)
+	return {"position": Vector3(at.x, entry["y"], at.z - CarSim.Z_OFFSET),
+		"heading": -BtoVm.polar_angle(from.x - to.x, to.z - from.z) & 0x3FF, "path": entry["path"]}
 
 
-## The piece the path comes from into `piece`; -1 for none.
-static func _before(path: Array, piece: int) -> int:
-	if piece > 0 and (path[piece - 1]["next"] == piece or path[piece - 1]["fork"] == piece):
-		return piece - 1
-	for i in path.size():
-		if path[i]["next"] == piece or path[i]["fork"] == piece:
-			return i
-	return -1
-
-
-## Where `to` touches `from`, in tiles (rows from the south): the middle of
-## their shared edge and the heading across it into `to`; [] if apart.
-static func _gate(from: Rect2i, to: Rect2i) -> Array:
-	var mid_x := (maxi(from.position.x, to.position.x) + mini(from.end.x, to.end.x)) / 2.0
-	var mid_y := (maxi(from.position.y, to.position.y) + mini(from.end.y, to.end.y)) / 2.0
-	if to.position.x == from.end.x:
-		return [Vector2(to.position.x, mid_y), 256]
-	if to.end.x == from.position.x:
-		return [Vector2(to.end.x, mid_y), 768]
-	if to.position.y == from.end.y:
-		return [Vector2(mid_x, to.position.y), 0]
-	if to.end.y == from.position.y:
-		return [Vector2(mid_x, to.end.y), 512]
-	return []
-
-
-## A heading's step in tiles: 0 north (rows up), 256 east.
-static func _step(heading: int) -> Vector2:
-	return {0: Vector2(0, 1), 256: Vector2(1, 0), 512: Vector2(0, -1), 768: Vector2(-1, 0)}[heading]
-
-
-## `d` turned to the nearest of the four headings.
-static func _axis(d: Vector2) -> int:
-	if absf(d.x) >= absf(d.y):
-		return 256 if d.x > 0 else 768
-	return 0 if d.y > 0 else 512
+## `at` moved sideways onto the middle of its tile, the bottom of a pipe that
+## runs along `along`.
+static func _pipe_bottom(at: Vector3i, along: Vector3i) -> Vector3i:
+	if absi(along.x) >= absi(along.z):
+		return Vector3i(at.x, at.y, (at.z & ~0x3FF) + 512)
+	return Vector3i((at.x & ~0x3FF) + 512, at.y, at.z)
 
 
 ## Another car, crashed or not, stands within CLEAR of `at`.
@@ -190,3 +200,17 @@ static func _cars(race: Race) -> Array[CarSim]:
 	if race.opponent != null and race.opponent.human:
 		cars.append(race.opponent)
 	return cars
+
+
+## Every wheel on road, dirt or ice: a road tile's grass is not its road.
+static func _on_road(car: CarSim) -> bool:
+	for surface in car.surface_whl:
+		if surface < TrackMap.ROAD or surface > TrackMap.ICE:
+			return false
+	return true
+
+
+## The body's up points up: banked roads and a tunnel's walls are upright, a
+## tunnel's ceiling and a loop's top are not.
+static func _upright(car: CarSim) -> bool:
+	return cos(car.pitch) * cos(car.roll) > 0.0

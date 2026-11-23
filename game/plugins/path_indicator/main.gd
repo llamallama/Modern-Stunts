@@ -1,7 +1,7 @@
 extends StuntsPlugin
 ## Path indicator plugin: after a crash, a spin or a wrong turn, each view tints
 ## the road tile its car must reach next and puts a small arrow just above it
-## until the car gets there. Option always keeps a faint tint on that tile.
+## until the car gets there or respawns. Option always keeps a faint tint on that tile.
 
 const TINT := Color(0.8, 1.0, 0.25)
 const LOST := 0.55
@@ -54,6 +54,8 @@ class Seat:
 	var off_for := 0.0
 	var last_time := -1.0
 	var path: Array = []
+	## The car's last respawn tick seen; a new one ends being lost.
+	var respawned := -1
 	## Tile -> how many path pieces cover it.
 	var cover := {}
 
@@ -117,6 +119,9 @@ func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dict
 		weights[n] = 1.0
 		if _crossing(s, n) and path[n].next >= 0:
 			weights[path[n].next] = maxf(weights.get(path[n].next, 0.0), AHEAD)
+	if car["respawned"] != s.respawned:
+		s.respawned = car["respawned"]
+		_reset(s)
 	var crashed: bool = car["crash"] == 1 or car["crash"] == 2
 	if not crashed:
 		s.crash_at = -1.0

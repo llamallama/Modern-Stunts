@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -260,6 +260,7 @@ Each car's Dictionary has these keys:
 | `wheel_angle` | The front wheels' turn, in radians |
 | `crash` | 0 running, 1 crashed, 2 in water |
 | `braking`, `on_ground` | Booleans |
+| `respawned` | The tick of the car's last respawn (`CarSim.respawn`), -1 for none |
 | `drawn` | False while hidden. The cockpit camera hides the car that it sits in |
 | `wheels` | The four drawn wheel centres in the scene, the front two first, with steering and suspension |
 | `wheel_contacts` | Where each wheel touches the ground: its centre minus its radius along the car's down |
