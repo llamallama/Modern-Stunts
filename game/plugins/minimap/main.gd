@@ -36,7 +36,7 @@ func _draw(i: int, frame: Dictionary) -> void:
 		_shape_path = frame["path"]
 		_shape = (load(path("track_shape.gd")) as GDScript).build(_shape_path)
 	var options := {}
-	for key in ["corner", "size", "turn", "opponent"]:
+	for key in ["corner", "size", "turn", "opponent", "always"]:
 		options[key] = get_option(key)
 	_maps[i].visible = true
 	_maps[i].show_frame(frame, _shape, options)

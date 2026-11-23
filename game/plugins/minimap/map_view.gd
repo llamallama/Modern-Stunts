@@ -1,15 +1,26 @@
 extends Control
-## One view's minimap: the TrackShape in a corner, the followed car's arrow
-## red, the other's blue, and the next path piece flashing yellow and white.
+## One view's minimap: the TrackShape in a corner, the cars' arrows, and the
+## next path piece flashing while the car is lost, or always with option always.
 
 const MARGIN := 0.02
 const PAD := 4.0
 const WINDOW := 14.0  # tiles across a turning map
 const TILES := 30.0
+## Seconds: a crash, or driving off the path, before the next tile shows.
+const CRASH_DELAY := 1.5
+const OFF_GRACE := 0.75
 
 var _frame: Dictionary
 var _shape: Dictionary
 var _options: Dictionary
+## Without option always, the next tile shows while the car is lost: from a
+## crash, a wrong turn or leaving the path until it reaches one of _goal.
+var _lost := false
+var _from := -1
+var _goal := {}
+var _crash_at := -1.0
+var _off_for := 0.0
+var _last_time := -1.0
 
 
 func _init() -> void:
@@ -21,6 +32,7 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 	_frame = frame
 	_shape = shape
 	_options = options
+	_track_lost(frame["cars"][frame["followed"]], float(frame["time"]))
 	var area := (get_parent() as Control).size
 	var side := roundf(float(options["size"]) / 100.0 * minf(area.x, area.y))
 	var gap := roundf(MARGIN * minf(area.x, area.y))
@@ -72,17 +84,18 @@ func _draw() -> void:
 	var yellow := Color(1.0, 0.9, 0.0) if not me["going_back"] else Color(1.0, 0.2, 0.15)
 	if not lit:
 		yellow = Color.WHITE
-	if next >= 0 and next < pieces.size():
+	var shown := bool(_options["always"]) or _lost
+	if shown and next >= 0 and next < pieces.size():
 		_mark(view, pieces[next], yellow, width)
 	var piece: int = me["piece"]
 	var path: Array = _frame["path"]
-	if piece >= 0 and piece < path.size() and path[piece]["fork"] >= 0 and path[piece]["fork"] < pieces.size():
+	if shown and piece >= 0 and piece < path.size() and path[piece]["fork"] >= 0 and path[piece]["fork"] < pieces.size():
 		_mark(view, pieces[path[piece]["fork"]], Color(yellow, yellow.a * 0.6), width)
 	if _options["opponent"] and cars.size() > 1:
 		var other: Dictionary = cars[1 - followed]
 		_arrow(view, _tile_pos(other["body"]), _forward(other), maxf(1.2 * ppt, 12.0), Color(0.3, 0.55, 1.0), width)
 	_arrow(view, pos, forward, maxf(1.6 * ppt, 16.0), Color(0.95, 0.1, 0.1), width)
-	if turning and next >= 0 and next < pieces.size():
+	if shown and turning and next >= 0 and next < pieces.size():
 		var at := view * (pieces[next]["rect"] as Rect2).get_center()
 		var box := Rect2(Vector2.ZERO, size).grow(-PAD)
 		if not box.has_point(at):
@@ -117,6 +130,49 @@ func _chevron(at: Vector2, color: Color) -> void:
 	var side := dir.orthogonal() * 5.0
 	var points := PackedVector2Array([tip + dir * 4.0, tip - dir * 5.0 + side, tip - dir * 5.0 - side])
 	draw_colored_polygon(points, Color(color, 1.0))
+
+
+## The path indicator's rule for being lost, for the followed car `me`.
+func _track_lost(me: Dictionary, t: float) -> void:
+	if t < _last_time:
+		_lost = false
+		_crash_at = -1.0
+		_off_for = 0.0
+	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
+	_last_time = t
+	var path: Array = _frame["path"]
+	var piece: int = me["piece"]
+	if piece < 0 or piece >= path.size():
+		_lost = false
+		return
+	var goal := {}
+	for key in ["next", "fork"]:
+		if int(path[piece][key]) >= 0:
+			goal[int(path[piece][key])] = true
+	var body: Vector3 = me["body"]
+	var here := Vector2i(floori(body.x) >> 10, floori(body.z) >> 10)
+	var on_path: bool = (path[piece]["tiles"] as Rect2i).has_point(here)
+	for n: int in goal:
+		on_path = on_path or (path[n]["tiles"] as Rect2i).has_point(here)
+	var crashed: bool = me["crash"] != 0
+	if not crashed:
+		_crash_at = -1.0
+	elif _crash_at < 0.0:
+		_crash_at = t
+	if me["on_ground"]:
+		_off_for = _off_for + dt if not crashed and not on_path else 0.0
+	var wrong: bool = me["going_back"] or me["arrow"] == 3
+	if _lost and piece != _from:
+		if _goal.has(piece) and not crashed and not wrong:
+			_lost = false
+		else:
+			_from = piece
+			_goal = goal
+	if wrong or _off_for >= OFF_GRACE or (crashed and t - _crash_at >= CRASH_DELAY):
+		if not _lost:
+			_from = piece
+			_goal = goal
+		_lost = true
 
 
 ## Original units (x east, Z north) to tile units (y south).
