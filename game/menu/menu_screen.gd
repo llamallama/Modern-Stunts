@@ -112,7 +112,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 		add_child(input)
 	font = GameFont.load_file(dir.path_join("FONTDEF.FNT"))
 	var main := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
-	if main != null:
+	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
 		_mmou = StuntsSprite.parse(main.chunks["mmou"])
 		_smou = StuntsSprite.parse(main.chunks["smou"])
 	var back := ColorRect.new()
@@ -465,7 +465,7 @@ func _palette_texture() -> ImageTexture:
 
 
 func _pointer_texture() -> ImageTexture:
-	if _mmou == null:
+	if _mmou == null or _smou == null or _smou.pixels.size() < _mmou.pixels.size():
 		return null
 	var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
 	for py in _mmou.height:

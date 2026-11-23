@@ -131,6 +131,8 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 
 ## locate_text_res: text resource "e" + id of `res`.
 static func text(res: ResFile, id: String) -> String:
+	if res == null:
+		return ""
 	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
 	return bytes.get_string_from_ascii()
 
@@ -658,6 +660,8 @@ func show_waiting() -> void:
 func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
+	if res == null or not res.chunks.has("prod") or not res.chunks.has("titl"):
+		return 1
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
 	if key == 0 and screens.has("intro"):
@@ -684,6 +688,8 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	screen.video.clear(0)
 	wnd.clear(0)
 	var prod := StuntsSprite.parse(res.chunks["prod"])
+	if prod == null:
+		return 1
 	waitflag = 0xA0 if prod.pos_y != 0 else 0xB4
 	wnd.put_shape(prod)
 	var key := await screen.blit_to_video(wnd, -1)
@@ -694,7 +700,9 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 		return key
 	wnd.clear(0)
 	waitflag = 0xB4
-	wnd.put_shape(StuntsSprite.parse(res.chunks["titl"]))
+	var titl := StuntsSprite.parse(res.chunks["titl"])
+	if titl != null:
+		wnd.put_shape(titl)
 	key = await screen.blit_to_video(wnd, -1)
 	if key != 0:
 		return key
@@ -711,7 +719,12 @@ func run_menu() -> int:
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
 	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
-	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	if picture == null:
+		var sel := screen.load_pvs("sdmsel")
+		if sel != null and sel.chunks.has("scrn"):
+			picture = StuntsSprite.parse(sel.chunks["scrn"])
+	if picture != null:
+		wnd.put_shape(picture)
 	var areas := _menu_areas()
 	var x1 := []
 	var x2 := []
