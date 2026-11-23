@@ -201,8 +201,8 @@ func _ready() -> void:
 		await Gallery.new().run(self, flags["gallery"])
 		return
 	if _drive and flags.has("drive-shots"):
-		await _drive_shots(flags)
-		get_tree().quit()
+		var shot: bool = await _drive_shots(flags)
+		get_tree().quit(0 if shot else 1)
 		return
 	if flags.has("sequence"):
 		await DebugCaptures.sequence(self, flags["sequence"])
@@ -210,18 +210,19 @@ func _ready() -> void:
 	elif flags.has("cams"):
 		if flags["cams"] is String and flags.get("out") is String:
 			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+			get_tree().quit()
 		else:
 			push_error("--cams needs a list of cameras and --out=DIR.")
-		get_tree().quit()
+			get_tree().quit(1)
 
 
 ## --drive-shots (debug): fixed input, drive_NN.png at each tick; --crash-at.
-func _drive_shots(flags: Dictionary) -> void:
+## False when its flags are missing.
+func _drive_shots(flags: Dictionary) -> bool:
 	_scripted = true  # the frame loop must not step the sim with live keys
 	if not flags.get("out") is String or not flags.get("drive-shots") is String:
 		push_error("--drive-shots needs a list of ticks and --out=DIR.")
-		get_tree().quit(1)
-		return
+		return false
 	DirAccess.make_dir_recursive_absolute(flags["out"])
 	var done := 0
 	var input := int(flags.get("input", "1"))
@@ -238,6 +239,7 @@ func _drive_shots(flags: Dictionary) -> void:
 		_accum = 0.0
 		_update_drive_view(1.0)
 		(await DebugCaptures.picture(self)).save_png("%s/drive_%02d.png" % [flags["out"], i])
+	return true
 
 
 ## Game's launch_flags, else the command line's, parsed once.
