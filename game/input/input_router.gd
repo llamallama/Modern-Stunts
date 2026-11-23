@@ -18,10 +18,10 @@ const RACE_GROUPS := ["race", "camera", "debug"]
 ## menu_groups at the start, and in dialogs.
 const MENU_GROUPS := ["menu"]
 ## Groups read at the same time: the Controls pages warn of a key bound twice
-## within one. The editor shares the menus' keys on purpose.
+## within one. The editor and replay panel cameras share menu keys on purpose.
 const CONTEXTS := {
 	"race": ["race", "camera", "debug", "window", "plugin"],
-	"replay panel": ["camera", "replay", "menu", "window", "plugin"],
+	"replay panel": ["replay", "menu", "window", "plugin"],
 	"menus": ["menu", "window", "plugin"],
 	"track editor": ["editor", "window", "plugin"],
 }
