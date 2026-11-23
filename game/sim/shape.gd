@@ -59,6 +59,8 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 			return null
 		var indices := PackedInt32Array()
 		for k in count:
+			if data[pos + k] >= num_verts:
+				return null
 			indices.append(data[pos + k])
 		pos += count
 		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4), "cull2": data.decode_u32(cull1_start + num_prims * 4 + i * 4)})
@@ -75,6 +77,8 @@ static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float,
 	var npaints := data.decode_u16(4)
 	var fraction_bits := data.decode_u16(6)
 	if nv < 32 or np == 0 or npaints == 0 or npaints != classic.num_paints or fraction_bits > 8:
+		return null
+	if 8 + nv * 6 + np * 8 > data.size():
 		return null
 	var s := StuntsShape.new()
 	s.num_paints = npaints
@@ -95,15 +99,22 @@ static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float,
 	pos += np * 8
 	var index_size := 2 if nv > 255 else 1
 	for i in np:
+		if pos + 2 + npaints > data.size():
+			return null
 		var type := data[pos]
 		var flags := data[pos + 1]
 		pos += 2
 		var materials := data.slice(pos, pos + npaints)
 		pos += npaints
 		var count := vertex_count(type)
+		if pos + count * index_size > data.size():
+			return null
 		var indices := PackedInt32Array()
 		for k in count:
-			indices.append(data.decode_u16(pos + k * 2) if index_size == 2 else data[pos + k])
+			var index := data.decode_u16(pos + k * 2) if index_size == 2 else data[pos + k]
+			if index >= nv:
+				return null
+			indices.append(index)
 		pos += count * index_size
 		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4), "cull2": data.decode_u32(cull1_start + np * 4 + i * 4)})
 	return s if pos == data.size() else null
