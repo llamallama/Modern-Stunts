@@ -422,7 +422,8 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		_hs.entries[6] = e
 		_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		await screen.blit_to_video(wnd, -1)
-		_hs.write()
+		if not _hs.write():
+			push_warning("The high scores file could not be written")
 	_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 
 
