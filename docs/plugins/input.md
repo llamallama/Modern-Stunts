@@ -177,7 +177,9 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   moved furthest, and gives -1 to 1 past the dead zone. A trigger gives 0 to 1. It leaves out
   controllers whose `action` is routed away to another player.
 - `rumble(weak, strong, seconds, device := -1)` and `stop_rumble(device := -1)` drive the motors.
-  `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
+  `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Give the values that
+  feel right on a PS4 controller. The game changes the values for a controller that has a `rumble`
+  entry in `game/input/controllers.json`, so that it feels close to the PS4. Device -1 is the
   controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles
   the player's controllers when the player's car scrapes a wall, lands hard, skids, or drives fast
   on dirt or grass. A skid rumbles differently on road, dirt, ice, and grass. These rumbles are

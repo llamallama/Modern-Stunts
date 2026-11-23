@@ -48,6 +48,7 @@ func _run() -> void:
 	await _check_lights(_host.found[0])
 	_check_scales()
 	_check_car_rumble()
+	_check_rumble_feel()
 	_check_drawings()
 	_check_respawn()
 	_check_path()
@@ -164,6 +165,24 @@ func _check_car_rumble() -> void:
 	for i in want.size():
 		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])
 	_expect(ok, "car rumble: %s" % [got])
+
+
+## A controller's rumble profile: the dead zone, the gain, the curve, and
+## values as they are without one; every profile in controllers.json is whole.
+func _check_rumble_feel() -> void:
+	var got := [Controllers._shaped(0.05, [0.1, 1.0, 1.0]), Controllers._shaped(0.5, [0.0, 1.0, 0.6]),
+		Controllers._shaped(0.25, [0.0, 0.5, 1.0]), Controllers._shaped(0.4, [])]
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Controllers.DATA))
+	var whole := true
+	for entry: Dictionary in data["controllers"]:
+		var feel: Dictionary = entry.get("rumble", {})
+		for motor in ["weak", "strong"]:
+			whole = whole and (not feel.has(motor) or (feel[motor] as Array).size() == 3)
+	var want := [0.0, 0.3, 0.5, 0.4]
+	var ok := whole
+	for i in want.size():
+		ok = ok and is_equal_approx(got[i], want[i])
+	_expect(ok, "rumble feel: %s, profiles whole %s" % [got, whole])
 
 
 ## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its

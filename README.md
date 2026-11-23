@@ -7,7 +7,7 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
 - **Full resolution.** The game draws at the window's resolution with no pixelation and no detail levels. Cars follow Chocolate Stunts' drawing rules.
 - **Sharper pictures.** Menu backgrounds, opponent portraits and horizons are Chocolate Stunts' AI-upscaled versions. The horizon stays in view at any tilt.
 - **Live sound card switch.** You can swap AdLib and MT-32 in the Options menu while the game runs. AdLib is an emulated YM3812, and MT-32 is Munt with your own ROMs.
-- **Game controllers.** PS4, PS5, Xbox, Switch Pro and Switch 2 Pro controllers work without setup and rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
+- **Game controllers.** PS4, PS5, Xbox, Switch Pro, Switch 2 Pro, Joy-Con, Steam Deck, Stadia, Luna and NVIDIA Shield controllers work without setup, and others work as a plain controller. They rumble at walls, hard landings, skids and crashes. Switch and Joy-Con rumble is adjusted to feel closer to a PS4 controller. A PlayStation controller's light shows your car's colour in races and on the car menu.
 - **Rebindable controls.** Every action, plugin actions included, can take new keys and controller buttons. Options has a Controls page for each player that shows both side by side.
 - **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
 - **Saved settings.** Music, sound, sound card, window mode and bindings stay as you left them. The game saves them in `user://settings.cfg`.
