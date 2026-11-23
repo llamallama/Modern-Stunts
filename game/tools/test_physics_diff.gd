@@ -36,6 +36,10 @@ func _init() -> void:
 	_car = CarData.load_car(dir, "COUN")
 	if OS.get_environment("OPP") != "":
 		_driver = OpponentData.load_driver(dir, int(OS.get_environment("OPP")))
+		if _driver == null:
+			print("cannot load opponent ", OS.get_environment("OPP"))
+			finish(2)
+			return
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	if pre == null:
 		print("no GAME.PRE in STUNTS_DIR")
@@ -86,6 +90,10 @@ func _run_rpl(dir: String, pre: ResFile) -> bool:
 	if r.opponent != 0:
 		_driver = OpponentData.load_driver(dir, r.opponent)
 		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+		if _driver == null or opp_car == null:
+			print("cannot load the replay's opponent")
+			finish(2)
+			return false
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	var begin := _start_of(map)
 	var heading: float = begin[1]

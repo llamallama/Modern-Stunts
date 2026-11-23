@@ -167,6 +167,10 @@ func _run_rpl(dir: String) -> void:
 	if r.opponent != 0:
 		driver = OpponentData.load_driver(dir, r.opponent)
 		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+		if driver == null or opp_car == null:
+			print("cannot load the replay's opponent")
+			finish(2)
+			return
 	_map = TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = _map.vm
 	_race = Race.new(_map, car, driver, opp_car)
