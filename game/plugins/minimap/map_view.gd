@@ -143,7 +143,7 @@ func _track_lost(me: Dictionary, t: float) -> void:
 	_last_time = t
 	var path: Array = _frame["path"]
 	var piece: int = me["piece"]
-	if piece < 0 or piece >= path.size():
+	if piece < 0 or piece >= path.size() or me["crash"] == 3:
 		_lost = false
 		return
 	var goal := {}
@@ -155,7 +155,7 @@ func _track_lost(me: Dictionary, t: float) -> void:
 	var on_path: bool = (path[piece]["tiles"] as Rect2i).has_point(here)
 	for n: int in goal:
 		on_path = on_path or (path[n]["tiles"] as Rect2i).has_point(here)
-	var crashed: bool = me["crash"] != 0
+	var crashed: bool = me["crash"] == 1 or me["crash"] == 2
 	if not crashed:
 		_crash_at = -1.0
 	elif _crash_at < 0.0:
