@@ -38,11 +38,10 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound card %s: the AdLib instead." % card)
 		driver = "ad15"
 	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
-	if driver == "mt15" and _read_file("MT15.DRV", false).size() != BtoData.DRIVER_SIZES["mt15"]:
+	if driver == "mt15" and _hash(_read_file("MT15.DRV", false)) != BtoData.DRIVER_HASHES["mt15"]:
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"
-	if driver == "ad15" and _read_file("AD15.DRV", false).size() != BtoData.DRIVER_SIZES["ad15"]:
-		push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
+	if driver == "ad15" and not _ad15_valid():
 		return
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
@@ -54,6 +53,8 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	if not _m.set_card(driver, roms):
 		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
 		driver = "ad15"
+		if not _ad15_valid():
+			return
 	if kind == NATIVE:
 		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
@@ -69,24 +70,29 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
 
 
-## Every .rom and .bin in the first roms/ that has any: beside the executable or
-## the .AppImage file, else in the project root, two or three folders up.
+func _ad15_valid() -> bool:
+	if _hash(_read_file("AD15.DRV", false)) == BtoData.DRIVER_HASHES["ad15"]:
+		return true
+	push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
+	return false
+
+
+## Every .rom and .bin in the roms/ beside the executable or the .AppImage file,
+## then in the project root, two or three folders up.
 static func mt32_roms() -> PackedStringArray:
 	var base := LaunchFlags.app_dir()
 	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
 	if OS.has_feature("editor"):
 		dirs.append(ProjectSettings.globalize_path("res://.."))
+	var found := PackedStringArray()
 	for dir in dirs:
 		var roms := dir.path_join("roms").simplify_path()
 		if not DirAccess.dir_exists_absolute(roms):
 			continue
-		var found := PackedStringArray()
 		for f in DirAccess.get_files_at(roms):
 			if f.get_extension().to_lower() in ["rom", "bin"]:
 				found.append(roms.path_join(f))
-		if not found.is_empty():
-			return found
-	return PackedStringArray()
+	return found
 
 
 ## seg005 before run_game, through set_frame_callback: the cars' engine sounds.
@@ -240,6 +246,15 @@ func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> boo
 		if channel < 0 or channel > 8:
 			_m.unlock()
 			return false
+		var freq := 440.0 * pow(2.0, (note - 69) / 12.0)
+		var block := 0
+		var fnum := roundi(freq * 1048576.0 / sample_rate)
+		while fnum > 1023 and block < 7:
+			block += 1
+			fnum = roundi(freq * (1 << (20 - block)) / sample_rate)
+		if fnum > 1023:  # above the OPL2's top, about 6.2 kHz
+			_m.unlock()
+			return false
 		var patch := PackedByteArray(DEFAULT_PATCH)
 		if instrument is PackedByteArray and (instrument as PackedByteArray).size() == 11:
 			patch = instrument
@@ -252,13 +267,6 @@ func note_on(channel: int, note: int, velocity: int, instrument: Variant) -> boo
 			_opl(OPL_PATCH_REGISTERS[k] + op, mod)
 			_opl(OPL_PATCH_REGISTERS[k] + op + 3, car)
 		_opl(0xC0 + channel, patch[10])
-		var freq := 440.0 * pow(2.0, (note - 69) / 12.0)
-		var block := 0
-		var fnum := roundi(freq * 1048576.0 / sample_rate)
-		while fnum > 1023 and block < 7:
-			block += 1
-			fnum = roundi(freq * (1 << (20 - block)) / sample_rate)
-		fnum = mini(fnum, 1023)
 		_opl(0xB0 + channel, 0)  # the note before let go, so the new one starts its attack
 		_opl(0xA0 + channel, fnum & 0xFF)
 		_opl_b0[channel] = (block << 2) | (fnum >> 8)
@@ -291,7 +299,7 @@ func _midi(bytes: Array) -> void:
 ## file_load_audiores (seg008); `part`: "TITL", "SLCT", "VICT" or "OVER". The
 ## files go after the race's, and begin_race releases them.
 func play_song(song: String, voice: String, part: String) -> void:
-	if not ok:
+	if not ok or not (_name_fits(voice) and _name_fits(song) and _name_fits(part)):
 		return
 	_m.lock()
 	if _song:
@@ -481,10 +489,23 @@ func _get_byte(name: String) -> int:
 	return _m.peek(_sym(name))
 
 
+## A file name fits its 16-byte slot: at most 12 ASCII characters.
+func _name_fits(text: String) -> bool:
+	return text.length() <= 12 and text.to_ascii_buffer().get_string_from_ascii() == text
+
+
 func _poke_string(at: int, text: String) -> void:
 	for i in text.length():
 		_m.poke(at + i, text.unicode_at(i))
 	_m.poke(at + text.length(), 0)
+
+
+## The SHA-256 of `bytes` in hex, as gen_bto.py writes DRIVER_HASHES.
+static func _hash(bytes: PackedByteArray) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(bytes)
+	return ctx.finish().hex_encode()
 
 
 ## Any case; a .KMS goes through GameFiles so a plugin's can stand in. `packed`:

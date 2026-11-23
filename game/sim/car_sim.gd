@@ -479,6 +479,8 @@ func opponent_op(player: CarSim) -> void:
 			var v := Vector3i(_s16(aim.x - me.x), 0 if aim.y == -1 else _s16(aim.y - me.y), _s16(aim.z - me.z))
 			var r := Mat14.mul_vector(v, to_car)
 			var angle := BtoVm.polar_angle(r.x, r.z)  # var_2C
+			if angle == 0 and r.x == 0 and r.z == 0:  # polarAngle leaves AX
+				angle = _s16(Mat14.mul_vector_ax(v, to_car))
 			if not sliding and absi(angle) > 0x100:
 				guide.opponent_advance()
 			if angle > 0x41:

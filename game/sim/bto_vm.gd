@@ -254,7 +254,10 @@ func load_track(items: PackedByteArray, terrain: PackedByteArray, walls: Array[V
 	for row in 30:
 		for col in 30:
 			mem[terrain_map + row * 30 + col] = terrain[(29 - row) * 30 + col]
-	for i in walls.size():
+	var wall_room := (PLANES_OFFSET - WALLS_OFFSET) / 6
+	if walls.size() > wall_room:
+		push_warning("GAME.PRE has %d walls; only %d fit" % [walls.size(), wall_room])
+	for i in mini(walls.size(), wall_room):
 		var a := FAR_LINEAR + WALLS_OFFSET + i * 6
 		_w16(a, walls[i].x)
 		_w16(a + 2, walls[i].y)
@@ -823,7 +826,8 @@ func _call(target: Array) -> void:
 		"multiply_and_scale":
 			regs[0] = multiply_and_scale(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarAngle":
-			regs[0] = polar_angle(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
+			if _r16(regs[4]) != 0 or _r16(regs[4] + 2) != 0:  # (0, 0) leaves AX
+				regs[0] = polar_angle(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarRadius2D":
 			regs[0] = polar_radius(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"__aFlmul":
@@ -885,6 +889,8 @@ func _call(target: Array) -> void:
 			_w16(out_at, out.x)
 			_w16(out_at + 2, out.y)
 			_w16(out_at + 4, out.z)
+			var vin := Vector3i(_r16s(v_at), _r16s(v_at + 2), _r16s(v_at + 4))
+			regs[0] = Mat14.mul_vector_ax(vin, m)
 		"plane_origin_op":
 			regs[0] = _plane_origin(_r16s(regs[4]), _r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16s(regs[4] + 6)) & 0xFFFF
 		"plane_rotate_op":
@@ -994,10 +1000,10 @@ func _load_file(name: String, packed: bool) -> int:
 	if not file_loader.is_valid():
 		return 0
 	var bytes: PackedByteArray = file_loader.call(name)
+	if packed and not bytes.is_empty():
+		bytes = Pack.unpack(bytes)
 	if bytes.is_empty():
 		return 0
-	if packed:
-		bytes = Pack.unpack(bytes)
 	var segment := _heap
 	if name.to_upper().ends_with(".DRV"):
 		segment = DRIVER_SEG  # its code is translated for this segment

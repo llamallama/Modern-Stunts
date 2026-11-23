@@ -10,6 +10,7 @@ translate instead of stopping at the first)
 The MT-32 driver comes from the game folder (env STUNTS_DIR, default ~/Downloads/stunts).
 """
 import base64
+import hashlib
 import os
 import re
 import sys
@@ -65,6 +66,12 @@ PROCS.append('upd_statef20_from_steer_input')
 # the MT-32 driver (the game folder's MT15.DRV, newer than restunts'), labeled
 # mt_XXXX; last, so the others keep their program counters
 PROCS.append('mt15_drv')
+
+
+def sha256(path):
+    return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+
 MT15_PATH = os.path.join(os.environ.get('STUNTS_DIR') or os.path.expanduser('~/Downloads/stunts'), 'MT15.DRV')
 CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
@@ -533,11 +540,11 @@ out += [']', '', 'const ENTRY := ' + repr({p: label_pc[p] for p in PROCS}).repla
 tabs = {name: [label_pc[l] for l in lbls] for name, lbls in table_defs.items() if all(l in label_pc for l in lbls)}
 out += ['const TABLES := ' + repr(tabs).replace("'", '"'), '']
 out += ['## The sound drivers by name (audiodriverstring): their code offsets -> program counters (BtoVm._call_far,',
-        '## callnear), and the file size each was translated from.',
+        '## callnear), and the SHA-256 of the file each was translated from.',
         'const DRIVERS := ' + repr({'ad15': {o: label_pc['drv_%04X' % o] for o in drv_offsets},
                                     'mt15': {o: label_pc['mt_%04X' % o] for o in mt_offsets}}).replace("'", '"'),
-        'const DRIVER_SIZES := ' + repr({'ad15': os.path.getsize(os.path.join(root, 'reference/restunts/stunts/AD15.DRV')),
-                                         'mt15': os.path.getsize(MT15_PATH)}).replace("'", '"'), '']
+        'const DRIVER_HASHES := ' + repr({'ad15': sha256(os.path.join(root, 'reference/restunts/stunts/AD15.DRV')),
+                                          'mt15': sha256(MT15_PATH)}).replace("'", '"'), '']
 out += ['## The data segment at its real offsets, base64.',
         'const IMAGE := "%s"' % base64.b64encode(bytes(image)).decode(), '']
 symbols = {k: labels[k] for k in EXPORTS}

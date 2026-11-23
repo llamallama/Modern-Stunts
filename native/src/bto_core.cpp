@@ -577,7 +577,9 @@ void BtoCore::call(const BtoOperand &target) {
 			regs[0] = sin_fast(r16(sp) + 0x100) & 0xFFFF;
 			break;
 		case N_POLAR_ANGLE:
-			regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			if (r16(sp) != 0 || r16(sp + 2) != 0) { // (0, 0) leaves AX
+				regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			}
 			break;
 		case N_POLAR_RADIUS:
 			regs[0] = polar_radius(r16s(sp), r16s(sp + 2)) & 0xFFFF;
