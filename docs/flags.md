@@ -122,7 +122,7 @@ All of these flags are *debug*.
 | `--near=N` | The camera's near plane. Default 0.5. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--soundboard` | In place of the race, a board that plays the race's sounds and the menus' songs. |
-| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. |
+| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
 | `--replay=FILE` | Plays a `--record` file back. The file's flags apply unless the command line gives them again. |
 
 ### Picture flags

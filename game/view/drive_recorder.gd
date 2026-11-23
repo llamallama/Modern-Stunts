@@ -44,6 +44,8 @@ func load_replay(path: String) -> void:
 			"end":
 				if f.size() >= 2:
 					end = clampi(int(f[1]), 0, MAX_TICKS)
+					if int(f[1]) > MAX_TICKS:
+						push_error("%s: only %d of %d ticks replay" % [path, MAX_TICKS, int(f[1])])
 	replay_inputs.resize(end)
 	replay_bits.resize(end)
 	var value := 0
