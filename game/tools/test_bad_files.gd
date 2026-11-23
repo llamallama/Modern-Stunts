@@ -54,6 +54,7 @@ func _init() -> void:
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
 	_inner_readers(dir)
 	_seq_count_one()
+	_zero_pass_header()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -183,6 +184,19 @@ func _seq_count_one() -> void:
 	_cases += 1
 	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
 		print("FAIL Pack and PackLayout differ on a sequence count byte of 1")
+		_bad += 1
+
+
+## A multi-pass header of 0x80 still runs one pass in both decoders.
+func _zero_pass_header() -> void:
+	var body := PackedByteArray([1, 0, 2, 0, 5, 0, 0, 0, 2, 0xAA, 0xBB, 0xBB, 0x41, 0x42, 0xBB, 1])
+	var raw := PackedByteArray([0x80, 0, 2, 0])  # header states the 512 bytes
+	raw.append_array(body)
+	var plain := Pack.unpack(raw)
+	var laid := PackLayout.unpack_with_tail(raw, 0)
+	_cases += 1
+	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
+		print("FAIL Pack and PackLayout differ on a 0x80 header")
 		_bad += 1
 
 
