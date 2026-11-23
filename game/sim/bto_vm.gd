@@ -994,10 +994,10 @@ func _load_file(name: String, packed: bool) -> int:
 	if not file_loader.is_valid():
 		return 0
 	var bytes: PackedByteArray = file_loader.call(name)
+	if packed and not bytes.is_empty():
+		bytes = Pack.unpack(bytes)
 	if bytes.is_empty():
 		return 0
-	if packed:
-		bytes = Pack.unpack(bytes)
 	var segment := _heap
 	if name.to_upper().ends_with(".DRV"):
 		segment = DRIVER_SEG  # its code is translated for this segment
