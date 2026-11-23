@@ -122,6 +122,8 @@ var plugin_actions := PackedStringArray()
 var _tick_values := {}
 var _tick_bits := {}
 var _holds := {}
+## Source -> the plugin acting when it first held something.
+var _hold_owners := {}
 ## Source -> {"map": {action: target, "" none}, "owner"}.
 var _routes := {}
 ## Player -> [label, owner].
@@ -187,6 +189,10 @@ func remove_owner(owner: String) -> void:
 			plugin_actions[bit] = ""
 		for table: Dictionary in [_holds, _was, _pressed, _released]:
 			table.erase(action)
+	release_source(owner)
+	for source: String in _hold_owners.keys():
+		if _hold_owners[source] == owner:
+			release_source(source)
 	for value_name: String in _tick_values.keys():
 		if str(_tick_values[value_name]["owner"]) == owner:
 			remove_tick_value(value_name)
@@ -406,6 +412,8 @@ func set_held(action: String, source: String, on: bool) -> void:
 	if on:
 		by[source] = true
 		_holds[action] = by
+		if PluginHost.acting != "" and not _hold_owners.has(source):
+			_hold_owners[source] = PluginHost.acting
 	else:
 		by.erase(source)
 
@@ -413,6 +421,7 @@ func set_held(action: String, source: String, on: bool) -> void:
 func release_source(source: String) -> void:
 	for action in _holds:
 		(_holds[action] as Dictionary).erase(source)
+	_hold_owners.erase(source)
 
 
 func press(action: String) -> void:
