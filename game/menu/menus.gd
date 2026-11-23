@@ -502,7 +502,8 @@ func start_refused(car_id: String, track: Track, opp_car := "") -> bool:
 	var problem := start_problem(car_id, track, opp_car)
 	if problem.is_empty():
 		return false
-	await Dialog.show(screen, 1, true, "This race cannot start:]}" + problem.left(38) + "]", -1, -1, Dialog.BORDER_COLOUR)
+	var line := PluginsPage.fit(screen.font, problem.left(38))
+	await Dialog.show(screen, 1, true, "This race cannot start:]}" + line + "]", -1, -1, Dialog.BORDER_COLOUR)
 	return true
 
 
