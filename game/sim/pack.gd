@@ -115,6 +115,8 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 		if pos >= data.size():  # a sequence with no end or count
 			return PackedByteArray()
 		var rep := (data[pos] - 1) & 0xff
+		if rep == 0:  # the asm's do-while copies once, then wraps to 255
+			rep = 256
 		pos += 1
 		for _r in rep:
 			for k in range(seqstart, seqend_esc):
