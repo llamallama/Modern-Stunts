@@ -799,7 +799,8 @@ func data_dir(id: String) -> String:
 
 
 ## Takes out `info`, which cannot work (`why`, on the Plugins page): its hooks,
-## services and routine layers go; its object and other entries stay.
+## services, routine layers, menu changes and view, sound, input, controller
+## and paint entries go; its object, game files and track pieces stay.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
@@ -811,6 +812,16 @@ func fail(info: PluginInfo, why: String) -> void:
 		if _services[id][1] == info.id:
 			_services.erase(id)
 	sim.remove_owner(info.id)
+	if menus != null:
+		menu_changes.undo(menus, info.id)
+	if game != null:
+		game.views.remove_owner(info.id)
+		game.sounds.remove_owner(info.id)
+		if game.input != null:
+			game.input.remove_owner(info.id)
+		if game.controllers != null:
+			game.controllers.remove_owner(info.id)
+	CarPaint.remove_owner(info.id)
 	loaded.erase(info)
 
 
