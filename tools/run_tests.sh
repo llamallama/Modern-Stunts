@@ -78,4 +78,5 @@ fi
 wait
 sort -k2 -o "$OUT/results.log" "$OUT/results.log"
 echo "outputs in $OUT/"
+[ -s "$OUT/results.log" ] || { echo "no job matches ONLY=${ONLY:-}"; exit 2; }
 ! grep -q "^FAIL" "$OUT/results.log"
