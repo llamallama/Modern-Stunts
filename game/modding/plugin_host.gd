@@ -645,6 +645,9 @@ func _menus_before(hook_name: String, owner: String) -> Dictionary:
 func _menus_after(before: Dictionary, owner: String) -> void:
 	if menus != null and not before.is_empty():
 		menu_changes.record(menus, before, owner)
+		var info := info_of(owner)
+		if info != null and not info.failed.is_empty():
+			menu_changes.undo(menus, owner)  # it failed inside this hook
 
 
 func is_enabled(id: String) -> bool:
@@ -798,9 +801,8 @@ func data_dir(id: String) -> String:
 	return dir
 
 
-## Takes out `info`, which cannot work (`why`, on the Plugins page): its hooks,
-## services, routine layers, menu changes and view, sound, input, controller
-## and paint entries go; its object, game files and track pieces stay.
+## Takes out `info` (`why` on the Plugins page) and its registry entries; what
+## stays is in docs/plugins/lifecycle.md.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
@@ -823,6 +825,9 @@ func fail(info: PluginInfo, why: String) -> void:
 			game.controllers.remove_owner(info.id)
 	CarPaint.remove_owner(info.id)
 	loaded.erase(info)
+	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
+		# its card was on: the game's own, as _unload does
+		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
 
 
 ## At quit (after game_quit): hooks and services gone, each plugin object let go

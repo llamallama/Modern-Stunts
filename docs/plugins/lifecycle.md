@@ -207,7 +207,8 @@ action, controller and paint entries, and takes the plugin out of
 `host.loaded`. The Plugins page shows "failed" and the reason.
 
 The object itself stays, as `info.plugin`, so what is left stays too: its entity
-and attachment kinds, state objects, game files and track pieces. The game refuses tracks with its pieces, and the editor no longer offers them. A failed sim
+and attachment kinds, state objects, game files and track pieces. The game refuses tracks with
+its pieces, and the editor no longer offers them. A failed sim
 plugin still counts as one, so its races get no high scores, and replays record its version with
 " failed" after it.
 
