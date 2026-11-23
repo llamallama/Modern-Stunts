@@ -36,7 +36,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 		buf[src + i] = raw[i]
 	var passes := buf[src]
 	if passes & 0x80:
-		passes &= 0x7F
+		passes = maxi(passes & 0x7F, 1)  # the asm's do-while runs once
 		src += 4
 	else:
 		passes = 1
