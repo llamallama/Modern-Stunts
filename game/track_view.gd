@@ -848,6 +848,7 @@ func enter_replay() -> void:
 ## dashboard, run to its end and stopped.
 func view_replay() -> void:
 	race.state.eval_replay = true
+	race.state.continued = false  # byte_43966 4 clears bit 2
 	race.state.replaying = true
 	replay_recorded = race.rpl.size()
 	race.camera.dashboard_on = false
