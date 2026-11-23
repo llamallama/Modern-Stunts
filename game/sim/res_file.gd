@@ -73,5 +73,6 @@ static func parse(data: PackedByteArray) -> ResFile:
 	var res := ResFile.new()
 	for i in count:
 		var start: int = offsets[i]
-		res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + upper[start])
+		if not res.chunks.has(ids[i]):  # the first of a repeated id, as the asm
+			res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + upper[start])
 	return res
