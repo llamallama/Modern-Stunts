@@ -518,6 +518,9 @@ func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
 	if found == "-":
 		return ""
 	if found != "" and actions[found]["group"] != "plugin" and not b in actions[found]["bound"]:
+		# a rebound key keeps its modifiers' old behaviour
+		if not _hits(b, actions[found]["default"]):
+			return found
 		return found if _race_code_matches(event, found) else ""
 	return found
 
