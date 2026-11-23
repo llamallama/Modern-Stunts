@@ -24,6 +24,9 @@ var _key := ""
 var image: Image
 
 
+const REQUIRED := ["dash", "ins1", "ins2", "ins3", "inm1", "inm3", "gbox", "gnab", "gnob", "dot ", "dota", "whl1", "whl2", "whl3"]
+
+
 static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboard:
 	var d := Dashboard.new()
 	d.car = car_data
@@ -33,9 +36,17 @@ static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboar
 			return null
 		for id in res.chunks:
 			if not id.begins_with("!"):
-				d.shapes[id] = StuntsSprite.parse(res.chunks[id])
-	if not d.shapes.has("dash"):
-		return null
+				var sprite := StuntsSprite.parse(res.chunks[id])
+				if sprite == null:
+					return null
+				d.shapes[id] = sprite
+	for id: String in REQUIRED:
+		if not d.shapes.has(id):
+			return null
+	if car_data.spd_center.y == 0:
+		for digit in 10:
+			if not d.shapes.has("dig%d" % digit):
+				return null
 	d.view_bottom = d.shapes["dash"].pos_y
 	d.roof_height = d.shapes["roof"].height if d.shapes.has("roof") else 0
 	return d
@@ -63,9 +74,11 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 		spd = speed / 0x280
 		if car.spd_num_points <= spd:
 			spd = car.spd_num_points - 1
+		spd = mini(spd, car.spd_points.size() / 2 - 1)
 	var rev := rpm >> 7
 	if car.rev_num_points <= rev:
 		rev = car.rev_num_points - 1
+	rev = mini(rev, car.rev_points.size() / 2 - 1)
 	# shown while shifting and 1.5 seconds after (car_fpsmul2)
 	var gear_shown := changing_gear or gear_timer != 0
 	var key := "%d/%d/%d/%d/%s" % [wheel, spd, rev, turn, ("%d,%d" % [knob.x, knob.y]) if gear_shown else "-"]

@@ -14,14 +14,18 @@ static func parse(crak: PackedByteArray, cinf: PackedByteArray) -> WindscreenCra
 	var c := WindscreenCrack.new()
 	for i in crak.size() / 8:
 		c.lines.append(Vector4i(crak.decode_s16(i * 8), crak.decode_s16(i * 8 + 2), crak.decode_s16(i * 8 + 4), crak.decode_s16(i * 8 + 6)))
-	for i in cinf.decode_s16(0):
-		c.stages.append(cinf.decode_s16(2 + i * 2))
+	if cinf.size() < 2:
+		return c
+	for i in mini(cinf.decode_s16(0), (cinf.size() - 2) / 2):
+		c.stages.append(clampi(cinf.decode_s16(2 + i * 2), 0, c.lines.size()))
 	return c
 
 
 ## A stage lasts fps / 7 frames.
 func line_count(frames: int, fps: int) -> int:
-	var stage := frames / (fps / 7)
+	if stages.is_empty():
+		return 0
+	var stage := frames / maxi(fps / 7, 1)
 	if stage >= stages.size():
 		stage = stages.size() - 1
 	return stages[stage]

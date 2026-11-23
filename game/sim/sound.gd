@@ -41,6 +41,9 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	if driver == "mt15" and _read_file("MT15.DRV", false).size() != BtoData.DRIVER_SIZES["mt15"]:
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"
+	if driver == "ad15" and _read_file("AD15.DRV", false).size() != BtoData.DRIVER_SIZES["ad15"]:
+		push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
+		return
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
 	elif kind == GD and ClassDB.class_exists("Opl2"):

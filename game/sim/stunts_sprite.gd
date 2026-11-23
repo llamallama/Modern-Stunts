@@ -34,7 +34,12 @@ func hires_at(scale: int) -> Image:
 	return _hires_at[scale]
 
 
+const MAX_PIXELS := 1 << 20
+
+
 static func parse(data: PackedByteArray) -> StuntsSprite:
+	if data.size() < 16:
+		return null
 	var s := StuntsSprite.new()
 	s.width = data.decode_u16(0)
 	s.height = data.decode_u16(2)
@@ -42,7 +47,10 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 	s.anchor_y = data.decode_s16(6)
 	s.pos_x = data.decode_u16(8)
 	s.pos_y = data.decode_u16(10)
+	if s.width * s.height > MAX_PIXELS:
+		return null
 	s.pixels = data.slice(16, 16 + s.width * s.height)
+	s.pixels.resize(s.width * s.height)
 	s.pixels = _unflip(s.pixels, s.width, s.height, data[14], data[15])
 	if ViewRegistry.current != null:
 		s.hires = ViewRegistry.current.picture_for(data, s)
@@ -102,9 +110,22 @@ static func _unflip(src: PackedByteArray, width: int, height: int, unk5: int, un
 	var flag := unk5 >> 4
 	if flag == 0 or flag >= 4:
 		return src
-	assert(flag != 3, "unhandled flip type 2 (loc_32BDE)")
 	var out := src.duplicate()
-	if flag == 1:
+	if flag == 3:
+		# fliptype2: row pairs read with steps ceil(h/2) then h/2
+		var di := 0
+		var j := 0
+		while j < height:
+			var at := j >> 1
+			for step in [(height + 1) >> 1, height >> 1]:
+				if j == height:
+					break
+				for i in width:
+					out[di] = src[at] if at < src.size() else 0
+					di += 1
+					at += step
+				j += 1
+	elif flag == 1:
 		for j in height:
 			for i in width:
 				out[i + j * width] = src[j + i * height]
