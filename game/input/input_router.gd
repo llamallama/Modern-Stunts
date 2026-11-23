@@ -91,8 +91,6 @@ const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "sho
 	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
 	"left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left",
 	"right_stick_right"]
-## [action, the one it excludes], in race_input's order.
-const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
 const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 
 ## A device's press outside the menus; keyboard keys reach the race as events.
@@ -507,15 +505,10 @@ func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
 	return "" if found == "-" else found
 
 
-## Accelerate over brake, left over right, then the shift bits.
+## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
 func race_input() -> int:
 	var input := 0
-	for pair: Array in _RACE_PAIRS:
-		if held(pair[0]):
-			input |= int(actions[pair[0]]["bit"])
-		elif held(pair[1]):
-			input |= int(actions[pair[1]]["bit"])
-	for action in ["race_shift_up", "race_shift_down"]:
+	for action in ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down"]:
 		if held(action):
 			input |= int(actions[action]["bit"])
 	return input
