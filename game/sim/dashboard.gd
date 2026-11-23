@@ -74,11 +74,11 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 		spd = speed / 0x280
 		if car.spd_num_points <= spd:
 			spd = car.spd_num_points - 1
-		spd = mini(spd, car.spd_points.size() / 2 - 1)
+		spd = clampi(spd, 0, car.spd_points.size() / 2 - 1)
 	var rev := rpm >> 7
 	if car.rev_num_points <= rev:
 		rev = car.rev_num_points - 1
-	rev = mini(rev, car.rev_points.size() / 2 - 1)
+	rev = clampi(rev, 0, car.rev_points.size() / 2 - 1)
 	# shown while shifting and 1.5 seconds after (car_fpsmul2)
 	var gear_shown := changing_gear or gear_timer != 0
 	var key := "%d/%d/%d/%d/%s" % [wheel, spd, rev, turn, ("%d,%d" % [knob.x, knob.y]) if gear_shown else "-"]
