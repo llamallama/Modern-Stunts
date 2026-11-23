@@ -144,7 +144,7 @@ func _camera_changed(camera: Dictionary) -> void:
 func _menus_ready(menus: Menus) -> void:
 	menus.add_control({"id": "split_screen.rumble",
 		"label": func() -> String:
-			var state := "Off" if not bool(get_option("rumble")) else ("On" if _p2_off().is_empty() else "Some")
+			var state := "Off" if not bool(get_option("rumble", true)) else ("On" if _p2_off().is_empty() else "Some")
 			return "Player 2 rumble: " + state,
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			await _rumble_menu(menu)
@@ -224,7 +224,7 @@ func _p2_off() -> Array:
 func _rumble_menu(menu: ControlsMenu) -> void:
 	var initial := 0
 	while true:
-		var all := bool(get_option("rumble"))
+		var all := bool(get_option("rumble", true))
 		var off := _p2_off()
 		var text := "Player 2 rumble]}[All: %s]" % ("On" if all else "Off")
 		var greyed := [0]
@@ -273,13 +273,13 @@ static func _sample(kind: String) -> Array:
 	return END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
 
 
-## Player 2's controller follows the plugin's rumble option, not the Controls
-## page's Rumble, which is then Player 1's.
+## Player 2's controller follows the undeclared option rumble (the Controls
+## page's Player 2 rumble), not Rumble, which is then Player 1's.
 func _p2_rumble_switch() -> void:
 	var controllers: Controllers = game.controllers if game != null else null
 	if controllers == null:
 		return
-	var on := bool(get_option("rumble"))
+	var on := bool(get_option("rumble", true))
 	for pad: int in _pads:
 		controllers.set_device_rumble(pad, on if "joy%d" % pad == _p2_pad else null, info.id)
 
