@@ -1035,7 +1035,10 @@ func _update_speed(input: int) -> void:
 			currpm = (currpm - (0x28 if state.fps != 10 else 0x50)) & 0xFFFF
 		elif rear == 0:
 			if currpm < car.max_rpm and updated < 0xFA00:
-				delta = _s16(delta + ((0x300 * power_scale) >> 8))
+				if power_scale != 256:  # a plugin's; the sum may not wrap negative
+					delta = mini(delta + ((0x300 * power_scale) >> 8), 0x7FFF)
+				else:
+					delta = _s16(delta + 0x300)
 		else:
 			var torque: int
 			if current_gear <= 1 and _s16(currpm) < 0xA28:  # jge: signed, as is the 1388h test
