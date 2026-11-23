@@ -1042,9 +1042,10 @@ func _update_speed(input: int) -> void:
 				torque = car.torque_curve[currpm >> 7]
 			if engine_limiter_timer != 0 and _s16(currpm) < 0x1388:
 				torque = (car.idle_torque + torque) >> 1
+			var pull := (gear_ratio_shr8 * torque) & 0xFFFF
 			if power_scale != 256:  # a plugin's (set_power); never in a vanilla race
-				torque = (torque * power_scale) >> 8
-			delta = _s16(delta + (((gear_ratio_shr8 * torque) & 0xFFFF) >> 4))
+				pull = mini((pull * power_scale) >> 8, 0xFFFF)
+			delta = _s16(delta + (pull >> 4))
 			# __aFlmul(delta, 0x19), then __aFuldiv by the mass: unsigned 32 bit
 			delta = _s16(((delta * 0x19) & 0xFFFFFFFF) / car.mass) >> 1
 			if is_opponent and not human:
