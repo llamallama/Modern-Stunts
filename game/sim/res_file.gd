@@ -63,13 +63,15 @@ static func parse(data: PackedByteArray) -> ResFile:
 		offsets.append(data.decode_u32(6 + count * 4 + i * 4))
 	var sorted := offsets.duplicate()
 	sorted.sort()
+	var end := size - dataoffset
+	var upper := {}  # offset -> the next larger offset, else the end
+	var above := end
+	for i in range(sorted.size() - 1, -1, -1):
+		if not upper.has(sorted[i]):
+			upper[sorted[i]] = above
+			above = sorted[i]
 	var res := ResFile.new()
 	for i in count:
 		var start: int = offsets[i]
-		var next := size - dataoffset
-		for o in sorted:
-			if o > start:
-				next = o
-				break
-		res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + next)
+		res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + upper[start])
 	return res
