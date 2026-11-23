@@ -442,7 +442,34 @@ func _check_respawner() -> void:
 		if t == 0 or t == still.state.fps - 1 or t == still.state.fps + 1:
 			presses.append(mine["press"] >= 0)
 	_expect(presses == [true, true, false], "respawner: a press on a point kept blocked lapses after 1 second: %s" % [presses])
+	_check_respawn_computer(plugin)
 	await _host.switch(info, false)
+
+
+## The computer driver keeps a trail, a crash puts it back, and it drives on
+## from there on its route.
+func _check_respawn_computer(plugin: Object) -> void:
+	var race := _default_race(true)
+	var cpu := race.opponent
+	plugin.call("_sim_reset", race)
+	for t in 240:
+		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+	var trail: Array = cpu.data_of("respawner")["trail"]
+	var n := trail.size()
+	_expect(n >= 5, "respawner: the computer driver has %d pieces in its trail after 12 seconds" % n)
+	if n < 5:
+		return
+	var want: Vector3 = plugin.call("point_of", race, trail[n - 4])["position"]
+	cpu.crash(1)
+	for t in 3 * race.state.fps + 2:
+		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+	var back := [cpu.crash_state, _flat(cpu.position, want) < 16.0, race.state.o_end_frame]
+	_expect(back == [0, true, 0], "respawner: a crashed computer driver goes back 3 pieces: %s" % [back])
+	var from := cpu.position
+	for t in 200:
+		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+	var on := [cpu.crash_state, trail.size() > n - 3, _flat(cpu.position, from) > 2048.0]
+	_expect(on == [0, true, true], "respawner: the computer driver drives on after a respawn: %s" % [on])
 
 
 ## The guide points of `race` a respawn can stand on that are off the road,

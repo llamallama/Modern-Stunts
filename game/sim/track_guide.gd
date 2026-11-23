@@ -19,8 +19,8 @@ var state45d := 0
 var path_index := 0
 var point := Vector3i.ZERO
 var point_step := 0
-## Not the original's: the path piece and step `point` came from (NONE for
-## the computer driver's route), for CarSim.guide_target.
+## Not the original's: the path piece and step `point` came from, for
+## CarSim.guide_target.
 var point_piece := NONE
 var point_index := 0
 var crossings := 0
@@ -94,9 +94,10 @@ func reset_opponent(map: TrackMap) -> void:
 ## &field_3F9); returns al, true when the route piece is done.
 func opponent_point() -> bool:
 	var got := _map.vm.opponent_point(path_index, point_step)
+	point_piece = _map.vm.route_piece(path_index)
+	point_index = point_step
 	point_step = (point_step + 1) & 0xFF
 	point = got.point
-	point_piece = NONE
 	left = got.left
 	right = got.right
 	field_b6 = got.b6
@@ -115,22 +116,35 @@ func opponent_advance() -> void:
 		point_step = 0
 
 
-## A respawn point's path state: the pieces now and before, the crossings
-## and detect_penalty's tile words.
+## A respawn point's path state: the pieces now and before, the crossings,
+## detect_penalty's tile words and the computer driver's place on its route.
 func place() -> Dictionary:
 	var words := tile.duplicate()
 	if not own_tile and _map != null:
 		for i in TILE_VARS.size():
 			words[i] = _map.vm.get_var(TILE_VARS[i])
-	return {"piece": piece_now, "prev": piece_prev, "crossings": crossings, "tile": words}
+	return {"piece": piece_now, "prev": piece_prev, "crossings": crossings, "tile": words,
+		"route": [path_index, point_step, point, point_piece, point_index, left, right, field_b6, target_speed]}
 
 
 ## Puts back a place() for Race.respawn, going forwards with no arrow. The
-## next tail finds the guide point again.
-func back_to(at: Dictionary) -> void:
+## next tail finds the guide point again; the computer driver's `route` goes on.
+func back_to(at: Dictionary, route: bool) -> void:
 	piece_now = int(at["piece"])
 	piece_prev = int(at["prev"])
 	crossings = int(at["crossings"])
+	if route:
+		var r: Array = at["route"]
+		path_index = r[0]
+		point_step = r[1]
+		point = r[2]
+		point_piece = r[3]
+		point_index = r[4]
+		left = r[5]
+		right = r[6]
+		field_b6 = r[7]
+		target_speed = r[8]
+		return
 	var words: PackedInt32Array = at["tile"]
 	if own_tile:
 		tile = words.duplicate()
