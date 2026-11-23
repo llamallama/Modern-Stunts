@@ -474,8 +474,7 @@ func replay_refused(replay: ReplayFile) -> bool:
 
 
 ## Why a race with `car_id` (and `opp_car`, "" for none) on `track` cannot
-## start (no track, a car, or GAME.PRE's wall and plan chunks are missing), ""
-## when it can.
+## start, "" when it can.
 func start_problem(car_id: String, track: Track, opp_car := "") -> String:
 	if track == null:
 		return "The track file is not a track"
