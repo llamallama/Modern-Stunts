@@ -826,7 +826,8 @@ func _call(target: Array) -> void:
 		"multiply_and_scale":
 			regs[0] = multiply_and_scale(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarAngle":
-			regs[0] = polar_angle(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
+			if _r16(regs[4]) != 0 or _r16(regs[4] + 2) != 0:  # (0, 0) leaves AX
+				regs[0] = polar_angle(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"polarRadius2D":
 			regs[0] = polar_radius(_r16s(regs[4]), _r16s(regs[4] + 2)) & 0xFFFF
 		"__aFlmul":
@@ -888,6 +889,8 @@ func _call(target: Array) -> void:
 			_w16(out_at, out.x)
 			_w16(out_at + 2, out.y)
 			_w16(out_at + 4, out.z)
+			var vin := Vector3i(_r16s(v_at), _r16s(v_at + 2), _r16s(v_at + 4))
+			regs[0] = Mat14.mul_vector_ax(vin, m)
 		"plane_origin_op":
 			regs[0] = _plane_origin(_r16s(regs[4]), _r16s(regs[4] + 2), _r16s(regs[4] + 4), _r16s(regs[4] + 6)) & 0xFFFF
 		"plane_rotate_op":
