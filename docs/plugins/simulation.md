@@ -374,9 +374,12 @@ from a sim hook:
 ```gdscript
 func _sim_before_player(race: Race) -> void:
 	for car: CarSim in [race.player, race.opponent]:
+		if car == null:  # the player races alone
+			continue
 		var waited := race.state.game_frame - car.crash_frame
-		if race.waits_respawn(car) and waited >= 3 * race.state.fps:
-			race.respawn(car, car.data_of(info.id)["point"])
+		var point = car.data_of(info.id).get("point")
+		if point != null and race.waits_respawn(car) and waited >= 3 * race.state.fps:
+			race.respawn(car, point)
 ```
 
 Keep the points in `car.data_of(info.id)`, so that the state copies keep them. Take a point only
