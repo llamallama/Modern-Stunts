@@ -167,6 +167,7 @@ func _check_car_rumble() -> void:
 	car.skid = 0x11
 	var got := [pads._car_rumble(car)]
 	car.skid = 0x21
+	car.landed_tick = 7
 	car.landed_fall = 0x5AEB
 	got.append(pads._car_rumble(car))
 	car.skid = 1

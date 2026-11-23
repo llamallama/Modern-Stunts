@@ -76,7 +76,7 @@ const WHEELS_PLANES := {
 		"args": "w: CarWheels, i: int", "returns": "void", "wired": true,
 		"doc": "a wheel on the plane (CarWheels._land; called by _wheel_pass when the wheel is on the plane and at the end of the below-the-plane branch): a hard landing's sound bit, the too-fast fall's crash, the fall ended",
 		"reads": "sim.wheel_fall[i]",
-		"writes": "sim.skid (0x20), crash(1), sim.landed_fall, sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)",
+		"writes": "sim.skid (0x20), crash(1), sim.landed_tick, sim.landed_fall, sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)",
 	},
 }
 ## walls_cars: the wall crossing, the push out of a plane, car-car collisions.

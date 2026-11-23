@@ -180,7 +180,8 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   `weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Give the values that
   feel right on a PS4 controller. The game changes the values for a controller that has a `rumble`
   entry in `game/input/controllers.json`, so that it feels close to the PS4. Device -1 is the
-  controller used last. Nothing happens while the Controls page's Rumble is off. The game rumbles
+  controller used last, and `player_devices()` lists player 1's controllers. Nothing happens while
+  the Controls page's Rumble is off. The game rumbles
   the player's controllers when the player's car scrapes a wall, lands hard, skids, or drives fast
   on dirt or grass. A skid rumbles differently on road, dirt, ice, and grass. These rumbles are
   pulses of 0.1 seconds that the game starts again each tick. A pulse replaces any rumble that a

@@ -71,6 +71,8 @@ var _p2_end := 0
 ## The game_frame _p2_rumble last felt; a landing's strong motor, ticks left.
 var _p2_frame := -1
 var _p2_thump := Vector2.ZERO
+## Player 2's car's landed_tick last felt.
+var _p2_landed_seen := -1
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -308,6 +310,8 @@ func _p2_rumble() -> void:
 ## This tick's [weak, strong] for `car`, the strongest of each motor, without
 ## the kinds Player 2 switched off.
 func _car_rumble(car: CarSim) -> Vector2:
+	var landed := car.landed_tick >= 0 and car.landed_tick != _p2_landed_seen
+	_p2_landed_seen = car.landed_tick
 	if car.crash_state != 0:
 		_p2_thump = Vector2.ZERO
 		return Vector2.ZERO
@@ -315,7 +319,7 @@ func _car_rumble(car: CarSim) -> Vector2:
 	var r := Vector2.ZERO
 	if car.skid & 0x10 != 0 and not "wall" in off:
 		r = r.max(WALL_RUMBLE)
-	if car.skid & 0x20 != 0 and not "landing" in off:
+	if landed and not "landing" in off:
 		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
 		_p2_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
 	if _p2_thump.y > 0:
@@ -347,6 +351,7 @@ func _sim_reset(race: Race) -> void:
 	_stats.o_ground = race.opponent.on_ground if _stats.two else false
 	_shown = {}
 	_race = weakref(race)
+	_p2_landed_seen = race.opponent.landed_tick if race.opponent != null else -1
 	_p2_end = 0
 	if respawns:
 		for car: CarSim in [race.player, race.opponent]:

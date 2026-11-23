@@ -89,9 +89,11 @@ var _action_count := -1
 ## Not in a replay or the demo; _end_kind is Game.race_end_kind last seen.
 var _driving := false
 var _end_kind := 0
-## The race's game_frame last felt; a landing's strong motor and ticks left.
+## The race's game_frame last felt; a landing's strong motor and ticks left;
+## the car's landed_tick last felt, so no landing is missed between frames.
 var _car_frame := -1
 var _thump := Vector2.ZERO
+var _landed_seen := -1
 ## Device -> Color shown; _car_lights: "<id>/<paint>/<files version>" -> Color.
 var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
@@ -154,6 +156,8 @@ func race_event(hook: String) -> void:
 		"race_start", "race_restart", "race_resume":
 			_driving = true
 			_end_kind = game.race_end_kind()
+			var race: Race = game.current_race()
+			_landed_seen = race.cars[0].landed_tick if race != null else -1
 		"replay_start":
 			_driving = false
 		"race_end":
@@ -242,7 +246,7 @@ func _watch_end() -> void:
 	if not END_RUMBLE.has(kind) or rumble_off.has(END_KINDS[kind]):
 		return
 	var r: Array = END_RUMBLE[kind]
-	for d in _player_devices():
+	for d in player_devices():
 		rumble(r[0], r[1], r[2], d)
 
 
@@ -253,20 +257,22 @@ func _watch_car() -> void:
 	_car_frame = race.state.game_frame
 	var r := _car_rumble(race.cars[0])
 	if r != Vector2.ZERO:
-		for d in _player_devices():
+		for d in player_devices():
 			rumble(r.x, r.y, CAR_PULSE, d)
 
 
 ## This tick's [weak, strong] for `car`: walls, hard landings, sliding tyres
 ## and rough ground not in rumble_off, the strongest of each motor.
 func _car_rumble(car: CarSim) -> Vector2:
+	var landed := car.landed_tick >= 0 and car.landed_tick != _landed_seen
+	_landed_seen = car.landed_tick
 	if car.crash_state != 0:
 		_thump = Vector2.ZERO
 		return Vector2.ZERO
 	var r := Vector2.ZERO
 	if car.skid & 0x10 != 0 and not rumble_off.has("wall"):
 		r = r.max(WALL_RUMBLE)
-	if car.skid & 0x20 != 0 and not rumble_off.has("landing"):
+	if landed and not rumble_off.has("landing"):
 		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
 		_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
 	if _thump.y > 0:
@@ -281,9 +287,9 @@ func _car_rumble(car: CarSim) -> Vector2:
 	return r
 
 
-## The player's controllers, the one used last alone if it is one; never one
+## Player 1's controllers, the one used last alone if it is one; never one
 ## routed to another player's actions (InputRouter.route_source).
-func _player_devices() -> Array:
+func player_devices() -> Array:
 	var own := _devices.keys().filter(func(d: int) -> bool:
 		return input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate")
 	return [last_device] if own.has(last_device) else own

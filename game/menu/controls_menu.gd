@@ -93,7 +93,8 @@ func _rumble_menu(pads: Controllers, title: String) -> void:
 			pads.set_rumble_kind(kind, on)
 			r = rumble_sample(kind)
 		if on:
-			pads.rumble(r[0], r[1], r[2])
+			for d in pads.player_devices():
+				pads.rumble(r[0], r[1], r[2], d)
 
 
 ## [weak, strong, seconds]: a race kind's rumble as a drive plays it, half a

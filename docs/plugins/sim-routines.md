@@ -118,7 +118,7 @@ a wheel on the plane (CarWheels.\_land; called by \_wheel_pass when the wheel is
 - Returns: `void`
 - Wrap signature: `func (w: CarWheels, i: int, original: Callable) -> void`
 - Reads: sim.wheel_fall[i]
-- Writes: sim.skid (0x20), crash(1), sim.landed_fall, sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)
+- Writes: sim.skid (0x20), crash(1), sim.landed_tick, sim.landed_fall, sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)
 
 ## walls_cars
 
