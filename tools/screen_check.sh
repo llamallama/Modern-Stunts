@@ -42,7 +42,7 @@ XPID=$!
 read -r d < "$fifo"
 rm -f "$fifo"
 trap 'kill $XPID 2> /dev/null' EXIT
-DISPLAY=":$d" WAYLAND_DISPLAY= timeout 300 "$BIN" --windowed --resolution "$SIZE" --fixed-fps 20 -- \
+DISPLAY=":$d" WAYLAND_DISPLAY= timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$SIZE" --fixed-fps 20 -- \
   --data-dir="$DATA" --window="$SIZE" --input-script="$CMDS" > "$OUT/log.txt" 2>&1
 code=$?
 
