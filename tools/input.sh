@@ -45,7 +45,15 @@ send)
 stop)
 	echo quit >> "$CMDS"
 	pid=$(cat "$DIR/pid")
-	while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+	end=$((SECONDS + TIMEOUT))
+	while kill -0 "$pid" 2>/dev/null; do
+		if [ $SECONDS -ge $end ]; then
+			kill "$pid" 2>/dev/null
+			echo "no quit after ${TIMEOUT}s, killed pid $pid" >&2
+			break
+		fi
+		sleep 0.1
+	done
 	;;
 *)
 	sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'
