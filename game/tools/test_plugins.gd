@@ -656,7 +656,7 @@ func _check_boost_once() -> void:
 	hop.call(s, 20, 4)
 	for t in 15:
 		boost.call("_jump_tick", s, car, 1)
-	_expect(s.get("meter") == 40 * 5 + 100, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
+	_expect(s.get("meter") == 40 * 15 / 4 + 75, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
 	var fall: Object = state_class.new()
 	hop.call(fall, 30, -4)
 	for t in 15:

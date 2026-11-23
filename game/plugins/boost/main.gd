@@ -7,12 +7,13 @@ const P2_ACTION := "boost.p2_use"
 ## Meter units are 1/20 s of race (2 a tick at 10 fps).
 const METER_MAX := 600
 const DRAIN := 10
-const FLIP_FILL := 200
-const AIR_FILL := 5
+const FLIP_FILL := 150
+## Meter for every 4 units in the air.
+const AIR_FILL := 15
 const BIG_AIR := 15
 ## Units on the ground, uncrashed, before a jump or flip pays.
 const CLEAN := 10
-const CLEAN_FILL := 100
+const CLEAN_FILL := 75
 ## World units a hop must climb above its take-off to be a jump, not a fall.
 const RISE := 16
 ## Flip pieces: loops, corkscrews, pipes and half pipes.
@@ -229,7 +230,7 @@ static func _jump_tick(s: BoostState, car: CarSim, unit: int) -> void:
 		s.settled += unit
 		if s.settled >= CLEAN:
 			if s.big:
-				_fill(s, car, s.jump_air * AIR_FILL + CLEAN_FILL)
+				_fill(s, car, s.jump_air * AIR_FILL / 4 + CLEAN_FILL)
 			s.big = false
 			s.jump_air = 0
 			s.settled = -1
