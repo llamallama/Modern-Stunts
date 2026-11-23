@@ -1,16 +1,14 @@
 extends StuntsPlugin
 ## Respawn plugin (sim): each driven car keeps a trail of points, one per path
 ## piece reached, each facing along the path. The respawn action puts the car
-## at the last one and holds it still for PAUSE_SECONDS. With option crashes, a
-## crashed car waits RESPAWN_SECONDS, then goes BACK_PIECES back.
+## at the last one, standing still. With option crashes, a crashed car waits
+## RESPAWN_SECONDS, then goes BACK_PIECES back.
 
 const ACTION := "respawner.use"
 const P2_ACTION := "respawner.p2_use"
 const RESPAWN_SECONDS := 3
 ## Pieces back from the last one reached that a crashed car respawns.
 const BACK_PIECES := 3
-## Seconds the respawn action holds the car still: long enough to cost time.
-const PAUSE_SECONDS := 1.5
 ## Respawn points kept per car.
 const TRAIL := 16
 ## World units the other car must be away from a respawn point.
@@ -35,7 +33,6 @@ func _sim_reset(race: Race) -> void:
 		own["piece"] = car.path_piece()
 		own["held"] = false
 		own["press"] = false
-		own["pause_end"] = -1
 
 
 ## The respawn action (on its press), then the crash respawn.
@@ -44,16 +41,12 @@ func _sim_before_player(race: Race) -> void:
 		var own := car.data_of(info.id)
 		var bit: int = _bits[1 if car.is_opponent else 0]
 		var held := bit >= 0 and (race.state.plugin_bits >> bit) & 1 != 0
-		var paused: bool = race.state.game_frame < int(own["pause_end"])
-		if held and not own["held"] and car.crash_state != 3 and not paused:
+		if held and not own["held"] and car.crash_state != 3:
 			own["press"] = true
 		own["held"] = held
 		if own["press"]:
 			if _respawn(race, car, 0):
 				own["press"] = false
-				var ticks := int(PAUSE_SECONDS * race.state.fps)
-				car.set_power(0, ticks)
-				own["pause_end"] = race.state.game_frame + ticks
 			continue
 		var waited := race.state.game_frame - car.crash_frame
 		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps:
