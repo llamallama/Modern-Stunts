@@ -75,7 +75,8 @@ func _ready() -> void:
 	if Debug.ENABLED and flags.has("window"):
 		_window_from_flag = true
 		var size: PackedStringArray = str(flags["window"]).split("x")
-		if size.size() == 2:
+		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
+				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
