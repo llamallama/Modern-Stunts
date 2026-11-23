@@ -44,6 +44,14 @@ var _quit_told := false
 var _files_version := -1
 
 
+
+## Shows why the game cannot start, in a message box and the log, then quits.
+func _refuse_start(why: String) -> void:
+	push_error(why)
+	if DisplayServer.get_name() != "headless":
+		OS.alert(why, "Stunts Improved")
+	get_tree().quit(1)
+
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -59,8 +67,7 @@ func _ready() -> void:
 		return
 	var dir := LaunchFlags.data_dir(flags)
 	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		push_error("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
-		get_tree().quit(1)
+		_refuse_start("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
@@ -85,8 +92,10 @@ func _ready() -> void:
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs == null or not pvs.chunks.has("!pal"):
-		push_error("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
-		get_tree().quit(1)
+		_refuse_start("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
+		return
+	if GameFont.load_file(dir.path_join("FONTDEF.FNT")) == null:
+		_refuse_start("FONTDEF.FNT, the menu font, is missing or damaged in the Stunts game folder: %s" % dir)
 		return
 	input = InputRouter.new(settings)
 	add_child(input)
