@@ -1,7 +1,6 @@
 extends StuntsPlugin
-## Boost plugin (sim): loops, corkscrews, big air and clean landings fill each
-## human's meter, once per piece and lap; holding boost spends it to push the
-## car past top speed.
+## Sim plugin: every loop, corkscrew, pipe and big air fills a human's meter.
+## Holding boost spends the meter to push the car past top speed.
 
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
@@ -11,11 +10,14 @@ const DRAIN := 10
 const FLIP_FILL := 200
 const AIR_FILL := 5
 const BIG_AIR := 15
+## Units on the ground, uncrashed, before a jump or flip pays.
 const CLEAN := 10
 const CLEAN_FILL := 100
-## The kinds of stunt in BoostState.earned's keys.
-enum { FLIP, AIR, LANDING }
-const FLIP_ELEMENTS := [0x40, 0x41, 0x55, 0x56, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C]
+## World units a hop must climb above its take-off to be a jump, not a fall.
+const RISE := 16
+## Flip pieces: loops, corkscrews, pipes and half pipes.
+const FLIP_ELEMENTS := [0x40, 0x41, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x53, 0x54, 0x55, 0x56,
+	0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0xD2, 0xD3]
 const ORDER := 10
 const BORDER := Color(0.85, 0.85, 0.85)
 const BACK := Color(0.0, 0.0, 0.0, 0.7)
@@ -74,16 +76,23 @@ class BoostState:
 	extends RefCounted
 	var meter := 0
 	var boosting := false
-	## Units off the ground so far.
+	## This hop's units in the air, its take-off and highest body height.
 	var air := 0
-	## Units since a big air's touchdown, -1 none.
-	var landed := -1
-	## The loop or corkscrew under it (anchor key, -1 none); whether it flipped.
+	var takeoff_y := 0
+	var peak_y := 0
+	## The jump's air over all its hops, whether a hop was big air, and its
+	## units on the ground since the last touchdown. -1 means no jump.
+	var jump_air := 0
+	var big := false
+	var settled := -1
+	## The anchor key of the flip piece under the car, or -1. Whether it
+	## flipped there, and the units left until that flip pays, or 0.
 	var flip_tile := -1
 	var inverted := false
-	## What filled the meter this race: Vector3i(kind, where, lap).
-	var earned := {}
-	## The car's last respawn tick seen; a respawn is no landing.
+	var flip_due := 0
+	## Each fill as Vector2i(tick, amount), for a respawn to take back.
+	var fills: Array[Vector2i] = []
+	## The car's last respawn tick seen.
 	var respawned := -1
 
 
@@ -148,11 +157,8 @@ func _sim_reset(race: Race) -> void:
 		var s := states[i]
 		s.meter = 0
 		s.boosting = false
-		s.air = 0
-		s.landed = -1
-		s.flip_tile = -1
-		s.inverted = false
-		s.earned = {}
+		_drop_pending(s)
+		s.fills = []
 		s.respawned = -1
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
 		_cars[i] = race.cars[i].car if i < race.cars.size() else null
@@ -165,33 +171,82 @@ func _sim_tick_end(race: Race) -> void:
 
 
 func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
-	if car.crash_state != 0 or car.respawn_tick != s.respawned:
+	if car.respawn_tick != s.respawned:
 		s.respawned = car.respawn_tick
-		s.air = 0
-		s.landed = -1
-		s.flip_tile = -1
+		_take_back(s, car)
+		_drop_pending(s)
+		return
+	if car.crash_state != 0:
+		_drop_pending(s)
 		return
 	var unit := 2 if car.state.fps == 10 else 1
-	if not car.on_ground:
-		s.air += unit
-	else:
-		if s.air >= BIG_AIR:
-			_fill_once(s, Vector3i(AIR, car.path_piece(), car.lap()), s.air * AIR_FILL)
-			s.landed = 0
-		s.air = 0
-	if s.landed >= 0:
-		s.landed += unit
-		if s.landed >= CLEAN:
-			_fill_once(s, Vector3i(LANDING, car.path_piece(), car.lap()), CLEAN_FILL)
-			s.landed = -1
+	_jump_tick(s, car, unit)
 	var tile := _flip_tile(race, car)
 	if tile != s.flip_tile:
 		if s.flip_tile >= 0 and s.inverted:
-			_fill_once(s, Vector3i(FLIP, s.flip_tile, car.lap()), FLIP_FILL)
+			s.flip_due = CLEAN
 		s.flip_tile = tile
 		s.inverted = false
 	if tile >= 0 and _upside_down(car):
 		s.inverted = true
+	if s.flip_due > 0:
+		s.flip_due -= unit
+		if s.flip_due <= 0:
+			s.flip_due = 0
+			_fill(s, car, FLIP_FILL)
+
+
+## Hops are one jump until the car has CLEAN units on the ground. The jump
+## pays once if one hop was big air that climbed RISE above its take-off.
+static func _jump_tick(s: BoostState, car: CarSim, unit: int) -> void:
+	var y := floori(car.wheels.body.y) >> 6
+	if not car.on_ground:
+		if s.air == 0:
+			s.takeoff_y = y
+			s.peak_y = y
+		s.air += unit
+		s.jump_air += unit
+		s.peak_y = maxi(s.peak_y, y)
+	elif s.air > 0:
+		if s.air >= BIG_AIR and s.peak_y - s.takeoff_y >= RISE:
+			s.big = true
+		s.air = 0
+		s.settled = 0
+	elif s.settled >= 0:
+		s.settled += unit
+		if s.settled >= CLEAN:
+			if s.big:
+				_fill(s, car, s.jump_air * AIR_FILL + CLEAN_FILL)
+			s.big = false
+			s.jump_air = 0
+			s.settled = -1
+
+
+## A crash, a respawn or a new race loses a jump or flip not paid yet.
+static func _drop_pending(s: BoostState) -> void:
+	s.air = 0
+	s.jump_air = 0
+	s.big = false
+	s.settled = -1
+	s.flip_tile = -1
+	s.inverted = false
+	s.flip_due = 0
+
+
+## A respawn takes back what filled the meter after its point was taken.
+static func _take_back(s: BoostState, car: CarSim) -> void:
+	var since: Variant = car.get("respawn_point_tick")
+	if since == null or int(since) < 0:
+		return
+	var kept: Array[Vector2i] = []
+	var lost := 0
+	for f in s.fills:
+		if f.x > int(since):
+			lost += f.y
+		else:
+			kept.append(f)
+	s.fills = kept
+	s.meter = maxi(0, s.meter - lost)
 
 
 ## After the original: boost keeps the speed from falling (not when braking) and
@@ -228,17 +283,11 @@ func _held(car: CarSim, action: String) -> bool:
 	return bit >= 0 and (car.state.plugin_bits >> bit) & 1 != 0
 
 
-static func _fill_meter(s: BoostState, amount: int) -> void:
+static func _fill(s: BoostState, car: CarSim, amount: int) -> void:
+	var before := s.meter
 	s.meter = mini(METER_MAX, s.meter + amount)
-
-
-## Fills the meter unless `key` already did this race, so a stunt done again
-## after a respawn earns nothing.
-static func _fill_once(s: BoostState, key: Vector3i, amount: int) -> void:
-	if s.earned.has(key):
-		return
-	s.earned[key] = true
-	_fill_meter(s, amount)
+	if s.meter > before:
+		s.fills.append(Vector2i(car.state.game_frame, s.meter - before))
 
 
 ## update_car_speed's force formula for 1st gear at peak torque, x strength %.
