@@ -38,10 +38,10 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound card %s: the AdLib instead." % card)
 		driver = "ad15"
 	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
-	if driver == "mt15" and _read_file("MT15.DRV", false).size() != BtoData.DRIVER_SIZES["mt15"]:
+	if driver == "mt15" and _hash(_read_file("MT15.DRV", false)) != BtoData.DRIVER_HASHES["mt15"]:
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"
-	if driver == "ad15" and _read_file("AD15.DRV", false).size() != BtoData.DRIVER_SIZES["ad15"]:
+	if driver == "ad15" and _hash(_read_file("AD15.DRV", false)) != BtoData.DRIVER_HASHES["ad15"]:
 		push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
 		return
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
@@ -489,6 +489,14 @@ func _poke_string(at: int, text: String) -> void:
 
 ## Any case; a .KMS goes through GameFiles so a plugin's can stand in. `packed`:
 ## file_decomp_nofatal.
+## The SHA-256 of `bytes` in hex, as gen_bto.py writes DRIVER_HASHES.
+static func _hash(bytes: PackedByteArray) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(bytes)
+	return ctx.finish().hex_encode()
+
+
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
 	if _names.is_empty():
