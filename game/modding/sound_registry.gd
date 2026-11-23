@@ -21,6 +21,8 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
+## Owner to its open notes, each [backend, channel, note].
+var _notes := {}
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
 var _music: Array = []
 var _song_player: AudioStreamPlayer
@@ -124,6 +126,10 @@ func remove_owner(owner: String) -> void:
 		_listeners[kind] = _listeners[kind].filter(func(l: Array) -> bool: return l[1] != owner)
 		if _listeners[kind].is_empty():
 			_listeners.erase(kind)
+	for n: Array in _notes.get(owner, []):
+		if game != null and game.sound == n[0]:
+			(n[0] as Object).note_off(n[1], n[2])
+	_notes.erase(owner)
 	for p: Variant in _players + _music:
 		if is_instance_valid(p) and _player_owner.get((p as Object).get_instance_id(), "") == owner:
 			_end(p)
@@ -325,6 +331,10 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	var backend := game.sound
 	if not backend.note_on(channel, note, velocity, instrument):
 		return false
+	var who := PluginHost.owner_or("")
+	if not _notes.has(who):
+		_notes[who] = []
+	_notes[who].append([backend, channel, note])
 	if seconds > 0.0:
 		var off := func() -> void:
 			if game.sound == backend:  # a card switched meanwhile let go of it already
@@ -334,6 +344,8 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 
 
 func note_off(channel: int, note: int) -> void:
+	for who: String in _notes:
+		_notes[who] = _notes[who].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note)
 	if game != null and game.sound != null:
 		game.sound.note_off(channel, note)
 
