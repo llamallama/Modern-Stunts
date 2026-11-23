@@ -71,4 +71,5 @@ for f in "$OUT"/shard_*.txt; do
 done | sort > "$OUT/errors.txt"
 progress
 echo "$(wc -l < "$OUT/errors.txt") with script errors; in $OUT/: differs.txt, skipped.txt, errors.txt, shard_*.txt"
-[ ! -s "$OUT/differs.txt" ]
+done_ok=$(lines | grep -c " ok:")
+[ ! -s "$OUT/differs.txt" ] && [ ! -s "$OUT/errors.txt" ] && [ "$done_ok" -eq "$TOTAL" ]

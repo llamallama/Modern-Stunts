@@ -125,11 +125,13 @@ run() {  # one entry of RUNS
     # Movie Maker records at project.godot's size override: an override.cfg
     # beside the build sets this run's; one already there is put back after
     local cfg; cfg="$(dirname "$BIN")/override.cfg"
+    trap 'rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"' EXIT
     [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
     printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
       "${size%x*}" "${size#*x}" > "$cfg"
     timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
+    trap - EXIT
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}
@@ -163,8 +165,9 @@ for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, 
   [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
   [ $attempt -ge 4 ] && JOBS=1
   cap_game_threads
-  for r in "${TODO[@]}"; do wait_slot; run "$r" & done
+  for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && continue; wait_slot; run "$r" & done
   wait
+  for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && run "$r"; done  # alone: override.cfg
   RETRY=()
   for r in "${TODO[@]}"; do size_ok "$r" || RETRY+=("$r"); done
   TODO=("${RETRY[@]}")
@@ -174,3 +177,4 @@ done
 for r in "${TODO[@]}"; do echo "FAILED ${r%%|*} (see $OUT/log_${r%%|*}.txt)"; done
 grep -l "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null | sed 's/^/script errors in /'
 echo "$(find "$OUT" -name '*.png' | wc -l) pictures in $OUT"
+[ ${#TODO[@]} -eq 0 ] && ! grep -lq "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null

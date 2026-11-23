@@ -55,7 +55,7 @@ func _init() -> void:
 		if not _run_rpl(dir, pre):
 			return
 		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-		finish(0 if _bad == 0 else 1)
+		finish(2 if _hooked == 0 else (0 if _bad == 0 else 1))
 		return
 	if elements:
 		_run_elements(pre)
@@ -68,7 +68,7 @@ func _init() -> void:
 	if _driver != null:
 		print("opponent %d: %d ticks with the cars touching" % [_driver.number, _contacts])
 	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-	finish(0 if _bad == 0 else 1)
+	finish(2 if _hooked == 0 else (0 if _bad == 0 else 1))
 
 
 ## RPL: the replay's drive (Race.step_replay); false after finish(2) when it
