@@ -518,10 +518,19 @@ func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
 	if found == "-":
 		return ""
 	if found != "" and actions[found]["group"] != "plugin" and not b in actions[found]["bound"]:
-		# the original's exact codes: Shift+C and Shift+D are 'C' and 'D' too
-		var shifted: bool = b == (event.keycode | KEY_MASK_SHIFT) and event.keycode in [KEY_C, KEY_D]
-		return found if shifted else ""
+		return found if _race_code_matches(event, found) else ""
 	return found
+
+
+## A modified key matches a core race action only by the original's BIOS code
+## (handle_ingame_kb_shortcuts): Esc stays 1Bh, Shift+C is 'C', Ctrl+C is not.
+func _race_code_matches(event: InputEventKey, action: String) -> bool:
+	var code := bios_code(event)
+	if event.keycode != KEY_ESCAPE and (event.ctrl_pressed or event.alt_pressed):
+		code = -1  # a control character or a scan code alone: none in its table
+	var want := int(actions[action]["code"])
+	# its table holds 'C' and 'D' beside 'c' and 'd', but no 'T'
+	return code == want or (action in ["camera_cycle", "camera_dashboard"] and code == want - 0x20)
 
 
 ## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
