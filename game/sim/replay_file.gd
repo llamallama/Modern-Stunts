@@ -93,6 +93,9 @@ func read_sidecar(path: String) -> void:
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
 		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+	if (cfg.has("ticks") or not action_names.is_empty()) and bits.size() < frames:
+		push_warning("%s: its tick bits cannot be read; refused." % file)
+		plugins["?"] = "unreadable tick bits"
 	if bits.size() < frames:
 		bits.resize(frames)
 	if cfg.has("track") and track != null:
