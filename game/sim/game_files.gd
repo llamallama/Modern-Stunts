@@ -275,8 +275,15 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		for f in DirAccess.get_files_at(dir.path_join(folder)):
-			parts[f.get_slice(".", 0)] = dir.path_join(folder).path_join(f)
+		var chunk_files := Array(DirAccess.get_files_at(dir.path_join(folder)))
+		chunk_files.sort()
+		for f: String in chunk_files:
+			var stem := f.get_slice(".", 0)
+			if stem.is_empty():
+				continue
+			if parts.has(stem):
+				push_warning("[%s] %s/%s repeats chunk %s." % [owner.id, folder, f, stem])
+			parts[stem] = dir.path_join(folder).path_join(f)
 			count += 1
 		if not parts.is_empty():
 			layer.chunks[layer.key(folder)] = parts
@@ -293,7 +300,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 ## Plugin `owner` gives `file` from code, above every earlier layer.
 static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
-	layer.files[layer.key(file)] = bytes
+	layer.files[layer.key(file)] = bytes.duplicate()
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
 	_check_sim(layer, [layer.key(file)])
@@ -303,7 +310,7 @@ static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -
 static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
 	var parts: Dictionary = layer.chunks.get(layer.key(file), {})
-	parts[chunk] = bytes
+	parts[chunk] = bytes.duplicate()
 	layer.chunks[layer.key(file)] = parts
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
@@ -355,7 +362,8 @@ static func _chunks(level: Variant, path: String) -> Dictionary:
 
 
 static func _bytes(src: Variant) -> PackedByteArray:
-	return src if src is PackedByteArray else FileAccess.get_file_as_bytes(str(src))
+	return (src as PackedByteArray).duplicate() if src is PackedByteArray \
+			else FileAccess.get_file_as_bytes(str(src))
 
 
 static func _memory_layer(owner: PluginInfo) -> Layer:
@@ -385,6 +393,13 @@ static func _check_sim(layer: Layer, keys: Array) -> void:
 			continue
 		layer.owner.sim_reason = "changes the race data of %s" % name.get_basename()
 		return
+
+
+## Marks `owner` again when a layer of its own still changes race data.
+static func recheck_sim(owner: PluginInfo) -> void:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner and owner.sim_reason.is_empty():
+			_check_sim(layer, layer.names.keys())
 
 
 ## "car", "track" or "driver" for a file the race reads, else "".

@@ -9,6 +9,9 @@ var _s := ""
 var _n := 0
 var _i := 0
 var _bad := false
+## The next backslash at or after _i, _n when there is none: one search per
+## backslash for the whole file, so many strings stay linear.
+var _bs := -1
 
 
 ## {section: {key: value}} in file order, a repeated key's last value winning
@@ -178,18 +181,22 @@ func _value(depth: int) -> Variant:
 ## A "string" with VariantParser's escapes (c_escape_multiline writes \\, \").
 func _string() -> String:
 	_i += 1
-	var out := ""
+	var q := _s.find("\"", _i)
+	if q < 0:
+		_bad = true
+		return ""
+	var out := PackedStringArray()
 	while true:
-		var q := _s.find("\"", _i)
-		if q < 0:
-			_bad = true
-			return ""
-		var b := _s.find("\\", _i)
-		if b < 0 or b > q:
-			out += _s.substr(_i, q - _i)
+		if _bs < _i:
+			_bs = _s.find("\\", _i)
+			if _bs < 0:
+				_bs = _n
+		var b := _bs
+		if b > q:
+			out.append(_s.substr(_i, q - _i))
 			_i = q + 1
-			return out
-		out += _s.substr(_i, b - _i)
+			return "".join(out)
+		out.append(_s.substr(_i, b - _i))
 		if b + 1 >= _n:
 			_bad = true
 			return ""
@@ -197,25 +204,44 @@ func _string() -> String:
 		_i = b + 2
 		match e:
 			"b":
-				out += char(8)
+				out.append(char(8))
 			"t":
-				out += "\t"
+				out.append("\t")
 			"n":
-				out += "\n"
+				out.append("\n")
 			"f":
-				out += char(12)
+				out.append(char(12))
 			"r":
-				out += "\r"
+				out.append("\r")
 			"u", "U":
-				var hex := _s.substr(_i, 4 if e == "u" else 6)
-				if hex.length() != (4 if e == "u" else 6) or not hex.is_valid_hex_number():
+				var want := 4 if e == "u" else 6
+				var hex := _s.substr(_i, want)
+				var code := _hex_code(hex)
+				if hex.length() != want or code < 0:
 					_bad = true
 					return ""
-				out += char(hex.hex_to_int())
-				_i += hex.length()
+				out.append(char(code))
+				_i += want
 			_:
-				out += e
-	return out
+				out.append(e)
+		if _i > q:  # an escaped quote: the closing one is further on
+			q = _s.find("\"", _i)
+			if q < 0:
+				_bad = true
+				return ""
+	return ""
+
+
+## The code point of plain hex digits, or -1 when it is not a valid one.
+func _hex_code(hex: String) -> int:
+	for k in hex.length():
+		var c := hex.unicode_at(k)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
+			return -1
+	var v := hex.hex_to_int()
+	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
+		return -1
+	return v
 
 
 func _space() -> void:

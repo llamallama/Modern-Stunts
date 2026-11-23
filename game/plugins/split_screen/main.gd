@@ -82,12 +82,16 @@ class Stats:
 
 
 func _plugin_loaded() -> void:
+	var added := true
 	for action: String in DRIVE:
 		var spec: Dictionary = DRIVE[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]})
+		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]}) and added
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
+		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true}) and added
+	if not added:
+		fail("an action name is taken or the plugin bits are used up")
+		return
 	drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
 		"starts_race": true, "heard_as_player": true, "starts_swapped": true, "picture": _picture})
 	set_race_container(_contain)

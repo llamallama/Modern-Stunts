@@ -36,6 +36,12 @@ func _init() -> void:
 	for name: String in ARCHIVES:
 		archives.append(FileAccess.get_file_as_bytes(dir + name))
 	for raw in packed:
+		var huge := raw.duplicate()
+		var at := 4 if huge[0] & 0x80 else 0  # the first pass's own 24-bit size
+		huge[at + 1] = 0xFF
+		huge[at + 2] = 0xFF
+		huge[at + 3] = 0x0F
+		_case("PackLayout", "a pass stating 1 MB", func() -> Variant: return PackLayout.unpack_with_tail(huge, 255), at == 4)
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
 			_case("Pack", "truncated to %d" % cut, func() -> Variant: return Pack.unpack(part), false)
@@ -71,10 +77,37 @@ func _init() -> void:
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
+	var escapes := "[s]\nk=\"" + "\\n".repeat(500000) + "\"\n"
+	_case("SidecarText", "500000 escapes in one string", func() -> Variant: return SidecarText.parse(escapes), false)
+	var strings := "[s]\nk=[" + "\"a\",".repeat(160000) + "\"a\"]\n"
+	_case("SidecarText", "160000 strings", func() -> Variant: return SidecarText.parse(strings), false)
+	for bad_escape: String in ["\\u-001", "\\ud800", "\\U110000", "\\u0000"]:
+		var text := "[s]\nk=\"%s\"\n" % bad_escape
+		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+	_tick_bits_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## A sidecar with damaged tick bits is refused, never played with zeros.
+func _tick_bits_cases() -> void:
+	var path := "user://bad_bits.rpl"
+	for ticks: String in ["[ticks]\ncount=3\nbits=\"!!!\"\n", "[ticks]\ncount=0\nbits=\"AAAA\"\n",
+			"[ticks]\ncount=99999\nbits=\"AAAA\"\n"]:
+		var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+		f.store_string("[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n" + ticks)
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 3
+		_case("ReplayFile", "damaged bits %s" % ticks.c_escape(), func() -> Variant:
+			replay.read_sidecar(path)
+			return replay, false)
+		if not replay.plugins.has("?"):
+			print("FAIL ReplayFile, damaged bits: not refused")
+			_bad += 1
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
 
 
 ## Sprite, shape, font and crack readers on truncated real chunks.

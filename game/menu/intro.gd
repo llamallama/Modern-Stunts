@@ -79,7 +79,7 @@ func run_3d(config: Dictionary) -> bool:
 	var title := ResFile.load_file(dir.path_join("TITLE.P3S"))
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
 	var carcoun := CarData.load_car(dir, "COUN")
-	if title == null or pre == null or carcoun == null or not (title.chunks.has("logo") and title.chunks.has("log2") and title.chunks.has("brav")):
+	if title == null or pre == null or carcoun == null or not (title.chunks.has("logo") and title.chunks.has("log2") and title.chunks.has("brav")) or not (pre.chunks.has("wall") and pre.chunks.has("plan")):
 		return false
 	if _random == null:
 		_random = Debris.new()

@@ -46,7 +46,7 @@ static func load_driver(dir: String, n: int) -> OpponentData:
 		o.memory.resize((PackLayout.paragraphs(o.memory.size()) + PackLayout.paragraphs(256)) * PackLayout.PARAGRAPH)
 	else:
 		o.memory = PackLayout.load_with_tail(file, 256)
-	if o.memory.size() >= 6:
+	if o.memory.size() >= 6 and 6 + o.memory.decode_u16(4) * 8 <= o.memory.size():
 		var count := o.memory.decode_u16(4)
 		var data := 6 + count * 8
 		for i in count:

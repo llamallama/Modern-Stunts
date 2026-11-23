@@ -113,7 +113,8 @@ func run(config: Dictionary) -> void:
 	_td15.append(track.tail)
 	_vm = BtoVm.new()
 	_track_setup()  # run_tracks_menu's, before the editor
-	_load_resources()
+	if not _load_resources():
+		return
 	_load_plugin_pieces()
 	_take_pieces(track)
 	_elem_cache.resize(0x84)
@@ -144,9 +145,12 @@ func run(config: Dictionary) -> void:
 
 
 ## SDTEDIT's pictures, TEDIT's tables and the cursor's windows.
-func _load_resources() -> void:
-	var shapes := Intro.load_shape2d(screen.data_dir, "sdtedit")
+func _load_resources() -> bool:
 	_tedit = ResFile.load_file(screen.data_dir.path_join("TEDIT.PRE"))
+	if _tedit == null:
+		push_error("The track editor needs TEDIT.PRE in the data folder.")
+		return false
+	var shapes := Intro.load_shape2d(screen.data_dir, "sdtedit")
 	for i in TERRAIN_ICONS.length() / 4:
 		_terrain_icons.append(shapes.get(TERRAIN_ICONS.substr(i * 4, 4), _blank(16, 16)))
 	for i in 4:
@@ -160,6 +164,7 @@ func _load_resources() -> void:
 	for i in ICON_COUNT:
 		_fill.append(shapes.get(snam.slice(i * 4, i * 4 + 4).get_string_from_ascii(), _blank(16, 16)))
 		_mask.append(shapes.get(mnam.slice(i * 4, i * 4 + 4).get_string_from_ascii(), _blank(16, 16, 0xFF)))
+	return true
 
 
 static func _blank(w: int, h: int, v := 0) -> StuntsSprite:
@@ -1219,7 +1224,7 @@ func _add_icon(spec: Dictionary) -> void:
 	var s := icon as StuntsSprite
 	var mask := _blank(s.width, s.height)
 	var fill := _blank(s.width, s.height)
-	for i in s.pixels.size():
+	for i in mini(s.pixels.size(), s.width * s.height):
 		var v := s.pixels[i]
 		mask.pixels[i] = 0xFF if v == StuntsSprite.TRANSPARENT else 0
 		fill.pixels[i] = 0 if v == StuntsSprite.TRANSPARENT else v

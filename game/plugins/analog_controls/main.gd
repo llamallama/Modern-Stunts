@@ -20,9 +20,12 @@ func _plugin_loaded() -> void:
 	wrap_routine("update_car_speed", _pedals)
 	add_hook("race_input", _race_input)
 	for player in 2:
-		game.input.add_tick_value(STEER[player], STEER_BITS, info.id)
-		game.input.add_tick_value(THROTTLE[player], PEDAL_BITS, info.id)
-		game.input.add_tick_value(BRAKE[player], PEDAL_BITS, info.id)
+		var added := game.input.add_tick_value(STEER[player], STEER_BITS, info.id)
+		added = game.input.add_tick_value(THROTTLE[player], PEDAL_BITS, info.id) and added
+		added = game.input.add_tick_value(BRAKE[player], PEDAL_BITS, info.id) and added
+		if not added:
+			fail("a tick value name is taken or the plugin bits are used up")
+			return
 
 
 ## Each player's dead zones on their Controls page (Menus.controls' "player").
