@@ -46,7 +46,10 @@ func _run() -> void:
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
 	await _check_lights(_host.found[0])
+	await _check_rumble_switch(_host.found[0])
 	_check_scales()
+	_check_car_rumble()
+	_check_rumble_feel()
 	_check_drawings()
 	_check_respawn()
 	_check_path()
@@ -115,6 +118,29 @@ func _check_lights(info: PluginInfo) -> void:
 	_expect(waits and gone and reset, "lights: default outside a race %s, gone with its owner %s, default on quit %s" % [waits, gone, reset])
 
 
+## A plugin's rumble switch beats Rumble for its controller alone and goes
+## with its owner. Device 5 is fake.
+func _check_rumble_switch(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	pads._devices[5] = {}
+	pads._devices[6] = {}
+	pads.rumble_on = true
+	pads.set_device_rumble(5, false, info.id)
+	var got := [pads.rumble_on_for(5), pads.rumble_on_for(6)]
+	pads.rumble_on = false
+	got.append(pads.rumble_on_for(5))
+	pads.set_device_rumble(5, true, info.id)
+	got.append(pads.rumble_on_for(5))
+	got.append(pads.rumble_on_for(6))
+	await _off(info)
+	pads.remove_owner(info.id)
+	got.append(pads.rumble_on_for(5))
+	pads._devices.clear()
+	pads.quit()
+	_expect(got == [false, true, false, true, false, false], "rumble switch: %s" % [got])
+
+
 ## A timed scale beats a lasting one set meanwhile, which follows when it ends.
 func _check_scales() -> void:
 	var blank := PackedByteArray()
@@ -129,6 +155,62 @@ func _check_scales() -> void:
 	car.count_scales()
 	var got := [during, after_one, car.power_scale, car.grip_scale]
 	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
+
+
+## The player's car rumble: a wall, a hard landing for two ticks, a skid on
+## ice, grass at speed, none with its kind off, and nothing once crashed.
+func _check_car_rumble() -> void:
+	var blank := PackedByteArray()
+	blank.resize(CarData.SIMD_SIZE)
+	var car := CarSim.new(CarData.parse(blank))
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	car.skid = 0x11
+	var got := [pads._car_rumble(car)]
+	car.skid = 0x21
+	car.landed_tick = 7
+	car.landed_fall = 0x5AEB
+	got.append(pads._car_rumble(car))
+	car.skid = 1
+	got.append(pads._car_rumble(car))
+	got.append(pads._car_rumble(car))
+	car.skid = 5
+	car.surface_whl = [3, 3, 3, 3]
+	got.append(pads._car_rumble(car))
+	car.skid = 1
+	car.surface_whl = [4, 4, 0, 0]
+	car.speed2 = 120 << 8
+	got.append(pads._car_rumble(car))
+	pads.rumble_off = {"ground": true}
+	got.append(pads._car_rumble(car))
+	pads.rumble_off = {}
+	car.crash_state = 1
+	car.skid = 0x31
+	got.append(pads._car_rumble(car))
+	pads.quit()
+	var want := [Vector2(0.6, 0.2), Vector2(0.1, 0.9), Vector2(0.1, 0.9), Vector2.ZERO,
+		Vector2(0.05, 0.0), Vector2(0.05, 0.05), Vector2.ZERO, Vector2.ZERO]
+	var ok := true
+	for i in want.size():
+		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])
+	_expect(ok, "car rumble: %s" % [got])
+
+
+## A controller's rumble profile: the dead zone, the gain, the curve, and
+## values as they are without one; every profile in controllers.json is whole.
+func _check_rumble_feel() -> void:
+	var got := [Controllers._shaped(0.05, [0.1, 1.0, 1.0]), Controllers._shaped(0.5, [0.0, 1.0, 0.6]),
+		Controllers._shaped(0.25, [0.0, 0.5, 1.0]), Controllers._shaped(0.4, [])]
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Controllers.DATA))
+	var whole := true
+	for entry: Dictionary in data["controllers"]:
+		var feel: Dictionary = entry.get("rumble", {})
+		for motor in ["weak", "strong"]:
+			whole = whole and (not feel.has(motor) or (feel[motor] as Array).size() == 3)
+	var want := [0.0, 0.3, 0.5, 0.4]
+	var ok := whole
+	for i in want.size():
+		ok = ok and is_equal_approx(got[i], want[i])
+	_expect(ok, "rumble feel: %s, profiles whole %s" % [got, whole])
 
 
 ## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its

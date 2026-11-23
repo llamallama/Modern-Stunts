@@ -1,5 +1,5 @@
 {
-	"_doc": "The game controllers' data (Controllers, game/input/controllers.gd). Godot names the buttons by position (SDL's: a is the bottom face button, b the right, x the left, y the top), so one binding table serves every controller. Bindings: button names (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1 paddle2 paddle3 paddle4 touchpad) and axis names (leftx- leftx+ lefty- lefty+ rightx- rightx+ righty- righty+ lefttrigger righttrigger), held past threshold. A controller: id, name, match (vendor and product as hex USB ids, product empty for any of the vendor's; or a part of the name Godot gives the controller, any case), mapping (an SDL mapping string's body after the GUID and the name, added with Input.add_joy_mapping under the controller's own GUID only when Godot's database does not know it; empty when it does), names (what the Controls pages call its buttons, over common_names, which names every binding; plain ASCII, as the menu font is drawn: FONTDEF.FNT has arrows at 0x81 to 0x84, but text past 0x7F reaches it as spaces), bindings (actions bound otherwise than default_bindings). The first controller that matches is the one; generic matches any. To add a controller, add one entry before generic.",
+	"_doc": "The game controllers' data (Controllers, game/input/controllers.gd). Godot names the buttons by position (SDL's: a is the bottom face button, b the right, x the left, y the top), so one binding table serves every controller. Bindings: button names (a b x y back guide start leftstick rightstick leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1 paddle2 paddle3 paddle4 touchpad) and axis names (leftx- leftx+ lefty- lefty+ rightx- rightx+ righty- righty+ lefttrigger righttrigger), held past threshold. A controller: id, name, match (vendor and product as hex USB ids, product empty for any of the vendor's; or a part of the name Godot gives the controller, any case), mapping (an SDL mapping string's body after the GUID and the name, added with Input.add_joy_mapping under the controller's own GUID only when Godot's database does not know it; empty when it does), names (what the Controls pages call its buttons, over common_names, which names every binding; plain ASCII, as the menu font is drawn: FONTDEF.FNT has arrows at 0x81 to 0x84, but text past 0x7F reaches it as spaces), bindings (actions bound otherwise than default_bindings), rumble (so that a rumble feels as it does on a PS4, the reference: weak and strong each [dead zone, curve, gain], a motor value at or below the dead zone giving 0 and above it gain times the value to the power curve, and blend the share of weak that the strong motor also gets; without it, the values go to the motors as they are). The first controller that matches is the one; generic matches any. To add a controller, add one entry before generic.",
 	"threshold": 0.5,
 	"repeat_delay": 0.4,
 	"repeat_rate": 0.08,
@@ -73,6 +73,13 @@
 			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Back", "start": "Start", "guide": "Guide", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
 		},
 		{
+			"id": "xboxelite",
+			"name": "Xbox Elite",
+			"match": {"vendor": "045e", "product": ["02e3", "0b00", "0b05", "0b22"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "View", "start": "Menu", "guide": "Xbox", "paddle1": "P1", "paddle2": "P3", "paddle3": "P2", "paddle4": "P4", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
+		},
+		{
 			"id": "xbox",
 			"name": "Xbox One / Series",
 			"match": {"vendor": "045e", "product": [], "name": ["Xbox", "XInput"]},
@@ -84,14 +91,52 @@
 			"name": "Switch 2 Pro",
 			"match": {"vendor": "057e", "product": ["2069"], "name": ["Switch 2 Pro"]},
 			"mapping": "",
-			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "paddle1": "GR", "paddle2": "GL", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"}
+			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "paddle1": "GR", "paddle2": "GL", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
+			"rumble": {"weak": [0.0, 1.0, 0.05], "strong": [0.0, 0.6, 0.5], "blend": 1.0}
 		},
 		{
 			"id": "switchpro",
 			"name": "Switch Pro",
 			"match": {"vendor": "057e", "product": ["2009"], "name": ["Switch Pro", "Pro Controller"]},
 			"mapping": "",
-			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"}
+			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
+			"rumble": {"weak": [0.0, 1.0, 0.05], "strong": [0.0, 0.6, 0.5], "blend": 1.0}
+		},
+		{
+			"id": "joycon",
+			"name": "Joy-Con",
+			"match": {"vendor": "057e", "product": ["2006", "2007", "200e", "2066", "2067"], "name": ["Joy-Con"]},
+			"mapping": "",
+			"names": {"a": "B", "b": "A", "x": "Y", "y": "X", "back": "Minus", "start": "Plus", "guide": "Home", "misc1": "Capture", "leftshoulder": "L", "rightshoulder": "R", "lefttrigger": "ZL", "righttrigger": "ZR", "leftstick": "L stick", "rightstick": "R stick"},
+			"rumble": {"weak": [0.0, 1.0, 0.05], "strong": [0.0, 0.6, 0.5], "blend": 1.0}
+		},
+		{
+			"id": "steamdeck",
+			"name": "Steam Deck",
+			"match": {"vendor": "28de", "product": ["1205"], "name": ["Steam Deck"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "View", "start": "Menu", "guide": "Steam", "misc1": "Quick access", "paddle1": "R4", "paddle2": "L4", "paddle3": "R5", "paddle4": "L5", "leftshoulder": "L1", "rightshoulder": "R1", "lefttrigger": "L2", "righttrigger": "R2", "leftstick": "L3", "rightstick": "R3"}
+		},
+		{
+			"id": "stadia",
+			"name": "Stadia",
+			"match": {"vendor": "18d1", "product": ["9400"], "name": ["Stadia"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Options", "start": "Menu", "guide": "Stadia", "misc1": "Capture", "leftshoulder": "L1", "rightshoulder": "R1", "lefttrigger": "L2", "righttrigger": "R2", "leftstick": "L3", "rightstick": "R3"}
+		},
+		{
+			"id": "luna",
+			"name": "Amazon Luna",
+			"match": {"vendor": "1949", "product": ["0419"], "name": ["Luna"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Action", "start": "Menu", "guide": "Luna", "misc1": "Mic", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
+		},
+		{
+			"id": "shield",
+			"name": "NVIDIA Shield",
+			"match": {"vendor": "0955", "product": ["7210", "7214"], "name": ["SHIELD"]},
+			"mapping": "",
+			"names": {"a": "A", "b": "B", "x": "X", "y": "Y", "back": "Back", "start": "Start", "guide": "NVIDIA", "leftshoulder": "LB", "rightshoulder": "RB", "lefttrigger": "LT", "righttrigger": "RT", "leftstick": "LS", "rightstick": "RS"}
 		},
 		{
 			"id": "generic",

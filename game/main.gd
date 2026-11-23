@@ -256,6 +256,11 @@ func _tell(hook: String, extra := {}) -> void:
 	plugins.call_hook(hook, [about])
 
 
+## The race being driven or replayed, else null.
+func current_race() -> Race:
+	return _race.race if in_race() else null
+
+
 ## RaceState.end_kind as it happens (1 crash, 2 water, 3 finish, 4 other end;
 ## 0 none); race_end comes only once the drive is over.
 func race_end_kind() -> int:

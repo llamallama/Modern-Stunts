@@ -94,6 +94,10 @@ var finish_frame := 0
 ## tick, positive falling).
 var wheel_y: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var wheel_fall: Array[int] = [0, 0, 0, 0]
+## Not the original's: the game_frame of the last hard landing (-1 none) and
+## its largest wheel_fall, kept for the controllers' rumble.
+var landed_tick := -1
+var landed_fall := 0
 ## Body tilt in radians: pitch positive nose up, roll is minusRotate z
 ## (negative when the left side is higher).
 var pitch := 0.0

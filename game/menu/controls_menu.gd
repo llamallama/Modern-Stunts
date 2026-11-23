@@ -26,9 +26,16 @@ func run(config: Dictionary) -> Variant:
 		# entries except a player's (on that player's page)
 		var lines := []
 		if pads != null:
-			lines.append(["devices", pads.devices_label(), true, {}])
-			lines.append(["rumble", "Rumble: " + ("On" if pads.rumble_on else "Off"), false, {}])
+			var names := pads.device_names()
+			if names.is_empty():
+				lines.append(["devices", "No controllers", true, {}])
+			for i in names.size():
+				lines.append(["devices", "Controller %d: %s" % [i + 1, names[i]], true, {}])
 			lines.append(["lights", "Lights: " + ("Car colour" if pads.lights_on else "Off"), false, {}])
+			var player := input.player_label(1) if input != null else ""
+			var rumble_label := "%s rumble" % player if player != "" else "Rumble"
+			var state := "Off" if not pads.rumble_on else ("On" if pads.rumble_off.is_empty() else "Some")
+			lines.append(["rumble", "%s: %s" % [rumble_label, state], false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
 			if int(entry.get("player", 0)) != 0:
 				continue
@@ -48,8 +55,7 @@ func run(config: Dictionary) -> Variant:
 			return null
 		match str(lines[pick][0]):
 			"rumble":
-				pads.set_rumble(not pads.rumble_on)
-				pads.rumble(0.3, 0.6, 0.3)
+				await _rumble_menu(pads, str(lines[pick][1]).get_slice(":", 0))
 			"lights":
 				pads.set_lights(not pads.lights_on)
 			"plugin":
@@ -57,6 +63,57 @@ func run(config: Dictionary) -> Variant:
 				if result != null:
 					return result
 	return null
+
+
+## All rumble on or off, then each race kind (Controllers.RUMBLE_KINDS); a
+## kind switched on plays its rumble, All a short buzz.
+func _rumble_menu(pads: Controllers, title: String) -> void:
+	var initial := 0
+	while true:
+		var text := "%s]}[All: %s]" % [title, "On" if pads.rumble_on else "Off"]
+		var greyed := [0]
+		for kind: String in Controllers.RUMBLE_KINDS:
+			text += "[%s]" % fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if pads.rumble_off.has(kind) else "On"])
+			greyed.append(0 if pads.rumble_on else 1)
+		text += "}[Done]"
+		greyed.append(0)
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+		initial = pick
+		var kinds := Controllers.RUMBLE_KINDS.keys()
+		if pick < 0 or pick > kinds.size():
+			return
+		var r: Array = [0.3, 0.6, 0.3]
+		var on: bool
+		if pick == 0:
+			on = not pads.rumble_on
+			pads.set_rumble(on)
+		else:
+			var kind: String = kinds[pick - 1]
+			on = pads.rumble_off.has(kind)
+			pads.set_rumble_kind(kind, on)
+			r = rumble_sample(kind)
+		if on:
+			for d in pads.player_devices():
+				pads.rumble(r[0], r[1], r[2], d)
+
+
+## [weak, strong, seconds]: a race kind's rumble as a drive plays it, half a
+## second of a lasting one, a landing from halfway up.
+static func rumble_sample(kind: String) -> Array:
+	match kind:
+		"wall":
+			return [Controllers.WALL_RUMBLE.x, Controllers.WALL_RUMBLE.y, 0.5]
+		"landing":
+			var strong := lerpf(Controllers.LANDING_STRONG.x, Controllers.LANDING_STRONG.y, 0.5)
+			return [Controllers.LANDING_WEAK, strong, Controllers.LANDING_TICKS * 0.05 + Controllers.CAR_PULSE]
+		"skid":
+			var road: Vector2 = Controllers.SKID_RUMBLE[TrackMap.ROAD]
+			return [road.x, road.y, 0.5]
+		"ground":
+			var dirt: Vector2 = Controllers.ROUGH_RUMBLE[TrackMap.DIRT]
+			return [dirt.x, dirt.y, 0.5]
+	var end: Variant = Controllers.END_KINDS.find_key(kind)
+	return Controllers.END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
 
 
 ## `source`'s pages: the groups of actions, then a group's, then an action's.
