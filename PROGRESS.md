@@ -77,7 +77,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Menu songs where the original plays them: title, menu, victory or game over
   - Song stop fades out over the original's timer waits; the menus wait for it
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
-  - Rumble board (debug, --rumble-board): each race rumble and controller profile on sliders, played on chosen controllers
+  - Rumble board (debug, --rumble-board): each race rumble and controller profile on sliders, played on one controller at a time
 - Input and settings
   - Finds the original's files in stunts/ beside the game when no folder is given
   - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once

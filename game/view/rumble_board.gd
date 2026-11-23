@@ -1,7 +1,7 @@
 class_name RumbleBoard
 extends Control
 ## --rumble-board (debug): Controllers' race rumbles and each controller
-## type's profile on sliders, played on the ticked controllers; Save: SAVE.
+## type's profile on sliders, each played on one controller; Save: SAVE.
 
 const SAVE := "user://rumble_board.json"
 const TICK := 0.05
@@ -11,12 +11,12 @@ var pads: Controllers
 ## Scenario id -> {label, kind ("hold", "once", "landing"), values {name: v}}.
 var _scenarios := {}
 var _order: Array[String] = []
+## Device -> {scenario id: true} held; device -> a landing's ticks left.
 var _holding := {}
-var _thump_left := 0
+var _thump_left := {}
 var _accum := 0.0
 var _devices_box: VBoxContainer
 var _profiles_box: VBoxContainer
-var _picked := {}
 var _status: Label
 ## Holds the board's controls; rebuilt to show new numbers.
 var _ui: Control
@@ -42,7 +42,7 @@ func _ready() -> void:
 	_defaults()
 	_load()
 	_build_ui()
-	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _show_devices.call_deferred())
+	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _rebuild.call_deferred())
 
 
 func _exit_tree() -> void:
@@ -172,23 +172,8 @@ func _scenarios_column() -> VBoxContainer:
 		label.text = s["label"]
 		label.custom_minimum_size.x = 170
 		row.add_child(label)
-		match str(s["kind"]):
-			"hold":
-				var b := _button(row, "Play", Callable())
-				b.toggle_mode = true
-				b.button_pressed = _holding.has(id)
-				b.toggled.connect(func(on: bool) -> void:
-					if on:
-						_holding[id] = true
-					else:
-						_holding.erase(id))
-			"landing":
-				_button(row, "Land", func() -> void: _thump_left = int(s["values"]["ticks"]))
-			"once":
-				_button(row, "Play", func() -> void:
-					var v: Dictionary = s["values"]
-					for d in _targets():
-						pads.rumble(v["weak"], v["strong"], v["seconds"], d))
+		for d: int in pads.devices():
+			_play_button(row, id, d)
 		box.add_child(row)
 		var values: Dictionary = s["values"]
 		for name: String in values:
@@ -196,7 +181,33 @@ func _scenarios_column() -> VBoxContainer:
 	return box
 
 
-## A row per connected controller: whether it plays, and its type.
+## Plays scenario `id` on device `d` alone: held ones until pressed again.
+func _play_button(row: HBoxContainer, id: String, d: int) -> void:
+	var v: Dictionary = _scenarios[id]["values"]
+	var b := _button(row, _short_name(d), Callable())
+	b.custom_minimum_size.x = 150
+	match str(_scenarios[id]["kind"]):
+		"hold":
+			b.toggle_mode = true
+			b.button_pressed = _holding.get(d, {}).has(id)
+			b.toggled.connect(func(on: bool) -> void:
+				var held: Dictionary = _holding.get_or_add(d, {})
+				if on:
+					held[id] = true
+				else:
+					held.erase(id))
+		"landing":
+			b.pressed.connect(func() -> void: _thump_left[d] = int(v["ticks"]))
+		"once":
+			b.pressed.connect(func() -> void: pads.rumble(v["weak"], v["strong"], v["seconds"], d))
+
+
+## The controller type's name without its bracketed part.
+func _short_name(d: int) -> String:
+	return str(pads.entry_of(d).get("name", "Controller")).get_slice(" (", 0)
+
+
+## A row per connected controller and its type.
 func _show_devices() -> void:
 	if _devices_box == null:
 		return
@@ -207,11 +218,9 @@ func _show_devices() -> void:
 	var types := []
 	for d: int in pads.devices():
 		var entry := pads.entry_of(d)
-		var check := CheckBox.new()
-		check.text = "%d: %s (%s)" % [d, Input.get_joy_name(d), entry.get("id", "?")]
-		check.button_pressed = _picked.get(d, true)
-		check.toggled.connect(func(on: bool) -> void: _picked[d] = on)
-		row.add_child(check)
+		var info := Label.new()
+		info.text = "%d: %s (%s)" % [d, Input.get_joy_name(d), entry.get("id", "?")]
+		row.add_child(info)
 		if not str(entry.get("id", "")) in types:
 			types.append(str(entry.get("id", "")))
 	if pads.devices().is_empty():
@@ -298,13 +307,9 @@ func _button(parent: Control, text: String, run: Callable) -> Button:
 	return b
 
 
-func _targets() -> Array:
-	return pads.devices().filter(func(d: int) -> bool: return _picked.get(d, true))
-
-
 func _stop_all() -> void:
 	_holding.clear()
-	_thump_left = 0
+	_thump_left.clear()
 	pads.stop_rumble()
 	_rebuild.call_deferred()
 
@@ -315,17 +320,22 @@ func _process(delta: float) -> void:
 	_accum += delta
 	while _accum >= TICK:
 		_accum -= TICK
-		var r := Vector2.ZERO
-		for id: String in _holding:
-			var v: Dictionary = _scenarios[id]["values"]
-			r = r.max(Vector2(v["weak"], v["strong"]) * float(v.get("speed", 1.0)))
-		if _thump_left > 0:
-			var v: Dictionary = _scenarios["landing"]["values"]
-			r = r.max(Vector2(v["weak"], lerpf(v["strong soft"], v["strong hard"], v["fall"])))
-			_thump_left -= 1
-		if r != Vector2.ZERO:
-			for d in _targets():
+		for d: int in pads.devices():
+			var r := _tick_rumble(d)
+			if r != Vector2.ZERO:
 				pads.rumble(r.x, r.y, Controllers.CAR_PULSE, d)
+
+
+func _tick_rumble(d: int) -> Vector2:
+	var r := Vector2.ZERO
+	for id: String in _holding.get(d, {}):
+		var v: Dictionary = _scenarios[id]["values"]
+		r = r.max(Vector2(v["weak"], v["strong"]) * float(v.get("speed", 1.0)))
+	if int(_thump_left.get(d, 0)) > 0:
+		var v: Dictionary = _scenarios["landing"]["values"]
+		r = r.max(Vector2(v["weak"], lerpf(v["strong soft"], v["strong hard"], v["fall"])))
+		_thump_left[d] = int(_thump_left[d]) - 1
+	return r
 
 
 func _save() -> void:
