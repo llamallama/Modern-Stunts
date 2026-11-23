@@ -36,6 +36,12 @@ func _init() -> void:
 	for name: String in ARCHIVES:
 		archives.append(FileAccess.get_file_as_bytes(dir + name))
 	for raw in packed:
+		var huge := raw.duplicate()
+		var at := 4 if huge[0] & 0x80 else 0  # the first pass's own 24-bit size
+		huge[at + 1] = 0xFF
+		huge[at + 2] = 0xFF
+		huge[at + 3] = 0x0F
+		_case("PackLayout", "a pass stating 1 MB", func() -> Variant: return PackLayout.unpack_with_tail(huge, 255), at == 4)
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
 			_case("Pack", "truncated to %d" % cut, func() -> Variant: return Pack.unpack(part), false)

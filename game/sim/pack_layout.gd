@@ -92,6 +92,8 @@ static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
 	src += 4
 	var origin := src
 	var srclen := _byte(buf, src) | (_byte(buf, src + 1) << 8) | (_byte(buf, src + 2) << 16)
+	if length > buf.size() or srclen > buf.size():  # damaged: past the buffer
+		return -1
 	var esclen := _byte(buf, src + 4)
 	var escapes := src + 5
 	var skip_seq := esclen > 0x80
@@ -177,6 +179,8 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 
 static func _vle(buf: PackedByteArray, src: int) -> int:
 	var length := _byte(buf, src + 1) | (_byte(buf, src + 2) << 8) | (_byte(buf, src + 3) << 16)
+	if length > buf.size():  # damaged: past the buffer
+		return -1
 	src += 4
 	var esclen := _byte(buf, src)
 	src += 1
