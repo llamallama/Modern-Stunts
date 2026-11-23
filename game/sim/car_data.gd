@@ -44,10 +44,10 @@ const MAX_GEARS := 6
 const SIMD_SIZE := 772
 
 
-## Null when `simd` is too short. num_gears is kept to 1..MAX_GEARS: more would
-## index past the gear tables (the original reads on into the next fields).
+## Null when `simd` is too short or the mass is 0 (update_car_speed divides by
+## it). num_gears is kept to 1..MAX_GEARS: more index past the gear tables.
 static func parse(simd: PackedByteArray) -> CarData:
-	if simd.size() < SIMD_SIZE:
+	if simd.size() < SIMD_SIZE or simd.decode_u16(2) == 0:
 		return null
 	var c := CarData.new()
 	c.num_gears = clampi(simd[0], 1, MAX_GEARS)

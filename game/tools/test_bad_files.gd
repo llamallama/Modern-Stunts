@@ -47,6 +47,9 @@ func _init() -> void:
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
 	_inner_readers(dir)
+	var massless := PackedByteArray()
+	massless.resize(CarData.SIMD_SIZE)
+	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
 	for i in count:
 		var junk := _garbage()
 		_case("StuntsSprite", "garbage %d" % i, func() -> Variant: return StuntsSprite.parse(junk), false)
