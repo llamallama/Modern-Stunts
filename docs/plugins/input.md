@@ -208,7 +208,9 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   stops the rumble that plays. `rumble_on_for(device)` tells whether a controller rumbles. A plugin
   that adds a second player switches that player's controller with its own setting, and
   **Rumble** is then the first player's. With a label for player 1, the Controls page shows
-  **Rumble** under that player's name.
+  **Rumble** under that player's name. **Rumble** opens a page that switches all rumble, and each
+  of the game's own kinds in `RUMBLE_KINDS`, on or off. `rumble_off` holds the kinds switched off,
+  and `set_rumble_kind(kind, on)` sets one. A plugin's own rumbles follow only the switch for all.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 

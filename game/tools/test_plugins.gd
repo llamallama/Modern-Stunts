@@ -158,7 +158,7 @@ func _check_scales() -> void:
 
 
 ## The player's car rumble: a wall, a hard landing for two ticks, a skid on
-## ice, grass at speed, and nothing once crashed.
+## ice, grass at speed, none with its kind off, and nothing once crashed.
 func _check_car_rumble() -> void:
 	var blank := PackedByteArray()
 	blank.resize(CarData.SIMD_SIZE)
@@ -179,12 +179,15 @@ func _check_car_rumble() -> void:
 	car.surface_whl = [4, 4, 0, 0]
 	car.speed2 = 120 << 8
 	got.append(pads._car_rumble(car))
+	pads.rumble_off = {"ground": true}
+	got.append(pads._car_rumble(car))
+	pads.rumble_off = {}
 	car.crash_state = 1
 	car.skid = 0x31
 	got.append(pads._car_rumble(car))
 	pads.quit()
 	var want := [Vector2(0.6, 0.2), Vector2(0.1, 0.9), Vector2(0.1, 0.9), Vector2.ZERO,
-		Vector2(0.05, 0.0), Vector2(0.05, 0.05), Vector2.ZERO]
+		Vector2(0.05, 0.0), Vector2(0.05, 0.05), Vector2.ZERO, Vector2.ZERO]
 	var ok := true
 	for i in want.size():
 		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])

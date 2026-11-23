@@ -50,6 +50,10 @@ const ROUGH_RUMBLE := {2: Vector2(0.05, 0.05), 4: Vector2(0.05, 0.05)}
 const ROUGH_MPH := 60.0
 ## A drive's end by end_kind: crash, water, finish, as [weak, strong, seconds].
 const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
+const END_KINDS := {1: "crash", 2: "water", 3: "finish"}
+## The race's own rumbles by kind, as the Controls page names them.
+const RUMBLE_KINDS := {"wall": "Walls", "landing": "Hard landings", "skid": "Skids",
+	"ground": "Dirt and grass", "crash": "Crashes", "water": "Water", "finish": "Finish"}
 ## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
 ## read a controller's own colour back, so these stand in for it.
 const DEFAULT_LIGHTS: Array[Color] = [Color(0, 0, 0.25), Color(0.25, 0, 0), Color(0, 0.25, 0),
@@ -65,6 +69,8 @@ var threshold := 0.5
 ## Action -> bindings chosen on the Controls pages, over the controllers' own.
 var user_bindings := {}
 var rumble_on := true
+## RUMBLE_KINDS switched off on the Controls page: kind -> true.
+var rumble_off := {}
 var lights_on := true
 ## [car id, paint] while a car menu shows the player's car, else []; the
 ## lights show it.
@@ -112,6 +118,9 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 	var saved: Variant = settings.controller_value("bindings", {}) if settings != null else {}
 	user_bindings = (saved as Dictionary).duplicate() if saved is Dictionary else {}
 	rumble_on = bool(settings.controller_value("rumble", true)) if settings != null else true
+	var off: Variant = settings.controller_value("rumble_off", []) if settings != null else []
+	for kind in (off if off is Array else []):
+		rumble_off[str(kind)] = true
 	lights_on = bool(settings.controller_value("lights", true)) if settings != null else true
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	for device in Input.get_connected_joypads():
@@ -230,7 +239,7 @@ func _watch_end() -> void:
 	if kind == _end_kind:
 		return
 	_end_kind = kind
-	if not END_RUMBLE.has(kind):
+	if not END_RUMBLE.has(kind) or rumble_off.has(END_KINDS[kind]):
 		return
 	var r: Array = END_RUMBLE[kind]
 	for d in _player_devices():
@@ -249,15 +258,15 @@ func _watch_car() -> void:
 
 
 ## This tick's [weak, strong] for `car`: walls, hard landings, sliding tyres
-## and rough ground, the strongest of each motor.
+## and rough ground not in rumble_off, the strongest of each motor.
 func _car_rumble(car: CarSim) -> Vector2:
 	if car.crash_state != 0:
 		_thump = Vector2.ZERO
 		return Vector2.ZERO
 	var r := Vector2.ZERO
-	if car.skid & 0x10 != 0:
+	if car.skid & 0x10 != 0 and not rumble_off.has("wall"):
 		r = r.max(WALL_RUMBLE)
-	if car.skid & 0x20 != 0:
+	if car.skid & 0x20 != 0 and not rumble_off.has("landing"):
 		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
 		_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
 	if _thump.y > 0:
@@ -265,9 +274,9 @@ func _car_rumble(car: CarSim) -> Vector2:
 		_thump.y -= 1
 	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
 	for surface: int in car.surface_whl:
-		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface):
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not rumble_off.has("skid"):
 			r = r.max(SKID_RUMBLE[surface])
-		if ROUGH_RUMBLE.has(surface):
+		if ROUGH_RUMBLE.has(surface) and not rumble_off.has("ground"):
 			r = r.max(ROUGH_RUMBLE[surface] * rough)
 	return r
 
@@ -432,6 +441,14 @@ func set_rumble(on: bool) -> void:
 		for d: int in _devices:
 			if not _rumble_switches.has(d):
 				stop_rumble(d)
+
+
+func set_rumble_kind(kind: String, on: bool) -> void:
+	if on:
+		rumble_off.erase(kind)
+	else:
+		rumble_off[kind] = true
+	_save("rumble_off", rumble_off.keys())
 
 
 ## Whether `device` rumbles: a plugin's switch for it, else the Controls

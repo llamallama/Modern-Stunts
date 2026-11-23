@@ -143,12 +143,11 @@ func _camera_changed(camera: Dictionary) -> void:
 ## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
 func _menus_ready(menus: Menus) -> void:
 	menus.add_control({"id": "split_screen.rumble",
-		"label": func() -> String: return "Player 2 rumble: " + ("On" if bool(get_option("rumble")) else "Off"),
-		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_option("rumble", not bool(get_option("rumble")))
-			_p2_rumble_switch()
-			if _p2_pad != "" and game.controllers != null:
-				game.controllers.rumble(0.3, 0.6, 0.3, int(_p2_pad.trim_prefix("joy")))
+		"label": func() -> String:
+			var state := "Off" if not bool(get_option("rumble")) else ("On" if _p2_off().is_empty() else "Some")
+			return "Player 2 rumble: " + state,
+		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+			await _rumble_menu(menu)
 			return null}, "player_1")
 	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
@@ -220,6 +219,49 @@ func _p2_light() -> void:
 		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
 
 
+## The race's rumble kinds (Controllers.RUMBLE_KINDS) Player 2 switched off;
+## kept in the undeclared option rumble_off.
+func _p2_off() -> Array:
+	var off: Variant = get_option("rumble_off", [])
+	return (off as Array).duplicate() if off is Array else []
+
+
+## Player 2's rumble on or off, then each kind, as Player 1's sub-menu; a
+## switch turned on gives a short buzz.
+func _rumble_menu(menu: ControlsMenu) -> void:
+	var initial := 0
+	while true:
+		var all := bool(get_option("rumble"))
+		var off := _p2_off()
+		var text := "Player 2 rumble]}[All: %s]" % ("On" if all else "Off")
+		var greyed := [0]
+		for kind: String in Controllers.RUMBLE_KINDS:
+			text += "[%s]" % menu.fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if kind in off else "On"])
+			greyed.append(0 if all else 1)
+		text += "}[Done]"
+		greyed.append(0)
+		var pick := await Dialog.show(menu.screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+		initial = pick
+		var kinds := Controllers.RUMBLE_KINDS.keys()
+		if pick < 0 or pick > kinds.size():
+			return
+		var on: bool
+		if pick == 0:
+			on = not all
+			set_option("rumble", on)
+			_p2_rumble_switch()
+		else:
+			var kind: String = kinds[pick - 1]
+			on = kind in off
+			if on:
+				off.erase(kind)
+			else:
+				off.append(kind)
+			set_option("rumble_off", off)
+		if on and _p2_pad != "" and game.controllers != null:
+			game.controllers.rumble(0.3, 0.6, 0.3, int(_p2_pad.trim_prefix("joy")))
+
+
 ## Player 2's controller follows the plugin's rumble option, not the Controls
 ## page's Rumble, which is then Player 1's.
 func _p2_rumble_switch() -> void:
@@ -246,20 +288,23 @@ func _p2_rumble() -> void:
 	if kind == _p2_end:
 		return
 	_p2_end = kind
-	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying:
+	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying \
+			and not Controllers.END_KINDS[kind] in _p2_off():
 		var r: Array = END_RUMBLE[kind]
 		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
 
 
-## This tick's [weak, strong] for `car`, the strongest of each motor.
+## This tick's [weak, strong] for `car`, the strongest of each motor, without
+## the kinds Player 2 switched off.
 func _car_rumble(car: CarSim) -> Vector2:
 	if car.crash_state != 0:
 		_p2_thump = Vector2.ZERO
 		return Vector2.ZERO
+	var off := _p2_off()
 	var r := Vector2.ZERO
-	if car.skid & 0x10 != 0:
+	if car.skid & 0x10 != 0 and not "wall" in off:
 		r = r.max(WALL_RUMBLE)
-	if car.skid & 0x20 != 0:
+	if car.skid & 0x20 != 0 and not "landing" in off:
 		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
 		_p2_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
 	if _p2_thump.y > 0:
@@ -267,9 +312,9 @@ func _car_rumble(car: CarSim) -> Vector2:
 		_p2_thump.y -= 1
 	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
 	for surface: int in car.surface_whl:
-		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface):
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not "skid" in off:
 			r = r.max(SKID_RUMBLE[surface])
-		if ROUGH_RUMBLE.has(surface):
+		if ROUGH_RUMBLE.has(surface) and not "ground" in off:
 			r = r.max(ROUGH_RUMBLE[surface] * rough)
 	return r
 

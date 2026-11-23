@@ -34,7 +34,8 @@ func run(config: Dictionary) -> Variant:
 			lines.append(["lights", "Lights: " + ("Car colour" if pads.lights_on else "Off"), false, {}])
 			var player := input.player_label(1) if input != null else ""
 			var rumble_label := "%s rumble" % player if player != "" else "Rumble"
-			lines.append(["rumble", "%s: %s" % [rumble_label, "On" if pads.rumble_on else "Off"], false, {}])
+			var state := "Off" if not pads.rumble_on else ("On" if pads.rumble_off.is_empty() else "Some")
+			lines.append(["rumble", "%s: %s" % [rumble_label, state], false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
 			if int(entry.get("player", 0)) != 0:
 				continue
@@ -54,8 +55,7 @@ func run(config: Dictionary) -> Variant:
 			return null
 		match str(lines[pick][0]):
 			"rumble":
-				pads.set_rumble(not pads.rumble_on)
-				pads.rumble(0.3, 0.6, 0.3)
+				await _rumble_menu(pads, str(lines[pick][1]).get_slice(":", 0))
 			"lights":
 				pads.set_lights(not pads.lights_on)
 			"plugin":
@@ -63,6 +63,35 @@ func run(config: Dictionary) -> Variant:
 				if result != null:
 					return result
 	return null
+
+
+## All rumble on or off, then each race kind (Controllers.RUMBLE_KINDS);
+## a switch turned on gives a short buzz.
+func _rumble_menu(pads: Controllers, title: String) -> void:
+	var initial := 0
+	while true:
+		var text := "%s]}[All: %s]" % [title, "On" if pads.rumble_on else "Off"]
+		var greyed := [0]
+		for kind: String in Controllers.RUMBLE_KINDS:
+			text += "[%s]" % fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if pads.rumble_off.has(kind) else "On"])
+			greyed.append(0 if pads.rumble_on else 1)
+		text += "}[Done]"
+		greyed.append(0)
+		var pick := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+		initial = pick
+		var kinds := Controllers.RUMBLE_KINDS.keys()
+		if pick < 0 or pick > kinds.size():
+			return
+		var on: bool
+		if pick == 0:
+			on = not pads.rumble_on
+			pads.set_rumble(on)
+		else:
+			var kind: String = kinds[pick - 1]
+			on = pads.rumble_off.has(kind)
+			pads.set_rumble_kind(kind, on)
+		if on:
+			pads.rumble(0.3, 0.6, 0.3)
 
 
 ## `source`'s pages: the groups of actions, then a group's, then an action's.
