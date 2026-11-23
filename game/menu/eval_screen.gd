@@ -150,7 +150,9 @@ func _run(config: Dictionary) -> int:
 		if not _hs.load(hig) and not _hs.write_empty(hig):
 			table = 0xFF
 	var new_time := 0  # var_88
-	if table == 0 and total != 0:
+	# the original's test byte_43966, 6: a replay from here never adds an entry
+	var replayed: bool = view != null and view.race != null and view.race.state.eval_replay
+	if table == 0 and total != 0 and not replayed:
 		new_time = total
 		if _hs.time_of(6) > total:
 			table = 1
