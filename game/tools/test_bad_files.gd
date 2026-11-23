@@ -46,8 +46,12 @@ func _init() -> void:
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
+	_inner_readers(dir)
 	for i in count:
 		var junk := _garbage()
+		_case("StuntsSprite", "garbage %d" % i, func() -> Variant: return StuntsSprite.parse(junk), false)
+		_case("StuntsShape", "garbage %d" % i, func() -> Variant: return StuntsShape.parse(junk), false)
+		_case("WindscreenCrack", "garbage %d" % i, func() -> Variant: return WindscreenCrack.parse(junk, junk).line_count(5, 20) >= 0, false)
 		_case("Pack", "garbage %d" % i, func() -> Variant: return Pack.unpack(junk), false)
 		_case("PackLayout", "garbage %d" % i, func() -> Variant: return PackLayout.unpack_with_tail(junk, 255), false)
 		_case("ResFile", "garbage %d" % i, func() -> Variant: return ResFile.from_bytes(junk), false)
@@ -68,6 +72,43 @@ func _init() -> void:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## Sprite, shape, font and crack readers on truncated real chunks.
+func _inner_readers(dir: String) -> void:
+	var chunks := {}
+	for name: String in ["SDMAIN.PVS", "GAME1.P3S"]:
+		var res := ResFile.from_bytes(Pack.unpack(FileAccess.get_file_as_bytes(dir + name)))
+		if res != null:
+			chunks[name] = res.chunks
+	for name: String in chunks:
+		for id in chunks[name]:
+			var raw: PackedByteArray = chunks[name][id]
+			for cut in _cuts(raw.size()):
+				var part := raw.slice(0, cut)
+				if name == "SDMAIN.PVS":
+					_case("StuntsSprite", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsSprite.parse(part), false)
+				else:
+					_case("StuntsShape", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsShape.parse(part), false)
+			break
+	var pre := ResFile.from_bytes(Pack.unpack(FileAccess.get_file_as_bytes(dir + "GAME.PRE")))
+	if pre != null and pre.chunks.has("cinf") and pre.chunks.has("crak"):
+		var cinf: PackedByteArray = pre.chunks["cinf"]
+		for cut in _cuts(cinf.size()):
+			var part := cinf.slice(0, cut)
+			_case("WindscreenCrack", "cinf truncated to %d" % cut, func() -> Variant: return WindscreenCrack.parse(pre.chunks["crak"], part).line_count(30, 20) >= 0, false)
+	var font := FileAccess.get_file_as_bytes(dir + "FONTN.FNT")
+	for cut in _cuts(font.size()):
+		var part := font.slice(0, cut)
+		_case("GameFont", "truncated to %d" % cut, func() -> Variant:
+			var f := GameFont.new()
+			f.bytes = part
+			return f if f._valid() else null, false)
+	var good := GameFont.new()
+	good.bytes = font
+	if not good._valid():
+		print("FAIL GameFont: FONTN.FNT is refused")
+		_bad += 1
 
 
 ## The lengths a file of `size` bytes is cut to.
