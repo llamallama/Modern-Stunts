@@ -163,23 +163,15 @@ func _plugin_unloading() -> void:
 	_actions = -1
 
 
-## Routes each controller to one player's actions ("mirrors" copies or not);
-## redone when the controllers, the actions or the option change.
+## Routes each controller to one player's actions ("mirrors" copies or not),
+## the second one to Player 2's; redone when the controllers or actions change.
 func _input_frame(input: InputRouter, _delta: float) -> void:
 	_p2_light()
 	_p2_rumble_switch()
 	_p2_rumble()
 	var pads := Input.get_connected_joypads()
 	pads.sort()
-	var want := ""
-	# "... controller": the choices' names before they were shortened to fit
-	match str(get_option("controller")):
-		"Second", "Second controller":
-			if pads.size() > 1:
-				want = "joy%d" % pads[1]
-		"First", "First controller":
-			if pads.size() > 0:
-				want = "joy%d" % pads[0]
+	var want := "joy%d" % pads[1] if pads.size() > 1 else ""
 	if want == _p2_pad and pads == _pads and input.order.size() == _actions:
 		return
 	for pad: int in _pads:
