@@ -73,6 +73,7 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
   imports the project once.
 - `TIME_LIMIT`: the seconds per test, default 1800, or 14400 with `full`. A test that runs longer
   fails. A test also fails when it exits with an error or logs a script error.
+- It exits 2 when no test ran, for example when `ONLY` matches no name.
 - Output: `scratch/tests/NAME.txt` for each test, and `scratch/tests/results.log`.
 
 ### tools/replay_corpus.sh
@@ -98,8 +99,9 @@ Stunts. On every tick it compares the port's state with the original's own state
   `scratch/replay_corpus/shard_*.txt` when the replay ends.
 - At the end, `scratch/replay_corpus/` holds `differs.txt`, `skipped.txt` and `errors.txt`.
   `errors.txt` lists the replays during which the port logged script errors.
-- It exits 1 when a replay differs, and 2 when the Chocolate clone is missing or a script does not
-  parse.
+- It exits 0 only when every replay ran and matched with no script errors. It exits 2 when the
+  Chocolate clone is missing or a script does not parse, and 1 otherwise, including skipped replays
+  and shards that died.
 
 ### tools/render_check.sh
 
@@ -122,13 +124,16 @@ output. Then compare the two folders with `tools/compare_pictures.sh`.
   its own Xvfb display, the size of the window. The windows render in software, so compare their
   pictures only with pictures from this script.
 - The script renders a picture of the wrong size, or a missing one, again with fewer windows at once.
+- The replay runs alone after the others, since it writes an `override.cfg` beside the build.
+- It exits 1 when a run still fails after the retries or a log shows a script error.
 - Output: `OUTDIR/RUN/*.png` and `OUTDIR/log_RUN.txt`.
 
 ### tools/compare_pictures.sh
 
 `tools/compare_pictures.sh A B` compares every `.png` under `A` with the file at the same path under
 `B`. It compares the sizes first, then the pixels with ffmpeg. It prints `MISSING`, `SIZE` and `DIFF`
-lines and a count, and exits 1 when anything differs.
+lines and a count, and exits 1 when anything differs, including a picture ffmpeg cannot read. It
+exits 2 when `A` holds no pictures.
 
 - `JOBS`: the shards that run at once, default `LOAD_MAX`. The script splits the pictures into four
   times as many shards. A shard compares its pictures one after another, and ffmpeg decodes each
@@ -340,7 +345,8 @@ player's table and the opponent's. Compares the 64 words with `CarData.aero_tabl
 ### game/tools/test_bad_files.gd
 
 Feeds truncated copies of the game's files, and random bytes, to `Pack.unpack`,
-`PackLayout.unpack_with_tail`, `ResFile.from_bytes` and `SidecarText.parse`. Each case must return
+`PackLayout.unpack_with_tail`, `ResFile.from_bytes`, `SidecarText.parse` and the sprite, shape,
+font and windscreen crack readers. Each case must return
 within 10 s without an error, and the parser must refuse a broken sidecar line. The tool prints each
 case before it runs, so after a hang the last case printed is the one that hung.
 
