@@ -13,6 +13,8 @@ const BACK_PIECES := 3
 const TRAIL := 16
 ## World units the other car must be away from a respawn point.
 const CLEAR := 300
+## Seconds a respawn press waits for its point to clear before it lapses.
+const PRESS_WAIT := 1
 
 var _bits := [-1, -1]
 
@@ -23,16 +25,19 @@ func _plugin_loaded() -> void:
 	_bits = [game.input.plugin_bit(ACTION), game.input.plugin_bit(P2_ACTION)]
 
 
-## Each start: the driven cars wait after a crash with option crashes on, and
-## their trails begin where they stand.
+## Each start: the driven cars wait after a crash as option crashes says (two
+## players by default, so a one-player race and its replays stay the original's).
 func _sim_reset(race: Race) -> void:
+	var mode := str(get_option("crashes"))
+	var two := race.opponent != null and race.opponent.human
 	for car in _cars(race):
-		car.respawns = bool(get_option("crashes"))
+		car.respawns = mode == "Always" or (mode == "Two players" and two)
 		var own := car.data_of(info.id)
 		own["trail"] = [car.respawn_point()]
+		own["floor"] = 0
 		own["piece"] = car.path_piece()
 		own["held"] = false
-		own["press"] = false
+		own["press"] = -1
 
 
 ## The respawn action (on its press), then the crash respawn.
@@ -41,16 +46,19 @@ func _sim_before_player(race: Race) -> void:
 		var own := car.data_of(info.id)
 		var bit: int = _bits[1 if car.is_opponent else 0]
 		var held := bit >= 0 and (race.state.plugin_bits >> bit) & 1 != 0
+		var now := race.state.game_frame
 		if held and not own["held"] and car.crash_state != 3:
-			own["press"] = true
+			own["press"] = now
 		own["held"] = held
-		if own["press"]:
-			if _respawn(race, car, 0):
-				own["press"] = false
-			continue
-		var waited := race.state.game_frame - car.crash_frame
+		if own["press"] >= 0:
+			if _respawn(race, car, 0, false):
+				own["press"] = -1
+				continue
+			if now - int(own["press"]) >= PRESS_WAIT * race.state.fps:
+				own["press"] = -1
+		var waited := now - car.crash_frame
 		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps:
-			_respawn(race, car, BACK_PIECES)
+			_respawn(race, car, BACK_PIECES, true)
 
 
 ## Adds a point to each car's trail when it reaches a new path piece, standing
@@ -70,23 +78,36 @@ func _sim_tick_end(race: Race) -> void:
 		trail.append(point)
 		if trail.size() > TRAIL:
 			trail.pop_front()
+			own["floor"] = maxi(int(own["floor"]) - 1, 0)
 		own["piece"] = piece
 
 
-## Puts the car `back` points back from the end of its trail, once the other
-## car is clear of that point. The trail stays, so respawns never add up.
-func _respawn(race: Race, car: CarSim, back: int) -> bool:
+## Puts the car `back` points back from the end of its trail, or at the first
+## older point that no car stands on. A crash never goes behind the last
+## respawn's point, and its trail then ends there, so respawns never add up.
+func _respawn(race: Race, car: CarSim, back: int, crash: bool) -> bool:
 	var own := car.data_of(info.id)
 	var trail: Array = own["trail"]
-	var i := maxi(trail.size() - 1 - back, 0)
-	var at: Vector3 = trail[i]["position"]
-	var other := race.opponent if car == race.player else race.player
-	if other != null and other.crash_state == 0 and Vector2(other.position.x - at.x, other.position.z - at.z).length() < CLEAR:
-		return false
-	if not race.respawn(car, trail[i]):
-		return false
-	own["piece"] = car.path_piece()
-	return true
+	var start := maxi(trail.size() - 1 - back, int(own["floor"]) if crash else 0)
+	for i in range(mini(start, trail.size() - 1), -1, -1):
+		if _blocked(race, car, trail[i]["position"]):
+			continue
+		if not race.respawn(car, trail[i]):
+			return false
+		if crash:
+			trail.resize(i + 1)
+		own["floor"] = i
+		own["piece"] = car.path_piece()
+		return true
+	return false
+
+
+## Another car, crashed or not, stands within CLEAR of `at`.
+static func _blocked(race: Race, car: CarSim, at: Vector3) -> bool:
+	for other: CarSim in race.cars:
+		if other != car and Vector2(other.position.x - at.x, other.position.z - at.z).length() < CLEAR:
+			return true
+	return false
 
 
 ## The heading along the path from piece `from` into piece `to` (from `to` to
