@@ -192,7 +192,7 @@ The image in the game's palette (nearest colour, see-through below half alpha), 
 
 `func fail(why: String) -> void`
 
-Takes this plugin out (hooks, services), the Plugins page showing `why`; its object and registry entries stay.
+Takes this plugin out with its registry entries, the Plugins page showing `why`; what stays is in docs/plugins/lifecycle.md.
 
 ## tag
 

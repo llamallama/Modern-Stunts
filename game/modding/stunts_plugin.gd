@@ -291,8 +291,8 @@ func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, game.palette(), x, y)
 
 
-## Takes this plugin out (hooks, services), the Plugins page showing `why`; its
-## object and registry entries stay.
+## Takes this plugin out with its registry entries, the Plugins page showing
+## `why`; what stays is in docs/plugins/lifecycle.md.
 func fail(why: String) -> void:
 	if _switched_off("fail (%s)" % why):
 		return

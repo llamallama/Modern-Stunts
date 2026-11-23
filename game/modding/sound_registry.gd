@@ -343,9 +343,9 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	var who := PluginHost.owner_or("")
 	if not _notes.has(who):
 		_notes[who] = []
-	# a new note on this channel and note takes over from a timed one
+	# a new note on this channel and note takes over from any owner's
 	for k: String in _notes:
-		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note or n.size() < 4)
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note)
 	var entry := [backend, channel, note]
 	if seconds > 0.0:
 		_timer_serial += 1
@@ -360,10 +360,6 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 						backend.note_off(channel, note)
 					return
 		game.get_tree().create_timer(seconds).timeout.connect(off)
-	else:
-		for n: Array in _notes[who]:
-			if n[1] == channel and n[2] == note:
-				return true
 	_notes[who].append(entry)
 	return true
 
