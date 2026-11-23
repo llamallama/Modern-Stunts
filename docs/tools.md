@@ -246,7 +246,8 @@ and every terrain id (`terrain_all.trk`) gets its own 3x3 cell. Then it writes `
 
 `tools/gen_validation_tracks.py` writes the validation tracks `V01ROAD` to `V19SCENE` into
 `tracks/validation/`. Together they place every element that the editor can place, and the
-original can load them. Run `game/tools/check_tracks.gd` after a change to the script.
+original can load them. It exits 1 when a track is not built. Run `game/tools/check_tracks.gd` after a
+change to the script.
 
 ### tools/gallery.py
 
