@@ -617,7 +617,7 @@ func _update_grip() -> void:
 	var demanded := ((((speed8 * speed8) & 0xFFFF) >> 6) * (turn & 0xFFFF)) & 0xFFFF
 	var combined := _s16((_s16(car.grip * 2) * _s16(_surface_grip())) >> 10)
 	if grip_scale != 256:  # a plugin's (set_grip); never in a vanilla race
-		combined = _s16((combined * grip_scale) >> 8)
+		combined = mini((combined * grip_scale) >> 8, 0x7FFF)
 	demanded_grip = _s16(demanded)
 	grip_sum = combined
 	if not is_opponent or human:
@@ -1060,7 +1060,7 @@ func _update_speed(input: int) -> void:
 		is_braking = true
 		var brakes := _s16(car.braking_eff << 1) if is_opponent and not human else car.braking_eff
 		if brake_scale != 256:  # a plugin's (set_brakes); never in a vanilla race
-			brakes = (brakes * brake_scale) >> 8
+			brakes = mini((brakes * brake_scale) >> 8, 0x7FFF)
 		delta = _s16(delta - brakes)
 	else:
 		is_accelerating = false
