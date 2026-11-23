@@ -8,7 +8,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Checks: none by default. When needed, take the shortest path (one `ONLY=` job, one tick with `FROM`, a car placed directly), run only this area's checks, one fix round, then ask. No full test or render runs. No new tools without a yes. Every tool that runs jobs in parallel sources `tools/headroom.sh` (`runner.py` mirrors it), so all of them together leave HEADROOM threads free.
 - Run the core check first; stop if it fails. Look at screenshots before judging them, side by side with the reference (ignore Chocolate's horizon, clouds and replay label).
 - Git: start sessions on main. Feature work goes in `git worktree add -b <f> scratch/<f> main`, never committed on main; on merge, delete its worktree and branch (unless it has uncommitted changes). Commit messages end with exactly `this code is AI slop not fit for human consumption`, never Co-Authored-By.
-- The game: launch with `--window=1920x1440`; never comment on whether its window is open or has closed; never kill processes you didn't start. "record" means launch with `--record=FILE`. Delete captures once their issue is fixed.
+- The game: never comment on whether its window is open or has closed; never kill processes you didn't start. "record" means launch with `--record=FILE`. Delete captures once their issue is fixed.
 - Change nothing outside this folder without asking. Controls work with arrow keys only in vanilla; plugin actions are added on top. The simulation stays fixed-rate with no scene tree. Screens stay swappable for later plugins.
 - Keep PROGRESS.md and this file current, in the same step, with no history. PROGRESS.md: one line per feature, at most about 150 characters, what it does and never how (no class or API names, argument lists or rules; those go in script headers and docs/); a new detail of a listed feature changes nothing there.
 - Prose for people (README.md, PROGRESS.md, this file, docs/, script headers, comments, commit messages) goes through the `unslop` skill before it is done; `/technical-writing` is on request only.
@@ -18,7 +18,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
-- `./build/linux/stunts -- --data-dir=PATH --window=1920x1440`; flags in `docs/flags.md`.
+- `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change); `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
