@@ -108,12 +108,13 @@ One short line per feature (at most about 150 characters): what it does, not how
   - No .HIG entry while any sim plugin is on or on a track with plugin pieces
   - Analog controls plugin (off by default, sim plugin): the stick steers and the triggers press accelerator and brake part way, each with its own switch
   - Boost plugin (off by default, sim plugin): stunts fill a meter; boosting widens and shakes the view, blurs its edges, pegs the needle and rumbles
-  - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller; crashed cars respawn
+  - Split screen plugin (off by default, sim plugin): race a friend side by side, each with a car, camera, dashboard, keys and controller
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Minimap plugin (off by default): a corner map in each view with the track's path, both cars and the next path tile to reach
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
   - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
   - Path indicator plugin (off by default): after a spin, a crash or a wrong turn, the next road tile glows under a floating arrow until reached
+  - Respawn plugin (off by default, sim plugin): a button puts a lost car back on its last road tile after a short pause; crashed cars respawn
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags

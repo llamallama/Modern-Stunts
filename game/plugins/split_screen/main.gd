@@ -41,14 +41,6 @@ const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0
 	4: Vector2(0.08, 0.2)}
 const ROUGH_RUMBLE := {2: Vector2(0.05, 0.05), 4: Vector2(0.05, 0.05)}
 const ROUGH_MPH := 60.0
-## Seconds a crashed car waits before it respawns, with the respawn option on.
-const RESPAWN_SECONDS := 3
-## Tiles back a crashed car respawns, one more per crash before a new tile.
-const BACK_TILES := 3
-## Respawn points kept per car.
-const TRAIL := 16
-## World units the other car must be away from a respawn point.
-const CLEAR := 300
 ## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
 const SHADOW := 2
@@ -86,6 +78,7 @@ class Stats:
 	var o_top := 0
 	var o_jumps := 0
 	var o_ground := false
+	var o_crashed := false
 
 
 func _plugin_loaded() -> void:
@@ -339,71 +332,17 @@ func _sim_reset(race: Race) -> void:
 	_stats.two = race.opponent != null and race.opponent.human
 	if _stats.two:
 		race.opponent.automatic = str(get_option("gears")) != "Manual"
-	var respawns := _stats.two and bool(get_option("respawning"))
-	race.player.respawns = respawns
-	if race.opponent != null:
-		race.opponent.respawns = respawns
 	_stats.p_top = 0
 	_stats.o_trav = 0
 	_stats.o_impact = 0
 	_stats.o_top = 0
 	_stats.o_jumps = 0
 	_stats.o_ground = race.opponent.on_ground if _stats.two else false
+	_stats.o_crashed = false
 	_shown = {}
 	_race = weakref(race)
 	_p2_landed_seen = race.opponent.landed_tick if race.opponent != null else -1
 	_p2_end = 0
-	if respawns:
-		for car: CarSim in [race.player, race.opponent]:
-			car.data_of(info.id)["trail"] = [car.respawn_point()]
-			car.data_of(info.id)["tile"] = _tile(car.position)
-			car.data_of(info.id)["back"] = BACK_TILES
-
-
-## A car that crashed RESPAWN_SECONDS ago goes back along its trail once the
-## other car is clear. Player 2's impact speed is cleared, as the player's is.
-func _sim_before_player(race: Race) -> void:
-	if not _stats.two:
-		return
-	for car: CarSim in [race.player, race.opponent]:
-		var waited := race.state.game_frame - car.crash_frame
-		if not race.waits_respawn(car) or waited < RESPAWN_SECONDS * race.state.fps:
-			continue
-		var own := car.data_of(info.id)
-		var trail: Array = own["trail"]
-		var i := maxi(trail.size() - 1 - int(own["back"]), 0)
-		var at: Vector3 = trail[i]["position"]
-		var other := race.opponent if car == race.player else race.player
-		if other.crash_state == 0 and Vector2(other.position.x - at.x, other.position.z - at.z).length() < CLEAR:
-			continue
-		if race.respawn(car, trail[i]):
-			trail.resize(i + 1)
-			own["tile"] = _tile(at)
-			own["back"] = 1
-			if car.is_opponent:
-				_stats.o_impact = 0
-
-
-## Adds a respawn point to each car's trail where it first drives on a new
-## tile, on the ground and not sliding.
-func _keep_trail(race: Race) -> void:
-	for car: CarSim in [race.player, race.opponent]:
-		if not car.respawns or car.crash_state != 0 or not car.on_ground or car.sliding:
-			continue
-		var own := car.data_of(info.id)
-		var tile := _tile(car.position)
-		if tile == own["tile"]:
-			continue
-		var trail: Array = own["trail"]
-		trail.append(car.respawn_point())
-		if trail.size() > TRAIL:
-			trail.pop_front()
-		own["tile"] = tile
-		own["back"] = BACK_TILES
-
-
-static func _tile(at: Vector3) -> Vector2i:
-	return Vector2i(floori(at.x) >> 10, floori(at.z + CarSim.Z_OFFSET) >> 10)
 
 
 ## After Player 2's player_op: speed2 summed (update_gamestate's game_travDist),
@@ -411,8 +350,11 @@ static func _tile(at: Vector3) -> Vector2i:
 func _sim_after_opponent(race: Race) -> void:
 	if not _stats.two:
 		return
-	_keep_trail(race)
 	var car := race.opponent
+	# Back on the road after a crash: its impact speed is cleared.
+	if _stats.o_crashed and car.crash_state == 0:
+		_stats.o_impact = 0
+	_stats.o_crashed = car.crash_state == 1 or car.crash_state == 2
 	_stats.o_trav += car.speed2
 	if _stats.o_ground and not car.on_ground:
 		_stats.o_jumps += 1

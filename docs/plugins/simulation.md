@@ -373,8 +373,8 @@ func _sim_before_player(race: Race) -> void:
 ```
 
 Keep the points in `car.data_of(info.id)`, so that the state copies keep them. Take a point only
-while the car is on the ground and not sliding. `game/plugins/split_screen/` takes one on each new
-tile and respawns the car 3 tiles back. Put back every car with `respawns` set, because its race
+while the car is on the ground and not sliding. `game/plugins/respawner/` takes one on each new path
+piece and respawns a crashed car 3 pieces back. Put back every car with `respawns` set, because its race
 never ends until then. Declare the `respawn` feature in `requires`.
 
 ## car_data and track_point
