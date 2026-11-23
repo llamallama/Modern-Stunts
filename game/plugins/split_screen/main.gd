@@ -142,14 +142,14 @@ func _camera_changed(camera: Dictionary) -> void:
 
 ## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
 func _menus_ready(menus: Menus) -> void:
-	menus.add_control({"id": "split_screen.rumble", "player": 2,
-		"label": func() -> String: return "Rumble: " + ("On" if bool(get_option("rumble")) else "Off"),
+	menus.add_control({"id": "split_screen.rumble",
+		"label": func() -> String: return "Player 2 rumble: " + ("On" if bool(get_option("rumble")) else "Off"),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
 			set_option("rumble", not bool(get_option("rumble")))
 			_p2_rumble_switch()
 			if _p2_pad != "" and game.controllers != null:
 				game.controllers.rumble(0.3, 0.6, 0.3, int(_p2_pad.trim_prefix("joy")))
-			return null})
+			return null}, "player_1")
 	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
