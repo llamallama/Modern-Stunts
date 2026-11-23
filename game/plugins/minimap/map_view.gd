@@ -21,6 +21,7 @@ var _goal := {}
 var _crash_at := -1.0
 var _off_for := 0.0
 var _last_time := -1.0
+var _flying := false
 
 
 func _init() -> void:
@@ -84,7 +85,7 @@ func _draw() -> void:
 	var yellow := Color(1.0, 0.9, 0.0) if not me["going_back"] else Color(1.0, 0.2, 0.15)
 	if not lit:
 		yellow = Color.WHITE
-	var shown := bool(_options["assist"]) and _lost
+	var shown := bool(_options["assist"]) and _lost and not _flying
 	if shown and next >= 0 and next < pieces.size():
 		_mark(view, pieces[next], yellow, width)
 	var piece: int = me["piece"]
@@ -159,7 +160,8 @@ func _track_lost(me: Dictionary, t: float) -> void:
 		_crash_at = -1.0
 	elif _crash_at < 0.0:
 		_crash_at = t
-	if me["on_ground"]:
+	_flying = not me["on_ground"]
+	if not _flying:
 		_off_for = _off_for + dt if not crashed and not on_path else 0.0
 	var wrong: bool = me["going_back"] or me["arrow"] == 3
 	if _lost and piece != _from:
