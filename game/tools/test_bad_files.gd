@@ -68,10 +68,30 @@ func _init() -> void:
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
+	_tick_bits_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## A sidecar with damaged tick bits is refused, never played with zeros.
+func _tick_bits_cases() -> void:
+	var path := "user://bad_bits.rpl"
+	for ticks: String in ["[ticks]\ncount=3\nbits=\"!!!\"\n", "[ticks]\ncount=0\nbits=\"AAAA\"\n",
+			"[ticks]\ncount=99999\nbits=\"AAAA\"\n"]:
+		var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+		f.store_string("[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n" + ticks)
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 3
+		_case("ReplayFile", "damaged bits %s" % ticks.c_escape(), func() -> Variant:
+			replay.read_sidecar(path)
+			return replay, false)
+		if not replay.plugins.has("?"):
+			print("FAIL ReplayFile, damaged bits: not refused")
+			_bad += 1
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
 
 
 ## Sprite, shape, font and crack readers on truncated real chunks.
