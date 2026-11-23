@@ -43,6 +43,7 @@ func _sim_reset(race: Race) -> void:
 		own["floor"] = 0
 		own["held"] = false
 		own["press"] = -1
+		own["down"] = 0
 
 
 ## The respawn action (on its press), then the crash respawn.
@@ -51,17 +52,19 @@ func _sim_before_player(race: Race) -> void:
 		var own := car.data_of(info.id)
 		var bit: int = _bits[1 if car.is_opponent else 0]
 		var held := bit >= 0 and (race.state.plugin_bits >> bit) & 1 != 0
-		var now := race.state.game_frame
+		if own["press"] >= 0:
+			own["press"] += 1  # ticks, so a buffer shift's game_frame jump is harmless
 		if held and not own["held"] and car.crash_state != 3:
-			own["press"] = now
+			own["press"] = 0
 		own["held"] = held
 		if own["press"] >= 0:
 			if _respawn(race, car, 0, false):
 				own["press"] = -1
 				continue
-			if now - int(own["press"]) >= PRESS_WAIT * race.state.fps:
+			if own["press"] >= PRESS_WAIT * race.state.fps:
 				own["press"] = -1
-		var waited := now - car.crash_frame
+		own["down"] = own["down"] + 1 if race.waits_respawn(car) else 0
+		var waited: int = own["down"]
 		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps:
 			_respawn(race, car, BACK_PIECES, true)
 
