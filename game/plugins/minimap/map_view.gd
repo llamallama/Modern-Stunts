@@ -21,6 +21,10 @@ var _goal := {}
 var _crash_at := -1.0
 var _off_for := 0.0
 var _last_time := -1.0
+var _respawned: Variant = null
+## Tile -> how many path pieces cover it, for the path it was counted on.
+var _cover := {}
+var _cover_path: Array = []
 var _flying := false
 
 
@@ -146,10 +150,22 @@ func _track_lost(me: Dictionary, t: float) -> void:
 	if piece < 0 or piece >= path.size() or me["crash"] == 3:
 		_lost = false
 		return
+	if not is_same(path, _cover_path):
+		_cover_path = path
+		_cover = _count_cover(path)
 	var goal := {}
 	for key in ["next", "fork"]:
-		if int(path[piece][key]) >= 0:
-			goal[int(path[piece][key])] = true
+		var n := int(path[piece][key])
+		if n < 0:
+			continue
+		goal[n] = true
+		if _crossing(path, n) and int(path[n]["next"]) >= 0:
+			goal[int(path[n]["next"])] = true  # the piece past a crossing
+	if me["respawned"] != _respawned:  # a respawn ends being lost
+		_respawned = me["respawned"]
+		_lost = false
+		_crash_at = -1.0
+		_off_for = 0.0
 	var body: Vector3 = me["body"]
 	var here := Vector2i(floori(body.x) >> 10, floori(body.z) >> 10)
 	var on_path: bool = (path[piece]["tiles"] as Rect2i).has_point(here)
@@ -175,6 +191,26 @@ func _track_lost(me: Dictionary, t: float) -> void:
 			_from = piece
 			_goal = goal
 		_lost = true
+
+
+## Tile -> the number of path pieces on it: roads cross or meet where it is 2+.
+static func _count_cover(path: Array) -> Dictionary:
+	var cover := {}
+	for e: Dictionary in path:
+		var r: Rect2i = e["tiles"]
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				cover[y * 64 + x] = cover.get(y * 64 + x, 0) + 1
+	return cover
+
+
+func _crossing(path: Array, n: int) -> bool:
+	var r: Rect2i = path[n]["tiles"]
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if _cover.get(y * 64 + x, 0) > 1:
+				return true
+	return false
 
 
 ## Original units (x east, Z north) to tile units (y south).
