@@ -113,8 +113,10 @@ xvfb() {  # SIZE: starts an Xvfb display of that size; sets DISPLAY and XPID
   export DISPLAY=":$d"
   unset WAYLAND_DISPLAY
 }
-game_run() {  # a timed out run leaves a marker in its entry's folder
-  timeout 300 "$@" || { [ $? -eq 124 ] && touch "$dir/.timeout"; }
+game_run() {  # a run that timed out (124) or crashed (a signal) leaves a marker
+  timeout 300 "$@"
+  local s=$?
+  if [ $s -eq 124 ] || [ $s -gt 128 ]; then touch "$dir/.failed"; fi
 }
 run() {  # one entry of RUNS
   local name size flags names dir i XPID
@@ -150,10 +152,10 @@ run() {  # one entry of RUNS
     done
   fi
 }
-size_ok() {  # every picture of an entry has the expected size, the named ones exist, no timeout
+size_ok() {  # the run ended, the named pictures exist, all have the expected size
   local name size names f n=0
   IFS='|' read -r name size _ names <<< "$1"
-  [ -e "$OUT/$name/.timeout" ] && return 1
+  [ -e "$OUT/$name/.failed" ] && return 1
   for f in ${names//,/ }; do [ -f "$OUT/$name/$f.png" ] || return 1; done
   for f in $(find "$OUT/$name" -name '*.png'); do
     [ -f "$f" ] || return 1
