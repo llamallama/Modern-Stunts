@@ -3,6 +3,9 @@ extends RefCounted
 ## run_game's replay mode (seg005.asm): the replay panel over the race, its
 ## buttons (loc_24D20) and the Replay Menu; run returns the action picked.
 
+## Menu first: Circle backs out here, though it is Next camera in a race.
+const GROUPS := ["menu", "camera", "replay"]
+
 ## game_camera_buttons_*: >>, <<, fast play, play, stop, back to start, menu;
 ## zoom and pan (camera modes 2 and 3) over the camera picture.
 const BUTTONS_X1 := [272, 109, 274, 232, 190, 151, 108, 66, 10]
@@ -72,8 +75,7 @@ func _init(owner: Menus) -> void:
 
 func run(config: Dictionary) -> String:
 	var groups := screen.input.menu_groups
-	# Menu first: Circle backs out here, though it is Next camera in a race.
-	screen.input.menu_groups = PackedStringArray(["menu", "camera", "replay"])
+	screen.input.menu_groups = PackedStringArray(GROUPS)
 	var picked := await _run(config)
 	screen.input.menu_groups = groups
 	return picked

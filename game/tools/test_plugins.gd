@@ -53,6 +53,9 @@ func _run() -> void:
 	_check_drawings()
 	_check_respawn()
 	_check_path()
+	await _check_respawner()
+	await _check_lost_rules()
+	_check_circle()
 	finish(1 if _bad else 0)
 
 
@@ -327,6 +330,173 @@ func _check_respawn() -> void:
 		race.step(CarSim.INPUT_ACCELERATE)
 	var got := [piece > 0, waited, done, back, car.crash_state, car.speed > 0]
 	_expect(got == [true, [true, false], true, [0, 0, true, true, true], 0, true], "respawn: %s" % [got])
+
+
+## DEFAULT.TRK's race from its start line, with computer driver 1 as the
+## opponent when `opponent`; null without the files.
+func _default_race(opponent := false) -> Race:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	if pre == null or track == null:
+		return null
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	var start := Vector3.ZERO
+	var heading := 0.0
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var item := map.item_at(c, r)
+			if TrackMap.START_ELEMENTS.has(item):
+				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
+	var driver: OpponentData = OpponentData.load_driver(dir, 1) if opponent else null
+	var race := Race.new(map, CarData.load_car(dir, "COUN"), driver, CarData.load_car(dir, "COUN") if opponent else null)
+	race.place(start, heading)
+	return race
+
+
+func _found(id: String) -> PluginInfo:
+	for info in _host.found:
+		if info.id == id:
+			return info
+	return null
+
+
+## One tick with a sim plugin's hooks around it, as the race runs them.
+static func _tick(plugin: Object, race: Race, input: int, bits := 0) -> void:
+	race.state.plugin_bits = bits
+	plugin.call("_sim_before_player", race)
+	race.step(input, bits)
+	plugin.call("_sim_tick_end", race)
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## The respawner plugin on DEFAULT.TRK: one player keeps the original's crash
+## by default; respawns face along the road and never add up; another car on
+## a point sends the car to an older one; a blocked press lapses.
+func _check_respawner() -> void:
+	var info := _found("respawner")
+	var race := _default_race()
+	if info == null or race == null:
+		_expect(false, "respawner: no plugin, or no DEFAULT.TRK in STUNTS_DIR")
+		return
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var car := race.player
+	plugin.call("_sim_reset", race)
+	_expect(not car.respawns, "respawner: a one-player race keeps the original's crash by default")
+	plugin.set_option("crashes", "Always")
+	plugin.call("_sim_reset", race)
+	for t in 120:
+		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+	var own: Dictionary = car.data_of(info.id)
+	var trail: Array = own["trail"]
+	var n := trail.size()
+	var axes := true
+	for i in range(1, n):
+		axes = axes and int(trail[i]["heading"]) in [0, 256, 512, 768]
+	_expect(n >= 2 and axes, "respawner: %d trail points, each facing along an axis" % n)
+	var want: Vector3 = trail[maxi(n - 4, 0)]["position"]
+	var spots := []
+	for crash in 2:
+		car.crash(1)
+		for t in 3 * race.state.fps + 2:
+			_tick(plugin, race, 0)
+		spots.append([car.crash_state, _flat(car.position, want) < 16.0])
+	_expect(spots == [[0, true], [0, true]], "respawner: two crashes in a row land on the same point: %s" % [spots])
+	var bit := _game.input.plugin_bit("respawner.use")
+	for t in 60:
+		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+	trail = own["trail"]
+	var last: Vector3 = trail[trail.size() - 1]["position"]
+	_tick(plugin, race, 0, 1 << bit)
+	_expect(bit >= 0 and _flat(car.position, last) < 16.0 and car.crash_state == 0, "respawner: the button goes to the last piece reached")
+	var two := _default_race(true)
+	plugin.call("_sim_reset", two)
+	for t in 120:
+		_tick(plugin, two, CarSim.INPUT_ACCELERATE)
+	var points: Array = two.player.data_of(info.id)["trail"]
+	var m := points.size()
+	if m >= 2:
+		two.opponent.crash(1)
+		two.opponent.position = points[m - 1]["position"]
+		_tick(plugin, two, 0, 1 << bit)
+		var older: Vector3 = points[m - 2]["position"]
+		_expect(_flat(two.player.position, older) < 16.0, "respawner: a wreck on the last point sends the car one point back")
+	else:
+		_expect(false, "respawner: only %d trail points with an opponent" % m)
+	var still := _default_race(true)
+	plugin.call("_sim_reset", still)
+	var mine: Dictionary = still.player.data_of(info.id)
+	still.opponent.position = mine["trail"][0]["position"]
+	_tick(plugin, still, 0, 1 << bit)
+	var waiting: int = mine["press"]
+	for t in still.state.fps + 1:
+		_tick(plugin, still, 0)
+	_expect(waiting >= 0 and mine["press"] == -1, "respawner: a press on a blocked point lapses after 1 second")
+	plugin.set_option("crashes", "Two players")
+	await _host.switch(info, false)
+
+
+## The minimap's and the path indicator's lost rules: a crash shows the next
+## tile after 1.5 seconds, a finish never does.
+func _check_lost_rules() -> void:
+	var race := _default_race()
+	var info := _found("path_indicator")
+	if race == null or info == null:
+		_expect(false, "lost rules: no DEFAULT.TRK in STUNTS_DIR, or no path indicator")
+		return
+	var path: Array = race.map.path
+	var piece := 1
+	var e: Dictionary = path[piece]
+	var body := Vector3((e.col + 0.5) * 1024.0, 0.0, (e.row + 0.5) * 1024.0)
+	var map_view: Object = load("res://plugins/minimap/map_view.gd").new()
+	await _host.switch(info, true)
+	var seat_class: GDScript = info.plugin.get_script().get_script_constant_map()["Seat"]
+	var got := []
+	for crash in [1, 2, 3]:
+		var me := {"piece": piece, "crash": crash, "body": body, "on_ground": true, "going_back": false, "arrow": 0}
+		map_view.set("_frame", {"path": path})
+		map_view.set("_lost", false)
+		map_view.set("_last_time", -1.0)
+		map_view.set("_crash_at", -1.0)
+		var seat: Object = seat_class.new()
+		seat.set("path", path)
+		seat.set("cover", info.plugin.call("_cover", path))
+		var targets := {}
+		for i in 41:
+			var t := i * 0.05
+			map_view.call("_track_lost", me, t)
+			targets = info.plugin.call("_targets", seat, me, piece, t, 0.05)
+		got.append([crash, map_view.get("_lost"), not targets.is_empty()])
+	_expect(got == [[1, true, true], [2, true, true], [3, false, false]], "lost rules: [crash state, minimap, path indicator] %s" % [got])
+	var gone := MeshInstance3D.new()
+	gone.free()
+	var kept := MeshInstance3D.new()
+	info.plugin.call("_free", {"nodes": [gone, kept], "arrow": null})
+	_expect(kept.is_queued_for_deletion(), "path indicator: freeing skips a node the race freed first")
+	kept.free()
+	map_view.free()
+	await _host.switch(info, false)
+
+
+## Circle (pad b) by default: Next camera in a race, Back on the replay panel,
+## and the Controls pages see no clash between the two.
+func _check_circle() -> void:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(Controllers.DATA))
+	var pads: Dictionary = data["default_bindings"] if data is Dictionary else {}
+	var input := _game.input
+	var first := ""
+	for group in ReplayPanel.GROUPS:
+		if first == "" and group in ["menu", "camera"]:
+			first = group
+	var got := [pads.get("camera_cycle", []), "b" in pads.get("menu_back", []), first,
+		input.share_context("camera_cycle", "menu_back"), input.share_context("camera_cycle", "race_accelerate")]
+	_expect(got == [["b"], true, "menu", false, true], "circle: [camera pads, back on b, replay panel's first group, clash, race] %s" % [got])
 
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before
