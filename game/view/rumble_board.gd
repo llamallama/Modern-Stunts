@@ -1,7 +1,7 @@
 class_name RumbleBoard
 extends Control
-## --rumble-board (debug): Controllers' race rumbles and each controller
-## type's profile on sliders, each played on one controller; Save: SAVE.
+## --rumble-board (debug): Controllers' race rumbles, each played on one
+## controller, beside each controller type's profile on sliders; Save: SAVE.
 
 const SAVE := "user://rumble_board.json"
 const TICK := 0.05
@@ -128,10 +128,6 @@ func _build_ui() -> void:
 	top.add_child(title)
 	_button(top, "Stop all", _stop_all)
 	_button(top, "Save", _save)
-	_button(top, "Game's numbers", func() -> void:
-		_stop_all()
-		_defaults()
-		_rebuild())
 	_status = Label.new()
 	top.add_child(_status)
 	page.add_child(top)
@@ -164,7 +160,7 @@ func _scroll(inner: Control) -> ScrollContainer:
 func _scenarios_column() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(_heading("Rumbles, as on a PS4"))
+	box.add_child(_heading("Rumbles"))
 	for id in _order:
 		var s: Dictionary = _scenarios[id]
 		var row := HBoxContainer.new()
@@ -175,9 +171,6 @@ func _scenarios_column() -> VBoxContainer:
 		for d: int in pads.devices():
 			_play_button(row, id, d)
 		box.add_child(row)
-		var values: Dictionary = s["values"]
-		for name: String in values:
-			box.add_child(_slider(name, values, name))
 	return box
 
 
@@ -339,9 +332,7 @@ func _tick_rumble(d: int) -> Vector2:
 
 
 func _save() -> void:
-	var out := {"rumbles": {}, "profiles": {}}
-	for id in _order:
-		out["rumbles"][id] = _scenarios[id]["values"]
+	var out := {"profiles": {}}
 	for d: int in pads.devices():
 		var entry := pads.entry_of(d)
 		out["profiles"][str(entry.get("id", ""))] = entry.get("rumble", {})
@@ -356,20 +347,13 @@ func _save() -> void:
 	_status.text = "Saved to " + ProjectSettings.globalize_path(SAVE)
 
 
-## A save from an earlier run, over the game's numbers; its profiles apply
-## when a controller of that type connects (Controllers reads its entries).
+## The profiles of an earlier run's save, over controllers.json's.
 func _load() -> void:
 	if not FileAccess.file_exists(SAVE):
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not d is Dictionary:
 		return
-	var rumbles: Dictionary = (d as Dictionary).get("rumbles", {})
-	for id: String in rumbles:
-		if _scenarios.has(id) and rumbles[id] is Dictionary:
-			for name: String in rumbles[id]:
-				if _scenarios[id]["values"].has(name):
-					_scenarios[id]["values"][name] = float(rumbles[id][name])
 	var profiles: Dictionary = (d as Dictionary).get("profiles", {})
 	for entry: Dictionary in pads.data.get("controllers", []):
 		var saved: Variant = profiles.get(str(entry.get("id", "")))
