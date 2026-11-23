@@ -113,6 +113,9 @@ xvfb() {  # SIZE: starts an Xvfb display of that size; sets DISPLAY and XPID
   export DISPLAY=":$d"
   unset WAYLAND_DISPLAY
 }
+game_run() {  # a timed out run leaves a marker in its entry's folder
+  timeout 300 "$@" || { [ $? -eq 124 ] && touch "$dir/.timeout"; }
+}
 run() {  # one entry of RUNS
   local name size flags names dir i XPID
   IFS='|' read -r name size flags names <<< "$1"
@@ -120,7 +123,7 @@ run() {  # one entry of RUNS
   rm -rf "$dir"; mkdir -p "$dir"
   xvfb "$size"
   if [ "${flags%% *}" = "@gallery" ]; then
-    GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
+    GALLERY_ONLY=${flags#* } game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
     # Movie Maker records at project.godot's size override: an override.cfg
     # beside the build sets this run's; one already there is put back after
@@ -129,14 +132,14 @@ run() {  # one entry of RUNS
     [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
     printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
       "${size%x*}" "${size#*x}" > "$cfg"
-    timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
+    game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --write-movie "$(cd "$dir" && pwd)/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
     trap - EXIT
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}
     # shellcheck disable=SC2086
-    timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
+    game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
   fi
   kill "$XPID"; wait "$XPID" 2>/dev/null
   if [ -n "$names" ]; then  # cam_NN.png -> the name of what it shows
@@ -147,9 +150,11 @@ run() {  # one entry of RUNS
     done
   fi
 }
-size_ok() {  # every picture of an entry has the expected size and there is at least one
-  local name size f n=0
-  IFS='|' read -r name size _ <<< "$1"
+size_ok() {  # every picture of an entry has the expected size, the named ones exist, no timeout
+  local name size names f n=0
+  IFS='|' read -r name size _ names <<< "$1"
+  [ -e "$OUT/$name/.timeout" ] && return 1
+  for f in ${names//,/ }; do [ -f "$OUT/$name/$f.png" ] || return 1; done
   for f in $(find "$OUT/$name" -name '*.png'); do
     [ -f "$f" ] || return 1
     [ "${f##*/}" = sheet.png ] && continue  # the sequence's contact sheet has its own size
