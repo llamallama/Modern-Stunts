@@ -21,7 +21,7 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
-## Owner to its notes, each [backend, channel, note] and a timer serial if timed.
+## Owner to its notes, each [backend, channel, note], plus a serial if timed.
 var _notes := {}
 var _timer_serial := 0
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
