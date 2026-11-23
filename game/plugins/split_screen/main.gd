@@ -39,7 +39,7 @@ const LANDING_STRONG := Vector2(0.3, 0.9)
 const LANDING_TICKS := 2
 const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
 	4: Vector2(0.08, 0.2)}
-const ROUGH_RUMBLE := {2: Vector2(0.15, 0.1), 4: Vector2(0.0, 0.12)}
+const ROUGH_RUMBLE := {2: Vector2(0.09, 0.06), 4: Vector2(0.0, 0.12)}
 const ROUGH_MPH := 60.0
 ## Seconds a crashed car waits before it respawns, with the respawn option on.
 const RESPAWN_SECONDS := 3

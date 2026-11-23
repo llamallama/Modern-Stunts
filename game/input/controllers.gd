@@ -46,7 +46,7 @@ const LANDING_TICKS := 2
 const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
 	4: Vector2(0.08, 0.2)}
 ## Dirt and grass at speed, sliding or not; full at ROUGH_MPH.
-const ROUGH_RUMBLE := {2: Vector2(0.15, 0.1), 4: Vector2(0.0, 0.12)}
+const ROUGH_RUMBLE := {2: Vector2(0.09, 0.06), 4: Vector2(0.0, 0.12)}
 const ROUGH_MPH := 60.0
 ## The colours SDL and Linux give players 1 to 7 on connecting; Godot cannot
 ## read a controller's own colour back, so these stand in for it.
