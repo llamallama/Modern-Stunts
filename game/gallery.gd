@@ -58,6 +58,10 @@ func run(track_view: TrackView, dir: String) -> void:
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
 	if shard.size() == 2 and shard[1].to_int() > 0:
 		_shard = [shard[0].to_int() - 1, shard[1].to_int()]
+		if _shard[0] < 0 or _shard[0] >= _shard[1]:
+			push_error("GALLERY_SHARD must be I/N with I from 1 to N.")
+			view.get_tree().quit(1)
+			return
 	if kind != "cars":
 		await _shapes(only)
 	if kind != "shapes":
