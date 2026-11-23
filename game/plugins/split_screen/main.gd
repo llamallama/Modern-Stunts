@@ -459,18 +459,18 @@ func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool
 		y += 10
 
 
-## Player 2's input byte from its recorded action bits: accelerate before brake,
-## left before right, as InputRouter.race_input.
+## Player 2's input byte from its recorded action bits: every held action's
+## bit, as InputRouter.race_input.
 func _opponent_input(race: Race) -> int:
 	var bits := race.state.plugin_bits
 	var input := 0
 	if _on(bits, "split.p2_accelerate"):
 		input |= CarSim.INPUT_ACCELERATE
-	elif _on(bits, "split.p2_brake"):
+	if _on(bits, "split.p2_brake"):
 		input |= CarSim.INPUT_BRAKE
 	if _on(bits, "split.p2_left"):
 		input |= CarSim.INPUT_STEER_LEFT
-	elif _on(bits, "split.p2_right"):
+	if _on(bits, "split.p2_right"):
 		input |= CarSim.INPUT_STEER_RIGHT
 	for action in ["split.p2_shift_up", "split.p2_shift_down"]:
 		if _on(bits, action):
