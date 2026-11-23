@@ -21,8 +21,9 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
-## Owner to its held notes (no timeout), each [backend, channel, note].
+## Owner to its notes, each [backend, channel, note] and a timer serial if timed.
 var _notes := {}
+var _timer_serial := 0
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
 var _music: Array = []
 var _song_player: AudioStreamPlayer
@@ -337,22 +338,33 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	var backend := game.sound
 	if not backend.note_on(channel, note, velocity, instrument):
 		return false
-	if seconds > 0.0:
-		var off := func() -> void:
-			if game.sound == backend:  # a card switched meanwhile let go of it already
-				backend.note_off(channel, note)
-		game.get_tree().create_timer(seconds).timeout.connect(off)
-		return true
-	# held notes only: a timed one ends on its own
 	for k: String in _notes:  # a switched card let go of its notes already
 		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == backend)
 	var who := PluginHost.owner_or("")
 	if not _notes.has(who):
 		_notes[who] = []
-	for n: Array in _notes[who]:
-		if n[1] == channel and n[2] == note:
-			return true
-	_notes[who].append([backend, channel, note])
+	# a new note on this channel and note takes over from a timed one
+	for k: String in _notes:
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note or n.size() < 4)
+	var entry := [backend, channel, note]
+	if seconds > 0.0:
+		_timer_serial += 1
+		var serial := _timer_serial
+		entry.append(serial)
+		var off := func() -> void:
+			var list: Array = _notes.get(who, [])
+			for i in list.size():
+				if list[i].size() > 3 and list[i][3] == serial:
+					list.remove_at(i)
+					if game != null and game.sound == backend:
+						backend.note_off(channel, note)
+					return
+		game.get_tree().create_timer(seconds).timeout.connect(off)
+	else:
+		for n: Array in _notes[who]:
+			if n[1] == channel and n[2] == note:
+				return true
+	_notes[who].append(entry)
 	return true
 
 
