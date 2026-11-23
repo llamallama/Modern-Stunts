@@ -8,7 +8,6 @@ const SCALE := 0.01
 ## set_projection(35, 33, 320, 200): half-angles 99 and 93 /1024 shown at 4:3,
 ## so x stretches by cot(99) * (4 / 3) / cot(93).
 const CAMERA_FOV := 65.39
-const HORIZONTAL_STRETCH := 1.2316
 ## cot(99 units) * 4 / 3 over the projection's [1][1]: 1.2316 at fov 65.39,
 ## less for the cockpit's narrower view (`cockpit_frustum`).
 const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
