@@ -252,6 +252,9 @@ func restore_gamestate(frame: int, restart: Callable) -> void:
 			elif cur < cvx.size() and cvx[cur] != null:
 				break
 			cur -= 1
+	else:  # a copy a shift emptied: the one before it, then step forward
+		while cur > 0 and (cur >= cvx.size() or cvx[cur] == null):
+			cur -= 1
 	if cur < cvx.size() and cvx[cur] != null:
 		(cvx[cur] as StateCopy).restore(self)
 
