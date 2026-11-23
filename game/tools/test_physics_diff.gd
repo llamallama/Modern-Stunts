@@ -510,7 +510,7 @@ func _hook(stage: int) -> void:
 		diffs.append("crash: asm %s port %s (%s)" % [str(_vm.crash_calls), str(port.crash), _sim.crash_why])
 	if not diffs.is_empty() and _sim.wheels.stale_angle_used:
 		_stale += 1
-		# the stale angle feeds the player's wheels and motion, not the opponent or crash
+		# the stale angle feeds only the player's wheels and motion
 		var kept := PackedStringArray()
 		for d in diffs:
 			if d.begins_with("opp") or d.begins_with("crash"):

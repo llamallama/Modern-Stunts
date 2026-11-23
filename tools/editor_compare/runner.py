@@ -310,6 +310,7 @@ def run_dosbox(box, sc, outdir):
         game = fresh_game(box.work, sc["steps"])
     except Exception as e:
         res["errors"].append(f"setup: {e!r}")
+        res["seconds"] = round(time.time() - t0, 1)
         return res
     clock, mouse = [0.0], [None]
 
