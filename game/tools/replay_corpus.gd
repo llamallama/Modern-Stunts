@@ -12,8 +12,8 @@ const END := {"game_frame": [FRAME, 2], "total_finish": [322, 2], "field_144": [
 		"jump_count": [336, 2], "trav_dist": [TRAV, 4]}
 
 
-var _host: PluginHost
-## The PLUGINS mode: "", "path" or "plugins".
+## The PLUGINS mode: "" (vanilla) or "path". The replays are vanilla, so no
+## plugin is ever switched on.
 var _mode := ""
 
 
@@ -22,11 +22,13 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var problem := await _setup_plugins(OS.get_environment("PLUGINS"))
-	if problem != "":
-		print(problem)
+	_mode = OS.get_environment("PLUGINS")
+	if _mode not in ["", "path"]:
+		print("PLUGINS: only path (the plugin path, nothing registered)")
 		finish(2)
 		return
+	if _mode == "path":
+		print("plugins: the plugin path, nothing registered")
 	var dir := OS.get_environment("STUNTS_DIR")
 	var rpls := ZIPReader.new()
 	var bins := ZIPReader.new()
@@ -86,16 +88,9 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	# the dumps were made with the original's default sound driver, the PC speaker
 	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car if r.opponent != 0 else "", "pc"))
-	if _mode == "plugins":
-		_host.use_race_options({}, self)
-		car = _host.sim.filter_car(car, r.player_car, "player")
-		if opp_car != null:
-			opp_car = _host.sim.filter_car(opp_car, r.opponent_car, "opponent")
 	var race := Race.new(map, car, driver, opp_car)
 	if _mode == "path":
 		race.set_plugins(SimPlugins.new(SimRegistry.new()))
-	elif _mode == "plugins":
-		race.set_plugins(_host.sim.for_race())
 	race.state.fps = r.fps
 	race.state.replaying = true
 	race.rpl = r.inputs
@@ -154,45 +149,3 @@ func _pos_diff(bin: PackedByteArray, at: int, sim: CarSim, who: String) -> Strin
 	var want := Vector3i(bin.decode_s32(at), bin.decode_s32(at + 4), bin.decode_s32(at + 8))
 	var got := Vector3i(sim.wheels.body)
 	return "" if got == want else "%s %s (original %s)" % [who, str(got), str(want)]
-
-
-## Sets up the plugins that PLUGINS names (docs/tools.md); returns "" or why not.
-func _setup_plugins(which: String) -> String:
-	if which == "":
-		return ""
-	if which == "path":
-		_mode = "path"
-		print("plugins: the plugin path, nothing registered")
-		return ""
-	_mode = "plugins"
-	var game := Game.new()
-	game.settings.path = ""
-	game.input = InputRouter.new(game.settings)
-	root.add_child(game.input)
-	game.sounds.game = game
-	ViewRegistry.current = game.views
-	_host = PluginHost.new(game, game.settings)
-	game.plugins = _host
-	_host.use_temp_data()
-	_host.discover(PackedStringArray())
-	_host.load_enabled()
-	game.input.host = _host
-	var ids := PackedStringArray()
-	for info in _host.found:
-		ids.append(info.id)
-	var wanted := ids if which == "all" else which.split(",", false)
-	for id in wanted:
-		if not ids.has(id):
-			return "PLUGINS: no plugin %s in res://plugins/ (%s)" % [id, ", ".join(ids)]
-	for info in _host.found:
-		var on := wanted.has(info.id)
-		if (info.plugin != null) != on:
-			await _host.switch(info, on)
-		if on and (info.plugin == null or not info.failed.is_empty()):
-			return "%s: does not load (%s)" % [info.id, info.failed if info.failed != "" else info.skipped]
-	var on_ids := PackedStringArray()
-	for info in _host.found:
-		if info.plugin != null:
-			on_ids.append(info.id)
-	print("plugins on: %s; the race's: %s" % [", ".join(on_ids), "plugins" if _host.sim.for_race() != null else "vanilla (none changes it)"])
-	return ""
