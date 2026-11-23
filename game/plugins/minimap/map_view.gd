@@ -1,6 +1,6 @@
 extends Control
 ## One view's minimap: the TrackShape in a corner, the cars' arrows, and the
-## next path piece flashing while the car is lost, or always with option always.
+## next path piece flashing while the car is lost, with option assist on.
 
 const MARGIN := 0.02
 const PAD := 4.0
@@ -13,8 +13,8 @@ const OFF_GRACE := 0.75
 var _frame: Dictionary
 var _shape: Dictionary
 var _options: Dictionary
-## Without option always, the next tile shows while the car is lost: from a
-## crash, a wrong turn or leaving the path until it reaches one of _goal.
+## The next tile shows while the car is lost: from a crash, a wrong turn or
+## leaving the path until it reaches one of _goal.
 var _lost := false
 var _from := -1
 var _goal := {}
@@ -84,7 +84,7 @@ func _draw() -> void:
 	var yellow := Color(1.0, 0.9, 0.0) if not me["going_back"] else Color(1.0, 0.2, 0.15)
 	if not lit:
 		yellow = Color.WHITE
-	var shown := bool(_options["always"]) or _lost
+	var shown := bool(_options["assist"]) and _lost
 	if shown and next >= 0 and next < pieces.size():
 		_mark(view, pieces[next], yellow, width)
 	var piece: int = me["piece"]
