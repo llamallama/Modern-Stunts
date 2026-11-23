@@ -41,8 +41,7 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	if driver == "mt15" and _hash(_read_file("MT15.DRV", false)) != BtoData.DRIVER_HASHES["mt15"]:
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"
-	if driver == "ad15" and _hash(_read_file("AD15.DRV", false)) != BtoData.DRIVER_HASHES["ad15"]:
-		push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
+	if driver == "ad15" and not _ad15_valid():
 		return
 	if kind == NATIVE and ClassDB.class_exists("NativeSound"):
 		_m = ClassDB.instantiate("NativeSound")
@@ -54,6 +53,8 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	if not _m.set_card(driver, roms):
 		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
 		driver = "ad15"
+		if not _ad15_valid():
+			return
 	if kind == NATIVE:
 		NativeProgram.load_into(_m, driver)
 	sample_rate = _m.sample_rate()
@@ -67,6 +68,13 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 	_heap_after_driver = _m.heap()
 	if not ok:
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
+
+
+func _ad15_valid() -> bool:
+	if _hash(_read_file("AD15.DRV", false)) == BtoData.DRIVER_HASHES["ad15"]:
+		return true
+	push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
+	return false
 
 
 ## Every .rom and .bin in the first roms/ that has any: beside the executable or
