@@ -88,7 +88,7 @@ look={"type": "choice", "label": "Puddles", "choices": ["Dark", "Light"], "defau
 | Type | Keys | Default when `default` is missing |
 |---|---|---|
 | `"bool"` | `default`: true or false | false. A default that is not true or false leaves the option out. |
-| `"choice"` | `choices`: a list of texts. `default`: one of them. The value is the text. | The first choice |
+| `"choice"` | `choices`: a list of texts. `default`: one of them. The value is the text. | The first choice. A default not among the choices also becomes the first choice. |
 | `"int"` | `min` and `max`: integers, min <= max. `step`: default 1. `default`: in the range. | `min`. A default out of range is clamped. |
 
 The optional `race` key, true or false, says whether the option changes the race. Without it, every
