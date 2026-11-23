@@ -190,11 +190,12 @@ func frame(delta: float) -> void:
 			input.set_held(action, source, held)
 
 
-func devices_label() -> String:
+## Each connected controller's type, without its name's bracketed part.
+func device_names() -> PackedStringArray:
 	var names := PackedStringArray()
 	for device: int in _devices:
-		names.append(str(_devices[device]["entry"].get("name", "Controller")))
-	return "Controllers: " + (", ".join(names) if not names.is_empty() else "none connected")
+		names.append(str(_devices[device]["entry"].get("name", "Controller")).get_slice(" (", 0))
+	return names
 
 
 ## [found, -1 to 1]: the bound stick or trigger furthest past `dead_zone`

@@ -26,7 +26,11 @@ func run(config: Dictionary) -> Variant:
 		# entries except a player's (on that player's page)
 		var lines := []
 		if pads != null:
-			lines.append(["devices", pads.devices_label(), true, {}])
+			var names := pads.device_names()
+			if names.is_empty():
+				lines.append(["devices", "No controllers", true, {}])
+			for i in names.size():
+				lines.append(["devices", "Controller %d: %s" % [i + 1, names[i]], true, {}])
 			var player := input.player_label(1) if input != null else ""
 			var rumble_label := "%s rumble" % player if player != "" else "Rumble"
 			lines.append(["rumble", "%s: %s" % [rumble_label, "On" if pads.rumble_on else "Off"], false, {}])
