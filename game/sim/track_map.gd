@@ -95,6 +95,10 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		for k in 9:
 			p.matrix.append(plane_chunk.decode_s16(o + 16 + k * 2))
 		m.planes.append(p)
+	while m.planes.size() < 536:  # a short chunk: the missing planes stay flat
+		var flat := TrackPlane.new()
+		flat.matrix.resize(9)
+		m.planes.append(flat)
 	m.vm.planes = m.planes
 	m.vm.load_planes(plane_chunk)
 	m.vm.load_track(m.items, m.terrain, m.walls)
