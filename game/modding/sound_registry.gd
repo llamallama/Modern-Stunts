@@ -118,14 +118,14 @@ func on_event(kind: int, fn: Callable, owner := "") -> void:
 	_listeners[kind].append([fn, PluginHost.owner_or(owner)])
 
 
-## Event kinds stay: a name keeps its number all launch. Game puts its own
-## card back when the owner's was on.
 ## After a card switch: the old card let go of its notes, so they and it go.
 func card_switched() -> void:
 	for k: String in _notes:
 		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == game.sound)
 
 
+## Event kinds stay: a name keeps its number all launch. Game puts its own
+## card back when the owner's was on.
 func remove_owner(owner: String) -> void:
 	backends = backends.filter(func(b: Dictionary) -> bool: return b["owner"] != owner or str(b["owner"]).is_empty())
 	for kind: int in _listeners.keys():

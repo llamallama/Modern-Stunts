@@ -66,6 +66,8 @@ PROCS.append('upd_statef20_from_steer_input')
 # the MT-32 driver (the game folder's MT15.DRV, newer than restunts'), labeled
 # mt_XXXX; last, so the others keep their program counters
 PROCS.append('mt15_drv')
+
+
 def sha256(path):
     return hashlib.sha256(open(path, 'rb').read()).hexdigest()
 

@@ -500,8 +500,6 @@ func _poke_string(at: int, text: String) -> void:
 	_m.poke(at + text.length(), 0)
 
 
-## Any case; a .KMS goes through GameFiles so a plugin's can stand in. `packed`:
-## file_decomp_nofatal.
 ## The SHA-256 of `bytes` in hex, as gen_bto.py writes DRIVER_HASHES.
 static func _hash(bytes: PackedByteArray) -> String:
 	var ctx := HashingContext.new()
@@ -510,6 +508,8 @@ static func _hash(bytes: PackedByteArray) -> String:
 	return ctx.finish().hex_encode()
 
 
+## Any case; a .KMS goes through GameFiles so a plugin's can stand in. `packed`:
+## file_decomp_nofatal.
 func _read_file(name: String, packed: bool) -> PackedByteArray:
 	var want := name.get_file().to_upper()
 	if _names.is_empty():
