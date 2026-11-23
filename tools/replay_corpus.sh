@@ -41,6 +41,7 @@ podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -
 trap 'podman stop -t 0 "$CONTAINER" > /dev/null 2>&1' EXIT
 podman exec "$CONTAINER" godot --headless --import > /dev/null 2>&1
 TOTAL=${COUNT:-6907}
+[ "$TOTAL" -gt 6907 ] && TOTAL=6907
 [ -n "${NAMES:-}" ] && TOTAL=$(echo "$NAMES" | tr , '\n' | wc -l)
 START=$(date +%s)
 (

@@ -515,7 +515,7 @@ func _load() -> bool:
 		_layout()
 		await menus.replay_refused(replay)
 		replay = null
-	if replay != null and await menus.start_refused(replay.player_car, replay.track):
+	if replay != null and await menus.start_refused(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else ""):
 		_clear_view_rows()
 		_layout()
 		replay = null
