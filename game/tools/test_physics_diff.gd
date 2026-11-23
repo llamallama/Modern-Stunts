@@ -510,7 +510,12 @@ func _hook(stage: int) -> void:
 		diffs.append("crash: asm %s port %s (%s)" % [str(_vm.crash_calls), str(port.crash), _sim.crash_why])
 	if not diffs.is_empty() and _sim.wheels.stale_angle_used:
 		_stale += 1
-		diffs.clear()
+		# the stale angle feeds the player's wheels and motion, not the opponent or crash
+		var kept := PackedStringArray()
+		for d in diffs:
+			if d.begins_with("opp") or d.begins_with("crash"):
+				kept.append(d)
+		diffs = kept
 	# both gave up after five wheel passes: var_2 is at bp - 2, and bp is
 	# STACK_TOP - 16 (five arguments, cs, return address, pushed bp)
 	if not diffs.is_empty() and _sim.wheels.passes == 5 and _vm.mem[BtoVm.STACK_TOP - 18] == 5:
