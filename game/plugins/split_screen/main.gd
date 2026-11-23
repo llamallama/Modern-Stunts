@@ -172,11 +172,12 @@ func _input_frame(input: InputRouter, _delta: float) -> void:
 	var pads := Input.get_connected_joypads()
 	pads.sort()
 	var want := ""
+	# "... controller": the choices' names before they were shortened to fit
 	match str(get_option("controller")):
-		"Second controller":
+		"Second", "Second controller":
 			if pads.size() > 1:
 				want = "joy%d" % pads[1]
-		"First controller":
+		"First", "First controller":
 			if pads.size() > 0:
 				want = "joy%d" % pads[0]
 	if want == _p2_pad and pads == _pads and input.order.size() == _actions:
