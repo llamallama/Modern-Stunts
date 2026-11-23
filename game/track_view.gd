@@ -207,13 +207,20 @@ func _ready() -> void:
 		await DebugCaptures.sequence(self, flags["sequence"])
 		get_tree().quit()
 	elif flags.has("cams"):
-		await DebugCaptures.cams(self, flags["cams"], flags["out"])
+		if flags["cams"] is String and flags.get("out") is String:
+			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+		else:
+			push_error("--cams needs a list of cameras and --out=DIR.")
 		get_tree().quit()
 
 
 ## --drive-shots (debug): fixed input, drive_NN.png at each tick; --crash-at.
 func _drive_shots(flags: Dictionary) -> void:
 	_scripted = true  # the frame loop must not step the sim with live keys
+	if not flags.get("out") is String or not flags.get("drive-shots") is String:
+		push_error("--drive-shots needs a list of ticks and --out=DIR.")
+		get_tree().quit(1)
+		return
 	DirAccess.make_dir_recursive_absolute(flags["out"])
 	var done := 0
 	var input := int(flags.get("input", "1"))
@@ -375,7 +382,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# cameramode 0 with the dashboard at every race start
 	drive_camera.set_mode(0)
-	if flags.has("place"):
+	if flags.get("place") is String:
 		_start_place = flags["place"].split_floats(",")
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = views.make("dashboard", [car_dir, car_id, car]) as Dashboard

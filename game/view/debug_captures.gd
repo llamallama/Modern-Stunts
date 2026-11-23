@@ -16,6 +16,8 @@ static func cams(view: TrackView, spec: String, out: String) -> void:
 	var list := spec.split(";")
 	for i in list.size():
 		var v := list[i].split_floats(",")
+		if v.size() < 5:
+			continue
 		view.free_camera.set_pose(Vector3(v[0] * TrackView.TILE, v[1], -v[2] * TrackView.TILE), v[3], v[4])
 		if v.size() > 5:
 			view.camera.rotation.z = v[5]
