@@ -4,6 +4,8 @@ extends RefCounted
 ## run_intro_looped, run_menu in seg000.asm); idle, the menus play the demo.
 
 ## menu_buttons_x1 ...: drive, car, opponent, track, options.
+const PROBLEM_LINES := 64
+const PROBLEM_CHARS := 8192
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
 const BUTTONS_X2 := [208, 107, 67, 253, 312]
 const BUTTONS_Y1 := [119, 77, 114, 76, 116]
@@ -529,11 +531,27 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
-	var lines := PackedStringArray()
-	for line in problem.split("\n"):
-		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+	var lines := _problem_lines(problem)
 	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+## The problem text's first PROBLEM_LINES lines (of its first PROBLEM_CHARS
+## characters); a sidecar can make the text huge.
+static func bounded_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for line in problem.left(PROBLEM_CHARS).split("\n"):
+		if lines.size() >= PROBLEM_LINES:
+			break
+		lines.append(line)
+	return lines
+
+
+func _problem_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for line in bounded_lines(problem):
+		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+	return lines
 
 
 ## `lines` as dialog text, each ending in "]": those that fit on screen beside
@@ -587,9 +605,7 @@ func track_refused(track: Track) -> bool:
 	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
 	if problem.is_empty():
 		return false
-	var lines := PackedStringArray()
-	for line in problem.split("\n"):
-		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+	var lines := _problem_lines(problem)
 	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
