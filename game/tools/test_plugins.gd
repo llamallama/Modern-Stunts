@@ -637,20 +637,40 @@ func _check_lost_rules() -> void:
 	await _host.switch(info, false)
 
 
-## Boost: a stunt fills the meter once per piece and lap, so doing it again
-## after a respawn earns nothing; the next lap earns again.
+## Boost pays a bounce as one jump once it settles, and a fall pays nothing.
+## A respawn takes back the fills after its point.
 func _check_boost_once() -> void:
 	var boost: GDScript = load("res://plugins/boost/main.gd")
-	var s: Object = boost.get_script_constant_map()["BoostState"].new()
-	var got := []
-	for key in [Vector3i(0, 7, 0), Vector3i(0, 7, 0), Vector3i(0, 7, 1)]:
-		boost.call("_fill_once", s, key, 100)
-		got.append(s.get("meter"))
-	_expect(got == [100, 100, 200], "boost: the same stunt fills once per lap: %s" % [got])
+	var state_class: GDScript = boost.get_script_constant_map()["BoostState"]
 	var race := _default_race()
-	var plugin: Object = boost.new()
-	var state: Object = boost.get_script_constant_map()["BoostState"].new()
 	var car := race.player
+	var s: Object = state_class.new()
+	var hop := func(st: Object, ticks: int, climb: int) -> void:
+		for t in ticks:
+			car.on_ground = false
+			car.wheels.body.y = (climb * mini(t, ticks - t)) * 64
+			boost.call("_jump_tick", st, car, 1)
+		car.on_ground = true
+		boost.call("_jump_tick", st, car, 1)
+	hop.call(s, 20, 4)
+	hop.call(s, 20, 4)
+	for t in 15:
+		boost.call("_jump_tick", s, car, 1)
+	_expect(s.get("meter") == 40 * 15 / 4 + 75, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
+	var fall: Object = state_class.new()
+	hop.call(fall, 30, -4)
+	for t in 15:
+		boost.call("_jump_tick", fall, car, 1)
+	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
+	var back: Object = state_class.new()
+	back.set("meter", 350)
+	back.set("entered", {Vector2i(0, 3): 1, Vector2i(0, 9): 2, Vector2i(0, 5): 3})
+	back.set("fills", [Vector2i(1, 100), Vector2i(2, 50), Vector2i(3, 200)] as Array[Vector2i])
+	boost.call("_take_back", back, Vector2i(0, 9))
+	var left := [back.get("meter"), (back.get("entered") as Dictionary).has(Vector2i(0, 5))]
+	_expect(left == [150, false], "boost: a respawn takes back later fills, by driving order: %s" % [left])
+	var plugin: Object = boost.new()
+	var state: Object = state_class.new()
 	car.on_ground = false
 	for t in 30:
 		plugin.call("_car_tick", race, car, state)
