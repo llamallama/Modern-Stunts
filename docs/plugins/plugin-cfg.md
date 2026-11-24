@@ -34,8 +34,8 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 ### Problems
 
 An archive is mounted only when every entry is under `plugins/<folder>/` with a clean path (no empty
-or dot parts, no backslash) and no folder matches one of the game or of an earlier archive, ignoring
-case. Otherwise the Plugins page lists it as broken.
+or dot parts, no backslash), no two folders in it differ only in case, and no folder matches one of the game or of an earlier archive, ignoring
+case. A `.pck` must be pack format 2, 3 or 4. Otherwise the Plugins page lists it as broken.
 
 A `plugin.cfg` that cannot be read, or has no valid `id`, is broken. It takes no id, and the Plugins
 page lists it by its `name` or, without one, by its folder's name.
