@@ -11,7 +11,7 @@ const MAX_SIZE := 0xA0000
 const MAX_WORK := MAX_SIZE * 2
 
 ## Sequence input plus output over all passes: two passes at DOS's limit.
-## Pack stays under it up to MAX_SIZE; PackLayout passes hold MAX_SIZE + 64.
+## PackLayout passes can hold MAX_SIZE + 64, so a valid file may exceed it.
 const MAX_SEQ_WORK := MAX_SIZE * 4
 
 
