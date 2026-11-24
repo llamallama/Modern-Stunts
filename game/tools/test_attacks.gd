@@ -25,6 +25,7 @@ func _init() -> void:
 	_sound2_cases()
 
 	_sound3_cases()
+	_sound4_cases()
 	_refusal_cases()
 	_replay2_cases()
 	_caps2_cases()
@@ -1073,6 +1074,66 @@ func _sound2_cases() -> void:
 		_check(g, "%s some hostile file stopped the driver" % kind, stopped > 0)
 	var fine := Sound.new(dir, Sound.NATIVE if ClassDB.class_exists("NativeSound") else Sound.GD)
 	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
+
+
+## A driver stopped mid-song, even with release rate 0 voices, leaves the chip
+## silent and sends every MIDI channel pedal off and all-notes-off.
+func _sound4_cases() -> void:
+	var g := "sound4"
+	var data := OS.get_environment("STUNTS_DIR")
+	var dir := _root.path_join("sound4")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name in ["AD15.DRV", "ADENG1.VCE", "GEENG.SFX", "ADSKIDMS.VCE", "SKIDTITL.KMS"]:
+		_put_bytes(dir.path_join(name), FileAccess.get_file_as_bytes(data.path_join(name)))
+	var voices := FileAccess.get_file_as_bytes(data.path_join("ADSKIDMS.VCE"))
+	for rec in range(0xCE, voices.size() - 85, 100):
+		voices[rec + 85] = 0  # operator release rate
+	_put_bytes(dir.path_join("HOSTILE.VCE"), voices)
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		for voice in ["ADSKIDMS.VCE", "HOSTILE.VCE"]:
+			_sound4_stop(g, dir, kind, voice)
+
+
+func _sound4_stop(g: String, dir: String, kind: String, voice: String) -> void:
+	var label := "%s %s" % [kind, voice]
+	var sound := Sound.new(dir, kind)
+	if not sound.ok:
+		_check(g, "%s sound starts" % label, false)
+		return
+	sound.play_song("skidtitl", voice, "TITL")
+	var loud := 0.0
+	for tick in 20:
+		for frame in sound.render(500):
+			loud = maxf(loud, absf(frame.x))
+	_check(g, "%s the song sounds before the stop" % label, loud > 0.01)
+	sound.log_ports(true)
+	sound._m.set_max_steps(50)
+	sound.stop_song()
+	_check(g, "%s the driver is stopped" % label, sound._m.stopped())
+	var log := sound.port_log()
+	var keyoffs := 0
+	var cuts := 0
+	var pedals := 0
+	for i in range(0, log.size() - 5, 3):
+		if log[i + 1] == 0x388 and log[i + 2] >= 0xB0 and log[i + 2] <= 0xB8 and log[i + 5] == 0:
+			keyoffs += 1
+		if log[i + 1] == 0x330 and log[i + 2] == 0xB0 and log[i + 5] == 0x7B:
+			cuts += 1
+		if log[i + 1] == 0x330 and log[i + 2] == 0xB0 and log[i + 5] == 0x40:
+			pedals += 1
+	_check(g, "%s every OPL voice keyed off" % label, keyoffs == 9)
+	_check(g, "%s the pedal is released" % label, pedals >= 1)
+	for tick in 300:  # the released notes die away
+		sound.render(500)
+	var quiet := 0.0
+	for tick in 10:
+		for frame in sound.render(500):
+			quiet = maxf(quiet, absf(frame.x))
+	print("%s peak before %f after %f, cuts %d" % [label, loud, quiet, cuts])
+	_check(g, "%s no tone after the stop" % label, quiet < 0.001)
 
 
 ## Engine files the sound code cannot use, and a song that never ends: the
