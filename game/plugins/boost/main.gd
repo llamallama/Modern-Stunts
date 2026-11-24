@@ -8,6 +8,8 @@ const P2_ACTION := "boost.p2_use"
 ## Boost drains DRAIN meter a unit, so a second of boost is SECOND meter.
 const DRAIN := 10
 const SECOND := 200
+## Each Stunt reward level's payout %.
+const REWARDS := {"Low": 50, "Normal": 100, "High": 150, "Huge": 200}
 ## Payouts at 100 %.
 const FLIP_FILL := 150
 ## Meter for every 4 units in the air.
@@ -175,7 +177,7 @@ func _sim_reset(race: Race) -> void:
 		s.fills = []
 		s.respawned = -1
 		s.full = int(get_option("seconds")) * SECOND
-		s.payout = int(get_option("payout"))
+		s.payout = int(REWARDS.get(str(get_option("reward")), 100))
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
 		_cars[i] = race.cars[i].car if i < race.cars.size() else null
 
