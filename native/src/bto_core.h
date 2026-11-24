@@ -43,6 +43,11 @@ public:
 	int64_t counter_at = -1, copy_at = -1;
 	bool timer_waits = false;
 	bool waiting = false;
+	// the sound driver: a routine at the step cap stops it for good
+	bool stop_on_cap = false;
+	bool stopped = false;
+	int64_t max_steps = 50000000;
+	std::function<void(const std::string &)> warn;  // the cap's one report
 	void timer_tick();
 	void resume();
 	void finish_waits();

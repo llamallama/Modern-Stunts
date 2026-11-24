@@ -32,12 +32,20 @@ NativeSound::NativeSound() {
 	core.report = [](const std::string &text) {
 		UtilityFunctions::push_error(String("NativeSound: ") + String(text.c_str()));
 	};
+	core.stop_on_cap = true;
+	core.warn = [](const std::string &text) {
+		UtilityFunctions::push_warning(String(text.c_str()));
+	};
 	core.file_loader = [this](const std::string &name, bool packed) {
 		std::vector<uint8_t> out;
 		if (!file_loader.is_valid()) {
 			return out;
 		}
 		PackedByteArray bytes = file_loader.call(String(name.c_str()), packed);
+		if (int64_t(bytes.size()) > int64_t(core.mem.size())) {  // before the copy
+			core.report("sound memory full");
+			return out;
+		}
 		out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
 		return out;
 	};
@@ -226,6 +234,14 @@ void NativeSound::set_helpers(const PackedInt32Array &sintab, int atantable_at, 
 
 void NativeSound::set_file_loader(const Callable &loader) {
 	file_loader = loader;
+}
+
+void NativeSound::set_max_steps(int64_t steps) {
+	core.max_steps = steps;
+}
+
+bool NativeSound::stopped() const {
+	return core.stopped;
 }
 
 void NativeSound::call_proc(int entry, const PackedInt32Array &args) {
@@ -455,6 +471,8 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("w16", "at", "value"), &NativeSound::w16);
 	ClassDB::bind_method(D_METHOD("heap"), &NativeSound::heap);
 	ClassDB::bind_method(D_METHOD("set_heap", "value"), &NativeSound::set_heap);
+	ClassDB::bind_method(D_METHOD("set_max_steps", "steps"), &NativeSound::set_max_steps);
+	ClassDB::bind_method(D_METHOD("stopped"), &NativeSound::stopped);
 	ClassDB::bind_method(D_METHOD("add_timer_callback", "offset", "segment"), &NativeSound::add_timer_callback);
 	ClassDB::bind_method(D_METHOD("remove_timer_callback", "offset", "segment"), &NativeSound::remove_timer_callback);
 	ClassDB::bind_method(D_METHOD("set_timer_symbols", "counter_at", "copy_at"), &NativeSound::set_timer_symbols);
