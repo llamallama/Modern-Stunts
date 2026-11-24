@@ -1056,4 +1056,6 @@ func _text_cases(font: GameFont) -> void:
 	start = Time.get_ticks_msec()
 	await Dialog.show(screen, 0, false, word, -1, -1, Dialog.BORDER_COLOUR)
 	_check(g, "a 640000 character dialog line draws in under 1 s", Time.get_ticks_msec() - start < 1000)
+	screen.input.free()
+	screen.free()
 	_check(g, "no engine error was logged", errors_logged() == errors)

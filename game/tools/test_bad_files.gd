@@ -638,7 +638,10 @@ func _dialog_of(font: GameFont, text: String) -> int:
 	var screen := MenuScreen.new()
 	screen.font = font
 	screen.input = InputRouter.new()
-	return await Dialog.show(screen, 0, false, text, -1, -1, Dialog.BORDER_COLOUR)
+	var shown := await Dialog.show(screen, 0, false, text, -1, -1, Dialog.BORDER_COLOUR)
+	screen.input.free()
+	screen.free()
+	return shown
 
 
 ## null when the long choice is refused, as it must be.
