@@ -190,16 +190,31 @@ func _settings_cases() -> void:
 		DirAccess.remove_absolute(path)
 	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
 		var u := FileAccess.open(path, FileAccess.WRITE)
-		u.store_buffer("[s]\nk=\"".to_utf8_buffer() + bytes + "\"\n".to_utf8_buffer())
+		u.store_buffer("[s]\nb=1\nk=\"".to_utf8_buffer() + bytes + "\"\nafter=7\n".to_utf8_buffer())
 		u.close()
 		_case("GameSettings", "invalid UTF-8 %s" % bytes.hex_encode(), func() -> Variant:
 			var s := GameSettings.new()
 			s.path = path
 			s.load_file()
-			return SettingsText.load(path), true)
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			return null if d.get("b") == 1 and d.get("after") == 7 and not d.has("k") and not FileAccess.file_exists(path + ".bad") else "read", true)
 		DirAccess.remove_absolute(path)
-		for n in 5:
-			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	# a string split by a newline, a rescanned escape and masses of [ lines
+	var cases := {
+		"split string": ["[s]\nb=1\nk=\"abc\ns=\"\nleading\"\nafter=7\n", "b", 1],
+		"rescanned escape": ["[s]\nb=1\n\"k=eq\"=\n\"k\\\"q\"=3\nafter=7\n", "k\"q", 3],
+		"many [ lines": ["[s]\nb=1\nk=(\n" + "[\n".repeat(300000) + "after=7\n", "b", 1],
+	}
+	for what: String in cases:
+		var cw := FileAccess.open(path, FileAccess.WRITE)
+		cw.store_string(cases[what][0])
+		cw.close()
+		_case("SettingsText", what, func() -> Variant:
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			return null if d.get(cases[what][1]) == cases[what][2] and d.get("after") == 7 else "read", true)
+		DirAccess.remove_absolute(path)
 	var ok := FileAccess.open(path, FileAccess.WRITE)
 	ok.store_string(good)
 	ok.close()

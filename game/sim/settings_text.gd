@@ -7,17 +7,30 @@ extends RefCounted
 ## The whole file's size; the one file-wide cap, far above a real file.
 const MAX_BYTES := 0x800000
 ## Elements, keys and numbers in one value; a value over it is dropped alone.
-const MAX_ENTRIES := 1000000
+const MAX_ENTRIES := 500000
+## Invalid UTF-8 sequences a file may hold before it is unreadable.
+const MAX_INVALID := 100000
+## What an invalid sequence reads as; an entry holding it is dropped.
+const BAD_CHAR := "\uFFFD"
+## Work a whole file may cost (a line 6, a part 3, a character 1), about a
+## second; past it the keys read so far stay and the rest is not read.
+const MAX_WORK := 3000000
+## Characters of a bare key, number or name; longer ones are not read.
+const MAX_WORD := 4096
+## Dropped values reported one by one; later ones are counted in one message.
+const MAX_WARNINGS := 8
 ## Bracket nesting; a value nested deeper is dropped (its key alone).
 const MAX_DEPTH := 64
 ## var_to_str's built-in forms (no Object, Resource, Callable or RID).
-const FORMS := ["Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i",
-		"Rect2", "Rect2i", "Transform2D", "Transform3D", "Plane", "Quaternion", "AABB",
-		"Basis", "Projection", "Color", "StringName", "NodePath", "Array", "Dictionary",
-		"PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array",
-		"PackedFloat64Array", "PackedStringArray", "PackedVector2Array",
-		"PackedVector3Array", "PackedVector4Array", "PackedColorArray"]
-## Element types a typed Array[...] or Dictionary[...] may name besides FORMS.
+const FORM_SET := {
+		"Vector2": 1, "Vector2i": 1, "Vector3": 1, "Vector3i": 1, "Vector4": 1, "Vector4i": 1,
+		"Rect2": 1, "Rect2i": 1, "Transform2D": 1, "Transform3D": 1, "Plane": 1, "Quaternion": 1,
+		"AABB": 1, "Basis": 1, "Projection": 1, "Color": 1, "StringName": 1, "NodePath": 1,
+		"Array": 1, "Dictionary": 1, "PackedByteArray": 1, "PackedInt32Array": 1,
+		"PackedInt64Array": 1, "PackedFloat32Array": 1, "PackedFloat64Array": 1,
+		"PackedStringArray": 1, "PackedVector2Array": 1, "PackedVector3Array": 1,
+		"PackedVector4Array": 1, "PackedColorArray": 1}
+## Element types of a typed Array[...] or Dictionary[...] besides the forms.
 const SCALARS := ["int", "float", "bool", "String", "Variant"]
 
 var _s := ""
@@ -26,7 +39,14 @@ var _i := 0
 ## Parts counted in the value being scanned.
 var _count := 0
 ## The next backslash at or after the scan position, _n when none.
+var _dropped := 0
+## Work done so far, against MAX_WORK.
+var _work := 0
 var _bs := -1
+var _bs_from := 0
+## The next "]" at or after _rb_from, _n when none.
+var _rb := -1
+var _rb_from := 0
 ## Element tags of the container _val last parsed (dictionary keys, values).
 var _ktags := PackedStringArray()
 var _vtags := PackedStringArray()
@@ -41,14 +61,13 @@ static func load(path: String) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
-	if not SidecarText.utf8_ok(bytes):
-		return null
-	return parse(bytes.get_string_from_utf8())
+	var text: Variant = _decode(bytes)
+	return parse(text) if text is String else null
 
 
 static func parse(text: String) -> Variant:
 	var r := SettingsText.new()
-	r._s = text
+	r._s = text + "\n"  # one past the end reads as a newline
 	r._n = text.length()
 	if text.begins_with(char(0xFEFF)):
 		r._i = 1
@@ -57,47 +76,140 @@ static func parse(text: String) -> Variant:
 
 func _file() -> Variant:
 	var out := {}
-	var keys: Variant = null
+	# entries outside a section, or of an unreadable section name, go nowhere
+	var keys := {}
 	while true:
 		_skip_space(true)
-		if _i >= _n:
+		_work += 6
+		if _i >= _n or _work > MAX_WORK:
+			if _work > MAX_WORK:
+				push_warning("Settings file too big to read in full: the rest is ignored.")
+			if _dropped > MAX_WARNINGS:
+				push_warning("%d more settings values could not be read." % (_dropped - MAX_WARNINGS))
 			return out
-		if _s[_i] == "[":
-			var end := _s.find("]", _i)
-			var nl := _s.find("\n", _i)
-			if end < _i + 2 or (nl >= 0 and nl < end):
-				return null
-			var name := _s.substr(_i + 1, end - _i - 1)
+		var at := _i
+		if _s.unicode_at(_i) == 91:
+			var end := _header_end()
+			if end < 0:
+				_i = _resync(at)
+				continue
+			var name := _s.substr(at + 1, end - at - 1)
 			_i = end + 1
-			if not _tail_ok(_i):
-				return null
+			if name.contains(BAD_CHAR):
+				keys = {}
+				continue
 			if not out.has(name):
 				out[name] = {}
 			keys = out[name]
 			continue
-		if keys == null:
-			return null  # a key before any section: the writers write none
 		var key: Variant = _key()
-		if key == null:
-			return null
-		_skip_space(false)
-		if _i >= _n or _s[_i] != "=":
-			return null
+		if key != null:
+			_skip_blank()
+		if key == null or _s.unicode_at(_i) != 61:
+			_i = _resync(at)
+			continue
 		_i += 1
-		while _i < _n and (_s[_i] == " " or _s[_i] == "\t"):
-			_i += 1
+		_skip_blank()
 		var from := _i
 		var end := _value_end(from)
 		if end >= 0 and _tail_ok(end):
 			var text := _s.substr(from, end - from)
 			var v: Variant = str_to_var(text)
 			if _same(v, text):
-				(keys as Dictionary)[key] = v
+				if not (key as String).contains(BAD_CHAR) and not text.contains(BAD_CHAR):
+					(keys as Dictionary)[key] = v
 				_i = end
 				continue
-		push_warning("Settings value of %s could not be read: dropped." % key)
+		_dropped += 1
+		if _dropped <= MAX_WARNINGS:
+			push_warning("Settings value of %s could not be read: dropped." % key)
 		_i = _resync(from)
-	return null
+	return out
+
+
+## UTF-8 bytes as text, each invalid sequence turned into U+FFFD without a
+## message; null past MAX_INVALID of them.
+static func _decode(b: PackedByteArray) -> Variant:
+	var ascii := b.get_string_from_ascii()
+	if ascii.length() == b.size() and RegEx.create_from_string("[^\\x00-\\x7F]").search(ascii) == null:
+		return ascii
+	var out := PackedByteArray()
+	var start := 0
+	var bad := 0
+	var i := 0
+	var n := b.size()
+	while i < n:
+		var c := b[i]
+		if c < 0x80 and c != 0:
+			i += 1
+			continue
+		var len := _seq_len(b, i, n) if c >= 0x80 else 0
+		if len > 0:
+			i += len
+			continue
+		bad += 1
+		if bad > MAX_INVALID:
+			return null
+		out.append_array(b.slice(start, i))
+		out.append_array(PackedByteArray([0xEF, 0xBF, 0xBD]))
+		i += 1
+		start = i
+	if bad == 0:
+		return b.get_string_from_utf8()
+	out.append_array(b.slice(start))
+	return out.get_string_from_utf8()
+
+
+## The length of the valid multi-byte sequence at b[i], 0 when invalid.
+static func _seq_len(b: PackedByteArray, i: int, n: int) -> int:
+	var c := b[i]
+	var need := 0
+	var low := 0x80
+	var high := 0xBF
+	if c >= 0xC2 and c <= 0xDF:
+		need = 1
+	elif c >= 0xE0 and c <= 0xEF:
+		need = 2
+		if c == 0xE0:
+			low = 0xA0
+		elif c == 0xED:
+			high = 0x9F
+	elif c >= 0xF0 and c <= 0xF4:
+		need = 3
+		if c == 0xF0:
+			low = 0x90
+		elif c == 0xF4:
+			high = 0x8F
+	else:
+		return 0
+	if i + need >= n or b[i + 1] < low or b[i + 1] > high:
+		return 0
+	for k in range(2, need + 1):
+		if b[i + k] & 0xC0 != 0x80:
+			return 0
+	return need + 1
+
+
+## The "]" ending the section header at _i, -1 when the line is not one.
+func _header_end() -> int:
+	var end := _next_close(_i)
+	if end < _i + 2 or end >= _n:
+		return -1
+	var nl := _s.find("\n", _i)
+	if (nl >= 0 and nl < end) or not _tail_ok(end + 1):
+		return -1
+	return end
+
+
+## The next "]" at or after `p`, _n when none; the search is kept while the
+## position only moves forward, so a file costs one pass.
+func _next_close(p: int) -> int:
+	if p < _rb_from or _rb < p:
+		_rb = _s.find("]", p)
+		if _rb < 0:
+			_rb = _n
+		_rb_from = p
+	return _rb
 
 
 ## The end of the value at `from`, or -1 when it is not a built-in value.
@@ -110,41 +222,48 @@ func _value_end(from: int) -> int:
 ## The value's type tag ("" when it is not acceptable), _i moved past it.
 func _val(depth: int) -> String:
 	_count += 1
-	if _count > MAX_ENTRIES or depth > MAX_DEPTH:
+	_work += 3
+	if _count > MAX_ENTRIES or depth > MAX_DEPTH or _work > MAX_WORK:
 		return ""
 	_skip_space(false)
 	if _i >= _n:
 		return ""
-	var c := _s[_i]
-	if c == "\"":
+	var c := _s.unicode_at(_i)
+	if c == 34:
 		return "String" if _quoted() else ""
-	if c == "&":
-		if _i + 1 < _n and _s[_i + 1] == "\"":
+	if c == 38:
+		if _s.unicode_at(_i + 1) == 34:
 			_i += 1
 			return "StringName" if _quoted() else ""
 		return ""
-	if c == "[" or c == "{":
+	if c == 91 or c == 123:
 		return _container(c, depth)
-	if c == "-" or (c >= "0" and c <= "9"):
+	if c == 45 or (c >= 48 and c <= 57):
 		return _number()
-	if c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z"):
+	if c == 95 or (c >= 97 and c <= 122) or (c >= 65 and c <= 90):
 		return _word(depth)
 	return ""
 
 
 func _number() -> String:
 	var start := _i
-	while _i < _n and _s[_i] in "0123456789+-.eE":
-		_i += 1
+	var stop := mini(_n, _i + 64)
+	while _i < stop:
+		var c := _s.unicode_at(_i)
+		if (c >= 48 and c <= 57) or c == 43 or c == 45 or c == 46 or c == 69 or c == 101:
+			_i += 1
+		else:
+			break
+	_work += _i - start
 	var t := _s.substr(start, _i - start)
 	if t.is_valid_int():
-		return "int" if _fits_int64(t) else ""
+		return "int" if t.length() < 19 or _fits_int64(t) else ""
 	return "float" if t.is_valid_float() else ""
 
 
-func _container(open: String, depth: int) -> String:
+func _container(open: int, depth: int) -> String:
 	_i += 1
-	var close := "]" if open == "[" else "}"
+	var close := 93 if open == 91 else 125
 	var ks := PackedStringArray()
 	var vs := PackedStringArray()
 	_skip_space(false)
@@ -154,9 +273,9 @@ func _container(open: String, depth: int) -> String:
 			if t == "":
 				return ""
 			ks.append(t)
-			if open == "{":
+			if open == 123:
 				_skip_space(false)
-				if not _eat(":"):
+				if not _eat(58):
 					return ""
 				t = _val(depth + 1)
 				if t == "":
@@ -165,20 +284,17 @@ func _container(open: String, depth: int) -> String:
 			_skip_space(false)
 			if _eat(close):
 				break
-			if not _eat(","):
+			if not _eat(44):
 				return ""
 	_ktags = ks
 	_vtags = vs
-	return "Array" if open == "[" else "Dictionary"
+	return "Array" if open == 91 else "Dictionary"
 
 
 ## A form name with its arguments; a typed Array[T] or Dictionary[K, V] must
 ## hold only elements of those types, which the engine would log otherwise.
 func _word(depth: int) -> String:
-	var start := _i
-	while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
-		_i += 1
-	var w := _s.substr(start, _i - start)
+	var w := _name()
 	match w:
 		"null":
 			return "Nil"
@@ -186,19 +302,19 @@ func _word(depth: int) -> String:
 			return "bool"
 		"inf", "inf_neg", "nan":
 			return "float"
-	if not w in FORMS:
+	if not FORM_SET.has(w):
 		return ""
 	var types := PackedStringArray()
-	if (w == "Array" or w == "Dictionary") and _i < _n and _s[_i] == "[":
+	if (w == "Array" or w == "Dictionary") and _s.unicode_at(_i) == 91:
 		types = _types()
 		if types.size() != (1 if w == "Array" else 2):
 			return ""
-	if not _eat("("):
+	if not _eat(40):
 		return ""
 	_skip_space(false)
 	if not types.is_empty():
-		var open := "[" if w == "Array" else "{"
-		if _i >= _n or _s[_i] != open or _val(depth + 1) == "":
+		var open := 91 if w == "Array" else 123
+		if _s.unicode_at(_i) != open or _val(depth + 1) == "":
 			return ""
 		for t in _ktags:
 			if types[0] != "Variant" and t != types[0]:
@@ -207,15 +323,15 @@ func _word(depth: int) -> String:
 			if types[1] != "Variant" and t != types[1]:
 				return ""
 		_skip_space(false)
-		return w if _eat(")") else ""
-	if not _eat(")"):
+		return w if _eat(41) else ""
+	if not _eat(41):
 		while true:
 			if _val(depth + 1) == "":
 				return ""
 			_skip_space(false)
-			if _eat(")"):
+			if _eat(41):
 				break
-			if not _eat(","):
+			if not _eat(44):
 				return ""
 	_ktags = PackedStringArray()
 	_vtags = PackedStringArray()
@@ -228,35 +344,37 @@ func _types() -> PackedStringArray:
 	_i += 1
 	while out.size() < 3:
 		_skip_space(false)
-		var start := _i
-		while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
-			_i += 1
-		var t := _s.substr(start, _i - start)
-		if not (t in FORMS or t in SCALARS):
+		var t := _name()
+		if not (FORM_SET.has(t) or t in SCALARS):
 			return PackedStringArray()
 		out.append(t)
 		_skip_space(false)
-		if _eat("]"):
+		if _eat(93):
 			return out
-		if not _eat(","):
+		if not _eat(44):
 			break
 	return PackedStringArray()
 
 
 ## A bare or quoted key as ConfigFile writes it, null when it is not one.
 func _key() -> Variant:
-	if _s[_i] == "\"":
+	if _s.unicode_at(_i) == 34:
 		var from := _i
+		_work += 4
 		if not _quoted():
 			return null
 		var k: Variant = str_to_var(_s.substr(from, _i - from))
 		return k if k is String and not (k as String).is_empty() else null
 	var start := _i
-	while _i < _n:
+	var stop := mini(_n, _i + MAX_WORD)
+	while _i < stop:
 		var u := _s.unicode_at(_i)
 		if u <= 32 or u == 61 or u == 34 or u == 59:
 			break
 		_i += 1
+	_work += _i - start
+	if _i == stop and _i < _n and _s.unicode_at(_i) > 32:
+		return null  # a key never runs this long
 	return _s.substr(start, _i - start) if _i > start else null
 
 
@@ -266,14 +384,18 @@ func _quoted() -> bool:
 	var p := _i + 1
 	var q := _s.find("\"", p)
 	while q >= 0:
-		if _bs < p:
+		if _bs < p or p < _bs_from:
 			_bs = _s.find("\\", p)
 			if _bs < 0:
 				_bs = _n
+			_bs_from = p
 		var b := _bs
 		if b > q:
 			_i = q + 1
 			return true
+		_work += 1
+		if _work > MAX_WORK:
+			return false
 		if b + 1 >= _n:
 			return false
 		var e := _s[b + 1]
@@ -303,19 +425,31 @@ func _hex_code(hex: String) -> int:
 ## True when the rest of the line after `at` is blank or a ; comment.
 func _tail_ok(at: int) -> bool:
 	var j := at
-	while j < _n and (_s[j] == " " or _s[j] == "\t" or _s[j] == "\r"):
-		j += 1
-	return j >= _n or _s[j] == "\n" or _s[j] == ";"
+	while j < _n:
+		var c := _s.unicode_at(j)
+		if c == 32 or c == 9 or c == 13:
+			j += 1
+		else:
+			_work += j - at
+			return c == 10 or c == 59
+	_work += j - at
+	return true
 
 
 ## The start of the next line after `from` that opens a section or holds a
 ## key and "=", else _n. ConfigFile writes each entry from a line of its own.
 func _resync(from: int) -> int:
 	var nl := _s.find("\n", from)
-	while nl >= 0:
+	while nl >= 0 and nl < _n and _work <= MAX_WORK:
+		_work += 2
 		var at := nl + 1
+		var c := _s.unicode_at(at) if at < _n else 0
+		if c == 10 or c == 59:
+			nl = _s.find("\n", at)
+			continue
 		_i = at
-		_skip_space(false)
+		if c != 91:
+			_skip_space(false)
 		if _i < _n and _opens_entry():
 			return at
 		nl = _s.find("\n", at)
@@ -323,20 +457,21 @@ func _resync(from: int) -> int:
 
 
 func _opens_entry() -> bool:
-	if _s[_i] == "[":
-		var end := _s.find("]", _i)
-		var nl := _s.find("\n", _i)
-		return end >= _i + 2 and (nl < 0 or nl > end) and _tail_ok(end + 1)
+	if _s.unicode_at(_i) == 91:
+		return _header_end() >= 0
 	if _key() == null:
 		return false
-	_skip_space(false)
-	return _i < _n and _s[_i] == "="
+	_skip_blank()
+	return _s.unicode_at(_i) == 61
 
 
 ## True when `v`, built from `text`, prints back as `text` (spaces apart).
 func _same(v: Variant, text: String) -> bool:
 	var back := var_to_str(v)
-	return back == text or _squash(back) == _squash(text)
+	if back == text:
+		return true
+	_work += text.length() * 2
+	return _work <= MAX_WORK and _squash(back) == _squash(text)
 
 
 ## `t` without whitespace outside its strings.
@@ -365,18 +500,43 @@ static func _squash(t: String) -> String:
 
 
 func _skip_space(comments: bool) -> void:
-	while _i < _n:
-		if _s.unicode_at(_i) <= 32:
+	while _i < _n and _work <= MAX_WORK:
+		var c := _s.unicode_at(_i)
+		if c <= 32:
 			_i += 1
-		elif comments and _s[_i] == ";":
+			_work += 1
+		elif comments and c == 59:
 			var nl := _s.find("\n", _i)
-			_i = _n if nl < 0 else nl + 1
+			_i = _n if nl < 0 or nl >= _n else nl + 1
 		else:
 			return
 
 
-func _eat(c: String) -> bool:
-	if _i < _n and _s[_i] == c:
+func _skip_blank() -> void:
+	while _i < _n and _work <= MAX_WORK:
+		var c := _s.unicode_at(_i)
+		if c != 32 and c != 9:
+			return
+		_i += 1
+		_work += 1
+
+
+## The identifier at _i (letters, digits, _), _i moved past it.
+func _name() -> String:
+	var start := _i
+	var stop := mini(_n, _i + 40)
+	while _i < stop:
+		var c := _s.unicode_at(_i)
+		if c == 95 or (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57):
+			_i += 1
+		else:
+			break
+	_work += _i - start
+	return _s.substr(start, _i - start)
+
+
+func _eat(c: int) -> bool:
+	if _i < _n and _s.unicode_at(_i) == c:
 		_i += 1
 		return true
 	return false

@@ -919,14 +919,14 @@ func _settings_cases() -> void:
 	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
 		var bp := _root.path_join("utf8.cfg")
 		var bw := FileAccess.open(bp, FileAccess.WRITE)
-		bw.store_buffer("[plugin.a]\nk=\"".to_utf8_buffer() + bytes + "\"\n".to_utf8_buffer())
+		bw.store_buffer("[plugin.a]\nk=\"".to_utf8_buffer() + bytes + "\"\n[sound]\nmusic=0\n".to_utf8_buffer())
 		bw.close()
 		var bs := GameSettings.new()
 		bs.path = bp
 		bs.load_file()
-		_check(g, "settings.cfg of invalid UTF-8 %s is set aside" % bytes.hex_encode(), FileAccess.file_exists(bp + ".bad") and bs.music() == 1)
+		_check(g, "settings.cfg of invalid UTF-8 %s loses only its entry" % bytes.hex_encode(), not FileAccess.file_exists(bp + ".bad") and bs.music() == 0 and not bs.has_value("plugin.a", "k"))
 		_check(g, "no engine error from invalid UTF-8", errors_logged() == errors)
-		DirAccess.remove_absolute(bp + ".bad")
+		DirAccess.remove_absolute(bp)
 
 	# every built-in type a plugin can save keeps its value and type
 	var all := {
@@ -1098,6 +1098,87 @@ func _settings_cases() -> void:
 	_check(g, "a 40 deep Array reads back", db.plugin_option("a", "deep") == deep)
 	_check(g, "a 70 deep Dictionary is dropped alone", not db.has_value("plugin.a", "deeper") and db.plugin_option("a", "plain") == 3 and not FileAccess.file_exists(dp + ".bad"))
 	_check(g, "no engine error from nesting", errors_logged() == errs)
+	_settings_damage_cases(g)
+
+
+## One damaged value never moves the file aside or hides later keys; a scan
+## is linear; invalid UTF-8 costs only the entries that hold it.
+func _settings_damage_cases(g: String) -> void:
+	var gs := "[plugin.a]\nbefore=1\nk=\"abc\ns=\"\nleading\"\nafter=7\n"
+	var r: Variant = SettingsText.parse(gs)
+	var a: Dictionary = r.get("plugin.a", {}) if r is Dictionary else {}
+	_check(g, "a string split by a newline costs no other key", r is Dictionary and a.get("before") == 1 and a.get("after") == 7)
+	var sp := _root.path_join("split.cfg")
+	var sw := FileAccess.open(sp, FileAccess.WRITE)
+	sw.store_string(gs)
+	sw.close()
+	var ss := GameSettings.new()
+	ss.path = sp
+	ss.load_file()
+	_check(g, "a string split by a newline is not set aside", not FileAccess.file_exists(sp + ".bad") and ss.plugin_option("a", "after") == 7)
+	var junk: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n[x y\n;c\nfoo bar\n[b] z\n=3\nafter=7\nk=1 2\nlast=8\n")
+	a = junk.get("plugin.a", {}) if junk is Dictionary else {}
+	_check(g, "junk lines are skipped to the next entry", junk is Dictionary and a.get("before") == 1 and a.get("after") == 7 and a.get("last") == 8 and not a.has("k"))
+	var sweep := true
+	var written := GameSettings.new()
+	written.path = _root.path_join("sweep.cfg")
+	written.set_music(0)
+	written.set_plugin_option("a", "s", "x \"y\"\nz")
+	written.set_plugin_option("a", "d", {"k": [1, 2], 3: INF})
+	written.set_plugin_option("a", "v", Vector2(1.5, 2))
+	var wf := FileAccess.open(written.path, FileAccess.READ)
+	var wt := wf.get_as_text()
+	wf.close()
+	for at in wt.length():
+		for dam in [wt.substr(0, at) + wt.substr(at + 1), wt.substr(0, at) + "\"" + wt.substr(at), wt.substr(0, at) + "\n" + wt.substr(at)]:
+			sweep = sweep and SettingsText.parse(dam) is Dictionary
+	_check(g, "no single damage of a written file is unreadable", sweep)
+	var esc: Variant = SettingsText.parse("[plugin.a]\n\"k=eq\"=\n\"k\\\"q\"=3\nafter=7\n")
+	a = esc.get("plugin.a", {}) if esc is Dictionary else {}
+	_check(g, "a quoted key with an escape survives a rescan", a.get("k\"q") == 3 and a.get("after") == 7)
+	var errs := errors_logged()
+	var bad := "[plugin.a]\nbefore=1\nk=\"a".to_utf8_buffer() + PackedByteArray([0xFF, 0xC0, 0x80]) + "b\"\nj=\"ok\"\n\u00e9=\"\u00e9\"\nafter=7\n[plugin.pl\u00e9]\nz=1\n".to_utf8_buffer() + PackedByteArray([0xED, 0xA0, 0x80]) + "=2\nw=3\n".to_utf8_buffer()
+	var up := _root.path_join("utf8_one.cfg")
+	var uw := FileAccess.open(up, FileAccess.WRITE)
+	uw.store_buffer(bad)
+	uw.close()
+	var us := GameSettings.new()
+	us.path = up
+	us.load_file()
+	_check(g, "invalid UTF-8 in one value costs only its entry", not FileAccess.file_exists(up + ".bad") and us.plugin_option("a", "before") == 1 and not us.has_value("plugin.a", "k") and us.plugin_option("a", "j") == "ok" and us.plugin_option("a", "\u00e9") == "\u00e9" and us.plugin_option("a", "after") == 7 and us.has_value("plugin.pl\u00e9", "z") and us.has_value("plugin.pl\u00e9", "w"))
+	_check(g, "no engine error from invalid UTF-8 in a value", errors_logged() == errs)
+	var many := PackedByteArray()
+	many.resize(SettingsText.MAX_INVALID + 10)
+	many.fill(0xFF)
+	var mp := _root.path_join("utf8_many.cfg")
+	var mw := FileAccess.open(mp, FileAccess.WRITE)
+	mw.store_buffer("[plugin.a]\nk=1\n".to_utf8_buffer() + many)
+	mw.close()
+	var t0 := Time.get_ticks_msec()
+	var ms := GameSettings.new()
+	ms.path = mp
+	ms.load_file()
+	_check(g, "a file of masses of invalid bytes is set aside quickly", FileAccess.file_exists(mp + ".bad") and Time.get_ticks_msec() - t0 < 2000)
+	var worst := {
+		"[": "[\n".repeat(3900000),
+		"k=( then [": "k=(\n" + "[\n".repeat(3900000),
+		"k=\" then [a": "k=\"\n" + "[a\n".repeat(2600000),
+		"quoted keys": "\"k\\\"\n".repeat(1200000),
+		"k=[": "k=[\n".repeat(1500000),
+		"k=\"x\" y": "k=\"x\" y\n".repeat(900000),
+		"k=1": "k=1\n".repeat(2000000),
+		"=": "=\n".repeat(4000000),
+		"spaces": "k=" + " ".repeat(7900000),
+		"digits": "k=" + "1".repeat(7900000),
+		"escapes": "k=\"" + "\\\\".repeat(3900000) + "\"",
+		"[1,": "k=[" + "1,".repeat(3900000),
+	}
+	for name: String in worst:
+		var text: String = worst[name]
+		var started := Time.get_ticks_msec()
+		var timed: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + text + "\nafter=7\n")
+		var took := Time.get_ticks_msec() - started
+		_check(g, "a %d byte file of %s lines reads in %d ms" % [text.length(), name, took], timed is Dictionary and took < 2000)
 
 
 ## Refused files report with a warning, never an engine error, and a file
