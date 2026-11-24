@@ -88,7 +88,7 @@ or off. The game then removes the old keys, so the copy happens once.
 ## [options]
 
 Each key is an option: a Dictionary with `type`, `label` and `default`. `label` defaults to the
-key. The plugin's settings screen shows the options in the order written.
+key and has at most 64 characters (more are cut). The plugin's settings screen shows the options in the order written.
 
 ```ini
 [options]
@@ -101,7 +101,7 @@ look={"type": "choice", "label": "Puddles", "choices": ["Dark", "Light"], "defau
 | Type | Keys | Default when `default` is missing |
 |---|---|---|
 | `"bool"` | `default`: true or false | false. A default that is not true or false leaves the option out. |
-| `"choice"` | `choices`: a list of texts. `default`: one of them. The value is the text. | The first choice. A default not among the choices also becomes the first choice. |
+| `"choice"` | `choices`: a list of texts of at most 64 characters each, at most 256 (more are left off). `default`: one of them. The value is the text. | The first choice. A default not among the choices also becomes the first choice. |
 | `"int"` | `min` and `max`: whole numbers (or their text) up to 2^50, min <= max. `step`: a whole number, default 1. `default`: in the range. | `min`. A default out of range is clamped. |
 
 The optional `race` key, true or false, says whether the option changes the race. Without it, every
@@ -111,7 +111,7 @@ layer, a sim reason, or track pieces. The game records a race option's value in 
 ([options.md](options.md)).
 
 The game leaves out an option it cannot read, with a warning. Examples are an option without a
-type, a choice without choices, an int without `min` and `max` or with a `step` that is no whole number, and a bool or `race` that is not
+type, a choice without choices, an int without `min` and `max` or with a `step` that is no whole number, a choice over 64 characters, and a bool or `race` that is not
 true or false. A plugin can also declare options from code with `declare_option`.
 
 Keys and controller buttons are not options. A plugin adds an action ([input.md](input.md)), and the

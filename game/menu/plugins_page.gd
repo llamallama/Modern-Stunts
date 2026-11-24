@@ -92,7 +92,7 @@ static func fit(font: GameFont, label: String) -> String:
 	for c in ["[", "]", "{", "}", "@"]:
 		label = label.replace(c, " ")
 	var cut := label.length() > LABEL_WIDTH
-	label = label.left(LABEL_WIDTH)  # a glyph is at least a pixel wide
+	label = label.left(LABEL_WIDTH)  # bounds the work; a glyph can be 0 wide
 	if not cut and font.text_width(label) <= LABEL_WIDTH:
 		return label
 	var lo := 1  # the longest prefix that fits with "...", by bisection

@@ -129,12 +129,23 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
 
+const MAX_DESCRIPTION := 2048
+
+
 ## locate_text_res: text resource "e" + id of `res`.
 static func text(res: ResFile, id: String) -> String:
 	if res == null:
 		return ""
 	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
 	return bytes.get_string_from_ascii()
+
+
+## The lines of a description: the texts ended by "]" (text after the last
+## "]" is never drawn). The first MAX_DESCRIPTION characters count.
+static func bracket_lines(description: String) -> PackedStringArray:
+	var parts := description.left(MAX_DESCRIPTION).split("]")
+	parts.remove_at(parts.size() - 1)
+	return parts
 
 
 ## ported_stuntsmain_'s loop from _do_intro on. Returns when the player quits.

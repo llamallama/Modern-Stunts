@@ -193,8 +193,9 @@ func add_option(key: String, spec: Dictionary) -> String:
 			var choices := _list(spec.get("choices", []))
 			if choices.size() > MAX_CHOICES:
 				choices.resize(MAX_CHOICES)
-			for i in choices.size():
-				choices[i] = choices[i].left(MAX_LABEL)
+			for choice in choices:
+				if choice.length() > MAX_LABEL:
+					return "has a choice over %d characters" % MAX_LABEL
 			if choices.is_empty():
 				return "has no choices"
 			out["choices"] = choices
