@@ -65,16 +65,11 @@ func run(config: Dictionary) -> void:
 			var description := Menus.text(opp_res, "des") if opp_res != null else Menus.text(misc, "rac")
 			if type == HUMAN:
 				description = str(entry["text"])
-			var line := ""
 			var y := 0
-			for c in description:
-				if c == "]":
-					if line != "":
-						wnd.text(fontn, line, 0x0C, y + 0x21, 0)
-					line = ""
-					y += fontn.height()
-				else:
-					line += c
+			for line in Menus.bracket_lines(description):
+				if line != "":
+					wnd.text(fontn, line, 0x0C, y + 0x21, 0)
+				y += fontn.height()
 		if blitted != selected:
 			blitted = selected
 			await screen.blit_to_video(wnd, first_blit)

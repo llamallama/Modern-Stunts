@@ -22,14 +22,14 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	# the box's size: the widest line (at least 32) and the lines' heights
 	var w := 32
 	var h := 0
-	var buf := ""
+	var buf := PackedByteArray()  # appended to, never concatenated
 	for c in chars:
 		if c == 0x5D or c == 0x7D:  # ] }
-			w = maxi(w, font.text_width(buf))
-			buf = ""
+			w = maxi(w, font.text_width(buf.get_string_from_ascii()))
+			buf.clear()
 			h += line_h if c == 0x5D else 4
 		else:
-			buf += char(c)
+			buf.append(c)
 	w = (w + 24) & ~7
 	if x == -1:
 		x = _trunc_half(320 - w) & ~7
@@ -50,7 +50,7 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	video.frame(x - 4, y - 4, x + w + 4, y + h + 4, border)
 	video.reset_clip()
 	# the text up to the first button
-	buf = ""
+	buf.clear()
 	var line := 1
 	var fields := 0
 	var i := 0
@@ -59,17 +59,17 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 		if c == 0x5B:  # [
 			break
 		if c == 0x5D or c == 0x7D:
-			video.text(font, buf, x, y + line, DIALOG_FNT_COLOUR, BACK_COLOUR)
-			buf = ""
+			video.text(font, buf.get_string_from_ascii(), x, y + line, DIALOG_FNT_COLOUR, BACK_COLOUR)
+			buf.clear()
 			line += line_h if c == 0x5D else 4
 		elif c == 0x40:  # @
 			if kind == 3:
-				extra[fields] = font.text_width(buf) + x
+				extra[fields] = font.text_width(buf.get_string_from_ascii()) + x
 				extra[fields + 1] = y + line
 				fields += 2
-			buf += " "
+			buf.append(0x20)
 		else:
-			buf += char(c)
+			buf.append(c)
 		i += 1
 	# the buttons: where each starts (after "["), its length and rectangle
 	var starts: Array[int] = []
@@ -81,25 +81,25 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	while i < chars.size() and chars[i] == 0x5B:
 		i += 1
 		starts.append(i)
-		bx1.append(font.text_width(buf) + x)
+		bx1.append(font.text_width(buf.get_string_from_ascii()) + x)
 		by1.append(y + line)
 		by2.append(y + line + line_h)
 		var count := 0
-		buf += " "
+		buf.append(0x20)
 		var bw := 0
 		while i < chars.size() and chars[i] != 0 and chars[i] != 0x5B:
 			var c := chars[i]
 			if c == 0x5D or c == 0x7D:
-				bw = font.text_width(buf)
-				buf = ""
+				bw = font.text_width(buf.get_string_from_ascii())
+				buf.clear()
 				line += line_h if c == 0x5D else 3
 			else:
-				buf += char(c)
+				buf.append(c)
 				count += 1
 			i += 1
 		lengths.append(count)
 		if bw == 0:
-			bw = font.text_width(buf)
+			bw = font.text_width(buf.get_string_from_ascii())
 		bx2.append(bx1[-1] + bw)
 	var n := starts.size()
 	if n > 2 and bx1[0] == bx1[1] and bx1[1] == bx1[2]:

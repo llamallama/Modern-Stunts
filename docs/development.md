@@ -29,7 +29,7 @@ All checks run headless in the Godot container against the original's game folde
 
 | Command | What it checks |
 |---|---|
-| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code, plus the plugin checks. The default run takes minutes, and `full` takes hours. |
+| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code, plus the plugin checks and the hostile file checks, `test_bad_files` and `test_attacks`. The default run takes minutes, and `full` takes hours. |
 | `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`, `PLUGINS=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps, with no plugins, or through the plugin code with none registered. The script downloads the dumps on first use. All replays must match. |
 | `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures. `tools/compare_pictures.sh A B` compares two builds. |
 | `tools/screen_check.sh BUILD` | Checks that the real window keeps changing through the title, intro and menus, and that closing the window logs no script error. |

@@ -28,6 +28,7 @@ func _init() -> void:
 	_refusal_cases()
 	_replay2_cases()
 	_caps2_cases()
+	await _name_cases()
 
 	_settings_cases()
 
@@ -1360,4 +1361,75 @@ func _caps2_cases() -> void:
 	_check(g, "eval: a file one byte over is absent", EvalScreen.on_disk_track(over).is_empty())
 	_check(g, "GameFiles.read: a file over MAX_SIZE is empty", GameFiles.read(huge).is_empty())
 	_check(g, "GameFiles.read: a file of MAX_SIZE is read", GameFiles.read(limit).size() == Pack.MAX_SIZE)
+	_check(g, "no engine error was logged", errors_logged() == errors)
+
+
+## Long texts from plugin.cfg: capped when read, and fitted in linear time.
+func _name_cases() -> void:
+	var g := "names"
+	var dir := _root.path_join("names")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var big := "x".repeat(150000)
+	var cfg := dir.path_join("plugin.cfg")
+	var f := FileAccess.open(cfg, FileAccess.WRITE)
+	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\napi=1\nname=\"%s\"\nversion=\"%s\"\ndescription=\"%s\"\n[options]\nk={\"type\":\"choice\",\"label\":\"%s\",\"choices\":[\"a\",\"b\"]}\nj={\"type\":\"choice\",\"choices\":[\"%s\",\"b\"]}\n" % [big, big, big, big, big])
+	f.close()
+	var errors := errors_logged()
+	var info := PluginInfo.read(cfg, "x")
+	_check(g, "a 150000 character name is cut", info.name.length() == PluginInfo.MAX_NAME)
+	_check(g, "a 150000 character version is cut", info.version.length() == PluginInfo.MAX_VERSION)
+	_check(g, "a 150000 character description is cut", info.description.length() == PluginInfo.MAX_DESCRIPTION)
+	var spec := info.option_spec("k")
+	_check(g, "an option label is cut", not spec.is_empty() and str(spec["label"]).length() == PluginInfo.MAX_LABEL)
+	_check(g, "a choice over the limit drops its option", info.option_spec("j").is_empty())
+	_check(g, "a choice keeps its full value", spec["choices"] == PackedStringArray(["a", "b"]))
+	_choice_cases(dir)
+	var font := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
+	if font == null:
+		_check(g, "FONTN.FNT loads", false)
+		return
+	var start := Time.get_ticks_msec()
+	var shown := PluginsPage.fit(font, "y".repeat(1 << 20))
+	_check(g, "fit of a 1 MB name takes under 50 ms", Time.get_ticks_msec() - start < 50)
+	_check(g, "fit of a 1 MB name still fits", font.text_width(shown) <= PluginsPage.LABEL_WIDTH and shown.ends_with("..."))
+	_check(g, "fit keeps a short name", PluginsPage.fit(font, "Boost 1.0") == "Boost 1.0")
+	await _text_cases(font)
+	_check(g, "no engine error was logged", errors_logged() == errors)
+
+
+## Choices that differ only past the label limit, and one at it.
+func _choice_cases(dir: String) -> void:
+	var g := "names"
+	var near := "x".repeat(PluginInfo.MAX_LABEL)
+	var many := []
+	for i in PluginInfo.MAX_CHOICES + 5:
+		many.append("c%d" % i)
+	var info := PluginInfo.new()
+	var twins := {"type": "choice", "choices": [near + "1", near + "2"]}
+	_check(g, "choices alike up to the limit are not made equal", info.add_option("t", twins) != "" and info.option_spec("t").is_empty())
+	_check(g, "a choice of the limit is kept whole", info.add_option("m", {"type": "choice", "choices": [near]}) == "" and info.option_spec("m")["choices"][0] == near)
+	_check(g, "choices over the count are cut", info.add_option("n", {"type": "choice", "choices": many}) == "" and info.option_spec("n")["choices"].size() == PluginInfo.MAX_CHOICES)
+
+
+## Long opponent, description and dialog texts are handled in linear time.
+func _text_cases(font: GameFont) -> void:
+	var g := "names"
+	var errors := errors_logged()
+	var word := "w".repeat(Pack.MAX_SIZE)
+	var start := Time.get_ticks_msec()
+	var lines := EvalScreen.wrap_words([word, word, word], font, 200)
+	_check(g, "a 640000 character opponent word wraps in under 500 ms", Time.get_ticks_msec() - start < 500)
+	_check(g, "a long word is cut", lines.size() > 0 and lines[0].length() <= EvalScreen.MAX_SAID)
+	_check(g, "a short text stays a line", EvalScreen.wrap_words(["Hello there"], font, 1000) == PackedStringArray(["Hello there"]))
+	_check(g, "a narrow width puts each word on its line", EvalScreen.wrap_words(["Hello there"], font, 1) == PackedStringArray(["", "Hello", "there"]))
+	start = Time.get_ticks_msec()
+	var rows := Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2))
+	_check(g, "a long description is cut to its lines", Time.get_ticks_msec() - start < 500 and rows.size() <= Menus.MAX_DESCRIPTION)
+	_check(g, "text after the last bracket is not a line", Menus.bracket_lines("a]b]c") == PackedStringArray(["a", "b"]))
+	var screen := MenuScreen.new()
+	screen.font = font
+	screen.input = InputRouter.new()
+	start = Time.get_ticks_msec()
+	await Dialog.show(screen, 0, false, word, -1, -1, Dialog.BORDER_COLOUR)
+	_check(g, "a 640000 character dialog line draws in under 1 s", Time.get_ticks_msec() - start < 1000)
 	_check(g, "no engine error was logged", errors_logged() == errors)
