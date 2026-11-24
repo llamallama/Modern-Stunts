@@ -354,8 +354,12 @@ func _low_escape() -> int:
 		return -1
 	var want := 4 if e == "\\u" else 6
 	var hex := _s.substr(_i + 2, want)
-	if hex.length() != want or not hex.is_valid_hex_number():
+	if hex.length() != want:
 		return -1
+	for k in want:
+		var c := hex.unicode_at(k)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
+			return -1
 	var v := hex.hex_to_int()
 	if v < 0xDC00 or v > 0xDFFF:
 		return -1
