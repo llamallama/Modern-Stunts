@@ -7,10 +7,18 @@
           {
             "type": "command",
             "if": "Bash(git merge *)",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/merge_review.py\"",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/code_review.py\"",
             "timeout": 900,
             "onFailure": "block",
-            "statusMessage": "Reviewing the merge for hacks and workarounds"
+            "statusMessage": "Reviewing the merge"
+          },
+          {
+            "type": "command",
+            "if": "Bash(git commit *)",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/code_review.py\"",
+            "timeout": 900,
+            "onFailure": "block",
+            "statusMessage": "Reviewing the commit"
           }
         ]
       }
