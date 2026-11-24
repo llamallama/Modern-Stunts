@@ -35,7 +35,7 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 
 An archive is mounted only when every entry is under `plugins/<folder>/` with a clean path (no empty
 or dot parts, no backslash, colon or leading slash, nothing the engine's path clean-up would change), no two folders in it differ only in case, no name is both a folder entry and a file, no folder entry is empty, and no folder matches one of the game or of an earlier archive, ignoring
-case. A `.pck` must be pack format 2, 3 or 4, made by this engine version or an older one, with no flag
+case. A `.pck` must be pack format 4, made by this engine version or an older one, with no flag
 set but the relative file base, and no repeated, NUL or non-UTF-8
 name. A `.zip` must have one consistent directory: its end record, central entries and local headers
 agree, no name repeats, none is longer than 255 bytes, and none is encrypted. It may not carry

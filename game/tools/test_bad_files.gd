@@ -640,7 +640,8 @@ func _pck_cases() -> void:
 	var far := raw.duplicate()
 	far.encode_u64(32, 1 << 40)
 	variants["the directory far past the end"] = far
-	for field: Array in [["engine 9.0", 8, 9], ["engine 4.99", 12, 99], ["the sparse flag", 20, 4]]:
+	for field: Array in [["engine 9.0", 8, 9], ["engine 4.99", 12, 99], ["the sparse flag", 20, 4],
+			["pack format 2", 4, 2], ["pack format 3", 4, 3], ["pack format 5", 4, 5]]:
 		var changed := raw.duplicate()
 		changed.encode_u32(field[1], field[2])
 		variants[field[0]] = changed

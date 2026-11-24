@@ -1131,7 +1131,7 @@ static func mounts_as_named(name: String, zip: bool) -> bool:
 
 
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
-## (a .pck must be pack format 2, 3 or 4, made by this engine or older,
+## (a .pck must be pack format 4, made by this engine or older,
 ## with no flag but the relative file base).
 static func archive_files(file: String) -> Variant:
 	if file.get_extension().to_lower() == "zip":
@@ -1166,13 +1166,9 @@ static func archive_files(file: String) -> Variant:
 	var file_base := f.get_64()
 	if file_base > 1 << 60:
 		return null
-	if version == 3 or version == 4:
-		f.seek(f.get_64())  # the directory
-	elif version == 2:
-		for i in 16:
-			f.get_32()  # reserved
-	else:
-		return null
+	if version != 4:
+		return null  # Godot 4.7 writes pack format 4 only
+	f.seek(f.get_64())  # the directory
 	if pack_flags & ~2 != 0:
 		return null  # encrypted, or sparse (files read from disk instead)
 	var count := f.get_32()
