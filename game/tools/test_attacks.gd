@@ -395,6 +395,7 @@ func _zip_cases() -> void:
 	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
 	_pck_hostile_cases()
 	_zip_folder_cases()
+	_zip_phantom_cases()
 
 
 ## A zip of `names` (a trailing slash is a folder entry as written).
@@ -458,6 +459,36 @@ func _zip_folder_cases() -> void:
 	var cl: Variant = PluginHost.archive_files(clash)
 	_check(g, "a folder and a file of one name", cl == null or PluginHost.archive_problem(cl) != "")
 	_check(g, "folder and file entries of one name, listed", PluginHost.archive_problem(PackedStringArray(["plugins/z/x/", "plugins/z/x"])) != "")
+
+
+## Phantom files and unclean paths must not pass as plugin files.
+func _zip_phantom_cases() -> void:
+	var g := "zip"
+	var lone := PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/main.gd/"])
+	_check(g, "a lone folder entry", PluginHost.archive_problem(lone) != "")
+	_check(g, "a folder entry holding a file is fine", PluginHost.archive_problem(PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/d/", "plugins/zm/d/a"])) == "")
+	var work := _root.path_join("zphan")
+	DirAccess.make_dir_recursive_absolute(work)
+	var zip := work.path_join("p.zip")
+	_zip_named(zip, ["plugins/zm/plugin.cfg", "plugins/zm/main.gd/"])
+	_check(g, "a mounted lone folder entry", ProjectSettings.load_resource_pack(zip, false))
+	var main := "res://plugins/zm/main.gd"
+	_check(g, "the engine opens a phantom as a file", FileAccess.file_exists(main))
+	PluginHost.phantoms[main] = true
+	_check(g, "a phantom entry script is no file", not PluginHost.plugin_file_exists(main))
+	_check(g, "a real file is a file", PluginHost.plugin_file_exists("res://plugins/zm/plugin.cfg"))
+	_check(g, "a path with a dot part is no file", not PluginHost.plugin_file_exists("res://plugins/zm/./plugin.cfg"))
+	_check(g, "a path with a dot-dot part is no file", not PluginHost.plugin_file_exists("res://plugins/x/../zm/plugin.cfg"))
+	_check(g, "a folder is no file", not PluginHost.plugin_file_exists(work))
+	var datas := ["./data", "data/.", "x/../data", "data//", "data/", "", "/abs", "res://x", "a\\b", "../data", "a:b"]
+	for bad: String in datas:
+		for key in ["data", "data_below"]:
+			var dir := _root.path_join("zdata_" + str((key + bad).hash()))
+			DirAccess.make_dir_recursive_absolute(dir)
+			var w := FileAccess.open(dir.path_join("plugin.cfg"), FileAccess.WRITE)
+			w.store_string("[plugin]\nid=\"zd\"\nentry=\"m.gd\"\napi=1\n%s=[%s]\n" % [key, JSON.stringify(bad)])
+			w.close()
+			_check(g, "%s %s in plugin.cfg" % [key, JSON.stringify(bad)], PluginInfo.read(dir.path_join("plugin.cfg"), dir).problem != "")
 
 
 ## Entry names the engine would mount away from where they are listed.

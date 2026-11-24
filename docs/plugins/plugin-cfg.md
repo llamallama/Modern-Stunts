@@ -29,12 +29,12 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `default_on` | | `true` | With `false`, a plugin found stays off until the player switches it on on the Plugins page. Every shipped plugin but `wide_dash` sets it. |
 | `takes_over` | | `{}` | Settings of an older plugin to take over once. See [takes_over](#takes_over). |
 | `data` | | `[]` | Folders of game files put above the original's, relative to the folder of `plugin.cfg` ([data-and-services.md](data-and-services.md)). |
-| `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. |
+| `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. A `data` or `data_below` entry must be a plain relative path (no dot parts, scheme, backslash or doubled or trailing slash), else the plugin is refused. |
 
 ### Problems
 
 An archive is mounted only when every entry is under `plugins/<folder>/` with a clean path (no empty
-or dot parts, no backslash, colon or leading slash, nothing the engine's path clean-up would change), no two folders in it differ only in case, no name is both a folder entry and a file, and no folder matches one of the game or of an earlier archive, ignoring
+or dot parts, no backslash, colon or leading slash, nothing the engine's path clean-up would change), no two folders in it differ only in case, no name is both a folder entry and a file, no folder entry is empty, and no folder matches one of the game or of an earlier archive, ignoring
 case. A `.pck` must be pack format 2, 3 or 4, made by this engine version or an older one, with no flag
 set but the relative file base, and no repeated, NUL or non-UTF-8
 name. A `.zip` must have one consistent directory: its end record, central entries and local headers

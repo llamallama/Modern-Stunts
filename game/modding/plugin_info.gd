@@ -127,6 +127,8 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
+	elif not _clean_folders(info.data) or not _clean_folders(info.data_below):
+		info.problem = "a data folder in plugin.cfg is not a plain relative path"
 	else:
 		var missing := Array(info.requires).filter(func(f: String) -> bool: return not PluginHost.FEATURES.has(f))
 		if not missing.is_empty():
@@ -257,6 +259,18 @@ static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	if str(spec.get("type", "")) == "int" and (v is int or v is float):
 		return clampi(int(v), int(spec["min"]), int(spec["max"]))
 	return v if takes_value(spec, v) else spec.get("default")
+
+
+## Whether every folder is a plain relative path: no empty, dot or dot-dot
+## part, no scheme, absolute start, backslash or doubled or trailing slash.
+static func _clean_folders(folders: PackedStringArray) -> bool:
+	for f in folders:
+		if f.is_empty() or f.contains("\\") or f.contains(":") or f.begins_with("/"):
+			return false
+		for part in f.split("/"):
+			if part == "" or part == "." or part == "..":
+				return false
+	return true
 
 
 ## The entry script's path.

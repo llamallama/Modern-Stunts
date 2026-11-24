@@ -566,6 +566,7 @@ func _zip_cases() -> void:
 		DirAccess.remove_absolute(bent)
 	DirAccess.remove_absolute(root)
 	_zip_folder_case()
+	_plugin_path_cases()
 
 
 ## A zipped plugin's data folder with a chunk folder: listed, read, no error.
@@ -598,6 +599,36 @@ func _zip_folder_case() -> void:
 			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/SUB.RES/" + f))
 		GameFiles.clear_plugins()
 		return out if n == 2 and out.size() == 8 else null, false)
+
+
+## Readers of plugin paths given a phantom, a folder or an unclean path.
+func _plugin_path_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_ppath")
+	var dir := temp.get_current_dir()
+	var zip := dir.path_join("p.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	for name in ["plugins/zp/plugin.cfg", "plugins/zp/main.gd/"]:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var listing: Variant = PluginHost.archive_files(zip)
+	if listing == null or not ProjectSettings.load_resource_pack(zip, false):
+		return
+	for path in PluginHost.archive_phantoms(listing):
+		PluginHost.phantoms[path] = true
+	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, true)
+	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, true)
+	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), true)
+	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), true)
+	var cfg := dir.path_join("plugin.cfg")
+	var w := FileAccess.open(cfg, FileAccess.WRITE)
+	w.store_string("[plugin]\nid=\"zp\"\nentry=\"m.gd\"\napi=1\ndata=[\"./data\"]\n")
+	w.close()
+	_case("PluginInfo", "a data folder with a dot part", func() -> Variant: return null if PluginInfo.read(cfg, dir).problem != "" else true, true)
+	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, true)
 
 
 ## Readers given a file of the wrong size or text: a failure and no error.

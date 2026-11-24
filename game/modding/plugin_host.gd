@@ -917,9 +917,17 @@ static func archive_problem(listing: PackedStringArray) -> String:
 	for entry in listing:
 		var bare := entry.trim_prefix("res://").trim_suffix("/")
 		named[bare] = named.has(bare)
+	var below := {}
+	for entry in listing:
+		var up := entry.trim_prefix("res://").trim_suffix("/").get_base_dir()
+		while up != "" and not below.has(up):
+			below[up] = true
+			up = up.get_base_dir()
 	for entry in listing:
 		if entry == "plugins/":
 			continue
+		if entry.ends_with("/") and not below.has(entry.trim_prefix("res://").trim_suffix("/")):
+			return "the folder entry %s holds nothing; not mounted" % entry.left(60)
 		if named[entry.trim_prefix("res://").trim_suffix("/")]:
 			return "the entry %s is both a folder and a file; not mounted" % entry.left(60)
 		if entry.contains("\\"):
@@ -945,6 +953,17 @@ static func archive_phantoms(listing: PackedStringArray) -> PackedStringArray:
 		if entry.ends_with("/"):
 			out.append("res://" + entry.trim_prefix("res://").trim_suffix("/"))
 	return out
+
+
+## Whether `path` is a file the engine can open: not a folder, not a folder
+## entry's phantom, and written without dot parts or doubled slashes.
+static func plugin_file_exists(path: String) -> bool:
+	if path.is_empty() or path.simplify_path() != path or phantoms.has(path):
+		return false
+	if DirAccess.dir_exists_absolute(path):
+		return false
+	# an exported script is compiled behind a remap, which ResourceLoader finds
+	return FileAccess.file_exists(path) or (path.get_extension() == "gd" and ResourceLoader.exists(path))
 
 
 ## The files in `dir`, less any name that is also a folder or a folder entry's
@@ -1282,7 +1301,7 @@ func _instantiate(info: PluginInfo) -> void:
 			_skip(info, "needs plugin %s, which did not load" % dep)
 			return
 	# an exported script is compiled behind a remap, which ResourceLoader finds
-	if not FileAccess.file_exists(info.entry_path()) and not ResourceLoader.exists(info.entry_path()):
+	if not plugin_file_exists(info.entry_path()):
 		_skip(info, "its entry script %s is not there" % info.entry_path())
 		return
 	var script := load(info.entry_path()) as GDScript
