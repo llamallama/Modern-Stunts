@@ -1035,7 +1035,24 @@ static func zip_files(file: String) -> Variant:
 			return null
 		out.append(name)
 		at += step
-	return out if at == cd_size else null
+	return out if at == cd_size and not has_pck_magic(f) else null
+
+
+## Whether "GDPC" is anywhere in `f`: Godot tries a .pck first, at the start, at
+## the end and where the executable's own pck section lies, so none may match.
+static func has_pck_magic(f: FileAccess) -> bool:
+	f.seek(0)
+	var left := f.get_length()
+	var carry := PackedByteArray()
+	while left > 0:
+		var chunk := carry + f.get_buffer(mini(left, 1 << 22))
+		left -= chunk.size() - carry.size()
+		for shift in 4:  # the magic at each alignment, as native int searches
+			var words := (chunk.size() - shift) / 4
+			if words > 0 and chunk.slice(shift, shift + words * 4).to_int32_array().find(PCK_MAGIC) >= 0:
+				return true
+		carry = chunk.slice(maxi(0, chunk.size() - 3))
+	return false
 
 
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable

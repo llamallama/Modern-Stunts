@@ -383,7 +383,35 @@ func _zip_cases() -> void:
 	enc.encode_u16(_central_at(enc, 0) + 8, 1)
 	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
 	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
+	_zip_magic_cases()
 	_pck_hostile_cases()
+
+
+## A zip of one stored entry of `size` bytes with "GDPC" inside it at `at`
+## (-1 for none), as the executable's pck section would be found by the engine.
+func _stored_zip(size: int, at: int) -> PackedByteArray:
+	var data := PackedByteArray()
+	data.resize(size)
+	if at >= 0:
+		data.encode_u32(at, PluginHost.PCK_MAGIC)
+	var path := _root.path_join("stored.zip")
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	packer.set_compression_level(0)
+	packer.start_file("plugins/plug/plugin.cfg")
+	packer.write_file(data)
+	packer.close_file()
+	packer.close()
+	return FileAccess.get_file_as_bytes(path)
+
+
+## A header the engine finds at its embedded offset, which no scan of the
+## walk's listing would show.
+func _zip_magic_cases() -> void:
+	var g := "zip"
+	_check(g, "a 5 MB stored zip without GDPC", not _zip_refused(_stored_zip(5 << 20, -1), "s0"))
+	for at: int in [0, 1000, 70000, (1 << 22) - 40, (1 << 22) - 2, 1 << 22, (5 << 20) - 4]:
+		_check(g, "GDPC at byte %d of stored entry data" % at, _zip_refused(_stored_zip(5 << 20, at), "s%d" % at))
 
 
 ## Directory entries of a .pck the engine would take but the game must not.

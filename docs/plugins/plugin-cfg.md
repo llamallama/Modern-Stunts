@@ -38,7 +38,8 @@ or dot parts, no backslash), no two folders in it differ only in case, and no fo
 case. A `.pck` must be pack format 2, 3 or 4, with plain flags and no repeated, NUL or non-UTF-8
 name. A `.zip` must have one consistent directory: its end record, central entries and local headers
 agree, no name repeats, none is longer than 255 bytes, and none is encrypted. It may not carry
-data before it, a zip64 record, or a comment that ends in `GDPC`. Otherwise the Plugins page lists
+data before it, a zip64 record, or the bytes `GDPC` anywhere (Godot would mount that as a
+`.pck`). Otherwise the Plugins page lists
 it as broken.
 
 A `plugin.cfg` that cannot be read, or has no valid `id`, is broken. It takes no id, and the Plugins

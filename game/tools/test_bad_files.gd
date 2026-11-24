@@ -412,6 +412,7 @@ func _zip_cases() -> void:
 	var zip := root.path_join("a.zip")
 	var packer := ZIPPacker.new()
 	packer.open(zip)
+	packer.set_compression_level(0)
 	for name: String in ["plugins/p/plugin.cfg", "plugins/p/a.txt"]:
 		packer.start_file(name)
 		packer.write_file("data".to_utf8_buffer())
@@ -433,6 +434,12 @@ func _zip_cases() -> void:
 		out.store_buffer(variants[what])
 		out.close()
 		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), what.begins_with("cut"))
+	var magic := raw.duplicate()
+	magic.encode_u32(raw.find(0x64, 30), PluginHost.PCK_MAGIC)  # in "data"
+	var out2 := FileAccess.open(file, FileAccess.WRITE)
+	out2.store_buffer(magic)
+	out2.close()
+	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), true)
 	DirAccess.remove_absolute(file)
 	DirAccess.remove_absolute(zip)
 	DirAccess.remove_absolute(root)
