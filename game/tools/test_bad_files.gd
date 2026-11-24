@@ -1189,5 +1189,19 @@ func _text2_cases() -> void:
 		var parsed: Variant = SettingsText.parse("[s]\nk=%s\nm=[%s,]\nafter=1\n" % [lit, lit])
 		var v: Variant = str_to_var(lit)
 		_expect("settings escape %s reads as the engine reads it" % e, parsed is Dictionary and parsed["s"] == {"k": v, "m": [v], "after": 1})
+	var pair := "\\ud83d\\ude00"
+	var pair_forms := {"alone": "\"%s\"" % pair, "in a longer string": "\"ab%scd\\n\"" % pair, "in an array": "[\"%s\", \"x\"]" % pair}
+	for form: String in pair_forms:
+		var lit: String = pair_forms[form]
+		var want: Variant = str_to_var(lit)
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings surrogate pair %s" % form, want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+		var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+		_expect("sidecar surrogate pair %s" % form, want != null and sc == want)
+	for bad: String in ["\\ud83d", "\\ude00", "\\ude00\\ud83d", "\\ud83dx", "\\ud83d\\u0041", "\\ud83d\\ud83d"]:
+		var lit := "\"a%sb\"" % bad
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings lone surrogate %s refused" % bad, got is Dictionary and got["s"] == {"after": 1})
+		_expect("sidecar lone surrogate %s refused" % bad, SidecarText.parse("[a]\nk=%s\n" % lit, true) == null)
 	var odd: Variant = SettingsText.parse("[s]\nk=Vector2i(1)\nz=PackedStringArray(\"x\",)\n")
 	_expect("settings: a bad value still drops, a trailing comma keeps", odd is Dictionary and odd["s"] == {"z": PackedStringArray(["x"])})

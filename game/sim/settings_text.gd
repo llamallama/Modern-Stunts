@@ -469,23 +469,46 @@ func _quoted() -> bool:
 		if e == "u" or e == "U":
 			var want := 4 if e == "u" else 6
 			var hex := _s.substr(p, want)
-			if hex.length() != want or _hex_code(hex) < 0:
+			var code := _hex_code(hex, e == "u")
+			if hex.length() != want or code < 0:
 				return false
 			p += want
+			if code >= 0xD800:
+				if not _is_low_escape(p):
+					return false
+				p += 6
 		if p > q:
 			q = _s.find("\"", p)
 	return false
 
 
-func _hex_code(hex: String) -> int:
+## A valid code point, or a high surrogate when `pair_ok`; else -1.
+func _hex_code(hex: String, pair_ok := false) -> int:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
 			return -1
 	var v := hex.hex_to_int()
+	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
+		return v
 	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
 		return -1
 	return v
+
+
+## True when a \u escape of a low surrogate starts at `at`.
+func _is_low_escape(at: int) -> bool:
+	if _s.substr(at, 2) != "\\u":
+		return false
+	var low := _s.substr(at + 2, 4)
+	if low.length() != 4:
+		return false
+	for k in 4:
+		var c := low.unicode_at(k)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
+			return false
+	var v := low.hex_to_int()
+	return v >= 0xDC00 and v <= 0xDFFF
 
 
 ## True when the rest of the line after `at` is blank or a ; comment.

@@ -311,12 +311,18 @@ func _string() -> String:
 			"u", "U":
 				var want := 4 if e == "u" else 6
 				var hex := _s.substr(_i, want)
-				var code := _hex_code(hex)
+				var code := _hex_code(hex, e == "u")
 				if hex.length() != want or code < 0:
 					_bad = true
 					return ""
-				out.append(char(code))
 				_i += want
+				if code >= 0xD800:
+					var low := _low_escape()
+					if low < 0:
+						_bad = true
+						return ""
+					code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+				out.append(char(code))
 			_:
 				out.append(e)
 		if _i > q:  # an escaped quote: the closing one is further on
@@ -328,14 +334,30 @@ func _string() -> String:
 
 
 ## The code point of plain hex digits, or -1 when it is not a valid one.
-func _hex_code(hex: String) -> int:
+func _hex_code(hex: String, pair_ok := false) -> int:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
 			return -1
 	var v := hex.hex_to_int()
+	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
+		return v
 	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
 		return -1
+	return v
+
+
+## Reads a \u escape of a low surrogate at _i; its value, else -1.
+func _low_escape() -> int:
+	if _s.substr(_i, 2) != "\\u":
+		return -1
+	var hex := _s.substr(_i + 2, 4)
+	if hex.length() != 4 or not hex.is_valid_hex_number():
+		return -1
+	var v := hex.hex_to_int()
+	if v < 0xDC00 or v > 0xDFFF:
+		return -1
+	_i += 6
 	return v
 
 
