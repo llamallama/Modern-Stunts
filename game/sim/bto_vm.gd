@@ -132,9 +132,12 @@ var timer_callbacks: Array = []
 ## callbacks below its stack, then resumes it. Off, waits pass at once.
 var timer_waits := false
 var waiting := false
-## The sound driver: a routine at the step cap stops it for good.
+## The sound driver: a routine at the step cap or a fault stops it for good.
 var stop_on_cap := false
 var stopped := false
+## The last file the sound code loaded, named when it faults.
+var last_file := ""
+var _faulted := false
 ## A routine's step cap; the MT-32 song fade-out busy-waits about 12 million.
 var max_steps := 50000000
 var _blocked := false
@@ -505,12 +508,41 @@ func finish_waits() -> void:
 	timer_waits = on
 
 
-func _stop_driver() -> void:
+func _stop_driver(why := "ran too long") -> void:
 	stopped = true
 	timer_callbacks.clear()
 	waiting = false
 	pc = END
-	push_warning("The sound driver ran too long and was stopped: no more sound.")
+	push_warning("The sound driver %s and was stopped: no more sound." % why)
+
+
+## A fault in the original's code: the sound driver stops for good (its file is
+## named, once); any other routine reports an engine error.
+func _fault(text: String) -> void:
+	if stop_on_cap:
+		if not stopped:
+			var file := (" on " + last_file) if last_file != "" else ""
+			_stop_driver("failed (%s)%s" % [text, file])
+		_faulted = true
+		return
+	if not _faulted:
+		push_error(text)
+	_faulted = true
+	pc = END
+
+
+func _rb(a: int) -> int:
+	if a < 0 or a >= mem.size():
+		_fault("memory access out of range: %d" % a)
+		return 0
+	return mem[a]
+
+
+func _wb(a: int, v: int) -> void:
+	if a < 0 or a >= mem.size():
+		_fault("memory access out of range: %d" % a)
+		return
+	mem[a] = v
 
 
 func _pause_if_blocked() -> void:
@@ -523,7 +555,8 @@ func _pause_if_blocked() -> void:
 
 func _run() -> void:
 	var guard := 0
-	while pc != END and not _blocked:
+	_faulted = false
+	while pc != END and not _blocked and not _faulted:
 		guard += 1
 		if guard > max_steps:
 			if stop_on_cap:
@@ -638,20 +671,19 @@ func _run() -> void:
 				if driver.has(near_at):
 					pc = driver[near_at]
 				else:
-					push_error("driver call to an offset not translated")
-					pc = END
+					_fault("driver call to an offset not translated")
 			LDS:
 				var lds_at := _ea(ins[3])
 				_wr(ins[2], 16, _r16(lds_at))
 				ds = _r16(lds_at + 2)
 			MOVSB:
-				mem[regs[7] + (es << 4)] = mem[regs[6] + (ds << 4)]
+				_wb(regs[7] + (es << 4), _rb(regs[6] + (ds << 4)))
 				regs[6] = (regs[6] + 1) & 0xFFFF
 				regs[7] = (regs[7] + 1) & 0xFFFF
 			REPNESCASB:  # until cx runs out or al matches es:[di]
 				while regs[1] != 0:
 					regs[1] = (regs[1] - 1) & 0xFFFF
-					var scanned: int = mem[regs[7] + (es << 4)]
+					var scanned := _rb(regs[7] + (es << 4))
 					regs[7] = (regs[7] + 1) & 0xFFFF
 					_sub_flags(regs[0] & 0xFF, scanned, 8)
 					if zf:
@@ -680,7 +712,7 @@ func _run() -> void:
 				if ins[1] == 8:
 					var divisor8 := _rd(ins[2], 8)
 					if divisor8 == 0:
-						push_error("division by zero in original routine")
+						_fault("division by zero in original routine")
 						return
 					var ax := regs[0]
 					regs[0] = ((ax / divisor8) & 0xFF) | ((ax % divisor8) << 8)
@@ -688,7 +720,7 @@ func _run() -> void:
 				var dividend := regs[0] | (regs[2] << 16)
 				var divisor := _rd(ins[2], 16)
 				if divisor == 0:
-					push_error("division by zero in original routine")
+					_fault("division by zero in original routine")
 					return
 				regs[0] = (dividend / divisor) & 0xFFFF
 				regs[2] = (dividend % divisor) & 0xFFFF
@@ -770,7 +802,7 @@ func _run() -> void:
 				_wr(ins[2], rol_bits, rolled)
 			REPMOVSB:  # rep movsb: cx bytes
 				while regs[1] != 0:
-					mem[regs[7] + (es << 4)] = mem[regs[6] + (ds << 4)]
+					_wb(regs[7] + (es << 4), _rb(regs[6] + (ds << 4)))
 					regs[6] = (regs[6] + 1) & 0xFFFF
 					regs[7] = (regs[7] + 1) & 0xFFFF
 					regs[1] = (regs[1] - 1) & 0xFFFF
@@ -790,7 +822,7 @@ func _run() -> void:
 				var dividend := _to_signed(regs[0] | (regs[2] << 16), 32)
 				var divisor := _to_signed(_rd(ins[2], 16), 16)
 				if divisor == 0:
-					push_error("division by zero in original routine")
+					_fault("division by zero in original routine")
 					return
 				var quotient := absi(dividend) / absi(divisor)
 				if (dividend < 0) != (divisor < 0):
@@ -806,7 +838,7 @@ func _run() -> void:
 				cf = r != _to_signed(r & 0xFFFF, 16)
 				of = cf
 			_:
-				push_error("unsupported opcode %d" % op)
+				_fault("unsupported opcode %d" % op)
 				return
 
 
@@ -814,7 +846,12 @@ func _jump(target: Array) -> void:
 	if target[0] == 3:
 		pc = target[1]
 	else:  # table, indexed by bx unless another register is given
-		pc = tables[target[1]][regs[target[2] if target.size() > 2 else 3] >> 1]
+		var table: Array = tables[target[1]]
+		var index: int = regs[target[2] if target.size() > 2 else 3] >> 1
+		if index >= table.size():
+			_fault("jump table index out of range")
+			return
+		pc = table[index]
 
 
 ## A far call through the pointer at `at`, to CODE_SEG or DRIVER_SEG.
@@ -829,8 +866,7 @@ func _call_far(at: int) -> void:
 		cs = DRIVER_SEG
 		pc = driver[offset]
 	else:
-		push_error("far call to %04X:%04X" % [segment, offset])
-		pc = END
+		_fault("far call to %04X:%04X" % [segment, offset])
 
 
 func _call(target: Array) -> void:
@@ -997,7 +1033,7 @@ func _call(target: Array) -> void:
 ## A zero-terminated string in the data segment.
 func _string(at: int) -> String:
 	var bytes := PackedByteArray()
-	while mem[at] != 0 and bytes.size() < 256:
+	while _rb(at) != 0 and bytes.size() < 256:
 		bytes.append(mem[at])
 		at += 1
 	return bytes.get_string_from_ascii()
@@ -1024,12 +1060,12 @@ func _load_file(name: String, packed: bool) -> int:
 		bytes = Pack.unpack(bytes)
 	if bytes.is_empty():
 		return 0
+	last_file = name
 	var segment := _heap
 	if name.to_upper().ends_with(".DRV"):
 		segment = DRIVER_SEG  # its code is translated for this segment
 	elif (segment << 4) + bytes.size() > mem.size():
-		push_error("sound memory full")
-		pc = END  # as bto_core, whose first error ends the routine
+		_fault("sound memory full")
 		return 0
 	for i in bytes.size():
 		mem[(segment << 4) + i] = bytes[i]
@@ -1303,7 +1339,7 @@ func _rd(o: Array, bits: int) -> int:
 		1:
 			return o[1] & ((1 << bits) - 1)
 	var a := _ea(o)
-	return mem[a] if bits == 8 else _r16(a)
+	return _rb(a) if bits == 8 else _r16(a)
 
 
 func _wr(o: Array, bits: int, value: int) -> void:
@@ -1328,12 +1364,15 @@ func _wr(o: Array, bits: int, value: int) -> void:
 			return
 	var a := _ea(o)
 	if bits == 8:
-		mem[a] = value & 0xFF
+		_wb(a, value & 0xFF)
 	else:
 		_w16(a, value)
 
 
 func _r16(a: int) -> int:
+	if a < 0 or a + 1 >= mem.size():
+		_fault("memory access out of range: %d" % a)
+		return 0
 	return mem[a] | (mem[a + 1] << 8)
 
 
@@ -1346,6 +1385,9 @@ func _r32s(a: int) -> int:
 
 
 func _w16(a: int, v: int) -> void:
+	if a < 0 or a + 1 >= mem.size():
+		_fault("memory access out of range: %d" % a)
+		return
 	mem[a] = v & 0xFF
 	mem[a + 1] = (v >> 8) & 0xFF
 
