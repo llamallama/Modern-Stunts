@@ -61,6 +61,7 @@ func _init() -> void:
 	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, true)
 	_sound_reader()
 	_sound_driver()
+	_sound_engine()
 	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
 		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
 	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
@@ -320,6 +321,49 @@ func _sound_driver() -> void:
 		r.close()
 	for name in files:
 		DirAccess.remove_absolute(dir.path_join(name))
+
+
+## Engine files with no chunk, and a song cut short: each machine stops the
+## driver with a warning, no engine error, within the time limit.
+func _sound_engine() -> void:
+	var data := OS.get_environment("STUNTS_DIR")
+	var temp := DirAccess.create_temp("stunts_bad_sound3")
+	var dir := temp.get_current_dir()
+	var files := ["AD15.DRV", "ADENG1.VCE", "GEENG.SFX", "ADSKIDMS.VCE", "SKIDVICT.KMS"]
+	for name in files:
+		var f := FileAccess.open(dir.path_join(name), FileAccess.WRITE)
+		f.store_buffer(FileAccess.get_file_as_bytes(data.path_join(name)))
+		f.close()
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		for hostile in [["ADENG1.VCE", 0], ["GEENG.SFX", 0], ["SKIDVICT.KMS", 2344]]:
+			var path := dir.path_join(hostile[0])
+			var good := FileAccess.get_file_as_bytes(data.path_join(hostile[0]))
+			var w := FileAccess.open(path, FileAccess.WRITE)
+			w.store_buffer(good.slice(0, int(hostile[1])))
+			w.close()
+			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false)
+			var r := FileAccess.open(path, FileAccess.WRITE)
+			r.store_buffer(good)
+			r.close()
+	for name in files:
+		DirAccess.remove_absolute(dir.path_join(name))
+
+
+func _engine_in(dir: String, kind: String) -> bool:
+	var sound := Sound.new(dir, kind)
+	sound._call("load_voice_file", [sound._sym("aEng1")])
+	var voice := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("load_sfx_file", [sound._sym("aEng")])
+	var sfx := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("audio_add_driver_timer", [])
+	sound._call("audio_init_engine", [0x21, sound._sym("unk_3E7FC"), 0, voice[0], voice[1], sfx[0], sfx[1]])
+	sound.play_song("skidvict", "skidms", "VICT")
+	for tick in 20:
+		sound.render(500)
+	return sound._m.stopped()
 
 
 func _play_song_in(dir: String) -> bool:

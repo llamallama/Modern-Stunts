@@ -47,7 +47,7 @@ public:
 	bool stop_on_cap = false;
 	bool stopped = false;
 	std::string last_file;  // the last file loaded, named when a fault stops it
-	int64_t max_steps = 50000000;
+	int64_t max_steps = 50000000;  // the track code; the sound driver sets its own
 	std::function<void(const std::string &)> warn;  // the cap's one report
 	void fault(const std::string &text) { error(text); }  // a file the driver cannot use
 	void timer_tick();
@@ -105,6 +105,7 @@ private:
 	void put(int64_t a, int64_t v);
 	std::vector<uint8_t> written;  // per byte: in `writes`
 	void error(const std::string &text);
+	void stop_driver(const std::string &why);
 	int64_t ea(const BtoOperand &o);
 	int64_t rd(const BtoOperand &o, int bits);
 	void wr(const BtoOperand &o, int bits, int64_t value);
