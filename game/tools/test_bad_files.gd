@@ -562,6 +562,10 @@ func _refused_files(base: String) -> void:
 		_case("ReplayFile", "load_file of %s" % name, func() -> Variant: return ReplayFile.load_file(path), true)
 		_case("ResFile", "load_file of %s" % name, func() -> Variant: return ResFile.load_file(path), true)
 		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, true)
+		_case("GameFiles", "read of %s" % name, func() -> Variant: return GameFiles.read(path), path == big)
+		_case("EvalScreen", "on_disk_track of %s" % name, func() -> Variant: return EvalScreen.on_disk_track(path), path == big)
+		_case("GameFont", "load_file of %s" % name, func() -> Variant: return GameFont.load_file(path), true)
+		_case("TrackEditor", "_oversize of %s" % name, func() -> Variant: return true if not TrackEditor._oversize(path) else null, path == big)
 		if path != short:
 			_case("SidecarText", "load_file of %s" % name, func() -> Variant: return SidecarText.load_file(path), true)
 	var bad := FileAccess.open(base.path_join("BAD.TRX"), FileAccess.WRITE)

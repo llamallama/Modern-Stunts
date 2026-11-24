@@ -27,6 +27,7 @@ func _init() -> void:
 	_sound3_cases()
 	_refusal_cases()
 	_replay2_cases()
+	_caps2_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -963,3 +964,24 @@ func _replay2_cases() -> void:
 		errors = errors_logged()
 		var info := PluginInfo.read(cfg, dir)
 		_check(g, "default_on = " + what, info != null and errors_logged() == errors)
+
+
+## Files longer than the reader's cap are never read whole: an editor track,
+## the track a replay names, and a game folder file no plugin layer covers.
+func _caps2_cases() -> void:
+	var g := "caps2"
+	var dir := _root.path_join("caps2")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var exact := _bytes_file(dir.path_join("EXACT.TRK"), Track.FILE_SIZE)
+	var over := _bytes_file(dir.path_join("OVER.TRK"), Track.FILE_SIZE + 1)
+	var huge := _bytes_file(dir.path_join("HUGE.BIN"), Pack.MAX_SIZE + 1)
+	var limit := _bytes_file(dir.path_join("LIMIT.BIN"), Pack.MAX_SIZE)
+	var errors := errors_logged()
+	_check(g, "editor: a track-sized file is kept", not TrackEditor._oversize(exact))
+	_check(g, "editor: a file one byte over is refused", TrackEditor._oversize(over))
+	_check(g, "editor: a missing file is not oversize", not TrackEditor._oversize(dir.path_join("NONE.TRK")))
+	_check(g, "eval: a track-sized file is read", EvalScreen.on_disk_track(exact).size() == Track.FILE_SIZE)
+	_check(g, "eval: a file one byte over is absent", EvalScreen.on_disk_track(over).is_empty())
+	_check(g, "GameFiles.read: a file over MAX_SIZE is empty", GameFiles.read(huge).is_empty())
+	_check(g, "GameFiles.read: a file of MAX_SIZE is read", GameFiles.read(limit).size() == Pack.MAX_SIZE)
+	_check(g, "no engine error was logged", errors_logged() == errors)

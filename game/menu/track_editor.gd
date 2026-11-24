@@ -567,10 +567,12 @@ func _enter() -> void:
 			if path != "":
 				side.read_sidecar(path)
 			var refused: bool = await menus.track_refused(side)
-			if picked["ok"] and not refused:
+			if picked["ok"] and not refused and _oversize(path):
+				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
+			elif picked["ok"] and not refused:
 				_config["track"] = picked["name"]
 				_config["track_file"] = path
-				var bytes := FileAccess.get_file_as_bytes(path)
+				var bytes := ResFile.read_capped(path, Track.FILE_SIZE)
 				for i in mini(bytes.size(), MAP_BYTES * 2):
 					if i < MAP_BYTES:
 						_td14[i] = bytes[i]
@@ -662,8 +664,11 @@ func _save() -> void:
 					state = 0
 			else:
 				path = FileSelect.folder(screen.data_dir, str(r["path"])).path_join(str(r["name"]) + ".TRK")
-		if state == 1:
-			var old_bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+		if state == 1 and _oversize(path):
+			await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
+			state = 0
+		elif state == 1:
+			var old_bytes := ResFile.read_capped(path, Track.FILE_SIZE)
 			var f := FileAccess.open(path, FileAccess.WRITE) if not SafeWrite.is_link(path) else null
 			if f != null:
 				var bytes := _td14.duplicate()
@@ -683,6 +688,12 @@ func _save() -> void:
 			else:
 				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 				state = 0
+
+
+# Not in the original: a file longer than a track is never read or replaced.
+static func _oversize(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ) if path != "" else null
+	return f != null and f.get_length() > Track.FILE_SIZE
 
 
 # Puts back what a failed save overwrote; empty bytes mean there was no file.

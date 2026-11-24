@@ -136,11 +136,11 @@ func _run(config: Dictionary) -> int:
 	# the high score table: only for the track on disk as it was raced
 	var table := 0  # var_6E: 0 the table, 1 a new entry, 2 the table asked for, 0xFF unavailable
 	var trk := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
-	var on_disk := FileAccess.get_file_as_bytes(trk) if trk != "" else PackedByteArray()
+	var on_disk := on_disk_track(trk)
 	if on_disk.is_empty():
 		var again := await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ihd"), -1, -1, Dialog.BORDER_COLOUR)
 		if again != 0 and trk != "":
-			on_disk = FileAccess.get_file_as_bytes(trk)
+			on_disk = on_disk_track(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
 		table = 0xFF
 	# not in the original: a race with a sim plugin on never enters a .HIG table
@@ -460,6 +460,11 @@ static func _put(e: PackedByteArray, offset: int, s: String) -> void:
 			e[offset + i] = b[i]
 	if offset + b.size() < e.size():
 		e[offset + b.size()] = 0
+
+
+## The track file's bytes; empty when missing or longer than a track.
+static func on_disk_track(path: String) -> PackedByteArray:
+	return ResFile.read_capped(path, Track.FILE_SIZE) if path != "" else PackedByteArray()
 
 
 ## td14_elem_map_main against the file: the 900 element bytes and the skybox.

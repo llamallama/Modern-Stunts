@@ -22,7 +22,7 @@ static func penalty_route_word(game_dir: String, player_car: String, opponent_ca
 		else:
 			cursor += _car_paragraphs(game_dir, opponent_car) * PARAGRAPH
 	for file in ["%sENG1.VCE" % card.to_upper(), "GEENG.SFX", "FONTLED.FNT"]:
-		var bytes := FileAccess.get_file_as_bytes(game_dir.path_join(file))
+		var bytes := ResFile.read_capped(game_dir.path_join(file), Pack.MAX_SIZE)
 		var length := PackLayout.paragraphs(bytes.size()) * PARAGRAPH
 		if ALIAS_OFFSET >= cursor and ALIAS_OFFSET + 1 < cursor + length:
 			var at := ALIAS_OFFSET - cursor
