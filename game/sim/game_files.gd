@@ -95,7 +95,7 @@ static func read(path: String) -> PackedByteArray:
 				return _bytes(src)
 		if has_chunks(path):
 			return PackedByteArray()
-	return FileAccess.get_file_as_bytes(path)
+	return ResFile.read_capped(path, Pack.MAX_SIZE)
 
 
 ## The byte length `read` would return, without reading the file.
