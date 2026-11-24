@@ -29,8 +29,8 @@ var is_opponent := false
 ## A second player drives the opponent's car (drive_opponent, not original):
 ## the player's rules, times kept as the opponent's plus its own penalty.
 var human := false
-## A plugin puts this car back after a crash with Race.respawn, so its race
-## doesn't end while it waits. Set at each start, as `automatic` is.
+## A plugin puts this car back after a crash with Race.respawn; the race waits
+## for a driven car. Set at each start, as `automatic` is.
 var respawns := false
 
 # Engine state (names follow restunts' CARSTATE).
@@ -163,10 +163,10 @@ func next_path_piece() -> int:
 	return next if next >= 0 and next < track_map.path.size() else 0
 
 
-## The guide point player_op steers for (TrackGuide.point): its path piece
-## and step in TrackMap.guide_points; {} for the computer driver or none yet.
+## The guide point the car steers for (TrackGuide.point): its path piece and
+## step in TrackMap.guide_points; {} for none yet.
 func guide_target() -> Dictionary:
-	if track_map == null or (is_opponent and not human) or guide.point_piece < 0:
+	if track_map == null or guide.point_piece < 0:
 		return {}
 	return {"piece": guide.point_piece, "step": guide.point_index, "point": guide.point}
 
@@ -223,7 +223,7 @@ func respawn(point: Dictionary) -> void:
 	respawn_tick = state.game_frame
 	_stand_still()
 	crash_why = ""
-	guide.back_to(point["path"])
+	guide.back_to(point["path"], is_opponent and not human)
 	_reset_wheels()
 	position.y = wheels.body.y / 64.0 - 6.0  # the body less 6, as begin_intro does
 

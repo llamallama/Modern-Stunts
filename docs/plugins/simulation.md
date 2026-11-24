@@ -271,7 +271,8 @@ These calls help you place things. They change no later probe.
 - `race.map.guide_points(piece)` returns the computer driver's line through a path piece: its points
   in order, in the units `surface_at` takes. A point's `y` is -1 where the line gives no height.
 - `car.guide_target()` returns the guide point the game steers the car for: `piece` and `step` (its
-  place in `guide_points(piece)`) and `point`. It is empty for the computer driver.
+  place in `guide_points(piece)`) and `point`. For the computer driver, the point comes from its
+  route. The result is empty until the car has a guide point.
 - `car.lap()` returns how often the car has crossed the start line: 0 on the first lap.
 - `car.respawn_tick` is the tick of the car's last respawn (`CarSim.respawn`), -1 for none.
 
@@ -365,9 +366,9 @@ them, standing still. The call undoes the car's crash and the race end that the 
 penalty, damage, plugin data and scales stay. The call returns false when the race is over or the
 car has finished.
 
-A player's crash ends the race after 4 seconds. To keep a crashed car's race from ending while it
-waits, set `car.respawns` to true in `sim_reset`. The race then waits for the car while it is crashed
-or in water. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
+A player's crash ends the race after 4 seconds. To keep the race going while a crashed car waits,
+set `car.respawns` to true in `sim_reset`. The race then waits for the player's car and a second
+player's car while they are crashed or in water. It never waits for the computer driver's car. `race.waits_respawn(car)` tells you that the car is waiting. Then call `race.respawn`
 from a sim hook:
 
 ```gdscript
@@ -384,8 +385,8 @@ func _sim_before_player(race: Race) -> void:
 Keep the points in `car.data_of(info.id)`, so that the state copies keep them. Take a point only
 while the car is on the ground and not sliding. `game/plugins/respawner/` builds its own points from
 the guide point the car last passed on each path piece, read with `car.guide_target()` and
-`race.map.guide_points`. It respawns a crashed car 3 pieces back. Put back every car with
-`respawns` set, because its race never ends until then. Declare the `respawn` feature in `requires`.
+`race.map.guide_points`. It respawns a crashed car 3 pieces back. The computer driver's car
+respawns the same way. Put back every car that has `respawns` set. Declare the `respawn` feature in `requires`.
 
 ## car_data and track_point
 

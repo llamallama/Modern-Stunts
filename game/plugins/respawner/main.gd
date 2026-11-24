@@ -1,8 +1,8 @@
 extends StuntsPlugin
-## Respawn plugin (sim): each driven car keeps, per path piece, the guide point
-## it last passed on its road. A respawn stands it on that point: the button
-## the last piece, a crash BACK_PIECES back after RESPAWN_SECONDS. Another car
-## on a point skips it.
+## Respawn plugin (sim): each car keeps, per path piece, the guide point it
+## last passed on its road. A respawn stands it on that point: the button the
+## last piece (driven cars), a crash BACK_PIECES back after RESPAWN_SECONDS.
+## Another car on a point skips it.
 
 const ACTION := "respawner.use"
 const P2_ACTION := "respawner.p2_use"
@@ -36,24 +36,24 @@ func _plugin_loaded() -> void:
 	_bits = [game.input.plugin_bit(ACTION), game.input.plugin_bit(P2_ACTION)]
 
 
-## Each start: the driven cars wait after a crash to respawn.
+## Each start: the cars wait after a crash to respawn.
 func _sim_reset(race: Race) -> void:
-	for car in _cars(race):
+	for car in race.cars:
 		car.respawns = true
 		var own := car.data_of(info.id)
 		var start := car.respawn_point()
-		own["trail"] = [{"piece": car.path_piece(), "start": start}]
+		own["trail"] = [{"piece": maxi(_piece(race, car), 0), "start": start}]
 		own["floor"] = 0
 		own["held"] = false
 		own["press"] = -1
 		own["down"] = 0
 
 
-## The respawn action (on its press), then the crash respawn.
+## The respawn action (on its press) for a driven car, then the crash respawn.
 func _sim_before_player(race: Race) -> void:
-	for car in _cars(race):
+	for car in race.cars:
 		var own := car.data_of(info.id)
-		var bit: int = _bits[1 if car.is_opponent else 0]
+		var bit: int = _bits[1 if car.is_opponent else 0] if car.human or not car.is_opponent else -1
 		var held := bit >= 0 and (race.state.plugin_bits >> bit) & 1 != 0
 		if own["press"] >= 0:
 			own["press"] += 1  # ticks, so a buffer shift's game_frame jump is harmless
@@ -75,8 +75,8 @@ func _sim_before_player(race: Race) -> void:
 ## Keeps, per path piece but TWISTS, where each car last drove on it: upright,
 ## every wheel on road, dirt or ice; the guide point it passed, its height.
 func _sim_tick_end(race: Race) -> void:
-	for car in _cars(race):
-		var piece := car.path_piece()
+	for car in race.cars:
+		var piece := _piece(race, car)
 		if piece < 0 or car.crash_state != 0 or not car.on_ground or not _upright(car) or not _on_road(car):
 			continue
 		if TrackObjects.TABLE[race.map.path[piece].element][0] in TWISTS:
@@ -199,13 +199,22 @@ static func _blocked(race: Race, car: CarSim, at: Vector3) -> bool:
 	return false
 
 
-## The cars a player drives: the player's, and the opponent's when a person
-## drives it.
-static func _cars(race: Race) -> Array[CarSim]:
-	var cars: Array[CarSim] = [race.player]
-	if race.opponent != null and race.opponent.human:
-		cars.append(race.opponent)
-	return cars
+## The car's path piece; for the computer driver, the one holding the car
+## among its guide point's piece and the pieces leading to it.
+static func _piece(race: Race, car: CarSim) -> int:
+	var piece := car.path_piece()
+	var target := car.guide_target()
+	if piece >= 0 or target.is_empty():
+		return piece
+	var aim: int = target["piece"]
+	var tile := Vector2i(floori(car.position.x) >> 10, floori(car.position.z + CarSim.Z_OFFSET) >> 10)
+	var path := race.map.path
+	if (path[aim]["tiles"] as Rect2i).has_point(tile):
+		return aim
+	for i in path.size():
+		if (path[i]["next"] == aim or path[i]["fork"] == aim) and (path[i]["tiles"] as Rect2i).has_point(tile):
+			return i
+	return TrackGuide.NONE
 
 
 ## Every wheel on road, dirt or ice: a road tile's grass is not its road.

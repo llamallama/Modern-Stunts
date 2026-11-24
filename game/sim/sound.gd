@@ -19,6 +19,9 @@ var _song := false
 var _racing := false
 var _prev_pos: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
 var _prev_cam: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ZERO]
+## Each car's last respawn_tick seen, and audio_carstate's engine flags for it.
+var _respawned := [-1, -1]
+const ENGINE_FLAGS := ["byte_42D26", "byte_42D2A"]
 ## note_on's AdLib patch when a plugin gives none: an organ-like tone.
 const DEFAULT_PATCH := [0x21, 0x21, 0x10, 0x00, 0xF2, 0xF2, 0x54, 0x54, 0x00, 0x00, 0x08]
 ## The operator registers a patch sets, for modulator and carrier each.
@@ -138,6 +141,7 @@ func begin_race(race: Race) -> void:
 	for i in race.cars.size():
 		_prev_pos[i] = _pos(race.cars[0] if second else race.cars[i])
 		_prev_cam[i] = race.camera.vecs[i]
+		_respawned[i] = race.cars[i].respawn_tick
 	_racing = true
 	_race_ref = race
 	_heap_after_race = _m.heap()
@@ -196,6 +200,11 @@ func tick(race: Race) -> void:
 		_w16_vec(BtoData.SYMBOLS["state.game_vec1"] + i * 6, race.camera.vecs[i])
 		_prev_cam[i] = race.camera.vecs[i]
 		_m.poke(BtoData.SYMBOLS["state.field_3F7"] + i, race.camera.paths[i])
+		if car.respawn_tick != _respawned[i]:
+			# a crash stops the engine voice but keeps its flag; cleared, the
+			# voice starts again in audio_carstate
+			_respawned[i] = car.respawn_tick
+			_set_byte(ENGINE_FLAGS[i], _get_byte(ENGINE_FLAGS[i]) & ~1)
 	_set_byte("cameramode", race.camera.mode)
 	_set_byte("followOpponentFlag", 1 if race.state.follow_opponent else 0)
 	_set_var("word_44D20", race.camera.path_height)
