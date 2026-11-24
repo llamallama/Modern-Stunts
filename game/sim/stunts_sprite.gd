@@ -61,6 +61,8 @@ static func parse(data: PackedByteArray) -> StuntsSprite:
 ## through `palmap` (file_load_shape2d_palmap_apply).
 static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsSprite:
 	var s := StuntsSprite.new()
+	if data.size() < 16:
+		return s
 	var w := data.decode_u16(0)
 	s.height = data.decode_u16(2)
 	s.anchor_x = data.decode_s16(4)
@@ -69,6 +71,10 @@ static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsS
 	s.pos_y = data.decode_u16(10)
 	s.width = w * 8
 	var length := w * s.height
+	if length > 8000:
+		s.width = 0
+		s.height = 0
+		return s
 	var planes := data.slice(16)
 	if (data[15] & 0xF0) == 0:
 		var flip := (data[14] >> 4) & 0x0F

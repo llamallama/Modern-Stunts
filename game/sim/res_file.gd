@@ -76,7 +76,10 @@ static func parse(data: PackedByteArray) -> ResFile:
 	for i in count:
 		var start: int = offsets[i]
 		if not res.chunks.has(ids[i]):  # the first of a repeated id, as the asm
-			var chunk := data.slice(dataoffset + start, dataoffset + upper[start])
+			var stop := mini(dataoffset + upper[start], data.size())
+			if dataoffset + start > stop:  # an offset past the archive
+				return null
+			var chunk := data.slice(dataoffset + start, stop)
 			copied += chunk.size()
 			if copied > budget:
 				return null

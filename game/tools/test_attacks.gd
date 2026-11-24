@@ -19,6 +19,7 @@ func _init() -> void:
 
 	_sound_cases()
 	_flag_cases()
+	_reader2_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -280,3 +281,90 @@ func _flag_cases() -> void:
 	var zl: Variant = PluginHost.archive_files(zip)
 	_check(g, "a .zip with plugins/new/ and plugins/NEW/", zl != null and PluginHost.archive_problem(zl) != "")
 	_check(g, "folders differing in case, as a listing", PluginHost.archive_problem(PackedStringArray(["plugins/new/", "plugins/NEW/"])) != "")
+
+
+## True when `fn` returns true and logs no engine or script error.
+func _quiet(fn: Callable) -> bool:
+	var before := errors_logged()
+	var result: Variant = fn.call()
+	return errors_logged() == before and result == true
+
+
+## A replay read from a sidecar made of `text`; null when it did not read.
+func _replay_of(text: String, name: String) -> ReplayFile:
+	var path := _root.path_join(name + ".RPL")
+	_write(ReplayFile.sidecar_path(path), text)
+	var replay := ReplayFile.new()
+	replay.frames = 3
+	replay.read_sidecar(path)
+	return replay
+
+
+## Sprites, replay sidecars, archives and numbers that were not checked.
+func _reader2_cases() -> void:
+	var g := "readers2"
+	var chunk := PackedByteArray()
+	chunk.resize(40)
+	chunk.encode_u16(0, 8000)
+	chunk.encode_u16(2, 8000)
+	var palmap := PackedByteArray()
+	palmap.resize(16)
+	_check(g, "an EGA shape of 8000x8000 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(chunk, palmap).pixels.size() == 0))
+	var huge := chunk.duplicate()
+	huge.encode_u16(0, 65535)
+	huge.encode_u16(2, 65535)
+	_check(g, "an EGA shape of 65535x65535 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(huge, palmap).pixels.size() == 0))
+	var tiny := PackedByteArray([1, 0, 1, 0, 0])
+	_check(g, "an EGA shape of 5 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(tiny, palmap).pixels.size() == 0))
+	_check(g, "an empty EGA shape", _quiet(func() -> bool: return StuntsSprite.parse_ega(PackedByteArray(), palmap).pixels.size() == 0))
+
+	var head := "[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n"
+	for v: String in ["\"yes\"", "[1]", "1", "1.5", "{}", "PackedStringArray()"]:
+		_check(g, "human_opponent = " + v, _quiet(func() -> bool:
+			var r := _replay_of(head + "[race]\nhuman_opponent=%s\n" % v, "opp")
+			return r.plugins.has("?") and r.bits.size() >= 3))
+	_check(g, "human_opponent = true still reads", _quiet(func() -> bool:
+		var r := _replay_of(head + "[race]\nhuman_opponent=true\n", "opp_ok")
+		return r.human_opponent and not r.plugins.has("?")))
+	var good := Marshalls.raw_to_base64(PackedInt64Array([5, 6, 7]).to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "valid tick bits still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % good, "bits_ok")
+		return not r.plugins.has("?") and r.bits[2] == 7))
+	var zeros := PackedByteArray()
+	zeros.resize(65535 * 8)
+	var long := Marshalls.raw_to_base64(zeros.compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "65535 compressed ticks still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=65535\nbits=\"%s\"\n" % long, "bits_long")
+		return not r.plugins.has("?") and r.bits.size() == 65535))
+	for what: String in ["AAAA", "/////w==", "Zm9vYmFyYmF6", good.substr(0, good.length() / 2)]:
+		_check(g, "tick bits %s" % what.left(12), _quiet(func() -> bool:
+			var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % what, "bits_bad")
+			return r.plugins.get("?", "") == "unreadable tick bits"))
+	_check(g, "tick bits of the wrong size", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=4\nbits=\"%s\"\n" % good, "bits_size")
+		return r.plugins.get("?", "") == "unreadable tick bits"))
+	for level: int in [0, 1, 2]:
+		var mixed := PackedByteArray()
+		for i in 3000:
+			mixed.append((i * 7 + i / 13) & 0xFF if level == 0 else (i % 5 if level == 1 else 0))
+		_check(g, "Inflate reads what compress writes (%d)" % level, Inflate.run(mixed.compress(FileAccess.COMPRESSION_DEFLATE), mixed.size()) == mixed)
+
+	var arc := PackedByteArray()
+	arc.resize(6 + 8 + 4)
+	arc.encode_u32(0, arc.size())
+	arc.encode_u16(4, 1)
+	arc.encode_u32(6, 0x30303030)
+	arc.encode_u32(10, 100000)
+	_check(g, "an archive chunk offset past its end", _quiet(func() -> bool: return ResFile.parse(arc) == null))
+	arc.encode_u32(10, 0)
+	_check(g, "an archive chunk at its start still reads", _quiet(func() -> bool: return ResFile.parse(arc) != null))
+
+	for n: String in ["99999999999999999999", "-99999999999999999999", "9223372036854775808", "-9223372036854775809", "1" + "0".repeat(400)]:
+		_check(g, "the integer " + n.left(24), _quiet(func() -> bool: return SidecarText.parse("[s]\nk=" + n + "\n") == null))
+	_check(g, "the largest 64-bit integers still read", _quiet(func() -> bool:
+		var r: Variant = SidecarText.parse("[s]\na=9223372036854775807\nb=-9223372036854775808\nc=007\n")
+		return r != null and r["s"]["a"] == 9223372036854775807 and r["s"]["b"] == -9223372036854775808 and r["s"]["c"] == 7))
+	var info := _root.path_join("opt.cfg")
+	_write(info, "[plugin]\nid=\"p\"\nentry=\"a.gd\"\ndefault_on=\"no\"\n")
+	_check(g, "plugin.cfg default_on of the wrong type", _quiet(func() -> bool: return PluginInfo.read(info, "x").default_on))
+

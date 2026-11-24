@@ -161,7 +161,7 @@ func _value(depth: int) -> Variant:
 			_i += 1
 		var t := _s.substr(start, _i - start)
 		if t.is_valid_int():
-			return t.to_int()
+			return t.to_int() if _fits_int64(t) else _fail()
 		return t.to_float() if t.is_valid_float() else _fail()
 	var start := _i
 	while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
@@ -283,3 +283,12 @@ func _eat(c: String) -> bool:
 func _fail() -> Variant:
 	_bad = true
 	return null
+
+
+## True when the integer literal `t` is within 64 bits (to_int would log).
+static func _fits_int64(t: String) -> bool:
+	var negative := t.begins_with("-")
+	var digits := t.lstrip("+-").lstrip("0")
+	if digits.length() != 19:
+		return digits.length() < 19
+	return digits <= ("9223372036854775808" if negative else "9223372036854775807")

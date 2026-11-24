@@ -83,7 +83,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.version = str(_plain(cfg, "version", ""))
 	info.entry = str(_plain(cfg, "entry", ""))
 	info.description = str(_plain(cfg, "description", ""))
-	info.default_on = _plain(cfg, "default_on", true) != false
+	info.default_on = not (_plain(cfg, "default_on", true) is bool and not _plain(cfg, "default_on", true))
 	info.layers = _list(_plain(cfg, "layers", []))
 	info.depends = _list(_plain(cfg, "depends", []))
 	info.after = _list(_plain(cfg, "after", []))

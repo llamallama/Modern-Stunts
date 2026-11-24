@@ -88,12 +88,18 @@ func read_sidecar(path: String) -> void:
 			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
-	human_opponent = SidecarText.value(cfg, "race", "human_opponent", false) == true
+	var opponent: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
+	if opponent is bool:
+		human_opponent = opponent
+	else:
+		plugins["?"] = "a malformed race setting"
 	var text := str(SidecarText.value(cfg, "ticks", "bits", ""))
 	var packed := Marshalls.base64_to_raw(text) if _is_base64(text) else PackedByteArray()
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
-		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+		var raw := Inflate.run(packed, count * 8)
+		if raw.size() == count * 8:
+			bits = raw.to_int64_array()
 	if (cfg.has("ticks") or not action_names.is_empty()) and bits.size() < frames:
 		plugins["?"] = "unreadable tick bits"
 	if bits.size() < frames:
