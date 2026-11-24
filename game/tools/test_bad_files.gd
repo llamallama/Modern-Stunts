@@ -111,8 +111,14 @@ func _init() -> void:
 		_case("SidecarText", "broken %s" % text.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	var warns := EngineWarnings.new()
 	OS.add_logger(warns)
-	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n"]:
-		SidecarText.parse(text)
+	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n",
+			"[s]\nk=1e999\n", "[s]\nk=1E999\n", "[s]\nk=1e512\n", "[s]\nk=1e-512\n", "[s]\nk=1e-999\n",
+			"[s]\nk=[1e999]\n", "[s]\nk={\"a\": 1e999}\n", "[s]\nk=0." + "0".repeat(55) + "1e700\n",
+			"[s]\nk=1e309\n", "[s]\nk=1.8e308\n", "[s]\nk=1e511\n", "[s]\nk=" + "9".repeat(40) + "e300\n"]:
+		var got: Variant = SidecarText.parse(text)
+		if got is Dictionary and (got as Dictionary).has("s") and (got["s"] as Dictionary).has("k"):
+			_bad += 1
+			print("FAIL SidecarText: out-of-range float read in %s" % text.c_escape())
 	OS.remove_logger(warns)
 	_cases += 1
 	if warns.n != 0:

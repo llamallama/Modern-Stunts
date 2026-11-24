@@ -487,14 +487,61 @@ func _opens_entry() -> bool:
 
 ## True when `v`, built from `text`, prints back as `text` (spaces apart).
 func _same(v: Variant, text: String) -> bool:
-	# The engine's own float printing is not exact for tiny values.
-	if v is float and text.is_valid_float():
-		return true
 	var back := var_to_str(v)
 	if back == text:
 		return true
 	_work += text.length() * 2
-	return _work <= MAX_WORK and _squash(back) == _squash(text)
+	if _work > MAX_WORK:
+		return false
+	# the engine's float printing is inexact for tiny values, wherever they sit
+	var a := _squash(back)
+	var b := _squash(text)
+	if a == b:
+		return true
+	var num := RegEx.create_from_string("-?\\d+\\.?\\d*(?:[eE][-+]?\\d+)?")
+	_work += text.length()
+	return num.sub(a, "N", true) == num.sub(b, "N", true) and _close(v, str_to_var(back))
+
+
+## Equal in type and shape, floats within 1e-12 (both zero, or both nan, too).
+func _close(a: Variant, b: Variant) -> bool:
+	_work += 1
+	if typeof(a) != typeof(b):
+		return false
+	if a is float:
+		var x: float = a
+		var y: float = b
+		if is_nan(x) or is_nan(y):
+			return is_nan(x) and is_nan(y)
+		return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
+	if a is Array:
+		var xa: Array = a
+		var ya: Array = b
+		if xa.size() != ya.size() or xa.get_typed_builtin() != ya.get_typed_builtin():
+			return false
+		for k in xa.size():
+			if not _close(xa[k], ya[k]):
+				return false
+		return true
+	if a is Dictionary:
+		var xd: Dictionary = a
+		var yd: Dictionary = b
+		if xd.size() != yd.size() or xd.get_typed_key_builtin() != yd.get_typed_key_builtin() \
+				or xd.get_typed_value_builtin() != yd.get_typed_value_builtin():
+			return false
+		var xk := xd.keys()
+		var yk := yd.keys()
+		var xv := xd.values()
+		var yv := yd.values()
+		for k in xk.size():
+			if not _close(xk[k], yk[k]) or not _close(xv[k], yv[k]):
+				return false
+		return true
+	if a is PackedFloat64Array or a is PackedFloat32Array:
+		var xp: Array = Array(a)
+		var yp: Array = Array(b)
+		return _close(xp, yp)
+	return a == b
 
 
 ## `t` without whitespace outside its strings.
