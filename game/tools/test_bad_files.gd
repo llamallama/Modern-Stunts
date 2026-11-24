@@ -59,6 +59,7 @@ func _init() -> void:
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
 	_seq_count_one()
+	_amplifier_cases()
 	_zero_pass_header()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
@@ -182,6 +183,80 @@ func _garbage() -> PackedByteArray:
 		out[at + 3] = 0
 		out[at + 2] = 0
 	return out
+
+
+## Files that expand far past their size, and a full-size real sidecar.
+func _amplifier_cases() -> void:
+	var body := PackedByteArray()
+	for _i in 500:
+		body.append(0xBB)
+		for _k in 200:
+			body.append(0x41)
+		body.append(0xBB)
+		body.append(1)
+	var raw := PackedByteArray([1, 0xFF, 0xFF, 0x09, body.size() & 0xFF, (body.size() >> 8) & 0xFF, body.size() >> 16, 0, 2, 0xAA, 0xBB])
+	raw.append_array(body)
+	_case("Pack", "500 sequences repeated 256 times", func() -> Variant: return Pack.unpack(raw), true)
+	_case("PackLayout", "500 sequences repeated 256 times", func() -> Variant: return PackLayout.unpack_with_tail(raw, 0), true)
+	var res := PackedByteArray()
+	res.resize(6 + 2000 * 8 + 200000)
+	res.encode_u32(0, res.size())
+	res.encode_u16(4, 2000)
+	for i in 2000:
+		res.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
+	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(res), true)
+	var wide := "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i)))
+	_case("SidecarText", "150000 empty entries", func() -> Variant: return SidecarText.parse(wide), true)
+	var tiles := PackedStringArray()
+	for i in 900:
+		tiles.append("{\"plugin\": \"boost\", \"piece\": \"pad\", \"col\": %d, \"row\": %d}" % [i % 30, i / 30])
+	var full := "[trx]\nformat=2\n[pieces]\ntiles=[" + ", ".join(tiles) + "]\n"
+	_case("SidecarText", "a full 30x30 track of pieces", func() -> Variant: return SidecarText.parse(full), false)
+	var path := "user://wide.TRX"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[s]\nk=\"" + "a".repeat(0x800001) + "\"\n")
+	f.close()
+	_case("SidecarText", "a valid file over 8 MB", func() -> Variant: return SidecarText.load_file(path), true)
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[s]\nk=\"" + "a".repeat(0x7FF000) + "\"\n")
+	f.close()
+	_case("SidecarText", "a valid file just under 8 MB", func() -> Variant: return SidecarText.load_file(path), false)
+	DirAccess.remove_absolute(path)
+	_written_track_sidecar()
+	var empties := PackedByteArray()
+	for _i in 100000:
+		empties.append_array(PackedByteArray([0xBB, 0xBB, 1]))
+	var empty_seq := PackedByteArray([1, 0xFF, 0xFF, 0x09, empties.size() & 0xFF, (empties.size() >> 8) & 0xFF, empties.size() >> 16, 0, 2, 0xAA, 0xBB])
+	empty_seq.append_array(empties)
+	_timed("Pack", "100000 empty sequences", func() -> Variant: return Pack.unpack(empty_seq))
+	_timed("PackLayout", "100000 empty sequences", func() -> Variant: return PackLayout.unpack_with_tail(empty_seq, 0))
+
+
+## A full 30x30 track's sidecar, written by Track, reads back whole.
+func _written_track_sidecar() -> void:
+	var t := Track.new()
+	t.plugins = {"boost": "1.0"}
+	for i in 900:
+		t.pieces.append({"plugin": "boost", "piece": "pad", "col": i % 30, "row": i / 30})
+	var path := "user://full.TRK"
+	var err := t.write_sidecar(path)
+	var back := Track.new()
+	back.read_sidecar(path)
+	_cases += 1
+	if err != OK or back.pieces.size() != 900 or back.sidecar_problem != "":
+		print("FAIL Track: a written full 30x30 sidecar does not read back")
+		_bad += 1
+	DirAccess.remove_absolute(t.sidecar_path(path))
+
+
+## Must return within 1 s whatever it returns.
+func _timed(reader: String, what: String, fn: Callable) -> void:
+	_cases += 1
+	var start := Time.get_ticks_msec()
+	fn.call()
+	if Time.get_ticks_msec() - start > 1000:
+		print("FAIL %s, %s: over 1 s" % [reader, what])
+		_bad += 1
 
 
 ## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.

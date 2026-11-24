@@ -98,7 +98,7 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 	var out := PackedByteArray()
 	var pos := start
 	var end := start + srclen
-	if end > data.size():  # the sequences run past the input
+	if srclen > MAX_SIZE or end > data.size():  # past DOS's memory or the input
 		return PackedByteArray()
 	while pos < end:
 		var cur := data[pos]
@@ -111,6 +111,8 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 			out.append(data[pos])
 			pos += 1
 		var seqend_esc := pos
+		if out.size() > MAX_SIZE:  # no valid pass outputs more than DOS held
+			return PackedByteArray()
 		pos += 1
 		if pos >= data.size():  # a sequence with no end or count
 			return PackedByteArray()
@@ -118,9 +120,13 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 		if rep == 0:  # the asm's do-while copies once, then wraps to 255
 			rep = 256
 		pos += 1
+		var seq := data.slice(seqstart, seqend_esc)
+		if seq.is_empty():  # nothing to repeat: skip the 256 empty passes
+			continue
 		for _r in rep:
-			for k in range(seqstart, seqend_esc):
-				out.append(data[k])
+			if out.size() + seq.size() > MAX_SIZE:  # refuse before it grows
+				return PackedByteArray()
+			out.append_array(seq)
 	return out
 
 
