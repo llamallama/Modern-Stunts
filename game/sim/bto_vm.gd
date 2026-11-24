@@ -511,17 +511,25 @@ func finish_waits() -> void:
 	timer_waits = on
 
 
-## Key off every OPL voice and cut every MIDI channel (as bto_core.cpp does).
+## Mute and key off every OPL voice, free every MIDI channel's notes, pedal
+## included (as bto_core.cpp does).
 func _silence_ports() -> void:
 	if not port_out.is_valid():
 		return
+	for group in 3:
+		for op in 6:
+			var offset := group * 8 + op
+			port_out.call(0x388, 0x40 + offset)
+			port_out.call(0x389, 0x3F)
+			port_out.call(0x388, 0x80 + offset)
+			port_out.call(0x389, 0xFF)
 	for reg in range(0xB0, 0xB9):
 		port_out.call(0x388, reg)
 		port_out.call(0x389, 0)
 	port_out.call(0x388, 0xBD)
 	port_out.call(0x389, 0)
 	for ch in 16:
-		for controller in [0x7B, 0x78]:
+		for controller in [0x40, 0x7B, 0x78]:
 			port_out.call(0x330, 0xB0 | ch)
 			port_out.call(0x330, controller)
 			port_out.call(0x330, 0)
