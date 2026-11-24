@@ -72,6 +72,7 @@ func _init() -> void:
 	_amplifier_cases()
 	_zero_pass_header()
 	_pck_cases()
+	_zip_cases()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -434,6 +435,10 @@ func _pck_cases() -> void:
 	var far := raw.duplicate()
 	far.encode_u64(32, 1 << 40)
 	variants["the directory far past the end"] = far
+	for field: Array in [["engine 9.0", 8, 9], ["engine 4.99", 12, 99], ["the sparse flag", 20, 4]]:
+		var changed := raw.duplicate()
+		changed.encode_u32(field[1], field[2])
+		variants[field[0]] = changed
 	var many := raw.duplicate()
 	many.encode_u32(many.decode_u64(32) as int, 0x7FFFFFFF)
 	variants["a count of 2 billion"] = many
@@ -448,6 +453,46 @@ func _pck_cases() -> void:
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(root)
 
+
+## A .zip cut at every step and with bytes of its directory flipped.
+func _zip_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_zip")
+	var root := temp.get_current_dir()
+	var zip := root.path_join("a.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	packer.set_compression_level(0)
+	for name: String in ["plugins/p/plugin.cfg", "plugins/p/a.txt"]:
+		packer.start_file(name)
+		packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var raw := FileAccess.get_file_as_bytes(zip)
+	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), false)
+	var variants := {}
+	for cut in range(0, raw.size() - 1, 5):
+		variants["cut to %d" % cut] = raw.slice(0, cut)
+	var directory := raw.decode_u32(raw.size() - 22 + 16)
+	for at in range(directory, raw.size() - 22, 3):
+		var flipped := raw.duplicate()
+		flipped[at] ^= 0xFF
+		variants["byte %d flipped" % at] = flipped
+	var file := root.path_join("v.zip")
+	for what: String in variants:
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), what.begins_with("cut"))
+	var magic := raw.duplicate()
+	magic.encode_u32(raw.find(0x64, 30), PluginHost.PCK_MAGIC)  # in "data"
+	var out2 := FileAccess.open(file, FileAccess.WRITE)
+	out2.store_buffer(magic)
+	out2.close()
+	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), true)
+	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
+	DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(zip)
+	DirAccess.remove_absolute(root)
 
 ## Readers given a file of the wrong size or text: a failure and no error.
 func _refused_files(base: String) -> void:
