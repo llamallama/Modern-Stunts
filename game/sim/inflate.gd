@@ -17,8 +17,10 @@ var _cnt := 0
 var _ok := true
 var _fixed_tables: Array = []
 
-## Codes up to this many bits decode with one lookup.
+## Codes up to this many bits decode with one lookup, longer with two.
 const FAST_BITS := 9
+const MASK := (1 << FAST_BITS) - 1
+const LINK := 1 << 30
 ## A block of zlib's holds at least 16383 bytes, bar the last: this is looser.
 const BLOCK_BYTES := 4096
 
@@ -54,6 +56,8 @@ static func _adler(data: PackedByteArray) -> int:
 
 
 func _bits(n: int) -> int:
+	if n == 0:
+		return 0
 	while _cnt < n:
 		if _at >= _in.size():
 			_ok = false
@@ -67,10 +71,12 @@ func _bits(n: int) -> int:
 	return v
 
 
-## [counts per length, symbols by code, fast lookup]; null when over-subscribed.
+## A lookup table of FAST_BITS bits, then a sub-table for each prefix of longer
+## codes. Entry: length << 16 | symbol, or LINK | sub-bits << 16 | offset, or 0
+## for no code. Null when the lengths over-subscribe the code.
 func _table(lengths: PackedInt32Array, first: int, n: int) -> Variant:
 	var count := PackedInt32Array()
-	count.resize(16)
+	count.resize(17)
 	for i in n:
 		count[lengths[first + i]] += 1
 	var left := 1
@@ -78,73 +84,76 @@ func _table(lengths: PackedInt32Array, first: int, n: int) -> Variant:
 		left = (left << 1) - count[len]
 		if left < 0:
 			return null
-	var offs := PackedInt32Array()
-	offs.resize(16)
-	for len in range(1, 15):
-		offs[len + 1] = offs[len] + count[len]
-	var symbol := PackedInt32Array()
-	symbol.resize(n)
-	for i in n:
-		if lengths[first + i] != 0:
-			symbol[offs[lengths[first + i]]] = i
-			offs[lengths[first + i]] += 1
-	return [count, symbol, _fast(lengths, first, n, count)]
-
-
-## Entry (length << 16 | symbol) at each reversed code's FAST_BITS-bit patterns.
-func _fast(lengths: PackedInt32Array, first: int, n: int, count: PackedInt32Array) -> PackedInt32Array:
-	var fast := PackedInt32Array()
-	fast.resize(1 << FAST_BITS)
 	var next := PackedInt32Array()
 	next.resize(17)
 	var code := 0
-	for len in range(1, 16):
-		code = (code + count[len - 1]) << 1 if len > 1 else 0
+	for len in range(2, 16):
+		code = (code + count[len - 1]) << 1
 		next[len] = code
+	var rev := PackedInt32Array()
+	rev.resize(n)
+	var submax := PackedInt32Array()
+	submax.resize(1 << FAST_BITS)
 	for i in n:
 		var len := lengths[first + i]
 		if len == 0:
 			continue
 		var c := next[len]
 		next[len] += 1
-		if len > FAST_BITS:
-			continue
 		var r := 0
 		for b in len:
 			r = (r << 1) | ((c >> b) & 1)
-		for k in 1 << (FAST_BITS - len):
-			fast[r | (k << len)] = (len << 16) | i
-	return fast
+		rev[i] = r
+		if len > FAST_BITS and len > submax[r & MASK]:
+			submax[r & MASK] = len
+	var table := PackedInt32Array()
+	table.resize(1 << FAST_BITS)
+	var size := 1 << FAST_BITS
+	for k in 1 << FAST_BITS:
+		if submax[k] != 0:
+			var bits := submax[k] - FAST_BITS
+			table[k] = LINK | (bits << 16) | size
+			size += 1 << bits
+	table.resize(size)
+	for i in n:
+		var len := lengths[first + i]
+		if len == 0:
+			continue
+		var entry := (len << 16) | i
+		var r := rev[i]
+		if len <= FAST_BITS:
+			for k in 1 << (FAST_BITS - len):
+				table[r | (k << len)] = entry
+		else:
+			var link := table[r & MASK]
+			var bits := (link >> 16) & 15
+			var at := link & 0xFFFF
+			var sub := r >> FAST_BITS
+			for k in 1 << (bits - (len - FAST_BITS)):
+				table[at + (sub | (k << (len - FAST_BITS)))] = entry
+	return table
 
 
-func _decode(table: Array) -> int:
-	while _cnt < FAST_BITS and _at < _in.size():
+func _fill() -> void:
+	while _cnt < 15 and _at < _in.size():
 		_buf |= _in[_at] << _cnt
 		_at += 1
 		_cnt += 8
-	var hit: int = (table[2] as PackedInt32Array)[_buf & ((1 << FAST_BITS) - 1)]
-	if hit != 0 and hit >> 16 <= _cnt:
-		_buf >>= hit >> 16
-		_cnt -= hit >> 16
-		return hit & 0xFFFF
-	var count: PackedInt32Array = table[0]
-	var symbol: PackedInt32Array = table[1]
-	var code := 0
-	var first := 0
-	var index := 0
-	for len in range(1, 16):
-		code |= _bits(1)
-		if not _ok:
-			return -1
-		var c := count[len]
-		if code - c < first:
-			return symbol[index + (code - first)]
-		index += c
-		first += c
-		first <<= 1
-		code <<= 1
-	_ok = false
-	return -1
+
+
+## The next symbol, -1 when the code is absent or the input ends in it.
+func _decode(table: PackedInt32Array) -> int:
+	_fill()
+	var hit := table[_buf & MASK]
+	if hit & LINK != 0:
+		hit = table[(hit & 0xFFFF) + ((_buf >> FAST_BITS) & ((1 << ((hit >> 16) & 15)) - 1))]
+	var len := hit >> 16
+	if hit == 0 or len > _cnt:
+		_ok = false
+		return -1
+	_buf >>= len
+	_cnt -= len
+	return hit & 0xFFFF
 
 
 ## Writes the blocks into `out`; the bytes written, -1 when damaged.
@@ -251,27 +260,25 @@ func _dynamic() -> Array:
 	return [lit, dist]
 
 
-func _codes(out: PackedByteArray, from: int, lit: Array, dist: Array) -> int:
+func _codes(out: PackedByteArray, from: int, lit: PackedInt32Array, dist: PackedInt32Array) -> int:
 	var o := from
-	var fast: PackedInt32Array = lit[2]
-	var mask := (1 << FAST_BITS) - 1
+	var cap := out.size()
 	while true:
-		while _cnt < FAST_BITS and _at < _in.size():
+		while _cnt < 15 and _at < _in.size():
 			_buf |= _in[_at] << _cnt
 			_at += 1
 			_cnt += 8
-		var hit := fast[_buf & mask]
-		var sym := 0
-		if hit != 0 and hit >> 16 <= _cnt:
-			_buf >>= hit >> 16
-			_cnt -= hit >> 16
-			sym = hit & 0xFFFF
-		else:
-			sym = _decode(lit)
-			if sym < 0:
-				return -1
+		var hit := lit[_buf & MASK]
+		if hit & LINK != 0:
+			hit = lit[(hit & 0xFFFF) + ((_buf >> FAST_BITS) & ((1 << ((hit >> 16) & 15)) - 1))]
+		var len := hit >> 16
+		if hit == 0 or len > _cnt:
+			return -1
+		_buf >>= len
+		_cnt -= len
+		var sym := hit & 0xFFFF
 		if sym < 256:
-			if o >= out.size():
+			if o >= cap:
 				return -1
 			out[o] = sym
 			o += 1
@@ -281,14 +288,14 @@ func _codes(out: PackedByteArray, from: int, lit: Array, dist: Array) -> int:
 			sym -= 257
 			if sym >= 29:
 				return -1
-			var len := LEN_BASE[sym] + _bits(LEN_EXTRA[sym])
+			var n := LEN_BASE[sym] + _bits(LEN_EXTRA[sym])
 			var ds := _decode(dist)
 			if ds < 0 or ds >= 30:
 				return -1
 			var d := DIST_BASE[ds] + _bits(DIST_EXTRA[ds])
-			if not _ok or d > o or o + len > out.size():
+			if not _ok or d > o or o + n > cap:
 				return -1
-			for i in len:
+			for i in n:
 				out[o + i] = out[o + i - d]
-			o += len
+			o += n
 	return -1

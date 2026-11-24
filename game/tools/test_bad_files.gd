@@ -146,6 +146,9 @@ func _reader2_files() -> void:
 	for i in 12500:
 		bomb.append_array(PackedByteArray([2, 8, 32, 128, 0, 2, 8, 32, 128, 0]))
 	bomb.append_array(PackedByteArray([1, 8, 0, 0xF7, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1]))
+	var junk := PackedByteArray([0x78, 0x9C, 0x05])
+	junk.append_array(PackedByteArray([0xFF, 0xFF, 0xFF, 0x7F, 0x55, 0xAA, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0xFF, 0xFF]))
+	_case("Inflate", "a dynamic block of junk code lengths", func() -> Variant: return Inflate.run(junk, 600), true)
 	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), true)
 	var cfg := "user://bad_info.cfg"
 	for text: String in ["api=\"99999999999999999999\"\n", "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":[1]}\n",

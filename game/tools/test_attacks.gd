@@ -394,6 +394,14 @@ func _reader2_cases() -> void:
 	print("longest noisy stream (%d bytes): %d ms" % [packed.size(), took])
 	_check(g, "the longest replay's noisy bits decode in under 1 s", took < 1000)
 
+	for case: Array in [["15-bit literals", 15, 0], ["10-bit literals", 10, 0], ["15-bit length-3 matches", 15, 1]]:
+		var made := _slow_stream(case[1], case[2] == 1)
+		start = Time.get_ticks_msec()
+		var got := Inflate.run(made[0], made[1].size())
+		took = Time.get_ticks_msec() - start
+		print("%s (%d bytes in): %d ms" % [case[0], made[0].size(), took])
+		_check(g, "a valid stream of %s decodes in under 1 s" % case[0], got == made[1] and took < 1000)
+
 	var cfg := _root.path_join("num.cfg")
 	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
 	for api: String in ["\"99999999999999999999\"", "\"-99999999999999999999\"", "1e30", "[1]", "{}", "\"1e3\""]:
@@ -433,6 +441,96 @@ func _block_bomb(n: int, size := 8) -> PackedByteArray:
 	var b := size % 65521
 	out.append_array(PackedByteArray([b >> 8, b & 255, 0, 1]))
 	return out
+
+
+var _wb := PackedByteArray()
+var _wacc := 0
+var _wn := 0
+
+
+func _wput(v: int, n: int) -> void:
+	_wacc |= v << _wn
+	_wn += n
+	while _wn >= 8:
+		_wb.append(_wacc & 255)
+		_wacc >>= 8
+		_wn -= 8
+
+
+## Canonical codes of `lens`, bit-reversed for writing.
+func _canon(lens: PackedInt32Array) -> PackedInt32Array:
+	var count := PackedInt32Array()
+	count.resize(17)
+	for l in lens:
+		count[l] += 1
+	count[0] = 0
+	var next := PackedInt32Array()
+	next.resize(17)
+	var code := 0
+	for l in range(1, 16):
+		code = (code + count[l - 1]) << 1
+		next[l] = code
+	var out := PackedInt32Array()
+	out.resize(lens.size())
+	for i in lens.size():
+		if lens[i] == 0:
+			continue
+		var c := next[lens[i]]
+		next[lens[i]] += 1
+		var r := 0
+		for b in lens[i]:
+			r = (r << 1) | ((c >> b) & 1)
+		out[i] = r
+	return out
+
+
+## [zlib stream, its output] of one dynamic block of 524280 bytes whose literal
+## codes (and length 3 code, with matches) are all `bits` long.
+func _slow_stream(bits: int, matches: bool) -> Array:
+	var lit := PackedInt32Array()
+	lit.resize(286)
+	var dist := PackedInt32Array([1])
+	for i in 257:
+		lit[i] = bits
+	if matches:
+		lit[257] = bits
+	var total := 524280
+	var data := PackedByteArray()
+	data.resize(total)
+	data.fill(65)
+	var codes := _canon(lit)
+	var dcode := _canon(dist)
+	var clens := PackedInt32Array()
+	clens.resize(19)
+	clens.fill(5)
+	var ccodes := _canon(clens)
+	_wb = PackedByteArray([0x78, 0x9C])
+	_wacc = 0
+	_wn = 0
+	_wput(1, 1)
+	_wput(2, 2)
+	_wput(29, 5)
+	_wput(0, 5)
+	_wput(15, 4)
+	for i in 19:
+		_wput(5, 3)
+	for l in lit:
+		_wput(ccodes[l], 5)
+	_wput(ccodes[1], 5)
+	var at := 0
+	while at < total:
+		if matches and at >= 3:
+			_wput(codes[257], bits)
+			_wput(dcode[0], 1)
+			at += 3
+		else:
+			_wput(codes[65], bits)
+			at += 1
+	_wput(codes[256], bits)
+	_wput(0, 7)
+	var sum := Inflate._adler(data)
+	_wb.append_array(PackedByteArray([sum >> 24, (sum >> 16) & 255, (sum >> 8) & 255, sum & 255]))
+	return [_wb, data]
 
 
 ## Eight empty fixed blocks, ten bits each: only bit 1 of each is set.
