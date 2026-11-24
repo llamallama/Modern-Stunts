@@ -69,6 +69,7 @@ func _init() -> void:
 	_amplifier_cases()
 	_zero_pass_header()
 	_pck_cases()
+	_zip_cases()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -365,4 +366,37 @@ func _pck_cases() -> void:
 	DirAccess.remove_absolute(root.path_join("v.pck"))
 	DirAccess.remove_absolute(pck)
 	DirAccess.remove_absolute(src)
+	DirAccess.remove_absolute(root)
+
+
+## A .zip cut at every step and with bytes of its directory flipped.
+func _zip_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_zip")
+	var root := temp.get_current_dir()
+	var zip := root.path_join("a.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	for name: String in ["plugins/p/plugin.cfg", "plugins/p/a.txt"]:
+		packer.start_file(name)
+		packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var raw := FileAccess.get_file_as_bytes(zip)
+	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), false)
+	var variants := {}
+	for cut in range(0, raw.size() - 1, 5):
+		variants["cut to %d" % cut] = raw.slice(0, cut)
+	var directory := raw.decode_u32(raw.size() - 22 + 16)
+	for at in range(directory, raw.size() - 22, 3):
+		var flipped := raw.duplicate()
+		flipped[at] ^= 0xFF
+		variants["byte %d flipped" % at] = flipped
+	var file := root.path_join("v.zip")
+	for what: String in variants:
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), what.begins_with("cut"))
+	DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(zip)
 	DirAccess.remove_absolute(root)

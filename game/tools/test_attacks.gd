@@ -19,6 +19,7 @@ func _init() -> void:
 
 	_sound_cases()
 	_flag_cases()
+	_zip_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -280,3 +281,148 @@ func _flag_cases() -> void:
 	var zl: Variant = PluginHost.archive_files(zip)
 	_check(g, "a .zip with plugins/new/ and plugins/NEW/", zl != null and PluginHost.archive_problem(zl) != "")
 	_check(g, "folders differing in case, as a listing", PluginHost.archive_problem(PackedStringArray(["plugins/new/", "plugins/NEW/"])) != "")
+
+
+## A zip of stored entries, built here so each header can be bent.
+func _zip_bytes(names: Array) -> PackedByteArray:
+	var path := _root.path_join("base.zip")
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	for name: String in names:
+		packer.start_file(name)
+		packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	return FileAccess.get_file_as_bytes(path)
+
+
+## Where central entry `which` starts in `zip`.
+func _central_at(zip: PackedByteArray, which: int) -> int:
+	var at := zip.decode_u32(zip.size() - 22 + 16)
+	for i in which:
+		at += 46 + zip.decode_u16(at + 28) + zip.decode_u16(at + 30) + zip.decode_u16(at + 32)
+	return at
+
+
+## True when the game's listing of `bytes` as a .zip refuses it.
+func _zip_refused(bytes: PackedByteArray, label: String) -> bool:
+	var path := _root.path_join(label + ".zip")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+	return PluginHost.archive_files(path) == null
+
+
+## Zips whose directory the engine mounts differently from ZIPReader.
+func _zip_cases() -> void:
+	var g := "zip"
+	var good := _zip_bytes(["plugins/plug/plugin.cfg", "plugins/plug/a.txt"])
+	_check(g, "a plain zip lists", not _zip_refused(good, "good"))
+	var two := _zip_bytes(["plugins/plug/plugin.cfg", "v".repeat(48)])
+	var second := _central_at(two, 2)  # [0] is the plugins/plug/ folder
+	var gap := two.duplicate()
+	for off in [28, 30, 32]:
+		gap.encode_u16(second + off, 0xFFFF)
+	var target := "sim/x.gd".to_utf8_buffer()
+	for i in target.size():
+		gap[second + 46 + i] = target[i]
+	gap[second + 46 + target.size()] = 0
+	_check(g, "an entry with 0xFFFF lengths ending in a NUL", _zip_refused(gap, "gap"))
+	var plain := two.duplicate()
+	plain.encode_u16(plain.size() - 22 + 10, 4)
+	plain.encode_u16(plain.size() - 22 + 8, 4)
+	_check(g, "an end record counting more entries", _zip_refused(plain, "more"))
+	var fewer := two.duplicate()
+	fewer.encode_u16(fewer.size() - 22 + 10, 1)
+	fewer.encode_u16(fewer.size() - 22 + 8, 1)
+	_check(g, "an end record counting fewer entries", _zip_refused(fewer, "fewer"))
+	var long := two.duplicate()
+	long.encode_u16(second + 28, 5000)
+	_check(g, "an entry running past the directory", _zip_refused(long, "long"))
+	for bad: int in [0, 0xFF]:
+		var named := good.duplicate()
+		var local := named.decode_u32(_central_at(named, 0) + 42)
+		named[_central_at(named, 0) + 46 + 8] = bad
+		named[local + 30 + 8] = bad
+		_check(g, "a name with byte %d inside" % bad, _zip_refused(named, "name%d" % bad))
+	var local_only := good.duplicate()
+	local_only[30 + 8] = "q".unicode_at(0)
+	_check(g, "a local header naming another file", _zip_refused(local_only, "local"))
+	var dup := _zip_bytes(["plugins/plug/aa.txt", "plugins/plug/ab.txt"])
+	var dup_at := _central_at(dup, 2)
+	dup[dup_at + 46 + 14] = "a".unicode_at(0)
+	dup[dup.decode_u32(dup_at + 42) + 30 + 14] = "a".unicode_at(0)
+	_check(g, "a name that repeats", _zip_refused(dup, "dup"))
+	_check(g, "a zip cut short", _zip_refused(good.slice(0, good.size() - 30), "cut"))
+	_check(g, "a zip cut inside its directory", _zip_refused(good.slice(0, good.size() - 60), "cut2"))
+	var lead := PackedByteArray([1, 2, 3])
+	lead.append_array(good)
+	_check(g, "bytes in front of the zip", _zip_refused(lead, "lead"))
+	var padded := good.duplicate()
+	padded.encode_u16(padded.size() - 2, 4)
+	padded.append_array("GDPC".to_ascii_buffer())
+	_check(g, "a comment ending in GDPC", _zip_refused(padded, "gdpc"))
+	for sig: int in [0x07064b50, 0x06064b50]:
+		var wide := good.duplicate()
+		wide.encode_u16(wide.size() - 2, 4)
+		var mark := PackedByteArray([0, 0, 0, 0])
+		mark.encode_u32(0, sig)
+		wide.append_array(mark)
+		_check(g, "a zip64 record %x in the comment" % sig, _zip_refused(wide, "wide"))
+	var fake := good.duplicate()
+	var rec := two.slice(two.size() - 22)
+	fake.encode_u16(fake.size() - 2, 22)
+	fake.append_array(rec)
+	_check(g, "a second end record in the comment", _zip_refused(fake, "fake"))
+	var stale := good.duplicate()
+	stale.encode_u16(stale.size() - 22 + 20, 9)
+	_check(g, "a comment longer than the file", _zip_refused(stale, "stale"))
+	var enc := good.duplicate()
+	enc.encode_u16(_central_at(enc, 0) + 8, 1)
+	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
+	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
+	_pck_hostile_cases()
+
+
+## Directory entries of a .pck the engine would take but the game must not.
+func _pck_hostile_cases() -> void:
+	var g := "pck"
+	var src := _root.path_join("h_src.txt")
+	_write(src, "x")
+	var pck := _root.path_join("h.pck")
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	packer.add_file("res://plugins/p/plugin.cfg", src)
+	packer.add_file("res://plugins/p/b.txt", src)
+	packer.flush()
+	var raw := FileAccess.get_file_as_bytes(pck)
+	_check(g, "a plain .pck lists", PluginHost.archive_files(pck) != null)
+	var dir := raw.decode_u64(32) as int
+	var first := dir + 4
+	var first_len := raw.decode_u32(first)
+	var meta := first + 4 + first_len
+	var variants := {}
+	for flag: int in [1, 2, 4]:
+		var flagged := raw.duplicate()
+		flagged.encode_u32(meta + 8 + 8 + 16, flag)
+		variants["an entry with flag %d" % flag] = flagged
+	var past := raw.duplicate()
+	past.encode_u64(meta + 8, 1 << 40)
+	variants["an entry sized past the file"] = past
+	var nul := raw.duplicate()
+	nul[first + 4 + 3] = 0
+	variants["a name with a NUL inside"] = nul
+	var bad := raw.duplicate()
+	bad[first + 4 + 3] = 0xFF
+	variants["a name that is not UTF-8"] = bad
+	var second := meta + 8 + 8 + 16 + 4
+	var same := raw.duplicate()
+	for i in first_len:
+		same[second + 4 + i] = raw[first + 4 + i]
+	variants["a name that repeats"] = same
+	for what: String in variants:
+		var file := _root.path_join("hv.pck")
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_check(g, what, PluginHost.archive_files(file) == null)
