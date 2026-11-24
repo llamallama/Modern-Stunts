@@ -1136,13 +1136,13 @@ func _text_cases() -> void:
 	var uni: Variant = SidecarText.parse("[\u00e9]\n\u00e9=1\n")
 	_expect("a bare non-ASCII key and section load", uni is Dictionary and uni["\u00e9"] == {"\u00e9": 1})
 	_expect("a bare DEL key stays refused", SidecarText.parse("[s]\n\u007fk=1\n") == null)
-	var pinfo: Variant = _pinfo_of("\u00e9=1\n", "[\u00e9]\nk=2\n")
+	var pinfo: Variant = _info_of("\u00e9=1\n", "[\u00e9]\nk=2\n")
 	_expect("plugin.cfg with a non-ASCII key and section loads", pinfo.problem == "")
 	for want: String in ["a/", "./a", "a//", "a/./"]:
-		pinfo = _pinfo_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [want, want])
+		pinfo = _info_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [want, want])
 		_expect("data folder %s loads as a" % want, pinfo.problem == "" and pinfo.data == PackedStringArray(["a"]) and pinfo.data_below == PackedStringArray(["a"]))
 	for bad: String in ["../a", "/a", "res://a", "a\\\\b", "", "./", "a/../b", ".."]:
-		pinfo = _pinfo_of("data=[\"%s\"]\n" % bad)
+		pinfo = _info_of("data=[\"%s\"]\n" % bad)
 		_expect("data folder %s stays refused" % bad.c_escape(), pinfo.problem != "")
 	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)
 	_expect("one-line array trailing comma", SidecarText.value(one, "a", "l") == [1, 2])
