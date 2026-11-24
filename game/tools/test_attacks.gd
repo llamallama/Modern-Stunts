@@ -29,6 +29,7 @@ func _init() -> void:
 	_replay2_cases()
 	_caps2_cases()
 	await _name_cases()
+	await _zip_data_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -490,6 +491,48 @@ func _zip_phantom_cases() -> void:
 			w.store_string("[plugin]\nid=\"zd\"\nentry=\"m.gd\"\napi=1\n%s=[%s]\n" % [key, JSON.stringify(bad)])
 			w.close()
 			_check(g, "%s %s in plugin.cfg" % [key, JSON.stringify(bad)], PluginInfo.read(dir.path_join("plugin.cfg"), dir).problem != "")
+
+
+## A zip with explicit folder entries, as zip -r writes them, gives its data.
+func _zip_data_cases() -> void:
+	var g := "zipdata"
+	var work := _root.path_join("zdatafolders")
+	DirAccess.make_dir_recursive_absolute(work)
+	var packer := ZIPPacker.new()
+	packer.open(work.path_join("zd.zip"))
+	var entries := {
+		"plugins/zdf/plugin.cfg": "[plugin]\nid=\"zdf\"\nentry=\"m.gd\"\napi=1\ndata=[\"data\"]\n",
+		"plugins/zdf/m.gd": "extends StuntsPlugin\n", "plugins/zdf/data/ZDF.BIN": "abc",
+		"plugins/zdf/data/sub/a.bin": "x"}
+	for name: String in entries:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file((entries[name] as String).to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var listing: Variant = PluginHost.archive_files(work.path_join("zd.zip"))
+	_check(g, "the packer wrote the folder entries", listing != null and (listing as PackedStringArray).has("plugins/zdf/data/sub/"))
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	var host := PluginHost.new(game, game.settings)
+	host.use_temp_data()
+	GameFiles.setup(_root)
+	var errors := errors_logged()
+	host.discover(PackedStringArray([work]))
+	host.load_enabled()
+	var info: PluginInfo = null
+	for i in host.found:
+		if i.id == "zdf":
+			info = i
+	_check(g, "a zip with folder entries is found", info != null and info.problem == "")
+	_check(g, "it loads", info != null and info.plugin != null and info.failed.is_empty())
+	_check(g, "its data file is a layer file", GameFiles.exists(_root.path_join("ZDF.BIN")))
+	_check(g, "its data subfolder is a layer folder", GameFiles.has_chunks(_root.path_join("sub")))
+	_check(g, "no engine error", errors_logged() == errors)
+	GameFiles.clear_plugins()
 
 
 ## Entry names the engine would mount away from where they are listed.
