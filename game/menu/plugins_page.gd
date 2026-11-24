@@ -91,8 +91,16 @@ static func _label(host: PluginHost, info: PluginInfo) -> String:
 static func fit(font: GameFont, label: String) -> String:
 	for c in ["[", "]", "{", "}", "@"]:
 		label = label.replace(c, " ")
-	if font.text_width(label) <= LABEL_WIDTH:
+	var cut := label.length() > LABEL_WIDTH
+	label = label.left(LABEL_WIDTH)  # a glyph is at least a pixel wide
+	if not cut and font.text_width(label) <= LABEL_WIDTH:
 		return label
-	while label.length() > 1 and font.text_width(label + "...") > LABEL_WIDTH:
-		label = label.left(-1)
-	return label + "..."
+	var lo := 1  # the longest prefix that fits with "...", by bisection
+	var hi := label.length()
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if font.text_width(label.left(mid) + "...") <= LABEL_WIDTH:
+			lo = mid
+		else:
+			hi = mid - 1
+	return label.left(lo) + "..."

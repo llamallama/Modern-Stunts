@@ -50,6 +50,13 @@ var plugin: StuntsPlugin
 
 
 const MAX_CFG_BYTES := 1 << 20
+## Longest name, version, description, option label and choice kept, in
+## characters, and most choices an option keeps.
+const MAX_NAME := 64
+const MAX_VERSION := 32
+const MAX_DESCRIPTION := 256
+const MAX_LABEL := 64
+const MAX_CHOICES := 256
 ## _whole's answer for a value that is no whole number in range.
 const WHOLE_NONE := -(1 << 62)
 ## Largest magnitude a plugin.cfg whole number may have.
@@ -96,14 +103,14 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 		return info
 	var id := str(_plain(cfg, "id", "")).strip_edges()
 	if id.is_empty() or not _valid_id(id):
-		info.name = str(_plain(cfg, "name", info.name))
+		info.name = str(_plain(cfg, "name", info.name)).left(MAX_NAME)
 		info.problem = "no valid id in plugin.cfg"
 		return info
 	info.id = id
-	info.name = str(_plain(cfg, "name", info.id))
-	info.version = str(_plain(cfg, "version", ""))
+	info.name = str(_plain(cfg, "name", info.id)).left(MAX_NAME)
+	info.version = str(_plain(cfg, "version", "")).left(MAX_VERSION)
 	info.entry = str(_plain(cfg, "entry", ""))
-	info.description = str(_plain(cfg, "description", ""))
+	info.description = str(_plain(cfg, "description", "")).left(MAX_DESCRIPTION)
 	var on: Variant = _plain(cfg, "default_on", true)
 	info.default_on = not (on is bool and not on)
 	info.layers = _list(_plain(cfg, "layers", []))
@@ -175,7 +182,7 @@ func add_option(key: String, spec: Dictionary) -> String:
 	if key.strip_edges().is_empty():
 		return "has no key"
 	var type := str(spec.get("type", ""))
-	var out := {"key": key, "type": type, "label": str(spec.get("label", key))}
+	var out := {"key": key, "type": type, "label": str(spec.get("label", key)).left(MAX_LABEL)}
 	match type:
 		"bool":
 			var d: Variant = spec.get("default", false)
@@ -184,6 +191,10 @@ func add_option(key: String, spec: Dictionary) -> String:
 			out["default"] = bool(d)
 		"choice":
 			var choices := _list(spec.get("choices", []))
+			if choices.size() > MAX_CHOICES:
+				choices.resize(MAX_CHOICES)
+			for i in choices.size():
+				choices[i] = choices[i].left(MAX_LABEL)
 			if choices.is_empty():
 				return "has no choices"
 			out["choices"] = choices

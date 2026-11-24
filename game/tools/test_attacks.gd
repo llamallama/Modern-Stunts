@@ -28,6 +28,7 @@ func _init() -> void:
 	_refusal_cases()
 	_replay2_cases()
 	_caps2_cases()
+	_name_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -984,4 +985,34 @@ func _caps2_cases() -> void:
 	_check(g, "eval: a file one byte over is absent", EvalScreen.on_disk_track(over).is_empty())
 	_check(g, "GameFiles.read: a file over MAX_SIZE is empty", GameFiles.read(huge).is_empty())
 	_check(g, "GameFiles.read: a file of MAX_SIZE is read", GameFiles.read(limit).size() == Pack.MAX_SIZE)
+	_check(g, "no engine error was logged", errors_logged() == errors)
+
+
+## Long texts from plugin.cfg: capped when read, and fitted in linear time.
+func _name_cases() -> void:
+	var g := "names"
+	var dir := _root.path_join("names")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var big := "x".repeat(150000)
+	var cfg := dir.path_join("plugin.cfg")
+	var f := FileAccess.open(cfg, FileAccess.WRITE)
+	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\napi=1\nname=\"%s\"\nversion=\"%s\"\ndescription=\"%s\"\n[options]\nk={\"type\":\"choice\",\"label\":\"%s\",\"choices\":[\"%s\",\"b\"]}\n" % [big, big, big, big, big])
+	f.close()
+	var errors := errors_logged()
+	var info := PluginInfo.read(cfg, "x")
+	_check(g, "a 150000 character name is cut", info.name.length() == PluginInfo.MAX_NAME)
+	_check(g, "a 150000 character version is cut", info.version.length() == PluginInfo.MAX_VERSION)
+	_check(g, "a 150000 character description is cut", info.description.length() == PluginInfo.MAX_DESCRIPTION)
+	var spec := info.option_spec("k")
+	_check(g, "an option label is cut", not spec.is_empty() and str(spec["label"]).length() == PluginInfo.MAX_LABEL)
+	_check(g, "a choice is cut", not spec.is_empty() and str(spec["choices"][0]).length() == PluginInfo.MAX_LABEL)
+	var font := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
+	if font == null:
+		_check(g, "FONTN.FNT loads", false)
+		return
+	var start := Time.get_ticks_msec()
+	var shown := PluginsPage.fit(font, "y".repeat(1 << 20))
+	_check(g, "fit of a 1 MB name takes under 50 ms", Time.get_ticks_msec() - start < 50)
+	_check(g, "fit of a 1 MB name still fits", font.text_width(shown) <= PluginsPage.LABEL_WIDTH and shown.ends_with("..."))
+	_check(g, "fit keeps a short name", PluginsPage.fit(font, "Boost 1.0") == "Boost 1.0")
 	_check(g, "no engine error was logged", errors_logged() == errors)

@@ -164,6 +164,12 @@ func _reader2_files() -> void:
 		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
 			var info := PluginInfo.read(cfg, "x")
 			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+	var long := FileAccess.open(cfg, FileAccess.WRITE)
+	long.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\nname=\"%s\"\n" % "x".repeat(900000))
+	long.close()
+	_case("PluginInfo", "a 900000 character name", func() -> Variant:
+		var info := PluginInfo.read(cfg, "x")
+		return null if info.name.length() > PluginInfo.MAX_NAME else info, false)
 	DirAccess.remove_absolute(cfg)
 	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
 
