@@ -525,6 +525,35 @@ func _zip_extra_cases() -> void:
 	for bad in [["plugins/ze/plugin.cfg", "x.gd"], ["plugins/ze/plugin.cfg", "LICENSE.gd"], ["plugins/ze/plugin.cfg", "sub/README.md"], ["plugins/ze/plugin.cfg", "README/"], ["plugins/ze/plugin.cfg", "__MACOSX2/a"]]:
 		_check(g, "refused: " + str(bad[1]), PluginHost.archive_problem(PackedStringArray(bad)) != "")
 
+	for twin in [["plugins/ze/plugin.cfg", "plugins/Ze/.DS_Store"], ["plugins/ze/plugin.cfg", "plugins/ZE/__MACOSX/a"]]:
+		_check(g, "case twin refused: " + str(twin[1]), PluginHost.archive_problem(PackedStringArray(twin)).contains("case"))
+	_check(g, "a .DS_Store in the same folder is fine", PluginHost.archive_problem(PackedStringArray(["plugins/ze/plugin.cfg", "plugins/ze/.DS_Store"])) == "")
+	_check(g, "a .DS_Store under plugins/ is fine", PluginHost.archive_problem(PackedStringArray(["plugins/ze/plugin.cfg", "plugins/.DS_Store"])) == "")
+	_zip_raw(work.path_join("c.zip"), ["plugins/zc/plugin.cfg", "plugins/zc/main.gd", "plugins/ZC/.DS_Store"])
+	var cl: Variant = PluginHost.archive_files(work.path_join("c.zip"))
+	_check(g, "a case-twin zip lists", cl != null)
+	if cl != null:
+		_check(g, "a case-twin zip is refused", PluginHost.archive_problem(cl).contains("case"))
+	_dotted_folder_cases()
+
+
+## add_folder under a plugins folder spelled with dot parts or a doubled slash.
+func _dotted_folder_cases() -> void:
+	var g := "zip"
+	var base := _root.path_join("zdot")
+	DirAccess.make_dir_recursive_absolute(base.path_join("plugins/pp/data"))
+	DirAccess.make_dir_recursive_absolute(base.path_join("a"))
+	var w := FileAccess.open(base.path_join("plugins/pp/data/PP.BIN"), FileAccess.WRITE)
+	w.store_string("abc")
+	w.close()
+	var info := PluginInfo.new()
+	info.id = "pp"
+	for spelled in [base.path_join("a/../plugins/pp/data"), base + "//plugins/pp/data", base.path_join("plugins/./pp/data")]:
+		_check(g, "add_folder reads " + spelled.trim_prefix(base), GameFiles.add_folder(info, spelled, true) == 1)
+		GameFiles.clear_plugins()
+	_check(g, "add_folder refuses a climbing path", GameFiles.add_folder(info, "res://../data", true) == 0)
+	GameFiles.clear_plugins()
+
 
 ## Phantom files and unclean paths must not pass as plugin files.
 func _zip_phantom_cases() -> void:

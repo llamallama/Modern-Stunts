@@ -908,9 +908,8 @@ func _mount(file: String) -> void:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
-## Why an archive may not be mounted: an entry outside plugins/<folder>/ that
-## is no inert extra, with an odd path, a name that is both folder and file, or
-## two folders that differ only in case, else "".
+## Why an archive may not be mounted, else "": an entry that is no inert extra
+## or plugins/<folder>/, a bad path, folder-and-file, or a case-only twin.
 static func archive_problem(listing: PackedStringArray) -> String:
 	var spelled := {}
 	var named := {}
@@ -926,7 +925,7 @@ static func archive_problem(listing: PackedStringArray) -> String:
 		for part in parts.slice(0, parts.size() - (1 if entry.ends_with("/") else 0)):
 			if part == "" or part == "." or part == "..":
 				return "the entry %s has a bad path; not mounted" % entry.left(60)
-		if is_inert_extra(entry):
+		if is_inert_extra(entry) and (parts.size() < 3 or parts[0] != "plugins"):
 			continue
 		if entry == "plugins/":
 			continue
@@ -939,9 +938,8 @@ static func archive_problem(listing: PackedStringArray) -> String:
 	return ""
 
 
-## Whether an archive entry outside plugins/<folder>/ is allowed: a README or
-## LICENSE at the root (no extension, .txt or .md), the root __MACOSX/ tree,
-## or a .DS_Store at any depth.
+## Whether an entry is an allowed extra: root README or LICENSE (.txt, .md or
+## none), the root __MACOSX/ tree, or a .DS_Store at any depth.
 static func is_inert_extra(entry: String) -> bool:
 	var parts := entry.trim_prefix("res://").split("/")
 	if parts[0] == "__MACOSX":
