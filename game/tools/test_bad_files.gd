@@ -883,6 +883,17 @@ func _zip_cases() -> void:
 	packer.close()
 	var raw := FileAccess.get_file_as_bytes(zip)
 	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), false)
+	var tails := {"a newline": "\n".to_ascii_buffer(), "CRLF": "\r\n".to_ascii_buffer(), "512 zero bytes": PackedByteArray()}
+	tails["512 zero bytes"].resize(512)
+	var padded := root.path_join("t.zip")
+	for what: String in tails:
+		var tf := FileAccess.open(padded, FileAccess.WRITE)
+		tf.store_buffer(raw + tails[what])
+		tf.close()
+		_case("archive_files", "a .zip with " + what + " after it", func() -> Variant: return PluginHost.archive_files(padded), false)
+		var listed: Variant = PluginHost.archive_files(padded)
+		_case("archive_files", "a .zip with " + what + " after it lists its entries", func() -> Variant: return null if listed != null and listed.size() == 2 and ProjectSettings.load_resource_pack(padded, false) else true, false)
+	DirAccess.remove_absolute(padded)
 	var variants := {}
 	for cut in range(0, raw.size() - 1, 5):
 		variants["cut to %d" % cut] = raw.slice(0, cut)

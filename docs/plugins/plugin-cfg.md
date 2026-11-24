@@ -38,7 +38,8 @@ or dot parts, no backslash, colon or leading slash, nothing the engine's path cl
 case. An empty folder entry is allowed; the file the engine mounts for it is never read. A `.pck` must be pack format 4, made by this engine version or an older one, with no flag
 set but the relative file base, and no repeated, NUL or non-UTF-8
 name. A `.zip` must have one consistent directory: its end record, central entries and local headers
-agree, no name repeats, none is longer than 255 bytes, and none is encrypted. It may not carry
+agree, no name repeats, none is longer than 255 bytes, and none is encrypted. Bytes after the end
+record are fine (the last end record found is the one used). It may not carry
 data before it, a zip64 record, or the bytes `GDPC` anywhere (Godot would mount that as a
 `.pck`; the page says to repack it). Folder entries are fine; the file the engine mounts under
 each one's name is never listed or opened. Otherwise the Plugins page lists
