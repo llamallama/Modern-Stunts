@@ -31,7 +31,7 @@ You build the game yourself, as `docs/development.md` describes. Put the origina
 ./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable or the `.AppImage` file. Plugins go in `plugins/` beside the executable or in `user://plugins/`. `docs/flags.md` lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable or the `.AppImage` file. Plugins go in `plugins/` beside the executable or in `user://plugins/`. A plugin is a program with the same access to your files as the game, so install only plugins you trust. The Plugins page lists a damaged plugin or archive with the reason, and the game does not load it. `docs/flags.md` lists every flag.
 
 The controls are the original's. The arrow keys drive, and C cycles the camera.
 
