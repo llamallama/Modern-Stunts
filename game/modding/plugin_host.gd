@@ -103,6 +103,8 @@ const _UNRECORDED := ["race_frame", "seat_frame", "input_frame", "race_input", "
 ## Id of the plugin whose code the host runs now, "" for none: the owner a
 ## registry records when none is given (owner_or).
 static var acting := ""
+## res:// paths the engine mounted as files for folder entries; never opened.
+static var phantoms := {}
 
 var game: Game
 var settings: GameSettings
@@ -899,18 +901,27 @@ func _mount(file: String) -> void:
 		return
 	for folder in folders:
 		_folder_source[folder] = file
+	for path in archive_phantoms(listing as PackedStringArray):
+		phantoms[path] = true
 	with_cfg.sort()
 	for folder in with_cfg:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
 ## Why an archive may not be mounted: an entry outside plugins/<folder>/, with
-## an odd path, or two folders that differ only in case, else "".
+## an odd path, a name that is both folder and file, or two folders that
+## differ only in case, else "".
 static func archive_problem(listing: PackedStringArray) -> String:
 	var spelled := {}
+	var named := {}
+	for entry in listing:
+		var bare := entry.trim_prefix("res://").trim_suffix("/")
+		named[bare] = named.has(bare)
 	for entry in listing:
 		if entry == "plugins/":
 			continue
+		if named[entry.trim_prefix("res://").trim_suffix("/")]:
+			return "the entry %s is both a folder and a file; not mounted" % entry.left(60)
 		if entry.contains("\\"):
 			return "an entry has a backslash in its path; not mounted"
 		var parts := entry.trim_prefix("res://").split("/")
@@ -924,6 +935,27 @@ static func archive_problem(listing: PackedStringArray) -> String:
 			return "the folders plugins/%s/ and plugins/%s/ differ only in case; not mounted" % [spelled[low].left(40), parts[1].left(40)]
 		spelled[low] = parts[1]
 	return ""
+
+
+## The res:// paths the engine also registers as files for a listing's folder
+## entries (it drops their slash), which no file can be opened at.
+static func archive_phantoms(listing: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for entry in listing:
+		if entry.ends_with("/"):
+			out.append("res://" + entry.trim_prefix("res://").trim_suffix("/"))
+	return out
+
+
+## The files in `dir`, less any name that is also a folder or a folder entry's
+## phantom file, which the engine lists but cannot open.
+static func files_at(dir: String) -> PackedStringArray:
+	var folders := DirAccess.get_directories_at(dir)
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(dir):
+		if not folders.has(f) and not phantoms.has(dir.path_join(f)):
+			out.append(f)
+	return out
 
 
 ## Where `folder` already is, among `sources` (folder -> where from), compared

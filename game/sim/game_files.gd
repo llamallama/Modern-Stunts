@@ -280,7 +280,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	layer.owner = owner
 	layer.dir = dir
 	var count := 0
-	var files := Array(DirAccess.get_files_at(dir))
+	var files := Array(PluginHost.files_at(dir))
 	files.sort()
 	for f: String in files:
 		layer.files[layer.key(f)] = dir.path_join(f)
@@ -290,7 +290,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		var chunk_files := Array(DirAccess.get_files_at(dir.path_join(folder)))
+		var chunk_files := Array(PluginHost.files_at(dir.path_join(folder)))
 		chunk_files.sort()
 		for f: String in chunk_files:
 			var stem := f.get_slice(".", 0)

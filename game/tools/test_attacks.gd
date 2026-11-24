@@ -394,6 +394,70 @@ func _zip_cases() -> void:
 	_check(g, "a zip holding GDPC is named as such", PluginHost.zip_holds_pack(_root.path_join("gdpc.zip")))
 	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
 	_pck_hostile_cases()
+	_zip_folder_cases()
+
+
+## A zip of `names` (a trailing slash is a folder entry as written).
+func _zip_named(path: String, names: Array) -> void:
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	for name: String in names:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+
+
+## Every file and folder under `dir` as the engine's mounted tree shows it.
+func _walk(dir: String, files: Array, folders: Array) -> void:
+	for f in DirAccess.get_files_at(dir):
+		files.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		folders.append(dir.path_join(d))
+		_walk(dir.path_join(d), files, folders)
+
+
+## Folder entries: the engine also mounts a file named like each.
+func _zip_folder_cases() -> void:
+	var g := "zip"
+	var work := _root.path_join("zfold")
+	DirAccess.make_dir_recursive_absolute(work)
+	var names := ["plugins/zq/plugin.cfg", "plugins/zq/data/SUB.RES/a.bin", "plugins/zq/ghost"]
+	var zip := work.path_join("f.zip")
+	_zip_named(zip, names)
+	var listing: Variant = PluginHost.archive_files(zip)
+	_check(g, "a zip with folder entries lists", listing != null and PluginHost.archive_problem(listing) == "")
+	_check(g, "a mounted zip with folder entries", ProjectSettings.load_resource_pack(zip, false))
+	# both ways: every listed file mounts, nothing else does
+	var want := {}
+	for entry in listing as PackedStringArray:
+		want["res://" + entry.trim_suffix("/")] = true
+	for path in PluginHost.archive_phantoms(listing):
+		want[path] = true
+	var files := []
+	var folders := []
+	_walk("res://plugins/zq", files, folders)
+	files.append("res://plugins/zq")
+	for path: String in files:
+		_check(g, "the mounted " + path + " is listed", want.has(path))
+	for entry in listing as PackedStringArray:
+		if not entry.ends_with("/"):
+			_check(g, "the listed " + entry + " mounts", files.has("res://" + entry))
+	_check(g, "the packer wrote folder entries", (listing as PackedStringArray).has("plugins/zq/data/SUB.RES/"))
+	for path in PluginHost.archive_phantoms(listing):
+		PluginHost.phantoms[path] = true
+	PluginHost.phantoms["res://plugins/zq/ghost"] = true  # a folder entry, no folder
+	_check(g, "the engine lists a folder entry's file", DirAccess.get_files_at("res://plugins/zq/data").has("SUB.RES"))
+	_check(g, "a folder named like a file is no file", PluginHost.files_at("res://plugins/zq/data").is_empty())
+	_check(g, "a folder entry with no folder is no file", not PluginHost.files_at("res://plugins/zq").has("ghost"))
+	_check(g, "a file under that folder still lists", PluginHost.files_at("res://plugins/zq/data/SUB.RES") == PackedStringArray(["a.bin"]))
+	_check(g, "a real file still lists", PluginHost.files_at("res://plugins/zq").has("plugin.cfg"))
+	var clash := work.path_join("c.zip")
+	_zip_named(clash, ["plugins/zc/plugin.cfg", "plugins/zc/x/", "plugins/zc/x"])
+	var cl: Variant = PluginHost.archive_files(clash)
+	_check(g, "a folder and a file of one name", cl == null or PluginHost.archive_problem(cl) != "")
+	_check(g, "folder and file entries of one name, listed", PluginHost.archive_problem(PackedStringArray(["plugins/z/x/", "plugins/z/x"])) != "")
 
 
 ## Entry names the engine would mount away from where they are listed.
