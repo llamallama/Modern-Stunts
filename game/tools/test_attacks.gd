@@ -22,6 +22,9 @@ func _init() -> void:
 
 	_sound2_cases()
 
+	_sound3_cases()
+	_refusal_cases()
+
 	_settings_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
@@ -331,6 +334,69 @@ func _sound2_cases() -> void:
 	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
 
 
+## Engine files the sound code cannot use, and a song that never ends: the
+## driver stops with a warning in both machines, within its step cap.
+func _sound3_cases() -> void:
+	var g := "sound3"
+	var data := OS.get_environment("STUNTS_DIR")
+	var dir := _root.path_join("sound3")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var names := ["AD15.DRV", "ADENG1.VCE", "GEENG.SFX", "ADSKIDMS.VCE", "SKIDVICT.KMS"]
+	for name in names:
+		_put_bytes(dir.path_join(name), FileAccess.get_file_as_bytes(data.path_join(name)))
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		for variant in ["empty ADENG1.VCE", "twelve zeros as ADENG1.VCE", "no ADENG1.VCE", "no GEENG.SFX", "empty GEENG.SFX"]:
+			var file := "ADENG1.VCE" if variant.ends_with("VCE") else "GEENG.SFX"
+			var good := FileAccess.get_file_as_bytes(data.path_join(file))
+			if variant.begins_with("no "):
+				DirAccess.remove_absolute(dir.path_join(file))
+			else:
+				_put_bytes(dir.path_join(file), PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) if "zeros" in variant else PackedByteArray())
+			var errors := errors_logged()
+			var sound := Sound.new(dir, kind)
+			if sound.ok:
+				_start_engine(sound)
+			_check(g, "%s %s, no engine error" % [kind, variant], sound.ok and errors_logged() == errors)
+			_put_bytes(dir.path_join(file), good)
+		var whole := FileAccess.get_file_as_bytes(data.path_join("SKIDVICT.KMS"))
+		_put_bytes(dir.path_join("SKIDVICT.KMS"), whole.slice(0, 2344))
+		var errors := errors_logged()
+		var started := Time.get_ticks_msec()
+		var cut := Sound.new(dir, kind)
+		cut.play_song("skidvict", "skidms", "VICT")
+		for tick in 20:
+			cut.render(500)
+		var took := Time.get_ticks_msec() - started
+		_check(g, "%s a cut song stops the driver" % kind, cut.ok and cut._m.stopped() and errors_logged() == errors)
+		_check(g, "%s a cut song stops it within 10 s (%d ms)" % [kind, took], took < 10000)
+		_put_bytes(dir.path_join("SKIDVICT.KMS"), whole)
+		var fine := Sound.new(dir, kind)
+		fine.play_song("skidvict", "skidms", "VICT")
+		_start_engine(fine)
+		for tick in 10:
+			fine.render(500)
+		_check(g, "%s the original song and engine files still play" % kind, fine.ok and not fine._m.stopped())
+
+
+## begin_race's engine setup, without a race.
+func _start_engine(sound: Sound) -> void:
+	sound._call("load_voice_file", [sound._sym("aEng1")])
+	var voice := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("load_sfx_file", [sound._sym("aEng")])
+	var sfx := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("audio_add_driver_timer", [])
+	sound._call("audio_init_engine", [0x21, sound._sym("unk_3E7FC"), 0, voice[0], voice[1], sfx[0], sfx[1]])
+
+
+func _put_bytes(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+
+
 ## [file, first byte overwritten, value] of the hostile sound files.
 const HOSTILE_SOUND := [
 	["SKIDSLCT.KMS", 16, 255], ["SKIDSLCT.KMS", 16, 127], ["SKIDSLCT.KMS", 100, 255],
@@ -339,8 +405,8 @@ const HOSTILE_SOUND := [
 ]
 
 
-## settings.cfg and --settings=PATH files: Objects never built, wrong types
-## and out of range values fall back to the defaults.
+## settings.cfg and --settings=PATH files: Objects never built (that key is
+## dropped), wrong types and out of range values fall back to the defaults.
 func _settings_cases() -> void:
 	var g := "settings"
 	var marker := _root.path_join("settings_ran.txt")
@@ -353,7 +419,13 @@ func _settings_cases() -> void:
 		"a Node": "[sound]\nmusic=Object(Node,\"name\":\"x\")\n",
 		"an Object in a plugin option": "[plugin.a]\nk=[Object(RefCounted,\"script\":Resource(\"%s\"))]\n" % script,
 		"a Resource as a dictionary key": "[plugin.a]\nk={Resource(\"%s\"): 1}\n" % script,
+		"an Object in a typed Array": "[plugin.a]\nk=Array[Object]([Object(Node)])\n[sound]\nmusic=0\n",
+		"an Object in a Vector form": "[plugin.a]\nk=PackedVector2Array(Object(Node))\n",
+		"a Callable": "[plugin.a]\nk=Callable(Object(Node), \"free\")\n",
+		"a SubResource": "[plugin.a]\nk=SubResource(\"x\")\n",
+		"an ExtResource": "[plugin.a]\nk=ExtResource(\"x\")\n",
 		"100000 nested [": "[plugin.a]\nk=" + "[".repeat(100000),
+		"100000 nested (": "[plugin.a]\nk=Array(" + "[".repeat(100000),
 		"an unclosed string": "[sound]\ncard=\"ad\n",
 	}
 	for what: String in hostile:
@@ -364,7 +436,8 @@ func _settings_cases() -> void:
 		var s := GameSettings.new()
 		s.path = path
 		s.load_file()
-		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and FileAccess.file_exists(path + ".bad") and s.music() == 1 and s.sound_card() == "ad")
+		var kept_music := 0 if what == "an Object in a typed Array" else 1
+		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and not FileAccess.file_exists(path + ".bad") and s.music() == kept_music and s.sound_card() == "ad" and not s.has_value("plugin.a", "k"))
 
 	var wrong := _root.path_join("wrong.cfg")
 	var w2 := FileAccess.open(wrong, FileAccess.WRITE)
@@ -399,6 +472,60 @@ func _settings_cases() -> void:
 	ctl2.quit()
 	router2.free()
 
+	var errors := errors_logged()
+	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
+		var bp := _root.path_join("utf8.cfg")
+		var bw := FileAccess.open(bp, FileAccess.WRITE)
+		bw.store_buffer("[plugin.a]\nk=\"".to_utf8_buffer() + bytes + "\"\n".to_utf8_buffer())
+		bw.close()
+		var bs := GameSettings.new()
+		bs.path = bp
+		bs.load_file()
+		_check(g, "settings.cfg of invalid UTF-8 %s is set aside" % bytes.hex_encode(), FileAccess.file_exists(bp + ".bad") and bs.music() == 1)
+		_check(g, "no engine error from invalid UTF-8", errors_logged() == errors)
+		DirAccess.remove_absolute(bp + ".bad")
+
+	# every built-in type a plugin can save keeps its value and type
+	var all := {
+		"v2": Vector2(1.5, -2), "v2i": Vector2i(3, 4), "v3": Vector3(1, 2.5, 3), "v3i": Vector3i(1, 2, 3),
+		"v4": Vector4(1, 2, 3, 4), "v4i": Vector4i(1, 2, 3, 4), "r2": Rect2(1, 2, 3, 4), "r2i": Rect2i(1, 2, 3, 4),
+		"t2": Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6)), "t3": Transform3D(Basis.IDENTITY, Vector3(1, 2, 3)),
+		"pl": Plane(1, 0, 0, 2), "q": Quaternion(0, 0, 0, 1), "aabb": AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)),
+		"b": Basis.IDENTITY, "pr": Projection.IDENTITY, "col": Color(0.25, 0.5, 0.75, 1), "sn": &"name", "np": NodePath("a/b:c"),
+		"pba": PackedByteArray([1, 2, 255]), "pi32": PackedInt32Array([1, -2]), "pi64": PackedInt64Array([1, 1 << 40]),
+		"pf32": PackedFloat32Array([0.5, 2]), "pf64": PackedFloat64Array([0.1, 2]), "psa": PackedStringArray(["a", "b \"c\""]),
+		"pv2": PackedVector2Array([Vector2(1, 2)]), "pv3": PackedVector3Array([Vector3(1, 2, 3)]),
+		"pv4": PackedVector4Array([Vector4(1, 2, 3, 4)]), "pc": PackedColorArray([Color(1, 0, 0, 1)]),
+		"nest": [Vector2(1, 2), {"k": PackedInt32Array([1]), &"s": [NodePath("x")]}, [Color(0, 1, 0, 1)]],
+		"dict": {Vector2i(1, 2): "a", "b": Vector3(1, 2, 3), 4: [1, 2]}, "ta": Array([1, 2], TYPE_INT, "", null),
+		"nan": [INF, -INF], "empty": [], "ed": {}, "bool": true, "int": 5, "flt": 0.125, "str": "x\ny",
+	}
+	var everything := _root.path_join("everything.cfg")
+	var es := GameSettings.new()
+	es.path = everything
+	es.set_music(0)
+	for key: String in all:
+		es.set_plugin_option("a", key, all[key])
+	var eb := GameSettings.new()
+	eb.path = everything
+	eb.load_file()
+	var same := true
+	for key: String in all:
+		var got: Variant = eb.plugin_option("a", key, "missing")
+		if typeof(got) != typeof(all[key]) or got != all[key]:
+			same = false
+			print("settings round trip differs: %s %s" % [key, str(got)])
+	_check(g, "every built-in type reads back equal", same and not FileAccess.file_exists(everything + ".bad") and eb.music() == 0)
+	_check(g, "a StringName keeps its type", eb.plugin_option("a", "sn") is StringName)
+	var mixed := _root.path_join("mixed.cfg")
+	var mw := FileAccess.open(mixed, FileAccess.WRITE)
+	mw.store_string("[sound]\nmusic=0\n[window]\nmode=\"fullscreen\"\n[plugin.a]\nbad=Object(Node)\nv=Vector3(1, 2, 3)\nbad2=Resource(\"%s\")\nok=5\n[plugins]\nb=false\n" % script)
+	mw.close()
+	var ms := GameSettings.new()
+	ms.path = mixed
+	ms.load_file()
+	_check(g, "a bad value costs only its key", ms.music() == 0 and ms.window_mode() == "fullscreen" and not ms.plugin_enabled("b") and ms.plugin_option("a", "v") == Vector3(1, 2, 3) and ms.plugin_option("a", "ok") == 5 and not ms.has_value("plugin.a", "bad") and not ms.has_value("plugin.a", "bad2") and not FileAccess.file_exists(mixed + ".bad"))
+
 	# what the game writes still reads back
 	var good := _root.path_join("good.cfg")
 	var gs := GameSettings.new()
@@ -425,3 +552,64 @@ func _settings_cases() -> void:
 	ok = ok and back.plugin_option("a", "v") == Vector2(1.5, 2) and back.plugin_option("a", "c") == Color(1, 0, 0, 1)
 	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
+
+
+## Refused files report with a warning, never an engine error, and a file
+## over its format's size is refused before it is read into memory.
+func _refusal_cases() -> void:
+	var g := "refusals"
+	var dir := _root.path_join("refusals")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var errors := errors_logged()
+	var short := _bytes_file(dir.path_join("SHORT.TRK"), 1801)
+	_check(g, "a 1801-byte track", Track.load_file(short) == null)
+	_check(g, "an empty track", Track.load_file(_bytes_file(dir.path_join("EMPTY.TRK"), 0)) == null)
+	_check(g, "a missing track", Track.load_file(dir.path_join("NONE.TRK")) == null)
+	_check(g, "an empty resource file", ResFile.load_file(_bytes_file(dir.path_join("EMPTY.RES"), 0)) == null)
+	_check(g, "a missing resource file", ResFile.load_file(dir.path_join("NONE.RES")) == null)
+	_check(g, "a short replay", ReplayFile.load_file(_bytes_file(dir.path_join("S.RPL"), 100)) == null)
+	_check(g, "a missing replay", ReplayFile.load_file(dir.path_join("NONE.RPL")) == null)
+	_bytes_file(dir.path_join("CARZZZZ.RES"), 0)
+	_check(g, "a car whose file is empty", CarData.load_car(dir, "ZZZZ") == null)
+	_check(g, "a car whose file is missing", CarData.load_car(dir, "YYYY") == null)
+	_check(g, "no engine error from a refused file", errors_logged() == errors)
+	var good := Track.new()
+	good.items.resize(900)
+	good.terrain.resize(900)
+	var trk := dir.path_join("BADTEXT.TRK")
+	var f := FileAccess.open(trk, FileAccess.WRITE)
+	f.store_buffer(good.to_bytes())
+	f.close()
+	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]),
+			PackedByteArray([0xED, 0xA0, 0x80]), PackedByteArray([0xE2, 0x82]), PackedByteArray([0xF4, 0x90, 0x80, 0x80])]:
+		var x := FileAccess.open(Track.sidecar_path(trk), FileAccess.WRITE)
+		x.store_buffer("[trx]\nformat=2\n[extra]\nk=\"".to_utf8_buffer() + bytes + "\"\n".to_utf8_buffer())
+		x.close()
+		errors = errors_logged()
+		var track := Track.load_file(trk)
+		_check(g, "a .TRX of invalid UTF-8 %s is refused" % bytes.hex_encode(),
+				track != null and not track.sidecar_problem.is_empty() and errors_logged() == errors)
+	var ok := FileAccess.open(Track.sidecar_path(trk), FileAccess.WRITE)
+	ok.store_string("[trx]\nformat=2\n[extra]\nname=\"caf\u00e9\"\n")
+	ok.close()
+	_check(g, "a valid UTF-8 .TRX still reads", SidecarText.load_file(Track.sidecar_path(trk)) != null)
+	# a file far over its size is refused without being read into memory
+	var big := dir.path_join("BIG")
+	OS.execute("truncate", ["-s", "768M", big])
+	var peak := OS.get_static_memory_peak_usage()
+	var swept := [Track.load_file(big), ReplayFile.load_file(big), ResFile.load_file(big)]
+	var hs := HighScores.new()
+	swept.append(true if hs.load(big) else null)
+	_check(g, "a huge file is refused by every reader", swept.all(func(r: Variant) -> bool: return r == null))
+	_check(g, "a huge file is not read into memory", OS.get_static_memory_peak_usage() - peak < 64 * 1048576)
+	DirAccess.remove_absolute(big)
+	_check(g, "no engine error from a huge file", errors_logged() == errors)
+
+
+func _bytes_file(path: String, size: int) -> String:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	var b := PackedByteArray()
+	b.resize(size)
+	f.store_buffer(b)
+	f.close()
+	return path

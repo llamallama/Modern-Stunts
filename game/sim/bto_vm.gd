@@ -132,13 +132,16 @@ var timer_callbacks: Array = []
 ## callbacks below its stack, then resumes it. Off, waits pass at once.
 var timer_waits := false
 var waiting := false
+## The sound driver's step cap per routine, as in native_sound.cpp: well above
+## the longest valid one (AdLib 207 thousand, MT-32 fade-out 6.8 million).
+const SOUND_STEP_CAPS := {"ad15": 1000000, "mt15": 20000000}
 ## The sound driver: a routine at the step cap or a fault stops it for good.
 var stop_on_cap := false
 var stopped := false
 ## The last file the sound code loaded, named when it faults.
 var last_file := ""
 var _faulted := false
-## A routine's step cap; the MT-32 song fade-out busy-waits about 12 million.
+## A routine's step cap; the track code's, and the sound driver's below.
 var max_steps := 50000000
 var _blocked := false
 var _paused := []
@@ -997,8 +1000,7 @@ func _call(target: Array) -> void:
 				_blocked = true
 				pc -= 1  # the call again when it goes on
 		"far ptr fatal_error":
-			push_error("original fatal_error: " + _string(_r16(regs[4])))
-			pc = END
+			_fault("original fatal_error: " + _string(_r16(regs[4])))
 		"toupper":
 			var ch := _r16(regs[4]) & 0xFF
 			regs[0] = ch - 32 if ch >= 0x61 and ch <= 0x7A else ch
@@ -1016,15 +1018,13 @@ func _call(target: Array) -> void:
 			var res := _r16(regs[4]) + (_r16(regs[4] + 2) << 4)
 			var chunk := _locate_chunk(res, _string(_r16(regs[4] + 4)))
 			if chunk < 0 and target[1] == "locate_shape_fatal":
-				push_error("original locate_shape_fatal: no " + _string(_r16(regs[4] + 4)))
-				pc = END  # as bto_core, whose first error ends the routine
+				_fault("original locate_shape_fatal: no " + _string(_r16(regs[4] + 4)))
 			regs[0] = maxi(chunk, 0) & 0xF
 			regs[2] = maxi(chunk, 0) >> 4
 		"camera_done":
 			camera_bp = regs[5]  # update_frame_camera's frame, to read its locals
 		_:
-			push_error("unknown native " + str(target[1]))
-			pc = END
+			_fault("unknown native " + str(target[1]))
 	# called as `push cs; call near ptr`: their retf would pop that word
 	if target[1] in ["update_crash_state", "state_op_unk", "replay_unk2"]:
 		_pop()
@@ -1090,6 +1090,7 @@ func _locate_chunk(res: int, name: String) -> int:
 func enable_sound(driver_name := "ad15") -> void:
 	mem.resize(SOUND_MEMORY)
 	stop_on_cap = true
+	max_steps = SOUND_STEP_CAPS.get(driver_name, SOUND_STEP_CAPS["ad15"])
 	program = BtoData.PROGRAM.duplicate(true)
 	tables = BtoData.TABLES.duplicate(true)
 	driver = BtoData.DRIVERS[driver_name].duplicate()

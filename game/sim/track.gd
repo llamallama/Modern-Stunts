@@ -23,9 +23,9 @@ const SIDECAR_FORMAT := 2
 
 
 static func load_file(path: String) -> Track:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, FILE_SIZE)
 	if bytes.size() != FILE_SIZE:
-		push_error("%s: expected %d bytes, got %d" % [path, FILE_SIZE, bytes.size()])
+		push_warning("%s: not a track (%d bytes needed)" % [path, FILE_SIZE])
 		return null
 	var track := from_bytes(bytes)
 	track.read_sidecar(path)

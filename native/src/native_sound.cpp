@@ -15,6 +15,10 @@ namespace {
 // timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977
 constexpr double PIT_HZ = 1193182.0;
 constexpr double TIMER_HZ = PIT_HZ / 11977.0;
+// the sound driver's step cap per routine (BtoVm.SOUND_STEP_CAPS): the AdLib's
+// longest is 207 thousand steps, the MT-32's 6.8 million (its fade-out)
+constexpr int64_t SOUND_CAP_AD = 1000000;
+constexpr int64_t SOUND_CAP_MT = 20000000;
 
 std::vector<int64_t> to_args(const PackedInt32Array &args) {
 	std::vector<int64_t> out;
@@ -33,6 +37,7 @@ NativeSound::NativeSound() {
 		UtilityFunctions::push_error(String("NativeSound: ") + String(text.c_str()));
 	};
 	core.stop_on_cap = true;
+	core.max_steps = SOUND_CAP_AD;
 	core.warn = [](const std::string &text) {
 		UtilityFunctions::push_warning(String(text.c_str()));
 	};
@@ -59,6 +64,7 @@ NativeSound::~NativeSound() {
 }
 
 bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) {
+	core.max_steps = driver == String("mt15") ? SOUND_CAP_MT : SOUND_CAP_AD;
 	if (driver != String("mt15")) {
 		return true;
 	}

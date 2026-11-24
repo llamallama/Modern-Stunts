@@ -10,6 +10,18 @@ const SETTINGS_DEPTH := 6
 const MAX_BYTES := 0x800000
 ## Sections, keys and values together; a full track has about 5000.
 const MAX_ENTRIES := 100000
+## var_to_str's built-in forms, which settings.cfg values may hold (no Object,
+## Resource, Callable or RID).
+const FORMS := ["Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i",
+		"Rect2", "Rect2i", "Transform2D", "Transform3D", "Plane", "Quaternion", "AABB",
+		"Basis", "Projection", "Color", "StringName", "NodePath", "Array", "Dictionary",
+		"PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array",
+		"PackedFloat64Array", "PackedStringArray", "PackedVector2Array",
+		"PackedVector3Array", "PackedVector4Array", "PackedColorArray"]
+## Words allowed inside a form besides FORMS (typed arrays name int, float...).
+const WORDS := ["int", "float", "bool", "String", "true", "false", "null", "inf",
+		"inf_neg", "nan"]
+const FORM_DEPTH := 24
 
 var _s := ""
 var _max_depth := MAX_DEPTH
@@ -35,17 +47,22 @@ static func load_file(path: String, comments := false) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
+	if not utf8_ok(bytes):
+		return null
 	return parse(bytes.get_string_from_utf8(), comments)
 
 
 ## settings.cfg (GameSettings) as load_file reads it: comments, and every value
-## form ConfigFile writes except Objects; null when unreadable.
+## form ConfigFile writes except Objects; null when unreadable. A value that
+## cannot be read drops only its key, with a warning.
 static func load_settings(path: String) -> Variant:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null or f.get_length() > MAX_BYTES:
 		return null
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+		return null
+	if not utf8_ok(bytes):
 		return null
 	var r := SidecarText.new()
 	r._comments = true
@@ -57,6 +74,45 @@ static func load_settings(path: String) -> Variant:
 	if text.begins_with(char(0xFEFF)):
 		r._i = 1
 	return r._sections()
+
+
+## True when `b` is well-formed UTF-8 (no overlong, surrogate or >10FFFF).
+static func utf8_ok(b: PackedByteArray) -> bool:
+	var i := 0
+	var n := b.size()
+	while i < n:
+		var c := b[i]
+		if c < 0x80:
+			i += 1
+			continue
+		var need := 0
+		var low := 0x80
+		var high := 0xBF
+		if c >= 0xC2 and c <= 0xDF:
+			need = 1
+		elif c >= 0xE0 and c <= 0xEF:
+			need = 2
+			if c == 0xE0:
+				low = 0xA0
+			elif c == 0xED:
+				high = 0x9F
+		elif c >= 0xF0 and c <= 0xF4:
+			need = 3
+			if c == 0xF0:
+				low = 0x90
+			elif c == 0xF4:
+				high = 0x8F
+		else:
+			return false
+		if i + need >= n:
+			return false
+		if b[i + 1] < low or b[i + 1] > high:
+			return false
+		for k in range(2, need + 1):
+			if b[i + k] & 0xC0 != 0x80:
+				return false
+		i += need + 1
+	return true
 
 
 ## `text` as load_file reads a file.
@@ -111,11 +167,42 @@ func _sections() -> Variant:
 			_space()
 			if not _eat("="):
 				return null
+			var from := _i
 			var v: Variant = _value(0)
 			if _bad:
-				return null
+				if not _loose or _entries > MAX_ENTRIES:
+					return null
+				push_warning("Settings value of %s could not be read: dropped." % key)
+				_bad = false
+				_skip_value(from)
+				continue
 			(keys as Dictionary)[key] = v
 	return null
+
+
+## Moves _i to the next line that starts a section or a key, from `from`.
+func _skip_value(from: int) -> void:
+	var p := from
+	while true:
+		var nl := _s.find("\n", p)
+		if nl < 0:
+			_i = _n
+			return
+		p = nl + 1
+		var q := p
+		while q < _n and _s.unicode_at(q) <= 32 and _s[q] != "\n":
+			q += 1
+		if q >= _n:
+			_i = _n
+			return
+		if _s[q] == "[" or _s[q] == ";":
+			_i = p
+			return
+		var eq := _s.find("=", q)
+		var line_end := _s.find("\n", q)
+		if eq > 0 and (line_end < 0 or eq < line_end) and _bare(_s.substr(q, eq - q).strip_edges()):
+			_i = p
+			return
 
 
 ## A section name or key as ConfigFile writes it (String.property_name_encode).
@@ -169,7 +256,7 @@ func _value(depth: int) -> Variant:
 				var key: Variant = null
 				if _loose:
 					key = _value(depth + 1)
-					if _bad or not (key is String or key is int or key is float or key is bool):
+					if _bad:
 						return _fail()
 				else:
 					if _i >= _n or _s[_i] != "\"":
@@ -188,7 +275,8 @@ func _value(depth: int) -> Variant:
 				return _fail()
 	if _loose and c == "&" and _i + 1 < _n and _s[_i + 1] == "\"":
 		_i += 1
-		return _string()
+		var name := _string()
+		return StringName(name) if not _bad else null
 	if c == "-" or (c >= "0" and c <= "9"):
 		var start := _i
 		while _i < _n and _s[_i] in "0123456789+-.eE":
@@ -200,7 +288,10 @@ func _value(depth: int) -> Variant:
 	var start := _i
 	while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
 		_i += 1
-	match _s.substr(start, _i - start):
+	var word := _s.substr(start, _i - start)
+	if _loose and word in FORMS:
+		return _form(start)
+	match word:
 		"null":
 			return null
 		"true":
@@ -213,15 +304,6 @@ func _value(depth: int) -> Variant:
 			return -INF
 		"nan" when _loose:
 			return NAN
-		"Vector2i" when _loose:
-			var n := _numbers(2)
-			return Vector2i(int(n[0]), int(n[1])) if not _bad else null
-		"Vector2" when _loose:
-			var n := _numbers(2)
-			return Vector2(n[0], n[1]) if not _bad else null
-		"Color" when _loose:
-			var n := _numbers(4)
-			return Color(n[0], n[1], n[2], n[3]) if not _bad else null
 		"PackedStringArray":
 			var out := PackedStringArray()
 			_space()
@@ -245,24 +327,65 @@ func _value(depth: int) -> Variant:
 	return _fail()
 
 
-## "(a, b, ...)" of `count` numbers, as the writer writes a vector.
-func _numbers(count: int) -> Array:
-	var out := []
-	_space()
-	if not _eat("("):
-		_bad = true
-		return [0, 0, 0, 0]
-	for k in count:
-		var v: Variant = _value(_max_depth)
-		if not (v is int or v is float):
-			_bad = true
-			return [0, 0, 0, 0]
-		out.append(v)
-		_space()
-		if not _eat(")" if k == count - 1 else ","):
-			_bad = true
-			return [0, 0, 0, 0]
-	return out
+## A built-in form from `start` (its name read) through its closing bracket,
+## parsed by str_to_var once every word in it is known to build no Object.
+func _form(start: int) -> Variant:
+	var j := _i
+	while j < _n and (_s[j] == "(" or _s[j] == "["):
+		j = _group(j)
+		if j < 0:
+			return _fail()
+	var v: Variant = str_to_var(_s.substr(start, j - start))
+	if v == null:
+		return _fail()
+	_i = j
+	return v
+
+
+## The index after the bracket group opening at `j`, or -1 when it is not
+## well-formed, too deep, or holds a word outside FORMS and WORDS.
+func _group(j: int) -> int:
+	var closers := ""
+	while j < _n:
+		var c := _s[j]
+		var u := _s.unicode_at(j)
+		if c == "\"":
+			var q := j + 1
+			while q < _n and _s[q] != "\"":
+				q += 2 if _s[q] == "\\" else 1
+			if q >= _n:
+				return -1
+			j = q + 1
+			continue
+		if c == "(" or c == "[" or c == "{":
+			closers += ")" if c == "(" else ("]" if c == "[" else "}")
+			if closers.length() > FORM_DEPTH:
+				return -1
+		elif c == ")" or c == "]" or c == "}":
+			if closers.is_empty() or closers[closers.length() - 1] != c:
+				return -1
+			closers = closers.left(closers.length() - 1)
+			if closers.is_empty():
+				return j + 1
+		elif (u >= 48 and u <= 57) or c == "." or c == "-" or c == "+":
+			var e := j + 1
+			while e < _n and (_s[e] in "0123456789.eE+-"):
+				e += 1
+			j = e
+			continue
+		elif c == "_" or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z"):
+			var e := j + 1
+			while e < _n and (_s[e] == "_" or (_s[e] >= "a" and _s[e] <= "z") or (_s[e] >= "A" and _s[e] <= "Z") or (_s[e] >= "0" and _s[e] <= "9")):
+				e += 1
+			var w := _s.substr(j, e - j)
+			if not (w in FORMS or w in WORDS):
+				return -1
+			j = e
+			continue
+		elif not (c == "," or c == ":" or c == "&" or u <= 32):
+			return -1
+		j += 1
+	return -1
 
 
 ## A "string" with VariantParser's escapes (c_escape_multiline writes \\, \").
