@@ -29,6 +29,7 @@ func _init() -> void:
 	_replay2_cases()
 	_caps2_cases()
 	await _name_cases()
+	await _zip_data_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -391,9 +392,212 @@ func _zip_cases() -> void:
 	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
 	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
 	_zip_magic_cases()
+	_zip_name_cases()
 	_check(g, "a zip holding GDPC is named as such", PluginHost.zip_holds_pack(_root.path_join("gdpc.zip")))
 	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
 	_pck_hostile_cases()
+	_zip_folder_cases()
+	_zip_phantom_cases()
+
+
+## A zip of `names` (a trailing slash is a folder entry as written).
+func _zip_named(path: String, names: Array) -> void:
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	for name: String in names:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+
+
+## Every file and folder under `dir` as the engine's mounted tree shows it.
+func _walk(dir: String, files: Array, folders: Array) -> void:
+	for f in DirAccess.get_files_at(dir):
+		files.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		folders.append(dir.path_join(d))
+		_walk(dir.path_join(d), files, folders)
+
+
+## Folder entries: the engine also mounts a file named like each.
+func _zip_folder_cases() -> void:
+	var g := "zip"
+	var work := _root.path_join("zfold")
+	DirAccess.make_dir_recursive_absolute(work)
+	var names := ["plugins/zq/plugin.cfg", "plugins/zq/data/SUB.RES/a.bin", "plugins/zq/ghost"]
+	var zip := work.path_join("f.zip")
+	_zip_named(zip, names)
+	var listing: Variant = PluginHost.archive_files(zip)
+	_check(g, "a zip with folder entries lists", listing != null and PluginHost.archive_problem(listing) == "")
+	_check(g, "a mounted zip with folder entries", ProjectSettings.load_resource_pack(zip, false))
+	# both ways: every listed file mounts, nothing else does
+	var want := {}
+	for entry in listing as PackedStringArray:
+		want["res://" + entry.trim_suffix("/")] = true
+	for path in PluginHost.archive_phantoms(listing):
+		want[path] = true
+	var files := []
+	var folders := []
+	_walk("res://plugins/zq", files, folders)
+	files.append("res://plugins/zq")
+	for path: String in files:
+		_check(g, "the mounted " + path + " is listed", want.has(path))
+	for entry in listing as PackedStringArray:
+		if not entry.ends_with("/"):
+			_check(g, "the listed " + entry + " mounts", files.has("res://" + entry))
+	_check(g, "the packer wrote folder entries", (listing as PackedStringArray).has("plugins/zq/data/SUB.RES/"))
+	for path in PluginHost.archive_phantoms(listing):
+		PluginHost.phantoms[path] = true
+	PluginHost.phantoms["res://plugins/zq/ghost"] = true  # a folder entry, no folder
+	_check(g, "the engine lists a folder entry's file", DirAccess.get_files_at("res://plugins/zq/data").has("SUB.RES"))
+	_check(g, "a folder named like a file is no file", PluginHost.files_at("res://plugins/zq/data").is_empty())
+	_check(g, "a folder entry with no folder is no file", not PluginHost.files_at("res://plugins/zq").has("ghost"))
+	_check(g, "a file under that folder still lists", PluginHost.files_at("res://plugins/zq/data/SUB.RES") == PackedStringArray(["a.bin"]))
+	_check(g, "a real file still lists", PluginHost.files_at("res://plugins/zq").has("plugin.cfg"))
+	var clash := work.path_join("c.zip")
+	_zip_named(clash, ["plugins/zc/plugin.cfg", "plugins/zc/x/", "plugins/zc/x"])
+	var cl: Variant = PluginHost.archive_files(clash)
+	_check(g, "a folder and a file of one name", cl == null or PluginHost.archive_problem(cl) != "")
+	_check(g, "folder and file entries of one name, listed", PluginHost.archive_problem(PackedStringArray(["plugins/z/x/", "plugins/z/x"])) != "")
+
+
+## Phantom files and unclean paths must not pass as plugin files.
+func _zip_phantom_cases() -> void:
+	var g := "zip"
+	var lone := PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/main.gd/"])
+	_check(g, "a lone folder entry", PluginHost.archive_problem(lone) != "")
+	_check(g, "a folder entry holding a file is fine", PluginHost.archive_problem(PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/d/", "plugins/zm/d/a"])) == "")
+	var work := _root.path_join("zphan")
+	DirAccess.make_dir_recursive_absolute(work)
+	var zip := work.path_join("p.zip")
+	_zip_named(zip, ["plugins/zm/plugin.cfg", "plugins/zm/main.gd/"])
+	_check(g, "a mounted lone folder entry", ProjectSettings.load_resource_pack(zip, false))
+	var main := "res://plugins/zm/main.gd"
+	_check(g, "the engine opens a phantom as a file", FileAccess.file_exists(main))
+	PluginHost.phantoms[main] = true
+	_check(g, "a phantom entry script is no file", not PluginHost.plugin_file_exists(main))
+	_check(g, "a real file is a file", PluginHost.plugin_file_exists("res://plugins/zm/plugin.cfg"))
+	_check(g, "a path with a dot part is no file", not PluginHost.plugin_file_exists("res://plugins/zm/./plugin.cfg"))
+	_check(g, "a path with a dot-dot part is no file", not PluginHost.plugin_file_exists("res://plugins/x/../zm/plugin.cfg"))
+	_check(g, "a folder is no file", not PluginHost.plugin_file_exists(work))
+	var datas := ["./data", "data/.", "x/../data", "data//", "data/", "", "/abs", "res://x", "a\\b", "../data", "a:b"]
+	for bad: String in datas:
+		for key in ["data", "data_below"]:
+			var dir := _root.path_join("zdata_" + str((key + bad).hash()))
+			DirAccess.make_dir_recursive_absolute(dir)
+			var w := FileAccess.open(dir.path_join("plugin.cfg"), FileAccess.WRITE)
+			w.store_string("[plugin]\nid=\"zd\"\nentry=\"m.gd\"\napi=1\n%s=[%s]\n" % [key, JSON.stringify(bad)])
+			w.close()
+			_check(g, "%s %s in plugin.cfg" % [key, JSON.stringify(bad)], PluginInfo.read(dir.path_join("plugin.cfg"), dir).problem != "")
+
+
+## A zip with explicit folder entries, as zip -r writes them, gives its data.
+func _zip_data_cases() -> void:
+	var g := "zipdata"
+	var work := _root.path_join("zdatafolders")
+	DirAccess.make_dir_recursive_absolute(work)
+	var packer := ZIPPacker.new()
+	packer.open(work.path_join("zd.zip"))
+	var entries := {
+		"plugins/zdf/plugin.cfg": "[plugin]\nid=\"zdf\"\nentry=\"m.gd\"\napi=1\ndata=[\"data\"]\n",
+		"plugins/zdf/m.gd": "extends StuntsPlugin\n", "plugins/zdf/data/ZDF.BIN": "abc",
+		"plugins/zdf/data/sub/a.bin": "x"}
+	for name: String in entries:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file((entries[name] as String).to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var listing: Variant = PluginHost.archive_files(work.path_join("zd.zip"))
+	_check(g, "the packer wrote the folder entries", listing != null and (listing as PackedStringArray).has("plugins/zdf/data/sub/"))
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	var host := PluginHost.new(game, game.settings)
+	host.use_temp_data()
+	GameFiles.setup(_root)
+	var errors := errors_logged()
+	host.discover(PackedStringArray([work]))
+	host.load_enabled()
+	var info: PluginInfo = null
+	for i in host.found:
+		if i.id == "zdf":
+			info = i
+	_check(g, "a zip with folder entries is found", info != null and info.problem == "")
+	_check(g, "it loads", info != null and info.plugin != null and info.failed.is_empty())
+	_check(g, "its data file is a layer file", GameFiles.exists(_root.path_join("ZDF.BIN")))
+	_check(g, "its data subfolder is a layer folder", GameFiles.has_chunks(_root.path_join("sub")))
+	_check(g, "no engine error", errors_logged() == errors)
+	GameFiles.clear_plugins()
+
+
+## Entry names the engine would mount away from where they are listed.
+func _zip_name_cases() -> void:
+	var g := "zipname"
+	var names := {
+		"a res:// prefix": "res://plugins/skf1/plugin.cfg",
+		"a colon": "plugins/sk:f/plugin.cfg",
+		"a leading slash": "/plugins/skf1/plugin.cfg",
+		"a double slash": "plugins//skf1/plugin.cfg",
+		"a dot part": "plugins/./skf1/plugin.cfg",
+		"a dot-dot part": "plugins/skf1/../skf1/plugin.cfg",
+		"a backslash": "plugins\\skf1\\plugin.cfg",
+	}
+	var work := _root.path_join("zname")
+	DirAccess.make_dir_recursive_absolute(work)
+	var src := work.path_join("src.txt")
+	_write(src, "[plugin]\nid=\"skf1\"\n")
+	var ok_names := ["plugins/skf1/plugin.cfg", "plugins/skf1/sub/main.gd"]
+	var okzip := _zip_bytes(ok_names)
+	var okfile := work.path_join("ok.zip")
+	_put_bytes(okfile, okzip)
+	var listed: Variant = PluginHost.archive_files(okfile)
+	_check(g, "a clean zip still lists", listed != null)
+	for what: String in names:
+		var zip := _zip_bytes(["plugins/skf1/x.txt", names[what]])
+		_check(g, "a zip with " + what, _zip_refused(zip, "n_zip"))
+		var pck := work.path_join("n.pck")
+		_put_bytes(pck, _pck_named(("res://" if what == "a res:// prefix" else "") + names[what], src, work))
+		_check(g, "a .pck with " + what, PluginHost.archive_files(pck) == null)
+	var res_pck := work.path_join("r.pck")
+	var rp := PCKPacker.new()
+	rp.pck_start(res_pck)
+	rp.add_file("res://plugins/skf1/plugin.cfg", src)
+	rp.flush()
+	_check(g, "a .pck with res:// names still lists", PluginHost.archive_files(res_pck) != null)
+	# every accepted archive lists the paths that mount
+	for file: String in [okfile, res_pck]:
+		var want := PluginHost.archive_files(file) as PackedStringArray
+		var copy := work.path_join("m_" + file.get_file())
+		_put_bytes(copy, FileAccess.get_file_as_bytes(file))
+		_check(g, "an accepted archive mounts", ProjectSettings.load_resource_pack(copy, false))
+		for entry in want:
+			var path := "res://" + entry.trim_prefix("res://")
+			_check(g, "the listed " + entry + " mounts there", FileAccess.file_exists(path))
+
+
+## A .pck whose one entry is named `name` (the packer would clean it up, so
+## a placeholder is packed and its name replaced).
+func _pck_named(name: String, src: String, work: String) -> PackedByteArray:
+	var pck := work.path_join("ph.pck")
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	packer.add_file("res://plugins/p/plugin.cfg", src)
+	packer.flush()
+	var raw := FileAccess.get_file_as_bytes(pck)
+	var at := raw.decode_u64(32) as int + 4
+	var old_len := raw.decode_u32(at)
+	var bytes := name.to_utf8_buffer()
+	while bytes.size() % 4 != 0:
+		bytes.append(0)
+	var head := raw.slice(0, at)
+	head.resize(at + 4)
+	head.encode_u32(at, bytes.size())
+	return head + bytes + raw.slice(at + 4 + old_len)
 
 
 ## A zip of one stored entry of `size` bytes with "GDPC" inside it at `at`

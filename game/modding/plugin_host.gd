@@ -103,6 +103,8 @@ const _UNRECORDED := ["race_frame", "seat_frame", "input_frame", "race_input", "
 ## Id of the plugin whose code the host runs now, "" for none: the owner a
 ## registry records when none is given (owner_or).
 static var acting := ""
+## res:// paths the engine mounted as files for folder entries; never opened.
+static var phantoms := {}
 
 var game: Game
 var settings: GameSettings
@@ -899,18 +901,35 @@ func _mount(file: String) -> void:
 		return
 	for folder in folders:
 		_folder_source[folder] = file
+	for path in archive_phantoms(listing as PackedStringArray):
+		phantoms[path] = true
 	with_cfg.sort()
 	for folder in with_cfg:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
 ## Why an archive may not be mounted: an entry outside plugins/<folder>/, with
-## an odd path, or two folders that differ only in case, else "".
+## an odd path, a name that is both folder and file, or two folders that
+## differ only in case, else "".
 static func archive_problem(listing: PackedStringArray) -> String:
 	var spelled := {}
+	var named := {}
+	for entry in listing:
+		var bare := entry.trim_prefix("res://").trim_suffix("/")
+		named[bare] = named.has(bare)
+	var below := {}
+	for entry in listing:
+		var up := entry.trim_prefix("res://").trim_suffix("/").get_base_dir()
+		while up != "" and not below.has(up):
+			below[up] = true
+			up = up.get_base_dir()
 	for entry in listing:
 		if entry == "plugins/":
 			continue
+		if entry.ends_with("/") and not below.has(entry.trim_prefix("res://").trim_suffix("/")):
+			return "the folder entry %s holds nothing; not mounted" % entry.left(60)
+		if named[entry.trim_prefix("res://").trim_suffix("/")]:
+			return "the entry %s is both a folder and a file; not mounted" % entry.left(60)
 		if entry.contains("\\"):
 			return "an entry has a backslash in its path; not mounted"
 		var parts := entry.trim_prefix("res://").split("/")
@@ -924,6 +943,38 @@ static func archive_problem(listing: PackedStringArray) -> String:
 			return "the folders plugins/%s/ and plugins/%s/ differ only in case; not mounted" % [spelled[low].left(40), parts[1].left(40)]
 		spelled[low] = parts[1]
 	return ""
+
+
+## The res:// paths the engine also registers as files for a listing's folder
+## entries (it drops their slash), which no file can be opened at.
+static func archive_phantoms(listing: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for entry in listing:
+		if entry.ends_with("/"):
+			out.append("res://" + entry.trim_prefix("res://").trim_suffix("/"))
+	return out
+
+
+## Whether `path` is a file the engine can open: not a folder, not a folder
+## entry's phantom, and written without dot parts or doubled slashes.
+static func plugin_file_exists(path: String) -> bool:
+	if path.is_empty() or path.simplify_path() != path or phantoms.has(path):
+		return false
+	if DirAccess.dir_exists_absolute(path):
+		return false
+	# an exported script is compiled behind a remap, which ResourceLoader finds
+	return FileAccess.file_exists(path) or (path.get_extension() == "gd" and ResourceLoader.exists(path))
+
+
+## The files in `dir`, less any name that is also a folder or a folder entry's
+## phantom file, which the engine lists but cannot open.
+static func files_at(dir: String) -> PackedStringArray:
+	var folders := DirAccess.get_directories_at(dir)
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(dir):
+		if not folders.has(f) and not phantoms.has(dir.path_join(f)):
+			out.append(f)
+	return out
 
 
 ## Where `folder` already is, among `sources` (folder -> where from), compared
@@ -1069,6 +1120,16 @@ static func zip_holds_pack(file: String) -> bool:
 	return (first == 0x04034b50 or first == 0x06054b50) and has_pck_magic(f)
 
 
+## Whether the engine mounts an archive entry at the path it names. A .zip's
+## name gets "res://" in front, a .pck's is kept; both are then simplified.
+static func mounts_as_named(name: String, zip: bool) -> bool:
+	var bare := (name if zip else name.trim_prefix("res://")).trim_suffix("/")
+	if bare.is_empty() or bare.begins_with("/") or bare.contains(":"):
+		return false
+	var mounted := ("res://" + bare).simplify_path().trim_prefix("res://")
+	return mounted == bare
+
+
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
 ## (a .pck must be pack format 2, 3 or 4, made by this engine or older,
 ## with no flag but the relative file base).
@@ -1082,7 +1143,12 @@ static func archive_files(file: String) -> Variant:
 			return null
 		var listed := zip.get_files()
 		zip.close()
-		return walked if listed == walked else null
+		if listed != walked:
+			return null
+		for name in walked as PackedStringArray:
+			if not mounts_as_named(name, true):
+				return null
+		return walked
 	var f := FileAccess.open(file, FileAccess.READ)
 	if f == null:
 		return null
@@ -1127,6 +1193,8 @@ static func archive_files(file: String) -> Variant:
 		if seen.has(name.trim_prefix("res://")):
 			return null
 		seen[name.trim_prefix("res://")] = true
+		if not mounts_as_named(name, false):
+			return null
 		out.append(name)
 		var offset := f.get_64()
 		var size := f.get_64()
@@ -1233,7 +1301,7 @@ func _instantiate(info: PluginInfo) -> void:
 			_skip(info, "needs plugin %s, which did not load" % dep)
 			return
 	# an exported script is compiled behind a remap, which ResourceLoader finds
-	if not FileAccess.file_exists(info.entry_path()) and not ResourceLoader.exists(info.entry_path()):
+	if not plugin_file_exists(info.entry_path()):
 		_skip(info, "its entry script %s is not there" % info.entry_path())
 		return
 	var script := load(info.entry_path()) as GDScript

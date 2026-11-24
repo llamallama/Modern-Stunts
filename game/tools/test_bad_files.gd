@@ -490,6 +490,14 @@ func _pck_cases() -> void:
 	packer.flush()
 	var raw := FileAccess.get_file_as_bytes(pck)
 	_case("archive_files", "a whole format 4 .pck", func() -> Variant: return PluginHost.archive_files(pck), false)
+	var odd := root.path_join("odd.pck")
+	for name in ["res://res://plugins/p/plugin.cfg", "plugins/q:/plugin.cfg"]:
+		var op := PCKPacker.new()
+		op.pck_start(odd)
+		op.add_file(name, src)
+		op.flush()
+		_case("archive_files", "a .pck naming " + name, func() -> Variant: return PluginHost.archive_files(odd), true)
+		DirAccess.remove_absolute(odd)
 	var variants := {}
 	for cut in range(0, raw.size(), 7):
 		variants["cut to %d" % cut] = raw.slice(0, cut)
@@ -553,7 +561,82 @@ func _zip_cases() -> void:
 	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
 	DirAccess.remove_absolute(file)
 	DirAccess.remove_absolute(zip)
+	for odd in ["res://plugins/p/plugin.cfg", "plugins/p/../p/plugin.cfg", "plugins/q:/plugin.cfg", "/plugins/p/plugin.cfg"]:
+		var bent := root.path_join("bent.zip")
+		var bp := ZIPPacker.new()
+		bp.open(bent)
+		bp.start_file(odd)
+		bp.write_file("data".to_utf8_buffer())
+		bp.close_file()
+		bp.close()
+		_case("archive_files", "a .zip naming " + odd, func() -> Variant: return PluginHost.archive_files(bent), true)
+		DirAccess.remove_absolute(bent)
 	DirAccess.remove_absolute(root)
+	_zip_folder_case()
+	_plugin_path_cases()
+
+
+## A zipped plugin's data folder with a chunk folder: listed, read, no error.
+func _zip_folder_case() -> void:
+	var temp := DirAccess.create_temp("stunts_zipf")
+	var dir := temp.get_current_dir()
+	var zip := dir.path_join("f.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	for name in ["plugins/zb/plugin.cfg", "plugins/zb/data/SUB.RES/a.bin", "plugins/zb/data/ONE.BIN"]:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var listing: Variant = PluginHost.archive_files(zip)
+	_case("archive_files", "a zip with folder entries", func() -> Variant: return listing, false)
+	if listing == null or not ProjectSettings.load_resource_pack(zip, false):
+		return
+	for path in PluginHost.archive_phantoms(listing):
+		PluginHost.phantoms[path] = true
+	var info := PluginInfo.new()
+	info.id = "zb"
+	_case("add_folder", "a mounted zip's data folder", func() -> Variant:
+		var n := GameFiles.add_folder(info, "res://plugins/zb/data", true)
+		var out := PackedByteArray()
+		for f in PluginHost.files_at("res://plugins/zb/data"):
+			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/" + f))
+		for f in PluginHost.files_at("res://plugins/zb/data/SUB.RES"):
+			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/SUB.RES/" + f))
+		GameFiles.clear_plugins()
+		return out if n == 2 and out.size() == 8 else null, false)
+
+
+## Readers of plugin paths given a phantom, a folder or an unclean path.
+func _plugin_path_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_ppath")
+	var dir := temp.get_current_dir()
+	var zip := dir.path_join("p.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	for name in ["plugins/zp/plugin.cfg", "plugins/zp/main.gd/"]:
+		packer.start_file(name)
+		if not name.ends_with("/"):
+			packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var listing: Variant = PluginHost.archive_files(zip)
+	if listing == null or not ProjectSettings.load_resource_pack(zip, false):
+		return
+	for path in PluginHost.archive_phantoms(listing):
+		PluginHost.phantoms[path] = true
+	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, true)
+	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, true)
+	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), true)
+	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), true)
+	var cfg := dir.path_join("plugin.cfg")
+	var w := FileAccess.open(cfg, FileAccess.WRITE)
+	w.store_string("[plugin]\nid=\"zp\"\nentry=\"m.gd\"\napi=1\ndata=[\"./data\"]\n")
+	w.close()
+	_case("PluginInfo", "a data folder with a dot part", func() -> Variant: return null if PluginInfo.read(cfg, dir).problem != "" else true, true)
+	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, true)
+
 
 ## Readers given a file of the wrong size or text: a failure and no error.
 func _refused_files(base: String) -> void:

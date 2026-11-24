@@ -273,14 +273,14 @@ static func load_res(path: String) -> ResFile:
 ## Plugin `owner`'s folder `dir` as a layer; a subfolder named after a file
 ## holds its chunks. Returns the number of files and chunks.
 static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
-	if not DirAccess.dir_exists_absolute(dir):
+	if dir.simplify_path() != dir or not DirAccess.dir_exists_absolute(dir):
 		push_warning("[%s] no data folder %s." % [owner.id, dir])
 		return 0
 	var layer := Layer.new()
 	layer.owner = owner
 	layer.dir = dir
 	var count := 0
-	var files := Array(DirAccess.get_files_at(dir))
+	var files := Array(PluginHost.files_at(dir))
 	files.sort()
 	for f: String in files:
 		layer.files[layer.key(f)] = dir.path_join(f)
@@ -290,7 +290,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		var chunk_files := Array(DirAccess.get_files_at(dir.path_join(folder)))
+		var chunk_files := Array(PluginHost.files_at(dir.path_join(folder)))
 		chunk_files.sort()
 		for f: String in chunk_files:
 			var stem := f.get_slice(".", 0)
