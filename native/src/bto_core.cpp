@@ -68,6 +68,20 @@ void BtoCore::error(const std::string &text) {
 		}
 		faulted = true;
 	}
+	if (stop_on_cap) {  // the sound driver: a fault stops it, as the cap does
+		if (!stopped) {
+			stopped = true;
+			timer_callbacks.clear();
+			waiting = false;
+			pc = END;
+			if (warn) {
+				std::string file = last_file.empty() ? "" : " on " + last_file;
+				warn("The sound driver failed (" + text + ")" + file +
+						" and was stopped: no more sound.");
+			}
+		}
+		return;
+	}
 	if (report) {
 		report(text);
 	}
@@ -540,6 +554,7 @@ int64_t BtoCore::load_file(const std::string &name, bool packed) {
 	if (bytes.empty()) {
 		return 0;
 	}
+	last_file = name;
 	int64_t segment = heap;
 	std::string up = upper(name);
 	if (up.size() >= 4 && up.compare(up.size() - 4, 4, ".DRV") == 0) {
