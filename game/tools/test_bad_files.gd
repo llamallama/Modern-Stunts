@@ -59,6 +59,7 @@ func _init() -> void:
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
 	_seq_count_one()
+	_amplifier_cases()
 	_zero_pass_header()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
@@ -179,6 +180,41 @@ func _garbage() -> PackedByteArray:
 		out[at + 3] = 0
 		out[at + 2] = 0
 	return out
+
+
+## Files that expand far past their size, and a full-size real sidecar.
+func _amplifier_cases() -> void:
+	var body := PackedByteArray()
+	for _i in 500:
+		body.append(0xBB)
+		for _k in 200:
+			body.append(0x41)
+		body.append(0xBB)
+		body.append(1)
+	var raw := PackedByteArray([1, 0xFF, 0xFF, 0x09, body.size() & 0xFF, (body.size() >> 8) & 0xFF, body.size() >> 16, 0, 2, 0xAA, 0xBB])
+	raw.append_array(body)
+	_case("Pack", "500 sequences repeated 256 times", func() -> Variant: return Pack.unpack(raw), true)
+	_case("PackLayout", "500 sequences repeated 256 times", func() -> Variant: return PackLayout.unpack_with_tail(raw, 0), true)
+	var res := PackedByteArray()
+	res.resize(6 + 2000 * 8 + 200000)
+	res.encode_u32(0, res.size())
+	res.encode_u16(4, 2000)
+	for i in 2000:
+		res.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
+	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(res), true)
+	var wide := "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i)))
+	_case("SidecarText", "150000 empty entries", func() -> Variant: return SidecarText.parse(wide), true)
+	var tiles := PackedStringArray()
+	for i in 900:
+		tiles.append("{\"plugin\": \"boost\", \"piece\": \"pad\", \"col\": %d, \"row\": %d}" % [i % 30, i / 30])
+	var full := "[trx]\nformat=2\n[pieces]\ntiles=[" + ", ".join(tiles) + "]\n"
+	_case("SidecarText", "a full 30x30 track of pieces", func() -> Variant: return SidecarText.parse(full), false)
+	var path := "user://wide.TRX"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("#".repeat(0x800001))
+	f.close()
+	_case("SidecarText", "a file over 8 MB", func() -> Variant: return SidecarText.load_file(path), true)
+	DirAccess.remove_absolute(path)
 
 
 ## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.

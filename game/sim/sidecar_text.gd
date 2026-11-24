@@ -4,11 +4,17 @@ extends RefCounted
 ## builds Objects from untrusted files; anything the writers never write fails.
 
 const MAX_DEPTH := 2
+## Far above the largest real sidecar: a 30x30 track of pieces is under 100 KB,
+## and a replay's tick bits stay under 1 MB.
+const MAX_BYTES := 0x800000
+## Sections, keys and values together; a full track has about 5000.
+const MAX_ENTRIES := 100000
 
 var _s := ""
 var _n := 0
 var _i := 0
 var _bad := false
+var _entries := 0
 ## The next backslash at or after _i, _n when there is none: one search per
 ## backslash for the whole file, so many strings stay linear.
 var _bs := -1
@@ -17,7 +23,10 @@ var _bs := -1
 ## {section: {key: value}} in file order, a repeated key's last value winning
 ## as in ConfigFile; null when unreadable.
 static func load_file(path: String) -> Variant:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() > MAX_BYTES:
+		return null
+	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
 	return parse(bytes.get_string_from_utf8())
@@ -49,6 +58,9 @@ func _sections() -> Variant:
 	var keys: Variant = null
 	while true:
 		_space()
+		_entries += 1
+		if _entries > MAX_ENTRIES:
+			return null
 		if _i >= _n:
 			return out
 		if _s[_i] == "[":
@@ -102,6 +114,9 @@ func _key() -> String:
 
 
 func _value(depth: int) -> Variant:
+	_entries += 1
+	if _entries > MAX_ENTRIES:
+		return _fail()
 	_space()
 	if _i >= _n:
 		return _fail()

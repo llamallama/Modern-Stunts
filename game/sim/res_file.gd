@@ -71,8 +71,14 @@ static func parse(data: PackedByteArray) -> ResFile:
 			upper[sorted[i]] = above
 			above = sorted[i]
 	var res := ResFile.new()
+	var copied := 0
+	var budget := 2 * data.size() + 0x100000  # chunks sharing an offset overlap
 	for i in count:
 		var start: int = offsets[i]
 		if not res.chunks.has(ids[i]):  # the first of a repeated id, as the asm
-			res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + upper[start])
+			var chunk := data.slice(dataoffset + start, dataoffset + upper[start])
+			copied += chunk.size()
+			if copied > budget:
+				return null
+			res.chunks[ids[i]] = chunk
 	return res
