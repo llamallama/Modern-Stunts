@@ -43,11 +43,13 @@ public:
 	int64_t counter_at = -1, copy_at = -1;
 	bool timer_waits = false;
 	bool waiting = false;
-	// the sound driver: a routine at the step cap stops it for good
+	// the sound driver: a routine at the step cap or a fault stops it for good
 	bool stop_on_cap = false;
 	bool stopped = false;
+	std::string last_file;  // the last file loaded, named when a fault stops it
 	int64_t max_steps = 50000000;
 	std::function<void(const std::string &)> warn;  // the cap's one report
+	void fault(const std::string &text) { error(text); }  // a file the driver cannot use
 	void timer_tick();
 	void resume();
 	void finish_waits();

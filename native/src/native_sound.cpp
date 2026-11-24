@@ -43,7 +43,7 @@ NativeSound::NativeSound() {
 		}
 		PackedByteArray bytes = file_loader.call(String(name.c_str()), packed);
 		if (int64_t(bytes.size()) > int64_t(core.mem.size())) {  // before the copy
-			core.report("sound memory full");
+			core.fault("sound memory full");
 			return out;
 		}
 		out.assign(bytes.ptr(), bytes.ptr() + bytes.size());
