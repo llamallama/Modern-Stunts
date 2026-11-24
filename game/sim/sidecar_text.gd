@@ -311,12 +311,12 @@ func _string() -> String:
 			"u", "U":
 				var want := 4 if e == "u" else 6
 				var hex := _s.substr(_i, want)
-				var code := _hex_code(hex, e == "u")
+				var code := _hex_code(hex, true)
 				if hex.length() != want or code < 0:
 					_bad = true
 					return ""
 				_i += want
-				if code >= 0xD800:
+				if code >= 0xD800 and code <= 0xDBFF:
 					var low := _low_escape()
 					if low < 0:
 						_bad = true
@@ -333,7 +333,7 @@ func _string() -> String:
 	return ""
 
 
-## The code point of plain hex digits, or -1 when it is not a valid one.
+## A valid code point, or a high surrogate when `pair_ok`; else -1.
 func _hex_code(hex: String, pair_ok := false) -> int:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
@@ -347,17 +347,19 @@ func _hex_code(hex: String, pair_ok := false) -> int:
 	return v
 
 
-## Reads a \u escape of a low surrogate at _i; its value, else -1.
+## Reads a \u or \U escape of a low surrogate at _i; its value, else -1.
 func _low_escape() -> int:
-	if _s.substr(_i, 2) != "\\u":
+	var e := _s.substr(_i, 2)
+	if e != "\\u" and e != "\\U":
 		return -1
-	var hex := _s.substr(_i + 2, 4)
-	if hex.length() != 4 or not hex.is_valid_hex_number():
+	var want := 4 if e == "\\u" else 6
+	var hex := _s.substr(_i + 2, want)
+	if hex.length() != want or not hex.is_valid_hex_number():
 		return -1
 	var v := hex.hex_to_int()
 	if v < 0xDC00 or v > 0xDFFF:
 		return -1
-	_i += 6
+	_i += want + 2
 	return v
 
 

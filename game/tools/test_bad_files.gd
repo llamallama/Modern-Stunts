@@ -1189,6 +1189,15 @@ func _text2_cases() -> void:
 		var parsed: Variant = SettingsText.parse("[s]\nk=%s\nm=[%s,]\nafter=1\n" % [lit, lit])
 		var v: Variant = str_to_var(lit)
 		_expect("settings escape %s reads as the engine reads it" % e, parsed is Dictionary and parsed["s"] == {"k": v, "m": [v], "after": 1})
+	for one: String in ["\\uE000", "\\uFFFF", "\\U00E000", "\\U01F600", "\\U10FFFF", "\\U00D7FF"]:
+		var forms := {"alone": "\"%s\"" % one, "in an array": "[\"a%sb\"]" % one}
+		for form: String in forms:
+			var lit: String = forms[form]
+			var want: Variant = str_to_var(lit)
+			var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+			_expect("settings escape %s %s" % [one, form], want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+			var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+			_expect("sidecar escape %s %s" % [one, form], want != null and sc == want)
 	var pair := "\\ud83d\\ude00"
 	var pair_forms := {"alone": "\"%s\"" % pair, "in a longer string": "\"ab%scd\\n\"" % pair, "in an array": "[\"%s\", \"x\"]" % pair}
 	for form: String in pair_forms:
@@ -1198,7 +1207,14 @@ func _text2_cases() -> void:
 		_expect("settings surrogate pair %s" % form, want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
 		var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
 		_expect("sidecar surrogate pair %s" % form, want != null and sc == want)
-	for bad: String in ["\\ud83d", "\\ude00", "\\ude00\\ud83d", "\\ud83dx", "\\ud83d\\u0041", "\\ud83d\\ud83d"]:
+	for mix: String in ["\\U00D83D\\U00DE00", "\\ud83d\\U00DE00", "\\U00D83D\\ude00"]:
+		var lit := "[\"a%sb\"]" % mix
+		var want: Variant = str_to_var(lit)
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings pair %s" % mix, want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+		var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+		_expect("sidecar pair %s" % mix, want != null and sc == want)
+	for bad: String in ["\\U00D800", "\\U00DE00", "\\U00D83D\\u0041", "\\ud83d\\U00D83D", "\\ud83d", "\\ude00", "\\ude00\\ud83d", "\\ud83dx", "\\ud83d\\u0041", "\\ud83d\\ud83d"]:
 		var lit := "\"a%sb\"" % bad
 		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
 		_expect("settings lone surrogate %s refused" % bad, got is Dictionary and got["s"] == {"after": 1})
