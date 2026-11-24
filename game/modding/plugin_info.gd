@@ -54,7 +54,7 @@ const MAX_CFG_BYTES := 1 << 20
 ## characters, and most choices an option keeps.
 const MAX_NAME := 64
 const MAX_VERSION := 32
-const MAX_DESCRIPTION := 256
+const MAX_DESCRIPTION := 2048
 const MAX_LABEL := 64
 const MAX_CHOICES := 256
 ## _whole's answer for a value that is no whole number in range.

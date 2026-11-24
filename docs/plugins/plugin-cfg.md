@@ -25,7 +25,7 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `depends` | | `[]` | Ids of plugins it needs. It loads after them, and not at all without them. Switching one of them off switches this plugin off first. |
 | `after` | | `[]` | Ids it loads after when they are on. This sets the order only. |
 | `before` | | `[]` | Ids it loads before when they are on. This sets the order only. |
-| `description` | | `""` | One line about the plugin, at most 256 characters (more are cut). |
+| `description` | | `""` | One line about the plugin, at most 2048 characters (more are cut). |
 | `default_on` | | `true` | With `false`, a plugin found stays off until the player switches it on on the Plugins page. Every shipped plugin but `wide_dash` sets it. |
 | `takes_over` | | `{}` | Settings of an older plugin to take over once. See [takes_over](#takes_over). |
 | `data` | | `[]` | Folders of game files put above the original's, relative to the folder of `plugin.cfg` ([data-and-services.md](data-and-services.md)). |
