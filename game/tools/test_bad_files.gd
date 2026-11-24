@@ -72,6 +72,7 @@ func _init() -> void:
 	_amplifier_cases()
 	_zero_pass_header()
 	_pck_cases()
+	_zip_cases()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -105,8 +106,13 @@ func _init() -> void:
 		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
 	_settings_cases()
+	_reader2_files()
 	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
 	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
+	_case("ReplayFile", "64 action names", func() -> Variant: return _names_sidecar(64), true)
+	_case("ReplayFile", "63 action names", func() -> Variant: return _names_sidecar(63), false)
+	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), true)
+	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
@@ -114,7 +120,7 @@ func _init() -> void:
 	finish(1 if _bad else 0)
 
 
-## settings.cfg through SidecarText.load_settings and GameSettings.
+## settings.cfg through SettingsText.load and GameSettings.
 func _settings_cases() -> void:
 	var good := "[sound]\nmusic=0\n[window]\nsize=Vector2i(800, 600)\n[plugin.a]\nd={\n\"k\": [1, 2],\n3: inf\n}\nc=Color(1, 0, 0, 1)\n"
 	var path := "user://bad_settings.cfg"
@@ -137,11 +143,34 @@ func _settings_cases() -> void:
 			s.window_size()
 			s.input_bindings("x")
 			s.controller_bindings()
-			var r: Variant = SidecarText.load_settings(path)
+			var r: Variant = SettingsText.load(path)
 			if k >= texts.size() - broken.size():
 				# only the bad key goes; the file itself stays readable
 				return null if r is Dictionary and not (r["s"] as Dictionary).has("k") else "read"
 			return r, k >= texts.size() - broken.size())
+		DirAccess.remove_absolute(path)
+		for n in 5:
+			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	# a value the engine would log, change or follow with junk costs its key only
+	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
+	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
+			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
+			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}",
+			"[1, 2", "Array[Node]([])", "Array(Object(Node))"]:
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		w.store_string("[s]\nk=" + v + tail)
+		w.close()
+		_case("SettingsText", "value %s" % v.c_escape(), func() -> Variant:
+			var gs := GameSettings.new()
+			gs.path = path
+			gs.load_file()
+			var r: Variant = SettingsText.load(path)
+			var kept: bool = r is Dictionary and r.has("s") and not (r["s"] as Dictionary).has("k")
+			if v == "[1, 2":
+				return null if kept else "read"
+			kept = kept and r["s"].get("after") == 7 and r["s"].get("key with space") == 1
+			kept = kept and r["s"].get("a=b") == 3 and r["s"].get("\u043a\u043b") == "\u044f"
+			return null if kept and not FileAccess.file_exists(path + ".bad") else "read", true)
 		DirAccess.remove_absolute(path)
 		for n in 5:
 			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
@@ -153,17 +182,66 @@ func _settings_cases() -> void:
 			var s := GameSettings.new()
 			s.path = path
 			s.load_file()
-			return SidecarText.load_settings(path), true)
+			return SettingsText.load(path), true)
 		DirAccess.remove_absolute(path)
 		for n in 5:
 			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
 	var ok := FileAccess.open(path, FileAccess.WRITE)
 	ok.store_string(good)
 	ok.close()
-	if not SidecarText.load_settings(path) is Dictionary:
+	if not SettingsText.load(path) is Dictionary:
 		print("FAIL SidecarText: the sample settings cannot be read")
 		_bad += 1
 	DirAccess.remove_absolute(path)
+
+
+## The second fuzz run's files: each must be refused without an error.
+func _reader2_files() -> void:
+	var big := PackedByteArray()
+	big.resize(40)
+	big.encode_u16(0, 65535)
+	big.encode_u16(2, 65535)
+	var palmap := PackedByteArray()
+	palmap.resize(16)
+	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return StuntsSprite.parse_ega(big, palmap).pixels.size() == 0 or null, false)
+	_case("StuntsSprite", "an EGA shape of 5 bytes", func() -> Variant: return StuntsSprite.parse_ega(PackedByteArray([1, 0, 1, 0, 0]), palmap), false)
+	var path := "user://bad_race.rpl"
+	for text: String in ["[race]\nhuman_opponent=\"x\"\n", "[race]\nhuman_opponent=[1]\n",
+			"[ticks]\ncount=3\nbits=\"AAAAAAAA\"\n"]:
+		var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+		f.store_string("[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n" + text)
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 3
+		_case("ReplayFile", "sidecar %s" % text.c_escape(), func() -> Variant:
+			replay.read_sidecar(path)
+			return replay if replay.plugins.has("?") else null, false)
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
+	var arc := PackedByteArray()
+	arc.resize(18)
+	arc.encode_u32(0, 18)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 100000)
+	_case("ResFile", "a chunk offset past the end", func() -> Variant: return ResFile.parse(arc), true)
+	var bomb := PackedByteArray([0x78, 0x9C])
+	for i in 12500:
+		bomb.append_array(PackedByteArray([2, 8, 32, 128, 0, 2, 8, 32, 128, 0]))
+	bomb.append_array(PackedByteArray([1, 8, 0, 0xF7, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1]))
+	var junk := PackedByteArray([0x78, 0x9C, 0x05])
+	junk.append_array(PackedByteArray([0xFF, 0xFF, 0xFF, 0x7F, 0x55, 0xAA, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0xFF, 0xFF]))
+	_case("Inflate", "a dynamic block of junk code lengths", func() -> Variant: return Inflate.run(junk, 600), true)
+	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), true)
+	var cfg := "user://bad_info.cfg"
+	for text: String in ["api=\"99999999999999999999\"\n", "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":[1]}\n",
+			"api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":\"99999999999999999999\"}\n"]:
+		var f := FileAccess.open(cfg, FileAccess.WRITE)
+		f.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\n" + text)
+		f.close()
+		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
+			var info := PluginInfo.read(cfg, "x")
+			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+	DirAccess.remove_absolute(cfg)
+	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
 
 
 ## A sidecar with damaged tick bits is refused, never played with zeros.
@@ -487,6 +565,10 @@ func _pck_cases() -> void:
 	var far := raw.duplicate()
 	far.encode_u64(32, 1 << 40)
 	variants["the directory far past the end"] = far
+	for field: Array in [["engine 9.0", 8, 9], ["engine 4.99", 12, 99], ["the sparse flag", 20, 4]]:
+		var changed := raw.duplicate()
+		changed.encode_u32(field[1], field[2])
+		variants[field[0]] = changed
 	var many := raw.duplicate()
 	many.encode_u32(many.decode_u64(32) as int, 0x7FFFFFFF)
 	variants["a count of 2 billion"] = many
@@ -501,6 +583,46 @@ func _pck_cases() -> void:
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(root)
 
+
+## A .zip cut at every step and with bytes of its directory flipped.
+func _zip_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_zip")
+	var root := temp.get_current_dir()
+	var zip := root.path_join("a.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip)
+	packer.set_compression_level(0)
+	for name: String in ["plugins/p/plugin.cfg", "plugins/p/a.txt"]:
+		packer.start_file(name)
+		packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var raw := FileAccess.get_file_as_bytes(zip)
+	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), false)
+	var variants := {}
+	for cut in range(0, raw.size() - 1, 5):
+		variants["cut to %d" % cut] = raw.slice(0, cut)
+	var directory := raw.decode_u32(raw.size() - 22 + 16)
+	for at in range(directory, raw.size() - 22, 3):
+		var flipped := raw.duplicate()
+		flipped[at] ^= 0xFF
+		variants["byte %d flipped" % at] = flipped
+	var file := root.path_join("v.zip")
+	for what: String in variants:
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), what.begins_with("cut"))
+	var magic := raw.duplicate()
+	magic.encode_u32(raw.find(0x64, 30), PluginHost.PCK_MAGIC)  # in "data"
+	var out2 := FileAccess.open(file, FileAccess.WRITE)
+	out2.store_buffer(magic)
+	out2.close()
+	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), true)
+	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
+	DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(zip)
+	DirAccess.remove_absolute(root)
 
 ## Readers given a file of the wrong size or text: a failure and no error.
 func _refused_files(base: String) -> void:
@@ -523,3 +645,39 @@ func _refused_files(base: String) -> void:
 	bad.close()
 	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), true)
 	DirAccess.remove_absolute(big)
+
+
+## The replay whose sidecar lists `count` action names; null when refused.
+func _names_sidecar(count: int) -> Variant:
+	var path := "user://bad_names.rpl"
+	var list := PackedStringArray()
+	for i in count:
+		list.append("\"a%d\"" % i)
+	var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+	f.store_string("[sidecar]\nformat=1\n[actions]\nnames=PackedStringArray(%s)\n" % ", ".join(list))
+	f.close()
+	var replay := ReplayFile.new()
+	replay.read_sidecar(path)
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
+	return null if replay.action_names.is_empty() else replay
+
+
+## An archive stating less than its real length with a chunk past that end.
+func _short_size_archive() -> PackedByteArray:
+	var arc := PackedByteArray()
+	arc.resize(114)
+	arc.encode_u32(0, 24)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 50)
+	return arc
+
+
+func _default_on_info(value: String) -> Variant:
+	var path := "user://bad_cfg/plugin.cfg"
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\ndefault_on=%s\n" % value)
+	f.close()
+	var info := PluginInfo.read(path, "user://bad_cfg")
+	DirAccess.remove_absolute(path)
+	return info

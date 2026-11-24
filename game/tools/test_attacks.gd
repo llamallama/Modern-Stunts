@@ -19,11 +19,14 @@ func _init() -> void:
 
 	_sound_cases()
 	_flag_cases()
+	_zip_cases()
+	_reader2_cases()
 
 	_sound2_cases()
 
 	_sound3_cases()
 	_refusal_cases()
+	_replay2_cases()
 
 	_settings_cases()
 
@@ -287,6 +290,445 @@ func _flag_cases() -> void:
 	var zl: Variant = PluginHost.archive_files(zip)
 	_check(g, "a .zip with plugins/new/ and plugins/NEW/", zl != null and PluginHost.archive_problem(zl) != "")
 	_check(g, "folders differing in case, as a listing", PluginHost.archive_problem(PackedStringArray(["plugins/new/", "plugins/NEW/"])) != "")
+
+
+## A zip of stored entries, built here so each header can be bent.
+func _zip_bytes(names: Array) -> PackedByteArray:
+	var path := _root.path_join("base.zip")
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	for name: String in names:
+		packer.start_file(name)
+		packer.write_file("data".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	return FileAccess.get_file_as_bytes(path)
+
+
+## Where central entry `which` starts in `zip`.
+func _central_at(zip: PackedByteArray, which: int) -> int:
+	var at := zip.decode_u32(zip.size() - 22 + 16)
+	for i in which:
+		at += 46 + zip.decode_u16(at + 28) + zip.decode_u16(at + 30) + zip.decode_u16(at + 32)
+	return at
+
+
+## True when the game's listing of `bytes` as a .zip refuses it.
+func _zip_refused(bytes: PackedByteArray, label: String) -> bool:
+	var path := _root.path_join(label + ".zip")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+	return PluginHost.archive_files(path) == null
+
+
+## Zips whose directory the engine mounts differently from ZIPReader.
+func _zip_cases() -> void:
+	var g := "zip"
+	var good := _zip_bytes(["plugins/plug/plugin.cfg", "plugins/plug/a.txt"])
+	_check(g, "a plain zip lists", not _zip_refused(good, "good"))
+	var two := _zip_bytes(["plugins/plug/plugin.cfg", "v".repeat(48)])
+	var second := _central_at(two, 2)  # [0] is the plugins/plug/ folder
+	var gap := two.duplicate()
+	for off in [28, 30, 32]:
+		gap.encode_u16(second + off, 0xFFFF)
+	var target := "sim/x.gd".to_utf8_buffer()
+	for i in target.size():
+		gap[second + 46 + i] = target[i]
+	gap[second + 46 + target.size()] = 0
+	_check(g, "an entry with 0xFFFF lengths ending in a NUL", _zip_refused(gap, "gap"))
+	var plain := two.duplicate()
+	plain.encode_u16(plain.size() - 22 + 10, 4)
+	plain.encode_u16(plain.size() - 22 + 8, 4)
+	_check(g, "an end record counting more entries", _zip_refused(plain, "more"))
+	var fewer := two.duplicate()
+	fewer.encode_u16(fewer.size() - 22 + 10, 1)
+	fewer.encode_u16(fewer.size() - 22 + 8, 1)
+	_check(g, "an end record counting fewer entries", _zip_refused(fewer, "fewer"))
+	var long := two.duplicate()
+	long.encode_u16(second + 28, 5000)
+	_check(g, "an entry running past the directory", _zip_refused(long, "long"))
+	for bad: int in [0, 0xFF]:
+		var named := good.duplicate()
+		var local := named.decode_u32(_central_at(named, 0) + 42)
+		named[_central_at(named, 0) + 46 + 8] = bad
+		named[local + 30 + 8] = bad
+		_check(g, "a name with byte %d inside" % bad, _zip_refused(named, "name%d" % bad))
+	var local_only := good.duplicate()
+	local_only[30 + 8] = "q".unicode_at(0)
+	_check(g, "a local header naming another file", _zip_refused(local_only, "local"))
+	var dup := _zip_bytes(["plugins/plug/aa.txt", "plugins/plug/ab.txt"])
+	var dup_at := _central_at(dup, 2)
+	dup[dup_at + 46 + 14] = "a".unicode_at(0)
+	dup[dup.decode_u32(dup_at + 42) + 30 + 14] = "a".unicode_at(0)
+	_check(g, "a name that repeats", _zip_refused(dup, "dup"))
+	_check(g, "a zip cut short", _zip_refused(good.slice(0, good.size() - 30), "cut"))
+	_check(g, "a zip cut inside its directory", _zip_refused(good.slice(0, good.size() - 60), "cut2"))
+	var lead := PackedByteArray([1, 2, 3])
+	lead.append_array(good)
+	_check(g, "bytes in front of the zip", _zip_refused(lead, "lead"))
+	var padded := good.duplicate()
+	padded.encode_u16(padded.size() - 2, 4)
+	padded.append_array("GDPC".to_ascii_buffer())
+	_check(g, "a comment ending in GDPC", _zip_refused(padded, "gdpc"))
+	for sig: int in [0x07064b50, 0x06064b50]:
+		var wide := good.duplicate()
+		wide.encode_u16(wide.size() - 2, 4)
+		var mark := PackedByteArray([0, 0, 0, 0])
+		mark.encode_u32(0, sig)
+		wide.append_array(mark)
+		_check(g, "a zip64 record %x in the comment" % sig, _zip_refused(wide, "wide"))
+	var fake := good.duplicate()
+	var rec := two.slice(two.size() - 22)
+	fake.encode_u16(fake.size() - 2, 22)
+	fake.append_array(rec)
+	_check(g, "a second end record in the comment", _zip_refused(fake, "fake"))
+	var stale := good.duplicate()
+	stale.encode_u16(stale.size() - 22 + 20, 9)
+	_check(g, "a comment longer than the file", _zip_refused(stale, "stale"))
+	var enc := good.duplicate()
+	enc.encode_u16(_central_at(enc, 0) + 8, 1)
+	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
+	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
+	_zip_magic_cases()
+	_check(g, "a zip holding GDPC is named as such", PluginHost.zip_holds_pack(_root.path_join("gdpc.zip")))
+	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
+	_pck_hostile_cases()
+
+
+## A zip of one stored entry of `size` bytes with "GDPC" inside it at `at`
+## (-1 for none), as the executable's pck section would be found by the engine.
+func _stored_zip(size: int, at: int) -> PackedByteArray:
+	var data := PackedByteArray()
+	data.resize(size)
+	if at >= 0:
+		data.encode_u32(at, PluginHost.PCK_MAGIC)
+	var path := _root.path_join("stored.zip")
+	var packer := ZIPPacker.new()
+	packer.open(path)
+	packer.set_compression_level(0)
+	packer.start_file("plugins/plug/plugin.cfg")
+	packer.write_file(data)
+	packer.close_file()
+	packer.close()
+	return FileAccess.get_file_as_bytes(path)
+
+
+## A header the engine finds at its embedded offset, which no scan of the
+## walk's listing would show.
+func _zip_magic_cases() -> void:
+	var g := "zip"
+	_check(g, "a 5 MB stored zip without GDPC", not _zip_refused(_stored_zip(5 << 20, -1), "s0"))
+	for at: int in [0, 1000, 70000, (1 << 22) - 40, (1 << 22) - 2, 1 << 22, (5 << 20) - 4]:
+		_check(g, "GDPC at byte %d of stored entry data" % at, _zip_refused(_stored_zip(5 << 20, at), "s%d" % at))
+
+
+## Directory entries of a .pck the engine would take but the game must not.
+func _pck_hostile_cases() -> void:
+	var g := "pck"
+	var src := _root.path_join("h_src.txt")
+	_write(src, "x")
+	var pck := _root.path_join("h.pck")
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	packer.add_file("res://plugins/p/plugin.cfg", src)
+	packer.add_file("res://plugins/p/b.txt", src)
+	packer.flush()
+	var raw := FileAccess.get_file_as_bytes(pck)
+	_check(g, "a plain .pck lists", PluginHost.archive_files(pck) != null)
+	var older := raw.duplicate()
+	older.encode_u32(8, 4)
+	older.encode_u32(12, 0)
+	var older_file := _root.path_join("older.pck")
+	_put_bytes(older_file, older)
+	_check(g, "an older engine's .pck still lists", PluginHost.archive_files(older_file) != null)
+	var based := raw.duplicate()
+	based.encode_u32(20, 2)
+	_put_bytes(older_file, based)
+	_check(g, "a .pck with the relative file base flag lists", PluginHost.archive_files(older_file) != null)
+	var dir := raw.decode_u64(32) as int
+	var first := dir + 4
+	var first_len := raw.decode_u32(first)
+	var meta := first + 4 + first_len
+	var variants := {}
+	for flag: int in [1, 2, 4]:
+		var flagged := raw.duplicate()
+		flagged.encode_u32(meta + 8 + 8 + 16, flag)
+		variants["an entry with flag %d" % flag] = flagged
+	for field: Array in [["major 9", 8, 9], ["minor 99", 12, 99], ["flag 4 (sparse)", 20, 4], ["flag 8", 20, 8], ["flag 3", 20, 3]]:
+		var changed := raw.duplicate()
+		changed.encode_u32(field[1], field[2])
+		variants["a header with " + field[0]] = changed
+	var past := raw.duplicate()
+	past.encode_u64(meta + 8, 1 << 40)
+	variants["an entry sized past the file"] = past
+	var nul := raw.duplicate()
+	nul[first + 4 + 3] = 0
+	variants["a name with a NUL inside"] = nul
+	var bad := raw.duplicate()
+	bad[first + 4 + 3] = 0xFF
+	variants["a name that is not UTF-8"] = bad
+	var second := meta + 8 + 8 + 16 + 4
+	var same := raw.duplicate()
+	for i in first_len:
+		same[second + 4 + i] = raw[first + 4 + i]
+	variants["a name that repeats"] = same
+	for what: String in variants:
+		var file := _root.path_join("hv.pck")
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_check(g, what, PluginHost.archive_files(file) == null)
+
+
+
+## True when `fn` returns true and logs no engine or script error.
+func _quiet(fn: Callable) -> bool:
+	var before := errors_logged()
+	var result: Variant = fn.call()
+	return errors_logged() == before and result == true
+
+
+## A replay read from a sidecar made of `text`; null when it did not read.
+func _replay_of(text: String, name: String) -> ReplayFile:
+	var path := _root.path_join(name + ".RPL")
+	_write(ReplayFile.sidecar_path(path), text)
+	var replay := ReplayFile.new()
+	replay.frames = 3
+	replay.read_sidecar(path)
+	return replay
+
+
+## Sprites, replay sidecars, archives and numbers that were not checked.
+func _reader2_cases() -> void:
+	var g := "readers2"
+	var chunk := PackedByteArray()
+	chunk.resize(40)
+	chunk.encode_u16(0, 8000)
+	chunk.encode_u16(2, 8000)
+	var palmap := PackedByteArray()
+	palmap.resize(16)
+	_check(g, "an EGA shape of 8000x8000 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(chunk, palmap).pixels.size() == 0))
+	var huge := chunk.duplicate()
+	huge.encode_u16(0, 65535)
+	huge.encode_u16(2, 65535)
+	_check(g, "an EGA shape of 65535x65535 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(huge, palmap).pixels.size() == 0))
+	var tiny := PackedByteArray([1, 0, 1, 0, 0])
+	_check(g, "an EGA shape of 5 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(tiny, palmap).pixels.size() == 0))
+	_check(g, "an empty EGA shape", _quiet(func() -> bool: return StuntsSprite.parse_ega(PackedByteArray(), palmap).pixels.size() == 0))
+
+	var head := "[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n"
+	for v: String in ["\"yes\"", "[1]", "1", "1.5", "{}", "PackedStringArray()"]:
+		_check(g, "human_opponent = " + v, _quiet(func() -> bool:
+			var r := _replay_of(head + "[race]\nhuman_opponent=%s\n" % v, "opp")
+			return r.plugins.has("?") and r.bits.size() >= 3))
+	_check(g, "human_opponent = true still reads", _quiet(func() -> bool:
+		var r := _replay_of(head + "[race]\nhuman_opponent=true\n", "opp_ok")
+		return r.human_opponent and not r.plugins.has("?")))
+	var good := Marshalls.raw_to_base64(PackedInt64Array([5, 6, 7]).to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "valid tick bits still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % good, "bits_ok")
+		return not r.plugins.has("?") and r.bits[2] == 7))
+	var zeros := PackedByteArray()
+	zeros.resize(65535 * 8)
+	var long := Marshalls.raw_to_base64(zeros.compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "65535 compressed ticks still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=65535\nbits=\"%s\"\n" % long, "bits_long")
+		return not r.plugins.has("?") and r.bits.size() == 65535))
+	for what: String in ["AAAA", "/////w==", "Zm9vYmFyYmF6", good.substr(0, good.length() / 2)]:
+		_check(g, "tick bits %s" % what.left(12), _quiet(func() -> bool:
+			var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % what, "bits_bad")
+			return r.plugins.get("?", "") == "unreadable tick bits"))
+	_check(g, "tick bits of the wrong size", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=4\nbits=\"%s\"\n" % good, "bits_size")
+		return r.plugins.get("?", "") == "unreadable tick bits"))
+	for level: int in [0, 1, 2]:
+		var mixed := PackedByteArray()
+		for i in 3000:
+			mixed.append((i * 7 + i / 13) & 0xFF if level == 0 else (i % 5 if level == 1 else 0))
+		_check(g, "Inflate reads what compress writes (%d)" % level, Inflate.run(mixed.compress(FileAccess.COMPRESSION_DEFLATE), mixed.size()) == mixed)
+
+	var arc := PackedByteArray()
+	arc.resize(6 + 8 + 4)
+	arc.encode_u32(0, arc.size())
+	arc.encode_u16(4, 1)
+	arc.encode_u32(6, 0x30303030)
+	arc.encode_u32(10, 100000)
+	_check(g, "an archive chunk offset past its end", _quiet(func() -> bool: return ResFile.parse(arc) == null))
+	arc.encode_u32(10, 0)
+	_check(g, "an archive chunk at its start still reads", _quiet(func() -> bool: return ResFile.parse(arc) != null))
+
+	for n: String in ["99999999999999999999", "-99999999999999999999", "9223372036854775808", "-9223372036854775809", "1" + "0".repeat(400)]:
+		_check(g, "the integer " + n.left(24), _quiet(func() -> bool: return SidecarText.parse("[s]\nk=" + n + "\n") == null))
+	_check(g, "the largest 64-bit integers still read", _quiet(func() -> bool:
+		var r: Variant = SidecarText.parse("[s]\na=9223372036854775807\nb=-9223372036854775808\nc=007\n")
+		return r != null and r["s"]["a"] == 9223372036854775807 and r["s"]["b"] == -9223372036854775808 and r["s"]["c"] == 7))
+	var info := _root.path_join("opt.cfg")
+	_write(info, "[plugin]\nid=\"p\"\nentry=\"a.gd\"\ndefault_on=\"no\"\n")
+	_check(g, "plugin.cfg default_on of the wrong type", _quiet(func() -> bool: return PluginInfo.read(info, "x").default_on))
+
+	var bomb := _block_bomb(100000)
+	var start := Time.get_ticks_msec()
+	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()) and Time.get_ticks_msec() - start < 1000)
+	start = Time.get_ticks_msec()
+	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
+		return r.plugins.get("?", "") == "unreadable tick bits") and Time.get_ticks_msec() - start < 1000)
+	_check(g, "eight empty blocks before a stored one still read", _quiet(func() -> bool: return Inflate.run(_block_bomb(8, 40000), 40000).size() == 40000))
+	var noisy := PackedByteArray()
+	noisy.resize(65535 * 8)
+	var seed := 12345
+	for i in noisy.size():
+		seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+		noisy[i] = (seed >> 16) & 15
+	var packed := noisy.compress(FileAccess.COMPRESSION_DEFLATE)
+	start = Time.get_ticks_msec()
+	_check(g, "the longest replay's noisy bits decode", Inflate.run(packed, noisy.size()) == noisy)
+	var took := Time.get_ticks_msec() - start
+	print("longest noisy stream (%d bytes): %d ms" % [packed.size(), took])
+	_check(g, "the longest replay's noisy bits decode in under 1 s", took < 1000)
+
+	for case: Array in [["15-bit literals", 15, 0], ["10-bit literals", 10, 0], ["15-bit length-3 matches", 15, 1]]:
+		var made := _slow_stream(case[1], case[2] == 1)
+		start = Time.get_ticks_msec()
+		var got := Inflate.run(made[0], made[1].size())
+		took = Time.get_ticks_msec() - start
+		print("%s (%d bytes in): %d ms" % [case[0], made[0].size(), took])
+		_check(g, "a valid stream of %s decodes in under 1 s" % case[0], got == made[1] and took < 1000)
+
+	var cfg := _root.path_join("num.cfg")
+	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
+	for api: String in ["\"99999999999999999999\"", "\"-99999999999999999999\"", "1e30", "[1]", "{}", "\"1e3\""]:
+		_write(cfg, head_cfg + "api=" + api + "\n")
+		_check(g, "plugin.cfg api = " + api, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem != ""))
+	_write(cfg, head_cfg + "api=\"1\"\n")
+	_check(g, "plugin.cfg api = \"1\" still loads", _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem == ""))
+	var base := "{\"type\":\"int\",\"min\":0,\"max\":5,%s}"
+	for part: String in ["\"step\":[1]", "\"step\":{}", "\"step\":\"99999999999999999999\"", "\"step\":1e30", "\"default\":[2]", "\"default\":\"99999999999999999999\"", "\"default\":1e30"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % part + "\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool:
+			var o := PluginInfo.read(cfg, "x").option_spec("k")
+			return o.is_empty() or (int(o["step"]) >= 1 and int(o["default"]) >= 0 and int(o["default"]) <= 5)))
+	for part: String in ["\"min\":\"99999999999999999999\"", "\"max\":1e30", "\"min\":[0]"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5," + part + "}\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").option_spec("k").is_empty()))
+	_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % "\"step\":\"2\",\"default\":3" + "\n")
+	_check(g, "an int option with a step still reads", _quiet(func() -> bool:
+		var o := PluginInfo.read(cfg, "x").option_spec("k")
+		return o.get("step", 0) == 2 and o.get("default", 0) == 3))
+
+
+## A zlib stream of `n` (a multiple of 8) empty fixed blocks, then a last
+## stored block of `size` zeros.
+func _block_bomb(n: int, size := 8) -> PackedByteArray:
+	var out := PackedByteArray([0x78, 0x9C])
+	for i in n / 8:
+		out.append_array(PackedByteArray(_EMPTY_BLOCKS))
+	out.append(1)
+	var head := PackedByteArray([0, 0, 0, 0])
+	head.encode_u16(0, size)
+	head.encode_u16(2, size ^ 0xFFFF)
+	out.append_array(head)
+	var zeros := PackedByteArray()
+	zeros.resize(size)
+	out.append_array(zeros)
+	var b := size % 65521
+	out.append_array(PackedByteArray([b >> 8, b & 255, 0, 1]))
+	return out
+
+
+var _wb := PackedByteArray()
+var _wacc := 0
+var _wn := 0
+
+
+func _wput(v: int, n: int) -> void:
+	_wacc |= v << _wn
+	_wn += n
+	while _wn >= 8:
+		_wb.append(_wacc & 255)
+		_wacc >>= 8
+		_wn -= 8
+
+
+## Canonical codes of `lens`, bit-reversed for writing.
+func _canon(lens: PackedInt32Array) -> PackedInt32Array:
+	var count := PackedInt32Array()
+	count.resize(17)
+	for l in lens:
+		count[l] += 1
+	count[0] = 0
+	var next := PackedInt32Array()
+	next.resize(17)
+	var code := 0
+	for l in range(1, 16):
+		code = (code + count[l - 1]) << 1
+		next[l] = code
+	var out := PackedInt32Array()
+	out.resize(lens.size())
+	for i in lens.size():
+		if lens[i] == 0:
+			continue
+		var c := next[lens[i]]
+		next[lens[i]] += 1
+		var r := 0
+		for b in lens[i]:
+			r = (r << 1) | ((c >> b) & 1)
+		out[i] = r
+	return out
+
+
+## [zlib stream, its output] of one dynamic block of 524280 bytes whose literal
+## codes (and length 3 code, with matches) are all `bits` long.
+func _slow_stream(bits: int, matches: bool) -> Array:
+	var lit := PackedInt32Array()
+	lit.resize(286)
+	var dist := PackedInt32Array([1])
+	for i in 257:
+		lit[i] = bits
+	if matches:
+		lit[257] = bits
+	var total := 524280
+	var data := PackedByteArray()
+	data.resize(total)
+	data.fill(65)
+	var codes := _canon(lit)
+	var dcode := _canon(dist)
+	var clens := PackedInt32Array()
+	clens.resize(19)
+	clens.fill(5)
+	var ccodes := _canon(clens)
+	_wb = PackedByteArray([0x78, 0x9C])
+	_wacc = 0
+	_wn = 0
+	_wput(1, 1)
+	_wput(2, 2)
+	_wput(29, 5)
+	_wput(0, 5)
+	_wput(15, 4)
+	for i in 19:
+		_wput(5, 3)
+	for l in lit:
+		_wput(ccodes[l], 5)
+	_wput(ccodes[1], 5)
+	var at := 0
+	while at < total:
+		if matches and at >= 3:
+			_wput(codes[257], bits)
+			_wput(dcode[0], 1)
+			at += 3
+		else:
+			_wput(codes[65], bits)
+			at += 1
+	_wput(codes[256], bits)
+	_wput(0, 7)
+	var sum := Inflate._adler(data)
+	_wb.append_array(PackedByteArray([sum >> 24, (sum >> 16) & 255, (sum >> 8) & 255, sum & 255]))
+	return [_wb, data]
+
+
+## Eight empty fixed blocks, ten bits each: only bit 1 of each is set.
+const _EMPTY_BLOCKS := [0x02, 0x08, 0x20, 0x80, 0x00, 0x02, 0x08, 0x20, 0x80, 0x00]
 
 
 ## Songs and voices that make the driver read or write outside its memory: it
@@ -553,6 +995,59 @@ func _settings_cases() -> void:
 	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
 
+	# a typed form of the wrong element type, a value the engine would change,
+	# and junk after a value: the key goes, no engine error, the rest stays
+	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
+	var errs := errors_logged()
+	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
+			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
+			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}"]:
+		var jp := _root.path_join("junk_%d.cfg" % v.hash())
+		var jw := FileAccess.open(jp, FileAccess.WRITE)
+		jw.store_string("[plugin.a]\nk=" + v + tail)
+		jw.close()
+		var js := GameSettings.new()
+		js.path = jp
+		js.load_file()
+		var jkept: bool = js.plugin_option("a", "after") == 7 and js.plugin_option("a", "key with space") == 1
+		jkept = jkept and js.plugin_option("a", "a=b") == 3 and js.plugin_option("a", "\u043a\u043b") == "\u044f"
+		_check(g, "settings.cfg value %s costs only its key" % v.c_escape(), jkept and not js.has_value("plugin.a", "k") and not FileAccess.file_exists(jp + ".bad"))
+	_check(g, "no engine error from a wrong typed form", errors_logged() == errs)
+	var typed := _root.path_join("typed.cfg")
+	var ts := GameSettings.new()
+	ts.path = typed
+	var typed_values := {"ai": Array([1, 2], TYPE_INT, "", null), "as": Array(["x"], TYPE_STRING, "", null),
+			"av": Array([Vector2(1, 2)], TYPE_VECTOR2, "", null), "dis": Dictionary({1: "a"}, TYPE_INT, "", null, TYPE_STRING, "", null)}
+	for key: String in typed_values:
+		ts.set_plugin_option("a", key, typed_values[key])
+	var tb := GameSettings.new()
+	tb.path = typed
+	tb.load_file()
+	var typed_same := true
+	for key: String in typed_values:
+		var got: Variant = tb.plugin_option("a", key, "missing")
+		typed_same = typed_same and typeof(got) == typeof(typed_values[key]) and got.is_same_typed(typed_values[key]) and got == typed_values[key]
+	_check(g, "typed Arrays and Dictionaries keep their type", typed_same)
+	# nesting: 40 deep read as ConfigFile read it, 70 deep dropped alone
+	var deep: Variant = 5
+	for n in 40:
+		deep = [deep]
+	var deeper: Variant = 5
+	for n in 70:
+		deeper = {"k": deeper}
+	var dp := _root.path_join("deep.cfg")
+	var ds := GameSettings.new()
+	ds.path = dp
+	ds.set_plugin_option("a", "deep", deep)
+	ds.set_plugin_option("a", "deeper", deeper)
+	ds.set_plugin_option("a", "plain", 3)
+	var db := GameSettings.new()
+	db.path = dp
+	db.load_file()
+	_check(g, "a 40 deep Array reads back", db.plugin_option("a", "deep") == deep)
+	_check(g, "a 70 deep Dictionary is dropped alone", not db.has_value("plugin.a", "deeper") and db.plugin_option("a", "plain") == 3 and not FileAccess.file_exists(dp + ".bad"))
+	_check(g, "no engine error from nesting", errors_logged() == errs)
+
 
 ## Refused files report with a warning, never an engine error, and a file
 ## over its format's size is refused before it is read into memory.
@@ -613,3 +1108,62 @@ func _bytes_file(path: String, size: int) -> String:
 	f.store_buffer(b)
 	f.close()
 	return path
+
+
+## Sidecars with too many or repeated action names, archives whose stated
+## size disagrees with the real one, and a manifest with a non-bool default_on.
+func _replay2_cases() -> void:
+	var g := "replay2"
+	var dir := _root.path_join("replay2")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var rpl := dir.path_join("A.RPL")
+	var names := ["[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n[actions]\nnames=PackedStringArray(%s)\n"]
+	var many := PackedStringArray()
+	for i in 90000:
+		many.append("\"a%d\"" % i)
+	var cases := {
+		"90000 action names": ", ".join(many),
+		"64 action names": ", ".join(many.slice(0, 64)),
+		"a name twice": "\"a\", \"b\", \"a\"",
+	}
+	for what: String in cases:
+		var f := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
+		f.store_string(names[0] % cases[what])
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 1410
+		var t := Time.get_ticks_msec()
+		var errors := errors_logged()
+		replay.read_sidecar(rpl)
+		_check(g, "a sidecar with " + what, replay.plugins.has("?") and replay.action_names.is_empty()
+				and errors_logged() == errors and Time.get_ticks_msec() - t < 1000)
+	var ok := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
+	ok.store_string(names[0] % ", ".join(many.slice(0, 63)))
+	ok.close()
+	var fine := ReplayFile.new()
+	fine.frames = 2
+	fine.read_sidecar(rpl)
+	_check(g, "63 action names are still kept", fine.action_names.size() == 63)
+	# stated size smaller than the real length, a chunk between the two
+	var arc := PackedByteArray()
+	arc.resize(6 + 8 + 100)
+	arc.encode_u32(0, 6 + 8 + 10)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 50)
+	var errors := errors_logged()
+	_check(g, "an archive with a chunk past its stated end", ResFile.parse(arc) == null and errors_logged() == errors)
+	arc.encode_u32(0, 6 + 8 + 100)
+	arc.encode_u32(10, 500)
+	_check(g, "an archive with a chunk past its real end", ResFile.parse(arc) == null and errors_logged() == errors)
+	var good := ResFile.new()
+	good.chunks["AAAA"] = PackedByteArray([1, 2, 3])
+	var back := ResFile.parse(good.to_bytes())
+	_check(g, "a valid archive is still read", back != null and back.chunks["AAAA"].size() == 3)
+	for what: Variant in ["[]", "\"yes\"", "{}", "0"]:
+		var cfg := dir.path_join("plugin.cfg")
+		var c := FileAccess.open(cfg, FileAccess.WRITE)
+		c.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\ndefault_on=%s\n" % what)
+		c.close()
+		errors = errors_logged()
+		var info := PluginInfo.read(cfg, dir)
+		_check(g, "default_on = " + what, info != null and errors_logged() == errors)

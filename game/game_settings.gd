@@ -25,7 +25,7 @@ func load_file() -> void:
 	if not FileAccess.file_exists(path):
 		return
 	# ConfigFile.load would build Objects from the file's values
-	var parsed: Variant = SidecarText.load_settings(path)
+	var parsed: Variant = SettingsText.load(path)
 	var err := OK if parsed is Dictionary else ERR_PARSE_ERROR
 	if err == OK:
 		for section: String in parsed:
