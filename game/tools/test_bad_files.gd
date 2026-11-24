@@ -147,6 +147,7 @@ func _init() -> void:
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), false)
 	_text_cases()
+	_text2_cases()
 	_readers3_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
@@ -1167,3 +1168,80 @@ func _text_cases() -> void:
 	DirAccess.remove_absolute(path)
 	_expect("all six stand-ins plus an invalid byte: unreadable", all_six == null)
 	_expect("all six stand-ins in valid text alone read", SettingsText.parse("[s]\nk=1\n" + "".join(SettingsText.BAD_CHARS.map(func(c): return char(c)))) is Dictionary)
+
+
+## PackedStringArray trailing commas, a NUL in plugin.cfg and the sidecars,
+## and the escapes settings.cfg strings are written with.
+func _text2_cases() -> void:
+	for t: String in ["PackedStringArray(\"a\",)", "PackedStringArray(\"a\", \"b\" ,\n)"]:
+		var want: Variant = str_to_var(t)
+		var got: Variant = SidecarText.value(SidecarText.parse("[a]\nl=" + t + "\n", true), "a", "l")
+		_expect("PackedStringArray trailing comma %s" % t.c_escape(), got == want and got is PackedStringArray)
+	_expect("PackedStringArray bare comma refused", SidecarText.parse("[a]\nl=PackedStringArray(,)\n", true) == null)
+	var dir := "user://text2"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var nul := PackedByteArray([0x0A, 0, 0x0A])
+	var cfg := dir.path_join("plugin.cfg")
+	var f := FileAccess.open(cfg, FileAccess.WRITE)
+	f.store_buffer("[plugin]\nid=\"a\"\nentry=\"a.gd\"\n; c".to_utf8_buffer() + nul + "requires=PackedStringArray(\"b\",)\n".to_utf8_buffer())
+	f.close()
+	_expect("NUL in plugin.cfg: clear problem", PluginInfo.read(cfg, dir).problem == "plugin.cfg holds a NUL byte")
+	f = FileAccess.open(cfg, FileAccess.WRITE)
+	f.store_string("[plugin]\nid=\"a\"\napi=%d\nentry=\"a.gd\"\nafter=PackedStringArray(\"b\",)\n" % PluginHost.API_VERSION)
+	f.close()
+	var info := PluginInfo.read(cfg, dir)
+	_expect("plugin.cfg with a trailing comma reads", info.problem == "" and info.after == PackedStringArray(["b"]))
+	DirAccess.remove_absolute(cfg)
+	var trk := dir.path_join("T.TRK")
+	f = FileAccess.open(Track.sidecar_path(trk), FileAccess.WRITE)
+	f.store_buffer("[trx]\nformat=1\n".to_utf8_buffer() + nul)
+	f.close()
+	var track := Track.new()
+	track.read_sidecar(trk)
+	_expect("NUL in .TRX: cannot be read", track.sidecar_problem.ends_with("cannot be read"))
+	DirAccess.remove_absolute(Track.sidecar_path(trk))
+	var rpl := dir.path_join("R.RPL")
+	f = FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
+	f.store_buffer("[sidecar]\nformat=1\n".to_utf8_buffer() + nul)
+	f.close()
+	var replay := ReplayFile.new()
+	replay.read_sidecar(rpl)
+	_expect("NUL in .RPX: refused", replay.plugins.has("?"))
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(rpl))
+	for e: String in ["\\t", "\\n", "\\r", "\\b", "\\f", "\\u0041", "\\U000041", "\\\"", "\\\\"]:
+		var lit := "\"a%sb\"" % e
+		var parsed: Variant = SettingsText.parse("[s]\nk=%s\nm=[%s,]\nafter=1\n" % [lit, lit])
+		var v: Variant = str_to_var(lit)
+		_expect("settings escape %s reads as the engine reads it" % e, parsed is Dictionary and parsed["s"] == {"k": v, "m": [v], "after": 1})
+	for one: String in ["\\uE000", "\\uFFFF", "\\U00E000", "\\U01F600", "\\U10FFFF", "\\U00D7FF", "\\uFFFD"]:
+		var forms := {"alone": "\"%s\"" % one, "in an array": "[\"a%sb\"]" % one}
+		for form: String in forms:
+			var lit: String = forms[form]
+			var want: Variant = str_to_var(lit)
+			var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+			_expect("settings escape %s %s" % [one, form], want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+			var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+			_expect("sidecar escape %s %s" % [one, form], want != null and sc == want)
+	var pair := "\\ud83d\\ude00"
+	var pair_forms := {"alone": "\"%s\"" % pair, "in a longer string": "\"ab%scd\\n\"" % pair, "in an array": "[\"%s\", \"x\"]" % pair}
+	for form: String in pair_forms:
+		var lit: String = pair_forms[form]
+		var want: Variant = str_to_var(lit)
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings surrogate pair %s" % form, want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+		var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+		_expect("sidecar surrogate pair %s" % form, want != null and sc == want)
+	for mix: String in ["\\U00D83D\\U00DE00", "\\ud83d\\U00DE00", "\\U00D83D\\ude00"]:
+		var lit := "[\"a%sb\"]" % mix
+		var want: Variant = str_to_var(lit)
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings pair %s" % mix, want != null and got is Dictionary and got["s"] == {"k": want, "after": 1})
+		var sc: Variant = SidecarText.value(SidecarText.parse("[a]\nk=%s\n" % lit, true), "a", "k")
+		_expect("sidecar pair %s" % mix, want != null and sc == want)
+	for bad: String in ["\\U00D800", "\\U00DE00", "\\U00D83D\\u0041", "\\ud83d\\U00D83D", "\\ud83d", "\\ude00", "\\ude00\\ud83d", "\\ud83dx", "\\ud83d\\u0041", "\\ud83d\\ud83d", "\\ud83d\\u+e00", "\\ud83d\\u-e00", "\\ud83d\\U+0DE00", "\\ud83d\\U-0DE00"]:
+		var lit := "\"a%sb\"" % bad
+		var got: Variant = SettingsText.parse("[s]\nk=%s\nafter=1\n" % lit)
+		_expect("settings lone surrogate %s refused" % bad, got is Dictionary and got["s"] == {"after": 1})
+		_expect("sidecar lone surrogate %s refused" % bad, SidecarText.parse("[a]\nk=%s\n" % lit, true) == null)
+	var odd: Variant = SettingsText.parse("[s]\nk=Vector2i(1)\nz=PackedStringArray(\"x\",)\n")
+	_expect("settings: a bad value still drops, a trailing comma keeps", odd is Dictionary and odd["s"] == {"z": PackedStringArray(["x"])})

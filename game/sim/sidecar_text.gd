@@ -31,7 +31,7 @@ static func load_file(path: String, comments := false) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
-	if not utf8_ok(bytes):
+	if bytes.has(0) or not utf8_ok(bytes):  # a NUL would cut the text there
 		return null
 	return parse(bytes.get_string_from_utf8(), comments)
 
@@ -267,6 +267,9 @@ func _value(depth: int) -> Variant:
 					return out
 				if not _eat(","):
 					return _fail()
+				_space()
+				if _eat(")"):
+					return out
 	return _fail()
 
 
@@ -308,12 +311,18 @@ func _string() -> String:
 			"u", "U":
 				var want := 4 if e == "u" else 6
 				var hex := _s.substr(_i, want)
-				var code := _hex_code(hex)
+				var code := _hex_code(hex, true)
 				if hex.length() != want or code < 0:
 					_bad = true
 					return ""
-				out.append(char(code))
 				_i += want
+				if code >= 0xD800 and code <= 0xDBFF:
+					var low := _low_escape()
+					if low < 0:
+						_bad = true
+						return ""
+					code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+				out.append(char(code))
 			_:
 				out.append(e)
 		if _i > q:  # an escaped quote: the closing one is further on
@@ -324,15 +333,37 @@ func _string() -> String:
 	return ""
 
 
-## The code point of plain hex digits, or -1 when it is not a valid one.
-func _hex_code(hex: String) -> int:
+## A valid code point, or a high surrogate when `pair_ok`; else -1.
+func _hex_code(hex: String, pair_ok := false) -> int:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
 			return -1
 	var v := hex.hex_to_int()
+	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
+		return v
 	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
 		return -1
+	return v
+
+
+## Reads a \u or \U escape of a low surrogate at _i; its value, else -1.
+func _low_escape() -> int:
+	var e := _s.substr(_i, 2)
+	if e != "\\u" and e != "\\U":
+		return -1
+	var want := 4 if e == "\\u" else 6
+	var hex := _s.substr(_i + 2, want)
+	if hex.length() != want:
+		return -1
+	for k in want:
+		var c := hex.unicode_at(k)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
+			return -1
+	var v := hex.hex_to_int()
+	if v < 0xDC00 or v > 0xDFFF:
+		return -1
+	_i += want + 2
 	return v
 
 

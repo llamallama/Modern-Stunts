@@ -5,7 +5,7 @@ Covers: game/modding/plugin_info.gd, game/modding/plugin_host.gd (LAYERS, API_VE
 The manifest is a ConfigFile-style text file named `plugin.cfg` in the plugin's folder, at most 1 MB.
 The game reads it with `SidecarText`, which never builds objects: a value is null, a bool, a number, a
 string, a `PackedStringArray`, or an array or dictionary of those at most two deep. `;` or `#` starts a comment.
-Any other value makes the manifest unreadable. The file must be UTF-8: any other encoding is refused as "plugin.cfg is not UTF-8". A trailing comma before `]` or `}` is allowed. Its `[plugin]` section
+Any other value makes the manifest unreadable. The file must be UTF-8: any other encoding is refused as "plugin.cfg is not UTF-8", and one with a NUL byte as "plugin.cfg holds a NUL byte". A trailing comma before `]`, `}` or the `)` of a `PackedStringArray` is allowed. Its `[plugin]` section
 describes the plugin, and its optional `[options]` section declares the plugin's settings.
 `PluginInfo.read` parses it, and the plugin object keeps the result as `info`.
 

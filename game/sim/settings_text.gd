@@ -322,6 +322,9 @@ func _container(open: int, depth: int) -> String:
 				break
 			if not _eat(44):
 				return ""
+			_skip_space(false)
+			if _eat(close):
+				break
 	_ktags = ks
 	_vtags = vs
 	return "Array" if open == 91 else "Dictionary"
@@ -379,6 +382,9 @@ func _word(depth: int) -> String:
 				break
 			if not _eat(44):
 				return ""
+			_skip_space(false)
+			if w == "PackedStringArray" and _eat(41):
+				break
 	_ktags = PackedStringArray()
 	_vtags = PackedStringArray()
 	return w
@@ -463,23 +469,49 @@ func _quoted() -> bool:
 		if e == "u" or e == "U":
 			var want := 4 if e == "u" else 6
 			var hex := _s.substr(p, want)
-			if hex.length() != want or _hex_code(hex) < 0:
+			var code := _hex_code(hex, true)
+			if hex.length() != want or code < 0:
 				return false
 			p += want
+			if code >= 0xD800 and code <= 0xDBFF:
+				var used := _low_escape_length(p)
+				if used == 0:
+					return false
+				p += used
 		if p > q:
 			q = _s.find("\"", p)
 	return false
 
 
-func _hex_code(hex: String) -> int:
+## A valid code point, or a high surrogate when `pair_ok`; else -1.
+func _hex_code(hex: String, pair_ok := false) -> int:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
 			return -1
 	var v := hex.hex_to_int()
+	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
+		return v
 	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
 		return -1
 	return v
+
+
+## Length of a \u or \U escape of a low surrogate at `at`, else 0.
+func _low_escape_length(at: int) -> int:
+	var e := _s.substr(at, 2)
+	if e != "\\u" and e != "\\U":
+		return 0
+	var want := 4 if e == "\\u" else 6
+	var low := _s.substr(at + 2, want)
+	if low.length() != want:
+		return 0
+	for k in want:
+		var c := low.unicode_at(k)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
+			return 0
+	var v := low.hex_to_int()
+	return want + 2 if v >= 0xDC00 and v <= 0xDFFF else 0
 
 
 ## True when the rest of the line after `at` is blank or a ; comment.
@@ -592,29 +624,52 @@ static func _huge_exp(t: String) -> bool:
 	return d.length() > 3 or (not d.is_empty() and int(d) > 320)
 
 
-## `t` without whitespace outside its strings.
+## `t` without whitespace outside its strings, a comma before a closing
+## bracket, and with each escaped string as the engine prints it.
 static func _squash(t: String) -> String:
 	var out := PackedStringArray()
+	var lit := PackedStringArray()
 	var in_string := false
+	var escaped := false
 	var j := 0
 	while j < t.length():
 		var c := t.unicode_at(j)
 		if in_string:
+			lit.append(t[j])
 			if c == 92:
-				out.append(t[j])
+				escaped = true
 				j += 1
-				c = t.unicode_at(j) if j < t.length() else 0
+				if j < t.length():
+					lit.append(t[j])
 			elif c == 34:
 				in_string = false
-		elif c == 34:
-			in_string = true
-		elif c <= 32:
+				out.append(_canonical("".join(lit)) if escaped else "".join(lit))
 			j += 1
 			continue
-		if j < t.length():
+		if c == 34:
+			in_string = true
+			escaped = false
+			lit = PackedStringArray(["\""])
+		elif c == 44:
+			var k := j + 1
+			while k < t.length() and t.unicode_at(k) <= 32:
+				k += 1
+			if k < t.length() and t.unicode_at(k) in [41, 93, 125]:
+				j += 1
+				continue
+			out.append(t[j])
+		elif c > 32:
 			out.append(t[j])
 		j += 1
+	if in_string:
+		out.append("".join(lit))
 	return "".join(out)
+
+
+## The string literal `lit` as the engine prints what it reads from it.
+static func _canonical(lit: String) -> String:
+	var v: Variant = str_to_var(lit)
+	return var_to_str(v) if v is String else lit
 
 
 func _skip_space(comments: bool) -> void:
