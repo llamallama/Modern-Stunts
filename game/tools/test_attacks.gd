@@ -983,9 +983,8 @@ func _sound2_cases() -> void:
 	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
 
 
-## A driver stopped while a song sounds leaves no voice keyed on: the chip is
-## silent and every MIDI channel got the pedal off and all-notes-off. The
-## voice file with release rate 0 must fall silent too.
+## A driver stopped mid-song, even with release rate 0 voices, leaves the chip
+## silent and sends every MIDI channel pedal off and all-notes-off.
 func _sound4_cases() -> void:
 	var g := "sound4"
 	var data := OS.get_environment("STUNTS_DIR")
