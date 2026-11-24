@@ -42,6 +42,9 @@ func save() -> void:
 	if path.is_empty() or _no_save:
 		return
 	var temp := path + ".tmp"
+	if SafeWrite.any_link([path, temp]):
+		push_warning("%s is a symbolic link: not written." % path)
+		return
 	var err := _cfg.save(temp)
 	if err == OK:
 		err = DirAccess.rename_absolute(temp, path)

@@ -664,7 +664,7 @@ func _save() -> void:
 				path = FileSelect.folder(screen.data_dir, str(r["path"])).path_join(str(r["name"]) + ".TRK")
 		if state == 1:
 			var old_bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
-			var f := FileAccess.open(path, FileAccess.WRITE)
+			var f := FileAccess.open(path, FileAccess.WRITE) if not SafeWrite.is_link(path) else null
 			if f != null:
 				var bytes := _td14.duplicate()
 				bytes.append_array(_td15)
@@ -687,6 +687,8 @@ func _save() -> void:
 
 # Puts back what a failed save overwrote; empty bytes mean there was no file.
 static func _restore_file(path: String, old_bytes: PackedByteArray) -> void:
+	if SafeWrite.is_link(path):
+		return
 	if old_bytes.is_empty():
 		DirAccess.remove_absolute(path)
 		return

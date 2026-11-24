@@ -132,6 +132,8 @@ func pieces_value() -> Array:
 ## returns the error, 0 for none.
 func write_sidecar(path: String) -> int:
 	var old := find_sidecar(path)
+	if SafeWrite.any_link([old, sidecar_path(path)]):
+		return ERR_FILE_NO_PERMISSION
 	if pieces.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
 	var cfg := ConfigFile.new()

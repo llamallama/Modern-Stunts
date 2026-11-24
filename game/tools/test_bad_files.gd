@@ -53,6 +53,12 @@ func _init() -> void:
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
 	_inner_readers(dir)
+	var linked := DirAccess.create_temp("stunts_links")
+	var base := linked.get_current_dir()
+	OS.execute("ln", ["-s", base.path_join("t"), base.path_join("MY.HIG")])
+	_case("SafeWrite", "a high score file that is a link", func() -> Variant: return null if SafeWrite.is_link(base.path_join("MY.HIG")) else true, true)
+	_case("HighScores", "writing through a link", func() -> Variant: return null if not HighScores.new().write_empty(base.path_join("MY.HIG")) else true, true)
+	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, true)
 	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
 		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
 	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
