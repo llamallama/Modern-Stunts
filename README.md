@@ -10,7 +10,8 @@ Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 
 - **Game controllers.** PS4, PS5, Xbox, Switch Pro, Switch 2 Pro, Joy-Con, Steam Deck, Stadia, Luna and NVIDIA Shield controllers work without setup, and others work as a plain controller. They rumble at walls, hard landings, skids and crashes. Switch and Joy-Con rumble is adjusted to feel closer to a PS4 controller. A PlayStation controller's light shows your car's colour in races and on the car menu.
 - **Rebindable controls.** Every action, plugin actions included, can take new keys and controller buttons. Options has a Controls page for each player that shows both side by side.
 - **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
-- **Saved settings.** Music, sound, sound card, window mode and bindings stay as you left them. The game saves them in `user://settings.cfg`.
+- **FPS counter.** The Graphics page can show the frames per second in the top right corner, in races and in the menus.
+- **Saved settings.** Music, sound, sound card, window mode, the FPS counter and bindings stay as you left them. The game saves them in `user://settings.cfg`.
 - **No 32-car limit.** Custom cars in 3SH or H3D format from `cars/` appear in the car menu after the original's.
 - **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. A replay made with other plugins asks to switch them and play. The game ships with ten plugins, and only Wide dashboard is on by default:
   - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
