@@ -1304,6 +1304,7 @@ func _settings_cases_run() -> void:
 	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
 			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
 			"0e999", "00e999", "-0e512", "0e600", "0.0e999", "0.000e600", "0.0000e520", "[0e999]", "{\"a\": 0.0e700}", "0e-999", "0.0e-999", "-0.0e-600", "Vector2i(1.5, 2)", "PackedByteArray(300)", "PackedByteArray(-1)", "PackedInt32Array(9999999999)", "Vector2i(1e10, 1)", "Vector3i(2147483648, 0, 0)", "Rect2i(1.5, 0, 1, 1)", "Vector2(1e-50, 1)",
+			"Vector2(1e39, 1)", "PackedFloat32Array(1e39)", "PackedFloat32Array(3.5e38)", "Color(1e39, 0, 0, 1)", "PackedVector3Array(0, 0, 1e39)", "Vector2(1e308, 1)", "Vector2(1.0000000000000000000000e300, 1)", "Color(1e308, 0, 0, 1)", "[1e-320]", "[1.5e-320]", "[1.5e-310]", "[1.00e-307]", "[1.000000000e-307]", "[9.9999999999999999e-307]", "Vector2(1.0000000000000e-300, 1)", "Vector2(1.5e-320, 1)", "Color(1.00e-307, 0, 0, 1)",
 			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}"]:
 		var jp := _root.path_join("junk_%d.cfg" % v.hash())
 		var jw := FileAccess.open(jp, FileAccess.WRITE)

@@ -524,18 +524,21 @@ func _number_kept(t: String, p: String) -> bool:
 				and _int_text(t) == _int_text(p)
 	if t.length() > 40 or p.length() > 40 or _huge_exp(t):
 		return false
-	var x := _float_of(t)
-	var y := _float_of(p)
-	if is_nan(x) or is_nan(y):
-		return is_nan(x) and is_nan(y)
-	if y == 0.0 and x != 0.0:
-		# the engine underflows 1.0000000000000001e-307 to 0.0; keep that one
-		return absf(x) < 1e-306 and t.lstrip("-+").replace(".", "").lstrip("0").length() >= 16
+	if t in words or p in words:
+		return t == "nan" and p == "nan"
+	var x := t.to_float()
+	var y := p.to_float()
+	if y == 0.0 and _nonzero(t):
+		# the game writes these two for tiny values; the engine reads them as 0
+		return t in ["1.0000000000000001e-307", "2.2250738585072014e-308"]
+	if is_inf(x) or is_inf(y):
+		return false
 	return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
 
 
-static func _float_of(t: String) -> float:
-	return INF if t == "inf" else (-INF if t == "inf_neg" else (NAN if t == "nan" else t.to_float()))
+static func _nonzero(t: String) -> bool:
+	var m := t.to_lower().get_slice("e", 0)
+	return m.replace("0", "").replace(".", "").lstrip("+-") != ""
 
 
 static func _int_text(t: String) -> String:
