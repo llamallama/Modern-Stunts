@@ -218,6 +218,9 @@ func _value(depth: int) -> Variant:
 				return arr if c == "[" else dict
 			if not _eat(","):
 				return _fail()
+			_space()
+			if _eat(close):
+				return arr if c == "[" else dict
 	if c == "-" or (c >= "0" and c <= "9"):
 		var start := _i
 		while _i < _n and _s[_i] in "0123456789+-.eE":

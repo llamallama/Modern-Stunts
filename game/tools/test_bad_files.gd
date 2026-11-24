@@ -146,6 +146,7 @@ func _init() -> void:
 	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), false)
+	_text_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
@@ -882,3 +883,42 @@ func _hash_comments() -> Variant:
 	if cfg == null or SidecarText.value(cfg, "plugin", "name", "") != "#1" or SidecarText.value(cfg, "plugin", "layers", []) != ["x", "y"]:
 		return null
 	return cfg
+
+
+func _expect(what: String, ok: bool) -> void:
+	_cases += 1
+	if not ok:
+		print("FAIL %s" % what)
+		_bad += 1
+
+
+## Trailing commas, malformed NodePaths, U+FFFD in valid text, a Latin-1 manifest.
+func _text_cases() -> void:
+	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)
+	_expect("one-line array trailing comma", SidecarText.value(one, "a", "l") == [1, 2])
+	var many: Variant = SidecarText.parse("[a]\nl=[\n1,\n2,\n]\nd={\n\"k\": 1,\n\"j\": 2,\n}\n", true)
+	_expect("multi-line array trailing comma", SidecarText.value(many, "a", "l") == [1, 2])
+	_expect("multi-line dictionary trailing comma", SidecarText.value(many, "a", "d") == {"k": 1, "j": 2})
+	_expect("a bare comma stays refused", SidecarText.parse("[a]\nl=[,]\n", true) == null)
+	var errors := errors_logged()
+	var paths: Variant = SettingsText.parse("[s]\nbad=NodePath(\":::\")\nbad2=NodePath(\"a::b\")\nok=NodePath(\"a/b:c\")\nafter=7\n")
+	_expect("malformed NodePath costs only its value", paths is Dictionary and paths["s"] == {"ok": NodePath("a/b:c"), "after": 7})
+	_expect("malformed NodePath logs no engine error", errors_logged() == errors)
+	var sym := "\uFFFD"
+	var good: Variant = SettingsText.parse("[s]\nk=\"a%sb\"\n\"k%s\"=1\n[t%s]\nz=2\n" % [sym, sym, sym])
+	_expect("U+FFFD string and key survive", good is Dictionary and good["s"] == {"k": "a" + sym + "b", "k" + sym: 1} and good.has("t" + sym))
+	var path := "user://bad_fffd.cfg"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer("[s]\nok=\"a\"\nv=\"\uFFFD\"\nbad=\"".to_utf8_buffer() + PackedByteArray([0xFF]) + "\"\nlast=1\n".to_utf8_buffer())
+	f.close()
+	var file: Variant = SettingsText.load(path)
+	DirAccess.remove_absolute(path)
+	_expect("file: U+FFFD kept, invalid byte drops its entry", file is Dictionary and file["s"] == {"ok": "a", "v": sym, "last": 1})
+	var cfg := "user://bad_cfg2/plugin.cfg"
+	DirAccess.make_dir_recursive_absolute(cfg.get_base_dir())
+	f = FileAccess.open(cfg, FileAccess.WRITE)
+	f.store_buffer("[plugin]\nid=\"a\"\nname=\"caf".to_utf8_buffer() + PackedByteArray([0xE9]) + "\"\n".to_utf8_buffer())
+	f.close()
+	var info := PluginInfo.read(cfg, "user://bad_cfg2")
+	DirAccess.remove_absolute(cfg)
+	_expect("Latin-1 plugin.cfg problem text", info.problem == "plugin.cfg is not UTF-8")

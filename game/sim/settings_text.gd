@@ -12,8 +12,9 @@ const NUMBER := "inf_neg|inf|nan|[-+]?\\d+\\.?\\d*(?:[eE][-+]?\\d+)?"
 const MAX_ENTRIES := 500000
 ## Invalid UTF-8 sequences a file may hold before it is unreadable.
 const MAX_INVALID := 100000
-## What an invalid sequence reads as; an entry holding it is dropped.
-const BAD_CHAR := "\uFFFD"
+## What an invalid sequence reads as, tried in turn until one is not in the
+## file's valid text; an entry holding it is dropped.
+const BAD_CHARS := [0x10FFFF, 0x10FFFE, 0xFDD0, 0xFDD1, 0xFDD2, 0xFDD3]
 ## Work a whole file may cost (a line 6, a part 3, a character 1), about a
 ## second; past it the keys read so far stay and the rest is not read.
 const MAX_WORK := 3000000
@@ -36,6 +37,7 @@ const FORM_SET := {
 const SCALARS := ["int", "float", "bool", "String", "Variant"]
 
 var _s := ""
+var _bad_char := ""
 var _n := 0
 var _i := 0
 ## Parts counted in the value being scanned.
@@ -63,12 +65,14 @@ static func load(path: String) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
-	var text: Variant = _decode(bytes)
-	return parse(text) if text is String else null
+	var dec: Variant = _decode(bytes)
+	return parse(dec[0], dec[1]) if dec != null else null
 
 
-static func parse(text: String) -> Variant:
+## `bad` is the character that stands for an invalid sequence in `text`.
+static func parse(text: String, bad := "") -> Variant:
 	var r := SettingsText.new()
+	r._bad_char = bad
 	r._s = text + "\n"  # one past the end reads as a newline
 	r._n = text.length()
 	if text.begins_with(char(0xFEFF)):
@@ -97,7 +101,7 @@ func _file() -> Variant:
 				continue
 			var name := _s.substr(at + 1, end - at - 1)
 			_i = end + 1
-			if name.contains(BAD_CHAR):
+			if _has_bad(name):
 				keys = {}
 				continue
 			if not out.has(name):
@@ -118,7 +122,7 @@ func _file() -> Variant:
 			var text := _s.substr(from, end - from)
 			var v: Variant = str_to_var(text)
 			if _same(v, text):
-				if not (key as String).contains(BAD_CHAR) and not text.contains(BAD_CHAR):
+				if not _has_bad(key as String) and not _has_bad(text):
 					(keys as Dictionary)[key] = v
 				_i = end
 				continue
@@ -129,15 +133,17 @@ func _file() -> Variant:
 	return out
 
 
-## UTF-8 bytes as text, each invalid sequence turned into U+FFFD without a
-## message; null past MAX_INVALID of them.
+func _has_bad(t: String) -> bool:
+	return _bad_char != "" and t.contains(_bad_char)
+
+
+## [text, marker]: UTF-8 bytes as text, each invalid sequence turned into the
+## marker without a message; null past MAX_INVALID of them.
 static func _decode(b: PackedByteArray) -> Variant:
 	var ascii := b.get_string_from_ascii()
 	if ascii.length() == b.size() and RegEx.create_from_string("[^\\x00-\\x7F]").search(ascii) == null:
-		return ascii
-	var out := PackedByteArray()
-	var start := 0
-	var bad := 0
+		return [ascii, ""]
+	var cuts := PackedInt32Array()
 	var i := 0
 	var n := b.size()
 	while i < n:
@@ -149,17 +155,25 @@ static func _decode(b: PackedByteArray) -> Variant:
 		if len > 0:
 			i += len
 			continue
-		bad += 1
-		if bad > MAX_INVALID:
+		if cuts.size() >= MAX_INVALID:
 			return null
-		out.append_array(b.slice(start, i))
-		out.append_array(PackedByteArray([0xEF, 0xBF, 0xBD]))
+		cuts.append(i)
 		i += 1
-		start = i
-	if bad == 0:
-		return b.get_string_from_utf8()
-	out.append_array(b.slice(start))
-	return out.get_string_from_utf8()
+	if cuts.is_empty():
+		return [b.get_string_from_utf8(), ""]
+	for code in BAD_CHARS:
+		var mark := char(code)
+		var out := PackedByteArray()
+		var start := 0
+		for at in cuts:
+			out.append_array(b.slice(start, at))
+			out.append_array(mark.to_utf8_buffer())
+			start = at + 1
+		out.append_array(b.slice(start))
+		var text := out.get_string_from_utf8()
+		if text.count(mark) == cuts.size():
+			return [text, mark]
+	return null
 
 
 ## The length of the valid multi-byte sequence at b[i], 0 when invalid.
@@ -334,6 +348,16 @@ func _word(depth: int) -> String:
 	if not _eat(40):
 		return ""
 	_skip_space(false)
+	if w == "NodePath":
+		if _s.unicode_at(_i) != 34:
+			return ""
+		var from := _i
+		if not _quoted() or not _path_ok(str_to_var(_s.substr(from, _i - from))):
+			return ""
+		_skip_space(false)
+		_ktags = PackedStringArray()
+		_vtags = PackedStringArray()
+		return w if _eat(41) else ""
 	if not types.is_empty():
 		var open := 91 if w == "Array" else 123
 		if _s.unicode_at(_i) != open or _val(depth + 1) == "":
@@ -358,6 +382,20 @@ func _word(depth: int) -> String:
 	_ktags = PackedStringArray()
 	_vtags = PackedStringArray()
 	return w
+
+
+## False for a path the engine logs on: an empty name between two colons.
+static func _path_ok(path: Variant) -> bool:
+	if not path is String:
+		return false
+	var at := (path as String).find(":")
+	if at < 0:
+		return true
+	var names := (path as String).substr(at + 1).split(":")
+	for k in names.size() - 1:
+		if names[k].is_empty():
+			return false
+	return true
 
 
 ## The type names of `[int]` or `[int, String]` at _i, empty when not valid.
