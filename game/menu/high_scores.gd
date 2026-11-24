@@ -118,6 +118,8 @@ func write() -> bool:
 
 
 func _write(list: Array[PackedByteArray]) -> bool:
+	if SafeWrite.is_link(path):
+		return false
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false

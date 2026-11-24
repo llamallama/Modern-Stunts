@@ -124,6 +124,8 @@ static func _is_base64(text: String) -> bool:
 ## and `option_values` are as the race began. Returns the error, 0 for none.
 static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}, human := false) -> int:
 	var old := find_sidecar(path)
+	if SafeWrite.any_link([old, sidecar_path(path)]):
+		return ERR_FILE_NO_PERMISSION
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
 	var cfg := ConfigFile.new()
@@ -280,6 +282,8 @@ static func write_file(path: String, cfg: Dictionary, track: Track, inputs: Pack
 	var buffer := inputs.slice(0, frames)
 	buffer.resize(frames)
 	bytes.append_array(buffer)
+	if SafeWrite.is_link(path):
+		return ERR_FILE_NO_PERMISSION
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return FileAccess.get_open_error()

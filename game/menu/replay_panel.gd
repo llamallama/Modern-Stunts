@@ -557,5 +557,6 @@ func _save() -> void:
 			var names := menus.game.input.plugin_actions if not versions.is_empty() else PackedStringArray()
 			if ReplayFile.write_sidecar(path, versions, names, race.rpl_bits, _view.replay_recorded, _view.track, _view.race_options, race.human_opponent) == OK:
 				return
-			DirAccess.remove_absolute(path)
+			if not SafeWrite.is_link(path):
+				DirAccess.remove_absolute(path)
 		await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, Dialog.GREY_COLOUR, [], 0)
