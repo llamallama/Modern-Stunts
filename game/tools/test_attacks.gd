@@ -1292,7 +1292,9 @@ func _settings_cases_run() -> void:
 		gs.set_plugin_option("e", key, forms[key])
 	back.load_file()
 	for key: String in forms:
-		ok = ok and back.plugin_option("e", key) != null and typeof(back.plugin_option("e", key)) == typeof(forms[key])
+		var fv: Variant = back.plugin_option("e", key)
+		ok = ok and fv != null and typeof(fv) == typeof(forms[key]) and var_to_str(fv) == var_to_str(str_to_var(var_to_str(forms[key])))
+		ok = ok and fv == str_to_var(var_to_str(forms[key]))
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
 
 	# a typed form of the wrong element type, a value the engine would change,
@@ -1301,6 +1303,7 @@ func _settings_cases_run() -> void:
 	var errs := errors_logged()
 	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
 			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
+			"0e999", "00e999", "-0e512", "0e600", "0.0e999", "0.000e600", "0.0000e520", "[0e999]", "{\"a\": 0.0e700}", "0e-999", "0.0e-999", "-0.0e-600", "Vector2i(1.5, 2)", "PackedByteArray(300)", "PackedByteArray(-1)", "PackedInt32Array(9999999999)", "Vector2i(1e10, 1)", "Vector3i(2147483648, 0, 0)", "Rect2i(1.5, 0, 1, 1)", "Vector2(1e-50, 1)",
 			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}"]:
 		var jp := _root.path_join("junk_%d.cfg" % v.hash())
 		var jw := FileAccess.open(jp, FileAccess.WRITE)

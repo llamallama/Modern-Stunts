@@ -6,6 +6,8 @@ extends RefCounted
 
 ## The whole file's size; the one file-wide cap, far above a real file.
 const MAX_BYTES := 0x800000
+## One number in a value's text, as the engine reads and prints it.
+const NUMBER := "inf_neg|inf|nan|[-+]?\\d+\\.?\\d*(?:[eE][-+]?\\d+)?"
 ## Elements, keys and numbers in one value; a value over it is dropped alone.
 const MAX_ENTRIES := 500000
 ## Invalid UTF-8 sequences a file may hold before it is unreadable.
@@ -493,55 +495,60 @@ func _same(v: Variant, text: String) -> bool:
 	_work += text.length() * 2
 	if _work > MAX_WORK:
 		return false
-	# the engine's float printing is inexact for tiny values, wherever they sit
 	var a := _squash(back)
 	var b := _squash(text)
 	if a == b:
 		return true
-	var num := RegEx.create_from_string("-?\\d+\\.?\\d*(?:[eE][-+]?\\d+)?")
+	var num := RegEx.create_from_string(NUMBER)
 	_work += text.length()
-	return num.sub(a, "N", true) == num.sub(b, "N", true) and _close(v, str_to_var(back))
-
-
-## Equal in type and shape, floats within 1e-12 (both zero, or both nan, too).
-func _close(a: Variant, b: Variant) -> bool:
-	_work += 1
-	if typeof(a) != typeof(b):
+	if num.sub(a, "N", true) != num.sub(b, "N", true):
 		return false
-	if a is float:
-		var x: float = a
-		var y: float = b
-		if is_nan(x) or is_nan(y):
-			return is_nan(x) and is_nan(y)
-		return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
-	if a is Array:
-		var xa: Array = a
-		var ya: Array = b
-		if xa.size() != ya.size() or xa.get_typed_builtin() != ya.get_typed_builtin():
+	var want := num.search_all(b)
+	var got := num.search_all(a)
+	if want.size() != got.size():
+		return false
+	for k in want.size():
+		if not _number_kept(want[k].get_string(), got[k].get_string()):
 			return false
-		for k in xa.size():
-			if not _close(xa[k], ya[k]):
-				return false
+	return true
+
+
+## One number of the text against the same place in what the engine prints.
+func _number_kept(t: String, p: String) -> bool:
+	if t == p:
 		return true
-	if a is Dictionary:
-		var xd: Dictionary = a
-		var yd: Dictionary = b
-		if xd.size() != yd.size() or xd.get_typed_key_builtin() != yd.get_typed_key_builtin() \
-				or xd.get_typed_value_builtin() != yd.get_typed_value_builtin():
-			return false
-		var xk := xd.keys()
-		var yk := yd.keys()
-		var xv := xd.values()
-		var yv := yd.values()
-		for k in xk.size():
-			if not _close(xk[k], yk[k]) or not _close(xv[k], yv[k]):
-				return false
-		return true
-	if a is PackedFloat64Array or a is PackedFloat32Array:
-		var xp: Array = Array(a)
-		var yp: Array = Array(b)
-		return _close(xp, yp)
-	return a == b
+	var words := ["inf", "inf_neg", "nan"]
+	var t_float := t.contains(".") or t.contains("e") or t.contains("E") or t in words
+	if not t_float:
+		return not (p.contains(".") or p.contains("e") or p in words) \
+				and _int_text(t) == _int_text(p)
+	if t.length() > 40 or p.length() > 40 or _huge_exp(t):
+		return false
+	var x := _float_of(t)
+	var y := _float_of(p)
+	if is_nan(x) or is_nan(y):
+		return is_nan(x) and is_nan(y)
+	if y == 0.0 and x != 0.0:
+		# the engine underflows 1.0000000000000001e-307 to 0.0; keep that one
+		return absf(x) < 1e-306 and t.lstrip("-+").replace(".", "").lstrip("0").length() >= 16
+	return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
+
+
+static func _float_of(t: String) -> float:
+	return INF if t == "inf" else (-INF if t == "inf_neg" else (NAN if t == "nan" else t.to_float()))
+
+
+static func _int_text(t: String) -> String:
+	var d := t.lstrip("-+").lstrip("0")
+	return "0" if d.is_empty() else ("-" if t.begins_with("-") else "") + d
+
+
+static func _huge_exp(t: String) -> bool:
+	var e := t.to_lower().find("e")
+	if e < 0:
+		return false
+	var d := t.substr(e + 1).lstrip("+-").lstrip("0")
+	return d.length() > 3 or (not d.is_empty() and int(d) > 320)
 
 
 ## `t` without whitespace outside its strings.

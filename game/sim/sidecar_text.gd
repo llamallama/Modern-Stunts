@@ -163,6 +163,8 @@ static func _in_range(t: String) -> bool:
 	var low := t.to_lower().lstrip("-")
 	var e := low.find("e")
 	var exp := low.substr(e + 1).to_int() if e >= 0 else 0
+	if absi(exp) > 324 or (e >= 0 and low.substr(e + 1).lstrip("+-").length() > 4):
+		return false
 	var mant := low.substr(0, e) if e >= 0 else low
 	var parts := mant.split(".")
 	var whole := parts[0].lstrip("0")

@@ -114,7 +114,8 @@ func _init() -> void:
 	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n",
 			"[s]\nk=1e999\n", "[s]\nk=1E999\n", "[s]\nk=1e512\n", "[s]\nk=1e-512\n", "[s]\nk=1e-999\n",
 			"[s]\nk=[1e999]\n", "[s]\nk={\"a\": 1e999}\n", "[s]\nk=0." + "0".repeat(55) + "1e700\n",
-			"[s]\nk=1e309\n", "[s]\nk=1.8e308\n", "[s]\nk=1e511\n", "[s]\nk=" + "9".repeat(40) + "e300\n"]:
+			"[s]\nk=1e309\n", "[s]\nk=0e999\n", "[s]\nk=00e999\n", "[s]\nk=-0e512\n", "[s]\nk=0e600\n", "[s]\nk=0.0e999\n", "[s]\nk=0.000e600\n", "[s]\nk=0.0000e520\n", "[s]\nk=[0e999]\n", "[s]\nk={\"a\": 0.0e700}\n", "[s]\nk=0e-999\n", "[s]\nk=0.0e-999\n", "[s]\nk=-0.0e-600\n",
+			 "[s]\nk=1.8e308\n", "[s]\nk=1e511\n", "[s]\nk=" + "9".repeat(40) + "e300\n"]:
 		var got: Variant = SidecarText.parse(text)
 		if got is Dictionary and (got as Dictionary).has("s") and (got["s"] as Dictionary).has("k"):
 			_bad += 1
@@ -185,6 +186,7 @@ func _settings_cases() -> void:
 	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
 	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
 			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)", "1e999", "[1e999]", "Vector2(1e999, 1)", "-1e-999",
+			"0e999", "00e999", "-0e512", "0e600", "0.0e999", "0.000e600", "0.0000e520", "[0e999]", "{\"a\": 0.0e700}", "0e-999", "0.0e-999", "-0.0e-600", "Vector2i(1.5, 2)", "PackedByteArray(300)", "PackedByteArray(-1)", "PackedInt32Array(9999999999)", "Vector2i(1e10, 1)", "Vector3i(2147483648, 0, 0)", "Rect2i(1.5, 0, 1, 1)", "Vector2(1e-50, 1)",
 			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}",
 			"[1, 2", "Array[Node]([])", "Array(Object(Node))"]:
 		var w := FileAccess.open(path, FileAccess.WRITE)
