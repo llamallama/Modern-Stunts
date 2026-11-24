@@ -57,6 +57,7 @@ func _run() -> void:
 	await _check_lost_rules()
 	_check_boost_once()
 	_check_circle()
+	await _check_stand_ins()
 	finish(1 if _bad else 0)
 
 
@@ -710,6 +711,54 @@ func _check_circle() -> void:
 
 ## Game.data_dir comes from its screen: a bare one, taken away again before
 ## a switch would make it reread the files.
+## C, F2/F3 and D with cameras in modes 1 and 2's places: in a drive, then
+## in a replay, where they are out and the original's four come back.
+func _check_stand_ins() -> void:
+	var info := _found("chase_cam")
+	await _host.switch(info, true)
+	var view := TrackView.new()
+	view.race = _default_race()
+	view.views = _game.views
+	view.camera = Camera3D.new()
+	var cam := view.drive_camera
+	var seen := func(keys: String) -> Array:
+		var out := []
+		for k in keys:
+			cam.key(k)
+			out.append(cam.plugin_camera_id().get_slice(".", 1) if cam.plugin_camera >= 0 else str(view.rig.mode))
+		return out
+	cam.set_mode(0)
+	var drive: Array = seen.call("cccccc23")
+	var want := ["near", "medium", "far", "3", "0", "near", "near", "medium"]
+	_expect(drive == want, "stand-ins: a drive's C, C, ... F2, F3 %s" % [drive])
+	view.dashboard = Dashboard.new()
+	view.dashboard.view_bottom = 150  # a dashboard narrows the projection
+	var dash := func(keys: String) -> Array:
+		var out := []
+		for k in keys:
+			cam.key(k)
+			out.append(cam.dash_visible())
+		return out
+	cam.set_mode(0)
+	var shown: Array = dash.call("cdcc1dc1")
+	var shown_want := [false, true, false, false, true, false, true, false]
+	_expect(shown == shown_want, "stand-ins: own dashboard switches, cockpit's kept %s" % [shown])
+	cam.set_mode(0)
+	cam.key("c")
+	cam.key("c")  # Medium, whose dashboard is still off
+	var whole := view.camera.projection == Camera3D.PROJECTION_PERSPECTIVE
+	_expect(whole, "stand-ins: no dashboard, so the whole picture's projection")
+	view.dashboard = null
+	view.race.state.replaying = true
+	cam.set_mode(0)
+	var replay: Array = seen.call("cccc23")
+	_expect(replay == ["1", "2", "3", "0", "1", "2"], "stand-ins: a replay's C and F keys %s" % [replay])
+	_expect(cam.plugin_camera_index("chase_cam.near") == -1, "stand-ins: a replay carries none in")
+	view.camera.free()
+	view.free()
+	await _off(info)
+
+
 func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
 	GameFiles.setup(dir)
 	_game._screen = MenuScreen.new()

@@ -40,7 +40,8 @@ var _element_models := {}
 var _terrain_models := {}
 ## TrackRegistry.key -> [[make, owner], ...].
 var _piece_models := {}
-## The plugin cameras: {id, label, like, place, owner}.
+## The plugin cameras: {id, label, like, place, owner, replaces (-1 none),
+## replays, dashboard (only for a camera with its own dashboard switch)}.
 var cameras: Array[Dictionary] = []
 ## set_race_container's {make, owner}, {} without.
 var race_container := {}
@@ -260,7 +261,8 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 
 
 ## add_camera's keys and their types (PluginHost.warn_spec warns otherwise).
-const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [TYPE_STRING, TYPE_STRING_NAME], "like": [TYPE_INT, TYPE_FLOAT]}
+const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [TYPE_STRING, TYPE_STRING_NAME], "like": [TYPE_INT, TYPE_FLOAT],
+	"replaces": [TYPE_INT, TYPE_FLOAT], "replays": [TYPE_BOOL], "dashboard": [TYPE_BOOL]}
 
 
 ## False, with a warning, without id or place, or with a taken id.
@@ -275,7 +277,16 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 			return false
 	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, PluginHost.owner_or(owner))
 	var entry := camera.duplicate()
-	entry["like"] = clampi(int(camera.get("like", 2)), 0, CameraRig.MODES - 1)
+	var replaces: Variant = camera.get("replaces", -1)
+	entry["replaces"] = int(replaces) if (replaces is int or replaces is float) else -1
+	if entry["replaces"] >= CameraRig.MODES or entry["replaces"] < -1:
+		push_warning("%scamera %s: replaces is 0 to 3; it replaces none." % [_tag(owner), id])
+		entry["replaces"] = -1
+	var like: Variant = camera.get("like", entry["replaces"] if entry["replaces"] >= 0 else 2)
+	entry["like"] = clampi(int(like) if (like is int or like is float) else 2, 0, CameraRig.MODES - 1)
+	entry["replays"] = camera.get("replays", true) != false
+	if not (camera.get("dashboard") is bool):
+		entry.erase("dashboard")  # it shares the original modes' switch
 	entry["label"] = str(camera.get("label", id))
 	entry["owner"] = PluginHost.owner_or(owner)
 	cameras.append(entry)

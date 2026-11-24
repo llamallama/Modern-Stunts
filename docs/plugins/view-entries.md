@@ -26,6 +26,9 @@ The keys `game.views.add_camera(camera, info.id)` reads (`ViewRegistry.CAMERA_KE
 | `place` | Callable |
 | `label` | String, StringName |
 | `like` | int, float |
+| `replaces` | int, float |
+| `replays` | bool |
+| `dashboard` | bool |
 
 ## Post-process scopes
 
