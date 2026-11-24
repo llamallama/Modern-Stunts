@@ -17,6 +17,8 @@ func _init() -> void:
 
 	_link_cases()
 
+	_sound_cases()
+
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
@@ -189,3 +191,31 @@ func _put(path: String, text: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(text)
 	f.close()
+
+
+## Sound files too big for the sound memory, and a driver stuck in a loop.
+func _sound_cases() -> void:
+	var g := "sound"
+	var dir := _root.path_join("sound")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name in ["BIG.KMS", "BIG.VCE", "SMALL.KMS"]:
+		var f := FileAccess.open(dir.path_join(name), FileAccess.WRITE)
+		f.seek(0 if name == "SMALL.KMS" else BtoVm.SOUND_MEMORY * 4)
+		f.store_8(1)
+		f.close()
+	var sound := Sound.new(dir)  # no AD15.DRV here: it stays idle
+	_check(g, "a sparse song over the sound memory", sound._read_file("BIG.KMS", false).is_empty())
+	_check(g, "a sparse voice file over the sound memory", sound._read_file("BIG.VCE", false).is_empty())
+	_check(g, "a small song still read", sound._read_file("SMALL.KMS", false).size() == 1)
+	var data := OS.get_environment("STUNTS_DIR")
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var live := Sound.new(data, kind)
+		if live._m == null or not live.ok:
+			_check(g, "%s sound starts" % kind, false)
+			continue
+		live._m.set_max_steps(300)
+		live._call("audio_load_driver", [live._sym("audiodriverstring"), 0, 0])
+		_check(g, "%s driver at the step cap is stopped" % kind, live._m.stopped())

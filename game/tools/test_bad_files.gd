@@ -59,6 +59,7 @@ func _init() -> void:
 	_case("SafeWrite", "a high score file that is a link", func() -> Variant: return null if SafeWrite.is_link(base.path_join("MY.HIG")) else true, true)
 	_case("HighScores", "writing through a link", func() -> Variant: return null if not HighScores.new().write_empty(base.path_join("MY.HIG")) else true, true)
 	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, true)
+	_sound_reader()
 	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
 		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
 	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
@@ -274,6 +275,22 @@ func _seq_count_one() -> void:
 	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
 		print("FAIL Pack and PackLayout differ on a sequence count byte of 1")
 		_bad += 1
+
+
+## Sound.read_file: a sparse song and voice file over the sound memory.
+func _sound_reader() -> void:
+	var temp := DirAccess.create_temp("stunts_bad_sound")
+	var dir := temp.get_current_dir()
+	for name in ["HUGE.KMS", "HUGE.VCE"]:
+		var f := FileAccess.open(dir.path_join(name), FileAccess.WRITE)
+		f.seek(BtoVm.SOUND_MEMORY * 4)
+		f.store_8(1)
+		f.close()
+	var sound := Sound.new(dir)
+	for name in ["HUGE.KMS", "HUGE.VCE"]:
+		_case("Sound", "%s over the sound memory" % name, func() -> Variant: return sound._read_file(name, false), true)
+	for name in ["HUGE.KMS", "HUGE.VCE"]:
+		DirAccess.remove_absolute(dir.path_join(name))
 
 
 ## A multi-pass header of 0x80 still runs one pass in both decoders.

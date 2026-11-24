@@ -98,6 +98,23 @@ static func read(path: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(path)
 
 
+## The byte length `read` would return, without reading the file.
+static func size_of(path: String) -> int:
+	var src: Variant = path
+	if covers(path):
+		src = null
+		for level in _levels():
+			src = _whole(level, path)
+			if src != null:
+				break
+		if src == null:
+			return 0
+	if src is PackedByteArray:
+		return (src as PackedByteArray).size()
+	var f := FileAccess.open(str(src), FileAccess.READ)
+	return f.get_length() if f != null else 0
+
+
 ## Some level has single chunks of the file.
 static func has_chunks(path: String) -> bool:
 	if not covers(path):

@@ -50,6 +50,8 @@ public:
 	// (name: String, packed: bool) -> PackedByteArray, the file unpacked if packed
 	void set_file_loader(const Callable &loader);
 
+	void set_max_steps(int64_t steps);
+	bool stopped() const;
 	void call_proc(int entry, const PackedInt32Array &args);
 	// test_vm: runs from pc with the registers, flags and segments as they are
 	void run_from(int pc);

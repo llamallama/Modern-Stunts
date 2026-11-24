@@ -132,6 +132,11 @@ var timer_callbacks: Array = []
 ## callbacks below its stack, then resumes it. Off, waits pass at once.
 var timer_waits := false
 var waiting := false
+## The sound driver: a routine at the step cap stops it for good.
+var stop_on_cap := false
+var stopped := false
+## A routine's step cap; the MT-32 song fade-out busy-waits about 12 million.
+var max_steps := 50000000
 var _blocked := false
 var _paused := []
 ## file_load_binary_nofatal's loader: name -> bytes, empty if missing.
@@ -437,6 +442,8 @@ func _start(entry: String, args: Array) -> void:
 
 ## call_proc by program counter.
 func call_at(entry: int, args: Array) -> void:
+	if stopped:
+		return
 	_touch()
 	if waiting:
 		finish_waits()  # its stack is where this call's goes
@@ -459,6 +466,8 @@ func call_at(entry: int, args: Array) -> void:
 ## timer_intr_callback: timer_callback_counter + 1, the callbacks, then the
 ## waiting routine goes on.
 func timer_tick() -> void:
+	if stopped:
+		return
 	var at: int = _sym("timer_callback_counter")
 	var count := ((_r16(at) | (_r16(at + 2) << 16)) + 1) & 0xFFFFFFFF
 	_w16(at, count & 0xFFFF)
@@ -471,7 +480,7 @@ func timer_tick() -> void:
 
 ## Until the waiting routine returns or waits again.
 func resume() -> void:
-	if not waiting:
+	if not waiting or stopped:
 		return
 	regs = (_paused[0] as Array[int]).duplicate()
 	zf = _paused[1]
@@ -496,6 +505,14 @@ func finish_waits() -> void:
 	timer_waits = on
 
 
+func _stop_driver() -> void:
+	stopped = true
+	timer_callbacks.clear()
+	waiting = false
+	pc = END
+	push_warning("The sound driver ran too long and was stopped: no more sound.")
+
+
 func _pause_if_blocked() -> void:
 	if not _blocked:
 		return
@@ -508,8 +525,11 @@ func _run() -> void:
 	var guard := 0
 	while pc != END and not _blocked:
 		guard += 1
-		if guard > 50000000:  # the MT-32 song fade-out busy-waits about 12 million
-			push_error("original routine did not finish")
+		if guard > max_steps:
+			if stop_on_cap:
+				_stop_driver()
+			else:
+				push_error("original routine did not finish")
 			return
 		var ins: Array = program[pc]
 		if tracing:
@@ -1033,6 +1053,7 @@ func _locate_chunk(res: int, name: String) -> int:
 ## Godot's const containers are not safe to index from two threads.
 func enable_sound(driver_name := "ad15") -> void:
 	mem.resize(SOUND_MEMORY)
+	stop_on_cap = true
 	program = BtoData.PROGRAM.duplicate(true)
 	tables = BtoData.TABLES.duplicate(true)
 	driver = BtoData.DRIVERS[driver_name].duplicate()
@@ -1040,6 +1061,8 @@ func enable_sound(driver_name := "ad15") -> void:
 
 ## For the timer callbacks and the driver.
 func call_far_proc(offset: int, segment: int, args: Array) -> void:
+	if stopped:
+		return
 	regs = [0, 0, 0, 0, 0, 0, 0, 0]
 	es = 0
 	ds = 0

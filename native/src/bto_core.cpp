@@ -293,6 +293,9 @@ void BtoCore::shift(int op, const BtoIns &ins) {
 // --- running ---
 
 void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	if (waiting) {
 		finish_waits();  // its stack is where this call's goes
 	}
@@ -317,6 +320,9 @@ int64_t BtoCore::r32u(int64_t a) {
 }
 
 void BtoCore::timer_tick() {
+	if (stopped) {
+		return;
+	}
 	if (counter_at >= 0) {  // unset until set_timer_symbols
 		int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
 		w16(counter_at, count & 0xFFFF);
@@ -332,7 +338,7 @@ void BtoCore::timer_tick() {
 }
 
 void BtoCore::resume() {
-	if (!waiting) {
+	if (!waiting || stopped) {
 		return;
 	}
 	for (int i = 0; i < 8; i++) {
@@ -380,6 +386,9 @@ void BtoCore::pause_if_blocked() {
 }
 
 void BtoCore::call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	for (int64_t &r : regs) {
 		r = 0;
 	}
@@ -704,8 +713,18 @@ void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
 	while (pc != END && !blocked && !faulted) {
-		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
-			error("original routine did not finish");
+		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 12 million
+			if (stop_on_cap) {
+				stopped = true;
+				timer_callbacks.clear();
+				waiting = false;
+				pc = END;
+				if (warn) {
+					warn("The sound driver ran too long and was stopped: no more sound.");
+				}
+			} else {
+				error("original routine did not finish");
+			}
 			return;
 		}
 		if (pc < 0 || pc >= size) {
