@@ -7,6 +7,9 @@ extends RefCounted
 ## A stated size above DOS's 640 KB, which the original could never allocate.
 const MAX_SIZE := 0xA0000
 
+## Total output over all passes of one file: real files stay under 160 KB.
+const MAX_WORK := MAX_SIZE * 2
+
 
 ## Empty on failure: every empty return below is input the original would read
 ## past the end of, which no valid file does.
@@ -19,8 +22,12 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		passes = src[0] & 0x7f
 		pos = 4
 	var data := src.slice(pos)
+	var work := 0
 	for _p in maxi(passes, 1):  # the asm's do-while runs at least once
 		if data.size() < 4 or _size(data) > MAX_SIZE:  # type byte and 24-bit size
+			return PackedByteArray()
+		work += _size(data)
+		if work > MAX_WORK:
 			return PackedByteArray()
 		match data[0]:
 			1: data = _rle(data)

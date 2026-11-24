@@ -32,6 +32,7 @@ func _init() -> void:
 	await _zip_data_cases()
 
 	_settings_cases()
+	_readers3_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -119,6 +120,82 @@ func _reader_cases() -> void:
 	var wide := _root.path_join("wide.TRX")
 	_write(wide, "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i))))
 	_check("readers", "SidecarText: 150000 empty entries", SidecarText.load_file(wide) == null)
+
+
+## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
+func _readers3_cases() -> void:
+	var deep := _nested_passes(127, 600000)
+	var t := Time.get_ticks_msec()
+	_check("readers3", "Pack: 127 nested passes", Pack.unpack(deep).is_empty())
+	_check("readers3", "PackLayout: 127 nested passes", PackLayout.unpack_with_tail(deep, 0).is_empty())
+	_check("readers3", "the nested passes took over 1 s", Time.get_ticks_msec() - t <= 1000)
+	_check("readers3", "Pack: five small passes", Pack.unpack(_nested_passes(5, 1000)).size() == 1000)
+	var crack := WindscreenCrack.new()
+	for i in 1000:
+		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
+	crack.stages.append(1000)
+	t = Time.get_ticks_msec()
+	crack.render(1000, 0, 200, Color.WHITE, Color.BLACK)
+	_check("readers3", "WindscreenCrack: 1000 far lines took over 1 s", Time.get_ticks_msec() - t <= 1000)
+	_check("readers3", "WindscreenCrack: a far line is cut to the picture", _line_pixels(-30000, -30000, 30000, 30000) == 200)
+	_check("readers3", "GameFont: 256 glyphs sharing one huge bitmap", not _shared_glyph_font()._valid())
+	var base := _root.path_join("hig3")
+	DirAccess.make_dir_recursive_absolute(base)
+	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(_hig_file(base, 365)))
+	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(_hig_file(base, 363)))
+
+
+## `depth` nested one-escape RLE passes around `size` zero bytes, with the
+## 0x80 header naming `depth` passes and the final size.
+func _nested_passes(depth: int, size: int) -> PackedByteArray:
+	var payload := PackedByteArray()
+	payload.resize(size)
+	for _d in depth:
+		var esc := 0
+		while payload.has(esc):
+			esc += 1
+		var head := PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0x81, esc])
+		head.encode_u16(1, payload.size())
+		head[3] = payload.size() >> 16
+		payload = head + payload
+	return PackedByteArray([0x80 | depth, size & 0xFF, (size >> 8) & 0xFF, size >> 16]) + payload
+
+
+## The pixels one line sets on a blank picture.
+func _line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
+	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
+	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
+	var n := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0:
+				n += 1
+	return n
+
+
+## A font whose 256 glyphs all point at one 2500 x 255 byte bitmap.
+func _shared_glyph_font() -> GameFont:
+	var font := GameFont.new()
+	font.bytes.resize(0x216 + 2500 * 255)
+	font.bytes[0x0C] = 255
+	font.bytes.encode_u16(0x0E, 2500)
+	for c in 256:
+		font.bytes.encode_u16(0x16 + c * 2, 0x216)
+	return font
+
+
+## An empty score table in `dir`, cut or padded with 0x1A to `size` bytes.
+func _hig_file(dir: String, size: int) -> String:
+	var path := dir.path_join("X%d.HIG" % size)
+	HighScores.new().write_empty(path)
+	var bytes := HighScores.read_file(path)
+	bytes.resize(size)
+	for i in range(HighScores.FILE_SIZE, size):
+		bytes[i] = 0x1A
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+	return path
 
 
 func _write(path: String, text: String) -> void:
@@ -1494,8 +1571,7 @@ func _refusal_cases() -> void:
 	OS.execute("truncate", ["-s", "768M", big])
 	var peak := OS.get_static_memory_peak_usage()
 	var swept := [Track.load_file(big), ReplayFile.load_file(big), ResFile.load_file(big)]
-	var hs := HighScores.new()
-	swept.append(true if hs.load(big) else null)
+	_check(g, "a huge .HIG reads only its first 364 bytes", HighScores.new().load(big))
 	_check(g, "a huge file is refused by every reader", swept.all(func(r: Variant) -> bool: return r == null))
 	_check(g, "a huge file is not read into memory", OS.get_static_memory_peak_usage() - peak < 64 * 1048576)
 	DirAccess.remove_absolute(big)

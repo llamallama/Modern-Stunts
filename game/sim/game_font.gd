@@ -3,6 +3,9 @@ extends RefCounted
 ## A .FNT file (format in docs/formats.md) drawn as font_draw_text, font_op2
 ## and font_set_unk (seg012) do.
 
+## Bytes in one glyph: the real fonts hold at most 16, so this is far over.
+const MAX_GLYPH := 1024
+
 var bytes := PackedByteArray()
 
 
@@ -20,7 +23,7 @@ static func load_file(path: String) -> GameFont:
 	return font if font._valid() else null
 
 
-## Every glyph's rows lie inside the file.
+## Every glyph's rows lie inside the file and none is over MAX_GLYPH bytes.
 func _valid() -> bool:
 	if bytes.size() < 0x216:
 		return false
@@ -36,7 +39,7 @@ func _valid() -> bool:
 		if bytes[0x14] != 0:
 			row_bytes = (bytes[glyph] + 7) >> 3
 			start += 1
-		if start + rows * row_bytes > bytes.size():
+		if rows * row_bytes > MAX_GLYPH or start + rows * row_bytes > bytes.size():
 			return false
 	return true
 

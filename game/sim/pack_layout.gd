@@ -40,6 +40,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 		src += 4
 	else:
 		passes = 1
+	var work := 0
 	while passes > 0:
 		var length: int
 		match buf[src]:
@@ -49,7 +50,8 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 				length = _vle(buf, src)
 			_:
 				return PackedByteArray()
-		if length < 0:
+		work += length
+		if length < 0 or work > Pack.MAX_WORK:
 			return PackedByteArray()
 		passes -= 1
 		if passes > 0:

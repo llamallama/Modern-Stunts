@@ -146,10 +146,98 @@ func _init() -> void:
 	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), false)
+	_readers3_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## Pass count, far lines, huge glyphs and .HIG length.
+func _readers3_cases() -> void:
+	var deep := _nested_passes(127, 600000)
+	_case("Pack", "127 nested passes of 600000 bytes", func() -> Variant: return Pack.unpack(deep), true)
+	_case("PackLayout", "127 nested passes of 600000 bytes", func() -> Variant: return PackLayout.unpack_with_tail(deep, 0), true)
+	var small := _nested_passes(5, 1000)
+	_cases += 1
+	if Pack.unpack(small).size() != 1000 or PackLayout.unpack_with_tail(small, 0).size() < 1000:
+		print("FAIL Pack: five small nested passes do not unpack")
+		_bad += 1
+	var crack := WindscreenCrack.new()
+	for i in 1000:
+		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
+	crack.stages.append(1000)
+	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK))
+	_cases += 1
+	if _line_pixels(-30000, -30000, 30000, 30000) != 200 or _line_pixels(-9000, 50, 9000, 60) != 320 or _line_pixels(160, -5000, 170, 5000) != 200:
+		print("FAIL WindscreenCrack: a far line is not cut to the picture")
+		_bad += 1
+	var font := _shared_glyph_font()
+	_case("GameFont", "256 glyphs sharing a 637500 byte bitmap", func() -> Variant: return true if font._valid() else null, true)
+	var real := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
+	_case("GameFont", "the real FONTN.FNT", func() -> Variant: return real, false)
+	var dir := DirAccess.create_temp("stunts_hig")
+	var base := dir.get_current_dir()
+	for size in [364, 365, 5000]:
+		var path := _hig_file(base, size)
+		_cases += 1
+		if not HighScores.new().load(path):
+			print("FAIL HighScores: a %d byte .HIG is refused" % size)
+			_bad += 1
+	_case("HighScores", "a 363 byte .HIG", func() -> Variant: return true if HighScores.new().load(_hig_file(base, 363)) else null, true)
+
+
+## `depth` nested one-escape RLE passes around `size` zero bytes, with the
+## 0x80 header naming `depth` passes and the final size.
+func _nested_passes(depth: int, size: int) -> PackedByteArray:
+	var payload := PackedByteArray()
+	payload.resize(size)
+	for _d in depth:
+		var esc := 0
+		while payload.has(esc):
+			esc += 1
+		var head := PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0x81, esc])
+		head.encode_u16(1, payload.size())
+		head[3] = payload.size() >> 16
+		payload = head + payload
+	return PackedByteArray([0x80 | depth, size & 0xFF, (size >> 8) & 0xFF, size >> 16]) + payload
+
+
+## The pixels one line sets on a blank picture.
+func _line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
+	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
+	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
+	var n := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a > 0:
+				n += 1
+	return n
+
+
+## A font whose 256 glyphs all point at one 2500 x 255 byte bitmap.
+func _shared_glyph_font() -> GameFont:
+	var font := GameFont.new()
+	font.bytes.resize(0x216 + 2500 * 255)
+	font.bytes[0x0C] = 255
+	font.bytes.encode_u16(0x0E, 2500)
+	for c in 256:
+		font.bytes.encode_u16(0x16 + c * 2, 0x216)
+	return font
+
+
+## An empty score table in `dir`, cut or padded with 0x1A to `size` bytes.
+func _hig_file(dir: String, size: int) -> String:
+	var path := dir.path_join("X%d.HIG" % size)
+	HighScores.new().write_empty(path)
+	var bytes := HighScores.read_file(path)
+	bytes.resize(size)
+	for i in range(HighScores.FILE_SIZE, size):
+		bytes[i] = 0x1A
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+	return path
 
 
 ## settings.cfg through SettingsText.load and GameSettings.
@@ -789,7 +877,7 @@ func _refused_files(base: String) -> void:
 		_case("Track", "load_file of %s" % name, func() -> Variant: return Track.load_file(path), true)
 		_case("ReplayFile", "load_file of %s" % name, func() -> Variant: return ReplayFile.load_file(path), true)
 		_case("ResFile", "load_file of %s" % name, func() -> Variant: return ResFile.load_file(path), true)
-		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, true)
+		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, path == short or path.ends_with("NONE"))
 		_case("GameFiles", "read of %s" % name, func() -> Variant: return GameFiles.read(path), path == big)
 		_case("EvalScreen", "on_disk_track of %s" % name, func() -> Variant: return EvalScreen.on_disk_track(path), path == big)
 		_case("GameFont", "load_file of %s" % name, func() -> Variant: return GameFont.load_file(path), true)

@@ -5,7 +5,7 @@ extends RefCounted
 
 const COUNT := 7
 const ENTRY_SIZE := 0x34
-## A .HIG's size; a longer file is refused unread.
+## A .HIG's size; a longer file is read to this length.
 const FILE_SIZE := COUNT * ENTRY_SIZE
 const TIME := 0x32
 ## print_highscore_entry sets framespersec to 20 for the time.
@@ -29,12 +29,21 @@ static func file_for(data_dir: String, track_dir: String, track: String) -> Stri
 	return FileSelect.folder(data_dir, track_dir).path_join(track + ".HIG")
 
 
+## The first FILE_SIZE bytes, as the original reads a longer file; empty when
+## the file is shorter, missing or unreadable.
+static func read_file(file: String) -> PackedByteArray:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null or f.get_length() < FILE_SIZE:
+		return PackedByteArray()
+	return f.get_buffer(FILE_SIZE)
+
+
 ## highscore_write_a(0): the file read; false when it cannot be.
 func load(file: String) -> bool:
 	highlight = 0xFF
 	order = [0, 1, 2, 3, 4, 5, 6]
 	path = file
-	var bytes := ResFile.read_capped(file, FILE_SIZE)
+	var bytes := read_file(file)
 	if bytes.size() < COUNT * ENTRY_SIZE:
 		return false
 	entries.clear()
