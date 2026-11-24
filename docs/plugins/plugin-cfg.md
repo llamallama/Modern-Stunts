@@ -29,18 +29,19 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `default_on` | | `true` | With `false`, a plugin found stays off until the player switches it on on the Plugins page. Every shipped plugin but `wide_dash` sets it. |
 | `takes_over` | | `{}` | Settings of an older plugin to take over once. See [takes_over](#takes_over). |
 | `data` | | `[]` | Folders of game files put above the original's, relative to the folder of `plugin.cfg` ([data-and-services.md](data-and-services.md)). |
-| `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. |
+| `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. A `data` or `data_below` entry must be a plain relative path (no dot parts, scheme, backslash or doubled or trailing slash), else the plugin is refused. |
 
 ### Problems
 
 An archive is mounted only when every entry is under `plugins/<folder>/` with a clean path (no empty
-or dot parts, no backslash), no two folders in it differ only in case, and no folder matches one of the game or of an earlier archive, ignoring
+or dot parts, no backslash, colon or leading slash, nothing the engine's path clean-up would change), no two folders in it differ only in case, no name is both a folder entry and a file, no folder entry is empty, and no folder matches one of the game or of an earlier archive, ignoring
 case. A `.pck` must be pack format 2, 3 or 4, made by this engine version or an older one, with no flag
 set but the relative file base, and no repeated, NUL or non-UTF-8
 name. A `.zip` must have one consistent directory: its end record, central entries and local headers
 agree, no name repeats, none is longer than 255 bytes, and none is encrypted. It may not carry
 data before it, a zip64 record, or the bytes `GDPC` anywhere (Godot would mount that as a
-`.pck`; the page says to repack it). Otherwise the Plugins page lists
+`.pck`; the page says to repack it). Folder entries are fine; the file the engine mounts under
+each one's name is never listed or opened. Otherwise the Plugins page lists
 it as broken.
 
 A `plugin.cfg` that cannot be read, or has no valid `id`, is broken. It takes no id, and the Plugins
