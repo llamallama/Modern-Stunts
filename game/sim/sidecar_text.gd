@@ -31,7 +31,7 @@ static func load_file(path: String, comments := false) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
-	if not utf8_ok(bytes):
+	if bytes.has(0) or not utf8_ok(bytes):  # a NUL would cut the text there
 		return null
 	return parse(bytes.get_string_from_utf8(), comments)
 
@@ -267,6 +267,9 @@ func _value(depth: int) -> Variant:
 					return out
 				if not _eat(","):
 					return _fail()
+				_space()
+				if _eat(")"):
+					return out
 	return _fail()
 
 
