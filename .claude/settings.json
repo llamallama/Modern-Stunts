@@ -5,11 +5,11 @@
         "matcher": "Bash",
         "hooks": [
           {
-            "type": "agent",
+            "type": "command",
             "if": "Bash(git merge *)",
-            "prompt": "A git merge is about to run in Stunts Improved. Hook input: $ARGUMENTS\n\nIf this command does not merge a branch into main, answer ok at once: check with `git -C <cwd> branch --show-current` (cwd is in the hook input) that the current branch is main, and that the command names a branch to merge (not --abort, --continue or --help).\n\nOtherwise review the branch's changes: run `git -C <cwd> diff main...<branch>` (and `--stat` first). Read CLAUDE.md in that folder; its rule is \"No hacks or workarounds. When an engine or API limit blocks the clean way, stop and name the limit and the clean options before building around it.\" Look in the changed code for hacks and workarounds: special cases or two methods joined by thresholds, magic offsets, boxes or fudge numbers tuned to make something look right, behaviour faked around a missing engine or core capability, test switches or debug code left in, plugin behaviour placed in core code, and comments that admit a workaround. Judge only lines this branch adds or changes.\n\nAnswer ok if there are none. If there are, answer not ok and list each one as file:line, what it works around, and what the clean way would be, so the merge is stopped until each is fixed or the user approves it.",
-            "model": "claude-opus-5-5",
-            "timeout": 600,
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/merge_review.py\"",
+            "timeout": 900,
+            "onFailure": "block",
             "statusMessage": "Reviewing the merge for hacks and workarounds"
           }
         ]
