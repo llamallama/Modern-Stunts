@@ -49,6 +49,14 @@ var was_on := false
 var plugin: StuntsPlugin
 
 
+const MAX_CFG_BYTES := 1 << 20
+
+
+## Key `key` of plugin.cfg's [plugin] section in `cfg` (SidecarText's).
+static func _plain(cfg: Variant, key: String, default: Variant) -> Variant:
+	return SidecarText.value(cfg, "plugin", key, default)
+
+
 ## The manifest at `cfg_path`; problem says what is wrong with it.
 static func read(cfg_path: String, from: String, default := false) -> PluginInfo:
 	var info := PluginInfo.new()
@@ -56,38 +64,43 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.source = from
 	info.is_default = default
 	info.name = info.dir.get_file()
-	var cfg := ConfigFile.new()
-	var err := cfg.load(cfg_path)
-	if err != OK:
-		info.problem = "plugin.cfg unreadable (error %d)" % err
+	var probe := FileAccess.open(cfg_path, FileAccess.READ)
+	if probe != null and probe.get_length() > MAX_CFG_BYTES:
+		info.problem = "plugin.cfg too big"
 		return info
-	var id := str(cfg.get_value("plugin", "id", "")).strip_edges()
+	probe = null
+	var cfg: Variant = SidecarText.load_file(cfg_path, true)
+	if cfg == null:
+		info.problem = "plugin.cfg unreadable"
+		return info
+	var id := str(_plain(cfg, "id", "")).strip_edges()
 	if id.is_empty() or not _valid_id(id):
-		info.name = str(cfg.get_value("plugin", "name", info.name))
+		info.name = str(_plain(cfg, "name", info.name))
 		info.problem = "no valid id in plugin.cfg"
 		return info
 	info.id = id
-	info.name = str(cfg.get_value("plugin", "name", info.id))
-	info.version = str(cfg.get_value("plugin", "version", ""))
-	info.entry = str(cfg.get_value("plugin", "entry", ""))
-	info.description = str(cfg.get_value("plugin", "description", ""))
-	info.default_on = cfg.get_value("plugin", "default_on", true) != false
-	info.layers = _list(cfg.get_value("plugin", "layers", []))
-	info.depends = _list(cfg.get_value("plugin", "depends", []))
-	info.after = _list(cfg.get_value("plugin", "after", []))
-	info.before = _list(cfg.get_value("plugin", "before", []))
-	info.requires = _list(cfg.get_value("plugin", "requires", []))
-	info.data = _list(cfg.get_value("plugin", "data", []))
-	info.data_below = _list(cfg.get_value("plugin", "data_below", []))
-	var over: Variant = cfg.get_value("plugin", "takes_over", {})
+	info.name = str(_plain(cfg, "name", info.id))
+	info.version = str(_plain(cfg, "version", ""))
+	info.entry = str(_plain(cfg, "entry", ""))
+	info.description = str(_plain(cfg, "description", ""))
+	info.default_on = _plain(cfg, "default_on", true) != false
+	info.layers = _list(_plain(cfg, "layers", []))
+	info.depends = _list(_plain(cfg, "depends", []))
+	info.after = _list(_plain(cfg, "after", []))
+	info.before = _list(_plain(cfg, "before", []))
+	info.requires = _list(_plain(cfg, "requires", []))
+	info.data = _list(_plain(cfg, "data", []))
+	info.data_below = _list(_plain(cfg, "data_below", []))
+	var over: Variant = _plain(cfg, "takes_over", {})
 	info.takes_over = over if over is Dictionary else {}
-	if cfg.has_section("options"):
-		for key in cfg.get_section_keys("options"):
-			var spec: Variant = cfg.get_value("options", key)
+	var opts: Variant = (cfg as Dictionary).get("options")
+	if opts is Dictionary:
+		for key: String in opts:
+			var spec: Variant = opts[key]
 			var why := info.add_option(key, spec if spec is Dictionary else {})
 			if why != "":
 				push_warning("Plugin %s: option %s in %s %s; left out." % [info.id, key, cfg_path, why])
-	var api: Variant = cfg.get_value("plugin", "api", 0)
+	var api: Variant = _plain(cfg, "api", 0)
 	if api is String and (api as String).strip_edges().is_valid_int():
 		api = (api as String).strip_edges().to_int()
 	info.api = int(api) if api is int or api is float else 0

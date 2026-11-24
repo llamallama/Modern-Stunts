@@ -869,19 +869,24 @@ func _mount(file: String) -> void:
 	if listing == null:
 		found.append(PluginInfo.broken(file, "the archive could not be read"))
 		return
+	var why := archive_problem(listing as PackedStringArray)
+	if why != "":
+		found.append(PluginInfo.broken(file, why))
+		return
 	# folder -> it has a plugin.cfg
 	var folders := {}
 	for entry: String in listing as PackedStringArray:
 		var parts := entry.trim_prefix("res://").trim_prefix("/").split("/")
-		if parts.size() >= 3 and parts[0] == "plugins" and parts[1] != "":
+		if parts.size() >= 3 and parts[1] != "":
 			folders[parts[1]] = folders.get(parts[1], false) or (parts.size() == 3 and parts[2] == "plugin.cfg")
 	var with_cfg: Array = folders.keys().filter(func(f: String) -> bool: return folders[f])
 	if with_cfg.is_empty():
 		found.append(PluginInfo.broken(file, "no plugins/<folder>/plugin.cfg in the archive"))
 		return
 	for folder in folders:
-		if _folder_source.has(folder) or DirAccess.dir_exists_absolute(DEFAULT_DIR.path_join(folder)):
-			var owner: String = _folder_source.get(folder, "another pack")
+		var taken := folder_taken(folder, _folder_source)
+		if taken != "":
+			var owner := taken
 			found.append(PluginInfo.broken(file, "its folder plugins/%s/ is already there (from %s); not mounted" % [folder, owner]))
 			return
 	if not ProjectSettings.load_resource_pack(file, false):
@@ -892,6 +897,33 @@ func _mount(file: String) -> void:
 	with_cfg.sort()
 	for folder in with_cfg:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
+
+
+## Why an archive may not be mounted: an entry outside plugins/<folder>/ or
+## with an odd path, else "".
+static func archive_problem(listing: PackedStringArray) -> String:
+	for entry in listing:
+		if entry == "plugins/":
+			continue
+		if entry.contains("\\"):
+			return "an entry has a backslash in its path; not mounted"
+		var parts := entry.trim_prefix("res://").split("/")
+		if parts.size() < 3 or parts[0] != "plugins":
+			return "the entry %s is not under plugins/<folder>/; not mounted" % entry.left(60)
+		for part in parts.slice(1, parts.size() - (1 if entry.ends_with("/") else 0)):
+			if part == "" or part == "." or part == "..":
+				return "the entry %s has a bad path; not mounted" % entry.left(60)
+	return ""
+
+
+## Where `folder` already is, among `sources` (folder -> where from), compared
+## without regard to case; "" when nowhere.
+static func folder_taken(folder: String, sources: Dictionary) -> String:
+	var low := folder.to_lower()
+	for other: String in sources:
+		if other.to_lower() == low:
+			return sources[other]
+	return ""
 
 
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
