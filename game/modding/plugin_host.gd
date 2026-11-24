@@ -899,9 +899,10 @@ func _mount(file: String) -> void:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
-## Why an archive may not be mounted: an entry outside plugins/<folder>/ or
-## with an odd path, else "".
+## Why an archive may not be mounted: an entry outside plugins/<folder>/, with
+## an odd path, or two folders that differ only in case, else "".
 static func archive_problem(listing: PackedStringArray) -> String:
+	var spelled := {}
 	for entry in listing:
 		if entry == "plugins/":
 			continue
@@ -913,6 +914,10 @@ static func archive_problem(listing: PackedStringArray) -> String:
 		for part in parts.slice(1, parts.size() - (1 if entry.ends_with("/") else 0)):
 			if part == "" or part == "." or part == "..":
 				return "the entry %s has a bad path; not mounted" % entry.left(60)
+		var low: String = parts[1].to_lower()
+		if spelled.get(low, parts[1]) != parts[1]:
+			return "the folders plugins/%s/ and plugins/%s/ differ only in case; not mounted" % [spelled[low].left(40), parts[1].left(40)]
+		spelled[low] = parts[1]
 	return ""
 
 
@@ -927,7 +932,7 @@ static func folder_taken(folder: String, sources: Dictionary) -> String:
 
 
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
-## (a .pck must be pack format 2 or 3 with an unencrypted directory).
+## (a .pck must be pack format 2, 3 or 4 with an unencrypted directory).
 static func archive_files(file: String) -> Variant:
 	if file.get_extension().to_lower() == "zip":
 		var zip := ZIPReader.new()
@@ -945,7 +950,7 @@ static func archive_files(file: String) -> Variant:
 	f.get_32()
 	var pack_flags := f.get_32()
 	f.get_64()  # the files' base
-	if version == 3:
+	if version == 3 or version == 4:
 		f.seek(f.get_64())  # the directory
 	elif version == 2:
 		for i in 16:

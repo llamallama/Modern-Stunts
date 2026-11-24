@@ -68,6 +68,7 @@ func _init() -> void:
 	_seq_count_one()
 	_amplifier_cases()
 	_zero_pass_header()
+	_pck_cases()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
 	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
@@ -329,3 +330,39 @@ func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:
 	elif must_fail and not failed:
 		print("FAIL %s, %s: read as if it were good" % [reader, what])
 		_bad += 1
+
+
+## A format 4 .pck cut short and with its directory pointed away.
+func _pck_cases() -> void:
+	var temp := DirAccess.create_temp("stunts_pck")
+	var root := temp.get_current_dir()
+	var src := root.path_join("a.txt")
+	var w := FileAccess.open(src, FileAccess.WRITE)
+	w.store_string("x")
+	w.close()
+	var pck := root.path_join("a.pck")
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	packer.add_file("res://plugins/p/plugin.cfg", src)
+	packer.flush()
+	var raw := FileAccess.get_file_as_bytes(pck)
+	_case("archive_files", "a whole format 4 .pck", func() -> Variant: return PluginHost.archive_files(pck), false)
+	var variants := {}
+	for cut in range(0, raw.size(), 7):
+		variants["cut to %d" % cut] = raw.slice(0, cut)
+	var far := raw.duplicate()
+	far.encode_u64(32, 1 << 40)
+	variants["the directory far past the end"] = far
+	var many := raw.duplicate()
+	many.encode_u32(many.decode_u64(32) as int, 0x7FFFFFFF)
+	variants["a count of 2 billion"] = many
+	for what: String in variants:
+		var file := root.path_join("v.pck")
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_buffer(variants[what])
+		out.close()
+		_case("archive_files", "a format 4 .pck, " + what, func() -> Variant: return PluginHost.archive_files(file), true)
+	DirAccess.remove_absolute(root.path_join("v.pck"))
+	DirAccess.remove_absolute(pck)
+	DirAccess.remove_absolute(src)
+	DirAccess.remove_absolute(root)
