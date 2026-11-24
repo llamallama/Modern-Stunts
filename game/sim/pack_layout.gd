@@ -134,6 +134,8 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				rep = 256
 			src += 1
 			var seq_end := src
+			if seq_end - 2 <= seq_start and dst - start <= buf.size():
+				rep = 0  # an empty sequence stores nothing, however often
 			while rep > 0:
 				rep -= 1
 				if dst - start > buf.size():  # past the buffer: _relocate refuses

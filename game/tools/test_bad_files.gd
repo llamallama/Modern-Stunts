@@ -214,10 +214,49 @@ func _amplifier_cases() -> void:
 	_case("SidecarText", "a full 30x30 track of pieces", func() -> Variant: return SidecarText.parse(full), false)
 	var path := "user://wide.TRX"
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string("#".repeat(0x800001))
+	f.store_string("[s]\nk=\"" + "a".repeat(0x800001) + "\"\n")
 	f.close()
-	_case("SidecarText", "a file over 8 MB", func() -> Variant: return SidecarText.load_file(path), true)
+	_case("SidecarText", "a valid file over 8 MB", func() -> Variant: return SidecarText.load_file(path), true)
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[s]\nk=\"" + "a".repeat(0x7FF000) + "\"\n")
+	f.close()
+	_case("SidecarText", "a valid file just under 8 MB", func() -> Variant: return SidecarText.load_file(path), false)
 	DirAccess.remove_absolute(path)
+	_written_track_sidecar()
+	var empties := PackedByteArray()
+	for _i in 100000:
+		empties.append_array(PackedByteArray([0xBB, 0xBB, 1]))
+	var empty_seq := PackedByteArray([1, 0xFF, 0xFF, 0x09, empties.size() & 0xFF, (empties.size() >> 8) & 0xFF, empties.size() >> 16, 0, 2, 0xAA, 0xBB])
+	empty_seq.append_array(empties)
+	_timed("Pack", "100000 empty sequences", func() -> Variant: return Pack.unpack(empty_seq))
+	_timed("PackLayout", "100000 empty sequences", func() -> Variant: return PackLayout.unpack_with_tail(empty_seq, 0))
+
+
+## A full 30x30 track's sidecar, written by Track, reads back whole.
+func _written_track_sidecar() -> void:
+	var t := Track.new()
+	t.plugins = {"boost": "1.0"}
+	for i in 900:
+		t.pieces.append({"plugin": "boost", "piece": "pad", "col": i % 30, "row": i / 30})
+	var path := "user://full.TRK"
+	var err := t.write_sidecar(path)
+	var back := Track.new()
+	back.read_sidecar(path)
+	_cases += 1
+	if err != OK or back.pieces.size() != 900 or back.sidecar_problem != "":
+		print("FAIL Track: a written full 30x30 sidecar does not read back")
+		_bad += 1
+	DirAccess.remove_absolute(t.sidecar_path(path))
+
+
+## Must return within 1 s whatever it returns.
+func _timed(reader: String, what: String, fn: Callable) -> void:
+	_cases += 1
+	var start := Time.get_ticks_msec()
+	fn.call()
+	if Time.get_ticks_msec() - start > 1000:
+		print("FAIL %s, %s: over 1 s" % [reader, what])
+		_bad += 1
 
 
 ## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.

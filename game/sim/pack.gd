@@ -98,7 +98,7 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 	var out := PackedByteArray()
 	var pos := start
 	var end := start + srclen
-	if end > data.size():  # the sequences run past the input
+	if srclen > MAX_SIZE or end > data.size():  # past DOS's memory or the input
 		return PackedByteArray()
 	while pos < end:
 		var cur := data[pos]
@@ -121,6 +121,8 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 			rep = 256
 		pos += 1
 		var seq := data.slice(seqstart, seqend_esc)
+		if seq.is_empty():  # nothing to repeat: skip the 256 empty passes
+			continue
 		for _r in rep:
 			if out.size() + seq.size() > MAX_SIZE:  # refuse before it grows
 				return PackedByteArray()
