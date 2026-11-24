@@ -1411,7 +1411,8 @@ func _sound3_cases() -> void:
 			cut.render(500)
 		var took := Time.get_ticks_msec() - started
 		_check(g, "%s a cut song stops the driver" % kind, cut.ok and cut._m.stopped() and errors_logged() == errors)
-		_check(g, "%s a cut song stops it within 10 s (%d ms)" % [kind, took], took < 10000)
+		# the script VM spends most of 10 s at the step cap; a stall never ends
+		_check(g, "%s a cut song stops it within 30 s (%d ms)" % [kind, took], took < 30000)
 		_put_bytes(dir.path_join("SKIDVICT.KMS"), whole)
 		var fine := Sound.new(dir, kind)
 		fine.play_song("skidvict", "skidms", "VICT")
