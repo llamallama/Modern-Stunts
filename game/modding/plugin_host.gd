@@ -1069,6 +1069,16 @@ static func zip_holds_pack(file: String) -> bool:
 	return (first == 0x04034b50 or first == 0x06054b50) and has_pck_magic(f)
 
 
+## Whether the engine mounts an archive entry at the path it names. A .zip's
+## name gets "res://" in front, a .pck's is kept; both are then simplified.
+static func mounts_as_named(name: String, zip: bool) -> bool:
+	var bare := (name if zip else name.trim_prefix("res://")).trim_suffix("/")
+	if bare.is_empty() or bare.begins_with("/") or bare.contains(":"):
+		return false
+	var mounted := ("res://" + bare).simplify_path().trim_prefix("res://")
+	return mounted == bare
+
+
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
 ## (a .pck must be pack format 2, 3 or 4, made by this engine or older,
 ## with no flag but the relative file base).
@@ -1082,7 +1092,12 @@ static func archive_files(file: String) -> Variant:
 			return null
 		var listed := zip.get_files()
 		zip.close()
-		return walked if listed == walked else null
+		if listed != walked:
+			return null
+		for name in walked as PackedStringArray:
+			if not mounts_as_named(name, true):
+				return null
+		return walked
 	var f := FileAccess.open(file, FileAccess.READ)
 	if f == null:
 		return null
@@ -1127,6 +1142,8 @@ static func archive_files(file: String) -> Variant:
 		if seen.has(name.trim_prefix("res://")):
 			return null
 		seen[name.trim_prefix("res://")] = true
+		if not mounts_as_named(name, false):
+			return null
 		out.append(name)
 		var offset := f.get_64()
 		var size := f.get_64()

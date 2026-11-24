@@ -390,9 +390,75 @@ func _zip_cases() -> void:
 	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
 	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
 	_zip_magic_cases()
+	_zip_name_cases()
 	_check(g, "a zip holding GDPC is named as such", PluginHost.zip_holds_pack(_root.path_join("gdpc.zip")))
 	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
 	_pck_hostile_cases()
+
+
+## Entry names the engine would mount away from where they are listed.
+func _zip_name_cases() -> void:
+	var g := "zipname"
+	var names := {
+		"a res:// prefix": "res://plugins/skf1/plugin.cfg",
+		"a colon": "plugins/sk:f/plugin.cfg",
+		"a leading slash": "/plugins/skf1/plugin.cfg",
+		"a double slash": "plugins//skf1/plugin.cfg",
+		"a dot part": "plugins/./skf1/plugin.cfg",
+		"a dot-dot part": "plugins/skf1/../skf1/plugin.cfg",
+		"a backslash": "plugins\\skf1\\plugin.cfg",
+	}
+	var work := _root.path_join("zname")
+	DirAccess.make_dir_recursive_absolute(work)
+	var src := work.path_join("src.txt")
+	_write(src, "[plugin]\nid=\"skf1\"\n")
+	var ok_names := ["plugins/skf1/plugin.cfg", "plugins/skf1/sub/main.gd"]
+	var okzip := _zip_bytes(ok_names)
+	var okfile := work.path_join("ok.zip")
+	_put_bytes(okfile, okzip)
+	var listed: Variant = PluginHost.archive_files(okfile)
+	_check(g, "a clean zip still lists", listed != null)
+	for what: String in names:
+		var zip := _zip_bytes(["plugins/skf1/x.txt", names[what]])
+		_check(g, "a zip with " + what, _zip_refused(zip, "n_zip"))
+		var pck := work.path_join("n.pck")
+		_put_bytes(pck, _pck_named(("res://" if what == "a res:// prefix" else "") + names[what], src, work))
+		_check(g, "a .pck with " + what, PluginHost.archive_files(pck) == null)
+	var res_pck := work.path_join("r.pck")
+	var rp := PCKPacker.new()
+	rp.pck_start(res_pck)
+	rp.add_file("res://plugins/skf1/plugin.cfg", src)
+	rp.flush()
+	_check(g, "a .pck with res:// names still lists", PluginHost.archive_files(res_pck) != null)
+	# every accepted archive lists the paths that mount
+	for file: String in [okfile, res_pck]:
+		var want := PluginHost.archive_files(file) as PackedStringArray
+		var copy := work.path_join("m_" + file.get_file())
+		_put_bytes(copy, FileAccess.get_file_as_bytes(file))
+		_check(g, "an accepted archive mounts", ProjectSettings.load_resource_pack(copy, false))
+		for entry in want:
+			var path := "res://" + entry.trim_prefix("res://")
+			_check(g, "the listed " + entry + " mounts there", FileAccess.file_exists(path))
+
+
+## A .pck whose one entry is named `name` (the packer would clean it up, so
+## a placeholder is packed and its name replaced).
+func _pck_named(name: String, src: String, work: String) -> PackedByteArray:
+	var pck := work.path_join("ph.pck")
+	var packer := PCKPacker.new()
+	packer.pck_start(pck)
+	packer.add_file("res://plugins/p/plugin.cfg", src)
+	packer.flush()
+	var raw := FileAccess.get_file_as_bytes(pck)
+	var at := raw.decode_u64(32) as int + 4
+	var old_len := raw.decode_u32(at)
+	var bytes := name.to_utf8_buffer()
+	while bytes.size() % 4 != 0:
+		bytes.append(0)
+	var head := raw.slice(0, at)
+	head.resize(at + 4)
+	head.encode_u32(at, bytes.size())
+	return head + bytes + raw.slice(at + 4 + old_len)
 
 
 ## A zip of one stored entry of `size` bytes with "GDPC" inside it at `at`

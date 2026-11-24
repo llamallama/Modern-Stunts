@@ -483,6 +483,14 @@ func _pck_cases() -> void:
 	packer.flush()
 	var raw := FileAccess.get_file_as_bytes(pck)
 	_case("archive_files", "a whole format 4 .pck", func() -> Variant: return PluginHost.archive_files(pck), false)
+	var odd := root.path_join("odd.pck")
+	for name in ["res://res://plugins/p/plugin.cfg", "plugins/q:/plugin.cfg"]:
+		var op := PCKPacker.new()
+		op.pck_start(odd)
+		op.add_file(name, src)
+		op.flush()
+		_case("archive_files", "a .pck naming " + name, func() -> Variant: return PluginHost.archive_files(odd), true)
+		DirAccess.remove_absolute(odd)
 	var variants := {}
 	for cut in range(0, raw.size(), 7):
 		variants["cut to %d" % cut] = raw.slice(0, cut)
@@ -546,6 +554,16 @@ func _zip_cases() -> void:
 	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
 	DirAccess.remove_absolute(file)
 	DirAccess.remove_absolute(zip)
+	for odd in ["res://plugins/p/plugin.cfg", "plugins/p/../p/plugin.cfg", "plugins/q:/plugin.cfg", "/plugins/p/plugin.cfg"]:
+		var bent := root.path_join("bent.zip")
+		var bp := ZIPPacker.new()
+		bp.open(bent)
+		bp.start_file(odd)
+		bp.write_file("data".to_utf8_buffer())
+		bp.close_file()
+		bp.close()
+		_case("archive_files", "a .zip naming " + odd, func() -> Variant: return PluginHost.archive_files(bent), true)
+		DirAccess.remove_absolute(bent)
 	DirAccess.remove_absolute(root)
 
 ## Readers given a file of the wrong size or text: a failure and no error.
