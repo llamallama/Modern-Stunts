@@ -6,13 +6,16 @@ extends RefCounted
 const WIDTH := 320
 const HEIGHT := 200
 
+## Lines read from `crak`: the real file has 77.
+const MAX_LINES := 1024
+
 var lines: Array[Vector4i] = []
 var stages: Array[int] = []
 
 
 static func parse(crak: PackedByteArray, cinf: PackedByteArray) -> WindscreenCrack:
 	var c := WindscreenCrack.new()
-	for i in crak.size() / 8:
+	for i in mini(crak.size() / 8, MAX_LINES):
 		c.lines.append(Vector4i(crak.decode_s16(i * 8), crak.decode_s16(i * 8 + 2), crak.decode_s16(i * 8 + 4), crak.decode_s16(i * 8 + 6)))
 	if cinf.size() < 2:
 		return c
@@ -45,9 +48,8 @@ func render(count: int, top: int, height: int, line_color: Color, shadow_color: 
 	return img
 
 
-## preRender_line (draw_line_related, putpixel_line1_maybe; seg012) with a
-## 16 bit fraction from half a pixel; pixels off the picture are dropped.
-## Only the steps that land on the picture are walked, at the same pixels.
+## preRender_line (seg012), 16 bit fraction from half a pixel; walks only
+## the steps that land on the picture, so far lines are cheap.
 static func line(img: Image, x1: int, y1: int, x2: int, y2: int, color: Color) -> void:
 	if y1 > y2:
 		var tx := x1

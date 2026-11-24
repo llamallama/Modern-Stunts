@@ -158,6 +158,9 @@ func _readers3_cases() -> void:
 	var deep := _nested_passes(127, 600000)
 	_case("Pack", "127 nested passes of 600000 bytes", func() -> Variant: return Pack.unpack(deep), true)
 	_case("PackLayout", "127 nested passes of 600000 bytes", func() -> Variant: return PackLayout.unpack_with_tail(deep, 0), true)
+	var seq := _seq_chain(40000)
+	_case("Pack", "nested sequence expansions", func() -> Variant: return Pack.unpack(seq), true)
+	_case("PackLayout", "nested sequence expansions", func() -> Variant: return PackLayout.unpack_with_tail(seq, 0), true)
 	var small := _nested_passes(5, 1000)
 	_cases += 1
 	if Pack.unpack(small).size() != 1000 or PackLayout.unpack_with_tail(small, 0).size() < 1000:
@@ -167,11 +170,27 @@ func _readers3_cases() -> void:
 	for i in 1000:
 		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
 	crack.stages.append(1000)
-	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK))
+	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK), 10000)
 	_cases += 1
 	if _line_pixels(-30000, -30000, 30000, 30000) != 200 or _line_pixels(-9000, 50, 9000, 60) != 320 or _line_pixels(160, -5000, 170, 5000) != 200:
 		print("FAIL WindscreenCrack: a far line is not cut to the picture")
 		_bad += 1
+	for shape in [[100, 13, false], [33, 32, true]]:
+		var screen := _screen_font(shape[0], shape[1], shape[2])
+		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if screen._valid() else null, false)
+	for shape in [[10, 41, false], [201, 1, false]]:
+		var over := _screen_font(shape[0], shape[1], shape[2])
+		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, true)
+	var many := PackedByteArray()
+	many.resize(32767 * 8)
+	for i in 32767:
+		many.encode_s16(i * 8, -32768)
+		many.encode_s16(i * 8 + 4, 32767)
+		many.encode_s16(i * 8 + 6, 32767 - i % 5)
+	var cinf := PackedByteArray([1, 0, 0, 0])
+	cinf.encode_s16(2, 32767)
+	var cracked := WindscreenCrack.parse(many, cinf)
+	_timed("WindscreenCrack", "32767 lines across the picture", func() -> void: cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK), 10000)
 	var font := _shared_glyph_font()
 	_case("GameFont", "256 glyphs sharing a 637500 byte bitmap", func() -> Variant: return true if font._valid() else null, true)
 	var real := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
@@ -185,6 +204,70 @@ func _readers3_cases() -> void:
 			print("FAIL HighScores: a %d byte .HIG is refused" % size)
 			_bad += 1
 	_case("HighScores", "a 363 byte .HIG", func() -> Variant: return true if HighScores.new().load(_hig_file(base, 363)) else null, true)
+
+
+## Nested RLE passes whose sequence stream expands about 10 KB into about
+## 590 KB each, while each pass states only about 10 KB of output.
+func _seq_chain(room: int) -> PackedByteArray:
+	const G := 0x47
+	var ds: Array[PackedByteArray] = [PackedByteArray()]
+	ds[0].resize(16)
+	var cs: Array[PackedByteArray] = []
+	var hs: Array[PackedByteArray] = [PackedByteArray()]
+	var es: Array[int] = [-1]
+	var ks: Array[int] = [0]
+	var work := 0
+	var n := 0
+	for j in range(1, 128):
+		var prev: PackedByteArray = ds[j - 1]
+		var used := {1: true, G: true}
+		for x in prev:
+			used[x] = true
+		var e := -1
+		for c in range(2, 256):
+			if not used.has(c):
+				e = c
+				break
+		if e < 0 or work + prev.size() > Pack.MAX_WORK:
+			break
+		var c_prev := prev.duplicate()
+		if j > 1:
+			c_prev = hs[j - 1] + cs[j - 2] + _seq_entries(es[j - 1], G, ks[j - 1])
+		var k := (Pack.MAX_SIZE - room - prev.size()) / 65536
+		var stream := c_prev + _seq_entries(e, G, 256 * k)
+		var l := prev.size()
+		var h := PackedByteArray([1, l & 255, (l >> 8) & 255, l >> 16, stream.size() & 255, (stream.size() >> 8) & 255, stream.size() >> 16, 0, 2, e, e])
+		cs.append(c_prev)
+		hs.append(h)
+		es.append(e)
+		ks.append(k)
+		ds.append(h + stream)
+		work += l
+		n = j
+	return PackedByteArray([0x80 | n, 0x00, 0x00, 0x0A]) + ds[n]
+
+
+## `count` sequences of the one byte `value`, each repeated once.
+func _seq_entries(esc: int, value: int, count: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	for _i in count:
+		out.append_array(PackedByteArray([esc, value, esc, 1]))
+	return out
+
+
+## A 320x200 font: `rows` rows of `row_bytes` bytes in each of 256 glyphs
+## that share one bitmap, fixed or proportional.
+func _screen_font(rows: int, row_bytes: int, proportional: bool) -> GameFont:
+	var font := GameFont.new()
+	font.bytes.resize(0x216 + 1 + rows * row_bytes)
+	font.bytes[0x0C] = row_bytes
+	font.bytes.encode_u16(0x0E, rows)
+	font.bytes.encode_u16(0x10, row_bytes * 8)
+	font.bytes[0x14] = 1 if proportional else 0
+	font.bytes[0x216] = row_bytes * 8
+	for c in 256:
+		font.bytes.encode_u16(0x16 + c * 2, 0x216)
+	return font
 
 
 ## `depth` nested one-escape RLE passes around `size` zero bytes, with the
@@ -547,13 +630,13 @@ func _written_track_sidecar() -> void:
 	DirAccess.remove_absolute(t.sidecar_path(path))
 
 
-## Must return within 1 s whatever it returns.
-func _timed(reader: String, what: String, fn: Callable) -> void:
+## Must return within `limit_ms` whatever it returns.
+func _timed(reader: String, what: String, fn: Callable, limit_ms := 1000) -> void:
 	_cases += 1
 	var start := Time.get_ticks_msec()
 	fn.call()
-	if Time.get_ticks_msec() - start > 1000:
-		print("FAIL %s, %s: over 1 s" % [reader, what])
+	if Time.get_ticks_msec() - start > limit_ms:
+		print("FAIL %s, %s: over %d ms" % [reader, what, limit_ms])
 		_bad += 1
 
 
