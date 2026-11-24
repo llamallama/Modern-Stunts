@@ -93,6 +93,9 @@ func _init() -> void:
 		var text := "[s]\nk=\"%s\"\n" % bad_escape
 		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
+	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
+	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
+	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])

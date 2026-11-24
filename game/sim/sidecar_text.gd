@@ -15,6 +15,8 @@ var _n := 0
 var _i := 0
 var _bad := false
 var _entries := 0
+## ; comments run to the end of the line (plugin.cfg, not the sidecars).
+var _comments := false
 ## The next backslash at or after _i, _n when there is none: one search per
 ## backslash for the whole file, so many strings stay linear.
 var _bs := -1
@@ -22,19 +24,20 @@ var _bs := -1
 
 ## {section: {key: value}} in file order, a repeated key's last value winning
 ## as in ConfigFile; null when unreadable.
-static func load_file(path: String) -> Variant:
+static func load_file(path: String, comments := false) -> Variant:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null or f.get_length() > MAX_BYTES:
 		return null
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
-	return parse(bytes.get_string_from_utf8())
+	return parse(bytes.get_string_from_utf8(), comments)
 
 
 ## `text` as load_file reads a file.
-static func parse(text: String) -> Variant:
+static func parse(text: String, comments := false) -> Variant:
 	var r := SidecarText.new()
+	r._comments = comments
 	r._s = text
 	r._n = text.length()
 	if text.begins_with(char(0xFEFF)):
@@ -260,8 +263,14 @@ func _hex_code(hex: String) -> int:
 
 
 func _space() -> void:
-	while _i < _n and _s.unicode_at(_i) <= 32:
-		_i += 1
+	while _i < _n:
+		if _s.unicode_at(_i) <= 32:
+			_i += 1
+		elif _comments and _s[_i] == ";":
+			var nl := _s.find("\n", _i)
+			_i = _n if nl < 0 else nl + 1
+		else:
+			return
 
 
 func _eat(c: String) -> bool:

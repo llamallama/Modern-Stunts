@@ -31,7 +31,51 @@ func _check(group: String, what: String, refused: bool) -> void:
 
 ## Plugin manifests and archives.
 func _manifest_cases() -> void:
-	pass
+	var g := "manifest"
+	var marker := _root.path_join("ran.txt")
+	var script := _root.path_join("x.gd")
+	var f := FileAccess.open(script, FileAccess.WRITE)
+	f.store_string("extends RefCounted\nstatic func _static_init() -> void:\n\tFileAccess.open(\"%s\", FileAccess.WRITE).store_string(\"x\")\n" % marker)
+	f.close()
+	var cfgs := {
+		"a script object": "[plugin]\nid=\"a\"\nname=Object(RefCounted,\"script\":Resource(\"%s\"))\n" % script,
+		"a Resource": "[plugin]\nid=\"a\"\nname=Resource(\"%s\")\n" % script,
+		"100000 nested [": "[plugin]\nid=\"a\"\nlayers=" + "[".repeat(100000),
+		"100000 nested {": "[plugin]\nid=\"a\"\nlayers=" + "{\"a\":".repeat(100000),
+		"an unclosed string": "[plugin]\nid=\"a\nentry=\"m.gd\"\n",
+		"a key before a section": "id=\"a\"\n[plugin]\n",
+	}
+	for what: String in cfgs:
+		var dir := _root.path_join("cfg_" + str(what.hash()))
+		DirAccess.make_dir_recursive_absolute(dir)
+		var w := FileAccess.open(dir.path_join("plugin.cfg"), FileAccess.WRITE)
+		w.store_string(cfgs[what])
+		w.close()
+		var info := PluginInfo.read(dir.path_join("plugin.cfg"), dir)
+		_check(g, "plugin.cfg with " + what, info.id == "" or what == "a Resource" and info.name == "a")
+	_check(g, "plugin.cfg objects never run", not FileAccess.file_exists(marker))
+	var big := _root.path_join("cfg_big")
+	DirAccess.make_dir_recursive_absolute(big)
+	var wb := FileAccess.open(big.path_join("plugin.cfg"), FileAccess.WRITE)
+	wb.store_string("[plugin]\nid=\"a\"\ndescription=\"" + "x".repeat(2000000) + "\"\n")
+	wb.close()
+	_check(g, "a 2 MB plugin.cfg", PluginInfo.read(big.path_join("plugin.cfg"), big).problem != "")
+	var ok := PluginInfo.read("res://plugins/boost/plugin.cfg", "")
+	_check(g, "the shipped plugin.cfg still reads", ok.id == "boost" and ok.problem == "" and not ok.options.is_empty())
+	var entries := {
+		"a file outside plugins/": ["menu/zz_core.txt", "plugins/boost/zz_new.txt"],
+		"an empty path part": ["plugins//boost/zz_new.txt"],
+		"a dot part": ["plugins/x/./a.txt"],
+		"a .. part": ["plugins/x/../../a.txt"],
+		"a backslash": ["plugins/x\\y/plugin.cfg"],
+		"a folder name of dots": ["plugins/../plugin.cfg"],
+		"a file directly in plugins/": ["plugins/plugin.cfg"],
+	}
+	for what: String in entries:
+		_check(g, "an archive with " + what, PluginHost.archive_problem(PackedStringArray(entries[what])) != "")
+	_check(g, "a clean archive", PluginHost.archive_problem(PackedStringArray(["plugins/", "plugins/x/", "plugins/x/plugin.cfg", "plugins/x/a/b.gd"])) == "")
+	_check(g, "a folder differing in case", PluginHost.folder_taken("BOOST", {"boost": "the game"}) != "")
+	_check(g, "a new folder", PluginHost.folder_taken("zzz", {"boost": "the game"}) == "")
 
 
 ## Game files and sidecars that cost too much memory or time.

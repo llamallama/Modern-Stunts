@@ -2,7 +2,10 @@ Covers: game/modding/plugin_info.gd, game/modding/plugin_host.gd (LAYERS, API_VE
 
 # plugin.cfg
 
-The manifest is a Godot ConfigFile named `plugin.cfg` in the plugin's folder. Its `[plugin]` section
+The manifest is a ConfigFile-style text file named `plugin.cfg` in the plugin's folder, at most 1 MB.
+The game reads it with `SidecarText`, which never builds objects: a value is null, a bool, a number, a
+string, a `PackedStringArray`, or an array or dictionary of those at most two deep. `;` starts a comment.
+Any other value makes the manifest unreadable. Its `[plugin]` section
 describes the plugin, and its optional `[options]` section declares the plugin's settings.
 `PluginInfo.read` parses it, and the plugin object keeps the result as `info`.
 
@@ -29,6 +32,10 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. |
 
 ### Problems
+
+An archive is mounted only when every entry is under `plugins/<folder>/` with a clean path (no empty
+or dot parts, no backslash) and no folder matches one of the game or of an earlier archive, ignoring
+case. Otherwise the Plugins page lists it as broken.
 
 A `plugin.cfg` that cannot be read, or has no valid `id`, is broken. It takes no id, and the Plugins
 page lists it by its `name` or, without one, by its folder's name.
