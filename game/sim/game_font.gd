@@ -14,10 +14,9 @@ static func load_file(path: String) -> GameFont:
 			return null
 		font.bytes = GameFiles.read(path)
 		return font if font._valid() else null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	font.bytes = ResFile.read_capped(path, Pack.MAX_SIZE)
+	if font.bytes.is_empty():
 		return null
-	font.bytes = file.get_buffer(file.get_length())
 	return font if font._valid() else null
 
 
