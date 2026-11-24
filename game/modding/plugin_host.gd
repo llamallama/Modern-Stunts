@@ -1032,9 +1032,8 @@ static func utf8_ok(raw: PackedByteArray) -> bool:
 	return true
 
 
-## The entries of a .zip as Godot mounts it, read strictly: null unless the end
-## record, every central entry and its local header agree and nothing is odd.
-## Bytes after the end record are fine; the last end record found is the one used.
+## A .zip's entries as Godot mounts it, read strictly: null unless the end
+## record, each central entry and its local header agree. Tail bytes are fine.
 static func zip_files(file: String) -> Variant:
 	var f := FileAccess.open(file, FileAccess.READ)
 	if f == null:

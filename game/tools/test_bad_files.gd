@@ -868,6 +868,13 @@ func _pck_cases() -> void:
 	DirAccess.remove_absolute(root)
 
 
+func all_in(got: PackedStringArray, want: PackedStringArray) -> bool:
+	for name in want:
+		if not got.has(name):
+			return false
+	return true
+
+
 ## A .zip cut at every step and with bytes of its directory flipped.
 func _zip_cases() -> void:
 	var temp := DirAccess.create_temp("stunts_zip")
@@ -892,7 +899,13 @@ func _zip_cases() -> void:
 		tf.close()
 		_case("archive_files", "a .zip with " + what + " after it", func() -> Variant: return PluginHost.archive_files(padded), false)
 		var listed: Variant = PluginHost.archive_files(padded)
-		_case("archive_files", "a .zip with " + what + " after it lists its entries", func() -> Variant: return null if listed != null and listed.size() == 2 and ProjectSettings.load_resource_pack(padded, false) else true, false)
+		var want := PackedStringArray(["plugins/p/", "plugins/p/plugin.cfg", "plugins/p/a.txt"])
+		if listed == null or (listed as PackedStringArray).size() != 3 or not all_in(listed, want):
+			print("FAIL archive_files, a .zip with %s after it: entries %s" % [what, listed])
+			_bad += 1
+		elif not ProjectSettings.load_resource_pack(padded, false):
+			print("FAIL archive_files, a .zip with %s after it: not mounted" % what)
+			_bad += 1
 	DirAccess.remove_absolute(padded)
 	var variants := {}
 	for cut in range(0, raw.size() - 1, 5):
