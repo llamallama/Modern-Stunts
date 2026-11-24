@@ -149,6 +149,7 @@ func _check_rumble_switch(info: PluginInfo) -> void:
 func _check_scales() -> void:
 	var blank := PackedByteArray()
 	blank.resize(CarData.SIMD_SIZE)
+	blank.encode_u16(2, 1)  # a mass of 0 is refused
 	var car := CarSim.new(CarData.parse(blank))
 	car.set_power(128, 2)
 	car.set_power(200)
@@ -166,6 +167,7 @@ func _check_scales() -> void:
 func _check_car_rumble() -> void:
 	var blank := PackedByteArray()
 	blank.resize(CarData.SIMD_SIZE)
+	blank.encode_u16(2, 1)  # a mass of 0 is refused
 	var car := CarSim.new(CarData.parse(blank))
 	var pads := Controllers.new(_game, _game.input, _game.settings)
 	car.skid = 0x11
@@ -627,6 +629,14 @@ func _check_lost_rules() -> void:
 	back["respawned"] = 40
 	var after: Dictionary = info.plugin.call("_targets", lost, back, piece, 2.05, 0.05)
 	_expect(lost.get("lost") == false and after.is_empty(), "path indicator: a respawn ends being lost")
+	map_view.set("_lost", false)
+	map_view.set("_last_time", -1.0)
+	map_view.set("_crash_at", -1.0)
+	for i in 41:
+		map_view.call("_track_lost", crashed, i * 0.05)
+	var was_lost: bool = map_view.get("_lost")
+	map_view.call("_track_lost", back, 2.05)
+	_expect(was_lost and map_view.get("_lost") == false, "minimap: a respawn ends being lost")
 	var gone := MeshInstance3D.new()
 	gone.free()
 	var kept := MeshInstance3D.new()

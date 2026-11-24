@@ -51,13 +51,17 @@ func run(track_view: TrackView, dir: String) -> void:
 	window.size = SIZE
 	view._scripted = true
 	view.free_camera.help.visible = false
-	await view.get_tree().process_frame
-	await view.get_tree().process_frame
+	await NextFrame.of(view.get_tree())
+	await NextFrame.of(view.get_tree())
 	var only := OS.get_environment("GALLERY_ONLY")
 	var kind := OS.get_environment("GALLERY_KIND")
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
 	if shard.size() == 2 and shard[1].to_int() > 0:
 		_shard = [shard[0].to_int() - 1, shard[1].to_int()]
+		if _shard[0] < 0 or _shard[0] >= _shard[1]:
+			push_error("GALLERY_SHARD must be I/N with I from 1 to N.")
+			view.get_tree().quit(1)
+			return
 	if kind != "cars":
 		await _shapes(only)
 	if kind != "shapes":
@@ -91,8 +95,8 @@ func _aim(center: Vector3, radius: float, v: Array) -> void:
 
 
 func _shot(path: String) -> void:
-	await view.get_tree().process_frame
-	await view.get_tree().process_frame
+	await NextFrame.of(view.get_tree())
+	await NextFrame.of(view.get_tree())
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	view.get_viewport().get_texture().get_image().save_png(path)
 
@@ -128,7 +132,7 @@ func _shapes(only: String) -> void:
 			view.scenery.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
 		node.queue_free()
-		await view.get_tree().process_frame
+		await NextFrame.of(view.get_tree())
 
 
 func _cars(only: String) -> void:

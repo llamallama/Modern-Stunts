@@ -16,6 +16,10 @@ var _no_save := false
 func load_file() -> void:
 	if path.is_empty():
 		return
+	if DirAccess.dir_exists_absolute(path):
+		_no_save = true
+		push_warning("%s is a folder, not a settings file: the default settings, not saved." % path)
+		return
 	var err := _cfg.load(path)
 	if err == OK or err == ERR_FILE_NOT_FOUND:
 		return
@@ -33,11 +37,16 @@ func load_file() -> void:
 		push_warning("%s could not be read (error %d) nor renamed (error %d): the default settings, not saved." % [path, err, moved])
 
 
+## Written beside it, then renamed over it: a crash mid-write keeps the old file.
 func save() -> void:
 	if path.is_empty() or _no_save:
 		return
-	var err := _cfg.save(path)
+	var temp := path + ".tmp"
+	var err := _cfg.save(temp)
+	if err == OK:
+		err = DirAccess.rename_absolute(temp, path)
 	if err != OK:
+		DirAccess.remove_absolute(temp)
 		push_warning("%s could not be written (error %d)." % [path, err])
 
 

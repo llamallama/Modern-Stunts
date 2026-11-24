@@ -135,8 +135,11 @@ var _blur: ShaderMaterial
 
 
 func _plugin_loaded() -> void:
-	game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"]})
-	game.input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_bottom"], "mirrors": ACTION})
+	var added: bool = game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"]})
+	added = game.input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_bottom"], "mirrors": ACTION}) and added
+	if not added:
+		fail("a boost action name is taken or the plugin bits are used up")
+		return
 	if game.settings != null:
 		game.settings.forget("plugin." + info.id, "key")  # its key option from before the Controls pages bound it
 	for s in states:

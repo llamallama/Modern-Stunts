@@ -93,7 +93,7 @@ func _init() -> void:
 			missing.append(k)
 	if not missing.is_empty():
 		print("cases that never came up: %s" % str(missing))
-	finish(0 if _bad == 0 else 1)
+	finish(2 if _compared == 0 else (0 if _bad == 0 else 1))
 
 
 ## The 3D intro's drive (init_plantrak's loop, game_inputmode 2, no opponent
@@ -129,7 +129,7 @@ func _run_intro(dir: String, ticks: int) -> void:
 		_hook(1)
 	var at := drive.car_position()
 	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
-	finish(0 if _bad == 0 else 1)
+	finish(2 if _compared == 0 else (0 if _bad == 0 else 1))
 
 
 ## The car file's simd chunk, or an empty one after finish(2).
@@ -167,6 +167,10 @@ func _run_rpl(dir: String) -> void:
 	if r.opponent != 0:
 		driver = OpponentData.load_driver(dir, r.opponent)
 		opp_car = CarData.load_car(StuntsData.car_dir(dir, r.opponent_car), r.opponent_car)
+		if driver == null or opp_car == null:
+			print("cannot load the replay's opponent")
+			finish(2)
+			return
 	_map = TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	_vm = _map.vm
 	_race = Race.new(_map, car, driver, opp_car)
@@ -190,7 +194,7 @@ func _run_rpl(dir: String) -> void:
 	var p := _race.player
 	print("end: frame %d, crash %d %s, finish frame %d" % [_race.state.game_frame, p.crash_state, p.crash_why, p.finish_frame])
 	print("%d ticks compared, %d differ; fields %s" % [_compared, _bad, str(_fields_bad)])
-	finish(0 if _bad == 0 else 1)
+	finish(2 if _compared == 0 else (0 if _bad == 0 else 1))
 
 
 ## The player's CARSTATE fields that update_car_speed,

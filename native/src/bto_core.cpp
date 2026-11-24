@@ -317,9 +317,11 @@ int64_t BtoCore::r32u(int64_t a) {
 }
 
 void BtoCore::timer_tick() {
-	int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
-	w16(counter_at, count & 0xFFFF);
-	w16(counter_at + 2, count >> 16);
+	if (counter_at >= 0) {  // unset until set_timer_symbols
+		int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
+		w16(counter_at, count & 0xFFFF);
+		w16(counter_at + 2, count >> 16);
+	}
 	tick_callbacks.assign(timer_callbacks.begin(), timer_callbacks.end());  // no allocation once grown
 	for (const auto &cb : tick_callbacks) {
 		call_far_proc(cb.first, cb.second, {});
@@ -577,7 +579,9 @@ void BtoCore::call(const BtoOperand &target) {
 			regs[0] = sin_fast(r16(sp) + 0x100) & 0xFFFF;
 			break;
 		case N_POLAR_ANGLE:
-			regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			if (r16(sp) != 0 || r16(sp + 2) != 0) { // (0, 0) leaves AX
+				regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			}
 			break;
 		case N_POLAR_RADIUS:
 			regs[0] = polar_radius(r16s(sp), r16s(sp + 2)) & 0xFFFF;
@@ -637,13 +641,16 @@ void BtoCore::call(const BtoOperand &target) {
 		case N_NOTHING:
 			break;
 		case N_TIMER_COPY: {  // timer_copy_unk = timer_callback_counter + the ticks given
+			if (counter_at < 0 || copy_at < 0) {
+				break;
+			}
 			int64_t until = (r32u(counter_at) + r32u(sp)) & 0xFFFFFFFF;
 			w16(copy_at, until & 0xFFFF);
 			w16(copy_at + 2, until >> 16);
 			break;
 		}
 		case N_TIMER_WAIT:  // until timer_callback_counter reaches timer_copy_unk (unsigned)
-			if (timer_waits && r32u(counter_at) < r32u(copy_at)) {
+			if (timer_waits && counter_at >= 0 && copy_at >= 0 && r32u(counter_at) < r32u(copy_at)) {
 				blocked = true;
 				pc -= 1;  // the call again when it goes on
 			}

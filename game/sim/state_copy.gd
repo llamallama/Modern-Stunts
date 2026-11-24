@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Per class: the original's globals (or the port's own) that are not GAMESTATE.
 const EXCLUDED := {
-	"RaceState": ["fps", "intro_active", "intro_mirrored", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
+	"RaceState": ["fps", "intro_active", "intro_mirrored", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "continued", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
 	"CarSim": ["tick_hook", "tick_input", "automatic", "respawns", "is_opponent", "human", "opponent_sped0", "yaw", "plugins"],
 	"TrackGuide": ["penalty_time", "show_penalty", "own_tile"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
@@ -105,6 +105,6 @@ static func _is_object_type(element: String) -> bool:
 
 
 static func _dup(v: Variant) -> Variant:
-	if v is Array or v is Dictionary or v is PackedByteArray or v is PackedInt32Array or v is PackedFloat64Array or v is PackedVector3Array or v is PackedVector2Array:
+	if v is Array or v is Dictionary or (typeof(v) >= TYPE_PACKED_BYTE_ARRAY and typeof(v) <= TYPE_PACKED_VECTOR4_ARRAY):
 		return v.duplicate(true) if (v is Array or v is Dictionary) else v.duplicate()
 	return v

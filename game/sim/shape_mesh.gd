@@ -8,7 +8,6 @@ const SCALE := 0.01
 ## set_projection(35, 33, 320, 200): half-angles 99 and 93 /1024 shown at 4:3,
 ## so x stretches by cot(99) * (4 / 3) / cot(93).
 const CAMERA_FOV := 65.39
-const HORIZONTAL_STRETCH := 1.2316
 ## cot(99 units) * 4 / 3 over the projection's [1][1]: 1.2316 at fov 65.39,
 ## less for the cockpit's narrower view (`cockpit_frustum`).
 const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
@@ -254,7 +253,7 @@ func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
 			continue
 		var rank := DECAL_RANKS if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0.0
 		var materials: PackedByteArray = prim.materials
-		var color := material_color(materials[mini(paint, materials.size() - 1)])
+		var color := material_color((materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0))
 		var a := _to_godot(shape.verts[prim.indices[0]])
 		var b := _to_godot(shape.verts[prim.indices[1]])
 		# the far end's side is negated: its direction is reversed
@@ -324,7 +323,7 @@ func _poly_normal(poly: PackedVector3Array) -> Vector3:
 ## Through material_color_list, or a plugin's colour past its end.
 func material_color(material: int) -> Color:
 	if material >= MaterialColors.PALETTE_INDEX.size() and plugin_colors.has(material):
-		return plugin_colors[material]
+		return Color(plugin_colors[material], 1.0)  # alpha marks dither in decals
 	var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
 	return _data.palette[index & 0xFF]
 
@@ -374,7 +373,7 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 		if prim.type != StuntsShape.PRIM_WHEEL:
 			continue
 		var materials: PackedByteArray = prim.materials
-		_add_wheel(shape, prim.indices, materials[mini(paint, materials.size() - 1)], (facing >> wheel) & 1 == 1, verts, colors, uvs, 0.0)
+		_add_wheel(shape, prim.indices, (materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0), (facing >> wheel) & 1 == 1, verts, colors, uvs, 0.0)
 		wheel += 1
 	mesh.clear_surfaces()
 	if verts.is_empty():

@@ -44,6 +44,14 @@ var _quit_told := false
 var _files_version := -1
 
 
+
+## Shows why the game cannot start, in a message box and the log, then quits.
+func _refuse_start(why: String) -> void:
+	push_error(why)
+	if DisplayServer.get_name() != "headless":
+		OS.alert(why, "Stunts Improved")
+	get_tree().quit(1)
+
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -59,12 +67,11 @@ func _ready() -> void:
 		return
 	var dir := LaunchFlags.data_dir(flags)
 	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		push_error("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
-		get_tree().quit(1)
+		_refuse_start("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
-		scripted = scripted or flags.has(name)
+		scripted = scripted or (Debug.ENABLED and flags.has(name))
 	for arg in OS.get_cmdline_args():
 		scripted = scripted or arg in SCRIPTED_ENGINE_ARGS
 	if flags.get("settings") is String:
@@ -75,7 +82,8 @@ func _ready() -> void:
 	if Debug.ENABLED and flags.has("window"):
 		_window_from_flag = true
 		var size: PackedStringArray = str(flags["window"]).split("x")
-		if size.size() == 2:
+		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
+				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
@@ -84,8 +92,10 @@ func _ready() -> void:
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs == null or not pvs.chunks.has("!pal"):
-		push_error("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
-		get_tree().quit(1)
+		_refuse_start("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
+		return
+	if GameFont.load_file(dir.path_join("FONTDEF.FNT")) == null:
+		_refuse_start("FONTDEF.FNT, the menu font, is missing or damaged in the Stunts game folder: %s" % dir)
 		return
 	input = InputRouter.new(settings)
 	add_child(input)
@@ -234,6 +244,7 @@ func in_race() -> bool:
 
 ## Once. A race still there stops first, so no tick calls a plugin let go.
 func _tell_quit() -> void:
+	NextFrame.quitting = true
 	if controllers != null and not _quit_told:
 		controllers.quit()
 	if plugins != null and not _quit_told:
@@ -313,6 +324,7 @@ func switch_card(card: String, music: int, effects: int) -> void:
 		next = Sound.new(_screen.data_dir)
 		card = "ad"
 	sound = next
+	sounds.card_switched()
 	sound_card = SoundRegistry.id_of(sound, card)
 	if music == 0:
 		sound.toggle_music()

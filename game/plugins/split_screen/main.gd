@@ -82,12 +82,16 @@ class Stats:
 
 
 func _plugin_loaded() -> void:
+	var added := true
 	for action: String in DRIVE:
 		var spec: Dictionary = DRIVE[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]})
+		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]}) and added
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
-		game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true})
+		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true}) and added
+	if not added:
+		fail("an action name is taken or the plugin bits are used up")
+		return
 	drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
 		"starts_race": true, "heard_as_player": true, "starts_swapped": true, "picture": _picture})
 	set_race_container(_contain)
@@ -455,18 +459,18 @@ func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool
 		y += 10
 
 
-## Player 2's input byte from its recorded action bits: accelerate before brake,
-## left before right, as InputRouter.race_input.
+## Player 2's input byte from its recorded action bits: every held action's
+## bit, as InputRouter.race_input.
 func _opponent_input(race: Race) -> int:
 	var bits := race.state.plugin_bits
 	var input := 0
 	if _on(bits, "split.p2_accelerate"):
 		input |= CarSim.INPUT_ACCELERATE
-	elif _on(bits, "split.p2_brake"):
+	if _on(bits, "split.p2_brake"):
 		input |= CarSim.INPUT_BRAKE
 	if _on(bits, "split.p2_left"):
 		input |= CarSim.INPUT_STEER_LEFT
-	elif _on(bits, "split.p2_right"):
+	if _on(bits, "split.p2_right"):
 		input |= CarSim.INPUT_STEER_RIGHT
 	for action in ["split.p2_shift_up", "split.p2_shift_down"]:
 		if _on(bits, action):

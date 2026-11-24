@@ -33,7 +33,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Track menu: 3D preview (multi-tile hill blocks behind the road on them), name, fastest time, More Tracks / New/Edit Tracks / Main Menu
   - Track editor: map, piece box by category, placing and undo, terrain rules, track check with its path, Horizon, Load, Save, New, Done
   - Load Track dialog: the folder's .TRK files, scrolling, first-letter jump, editable path; the race uses the pick
-  - Options menu: Controls, Graphics (greyed), Music, Sound effects, Sound card (live, a deviation), Load Replay, Extras, Plugins, Exit to DOS, Done
+  - Options menu: Controls, Graphics, Music, Sound effects, Sound card (live, a deviation), Load Replay, Extras, Plugins, Exit to DOS, Done
   - Controls pages: a page per player, each action's keys and controller buttons together, remappable, conflicts asked about; Rumble, Lights
   - Let's Drive starts the race; its end goes to the evaluation
   - Idle demo: DEFAULT.RPL after a minute on the main or track menu, "Professional Driver", until a key or its end
@@ -50,7 +50,6 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Race start
   - Truck ramp sequence, ended by any non-shortcut key or mouse button
   - No system mouse pointer over the game window, in menus or races
-  - Restart (Backspace) at the start line without the truck
   - Waiting at the start line, "Fasten your Seatbelt!"
 - Cameras
   - Four camera modes

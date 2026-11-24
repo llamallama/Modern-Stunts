@@ -179,7 +179,7 @@ func _build_lines(shape: StuntsShape, paint: int, mask: int) -> ArrayMesh:
 		if prim.type != StuntsShape.PRIM_LINE or prim.cull1 != mask:
 			continue
 		var materials: PackedByteArray = prim.materials
-		var color := material_color(materials[mini(paint, materials.size() - 1)])
+		var color := material_color((materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0))
 		var a := _to_godot(shape.verts[prim.indices[0]])
 		var b := _to_godot(shape.verts[prim.indices[1]])
 		# the far end's side is negated: its direction is reversed

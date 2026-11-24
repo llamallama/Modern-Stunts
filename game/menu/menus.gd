@@ -131,6 +131,8 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 
 ## locate_text_res: text resource "e" + id of `res`.
 static func text(res: ResFile, id: String) -> String:
+	if res == null:
+		return ""
 	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
 	return bytes.get_string_from_ascii()
 
@@ -381,6 +383,8 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			first = null
 		else:
 			await audio_unload()  # _init_replay
+			if await start_refused(str(cfg["car"]), track_of(screen.data_dir, cfg), _opp_car_of(cfg)):
+				return
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
@@ -441,6 +445,8 @@ func play_replay(replay: ReplayFile) -> void:
 	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
+	if await start_refused(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else ""):
+		return
 	var view := game.run_replay(replay)
 	view.escaped = true
 	await _drive_with(cfg, view)
@@ -467,6 +473,39 @@ func replay_refused(replay: ReplayFile) -> bool:
 	return true
 
 
+## Why a race with `car_id` (and `opp_car`, "" for none) on `track` cannot
+## start, "" when it can.
+func start_problem(car_id: String, track: Track, opp_car := "") -> String:
+	if track == null:
+		return "The track file is not a track"
+	for id in [car_id, opp_car]:
+		if id != "" and not _car_loads(str(id)):
+			return "Car %s cannot load" % id
+	var pre := ResFile.load_file(screen.data_dir.path_join("GAME.PRE"))
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		return "GAME.PRE has no wall and plan"
+	return ""
+
+
+func _opp_car_of(cfg: Dictionary) -> String:
+	return str(cfg["opp_car"]) if int(cfg["opponent"]) != 0 else ""
+
+
+func _car_loads(id: String) -> bool:
+	var car_dir := StuntsData.car_dir(screen.data_dir, id)
+	return CarData.load_car(car_dir, id) != null and StuntsData.load_car_shape(car_dir, id) != null
+
+
+## start_problem's dialog until a key; true when the race cannot start.
+func start_refused(car_id: String, track: Track, opp_car := "") -> bool:
+	var problem := start_problem(car_id, track, opp_car)
+	if problem.is_empty():
+		return false
+	var line := PluginsPage.fit(screen.font, problem.left(38))
+	await Dialog.show(screen, 1, true, "This race cannot start:]}" + line + "]", -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## Makes `switches` ([on, off] PluginInfo lists); what still keeps `replay`
 ## from playing (plugin_problem).
 func _switch_for(replay: ReplayFile, switches: Array) -> String:
@@ -481,7 +520,7 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 func _refuse(problem: String) -> void:
 	var lines := PackedStringArray()
 	for line in problem.split("\n"):
-		lines.append(line.left(38))
+		lines.append(PluginsPage.fit(screen.font, line.left(38)))
 	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
 
@@ -537,9 +576,10 @@ func track_refused(track: Track) -> bool:
 	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
 	if problem.is_empty():
 		return false
-	var text := "This track needs plugin]pieces that are not here:]}"
+	var lines := PackedStringArray()
 	for line in problem.split("\n"):
-		text += line.left(38) + "]"
+		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
@@ -570,6 +610,8 @@ func demo() -> void:
 	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
 	var replay := ReplayFile.load_file(path) if path != "" else null
 	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
+		return
+	if not start_problem(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else "").is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
@@ -658,6 +700,9 @@ func show_waiting() -> void:
 func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
+	if res == null or not res.chunks.has("prod") or not res.chunks.has("titl"):
+		await audio_unload()  # the menu then loads its own song
+		return 1
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
 	if key == 0 and screens.has("intro"):
@@ -684,6 +729,8 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	screen.video.clear(0)
 	wnd.clear(0)
 	var prod := StuntsSprite.parse(res.chunks["prod"])
+	if prod == null:
+		return 1
 	waitflag = 0xA0 if prod.pos_y != 0 else 0xB4
 	wnd.put_shape(prod)
 	var key := await screen.blit_to_video(wnd, -1)
@@ -694,7 +741,9 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 		return key
 	wnd.clear(0)
 	waitflag = 0xB4
-	wnd.put_shape(StuntsSprite.parse(res.chunks["titl"]))
+	var titl := StuntsSprite.parse(res.chunks["titl"])
+	if titl != null:
+		wnd.put_shape(titl)
 	key = await screen.blit_to_video(wnd, -1)
 	if key != 0:
 		return key
@@ -711,7 +760,12 @@ func run_menu() -> int:
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
 	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
-	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	if picture == null:
+		var sel := screen.load_pvs("sdmsel")
+		if sel != null and sel.chunks.has("scrn"):
+			picture = StuntsSprite.parse(sel.chunks["scrn"])
+	if picture != null:
+		wnd.put_shape(picture)
 	var areas := _menu_areas()
 	var x1 := []
 	var x2 := []

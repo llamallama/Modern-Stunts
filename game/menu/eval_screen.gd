@@ -75,6 +75,8 @@ func _run(config: Dictionary) -> int:
 		var text := _t("elt")
 		if total != 0:
 			text += GameFont.format_time(total - penalty, fps, true)
+			if view.race.state.continued:
+				text += _t("con")  # loc_13281: a continued race says so
 			y = _line(wnd, text, y)
 			if penalty != 0:
 				y = _line(wnd, _t("ppt") + GameFont.format_time(penalty, fps, true), y)
@@ -128,6 +130,9 @@ func _run(config: Dictionary) -> int:
 			menus.eval_picks[1] = (randi() + int(stats.get("frame", 0))) & 3
 		if _pictures == null or _sequence.is_empty() or _sequence[0] == 0:
 			with_opponent = 0
+		elif not _pictures.chunks.has("op01") or not _frames_exist():
+			push_warning("An opponent picture file lacks a frame its sequence uses.")
+			with_opponent = 0
 	# the high score table: only for the track on disk as it was raced
 	var table := 0  # var_6E: 0 the table, 1 a new entry, 2 the table asked for, 0xFF unavailable
 	var trk := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
@@ -150,7 +155,10 @@ func _run(config: Dictionary) -> int:
 		if not _hs.load(hig) and not _hs.write_empty(hig):
 			table = 0xFF
 	var new_time := 0  # var_88
-	if table == 0 and total != 0:
+	# loc_139E1's test byte_43966, 6: no entry after a replay from here or a
+	# continued race
+	var replayed: bool = view != null and view.race != null and (view.race.state.eval_replay or view.race.state.continued)
+	if table == 0 and total != 0 and not replayed:
 		new_time = total
 		if _hs.time_of(6) > total:
 			table = 1
@@ -368,6 +376,16 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 		wnd.text(_fontn, line, 8, line_y, 0)
 
 
+## Every frame the sequence names, up to its 0, is a chunk of the pictures.
+func _frames_exist() -> bool:
+	for id in _sequence:
+		if id == 0:
+			break
+		if not _pictures.chunks.has("op0" + char(0x30 + id)):
+			return false
+	return true
+
+
 func _picture(index: int) -> StuntsSprite:
 	return StuntsSprite.parse(_pictures.chunks["op0" + char(0x30 + _sequence[index])])
 
@@ -417,7 +435,8 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		_hs.entries[6] = e
 		_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		await screen.blit_to_video(wnd, -1)
-		_hs.write()
+		if not _hs.write():
+			push_warning("The high scores file could not be written")
 	_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 
 

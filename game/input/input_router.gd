@@ -91,8 +91,6 @@ const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "sho
 	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
 	"left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left",
 	"right_stick_right"]
-## [action, the one it excludes], in race_input's order.
-const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
 const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 
 ## A device's press outside the menus; keyboard keys reach the race as events.
@@ -124,6 +122,10 @@ var plugin_actions := PackedStringArray()
 var _tick_values := {}
 var _tick_bits := {}
 var _holds := {}
+## Counts each added or removed action, for what is built from `order`.
+var revision := 0
+## Source -> the plugin acting when it first held something.
+var _hold_owners := {}
 ## Source -> {"map": {action: target, "" none}, "owner"}.
 var _routes := {}
 ## Player -> [label, owner].
@@ -184,11 +186,16 @@ func remove_owner(owner: String) -> void:
 			continue
 		actions.erase(action)
 		order.remove_at(order.find(action))
+		revision += 1
 		var bit := plugin_actions.find(action)
 		if bit >= 0:
 			plugin_actions[bit] = ""
 		for table: Dictionary in [_holds, _was, _pressed, _released]:
 			table.erase(action)
+	release_source(owner)
+	for source: String in _hold_owners.keys():
+		if _hold_owners[source] == owner:
+			release_source(source)
 	for value_name: String in _tick_values.keys():
 		if str(_tick_values[value_name]["owner"]) == owner:
 			remove_tick_value(value_name)
@@ -408,6 +415,8 @@ func set_held(action: String, source: String, on: bool) -> void:
 	if on:
 		by[source] = true
 		_holds[action] = by
+		if PluginHost.acting != "" and not _hold_owners.has(source):
+			_hold_owners[source] = PluginHost.acting
 	else:
 		by.erase(source)
 
@@ -415,6 +424,7 @@ func set_held(action: String, source: String, on: bool) -> void:
 func release_source(source: String) -> void:
 	for action in _holds:
 		(_holds[action] as Dictionary).erase(source)
+	_hold_owners.erase(source)
 
 
 func press(action: String) -> void:
@@ -503,19 +513,33 @@ func menu_code(event: InputEventKey) -> int:
 
 
 func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
-	var found := _lookup(event_binding(event), PackedStringArray(groups))
-	return "" if found == "-" else found
+	var b := event_binding(event)
+	var found := _lookup(b, PackedStringArray(groups))
+	if found == "-":
+		return ""
+	if found != "" and actions[found]["group"] != "plugin" and not b in actions[found]["bound"]:
+		# a rebound key keeps its modifiers' old behaviour
+		if not _hits(b, actions[found]["default"]):
+			return found
+		return found if _race_code_matches(event, found) else ""
+	return found
 
 
-## Accelerate over brake, left over right, then the shift bits.
+## A modified key matches a core race action only by the original's BIOS code
+## (handle_ingame_kb_shortcuts): Esc stays 1Bh, Shift+C is 'C', Ctrl+C is not.
+func _race_code_matches(event: InputEventKey, action: String) -> bool:
+	var code := bios_code(event)
+	if event.keycode != KEY_ESCAPE and (event.ctrl_pressed or event.alt_pressed):
+		code = -1  # a control character or a scan code alone: none in its table
+	var want := int(actions[action]["code"])
+	# its table holds 'C' and 'D' beside 'c' and 'd', but no 'T'
+	return code == want or (action in ["camera_cycle", "camera_dashboard"] and code == want - 0x20)
+
+
+## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
 func race_input() -> int:
 	var input := 0
-	for pair: Array in _RACE_PAIRS:
-		if held(pair[0]):
-			input |= int(actions[pair[0]]["bit"])
-		elif held(pair[1]):
-			input |= int(actions[pair[1]]["bit"])
-	for action in ["race_shift_up", "race_shift_down"]:
+	for action in ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down"]:
 		if held(action):
 			input |= int(actions[action]["bit"])
 	return input
@@ -662,6 +686,7 @@ func _add(action: String, spec: Dictionary) -> void:
 	entry["bound"] = bound
 	actions[action] = entry
 	order.append(action)
+	revision += 1
 
 
 ## "-" when a core action had `b` as a default but no longer binds it (the key

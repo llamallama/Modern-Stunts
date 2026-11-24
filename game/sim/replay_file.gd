@@ -89,10 +89,13 @@ func read_sidecar(path: String) -> void:
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
 	human_opponent = SidecarText.value(cfg, "race", "human_opponent", false) == true
-	var packed := Marshalls.base64_to_raw(str(SidecarText.value(cfg, "ticks", "bits", "")))
+	var text := str(SidecarText.value(cfg, "ticks", "bits", ""))
+	var packed := Marshalls.base64_to_raw(text) if _is_base64(text) else PackedByteArray()
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
 		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+	if (cfg.has("ticks") or not action_names.is_empty()) and bits.size() < frames:
+		plugins["?"] = "unreadable tick bits"
 	if bits.size() < frames:
 		bits.resize(frames)
 	if cfg.has("track") and track != null:
@@ -103,6 +106,18 @@ func read_sidecar(path: String) -> void:
 		for id: String in track.plugins:
 			if options.has(id):
 				track.options[id] = (options[id] as Dictionary).duplicate()
+
+
+static func _is_base64(text: String) -> bool:
+	if text.length() % 4 != 0:
+		return false
+	for i in text.length():
+		var c := text.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) \
+				or c == 43 or c == 47 or (c == 61 and i >= text.length() - 2)
+		if not ok:
+			return false
+	return true
 
 
 ## Writes, or with empty `versions` removes, the replay's sidecar; `versions`

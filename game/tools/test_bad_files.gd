@@ -36,6 +36,12 @@ func _init() -> void:
 	for name: String in ARCHIVES:
 		archives.append(FileAccess.get_file_as_bytes(dir + name))
 	for raw in packed:
+		var huge := raw.duplicate()
+		var at := 4 if huge[0] & 0x80 else 0  # the first pass's own 24-bit size
+		huge[at + 1] = 0xFF
+		huge[at + 2] = 0xFF
+		huge[at + 3] = 0x0F
+		_case("PackLayout", "a pass stating 1 MB", func() -> Variant: return PackLayout.unpack_with_tail(huge, 255), at == 4)
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
 			_case("Pack", "truncated to %d" % cut, func() -> Variant: return Pack.unpack(part), false)
@@ -46,8 +52,22 @@ func _init() -> void:
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
 			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
+	_inner_readers(dir)
+	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
+		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
+	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
+		print("FAIL FileSelect: a plain save name is refused")
+		_bad += 1
+	_seq_count_one()
+	_zero_pass_header()
+	var massless := PackedByteArray()
+	massless.resize(CarData.SIMD_SIZE)
+	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
 	for i in count:
 		var junk := _garbage()
+		_case("StuntsSprite", "garbage %d" % i, func() -> Variant: return StuntsSprite.parse(junk), false)
+		_case("StuntsShape", "garbage %d" % i, func() -> Variant: return StuntsShape.parse(junk), false)
+		_case("WindscreenCrack", "garbage %d" % i, func() -> Variant: return WindscreenCrack.parse(junk, junk).line_count(5, 20) >= 0, false)
 		_case("Pack", "garbage %d" % i, func() -> Variant: return Pack.unpack(junk), false)
 		_case("PackLayout", "garbage %d" % i, func() -> Variant: return PackLayout.unpack_with_tail(junk, 255), false)
 		_case("ResFile", "garbage %d" % i, func() -> Variant: return ResFile.from_bytes(junk), false)
@@ -64,10 +84,74 @@ func _init() -> void:
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
+	var escapes := "[s]\nk=\"" + "\\n".repeat(500000) + "\"\n"
+	_case("SidecarText", "500000 escapes in one string", func() -> Variant: return SidecarText.parse(escapes), false)
+	var strings := "[s]\nk=[" + "\"a\",".repeat(160000) + "\"a\"]\n"
+	_case("SidecarText", "160000 strings", func() -> Variant: return SidecarText.parse(strings), false)
+	for bad_escape: String in ["\\u-001", "\\ud800", "\\U110000", "\\u0000"]:
+		var text := "[s]\nk=\"%s\"\n" % bad_escape
+		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+	_tick_bits_cases()
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## A sidecar with damaged tick bits is refused, never played with zeros.
+func _tick_bits_cases() -> void:
+	var path := "user://bad_bits.rpl"
+	for ticks: String in ["[ticks]\ncount=3\nbits=\"!!!\"\n", "[ticks]\ncount=0\nbits=\"AAAA\"\n",
+			"[ticks]\ncount=99999\nbits=\"AAAA\"\n"]:
+		var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+		f.store_string("[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n" + ticks)
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 3
+		_case("ReplayFile", "damaged bits %s" % ticks.c_escape(), func() -> Variant:
+			replay.read_sidecar(path)
+			return replay, false)
+		if not replay.plugins.has("?"):
+			print("FAIL ReplayFile, damaged bits: not refused")
+			_bad += 1
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
+
+
+## Sprite, shape, font and crack readers on truncated real chunks.
+func _inner_readers(dir: String) -> void:
+	var chunks := {}
+	for name: String in ["SDMAIN.PVS", "GAME1.P3S"]:
+		var res := ResFile.from_bytes(Pack.unpack(FileAccess.get_file_as_bytes(dir + name)))
+		if res != null:
+			chunks[name] = res.chunks
+	for name: String in chunks:
+		for id in chunks[name]:
+			var raw: PackedByteArray = chunks[name][id]
+			for cut in _cuts(raw.size()):
+				var part := raw.slice(0, cut)
+				if name == "SDMAIN.PVS":
+					_case("StuntsSprite", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsSprite.parse(part), false)
+				else:
+					_case("StuntsShape", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsShape.parse(part), false)
+			break
+	var pre := ResFile.from_bytes(Pack.unpack(FileAccess.get_file_as_bytes(dir + "GAME.PRE")))
+	if pre != null and pre.chunks.has("cinf") and pre.chunks.has("crak"):
+		var cinf: PackedByteArray = pre.chunks["cinf"]
+		for cut in _cuts(cinf.size()):
+			var part := cinf.slice(0, cut)
+			_case("WindscreenCrack", "cinf truncated to %d" % cut, func() -> Variant: return WindscreenCrack.parse(pre.chunks["crak"], part).line_count(30, 20) >= 0, false)
+	var font := FileAccess.get_file_as_bytes(dir + "FONTN.FNT")
+	for cut in _cuts(font.size()):
+		var part := font.slice(0, cut)
+		_case("GameFont", "truncated to %d" % cut, func() -> Variant:
+			var f := GameFont.new()
+			f.bytes = part
+			return f if f._valid() else null, false)
+	var good := GameFont.new()
+	good.bytes = font
+	if not good._valid():
+		print("FAIL GameFont: FONTN.FNT is refused")
+		_bad += 1
 
 
 ## The lengths a file of `size` bytes is cut to.
@@ -95,6 +179,30 @@ func _garbage() -> PackedByteArray:
 		out[at + 3] = 0
 		out[at + 2] = 0
 	return out
+
+
+## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.
+func _seq_count_one() -> void:
+	var raw := PackedByteArray([1, 0, 2, 0, 5, 0, 0, 0, 2, 0xAA, 0xBB, 0xBB, 0x41, 0x42, 0xBB, 1])
+	var plain := Pack.unpack(raw)
+	var laid := PackLayout.unpack_with_tail(raw, 0)
+	_cases += 1
+	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
+		print("FAIL Pack and PackLayout differ on a sequence count byte of 1")
+		_bad += 1
+
+
+## A multi-pass header of 0x80 still runs one pass in both decoders.
+func _zero_pass_header() -> void:
+	var body := PackedByteArray([1, 0, 2, 0, 5, 0, 0, 0, 2, 0xAA, 0xBB, 0xBB, 0x41, 0x42, 0xBB, 1])
+	var raw := PackedByteArray([0x80, 0, 2, 0])  # header states the 512 bytes
+	raw.append_array(body)
+	var plain := Pack.unpack(raw)
+	var laid := PackLayout.unpack_with_tail(raw, 0)
+	_cases += 1
+	if plain.size() != 512 or laid.size() < 512 or laid.slice(0, 512) != plain:
+		print("FAIL Pack and PackLayout differ on a 0x80 header")
+		_bad += 1
 
 
 func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:

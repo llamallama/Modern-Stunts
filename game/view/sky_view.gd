@@ -88,6 +88,8 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 		_view.add_child(cloud)
 		_cloud_nodes.append(cloud)
 	_cloud_random = (randi() & 0xFFFF) << 3
+	if _view.leader != null and _view.leader._sky != null:
+		_cloud_random = _view.leader._sky._cloud_random
 	if Debug.ENABLED and flags.has("cloud-random"):
 		_cloud_random = int(flags["cloud-random"])
 	RenderingServer.frame_pre_draw.connect(_update)

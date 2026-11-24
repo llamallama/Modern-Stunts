@@ -16,12 +16,14 @@ static func load_with_tail(path: String, tail: int) -> PackedByteArray:
 	return unpack_with_tail(raw, tail)
 
 
-## Empty when `raw` is under 4 bytes or overflows its buffer (stated size + 4
-## paragraphs), or a pass would move its output before the buffer's start.
+## Empty when `raw` is under 4 bytes, states over Pack.MAX_SIZE or overflows
+## its buffer (size + 4 paragraphs), or a pass moves output before its start.
 static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray:
 	if raw.size() < 4:
 		return PackedByteArray()
 	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
+	if size > Pack.MAX_SIZE:
+		return PackedByteArray()
 	var decomp := paragraphs(size)
 	var retained := decomp + paragraphs(tail)
 	decomp += 4
@@ -34,7 +36,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 		buf[src + i] = raw[i]
 	var passes := buf[src]
 	if passes & 0x80:
-		passes &= 0x7F
+		passes = maxi(passes & 0x7F, 1)  # the asm's do-while runs once
 		src += 4
 	else:
 		passes = 1
@@ -90,6 +92,8 @@ static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
 	src += 4
 	var origin := src
 	var srclen := _byte(buf, src) | (_byte(buf, src + 1) << 8) | (_byte(buf, src + 2) << 16)
+	if length > buf.size() or srclen > buf.size():  # damaged: past the buffer
+		return -1
 	var esclen := _byte(buf, src + 4)
 	var escapes := src + 5
 	var skip_seq := esclen > 0x80
@@ -126,6 +130,8 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				_store(buf, dst, cur)
 				dst += 1
 			var rep := (_byte(buf, src) - 1) & 0xFF
+			if rep == 0:  # the asm's do-while copies once, then wraps to 255
+				rep = 256
 			src += 1
 			var seq_end := src
 			while rep > 0:
@@ -175,6 +181,8 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 
 static func _vle(buf: PackedByteArray, src: int) -> int:
 	var length := _byte(buf, src + 1) | (_byte(buf, src + 2) << 8) | (_byte(buf, src + 3) << 16)
+	if length > buf.size():  # damaged: past the buffer
+		return -1
 	src += 4
 	var esclen := _byte(buf, src)
 	src += 1

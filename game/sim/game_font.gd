@@ -13,12 +13,33 @@ static func load_file(path: String) -> GameFont:
 		if not GameFiles.exists(path):
 			return null
 		font.bytes = GameFiles.read(path)
-		return font if font.bytes.size() >= 0x216 else null
+		return font if font._valid() else null
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return null
 	font.bytes = file.get_buffer(file.get_length())
-	return font if font.bytes.size() >= 0x216 else null
+	return font if font._valid() else null
+
+
+## Every glyph's rows lie inside the file.
+func _valid() -> bool:
+	if bytes.size() < 0x216:
+		return false
+	var rows := _word(0x0E)
+	for c in 256:
+		var glyph := _word(0x16 + c * 2)
+		if glyph == 0:
+			continue
+		if glyph >= bytes.size():
+			return false
+		var row_bytes := bytes[0x0C]
+		var start := glyph
+		if bytes[0x14] != 0:
+			row_bytes = (bytes[glyph] + 7) >> 3
+			start += 1
+		if start + rows * row_bytes > bytes.size():
+			return false
+	return true
 
 
 func _word(offset: int) -> int:

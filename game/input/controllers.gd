@@ -84,7 +84,7 @@ var capturing := false
 ## once armed (seen near rest): an unmapped axis resting at -1 holds nothing.
 var _devices := {}
 var _repeat := {}
-## Rebuilt when the router's action count changes (plugins add theirs).
+## Rebuilt when the router's actions change (plugins add theirs).
 var _action_count := -1
 ## Not in a replay or the demo; _end_kind is Game.race_end_kind last seen.
 var _driving := false
@@ -169,7 +169,7 @@ func frame(delta: float) -> void:
 	_watch_end()
 	_watch_car()
 	_update_lights()
-	if input.order.size() != _action_count:
+	if input.revision != _action_count:
 		_rebuild()
 	if capturing:
 		return
@@ -590,7 +590,7 @@ func _connect(device: int) -> void:
 
 
 func _rebuild() -> void:
-	_action_count = input.order.size()
+	_action_count = input.revision
 	for device: int in _devices:
 		_rebuild_device(device)
 

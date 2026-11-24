@@ -398,6 +398,7 @@ func unmark_sim(owner: String) -> void:
 		if HOOKS[hook].get("sim", false) and _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[3] == owner):
 			return
 	info.sim_reason = ""
+	GameFiles.recheck_sim(info)
 
 
 ## Hook `hook_name`'s callables in order, each [Callable, owner id].
@@ -644,6 +645,9 @@ func _menus_before(hook_name: String, owner: String) -> Dictionary:
 func _menus_after(before: Dictionary, owner: String) -> void:
 	if menus != null and not before.is_empty():
 		menu_changes.record(menus, before, owner)
+		var info := info_of(owner)
+		if info != null and not info.failed.is_empty():
+			menu_changes.undo(menus, owner)  # it failed inside this hook
 
 
 func is_enabled(id: String) -> bool:
@@ -797,20 +801,37 @@ func data_dir(id: String) -> String:
 	return dir
 
 
-## Takes out `info`, which cannot work (`why`, on the Plugins page): its hooks,
-## services and routine layers go; its object and other entries stay.
+## Takes out `info` (`why` on the Plugins page) and its registry entries; what
+## stays is in docs/plugins/lifecycle.md.
 func fail(info: PluginInfo, why: String) -> void:
 	if not info.failed.is_empty():
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
+	var song_hook: bool = _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id)
 	for hook_name in _hooks:
 		_hooks[hook_name] = _hooks[hook_name].filter(func(e: Array) -> bool: return e[3] != info.id)
 	for id in _services.keys():
 		if _services[id][1] == info.id:
 			_services.erase(id)
 	sim.remove_owner(info.id)
+	if menus != null:
+		menu_changes.undo(menus, info.id)
+	if game != null:
+		game.views.remove_owner(info.id)
+		game.sounds.remove_owner(info.id)
+		if game.input != null:
+			game.input.remove_owner(info.id)
+		if game.controllers != null:
+			game.controllers.remove_owner(info.id)
+	CarPaint.remove_owner(info.id)
 	loaded.erase(info)
+	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
+		# its card was on: the game's own, as _unload does
+		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
+		song_hook = true
+	if song_hook and game != null and menus != null and menus.song.size() == 3:
+		game.sounds.play_song(menus.song)  # its song or card is gone
 
 
 ## At quit (after game_quit): hooks and services gone, each plugin object let go
@@ -1040,6 +1061,8 @@ func _instantiate(info: PluginInfo) -> void:
 	if menus != null:
 		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
+		if menus != null:
+			menu_changes.undo(menus, info.id)  # it failed in _plugin_loaded
 		return
 	var methods := script.get_script_method_list()
 	for hook in HOOKS:

@@ -4,6 +4,10 @@ extends RefCounted
 ## Ports file_decomp.
 
 
+## A stated size above DOS's 640 KB, which the original could never allocate.
+const MAX_SIZE := 0xA0000
+
+
 ## Empty on failure: every empty return below is input the original would read
 ## past the end of, which no valid file does.
 static func unpack(src: PackedByteArray) -> PackedByteArray:
@@ -15,8 +19,8 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		passes = src[0] & 0x7f
 		pos = 4
 	var data := src.slice(pos)
-	for _p in passes:
-		if data.size() < 4:  # type byte and 24-bit size
+	for _p in maxi(passes, 1):  # the asm's do-while runs at least once
+		if data.size() < 4 or _size(data) > MAX_SIZE:  # type byte and 24-bit size
 			return PackedByteArray()
 		match data[0]:
 			1: data = _rle(data)
@@ -111,6 +115,8 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 		if pos >= data.size():  # a sequence with no end or count
 			return PackedByteArray()
 		var rep := (data[pos] - 1) & 0xff
+		if rep == 0:  # the asm's do-while copies once, then wraps to 255
+			rep = 256
 		pos += 1
 		for _r in rep:
 			for k in range(seqstart, seqend_esc):

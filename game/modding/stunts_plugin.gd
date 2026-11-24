@@ -40,7 +40,7 @@ func get_option(key: String, default: Variant = null) -> Variant:
 	var v: Variant = default
 	if game != null and game.settings != null:
 		v = game.settings.plugin_option(info.id, key, default)
-	return PluginInfo.fit_value(spec, v) if not spec.is_empty() and info.affects_race(spec) else v
+	return PluginInfo.fit_value(spec, v) if not spec.is_empty() else v
 
 
 ## Option `key` as [options] declares one (plugin-cfg.md), only while loaded;
@@ -291,8 +291,8 @@ func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, game.palette(), x, y)
 
 
-## Takes this plugin out (hooks, services), the Plugins page showing `why`; its
-## object and registry entries stay.
+## Takes this plugin out with its registry entries, the Plugins page showing
+## `why`; what stays is in docs/plugins/lifecycle.md.
 func fail(why: String) -> void:
 	if _switched_off("fail (%s)" % why):
 		return

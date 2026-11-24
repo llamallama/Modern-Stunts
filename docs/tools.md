@@ -73,11 +73,12 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
   imports the project once.
 - `TIME_LIMIT`: the seconds per test, default 1800, or 14400 with `full`. A test that runs longer
   fails. A test also fails when it exits with an error or logs a script error.
+- It exits 2 when no test ran, for example when `ONLY` matches no name.
 - Output: `scratch/tests/NAME.txt` for each test, and `scratch/tests/results.log`.
 
 ### tools/replay_corpus.sh
 
-`[COUNT=N] [NAMES=0001,0002] [JOBS=N] [PLUGINS=ids|all|path] tools/replay_corpus.sh` plays the 6907 replays of Chocolate
+`[COUNT=N] [NAMES=0001,0002] [JOBS=N] [PLUGINS=path] tools/replay_corpus.sh` plays the 6907 replays of Chocolate
 Stunts. On every tick it compares the port's state with the original's own state
 (`game/tools/replay_corpus.gd`). All the replays must match.
 
@@ -88,18 +89,17 @@ Stunts. On every tick it compares the port's state with the original's own state
 - Once, it copies the cars with upper-case names into `scratch/oracles/cars/`. It copies the cars
   of the main checkout's `cars/` and the cars of Chocolate's packs.
 - `COUNT`: only the first N replays. `NAMES`: only these replays.
-- `PLUGINS`: the game's own plugins to switch on, as comma-separated ids or `all`. Each plugin
-  uses its options' defaults, and the other plugins are off. `path` runs the race through the
-  plugin path with no plugin registered. Without `PLUGINS`, the race is vanilla. The replays are
-  vanilla, so a difference comes from a plugin or from the plugin path.
+- `PLUGINS=path`: the race runs through the plugin code with no plugin registered. Without it,
+  the race is vanilla. The replays are the original's, so the tool never switches a plugin on.
 - `JOBS`: the shards at once, default `LOAD_MAX`. There are four shards per job.
 - Without `game/bin/`, the native library, it runs about 15 times slower.
 - Progress: one line every 10 seconds. Each replay's line goes to
   `scratch/replay_corpus/shard_*.txt` when the replay ends.
 - At the end, `scratch/replay_corpus/` holds `differs.txt`, `skipped.txt` and `errors.txt`.
   `errors.txt` lists the replays during which the port logged script errors.
-- It exits 1 when a replay differs, and 2 when the Chocolate clone is missing or a script does not
-  parse.
+- It exits 0 only when every replay ran and matched with no script errors. It exits 2 when the
+  Chocolate clone is missing or a script does not parse, and 1 otherwise, including skipped replays
+  and shards that died.
 
 ### tools/render_check.sh
 
@@ -122,13 +122,16 @@ output. Then compare the two folders with `tools/compare_pictures.sh`.
   its own Xvfb display, the size of the window. The windows render in software, so compare their
   pictures only with pictures from this script.
 - The script renders a picture of the wrong size, or a missing one, again with fewer windows at once.
+- The replay runs alone after the others, since it writes an `override.cfg` beside the build.
+- It exits 1 when a run still fails after the retries or a log shows a script error.
 - Output: `OUTDIR/RUN/*.png` and `OUTDIR/log_RUN.txt`.
 
 ### tools/compare_pictures.sh
 
 `tools/compare_pictures.sh A B` compares every `.png` under `A` with the file at the same path under
 `B`. It compares the sizes first, then the pixels with ffmpeg. It prints `MISSING`, `SIZE` and `DIFF`
-lines and a count, and exits 1 when anything differs.
+lines and a count, and exits 1 when anything differs, including a picture ffmpeg cannot read. It
+exits 2 when `A` holds no pictures.
 
 - `JOBS`: the shards that run at once, default `LOAD_MAX`. The script splits the pictures into four
   times as many shards. A shard compares its pictures one after another, and ffmpeg decodes each
@@ -147,6 +150,9 @@ window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--f
   to the main menu, the pointer on the Option button, a click into the Options menu, and Escape back.
 - The check fails when two pictures in a row are the same file. That catches a screen that froze on
   its first picture. It also fails when a picture is missing or the game exits with an error.
+- The script then starts the game three more times. It closes the window during the intro, in the
+  Options menu and in the replay menu, with the input script's `close` command. A `SCRIPT ERROR`
+  line in any log fails the check.
 
 ### tools/inspection.sh
 
@@ -243,14 +249,16 @@ and every terrain id (`terrain_all.trk`) gets its own 3x3 cell. Then it writes `
 
 `tools/gen_validation_tracks.py` writes the validation tracks `V01ROAD` to `V19SCENE` into
 `tracks/validation/`. Together they place every element that the editor can place, and the
-original can load them. Run `game/tools/check_tracks.gd` after a change to the script.
+original can load them. It exits 1 when a track is not built. Run `game/tools/check_tracks.gd` after a
+change to the script.
 
 ### tools/gallery.py
 
 `python3 tools/gallery.py [--index-only] [DIR]` builds the review gallery in `DIR`, default
 `gallery/`. It runs `./build/linux/stunts`, so run `./build.sh Linux` first. The gallery has
 shapes, cars, the validation tracks and a few sequences. `DIR/index.html` lists every picture with
-the view it shows. `--index-only` only rewrites the index.
+the view it shows. `--index-only` only rewrites the index. It exits 1 when the game fails, keeps a
+picture ffmpeg cannot read and runs at most as many ffmpegs as the headroom leaves.
 
 ## Headless tools (game/tools/)
 
@@ -273,6 +281,13 @@ Fails when core code names a shipped plugin. Core is every script outside `game/
 `:`, so a local variable named `boost` passes. Option keys are not checked, because names like
 `steering` are common words. Prints each hit and `core names: N plugins, M hits`. No environment
 variables. `run_tests.sh` runs it as `core_names`.
+
+### game/tools/check_frame_waits.gd
+
+Fails when a script waits for `process_frame` or `physics_frame` without `NextFrame.of`. A direct
+wait lets a menu loop run after the window closes and the race is freed. The check skips
+`game/tools/` and `game/next_frame.gd`. Prints each hit and `frame waits: N outside NextFrame.of`.
+No environment variables. `run_tests.sh` runs it as `frame_waits`.
 
 ### game/tools/check_scripts.gd
 
@@ -340,7 +355,8 @@ player's table and the opponent's. Compares the 64 words with `CarData.aero_tabl
 ### game/tools/test_bad_files.gd
 
 Feeds truncated copies of the game's files, and random bytes, to `Pack.unpack`,
-`PackLayout.unpack_with_tail`, `ResFile.from_bytes` and `SidecarText.parse`. Each case must return
+`PackLayout.unpack_with_tail`, `ResFile.from_bytes`, `SidecarText.parse` and the sprite, shape,
+font and windscreen crack readers. Each case must return
 within 10 s without an error, and the parser must refuse a broken sidecar line. The tool prints each
 case before it runs, so after a hang the last case printed is the one that hung.
 

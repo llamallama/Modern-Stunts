@@ -48,7 +48,7 @@ launch only.
 
 A launch is scripted in these cases:
 
-- It has `--input-script`, `--rpl` or `--rpl-play`.
+- It has `--input-script`, `--rpl` or `--rpl-play`, in a debug build.
 - Godot gets `--write-movie` or `--fixed-fps`.
 - It runs headless.
 
@@ -90,6 +90,7 @@ which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Es
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
 | `quit` | End the program. |
+| `close` | End the program as the window's close button does. The game frees the race first and stops every loop. |
 
 ## Race flags
 
@@ -122,7 +123,7 @@ All of these flags are *debug*.
 | `--near=N` | The camera's near plane. Default 0.5. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--soundboard` | In place of the race, a board that plays the race's sounds and the menus' songs. |
-| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. |
+| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
 | `--replay=FILE` | Plays a `--record` file back. The file's flags apply unless the command line gives them again. |
 
 ### Picture flags

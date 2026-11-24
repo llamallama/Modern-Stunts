@@ -35,6 +35,7 @@ import itertools
 import os
 import re
 import struct
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = 30
@@ -601,12 +602,14 @@ TRACKS = [
 
 def main():
     used = set()
+    failed = []
     for name, make, sky in TRACKS:
         try:
             route = make()
             write(name, route, sky)
         except (SystemExit, Blocked) as error:
             print('%-9s NOT BUILT: %s' % (name, error))
+            failed.append(name)
             continue
         used |= route.used
         print('%-9s %3d elements placed' % (name, len(route.items)))
@@ -614,6 +617,8 @@ def main():
     print('placeable elements not used:', ' '.join('%02X:%s' % (i, TABLE[i][0]) for i in missing) or 'none')
     hill = sorted({v for table in SUBST.values() for v in table.values()})
     print('hill substitutes reachable:', ' '.join('%02X' % v for v in hill))
+    if failed:
+        sys.exit('not built: ' + ' '.join(failed))
 
 
 if __name__ == '__main__':

@@ -14,10 +14,11 @@ one() {  # N FILE: "N line" in OUT if FILE differs from its twin under B
   if [ "$sa" != "$sb" ]; then echo "$1 SIZE $f $sa vs $sb"; return; fi
   ma=$(ffmpeg -loglevel error -threads 1 -i "$f" -pix_fmt rgba -f md5 - 2>/dev/null)
   mb=$(ffmpeg -loglevel error -threads 1 -i "$g" -pix_fmt rgba -f md5 - 2>/dev/null)
-  [ "$ma" = "$mb" ] || echo "$1 DIFF $f"
+  [ -n "$ma" ] && [ "$ma" = "$mb" ] || echo "$1 DIFF $f"
 }
 mapfile -t FILES < <(find "$A" -name '*.png' | sort)
 n=${#FILES[@]}
+[ "$n" -gt 0 ] || { echo "no pictures under $A"; exit 2; }
 SHARDS=$(( JOBS * 4 ))  # short shards, so a busy system holds back the next ones
 shard() {  # S: every SHARDS-th picture from S
   for (( i = $1; i < n; i += SHARDS )); do one $(( i + 1 )) "${FILES[i]}"; done >> "$OUT"

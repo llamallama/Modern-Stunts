@@ -134,7 +134,8 @@ func _ready() -> void:
 		set_process_unhandled_input(false)  # the leader takes the keys
 	if Debug.ENABLED and flags.has("window") and leader == null:
 		var size: PackedStringArray = str(flags["window"]).split("x")
-		if size.size() == 2:
+		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
+				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	if Debug.ENABLED and flags.has("soundboard"):
@@ -200,20 +201,28 @@ func _ready() -> void:
 		await Gallery.new().run(self, flags["gallery"])
 		return
 	if _drive and flags.has("drive-shots"):
-		await _drive_shots(flags)
-		get_tree().quit()
+		var shot: bool = await _drive_shots(flags)
+		get_tree().quit(0 if shot else 1)
 		return
 	if flags.has("sequence"):
 		await DebugCaptures.sequence(self, flags["sequence"])
 		get_tree().quit()
 	elif flags.has("cams"):
-		await DebugCaptures.cams(self, flags["cams"], flags["out"])
-		get_tree().quit()
+		if flags["cams"] is String and flags.get("out") is String:
+			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+			get_tree().quit()
+		else:
+			push_error("--cams needs a list of cameras and --out=DIR.")
+			get_tree().quit(1)
 
 
 ## --drive-shots (debug): fixed input, drive_NN.png at each tick; --crash-at.
-func _drive_shots(flags: Dictionary) -> void:
+## False when its flags are missing.
+func _drive_shots(flags: Dictionary) -> bool:
 	_scripted = true  # the frame loop must not step the sim with live keys
+	if not flags.get("out") is String or not flags.get("drive-shots") is String:
+		push_error("--drive-shots needs a list of ticks and --out=DIR.")
+		return false
 	DirAccess.make_dir_recursive_absolute(flags["out"])
 	var done := 0
 	var input := int(flags.get("input", "1"))
@@ -230,6 +239,7 @@ func _drive_shots(flags: Dictionary) -> void:
 		_accum = 0.0
 		_update_drive_view(1.0)
 		(await DebugCaptures.picture(self)).save_png("%s/drive_%02d.png" % [flags["out"], i])
+	return true
 
 
 ## Game's launch_flags, else the command line's, parsed once.
@@ -247,11 +257,15 @@ func human_opponent() -> bool:
 
 
 func _rec_event(code: String) -> void:
+	if leader != null:
+		return
 	if Debug.ENABLED and _flags().has("record"):
 		_recorder.add_event(code)
 
 
 func _rec_save() -> void:
+	if leader != null:
+		return
 	var flags := _flags()
 	if not (Debug.ENABLED and flags.has("record")) or _recorder.replaying:
 		return
@@ -297,10 +311,11 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		push_error("Cannot load car %s" % car_id)
 		return
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
-	var map: TrackMap = null
-	if pre != null and pre.chunks.has("wall"):
-		map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		map.pieces = piece_map
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		push_error("GAME.PRE has no wall and plan chunks: cannot start a race")
+		return
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.pieces = piece_map
 	var flags := _flags()
 	# the opponent menu's driver N (or --opponent=N, debug) from OPPn, in
 	# --opp-car's car, by default the player's
@@ -371,7 +386,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# cameramode 0 with the dashboard at every race start
 	drive_camera.set_mode(0)
-	if flags.has("place"):
+	if flags.get("place") is String:
 		_start_place = flags["place"].split_floats(",")
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	dashboard = views.make("dashboard", [car_dir, car_id, car]) as Dashboard
@@ -647,11 +662,13 @@ func _process_drive(delta: float) -> void:
 		_accum = 0.0
 	while _accum >= tick:
 		var tick_input := input
+		var tick_bits := router.tick_plugin_bits
 		if _recorder.replaying:
 			if _recorder.tick >= _recorder.replay_inputs.size():
 				_accum = 0.0
 				break
 			tick_input = _recorder.replay_inputs[_recorder.tick]
+			tick_bits = _recorder.replay_bits[_recorder.tick]
 			for code in _recorder.replay_events.get(_recorder.tick, ""):
 				if _free:
 					continue
@@ -664,15 +681,16 @@ func _process_drive(delta: float) -> void:
 					drive_camera.key(code)
 		else:
 			tick_input = router.tick_input(input, race.state.game_frame)
+			tick_bits = router.tick_plugin_bits
 			if Debug.ENABLED and _flags().has("record"):
-				_recorder.add_input(tick_input)
+				_recorder.add_input(tick_input, tick_bits)
 				if _recorder.tick % 20 == 19:
 					_rec_save()
 		_recorder.tick += 1
 		var intro := race.state.intro_active
-		if intro or race.state.input_mode != 0 or race.starts_race(tick_input, router.tick_plugin_bits):
+		if intro or race.state.input_mode != 0 or race.starts_race(tick_input, tick_bits):
 			# replay_unk2: the tick's input into the replay buffer, 0 in the intro
-			var r := race.record(0 if intro else tick_input, 0 if intro else router.tick_plugin_bits)
+			var r := race.record(0 if intro else tick_input, 0 if intro else tick_bits)
 			if r == 1:
 				_accum = 0.0
 				if from_menu:
@@ -691,7 +709,7 @@ func _process_drive(delta: float) -> void:
 				_escape_to_replay()
 				return
 		_remember_pose()
-		race.step(tick_input, router.tick_plugin_bits)
+		race.step(tick_input, tick_bits)
 		game_frame += 1
 		_accum -= tick
 		_after_step()
@@ -844,6 +862,7 @@ func enter_replay() -> void:
 ## dashboard, run to its end and stopped.
 func view_replay() -> void:
 	race.state.eval_replay = true
+	race.state.continued = false  # byte_43966 4 clears bit 2
 	race.state.replaying = true
 	replay_recorded = race.rpl.size()
 	race.camera.dashboard_on = false
@@ -938,6 +957,10 @@ func _leave_race() -> void:
 func resume_drive(restart: bool) -> void:
 	race.state.replaying = false  # game_replay_mode 0
 	race.state.eval_replay = false  # byte_43966 1 (Re-Start) or 3
+	if restart:
+		race.state.continued = false
+	elif replay_target != replay_recorded:
+		race.state.continued = true  # loc_24453, after "con"
 	if restart:
 		# loc_24416: framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND

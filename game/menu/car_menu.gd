@@ -56,7 +56,12 @@ func _show_picking(car: Array) -> void:
 
 ## Every car id found (StuntsData.car_ids, no limit), sorted as strcmp sorts.
 func car_ids() -> PackedStringArray:
-	return StuntsData.car_ids(screen.data_dir)
+	var ids := PackedStringArray()
+	for id in StuntsData.car_ids(screen.data_dir):
+		var dir := StuntsData.car_dir(screen.data_dir, id)
+		if ResFile.load_file(dir.path_join("CAR%s.RES" % id)) != null:
+			ids.append(id)
+	return ids
 
 
 ## config's car, paint and transmission (or the opponent's) change as picked.
@@ -79,7 +84,9 @@ func run(config: Dictionary) -> void:
 	var cover: TextureRect = null
 	if opponent != 0:
 		if human.is_empty():
-			opp_picture = StuntsSprite.parse(screen.load_pvs("sdosel").chunks["opp%d" % opponent])
+			var sdosel := screen.load_pvs("sdosel")
+			if sdosel != null and sdosel.chunks.has("opp%d" % opponent):
+				opp_picture = StuntsSprite.parse(sdosel.chunks["opp%d" % opponent])
 		else:
 			human_sdosel = screen.load_pvs("sdosel")
 		cover = screen.cover(Rect2i(240, 0, 80, MenuCar.CLIP_ROWS), 2)
@@ -106,7 +113,8 @@ func run(config: Dictionary) -> void:
 			wnd.reset_clip()
 			wnd.clear(0)
 			_draw_panels(wnd, config, car, Menus.text(res, "des"))
-			wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
+			if _sdcsel != null and _sdcsel.chunks.has("stop"):
+				wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["stop"]))
 			if opp_picture != null:
 				wnd.put_transparent_at(opp_picture, 240, 0)
 			elif human_sdosel != null:
@@ -123,7 +131,7 @@ func run(config: Dictionary) -> void:
 				screen.video.copy_from(wnd)
 			prev_index = index
 			shown = true
-			_car.rect.visible = true
+			_car.rect.visible = shape != null
 		rotation += rotation_delta
 		if int(config[_k_paint]) >= paint_count:
 			config[_k_paint] = 0
@@ -186,7 +194,8 @@ func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: S
 	draw_button(wnd, null, "", 0, 0x67, 0x140, 0x61, LIGHT, DARK, FACE, 0)
 	draw_button(wnd, null, "", 5, 0x6D, 0x46, 0x55, LIGHT, DARK, FACE, 0)
 	draw_button(wnd, null, "", 0x52, 0x6D, 0x8C, 0x55, LIGHT, DARK, FACE, 0)
-	wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["grap"]))
+	if _sdcsel != null and _sdcsel.chunks.has("grap"):
+		wnd.put_shape(StuntsSprite.parse(_sdcsel.chunks["grap"]))
 	for label in [["150", 0x73], ["100", 0x87], [" 50", 0x9B], ["  0", 0xAF]]:
 		wnd.text(_fontn, label[0], 9, label[1], 0)
 	wnd.text(_fontn, "0  20  40", 0x1A, 0xB9, 0)

@@ -353,6 +353,9 @@ func filter_car(data: CarData, car_id: String, role: String) -> CarData:
 			data = out
 		elif out != null:
 			push_warning("%scar_data: returned %s, not a CarData; passed over." % [_tag(entry[1]), type_string(typeof(out))])
+		if data.mass == 0:
+			push_warning("%scar_data: mass 0 for car %s; set to 1." % [_tag(entry[1]), car_id])
+			data.mass = 1
 		if data.fingerprint() != before:
 			_mark(entry[1], "changes the values of car %s" % car_id)
 	return data
