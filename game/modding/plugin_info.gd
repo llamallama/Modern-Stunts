@@ -96,6 +96,9 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	if probe != null and probe.get_length() > MAX_CFG_BYTES:
 		info.problem = "plugin.cfg too big"
 		return info
+	if probe != null and not SidecarText.utf8_ok(probe.get_buffer(probe.get_length())):
+		info.problem = "plugin.cfg is not UTF-8"
+		return info
 	probe = null
 	var cfg: Variant = SidecarText.load_file(cfg_path, true)
 	if cfg == null:
