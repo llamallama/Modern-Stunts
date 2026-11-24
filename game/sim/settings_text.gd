@@ -4,9 +4,10 @@ extends RefCounted
 ## Objects from untrusted files. Each value's text is checked by this scanner,
 ## then built by str_to_var, and kept only when var_to_str gives the text back.
 
+## The whole file's size; the one file-wide cap, far above a real file.
 const MAX_BYTES := 0x800000
-## Sections, keys and value parts together; a real file has a few hundred.
-const MAX_ENTRIES := 100000
+## Elements, keys and numbers in one value; a value over it is dropped alone.
+const MAX_ENTRIES := 1000000
 ## Bracket nesting; a value nested deeper is dropped (its key alone).
 const MAX_DEPTH := 64
 ## var_to_str's built-in forms (no Object, Resource, Callable or RID).
@@ -22,6 +23,7 @@ const SCALARS := ["int", "float", "bool", "String", "Variant"]
 var _s := ""
 var _n := 0
 var _i := 0
+## Parts counted in the value being scanned.
 var _count := 0
 ## The next backslash at or after the scan position, _n when none.
 var _bs := -1
@@ -60,9 +62,6 @@ func _file() -> Variant:
 		_skip_space(true)
 		if _i >= _n:
 			return out
-		_count += 1
-		if _count > MAX_ENTRIES:
-			return null
 		if _s[_i] == "[":
 			var end := _s.find("]", _i)
 			var nl := _s.find("\n", _i)
@@ -89,8 +88,6 @@ func _file() -> Variant:
 			_i += 1
 		var from := _i
 		var end := _value_end(from)
-		if _count > MAX_ENTRIES:
-			return null
 		if end >= 0 and _tail_ok(end):
 			var text := _s.substr(from, end - from)
 			var v: Variant = str_to_var(text)
@@ -99,13 +96,14 @@ func _file() -> Variant:
 				_i = end
 				continue
 		push_warning("Settings value of %s could not be read: dropped." % key)
-		_i = _line_end(from)
+		_i = _resync(from)
 	return null
 
 
 ## The end of the value at `from`, or -1 when it is not a built-in value.
 func _value_end(from: int) -> int:
 	_i = from
+	_count = 0
 	return _i if _val(0) != "" else -1
 
 
@@ -310,27 +308,29 @@ func _tail_ok(at: int) -> bool:
 	return j >= _n or _s[j] == "\n" or _s[j] == ";"
 
 
-## The first newline from `from` outside strings and brackets, else _n.
-func _line_end(from: int) -> int:
-	var j := from
-	var depth := 0
-	while j < _n:
-		var c := _s.unicode_at(j)
-		if c == 34:
-			j += 1
-			while j < _n and _s.unicode_at(j) != 34:
-				j += 2 if _s.unicode_at(j) == 92 else 1
-		elif c == 40 or c == 91 or c == 123:
-			depth += 1
-		elif c == 41 or c == 93 or c == 125:
-			depth = maxi(depth - 1, 0)
-		elif c == 10 and depth == 0:
-			return j
-		elif c == 59 and depth == 0:
-			var nl := _s.find("\n", j)
-			return _n if nl < 0 else nl
-		j += 1
+## The start of the next line after `from` that opens a section or holds a
+## key and "=", else _n. ConfigFile writes each entry from a line of its own.
+func _resync(from: int) -> int:
+	var nl := _s.find("\n", from)
+	while nl >= 0:
+		var at := nl + 1
+		_i = at
+		_skip_space(false)
+		if _i < _n and _opens_entry():
+			return at
+		nl = _s.find("\n", at)
 	return _n
+
+
+func _opens_entry() -> bool:
+	if _s[_i] == "[":
+		var end := _s.find("]", _i)
+		var nl := _s.find("\n", _i)
+		return end >= _i + 2 and (nl < 0 or nl > end) and _tail_ok(end + 1)
+	if _key() == null:
+		return false
+	_skip_space(false)
+	return _i < _n and _s[_i] == "="
 
 
 ## True when `v`, built from `text`, prints back as `text` (spaces apart).

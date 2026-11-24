@@ -969,6 +969,56 @@ func _settings_cases() -> void:
 	ms.load_file()
 	_check(g, "a bad value costs only its key", ms.music() == 0 and ms.window_mode() == "fullscreen" and not ms.plugin_enabled("b") and ms.plugin_option("a", "v") == Vector3(1, 2, 3) and ms.plugin_option("a", "ok") == 5 and not ms.has_value("plugin.a", "bad") and not ms.has_value("plugin.a", "bad2") and not FileAccess.file_exists(mixed + ".bad"))
 
+	# a big value is kept, or dropped alone; one that cannot close costs its key
+	var big_pba := PackedByteArray()
+	big_pba.resize(150000)
+	var big_ints := []
+	big_ints.resize(120000)
+	big_ints.fill(7)
+	var bigs := GameSettings.new()
+	bigs.path = _root.path_join("bigs.cfg")
+	bigs.set_music(0)
+	bigs.set_plugin_option("big", "bytes", big_pba)
+	bigs.set_plugin_option("big", "ints", big_ints)
+	bigs.set_plugin_option("big", "after", 5)
+	var bigr := GameSettings.new()
+	bigr.path = bigs.path
+	bigr.load_file()
+	_check(g, "a 150000-byte array and 120000 ints load", bigr.music() == 0 and bigr.plugin_option("big", "bytes") == big_pba and bigr.plugin_option("big", "ints") == big_ints and bigr.plugin_option("big", "after") == 5 and not FileAccess.file_exists(bigs.path + ".bad"))
+	var huge := _root.path_join("huge.cfg")
+	var hw := FileAccess.open(huge, FileAccess.WRITE)
+	hw.store_string("[sound]\nmusic=0\n[plugin.a]\nk=[" + "1,".repeat(1100000) + "1]\nafter=7\n")
+	hw.close()
+	var hs := GameSettings.new()
+	hs.path = huge
+	hs.load_file()
+	_check(g, "a value of 1100000 parts is dropped alone", hs.music() == 0 and not hs.has_value("plugin.a", "k") and hs.plugin_option("a", "after") == 7 and not FileAccess.file_exists(huge + ".bad"))
+	var damage := {
+		"an unterminated string": "k=\"abc\n",
+		"an unclosed [": "k=[1, 2\n",
+		"an unclosed Vector2(": "k=Vector2(1, 2\n",
+		"an unclosed &\"": "k=&\"x\n",
+		"an unclosed {": "k={\"a\": 1,\n",
+	}
+	for what: String in damage:
+		var dp := _root.path_join("damage.cfg")
+		var dw := FileAccess.open(dp, FileAccess.WRITE)
+		dw.store_string("[plugin.a]\nbefore=1\n" + damage[what] + "after=7\n\"quoted key\"=2\n\"q2\"=\"s\"\nlast=8\n[plugin.b]\nz=9\n")
+		dw.close()
+		var ds := GameSettings.new()
+		ds.path = dp
+		ds.load_file()
+		_check(g, what + " costs only its key", not ds.has_value("plugin.a", "k") and ds.plugin_option("a", "before") == 1 and ds.plugin_option("a", "after") == 7 and ds.plugin_option("a", "quoted key") == 2 and ds.plugin_option("a", "q2") == "s" and ds.plugin_option("a", "last") == 8 and ds.plugin_option("b", "z") == 9 and not FileAccess.file_exists(dp + ".bad"))
+	var multi := GameSettings.new()
+	multi.path = _root.path_join("multi.cfg")
+	multi.set_plugin_option("a", "d", {"k": [1, 2], "n": {"x": "a\nb"}, 3: INF})
+	multi.set_plugin_option("a", "s", "l1\nafter=9\n[plugin.z]")
+	multi.set_plugin_option("a", "arr", [[1, 2], [3]])
+	var multir := GameSettings.new()
+	multir.path = multi.path
+	multir.load_file()
+	_check(g, "multi-line values the game writes still read", multir.plugin_option("a", "d") == {"k": [1, 2], "n": {"x": "a\nb"}, 3: INF} and multir.plugin_option("a", "s") == "l1\nafter=9\n[plugin.z]" and multir.plugin_option("a", "arr") == [[1, 2], [3]])
+
 	# what the game writes still reads back
 	var good := _root.path_join("good.cfg")
 	var gs := GameSettings.new()

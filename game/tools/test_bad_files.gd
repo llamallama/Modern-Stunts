@@ -174,6 +174,20 @@ func _settings_cases() -> void:
 		DirAccess.remove_absolute(path)
 		for n in 5:
 			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	# damage that cannot close leaves later keys; a big value stays whole
+	var nums := PackedStringArray()
+	for n in 120000:
+		nums.append("1")
+	for v: String in ["\"abc", "[1, 2", "Vector2(1, 2", "&\"x", "[" + ",".join(nums) + "]"]:
+		var dw := FileAccess.open(path, FileAccess.WRITE)
+		dw.store_string("[s]\nb=1\nk=" + v + "\nafter=7\n\"q k\"=2\nlast=8\n")
+		dw.close()
+		_case("SettingsText", "damaged or big value %s" % v.left(12).c_escape(), func() -> Variant:
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			var rest: bool = d.get("b") == 1 and d.get("after") == 7 and d.get("q k") == 2 and d.get("last") == 8
+			return null if rest and d.has("k") == (v.length() > 100) else "read", true)
+		DirAccess.remove_absolute(path)
 	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
 		var u := FileAccess.open(path, FileAccess.WRITE)
 		u.store_buffer("[s]\nk=\"".to_utf8_buffer() + bytes + "\"\n".to_utf8_buffer())
