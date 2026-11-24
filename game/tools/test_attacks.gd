@@ -22,6 +22,8 @@ func _init() -> void:
 
 	_sound2_cases()
 
+	_sound3_cases()
+
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
@@ -327,6 +329,69 @@ func _sound2_cases() -> void:
 		_check(g, "%s some hostile file stopped the driver" % kind, stopped > 0)
 	var fine := Sound.new(dir, Sound.NATIVE if ClassDB.class_exists("NativeSound") else Sound.GD)
 	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
+
+
+## Engine files the sound code cannot use, and a song that never ends: the
+## driver stops with a warning in both machines, within its step cap.
+func _sound3_cases() -> void:
+	var g := "sound3"
+	var data := OS.get_environment("STUNTS_DIR")
+	var dir := _root.path_join("sound3")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var names := ["AD15.DRV", "ADENG1.VCE", "GEENG.SFX", "ADSKIDMS.VCE", "SKIDVICT.KMS"]
+	for name in names:
+		_put_bytes(dir.path_join(name), FileAccess.get_file_as_bytes(data.path_join(name)))
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		for variant in ["empty ADENG1.VCE", "twelve zeros as ADENG1.VCE", "no ADENG1.VCE", "no GEENG.SFX", "empty GEENG.SFX"]:
+			var file := "ADENG1.VCE" if variant.ends_with("VCE") else "GEENG.SFX"
+			var good := FileAccess.get_file_as_bytes(data.path_join(file))
+			if variant.begins_with("no "):
+				DirAccess.remove_absolute(dir.path_join(file))
+			else:
+				_put_bytes(dir.path_join(file), PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) if "zeros" in variant else PackedByteArray())
+			var errors := errors_logged()
+			var sound := Sound.new(dir, kind)
+			if sound.ok:
+				_start_engine(sound)
+			_check(g, "%s %s, no engine error" % [kind, variant], sound.ok and errors_logged() == errors)
+			_put_bytes(dir.path_join(file), good)
+		var whole := FileAccess.get_file_as_bytes(data.path_join("SKIDVICT.KMS"))
+		_put_bytes(dir.path_join("SKIDVICT.KMS"), whole.slice(0, 2344))
+		var errors := errors_logged()
+		var started := Time.get_ticks_msec()
+		var cut := Sound.new(dir, kind)
+		cut.play_song("skidvict", "skidms", "VICT")
+		for tick in 20:
+			cut.render(500)
+		var took := Time.get_ticks_msec() - started
+		_check(g, "%s a cut song stops the driver" % kind, cut.ok and cut._m.stopped() and errors_logged() == errors)
+		_check(g, "%s a cut song stops it within 10 s (%d ms)" % [kind, took], took < 10000)
+		_put_bytes(dir.path_join("SKIDVICT.KMS"), whole)
+		var fine := Sound.new(dir, kind)
+		fine.play_song("skidvict", "skidms", "VICT")
+		_start_engine(fine)
+		for tick in 10:
+			fine.render(500)
+		_check(g, "%s the original song and engine files still play" % kind, fine.ok and not fine._m.stopped())
+
+
+## begin_race's engine setup, without a race.
+func _start_engine(sound: Sound) -> void:
+	sound._call("load_voice_file", [sound._sym("aEng1")])
+	var voice := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("load_sfx_file", [sound._sym("aEng")])
+	var sfx := [sound._m.reg(0), sound._m.reg(2)]
+	sound._call("audio_add_driver_timer", [])
+	sound._call("audio_init_engine", [0x21, sound._sym("unk_3E7FC"), 0, voice[0], voice[1], sfx[0], sfx[1]])
+
+
+func _put_bytes(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
 
 
 ## [file, first byte overwritten, value] of the hostile sound files.
