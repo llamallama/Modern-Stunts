@@ -203,7 +203,12 @@ func _value(depth: int) -> Variant:
 		var t := _s.substr(start, _i - start)
 		if t.is_valid_int():
 			return t.to_int() if _fits_int64(t) else _fail()
-		return t.to_float() if t.is_valid_float() else _fail()
+		if not t.is_valid_float() or t.length() > 64:
+			return _fail()
+		var e := t.to_lower().find("e")
+		if e >= 0 and t.substr(e + 1).lstrip("+-").length() > 3:
+			return _fail()
+		return t.to_float()
 	var start := _i
 	while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
 		_i += 1

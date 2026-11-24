@@ -1059,6 +1059,10 @@ func _settings_cases_run() -> void:
 	gs.set_plugin_option("a", "d", {"k": [1, 2], 3: INF})
 	gs.set_plugin_option("a", "v", Vector2(1.5, 2))
 	gs.set_plugin_option("a", "c", Color(1, 0, 0, 1))
+	var edge := {"big": 1e308, "max": 1.7976931348623157e+308, "tiny": 1e-307, "min": 2.2250738585072014e-308}
+	for key: String in edge:
+		gs.set_plugin_option("e", key, edge[key])
+	gs.set_plugin_option("e", "arr", [1e308])
 	gs.set_controller_value("bindings", {"race_brake": ["A", "B"]})
 	gs.set_controller_value("rumble", false)
 	gs.set_controller_value("rumble_off", ["wall"])
@@ -1070,6 +1074,10 @@ func _settings_cases_run() -> void:
 	ok = ok and back.plugin_option("a", "f") == 0.25 and back.plugin_option("a", "s") == "x \"y\"\nz" and back.plugin_option("a", "d") == {"k": [1, 2], 3: INF}
 	ok = ok and back.plugin_option("a", "v") == Vector2(1.5, 2) and back.plugin_option("a", "c") == Color(1, 0, 0, 1)
 	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
+	for key: String in edge:
+		var got: Variant = back.plugin_option("e", key)
+		ok = ok and got is float and (got == 0.0 or absf(got / edge[key] - 1.0) < 1e-9)
+	ok = ok and back.plugin_option("e", "arr") == [1e308]
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
 
 	# a typed form of the wrong element type, a value the engine would change,

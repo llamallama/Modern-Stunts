@@ -20,6 +20,20 @@ var _failed := {}
 var _broken := {}
 
 
+## Counts warnings the engine itself logs (not push_warning from scripts).
+class EngineWarnings:
+	extends Logger
+	var n := 0
+	var _lock := Mutex.new()
+
+	func _log_error(_f: String, _file: String, _l: int, _c: String, _r: String,
+			_e: bool, error_type: int, _b: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			_lock.lock()
+			n += 1
+			_lock.unlock()
+
+
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	_rng.seed = int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 1
@@ -95,6 +109,15 @@ func _init() -> void:
 		_case("SidecarText", "truncated to %d" % cut, func() -> Variant: return SidecarText.parse(part), false)
 	for text: String in BROKEN_SIDECARS:
 		_case("SidecarText", "broken %s" % text.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+	var warns := EngineWarnings.new()
+	OS.add_logger(warns)
+	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n"]:
+		SidecarText.parse(text)
+	OS.remove_logger(warns)
+	_cases += 1
+	if warns.n != 0:
+		_bad += 1
+		print("FAIL SidecarText: %d engine warnings for a huge exponent" % warns.n)
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)

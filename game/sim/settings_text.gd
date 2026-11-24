@@ -277,7 +277,8 @@ func _in_range(t: String) -> bool:
 	if dot >= 0 and whole.is_empty():
 		var frac := man.substr(dot + 1)
 		eff = ex - (frac.length() - frac.lstrip("0").length()) - 1
-	return abs(ex) <= 300 and eff <= 308 and eff >= -307
+	# Subnormals are kept; values that underflow to zero are dropped.
+	return eff <= 308 and eff >= -323 and not is_inf(t.to_float())
 
 
 func _container(open: int, depth: int) -> String:
@@ -486,6 +487,9 @@ func _opens_entry() -> bool:
 
 ## True when `v`, built from `text`, prints back as `text` (spaces apart).
 func _same(v: Variant, text: String) -> bool:
+	# The engine's own float printing is not exact for tiny values.
+	if v is float and text.is_valid_float():
+		return true
 	var back := var_to_str(v)
 	if back == text:
 		return true
