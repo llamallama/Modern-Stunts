@@ -31,6 +31,8 @@ func _init() -> void:
 	await _name_cases()
 	await _zip_data_cases()
 
+	_settings_cases()
+
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
@@ -1049,6 +1051,403 @@ const HOSTILE_SOUND := [
 	["SKIDTITL.KMS", 16, 255], ["SKIDTITL.KMS", 100, 128], ["ADSKIDMS.VCE", 8, 255],
 	["ADSKIDMS.VCE", 100, 255], ["SKIDSLCT.KMS", 0, 255], ["ADSKIDMS.VCE", 0, 255],
 ]
+
+
+## settings.cfg and --settings=PATH files: Objects never built (that key is
+## dropped), wrong types and out of range values fall back to the defaults.
+var _warns: EngineWarnings
+
+
+## Counts warnings the engine itself logs (not push_warning from scripts).
+class EngineWarnings:
+	extends Logger
+	var n := 0
+	var _lock := Mutex.new()
+
+	func _log_error(_f: String, file: String, _l: int, _c: String, _r: String,
+			_e: bool, error_type: int, _b: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING and not file.ends_with("variant_utility.cpp"):
+			_lock.lock()
+			n += 1
+			_lock.unlock()
+
+
+func _settings_cases() -> void:
+	_warns = EngineWarnings.new()
+	OS.add_logger(_warns)
+	_settings_cases_run()
+	OS.remove_logger(_warns)
+	_check("settings", "no engine warning logged while the reader ran", _warns.n == 0)
+
+
+func _settings_cases_run() -> void:
+	var g := "settings"
+	var marker := _root.path_join("settings_ran.txt")
+	var script := _root.path_join("settings_x.gd")
+	var f := FileAccess.open(script, FileAccess.WRITE)
+	f.store_string("extends RefCounted\nstatic func _static_init() -> void:\n\tFileAccess.open(\"%s\", FileAccess.WRITE).store_string(\"x\")\n" % marker)
+	f.close()
+	var hostile := {
+		"a Resource": "[sound]\nmusic=Resource(\"%s\")\n" % script,
+		"a Node": "[sound]\nmusic=Object(Node,\"name\":\"x\")\n",
+		"an Object in a plugin option": "[plugin.a]\nk=[Object(RefCounted,\"script\":Resource(\"%s\"))]\n" % script,
+		"a Resource as a dictionary key": "[plugin.a]\nk={Resource(\"%s\"): 1}\n" % script,
+		"an Object in a typed Array": "[plugin.a]\nk=Array[Object]([Object(Node)])\n[sound]\nmusic=0\n",
+		"an Object in a Vector form": "[plugin.a]\nk=PackedVector2Array(Object(Node))\n",
+		"a Callable": "[plugin.a]\nk=Callable(Object(Node), \"free\")\n",
+		"a SubResource": "[plugin.a]\nk=SubResource(\"x\")\n",
+		"an ExtResource": "[plugin.a]\nk=ExtResource(\"x\")\n",
+		"100000 nested [": "[plugin.a]\nk=" + "[".repeat(100000),
+		"100000 nested (": "[plugin.a]\nk=Array(" + "[".repeat(100000),
+		"an unclosed string": "[sound]\ncard=\"ad\n",
+	}
+	for what: String in hostile:
+		var path := _root.path_join("hostile_%d.cfg" % str(what).hash())
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		w.store_string(hostile[what])
+		w.close()
+		var s := GameSettings.new()
+		s.path = path
+		s.load_file()
+		var kept_music := 0 if what == "an Object in a typed Array" else 1
+		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and not FileAccess.file_exists(path + ".bad") and s.music() == kept_music and s.sound_card() == "ad" and not s.has_value("plugin.a", "k"))
+
+	var wrong := _root.path_join("wrong.cfg")
+	var w2 := FileAccess.open(wrong, FileAccess.WRITE)
+	w2.store_string("[sound]\nmusic=[1]\ncard={\"a\": 1}\n[window]\nmode=[1]\nsize=Vector2i(-5, 99999999)\n[input]\nrace_accelerate=5\nrace_brake=[1, \"x\"]\n[controllers]\nbindings=5\nrumble=[1]\nlights=\"x\"\nrumble_off=7\n[plugins]\na=[1]\n[plugin.a]\nk=Vector2i(1, 2)\n")
+	w2.close()
+	var ws := GameSettings.new()
+	ws.path = wrong
+	ws.load_file()
+	_check(g, "wrong types load without a script error", FileAccess.file_exists(wrong) and not FileAccess.file_exists(wrong + ".bad"))
+	_check(g, "a wrong window size", ws.window_size() == Vector2i.ZERO and ws.window_mode() == "maximized")
+	_check(g, "wrong input bindings", ws.input_bindings("race_accelerate") == null and ws.input_bindings("race_brake") == PackedStringArray(["x"]))
+	_check(g, "wrong controller values", ws.controller_flag("rumble", true) and ws.controller_flag("lights", true) and ws.controller_bindings().is_empty())
+	_check(g, "a wrong plugin switch", ws.plugin_enabled("a", true))
+	var bound := GameSettings.new()
+	bound.path = ""
+	bound.set_controller_value("bindings", {"race_accelerate": 5, 3: ["a"], "race_brake": ["b", 1]})
+	var kept := bound.controller_bindings()
+	_check(g, "wrong saved pad bindings", kept.size() == 1 and kept["race_brake"] == ["b"])
+	var router := InputRouter.new(bound)
+	var ctl := Controllers.new(null, router, bound)
+	ctl.user_bindings["race_accelerate"] = 5
+	_check(g, "Array() of a wrong binding", ctl.bindings_of("race_accelerate", {}) is Array)
+	ctl.quit()
+	router.free()
+	var flagged := GameSettings.new()
+	flagged.path = ""
+	flagged.set_controller_value("rumble", [1])
+	flagged.set_controller_value("lights", "x")
+	var router2 := InputRouter.new(flagged)
+	var ctl2 := Controllers.new(null, router2, flagged)
+	_check(g, "bool() of a wrong rumble value", ctl2.rumble_on and ctl2.lights_on)
+	ctl2.quit()
+	router2.free()
+
+	var errors := errors_logged()
+	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
+		var bp := _root.path_join("utf8.cfg")
+		var bw := FileAccess.open(bp, FileAccess.WRITE)
+		bw.store_buffer("[plugin.a]\nk=\"".to_utf8_buffer() + bytes + "\"\n[sound]\nmusic=0\n".to_utf8_buffer())
+		bw.close()
+		var bs := GameSettings.new()
+		bs.path = bp
+		bs.load_file()
+		_check(g, "settings.cfg of invalid UTF-8 %s loses only its entry" % bytes.hex_encode(), not FileAccess.file_exists(bp + ".bad") and bs.music() == 0 and not bs.has_value("plugin.a", "k"))
+		_check(g, "no engine error from invalid UTF-8", errors_logged() == errors)
+		DirAccess.remove_absolute(bp)
+
+	# every built-in type a plugin can save keeps its value and type
+	var all := {
+		"v2": Vector2(1.5, -2), "v2i": Vector2i(3, 4), "v3": Vector3(1, 2.5, 3), "v3i": Vector3i(1, 2, 3),
+		"v4": Vector4(1, 2, 3, 4), "v4i": Vector4i(1, 2, 3, 4), "r2": Rect2(1, 2, 3, 4), "r2i": Rect2i(1, 2, 3, 4),
+		"t2": Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6)), "t3": Transform3D(Basis.IDENTITY, Vector3(1, 2, 3)),
+		"pl": Plane(1, 0, 0, 2), "q": Quaternion(0, 0, 0, 1), "aabb": AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)),
+		"b": Basis.IDENTITY, "pr": Projection.IDENTITY, "col": Color(0.25, 0.5, 0.75, 1), "sn": &"name", "np": NodePath("a/b:c"),
+		"pba": PackedByteArray([1, 2, 255]), "pi32": PackedInt32Array([1, -2]), "pi64": PackedInt64Array([1, 1 << 40]),
+		"pf32": PackedFloat32Array([0.5, 2]), "pf64": PackedFloat64Array([0.1, 2]), "psa": PackedStringArray(["a", "b \"c\""]),
+		"pv2": PackedVector2Array([Vector2(1, 2)]), "pv3": PackedVector3Array([Vector3(1, 2, 3)]),
+		"pv4": PackedVector4Array([Vector4(1, 2, 3, 4)]), "pc": PackedColorArray([Color(1, 0, 0, 1)]),
+		"nest": [Vector2(1, 2), {"k": PackedInt32Array([1]), &"s": [NodePath("x")]}, [Color(0, 1, 0, 1)]],
+		"dict": {Vector2i(1, 2): "a", "b": Vector3(1, 2, 3), 4: [1, 2]}, "ta": Array([1, 2], TYPE_INT, "", null),
+		"nan": [INF, -INF], "empty": [], "ed": {}, "bool": true, "int": 5, "flt": 0.125, "str": "x\ny",
+	}
+	var everything := _root.path_join("everything.cfg")
+	var es := GameSettings.new()
+	es.path = everything
+	es.set_music(0)
+	for key: String in all:
+		es.set_plugin_option("a", key, all[key])
+	var eb := GameSettings.new()
+	eb.path = everything
+	eb.load_file()
+	var same := true
+	for key: String in all:
+		var got: Variant = eb.plugin_option("a", key, "missing")
+		if typeof(got) != typeof(all[key]) or got != all[key]:
+			same = false
+			print("settings round trip differs: %s %s" % [key, str(got)])
+	_check(g, "every built-in type reads back equal", same and not FileAccess.file_exists(everything + ".bad") and eb.music() == 0)
+	_check(g, "a StringName keeps its type", eb.plugin_option("a", "sn") is StringName)
+	var mixed := _root.path_join("mixed.cfg")
+	var mw := FileAccess.open(mixed, FileAccess.WRITE)
+	mw.store_string("[sound]\nmusic=0\n[window]\nmode=\"fullscreen\"\n[plugin.a]\nbad=Object(Node)\nv=Vector3(1, 2, 3)\nbad2=Resource(\"%s\")\nok=5\n[plugins]\nb=false\n" % script)
+	mw.close()
+	var ms := GameSettings.new()
+	ms.path = mixed
+	ms.load_file()
+	_check(g, "a bad value costs only its key", ms.music() == 0 and ms.window_mode() == "fullscreen" and not ms.plugin_enabled("b") and ms.plugin_option("a", "v") == Vector3(1, 2, 3) and ms.plugin_option("a", "ok") == 5 and not ms.has_value("plugin.a", "bad") and not ms.has_value("plugin.a", "bad2") and not FileAccess.file_exists(mixed + ".bad"))
+
+	# a big value is kept, or dropped alone; one that cannot close costs its key
+	var big_pba := PackedByteArray()
+	big_pba.resize(150000)
+	var big_ints := []
+	big_ints.resize(120000)
+	big_ints.fill(7)
+	var bigs := GameSettings.new()
+	bigs.path = _root.path_join("bigs.cfg")
+	bigs.set_music(0)
+	bigs.set_plugin_option("big", "bytes", big_pba)
+	bigs.set_plugin_option("big", "ints", big_ints)
+	bigs.set_plugin_option("big", "after", 5)
+	var bigr := GameSettings.new()
+	bigr.path = bigs.path
+	bigr.load_file()
+	_check(g, "a 150000-byte array and 120000 ints load", bigr.music() == 0 and bigr.plugin_option("big", "bytes") == big_pba and bigr.plugin_option("big", "ints") == big_ints and bigr.plugin_option("big", "after") == 5 and not FileAccess.file_exists(bigs.path + ".bad"))
+	var huge := _root.path_join("huge.cfg")
+	var hw := FileAccess.open(huge, FileAccess.WRITE)
+	hw.store_string("[sound]\nmusic=0\n[plugin.a]\nk=[" + "1,".repeat(1100000) + "1]\nafter=7\n")
+	hw.close()
+	var hs := GameSettings.new()
+	hs.path = huge
+	hs.load_file()
+	_check(g, "a value of 1100000 parts is dropped alone", hs.music() == 0 and not hs.has_value("plugin.a", "k") and hs.plugin_option("a", "after") == 7 and not FileAccess.file_exists(huge + ".bad"))
+	var damage := {
+		"an unterminated string": "k=\"abc\n",
+		"an unclosed [": "k=[1, 2\n",
+		"an unclosed Vector2(": "k=Vector2(1, 2\n",
+		"an unclosed &\"": "k=&\"x\n",
+		"an unclosed {": "k={\"a\": 1,\n",
+	}
+	for what: String in damage:
+		var dp := _root.path_join("damage.cfg")
+		var dw := FileAccess.open(dp, FileAccess.WRITE)
+		dw.store_string("[plugin.a]\nbefore=1\n" + damage[what] + "after=7\n\"quoted key\"=2\n\"q2\"=\"s\"\nlast=8\n[plugin.b]\nz=9\n")
+		dw.close()
+		var ds := GameSettings.new()
+		ds.path = dp
+		ds.load_file()
+		_check(g, what + " costs only its key", not ds.has_value("plugin.a", "k") and ds.plugin_option("a", "before") == 1 and ds.plugin_option("a", "after") == 7 and ds.plugin_option("a", "quoted key") == 2 and ds.plugin_option("a", "q2") == "s" and ds.plugin_option("a", "last") == 8 and ds.plugin_option("b", "z") == 9 and not FileAccess.file_exists(dp + ".bad"))
+	var multi := GameSettings.new()
+	multi.path = _root.path_join("multi.cfg")
+	multi.set_plugin_option("a", "d", {"k": [1, 2], "n": {"x": "a\nb"}, 3: INF})
+	multi.set_plugin_option("a", "s", "l1\nafter=9\n[plugin.z]")
+	multi.set_plugin_option("a", "arr", [[1, 2], [3]])
+	var multir := GameSettings.new()
+	multir.path = multi.path
+	multir.load_file()
+	_check(g, "multi-line values the game writes still read", multir.plugin_option("a", "d") == {"k": [1, 2], "n": {"x": "a\nb"}, 3: INF} and multir.plugin_option("a", "s") == "l1\nafter=9\n[plugin.z]" and multir.plugin_option("a", "arr") == [[1, 2], [3]])
+
+	# what the game writes still reads back
+	var good := _root.path_join("good.cfg")
+	var gs := GameSettings.new()
+	gs.path = good
+	gs.set_music(0)
+	gs.set_sound_card("mt")
+	gs.set_window("windowed", Vector2i(800, 600))
+	gs.set_input_bindings("race_brake", PackedStringArray(["Down", "S"]))
+	gs.set_plugin_enabled("a", false)
+	gs.set_plugin_option("a", "f", 0.25)
+	gs.set_plugin_option("a", "s", "x \"y\"\nz")
+	gs.set_plugin_option("a", "d", {"k": [1, 2], 3: INF})
+	gs.set_plugin_option("a", "v", Vector2(1.5, 2))
+	gs.set_plugin_option("a", "c", Color(1, 0, 0, 1))
+	var edge := {"big": 1e308, "max": 1.7976931348623157e+308, "tiny": 1e-307, "min": 2.2250738585072014e-308}
+	for key: String in edge:
+		gs.set_plugin_option("e", key, edge[key])
+	gs.set_plugin_option("e", "arr", [1e308])
+	gs.set_controller_value("bindings", {"race_brake": ["A", "B"]})
+	gs.set_controller_value("rumble", false)
+	gs.set_controller_value("rumble_off", ["wall"])
+	var back := GameSettings.new()
+	back.path = good
+	back.load_file()
+	var ok := back.music() == 0 and back.sound_card() == "mt" and back.window_mode() == "windowed" and back.window_size() == Vector2i(800, 600)
+	ok = ok and back.input_bindings("race_brake") == PackedStringArray(["Down", "S"]) and not back.plugin_enabled("a")
+	ok = ok and back.plugin_option("a", "f") == 0.25 and back.plugin_option("a", "s") == "x \"y\"\nz" and back.plugin_option("a", "d") == {"k": [1, 2], 3: INF}
+	ok = ok and back.plugin_option("a", "v") == Vector2(1.5, 2) and back.plugin_option("a", "c") == Color(1, 0, 0, 1)
+	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
+	for key: String in edge:
+		var got: Variant = back.plugin_option("e", key)
+		# the engine's str_to_var underflows 1.0000000000000001e-307 to 0.0
+		var tiny_zero: bool = (key == "tiny" or key == "min") and got == 0.0
+		ok = ok and got is float and (tiny_zero or absf(got / edge[key] - 1.0) < 1e-9)
+	ok = ok and back.plugin_option("e", "arr") == [1e308]
+	var x := 1e-307
+	var forms := {"f1": [x], "f2": {"a": x}, "f3": {x: 1}, "f4": [[x], {"k": [x]}],
+			"f5": PackedFloat64Array([x]), "f6": Array([x], TYPE_FLOAT, "", null),
+			"f7": Dictionary({"a": x}, TYPE_STRING, "", null, TYPE_FLOAT, "", null)}
+	for key: String in forms:
+		gs.set_plugin_option("e", key, forms[key])
+	back.load_file()
+	for key: String in forms:
+		var fv: Variant = back.plugin_option("e", key)
+		ok = ok and fv != null and typeof(fv) == typeof(forms[key]) and var_to_str(fv) == var_to_str(str_to_var(var_to_str(forms[key])))
+		ok = ok and fv == str_to_var(var_to_str(forms[key]))
+	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
+
+	# a typed form of the wrong element type, a value the engine would change,
+	# and junk after a value: the key goes, no engine error, the rest stays
+	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
+	var errs := errors_logged()
+	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
+			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
+			"0e999", "00e999", "-0e512", "0e600", "0.0e999", "0.000e600", "0.0000e520", "[0e999]", "{\"a\": 0.0e700}", "0e-999", "0.0e-999", "-0.0e-600", "Vector2i(1.5, 2)", "PackedByteArray(300)", "PackedByteArray(-1)", "PackedInt32Array(9999999999)", "Vector2i(1e10, 1)", "Vector3i(2147483648, 0, 0)", "Rect2i(1.5, 0, 1, 1)", "Vector2(1e-50, 1)",
+			"Vector2(1e39, 1)", "PackedFloat32Array(1e39)", "PackedFloat32Array(3.5e38)", "Color(1e39, 0, 0, 1)", "PackedVector3Array(0, 0, 1e39)", "Vector2(1e308, 1)", "Vector2(1.0000000000000000000000e300, 1)", "Color(1e308, 0, 0, 1)", "[1e-320]", "[1.5e-320]", "[1.5e-310]", "[1.00e-307]", "[1.000000000e-307]", "[9.9999999999999999e-307]", "Vector2(1.0000000000000e-300, 1)", "Vector2(1.5e-320, 1)", "Color(1.00e-307, 0, 0, 1)",
+			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}"]:
+		var jp := _root.path_join("junk_%d.cfg" % v.hash())
+		var jw := FileAccess.open(jp, FileAccess.WRITE)
+		jw.store_string("[plugin.a]\nk=" + v + tail)
+		jw.close()
+		var js := GameSettings.new()
+		js.path = jp
+		js.load_file()
+		var jkept: bool = js.plugin_option("a", "after") == 7 and js.plugin_option("a", "key with space") == 1
+		jkept = jkept and js.plugin_option("a", "a=b") == 3 and js.plugin_option("a", "\u043a\u043b") == "\u044f"
+		_check(g, "settings.cfg value %s costs only its key" % v.c_escape(), jkept and not js.has_value("plugin.a", "k") and not FileAccess.file_exists(jp + ".bad"))
+	_check(g, "no engine error from a wrong typed form", errors_logged() == errs)
+	var typed := _root.path_join("typed.cfg")
+	var ts := GameSettings.new()
+	ts.path = typed
+	var typed_values := {"ai": Array([1, 2], TYPE_INT, "", null), "as": Array(["x"], TYPE_STRING, "", null),
+			"av": Array([Vector2(1, 2)], TYPE_VECTOR2, "", null), "dis": Dictionary({1: "a"}, TYPE_INT, "", null, TYPE_STRING, "", null)}
+	for key: String in typed_values:
+		ts.set_plugin_option("a", key, typed_values[key])
+	var tb := GameSettings.new()
+	tb.path = typed
+	tb.load_file()
+	var typed_same := true
+	for key: String in typed_values:
+		var got: Variant = tb.plugin_option("a", key, "missing")
+		typed_same = typed_same and typeof(got) == typeof(typed_values[key]) and got.is_same_typed(typed_values[key]) and got == typed_values[key]
+	_check(g, "typed Arrays and Dictionaries keep their type", typed_same)
+	# nesting: 40 deep read as ConfigFile read it, 70 deep dropped alone
+	var deep: Variant = 5
+	for n in 40:
+		deep = [deep]
+	var deeper: Variant = 5
+	for n in 70:
+		deeper = {"k": deeper}
+	var dp := _root.path_join("deep.cfg")
+	var ds := GameSettings.new()
+	ds.path = dp
+	ds.set_plugin_option("a", "deep", deep)
+	ds.set_plugin_option("a", "deeper", deeper)
+	ds.set_plugin_option("a", "plain", 3)
+	var db := GameSettings.new()
+	db.path = dp
+	db.load_file()
+	_check(g, "a 40 deep Array reads back", db.plugin_option("a", "deep") == deep)
+	_check(g, "a 70 deep Dictionary is dropped alone", not db.has_value("plugin.a", "deeper") and db.plugin_option("a", "plain") == 3 and not FileAccess.file_exists(dp + ".bad"))
+	_check(g, "no engine error from nesting", errors_logged() == errs)
+	_settings_damage_cases(g)
+
+
+## One damaged value never moves the file aside or hides later keys; a scan
+## is linear; invalid UTF-8 costs only the entries that hold it.
+func _settings_damage_cases(g: String) -> void:
+	var gs := "[plugin.a]\nbefore=1\nk=\"abc\ns=\"\nleading\"\nafter=7\n"
+	var r: Variant = SettingsText.parse(gs)
+	var a: Dictionary = r.get("plugin.a", {}) if r is Dictionary else {}
+	_check(g, "a string split by a newline costs no other key", r is Dictionary and a.get("before") == 1 and a.get("after") == 7)
+	var sp := _root.path_join("split.cfg")
+	var sw := FileAccess.open(sp, FileAccess.WRITE)
+	sw.store_string(gs)
+	sw.close()
+	var ss := GameSettings.new()
+	ss.path = sp
+	ss.load_file()
+	_check(g, "a string split by a newline is not set aside", not FileAccess.file_exists(sp + ".bad") and ss.plugin_option("a", "after") == 7)
+	var junk: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n[x y\n;c\nfoo bar\n[b] z\n=3\nafter=7\nk=1 2\nlast=8\n")
+	a = junk.get("plugin.a", {}) if junk is Dictionary else {}
+	_check(g, "junk lines are skipped to the next entry", junk is Dictionary and a.get("before") == 1 and a.get("after") == 7 and a.get("last") == 8 and not a.has("k"))
+	var sweep := true
+	var written := GameSettings.new()
+	written.path = _root.path_join("sweep.cfg")
+	written.set_music(0)
+	written.set_plugin_option("a", "s", "x \"y\"\nz")
+	written.set_plugin_option("a", "d", {"k": [1, 2], 3: INF})
+	written.set_plugin_option("a", "v", Vector2(1.5, 2))
+	var wf := FileAccess.open(written.path, FileAccess.READ)
+	var wt := wf.get_as_text()
+	wf.close()
+	for at in wt.length():
+		for dam in [wt.substr(0, at) + wt.substr(at + 1), wt.substr(0, at) + "\"" + wt.substr(at), wt.substr(0, at) + "\n" + wt.substr(at)]:
+			sweep = sweep and SettingsText.parse(dam) is Dictionary
+	_check(g, "no single damage of a written file is unreadable", sweep)
+	var esc: Variant = SettingsText.parse("[plugin.a]\n\"k=eq\"=\n\"k\\\"q\"=3\nafter=7\n")
+	a = esc.get("plugin.a", {}) if esc is Dictionary else {}
+	_check(g, "a quoted key with an escape survives a rescan", a.get("k\"q") == 3 and a.get("after") == 7)
+	var errs := errors_logged()
+	var bad := "[plugin.a]\nbefore=1\nk=\"a".to_utf8_buffer() + PackedByteArray([0xFF, 0xC0, 0x80]) + "b\"\nj=\"ok\"\n\u00e9=\"\u00e9\"\nafter=7\n[plugin.pl\u00e9]\nz=1\n".to_utf8_buffer() + PackedByteArray([0xED, 0xA0, 0x80]) + "=2\nw=3\n".to_utf8_buffer()
+	var up := _root.path_join("utf8_one.cfg")
+	var uw := FileAccess.open(up, FileAccess.WRITE)
+	uw.store_buffer(bad)
+	uw.close()
+	var us := GameSettings.new()
+	us.path = up
+	us.load_file()
+	_check(g, "invalid UTF-8 in one value costs only its entry", not FileAccess.file_exists(up + ".bad") and us.plugin_option("a", "before") == 1 and not us.has_value("plugin.a", "k") and us.plugin_option("a", "j") == "ok" and us.plugin_option("a", "\u00e9") == "\u00e9" and us.plugin_option("a", "after") == 7 and us.has_value("plugin.pl\u00e9", "z") and us.has_value("plugin.pl\u00e9", "w"))
+	_check(g, "no engine error from invalid UTF-8 in a value", errors_logged() == errs)
+	var many := PackedByteArray()
+	many.resize(SettingsText.MAX_INVALID + 10)
+	many.fill(0xFF)
+	var mp := _root.path_join("utf8_many.cfg")
+	var mw := FileAccess.open(mp, FileAccess.WRITE)
+	mw.store_buffer("[plugin.a]\nk=1\n".to_utf8_buffer() + many)
+	mw.close()
+	var t0 := Time.get_ticks_msec()
+	var ms := GameSettings.new()
+	ms.path = mp
+	ms.load_file()
+	_check(g, "a file of masses of invalid bytes is set aside quickly", FileAccess.file_exists(mp + ".bad") and Time.get_ticks_msec() - t0 < 2000)
+	var worst := {
+		"[": "[\n".repeat(3900000),
+		"k=( then [": "k=(\n" + "[\n".repeat(3900000),
+		"k=\" then [a": "k=\"\n" + "[a\n".repeat(2600000),
+		"quoted keys": "\"k\\\"\n".repeat(1200000),
+		"k=[": "k=[\n".repeat(1500000),
+		"k=\"x\" y": "k=\"x\" y\n".repeat(900000),
+		"k=1": "k=1\n".repeat(2000000),
+		"=": "=\n".repeat(4000000),
+		"spaces": "k=" + " ".repeat(7900000),
+		"digits": "k=" + "1".repeat(7900000),
+		"escapes": "k=\"" + "\\\\".repeat(3900000) + "\"",
+		"[1,": "k=[" + "1,".repeat(3900000),
+	}
+	for name: String in worst:
+		var text: String = worst[name]
+		var started := Time.get_ticks_msec()
+		var timed: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + text + "\nafter=7\n")
+		var took := Time.get_ticks_msec() - started
+		_check(g, "a %d byte file of %s lines reads in %d ms" % [text.length(), name, took], timed is Dictionary and took < 2000)
+	var huge := {
+		"k=1e999": "k=1e999\n".repeat(1000000),
+		"k=[1e999]": "k=[1e999]\n".repeat(800000),
+		"k=Vector2(1e999, 1)": "k=Vector2(1e999, 1)\n".repeat(400000),
+		"k=-1e-999": "k=-1e-999\n".repeat(800000),
+		"k=0.1e99999999999": "k=0.1e99999999999\n".repeat(400000),
+	}
+	for name: String in huge:
+		var before := _warns.n
+		var started := Time.get_ticks_msec()
+		var hr: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + huge[name] + "after=7\n")
+		var took := Time.get_ticks_msec() - started
+		var kept: bool = hr is Dictionary and not hr.get("plugin.a", {}).has("k")
+		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < 2000 and _warns.n == before)
+	var fl: Variant = SettingsText.parse("[s]\na=inf\nb=inf_neg\nc=nan\nd=1e+300\ne=-2.5e-05\n")
+	_check(g, "inf, nan and in-range exponents still read", fl is Dictionary and fl["s"].size() == 5 and is_nan(fl["s"]["c"]) and fl["s"]["d"] == 1e300)
 
 
 ## Refused files report with a warning, never an engine error, and a file

@@ -157,6 +157,28 @@ func _key() -> String:
 	return key
 
 
+## Whether the float literal's first digit lies within 1e-323 to 1e308, so the
+## engine's parser neither warns nor overflows.
+static func _in_range(t: String) -> bool:
+	var low := t.to_lower().lstrip("-")
+	var e := low.find("e")
+	var exp := low.substr(e + 1).to_int() if e >= 0 else 0
+	if absi(exp) > 324 or (e >= 0 and low.substr(e + 1).lstrip("+-").length() > 4):
+		return false
+	var mant := low.substr(0, e) if e >= 0 else low
+	var parts := mant.split(".")
+	var whole := parts[0].lstrip("0")
+	if not whole.is_empty():
+		var top := exp + whole.length() - 1
+		return top <= 308 and top >= -323
+	var frac: String = parts[1] if parts.size() > 1 else ""
+	var sig := frac.lstrip("0")
+	if sig.is_empty():
+		return true
+	var zeros := frac.length() - sig.length()
+	return exp - zeros - 1 >= -323 and exp - zeros - 1 <= 308
+
+
 func _value(depth: int) -> Variant:
 	_entries += 1
 	if _entries > MAX_ENTRIES:
@@ -203,7 +225,15 @@ func _value(depth: int) -> Variant:
 		var t := _s.substr(start, _i - start)
 		if t.is_valid_int():
 			return t.to_int() if _fits_int64(t) else _fail()
-		return t.to_float() if t.is_valid_float() else _fail()
+		if not t.is_valid_float() or t.length() > 64:
+			return _fail()
+		var e := t.to_lower().find("e")
+		if e >= 0 and t.substr(e + 1).lstrip("+-").length() > 3:
+			return _fail()
+		if not _in_range(t):
+			return _fail()
+		var f := t.to_float()
+		return f if is_finite(f) else _fail()
 	var start := _i
 	while _i < _n and (_s[_i] == "_" or (_s[_i] >= "a" and _s[_i] <= "z") or (_s[_i] >= "A" and _s[_i] <= "Z") or (_s[_i] >= "0" and _s[_i] <= "9")):
 		_i += 1

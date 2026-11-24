@@ -20,6 +20,20 @@ var _failed := {}
 var _broken := {}
 
 
+## Counts warnings the engine itself logs (not push_warning from scripts).
+class EngineWarnings:
+	extends Logger
+	var n := 0
+	var _lock := Mutex.new()
+
+	func _log_error(_f: String, _file: String, _l: int, _c: String, _r: String,
+			_e: bool, error_type: int, _b: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			_lock.lock()
+			n += 1
+			_lock.unlock()
+
+
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	_rng.seed = int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 1
@@ -95,6 +109,22 @@ func _init() -> void:
 		_case("SidecarText", "truncated to %d" % cut, func() -> Variant: return SidecarText.parse(part), false)
 	for text: String in BROKEN_SIDECARS:
 		_case("SidecarText", "broken %s" % text.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+	var warns := EngineWarnings.new()
+	OS.add_logger(warns)
+	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n",
+			"[s]\nk=1e999\n", "[s]\nk=1E999\n", "[s]\nk=1e512\n", "[s]\nk=1e-512\n", "[s]\nk=1e-999\n",
+			"[s]\nk=[1e999]\n", "[s]\nk={\"a\": 1e999}\n", "[s]\nk=0." + "0".repeat(55) + "1e700\n",
+			"[s]\nk=1e309\n", "[s]\nk=0e999\n", "[s]\nk=00e999\n", "[s]\nk=-0e512\n", "[s]\nk=0e600\n", "[s]\nk=0.0e999\n", "[s]\nk=0.000e600\n", "[s]\nk=0.0000e520\n", "[s]\nk=[0e999]\n", "[s]\nk={\"a\": 0.0e700}\n", "[s]\nk=0e-999\n", "[s]\nk=0.0e-999\n", "[s]\nk=-0.0e-600\n",
+			 "[s]\nk=1.8e308\n", "[s]\nk=1e511\n", "[s]\nk=" + "9".repeat(40) + "e300\n"]:
+		var got: Variant = SidecarText.parse(text)
+		if got is Dictionary and (got as Dictionary).has("s") and (got["s"] as Dictionary).has("k"):
+			_bad += 1
+			print("FAIL SidecarText: out-of-range float read in %s" % text.c_escape())
+	OS.remove_logger(warns)
+	_cases += 1
+	if warns.n != 0:
+		_bad += 1
+		print("FAIL SidecarText: %d engine warnings for a huge exponent" % warns.n)
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
 		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
@@ -106,6 +136,7 @@ func _init() -> void:
 		var text := "[s]\nk=\"%s\"\n" % bad_escape
 		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
+	_settings_cases()
 	_reader2_files()
 	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
 	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
@@ -118,6 +149,111 @@ func _init() -> void:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## settings.cfg through SettingsText.load and GameSettings.
+func _settings_cases() -> void:
+	var good := "[sound]\nmusic=0\n[window]\nsize=Vector2i(800, 600)\n[plugin.a]\nd={\n\"k\": [1, 2],\n3: inf\n}\nc=Color(1, 0, 0, 1)\n"
+	var path := "user://bad_settings.cfg"
+	var broken := ["[s]\nk=Object(Node)", "[s]\nk=Resource(\"res://x.gd\")", "[s]\nk=Vector2i(1)", "[s]\nk=Vector2i(1, x)",
+			"[s]\nk=Color(1, 2, 3)", "[s]\nk={Object(Node): 1}", "[s]\nk=" + "[".repeat(100000), "[s]\nk=" + "{1: ".repeat(100000),
+			"[s]\nk=Vector2(" + "(".repeat(100000), "[s]\nk=&\"open", "[s]\nk=inf_x"]
+	var texts: Array = [good]
+	for cut in good.length():
+		texts.append(good.substr(0, cut))
+	texts.append_array(broken)
+	for k in texts.size():
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(texts[k])
+		f.close()
+		var text: String = texts[k]
+		_case("GameSettings", "settings file %d" % k, func() -> Variant:
+			var s := GameSettings.new()
+			s.path = path
+			s.load_file()
+			s.window_size()
+			s.input_bindings("x")
+			s.controller_bindings()
+			var r: Variant = SettingsText.load(path)
+			if k >= texts.size() - broken.size():
+				# only the bad key goes; the file itself stays readable
+				return null if r is Dictionary and not (r["s"] as Dictionary).has("k") else "read"
+			return r, k >= texts.size() - broken.size())
+		DirAccess.remove_absolute(path)
+		for n in 5:
+			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	# a value the engine would log, change or follow with junk costs its key only
+	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
+	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
+			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)", "1e999", "[1e999]", "Vector2(1e999, 1)", "-1e-999",
+			"0e999", "00e999", "-0e512", "0e600", "0.0e999", "0.000e600", "0.0000e520", "[0e999]", "{\"a\": 0.0e700}", "0e-999", "0.0e-999", "-0.0e-600", "Vector2i(1.5, 2)", "PackedByteArray(300)", "PackedByteArray(-1)", "PackedInt32Array(9999999999)", "Vector2i(1e10, 1)", "Vector3i(2147483648, 0, 0)", "Rect2i(1.5, 0, 1, 1)", "Vector2(1e-50, 1)",
+			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}",
+			"[1, 2", "Array[Node]([])", "Array(Object(Node))"]:
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		w.store_string("[s]\nk=" + v + tail)
+		w.close()
+		_case("SettingsText", "value %s" % v.c_escape(), func() -> Variant:
+			var gs := GameSettings.new()
+			gs.path = path
+			gs.load_file()
+			var r: Variant = SettingsText.load(path)
+			var kept: bool = r is Dictionary and r.has("s") and not (r["s"] as Dictionary).has("k")
+			if v == "[1, 2":
+				return null if kept else "read"
+			kept = kept and r["s"].get("after") == 7 and r["s"].get("key with space") == 1
+			kept = kept and r["s"].get("a=b") == 3 and r["s"].get("\u043a\u043b") == "\u044f"
+			return null if kept and not FileAccess.file_exists(path + ".bad") else "read", true)
+		DirAccess.remove_absolute(path)
+		for n in 5:
+			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	# damage that cannot close leaves later keys; a big value stays whole
+	var nums := PackedStringArray()
+	for n in 120000:
+		nums.append("1")
+	for v: String in ["\"abc", "[1, 2", "Vector2(1, 2", "&\"x", "[" + ",".join(nums) + "]"]:
+		var dw := FileAccess.open(path, FileAccess.WRITE)
+		dw.store_string("[s]\nb=1\nk=" + v + "\nafter=7\n\"q k\"=2\nlast=8\n")
+		dw.close()
+		_case("SettingsText", "damaged or big value %s" % v.left(12).c_escape(), func() -> Variant:
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			var rest: bool = d.get("b") == 1 and d.get("after") == 7 and d.get("q k") == 2 and d.get("last") == 8
+			return null if rest and d.has("k") == (v.length() > 100) else "read", true)
+		DirAccess.remove_absolute(path)
+	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
+		var u := FileAccess.open(path, FileAccess.WRITE)
+		u.store_buffer("[s]\nb=1\nk=\"".to_utf8_buffer() + bytes + "\"\nafter=7\n".to_utf8_buffer())
+		u.close()
+		_case("GameSettings", "invalid UTF-8 %s" % bytes.hex_encode(), func() -> Variant:
+			var s := GameSettings.new()
+			s.path = path
+			s.load_file()
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			return null if d.get("b") == 1 and d.get("after") == 7 and not d.has("k") and not FileAccess.file_exists(path + ".bad") else "read", true)
+		DirAccess.remove_absolute(path)
+	# a string split by a newline, a rescanned escape and masses of [ lines
+	var cases := {
+		"split string": ["[s]\nb=1\nk=\"abc\ns=\"\nleading\"\nafter=7\n", "b", 1],
+		"rescanned escape": ["[s]\nb=1\n\"k=eq\"=\n\"k\\\"q\"=3\nafter=7\n", "k\"q", 3],
+		"many [ lines": ["[s]\nb=1\nk=(\n" + "[\n".repeat(300000) + "after=7\n", "b", 1],
+	}
+	for what: String in cases:
+		var cw := FileAccess.open(path, FileAccess.WRITE)
+		cw.store_string(cases[what][0])
+		cw.close()
+		_case("SettingsText", what, func() -> Variant:
+			var r: Variant = SettingsText.load(path)
+			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
+			return null if d.get(cases[what][1]) == cases[what][2] and d.get("after") == 7 else "read", true)
+		DirAccess.remove_absolute(path)
+	var ok := FileAccess.open(path, FileAccess.WRITE)
+	ok.store_string(good)
+	ok.close()
+	if not SettingsText.load(path) is Dictionary:
+		print("FAIL SidecarText: the sample settings cannot be read")
+		_bad += 1
+	DirAccess.remove_absolute(path)
 
 
 ## The second fuzz run's files: each must be refused without an error.
