@@ -105,6 +105,7 @@ func _init() -> void:
 		var text := "[s]\nk=\"%s\"\n" % bad_escape
 		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
+	_reader2_files()
 	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
 	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
@@ -112,6 +113,55 @@ func _init() -> void:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## The second fuzz run's files: each must be refused without an error.
+func _reader2_files() -> void:
+	var big := PackedByteArray()
+	big.resize(40)
+	big.encode_u16(0, 65535)
+	big.encode_u16(2, 65535)
+	var palmap := PackedByteArray()
+	palmap.resize(16)
+	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return StuntsSprite.parse_ega(big, palmap).pixels.size() == 0 or null, false)
+	_case("StuntsSprite", "an EGA shape of 5 bytes", func() -> Variant: return StuntsSprite.parse_ega(PackedByteArray([1, 0, 1, 0, 0]), palmap), false)
+	var path := "user://bad_race.rpl"
+	for text: String in ["[race]\nhuman_opponent=\"x\"\n", "[race]\nhuman_opponent=[1]\n",
+			"[ticks]\ncount=3\nbits=\"AAAAAAAA\"\n"]:
+		var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+		f.store_string("[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n" + text)
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 3
+		_case("ReplayFile", "sidecar %s" % text.c_escape(), func() -> Variant:
+			replay.read_sidecar(path)
+			return replay if replay.plugins.has("?") else null, false)
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
+	var arc := PackedByteArray()
+	arc.resize(18)
+	arc.encode_u32(0, 18)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 100000)
+	_case("ResFile", "a chunk offset past the end", func() -> Variant: return ResFile.parse(arc), true)
+	var bomb := PackedByteArray([0x78, 0x9C])
+	for i in 12500:
+		bomb.append_array(PackedByteArray([2, 8, 32, 128, 0, 2, 8, 32, 128, 0]))
+	bomb.append_array(PackedByteArray([1, 8, 0, 0xF7, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1]))
+	var junk := PackedByteArray([0x78, 0x9C, 0x05])
+	junk.append_array(PackedByteArray([0xFF, 0xFF, 0xFF, 0x7F, 0x55, 0xAA, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0xFF, 0xFF]))
+	_case("Inflate", "a dynamic block of junk code lengths", func() -> Variant: return Inflate.run(junk, 600), true)
+	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), true)
+	var cfg := "user://bad_info.cfg"
+	for text: String in ["api=\"99999999999999999999\"\n", "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":[1]}\n",
+			"api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":\"99999999999999999999\"}\n"]:
+		var f := FileAccess.open(cfg, FileAccess.WRITE)
+		f.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\n" + text)
+		f.close()
+		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
+			var info := PluginInfo.read(cfg, "x")
+			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+	DirAccess.remove_absolute(cfg)
+	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
 
 
 ## A sidecar with damaged tick bits is refused, never played with zeros.

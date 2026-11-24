@@ -20,6 +20,7 @@ func _init() -> void:
 	_sound_cases()
 	_flag_cases()
 	_zip_cases()
+	_reader2_cases()
 
 	_sound2_cases()
 
@@ -476,6 +477,255 @@ func _pck_hostile_cases() -> void:
 		out.close()
 		_check(g, what, PluginHost.archive_files(file) == null)
 
+
+
+## True when `fn` returns true and logs no engine or script error.
+func _quiet(fn: Callable) -> bool:
+	var before := errors_logged()
+	var result: Variant = fn.call()
+	return errors_logged() == before and result == true
+
+
+## A replay read from a sidecar made of `text`; null when it did not read.
+func _replay_of(text: String, name: String) -> ReplayFile:
+	var path := _root.path_join(name + ".RPL")
+	_write(ReplayFile.sidecar_path(path), text)
+	var replay := ReplayFile.new()
+	replay.frames = 3
+	replay.read_sidecar(path)
+	return replay
+
+
+## Sprites, replay sidecars, archives and numbers that were not checked.
+func _reader2_cases() -> void:
+	var g := "readers2"
+	var chunk := PackedByteArray()
+	chunk.resize(40)
+	chunk.encode_u16(0, 8000)
+	chunk.encode_u16(2, 8000)
+	var palmap := PackedByteArray()
+	palmap.resize(16)
+	_check(g, "an EGA shape of 8000x8000 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(chunk, palmap).pixels.size() == 0))
+	var huge := chunk.duplicate()
+	huge.encode_u16(0, 65535)
+	huge.encode_u16(2, 65535)
+	_check(g, "an EGA shape of 65535x65535 in 40 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(huge, palmap).pixels.size() == 0))
+	var tiny := PackedByteArray([1, 0, 1, 0, 0])
+	_check(g, "an EGA shape of 5 bytes", _quiet(func() -> bool: return StuntsSprite.parse_ega(tiny, palmap).pixels.size() == 0))
+	_check(g, "an empty EGA shape", _quiet(func() -> bool: return StuntsSprite.parse_ega(PackedByteArray(), palmap).pixels.size() == 0))
+
+	var head := "[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n"
+	for v: String in ["\"yes\"", "[1]", "1", "1.5", "{}", "PackedStringArray()"]:
+		_check(g, "human_opponent = " + v, _quiet(func() -> bool:
+			var r := _replay_of(head + "[race]\nhuman_opponent=%s\n" % v, "opp")
+			return r.plugins.has("?") and r.bits.size() >= 3))
+	_check(g, "human_opponent = true still reads", _quiet(func() -> bool:
+		var r := _replay_of(head + "[race]\nhuman_opponent=true\n", "opp_ok")
+		return r.human_opponent and not r.plugins.has("?")))
+	var good := Marshalls.raw_to_base64(PackedInt64Array([5, 6, 7]).to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "valid tick bits still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % good, "bits_ok")
+		return not r.plugins.has("?") and r.bits[2] == 7))
+	var zeros := PackedByteArray()
+	zeros.resize(65535 * 8)
+	var long := Marshalls.raw_to_base64(zeros.compress(FileAccess.COMPRESSION_DEFLATE))
+	_check(g, "65535 compressed ticks still read", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=65535\nbits=\"%s\"\n" % long, "bits_long")
+		return not r.plugins.has("?") and r.bits.size() == 65535))
+	for what: String in ["AAAA", "/////w==", "Zm9vYmFyYmF6", good.substr(0, good.length() / 2)]:
+		_check(g, "tick bits %s" % what.left(12), _quiet(func() -> bool:
+			var r := _replay_of(head + "[ticks]\ncount=3\nbits=\"%s\"\n" % what, "bits_bad")
+			return r.plugins.get("?", "") == "unreadable tick bits"))
+	_check(g, "tick bits of the wrong size", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=4\nbits=\"%s\"\n" % good, "bits_size")
+		return r.plugins.get("?", "") == "unreadable tick bits"))
+	for level: int in [0, 1, 2]:
+		var mixed := PackedByteArray()
+		for i in 3000:
+			mixed.append((i * 7 + i / 13) & 0xFF if level == 0 else (i % 5 if level == 1 else 0))
+		_check(g, "Inflate reads what compress writes (%d)" % level, Inflate.run(mixed.compress(FileAccess.COMPRESSION_DEFLATE), mixed.size()) == mixed)
+
+	var arc := PackedByteArray()
+	arc.resize(6 + 8 + 4)
+	arc.encode_u32(0, arc.size())
+	arc.encode_u16(4, 1)
+	arc.encode_u32(6, 0x30303030)
+	arc.encode_u32(10, 100000)
+	_check(g, "an archive chunk offset past its end", _quiet(func() -> bool: return ResFile.parse(arc) == null))
+	arc.encode_u32(10, 0)
+	_check(g, "an archive chunk at its start still reads", _quiet(func() -> bool: return ResFile.parse(arc) != null))
+
+	for n: String in ["99999999999999999999", "-99999999999999999999", "9223372036854775808", "-9223372036854775809", "1" + "0".repeat(400)]:
+		_check(g, "the integer " + n.left(24), _quiet(func() -> bool: return SidecarText.parse("[s]\nk=" + n + "\n") == null))
+	_check(g, "the largest 64-bit integers still read", _quiet(func() -> bool:
+		var r: Variant = SidecarText.parse("[s]\na=9223372036854775807\nb=-9223372036854775808\nc=007\n")
+		return r != null and r["s"]["a"] == 9223372036854775807 and r["s"]["b"] == -9223372036854775808 and r["s"]["c"] == 7))
+	var info := _root.path_join("opt.cfg")
+	_write(info, "[plugin]\nid=\"p\"\nentry=\"a.gd\"\ndefault_on=\"no\"\n")
+	_check(g, "plugin.cfg default_on of the wrong type", _quiet(func() -> bool: return PluginInfo.read(info, "x").default_on))
+
+	var bomb := _block_bomb(100000)
+	var start := Time.get_ticks_msec()
+	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()) and Time.get_ticks_msec() - start < 1000)
+	start = Time.get_ticks_msec()
+	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
+		return r.plugins.get("?", "") == "unreadable tick bits") and Time.get_ticks_msec() - start < 1000)
+	_check(g, "eight empty blocks before a stored one still read", _quiet(func() -> bool: return Inflate.run(_block_bomb(8, 40000), 40000).size() == 40000))
+	var noisy := PackedByteArray()
+	noisy.resize(65535 * 8)
+	var seed := 12345
+	for i in noisy.size():
+		seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+		noisy[i] = (seed >> 16) & 15
+	var packed := noisy.compress(FileAccess.COMPRESSION_DEFLATE)
+	start = Time.get_ticks_msec()
+	_check(g, "the longest replay's noisy bits decode", Inflate.run(packed, noisy.size()) == noisy)
+	var took := Time.get_ticks_msec() - start
+	print("longest noisy stream (%d bytes): %d ms" % [packed.size(), took])
+	_check(g, "the longest replay's noisy bits decode in under 1 s", took < 1000)
+
+	for case: Array in [["15-bit literals", 15, 0], ["10-bit literals", 10, 0], ["15-bit length-3 matches", 15, 1]]:
+		var made := _slow_stream(case[1], case[2] == 1)
+		start = Time.get_ticks_msec()
+		var got := Inflate.run(made[0], made[1].size())
+		took = Time.get_ticks_msec() - start
+		print("%s (%d bytes in): %d ms" % [case[0], made[0].size(), took])
+		_check(g, "a valid stream of %s decodes in under 1 s" % case[0], got == made[1] and took < 1000)
+
+	var cfg := _root.path_join("num.cfg")
+	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
+	for api: String in ["\"99999999999999999999\"", "\"-99999999999999999999\"", "1e30", "[1]", "{}", "\"1e3\""]:
+		_write(cfg, head_cfg + "api=" + api + "\n")
+		_check(g, "plugin.cfg api = " + api, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem != ""))
+	_write(cfg, head_cfg + "api=\"1\"\n")
+	_check(g, "plugin.cfg api = \"1\" still loads", _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem == ""))
+	var base := "{\"type\":\"int\",\"min\":0,\"max\":5,%s}"
+	for part: String in ["\"step\":[1]", "\"step\":{}", "\"step\":\"99999999999999999999\"", "\"step\":1e30", "\"default\":[2]", "\"default\":\"99999999999999999999\"", "\"default\":1e30"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % part + "\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool:
+			var o := PluginInfo.read(cfg, "x").option_spec("k")
+			return o.is_empty() or (int(o["step"]) >= 1 and int(o["default"]) >= 0 and int(o["default"]) <= 5)))
+	for part: String in ["\"min\":\"99999999999999999999\"", "\"max\":1e30", "\"min\":[0]"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5," + part + "}\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").option_spec("k").is_empty()))
+	_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % "\"step\":\"2\",\"default\":3" + "\n")
+	_check(g, "an int option with a step still reads", _quiet(func() -> bool:
+		var o := PluginInfo.read(cfg, "x").option_spec("k")
+		return o.get("step", 0) == 2 and o.get("default", 0) == 3))
+
+
+## A zlib stream of `n` (a multiple of 8) empty fixed blocks, then a last
+## stored block of `size` zeros.
+func _block_bomb(n: int, size := 8) -> PackedByteArray:
+	var out := PackedByteArray([0x78, 0x9C])
+	for i in n / 8:
+		out.append_array(PackedByteArray(_EMPTY_BLOCKS))
+	out.append(1)
+	var head := PackedByteArray([0, 0, 0, 0])
+	head.encode_u16(0, size)
+	head.encode_u16(2, size ^ 0xFFFF)
+	out.append_array(head)
+	var zeros := PackedByteArray()
+	zeros.resize(size)
+	out.append_array(zeros)
+	var b := size % 65521
+	out.append_array(PackedByteArray([b >> 8, b & 255, 0, 1]))
+	return out
+
+
+var _wb := PackedByteArray()
+var _wacc := 0
+var _wn := 0
+
+
+func _wput(v: int, n: int) -> void:
+	_wacc |= v << _wn
+	_wn += n
+	while _wn >= 8:
+		_wb.append(_wacc & 255)
+		_wacc >>= 8
+		_wn -= 8
+
+
+## Canonical codes of `lens`, bit-reversed for writing.
+func _canon(lens: PackedInt32Array) -> PackedInt32Array:
+	var count := PackedInt32Array()
+	count.resize(17)
+	for l in lens:
+		count[l] += 1
+	count[0] = 0
+	var next := PackedInt32Array()
+	next.resize(17)
+	var code := 0
+	for l in range(1, 16):
+		code = (code + count[l - 1]) << 1
+		next[l] = code
+	var out := PackedInt32Array()
+	out.resize(lens.size())
+	for i in lens.size():
+		if lens[i] == 0:
+			continue
+		var c := next[lens[i]]
+		next[lens[i]] += 1
+		var r := 0
+		for b in lens[i]:
+			r = (r << 1) | ((c >> b) & 1)
+		out[i] = r
+	return out
+
+
+## [zlib stream, its output] of one dynamic block of 524280 bytes whose literal
+## codes (and length 3 code, with matches) are all `bits` long.
+func _slow_stream(bits: int, matches: bool) -> Array:
+	var lit := PackedInt32Array()
+	lit.resize(286)
+	var dist := PackedInt32Array([1])
+	for i in 257:
+		lit[i] = bits
+	if matches:
+		lit[257] = bits
+	var total := 524280
+	var data := PackedByteArray()
+	data.resize(total)
+	data.fill(65)
+	var codes := _canon(lit)
+	var dcode := _canon(dist)
+	var clens := PackedInt32Array()
+	clens.resize(19)
+	clens.fill(5)
+	var ccodes := _canon(clens)
+	_wb = PackedByteArray([0x78, 0x9C])
+	_wacc = 0
+	_wn = 0
+	_wput(1, 1)
+	_wput(2, 2)
+	_wput(29, 5)
+	_wput(0, 5)
+	_wput(15, 4)
+	for i in 19:
+		_wput(5, 3)
+	for l in lit:
+		_wput(ccodes[l], 5)
+	_wput(ccodes[1], 5)
+	var at := 0
+	while at < total:
+		if matches and at >= 3:
+			_wput(codes[257], bits)
+			_wput(dcode[0], 1)
+			at += 3
+		else:
+			_wput(codes[65], bits)
+			at += 1
+	_wput(codes[256], bits)
+	_wput(0, 7)
+	var sum := Inflate._adler(data)
+	_wb.append_array(PackedByteArray([sum >> 24, (sum >> 16) & 255, (sum >> 8) & 255, sum & 255]))
+	return [_wb, data]
+
+
+## Eight empty fixed blocks, ten bits each: only bit 1 of each is set.
+const _EMPTY_BLOCKS := [0x02, 0x08, 0x20, 0x80, 0x00, 0x02, 0x08, 0x20, 0x80, 0x00]
 
 
 ## Songs and voices that make the driver read or write outside its memory: it
