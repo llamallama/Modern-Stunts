@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -133,6 +133,21 @@ func _helicopter(frame: Dictionary) -> Transform3D:
 
 The camera key (C) and the replay panel's camera button go through the cameras in this order: the
 original's modes 0, 1, 2 and 3, then the plugin cameras in the order added, then mode 0 again.
+
+The feature `camera_stand_ins` adds three keys. They set where a camera sits in that order, whether it
+shows in replays and whether it has its own dashboard switch:
+
+| Key | Value |
+|---|---|
+| `replaces` | An original mode, 0 to 3. The camera takes that mode's place on C, and the mode's F key picks it. Several cameras that replace the same mode follow each other in the order they were added. `like` defaults to this mode |
+| `replays` | False leaves the camera out while a replay or the idle demo plays. The replaced mode then comes back on C, and a view that showed the camera switches to its `like` |
+| `dashboard` | Gives the camera its own dashboard switch, which starts at this value. D changes only that switch while the camera shows. Without this key, the camera uses the switch of the original modes |
+
+`game/plugins/chase_cam/` replaces modes 1 and 2 in drives, with the dashboard off:
+
+```gdscript
+views.add_camera({"id": "chase_cam.near", "label": "Near", "replaces": 1, "replays": false, "dashboard": false, "place": _near}, info.id)
+```
 
 `place(frame)` returns the camera's pose for each picture. Its `frame` is made fresh, with the cars
 already placed. The game reads the mode in many places: the sound, the replay panel, the cockpit's

@@ -1,7 +1,7 @@
 class_name DriveCamera
 extends RefCounted
 ## The drive view's camera: modes 0 cockpit, 1 trackside, 2 chase, 3 track
-## camera, then plugin cameras on C; rig.mode holds a plugin camera's `like`.
+## camera, plugin cameras in a mode's place or after; rig.mode holds `like`.
 
 var _view: TrackView
 ## Modes 1-3's pose after the last two ticks, to interpolate between them.
@@ -10,6 +10,8 @@ var _cam_cur := {}
 var _cam_index := -1  # the track camera (CameraRig.paths) of the current pose
 ## An index of ViewRegistry.cameras, -1 the original's mode.
 var plugin_camera := -1
+## The dashboard switch of each camera with one of its own, by id.
+var _own_dash := {}
 
 
 func _init(view: TrackView) -> void:
@@ -30,7 +32,23 @@ func set_mode(mode: int) -> void:
 
 ## dashb_toggle, in every mode; the original draws none for the opponent.
 func dash_visible() -> bool:
-	return _view.race != null and _view.rig.dashboard_on and not _view.following_other() and _view.dashboard != null
+	return _view.race != null and _dash_on() and not _view.following_other() and _view.dashboard != null
+
+
+## The current camera's switch: its own, else the original modes' one.
+func _dash_on() -> bool:
+	var cam := _own_dash_camera()
+	if cam.is_empty():
+		return _view.rig.dashboard_on
+	return bool(_own_dash.get(cam["id"], cam["dashboard"]))
+
+
+## The current plugin camera when it has a dashboard switch, else {}.
+func _own_dash_camera() -> Dictionary:
+	if plugin_camera < 0:
+		return {}
+	var cam: Dictionary = _plugin_cameras()[plugin_camera]
+	return cam if cam.has("dashboard") else {}
 
 
 ## `snap` drops the previous pose.
@@ -60,17 +78,19 @@ func key(code: String) -> void:
 	match code:
 		"c":
 			if not race.state.intro_active:
-				var cams := _plugin_cameras()
-				if plugin_camera >= 0 and plugin_camera + 1 < cams.size():
-					set_plugin_camera(plugin_camera + 1)
-				elif plugin_camera < 0 and rig.mode == CameraRig.MODES - 1 and not cams.is_empty():
-					set_plugin_camera(0)
-				else:
-					set_mode(0 if plugin_camera >= 0 else (rig.mode + 1) % CameraRig.MODES)
+				_next()
 		"1", "2", "3", "4":
-			set_mode(int(code) - 1)
+			var stand_in := _stand_in(int(code) - 1)
+			if stand_in >= 0:
+				set_plugin_camera(stand_in)
+			else:
+				set_mode(int(code) - 1)
 		"d":
-			rig.dashboard_on = not rig.dashboard_on
+			var cam := _own_dash_camera()
+			if cam.is_empty():
+				rig.dashboard_on = not rig.dashboard_on
+			else:
+				_own_dash[cam["id"]] = not _dash_on()
 			apply_view()
 		"t":
 			if race.opponent != null:
@@ -84,9 +104,55 @@ func _plugin_cameras() -> Array[Dictionary]:
 	return _view.views.cameras if _view.views != null and _view.leader == null else ([] as Array[Dictionary])
 
 
+## A camera with replays false is out while a replay or the demo plays.
+func _available(cam: Dictionary) -> bool:
+	return bool(cam["replays"]) or not _view.race.state.replaying
+
+
+## The first available camera that replaces `mode`, else -1.
+func _stand_in(mode: int) -> int:
+	var cams := _plugin_cameras()
+	for i in cams.size():
+		if int(cams[i]["replaces"]) == mode and _available(cams[i]):
+			return i
+	return -1
+
+
+## C: modes 0-3, each mode with stand-ins swapped for them, then the other
+## cameras; the step after the current one, else the first.
+func _next() -> void:
+	var cams := _plugin_cameras()
+	var steps := []  # [_step(slot, camera), camera index or -1]
+	for mode in CameraRig.MODES:
+		if _stand_in(mode) < 0:
+			steps.append([_step(mode, -1), -1])
+	for i in cams.size():
+		if _available(cams[i]):
+			steps.append([_step(int(cams[i]["replaces"]), i), i])
+	steps.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var now := _step(_view.rig.mode, -1)
+	if plugin_camera >= 0:
+		now = _step(int(cams[plugin_camera]["replaces"]), plugin_camera)
+	var to: Array = steps[0]
+	for step: Array in steps:
+		if step[0] > now:
+			to = step
+			break
+	if to[1] >= 0:
+		set_plugin_camera(to[1])
+	else:
+		set_mode(int(to[0]) >> 10)
+
+
+## A place on C: mode `slot` (-1: after mode 3), then camera `index`'s order.
+static func _step(slot: int, index: int) -> int:
+	return ((slot if slot >= 0 else CameraRig.MODES) << 10) + index + 1
+
+
 func set_plugin_camera(index: int) -> void:
 	set_mode(int(_plugin_cameras()[index]["like"]))
 	plugin_camera = index
+	apply_view()  # its own dashboard switch may differ from the mode's
 
 
 func plugin_camera_id() -> String:
@@ -96,7 +162,7 @@ func plugin_camera_id() -> String:
 func plugin_camera_index(id: String) -> int:
 	var cams := _plugin_cameras()
 	for i in cams.size():
-		if id != "" and str(cams[i]["id"]) == id:
+		if id != "" and str(cams[i]["id"]) == id and _available(cams[i]):
 			return i
 	return -1
 
@@ -162,6 +228,8 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			var tilt := lerpf(from.pitch * CarWheels.UNIT, to.pitch * CarWheels.UNIT, alpha)
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
+	if plugin_camera >= 0 and not _available(_plugin_cameras()[plugin_camera]):
+		set_mode(_view.rig.mode)  # its like, on entering a replay
 	if plugin_camera >= 0:
 		# the frame with the cars placed; race_frame gets it after the picture
 		var cam: Dictionary = _plugin_cameras()[plugin_camera]
