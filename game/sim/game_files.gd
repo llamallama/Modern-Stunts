@@ -251,9 +251,7 @@ static func load_res(path: String) -> ResFile:
 			break
 	if not overlay:
 		if res == null and (base < 0 or _bytes(_whole(levels[base], path)).is_empty()):
-			if base < 0:
-				FileAccess.get_file_as_bytes(path)  # the error a plain read gives
-			push_error("Cannot read %s" % path)
+			push_warning("Cannot read %s" % path)
 		return res
 	if res == null:
 		res = ResFile.new()
@@ -380,7 +378,7 @@ static func _chunks(level: Variant, path: String) -> Dictionary:
 
 static func _bytes(src: Variant) -> PackedByteArray:
 	return (src as PackedByteArray).duplicate() if src is PackedByteArray \
-			else FileAccess.get_file_as_bytes(str(src))
+			else ResFile.read_capped(str(src), Pack.MAX_SIZE)
 
 
 static func _memory_layer(owner: PluginInfo) -> Layer:

@@ -9,11 +9,20 @@ var chunks := {}
 static func load_file(path: String) -> ResFile:
 	if GameFiles.covers(path):
 		return GameFiles.load_res(path)
-	var raw := FileAccess.get_file_as_bytes(path)
+	var raw := read_capped(path, Pack.MAX_SIZE)
 	if raw.is_empty():
-		push_error("Cannot read %s" % path)
+		push_warning("Cannot read %s" % path)
 		return null
 	return from_bytes(raw)
+
+
+## The file's bytes, empty when it is missing, unreadable or longer than
+## `limit`: the length is checked before anything is read, and nothing logs.
+static func read_capped(path: String, limit: int) -> PackedByteArray:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() > limit:
+		return PackedByteArray()
+	return f.get_buffer(f.get_length())
 
 
 ## The chunks as a plain, unpacked archive, in their order.

@@ -4,6 +4,8 @@ extends RefCounted
 ## update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33).
 
 const HEADER_SIZE := 0x1A
+## The header, the track and the most frames its 16-bit count can state.
+const MAX_FILE_SIZE := 0x1A + 1802 + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
 
 var player_car := ""
@@ -33,9 +35,9 @@ const SIDECAR_FORMAT := 2
 
 ## file_load_replay; null when the file is shorter than its header and track.
 static func load_file(path: String) -> ReplayFile:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, MAX_FILE_SIZE)
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
-		push_error("%s: not a replay (%d bytes)" % [path, bytes.size()])
+		push_warning("%s: not a replay" % path)
 		return null
 	var r := from_bytes(bytes)
 	if r != null:
