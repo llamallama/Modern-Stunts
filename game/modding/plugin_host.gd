@@ -867,7 +867,10 @@ func _add(cfg_path: String, from: String, default: bool) -> void:
 func _mount(file: String) -> void:
 	var listing: Variant = archive_files(file)
 	if listing == null:
-		found.append(PluginInfo.broken(file, "the archive could not be read"))
+		var why := "the archive could not be read"
+		if file.get_extension().to_lower() == "zip" and zip_holds_pack(file):
+			why = "the zip holds a Godot pack header (GDPC); repack it"
+		found.append(PluginInfo.broken(file, why))
 		return
 	var why := archive_problem(listing as PackedStringArray)
 	if why != "":
@@ -1055,8 +1058,18 @@ static func has_pck_magic(f: FileAccess) -> bool:
 	return false
 
 
+## Whether `file` starts like a zip and holds "GDPC" somewhere.
+static func zip_holds_pack(file: String) -> bool:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null or f.get_length() < 22:
+		return false
+	var first := f.get_32()
+	return (first == 0x04034b50 or first == 0x06054b50) and has_pck_magic(f)
+
+
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
-## (a .pck must be pack format 2, 3 or 4 with an unencrypted directory).
+## (a .pck must be pack format 2, 3 or 4, made by this engine or older,
+## with no flag but the relative file base).
 static func archive_files(file: String) -> Variant:
 	if file.get_extension().to_lower() == "zip":
 		var walked: Variant = zip_files(file)
@@ -1075,9 +1088,12 @@ static func archive_files(file: String) -> Variant:
 	if total < 32 or f.get_32() != PCK_MAGIC:
 		return null
 	var version := f.get_32()
-	f.get_32()  # Godot's major, minor and patch version
-	f.get_32()
-	f.get_32()
+	var major := f.get_32()
+	var minor := f.get_32()
+	f.get_32()  # patch
+	var engine := Engine.get_version_info()
+	if major > int(engine["major"]) or (major == int(engine["major"]) and minor > int(engine["minor"])):
+		return null  # made by a newer engine: loading it logs an error
 	var pack_flags := f.get_32()
 	var file_base := f.get_64()
 	if file_base > 1 << 60:
@@ -1089,8 +1105,8 @@ static func archive_files(file: String) -> Variant:
 			f.get_32()  # reserved
 	else:
 		return null
-	if pack_flags & 1 != 0:
-		return null  # an encrypted directory
+	if pack_flags & ~2 != 0:
+		return null  # encrypted, or sparse (files read from disk instead)
 	var count := f.get_32()
 	var out := PackedStringArray()
 	var seen := {}

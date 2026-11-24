@@ -387,6 +387,8 @@ func _zip_cases() -> void:
 	_check(g, "an encrypted entry", _zip_refused(enc, "enc"))
 	_check(g, "an empty file named .zip", _zip_refused(PackedByteArray(), "empty"))
 	_zip_magic_cases()
+	_check(g, "a zip holding GDPC is named as such", PluginHost.zip_holds_pack(_root.path_join("gdpc.zip")))
+	_check(g, "a plain zip holds no pack", not PluginHost.zip_holds_pack(_root.path_join("good.zip")))
 	_pck_hostile_cases()
 
 
@@ -430,6 +432,16 @@ func _pck_hostile_cases() -> void:
 	packer.flush()
 	var raw := FileAccess.get_file_as_bytes(pck)
 	_check(g, "a plain .pck lists", PluginHost.archive_files(pck) != null)
+	var older := raw.duplicate()
+	older.encode_u32(8, 4)
+	older.encode_u32(12, 0)
+	var older_file := _root.path_join("older.pck")
+	_put_bytes(older_file, older)
+	_check(g, "an older engine's .pck still lists", PluginHost.archive_files(older_file) != null)
+	var based := raw.duplicate()
+	based.encode_u32(20, 2)
+	_put_bytes(older_file, based)
+	_check(g, "a .pck with the relative file base flag lists", PluginHost.archive_files(older_file) != null)
 	var dir := raw.decode_u64(32) as int
 	var first := dir + 4
 	var first_len := raw.decode_u32(first)
@@ -439,6 +451,10 @@ func _pck_hostile_cases() -> void:
 		var flagged := raw.duplicate()
 		flagged.encode_u32(meta + 8 + 8 + 16, flag)
 		variants["an entry with flag %d" % flag] = flagged
+	for field: Array in [["major 9", 8, 9], ["minor 99", 12, 99], ["flag 4 (sparse)", 20, 4], ["flag 8", 20, 8], ["flag 3", 20, 3]]:
+		var changed := raw.duplicate()
+		changed.encode_u32(field[1], field[2])
+		variants["a header with " + field[0]] = changed
 	var past := raw.duplicate()
 	past.encode_u64(meta + 8, 1 << 40)
 	variants["an entry sized past the file"] = past

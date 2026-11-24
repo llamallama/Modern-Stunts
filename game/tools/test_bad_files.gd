@@ -435,6 +435,10 @@ func _pck_cases() -> void:
 	var far := raw.duplicate()
 	far.encode_u64(32, 1 << 40)
 	variants["the directory far past the end"] = far
+	for field: Array in [["engine 9.0", 8, 9], ["engine 4.99", 12, 99], ["the sparse flag", 20, 4]]:
+		var changed := raw.duplicate()
+		changed.encode_u32(field[1], field[2])
+		variants[field[0]] = changed
 	var many := raw.duplicate()
 	many.encode_u32(many.decode_u64(32) as int, 0x7FFFFFFF)
 	variants["a count of 2 billion"] = many
@@ -485,6 +489,7 @@ func _zip_cases() -> void:
 	out2.store_buffer(magic)
 	out2.close()
 	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), true)
+	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
 	DirAccess.remove_absolute(file)
 	DirAccess.remove_absolute(zip)
 	DirAccess.remove_absolute(root)
