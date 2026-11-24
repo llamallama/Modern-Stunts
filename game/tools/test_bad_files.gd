@@ -892,7 +892,7 @@ func _expect(what: String, ok: bool) -> void:
 		_bad += 1
 
 
-## Trailing commas, malformed NodePaths, U+FFFD in valid text, a Latin-1 manifest.
+## Trailing commas, bad NodePaths, U+FFFD in valid text, a Latin-1 manifest.
 func _text_cases() -> void:
 	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)
 	_expect("one-line array trailing comma", SidecarText.value(one, "a", "l") == [1, 2])
@@ -922,3 +922,15 @@ func _text_cases() -> void:
 	var info := PluginInfo.read(cfg, "user://bad_cfg2")
 	DirAccess.remove_absolute(cfg)
 	_expect("Latin-1 plugin.cfg problem text", info.problem == "plugin.cfg is not UTF-8")
+	var six := "[s]\nk=\"".to_utf8_buffer()
+	for code in SettingsText.BAD_CHARS:
+		six.append_array(char(code).to_utf8_buffer())
+	six.append_array("\"\nb=\"".to_utf8_buffer() + PackedByteArray([0xFF]) + "\"\n".to_utf8_buffer())
+	path = "user://bad_six.cfg"
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(six)
+	f.close()
+	var all_six: Variant = SettingsText.load(path)
+	DirAccess.remove_absolute(path)
+	_expect("all six stand-ins plus an invalid byte: unreadable", all_six == null)
+	_expect("all six stand-ins in valid text alone read", SettingsText.parse("[s]\nk=1\n" + "".join(SettingsText.BAD_CHARS.map(func(c): return char(c)))) is Dictionary)
