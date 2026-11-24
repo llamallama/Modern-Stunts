@@ -856,6 +856,8 @@ func shutdown() -> void:
 
 func _add(cfg_path: String, from: String, default: bool) -> void:
 	var info := PluginInfo.read(cfg_path, from, default)
+	if info == null:
+		return
 	var other := _find(info.id)
 	if other != null and info.problem.is_empty():
 		info.problem = "the id %s is taken by %s" % [info.id, other.source]
