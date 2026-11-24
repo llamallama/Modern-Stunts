@@ -188,6 +188,10 @@ func _readers3_cases() -> void:
 	for shape in [[100, 13, false], [33, 32, true]]:
 		var screen := _screen_font(shape[0], shape[1], shape[2])
 		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if screen._valid() else null, false)
+	_cases += 1
+	if _screen_font(33, 32, true).text_width("A") != 255:
+		print("FAIL GameFont: the 255x33 glyph is not 255 pixels wide")
+		_bad += 1
 	for shape in [[10, 41, false], [201, 1, false]]:
 		var over := _screen_font(shape[0], shape[1], shape[2])
 		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, true)
@@ -277,7 +281,8 @@ func _seq_chain(room: int) -> PackedByteArray:
 	return PackedByteArray([0x80 | n, 0x00, 0x00, 0x0A]) + ds[n]
 
 
-## `count` sequences of the one byte `value`, each repeated once.
+## `count` sequences of the one byte `value`; a count byte of 1 writes it once
+## and repeats it 256 more times (the asm wrap).
 func _seq_entries(esc: int, value: int, count: int) -> PackedByteArray:
 	var out := PackedByteArray()
 	for _i in count:
@@ -294,7 +299,7 @@ func _screen_font(rows: int, row_bytes: int, proportional: bool) -> GameFont:
 	font.bytes.encode_u16(0x0E, rows)
 	font.bytes.encode_u16(0x10, row_bytes * 8)
 	font.bytes[0x14] = 1 if proportional else 0
-	font.bytes[0x216] = row_bytes * 8
+	font.bytes[0x216] = mini(row_bytes * 8, 255)
 	for c in 256:
 		font.bytes.encode_u16(0x16 + c * 2, 0x216)
 	return font
