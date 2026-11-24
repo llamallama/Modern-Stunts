@@ -25,6 +25,7 @@ func _init() -> void:
 	_sound2_cases()
 
 	_sound3_cases()
+	_sound4_cases()
 	_refusal_cases()
 	_replay2_cases()
 	_caps2_cases()
@@ -980,6 +981,48 @@ func _sound2_cases() -> void:
 		_check(g, "%s some hostile file stopped the driver" % kind, stopped > 0)
 	var fine := Sound.new(dir, Sound.NATIVE if ClassDB.class_exists("NativeSound") else Sound.GD)
 	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
+
+
+## A driver stopped while a song sounds leaves no voice keyed on: the chip is
+## silent and every MIDI channel got all-notes-off and all-sound-off.
+func _sound4_cases() -> void:
+	var g := "sound4"
+	var data := OS.get_environment("STUNTS_DIR")
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var sound := Sound.new(data, kind)
+		if not sound.ok:
+			_check(g, "%s sound starts" % kind, false)
+			continue
+		sound.play_song("skidtitl", "ADSKIDMS.VCE", "TITL")
+		var loud := 0.0
+		for tick in 20:
+			for frame in sound.render(500):
+				loud = maxf(loud, absf(frame.x))
+		_check(g, "%s the song sounds before the stop" % kind, loud > 0.01)
+		sound.log_ports(true)
+		sound._m.set_max_steps(50)
+		sound.stop_song()
+		_check(g, "%s the driver is stopped" % kind, sound._m.stopped())
+		var log := sound.port_log()
+		var keyoffs := 0
+		var cuts := 0
+		for i in range(0, log.size() - 5, 3):
+			if log[i + 1] == 0x388 and log[i + 2] >= 0xB0 and log[i + 2] <= 0xB8 and log[i + 5] == 0:
+				keyoffs += 1
+			if log[i + 1] == 0x330 and log[i + 2] == 0xB0 and log[i + 5] == 0x7B:
+				cuts += 1
+		_check(g, "%s every OPL voice keyed off" % kind, keyoffs == 9)
+		for tick in 300:  # the released notes die away
+			sound.render(500)
+		var quiet := 0.0
+		for tick in 10:
+			for frame in sound.render(500):
+				quiet = maxf(quiet, absf(frame.x))
+		print("%s peak before %f after %f, cuts %d" % [kind, loud, quiet, cuts])
+		_check(g, "%s no tone after the stop" % kind, quiet < 0.001)
 
 
 ## Engine files the sound code cannot use, and a song that never ends: the

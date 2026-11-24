@@ -61,6 +61,27 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 	}
 }
 
+// Key off every OPL voice and cut every MIDI channel, as the driver's own
+// stop would; nothing else runs once it is stopped.
+void BtoCore::silence_ports() {
+	if (!port_out) {
+		return;
+	}
+	for (int reg = 0xB0; reg <= 0xB8; reg++) {
+		port_out(0x388, reg);
+		port_out(0x389, 0);
+	}
+	port_out(0x388, 0xBD);
+	port_out(0x389, 0);
+	for (int ch = 0; ch < 16; ch++) {
+		for (int controller : {0x7B, 0x78}) {
+			port_out(0x330, 0xB0 | ch);
+			port_out(0x330, controller);
+			port_out(0x330, 0);
+		}
+	}
+}
+
 void BtoCore::stop_driver(const std::string &why) {
 	if (stopped) {
 		return;
@@ -69,6 +90,7 @@ void BtoCore::stop_driver(const std::string &why) {
 	timer_callbacks.clear();
 	waiting = false;
 	pc = END;
+	silence_ports();
 	if (warn) {
 		warn("The sound driver " + why + " and was stopped: no more sound.");
 	}

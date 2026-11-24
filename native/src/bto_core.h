@@ -105,6 +105,7 @@ private:
 	void put(int64_t a, int64_t v);
 	std::vector<uint8_t> written;  // per byte: in `writes`
 	void error(const std::string &text);
+	void silence_ports();
 	void stop_driver(const std::string &why);
 	int64_t ea(const BtoOperand &o);
 	int64_t rd(const BtoOperand &o, int bits);
