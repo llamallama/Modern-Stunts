@@ -5,8 +5,8 @@ extends RefCounted
 
 ## Drawn twice first, so the new camera shows.
 static func picture(view: TrackView) -> Image:
-	await view.get_tree().process_frame
-	await view.get_tree().process_frame
+	await NextFrame.of(view.get_tree())
+	await NextFrame.of(view.get_tree())
 	return view.get_viewport().get_texture().get_image()
 
 

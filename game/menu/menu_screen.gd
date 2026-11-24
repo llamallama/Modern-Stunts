@@ -259,7 +259,7 @@ func _pixel() -> Vector2:
 ## One pass of a menu loop: the picture shown, then the next frame.
 func frame() -> void:
 	refresh()
-	await get_tree().process_frame
+	await NextFrame.of(get_tree())
 	# process_frame precedes every _process: the router's frame (devices, hooks)
 	if input != null:
 		input.update(get_process_delta_time())

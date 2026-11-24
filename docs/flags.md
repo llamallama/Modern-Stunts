@@ -90,6 +90,7 @@ which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Es
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
 | `quit` | End the program. |
+| `close` | End the program as the window's close button does. The game frees the race first and stops every loop. |
 
 ## Race flags
 

@@ -150,6 +150,9 @@ window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--f
   to the main menu, the pointer on the Option button, a click into the Options menu, and Escape back.
 - The check fails when two pictures in a row are the same file. That catches a screen that froze on
   its first picture. It also fails when a picture is missing or the game exits with an error.
+- The script then starts the game three more times. It closes the window during the intro, in the
+  Options menu and in the replay menu, with the input script's `close` command. A `SCRIPT ERROR`
+  line in any log fails the check.
 
 ### tools/inspection.sh
 
@@ -278,6 +281,13 @@ Fails when core code names a shipped plugin. Core is every script outside `game/
 `:`, so a local variable named `boost` passes. Option keys are not checked, because names like
 `steering` are common words. Prints each hit and `core names: N plugins, M hits`. No environment
 variables. `run_tests.sh` runs it as `core_names`.
+
+### game/tools/check_frame_waits.gd
+
+Fails when a script waits for `process_frame` or `physics_frame` without `NextFrame.of`. A direct
+wait lets a menu loop run after the window closes and the race is freed. The check skips
+`game/tools/` and `game/next_frame.gd`. Prints each hit and `frame waits: N outside NextFrame.of`.
+No environment variables. `run_tests.sh` runs it as `frame_waits`.
 
 ### game/tools/check_scripts.gd
 

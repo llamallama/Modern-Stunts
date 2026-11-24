@@ -20,13 +20,14 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
-- `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change); `tools/inspection.sh` only when the user says "inspection time".
+- `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change, and closing the window must log no script error); `tools/inspection.sh` only when the user says "inspection time".
 - `tools/editor_compare/runner.py calibrate` (once), `runner.py dosbox|godot --run NAME [ID ...]`, then `compare.py NAME`: the track editor's scenarios (`scenarios.txt`) in the original (DOSBox Staging Flatpak) and in ours (a debug build), each on its own Xvfb displays; `scratch/editor_compare/out/NAME/index.html` sets them side by side (opened in the browser; `NO_OPEN=1` not), `report.txt` passes or fails each.
 - `game/tools/plugin_docs.gd` (headless) regenerates `docs/plugins/`'s generated pages from the code's tables (HOOKS, FEATURES, sim routines, view entries, actions, `StuntsPlugin`); rerun it when they change, and fix the page whose `Covers:` names a changed script.
 - `ONLY="^core_names$" tools/run_tests.sh` fails when core code names a shipped plugin; run it after any plugin or plugin API change.
 - `check_scripts.gd` and the build log catch script errors that the export hides; mention them only on an error.
 
 ## Facts that bite
+- Every frame wait is `await NextFrame.of(tree)`, which never returns once the game quits, so no menu loop runs on the freed race; the `frame_waits` test fails on a direct `process_frame` wait.
 - The simulation keeps the original's left-handed world; everything drawn converts to (x, y, -z). Item and terrain rows run in opposite directions.
 - `BtoVm` runs translated asm; call `sync()` before reading `vm.mem`. An instruction change in `bto_vm.gd` needs the same change in `native/src/bto_core.cpp`.
 - `TrackMesh` (track) and `ShapeMesh` (cars, Chocolate's depth rules, no per-shape tweaks) are never mixed; a change to one leaves the other's pictures identical.

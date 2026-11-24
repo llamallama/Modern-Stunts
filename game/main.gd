@@ -244,6 +244,7 @@ func in_race() -> bool:
 
 ## Once. A race still there stops first, so no tick calls a plugin let go.
 func _tell_quit() -> void:
+	NextFrame.quitting = true
 	if controllers != null and not _quit_told:
 		controllers.quit()
 	if plugins != null and not _quit_told:

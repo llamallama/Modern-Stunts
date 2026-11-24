@@ -96,9 +96,9 @@ func _run(line: String) -> void:
 				var code := ch.unicode_at(0)
 				var k: Key = (ch.to_upper().unicode_at(0) if code < 128 else KEY_NONE) as Key
 				_key(k, true, code)
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 				_key(k, false, code)
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 		"mouse":
 			if f.size() > 2:
 				_move(_from_screen(Vector2(float(f[1]), float(f[2]))))
@@ -114,7 +114,7 @@ func _run(line: String) -> void:
 			if f.size() > i + 1:
 				_move(_from_screen(Vector2(float(f[i]), float(f[i + 1]))))
 				i += 2
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 			_button(button, true)
 			await _wait_ms(int(f[i]) if f.size() > i else HOLD_MS)
 			_button(button, false)
@@ -125,7 +125,7 @@ func _run(line: String) -> void:
 			await _wait_ms(int(f[1]) if f.size() > 1 else 0)
 		"frames":
 			for n in (int(f[1]) if f.size() > 1 else 1):
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 		"shot":
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
@@ -139,6 +139,9 @@ func _run(line: String) -> void:
 			_write_log(rest)
 		"quit":
 			get_tree().quit()
+		"close":  # as the window's close button: Game's close request, then quit
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+			get_tree().quit()
 		_:
 			_error("unknown command: %s" % line)
 
@@ -146,7 +149,7 @@ func _run(line: String) -> void:
 func _wait_ms(ms: int) -> void:
 	var t := 0.0
 	while t * 1000.0 < ms:
-		await get_tree().process_frame
+		await NextFrame.of(get_tree())
 		t += get_process_delta_time()
 
 

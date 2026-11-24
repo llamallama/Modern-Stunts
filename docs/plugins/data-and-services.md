@@ -1,4 +1,4 @@
-Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/track_mesh.gd (the depth and width constants), game/sim/game_font.gd (format_time, pad_int), game/input/player_bindings.gd
+Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/track_mesh.gd (the depth and width constants), game/sim/game_font.gd (format_time, pad_int), game/input/player_bindings.gd, game/next_frame.gd
 
 # Data files and services
 
@@ -132,6 +132,7 @@ These core classes are public for plugins. The game keeps their names and signat
 | `ShapeMesh` | `LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` and `H_STRETCH`: the depth and width values, different from `TrackMesh`'s, that a shader matches to the drawn shapes |
 | `GameFont` | `format_time(frames, fps, fraction)` and `pad_int(value, width, zeros)`: the game's own text for times and numbers |
 | `PlayerBindings` | `new(router, controllers)`: the key and pad bindings of one player, for a Controls page |
+| `NextFrame` | `await NextFrame.of(get_tree())`: waits one frame. Use it for every frame wait. After the window closes, it never returns, so the plugin's loop stops. |
 
 ## Logging
 
