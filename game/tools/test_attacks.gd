@@ -400,6 +400,7 @@ func _zip_cases() -> void:
 	_pck_hostile_cases()
 	_zip_folder_cases()
 	_zip_phantom_cases()
+	_zip_extra_cases()
 
 
 ## A zip of `names` (a trailing slash is a folder entry as written).
@@ -465,11 +466,100 @@ func _zip_folder_cases() -> void:
 	_check(g, "folder and file entries of one name, listed", PluginHost.archive_problem(PackedStringArray(["plugins/z/x/", "plugins/z/x"])) != "")
 
 
+## A zip of empty stored entries, each written once (ZIPPacker repeats a
+## folder entry; zip -r does not).
+func _zip_raw(path: String, names: Array) -> void:
+	var body := StreamPeerBuffer.new()
+	var central := StreamPeerBuffer.new()
+	for name: String in names:
+		var raw := name.to_utf8_buffer()
+		central.put_u32(0x02014b50)
+		for v in [20, 20, 0, 0, 0, 0]:
+			central.put_u16(v)
+		for v in [0, 0, 0]:
+			central.put_u32(v)
+		central.put_u16(raw.size())
+		for v in [0, 0, 0, 0]:
+			central.put_u16(v)
+		central.put_u32(0)
+		central.put_u32(body.get_size())
+		central.put_data(raw)
+		body.put_u32(0x04034b50)
+		for v in [20, 0, 0, 0, 0]:
+			body.put_u16(v)
+		for v in [0, 0, 0]:
+			body.put_u32(v)
+		body.put_u16(raw.size())
+		body.put_u16(0)
+		body.put_data(raw)
+	var out := FileAccess.open(path, FileAccess.WRITE)
+	out.store_buffer(body.data_array)
+	out.store_buffer(central.data_array)
+	out.store_32(0x06054b50)
+	out.store_32(0)
+	out.store_16(names.size())
+	out.store_16(names.size())
+	out.store_32(central.get_size())
+	out.store_32(body.get_size())
+	out.store_16(0)
+	out.close()
+
+
+## Zip extras: inert files mount, anything else outside plugins/<folder>/ not.
+func _zip_extra_cases() -> void:
+	var g := "zip"
+	var work := _root.path_join("zextra")
+	DirAccess.make_dir_recursive_absolute(work)
+	var zip := work.path_join("e.zip")
+	var names := ["plugins/ze/plugin.cfg", "plugins/ze/empty/", "README.md", "license.TXT", "__MACOSX/plugins/ze/._plugin.cfg", ".DS_Store", "plugins/ze/.DS_Store"]
+	_zip_raw(zip, names)
+	var listing: Variant = PluginHost.archive_files(zip)
+	_check(g, "a zip with inert extras lists", listing != null)
+	if listing == null:
+		return
+	_check(g, "a zip with inert extras mounts", PluginHost.archive_problem(listing) == "" and ProjectSettings.load_resource_pack(zip, false))
+	_check(g, "an empty folder entry is a phantom", PluginHost.archive_phantoms(listing).has("res://plugins/ze/empty"))
+	var host := PluginHost.new(null, null)
+	host._mount(zip)
+	_check(g, "the extras' archive is not refused", host.found.all(func(i: PluginInfo) -> bool: return not i.problem.contains("not mounted")))
+	for bad in [["plugins/ze/plugin.cfg", "x.gd"], ["plugins/ze/plugin.cfg", "LICENSE.gd"], ["plugins/ze/plugin.cfg", "sub/README.md"], ["plugins/ze/plugin.cfg", "README/"], ["plugins/ze/plugin.cfg", "__MACOSX2/a"]]:
+		_check(g, "refused: " + str(bad[1]), PluginHost.archive_problem(PackedStringArray(bad)) != "")
+
+	for twin in [["plugins/ze/plugin.cfg", "plugins/Ze/.DS_Store"], ["plugins/ze/plugin.cfg", "plugins/ZE/__MACOSX/a"]]:
+		_check(g, "case twin refused: " + str(twin[1]), PluginHost.archive_problem(PackedStringArray(twin)).contains("case"))
+	_check(g, "a .DS_Store in the same folder is fine", PluginHost.archive_problem(PackedStringArray(["plugins/ze/plugin.cfg", "plugins/ze/.DS_Store"])) == "")
+	_check(g, "a .DS_Store under plugins/ is fine", PluginHost.archive_problem(PackedStringArray(["plugins/ze/plugin.cfg", "plugins/.DS_Store"])) == "")
+	_zip_raw(work.path_join("c.zip"), ["plugins/zc/plugin.cfg", "plugins/zc/main.gd", "plugins/ZC/.DS_Store"])
+	var cl: Variant = PluginHost.archive_files(work.path_join("c.zip"))
+	_check(g, "a case-twin zip lists", cl != null)
+	if cl != null:
+		_check(g, "a case-twin zip is refused", PluginHost.archive_problem(cl).contains("case"))
+	_dotted_folder_cases()
+
+
+## add_folder under a plugins folder spelled with dot parts or a doubled slash.
+func _dotted_folder_cases() -> void:
+	var g := "zip"
+	var base := _root.path_join("zdot")
+	DirAccess.make_dir_recursive_absolute(base.path_join("plugins/pp/data"))
+	DirAccess.make_dir_recursive_absolute(base.path_join("a"))
+	var w := FileAccess.open(base.path_join("plugins/pp/data/PP.BIN"), FileAccess.WRITE)
+	w.store_string("abc")
+	w.close()
+	var info := PluginInfo.new()
+	info.id = "pp"
+	for spelled in [base.path_join("a/../plugins/pp/data"), base + "//plugins/pp/data", base.path_join("plugins/./pp/data")]:
+		_check(g, "add_folder reads " + spelled.trim_prefix(base), GameFiles.add_folder(info, spelled, true) == 1)
+		GameFiles.clear_plugins()
+	_check(g, "add_folder refuses a climbing path", GameFiles.add_folder(info, "res://../data", true) == 0)
+	GameFiles.clear_plugins()
+
+
 ## Phantom files and unclean paths must not pass as plugin files.
 func _zip_phantom_cases() -> void:
 	var g := "zip"
 	var lone := PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/main.gd/"])
-	_check(g, "a lone folder entry", PluginHost.archive_problem(lone) != "")
+	_check(g, "a lone folder entry is no refusal", PluginHost.archive_problem(lone) == "")
 	_check(g, "a folder entry holding a file is fine", PluginHost.archive_problem(PackedStringArray(["plugins/zm/plugin.cfg", "plugins/zm/d/", "plugins/zm/d/a"])) == "")
 	var work := _root.path_join("zphan")
 	DirAccess.make_dir_recursive_absolute(work)
@@ -481,8 +571,11 @@ func _zip_phantom_cases() -> void:
 	PluginHost.phantoms[main] = true
 	_check(g, "a phantom entry script is no file", not PluginHost.plugin_file_exists(main))
 	_check(g, "a real file is a file", PluginHost.plugin_file_exists("res://plugins/zm/plugin.cfg"))
-	_check(g, "a path with a dot part is no file", not PluginHost.plugin_file_exists("res://plugins/zm/./plugin.cfg"))
-	_check(g, "a path with a dot-dot part is no file", not PluginHost.plugin_file_exists("res://plugins/x/../zm/plugin.cfg"))
+	_check(g, "a path with a dot part is a file", PluginHost.plugin_file_exists("res://plugins/zm/./plugin.cfg"))
+	_check(g, "a path with a doubled slash is a file", PluginHost.plugin_file_exists("res://plugins/zm//plugin.cfg"))
+	_check(g, "a path with a dot-dot part that stays inside is a file", PluginHost.plugin_file_exists("res://plugins/x/../zm/plugin.cfg"))
+	_check(g, "a path that climbs out is no file", not PluginHost.plugin_file_exists("res://../zm/plugin.cfg"))
+	_check(g, "a dotted phantom is no file", not PluginHost.plugin_file_exists("res://plugins/zm/./main.gd"))
 	_check(g, "a folder is no file", not PluginHost.plugin_file_exists(work))
 	var datas := ["./data", "data/.", "x/../data", "data//", "data/", "", "/abs", "res://x", "a\\b", "../data", "a:b"]
 	for bad: String in datas:

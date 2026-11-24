@@ -765,15 +765,18 @@ func _plugin_path_cases() -> void:
 	for path in PluginHost.archive_phantoms(listing):
 		PluginHost.phantoms[path] = true
 	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, true)
-	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, true)
+	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, false)
+	_case("PluginHost", "plugin_file_exists of a doubled slash", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp//plugin.cfg") else null, false)
 	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), true)
-	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), true)
+	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), false)
 	var cfg := dir.path_join("plugin.cfg")
 	var w := FileAccess.open(cfg, FileAccess.WRITE)
 	w.store_string("[plugin]\nid=\"zp\"\nentry=\"m.gd\"\napi=1\ndata=[\"./data\"]\n")
 	w.close()
 	_case("PluginInfo", "a data folder with a dot part", func() -> Variant: return null if PluginInfo.read(cfg, dir).problem != "" else true, true)
-	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, true)
+	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, false)
+	_case("PluginHost", "archive_problem of a root x.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "x.gd"])) != "" else true, true)
+	_case("PluginHost", "archive_problem of a root LICENSE.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "LICENSE.gd"])) != "" else true, true)
 
 
 ## Readers given a file of the wrong size or text: a failure and no error.

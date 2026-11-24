@@ -884,7 +884,7 @@ func _mount(file: String) -> void:
 	var folders := {}
 	for entry: String in listing as PackedStringArray:
 		var parts := entry.trim_prefix("res://").trim_prefix("/").split("/")
-		if parts.size() >= 3 and parts[1] != "":
+		if parts.size() >= 3 and parts[0] == "plugins" and parts[1] != "":
 			folders[parts[1]] = folders.get(parts[1], false) or (parts.size() == 3 and parts[2] == "plugin.cfg")
 	var with_cfg: Array = folders.keys().filter(func(f: String) -> bool: return folders[f])
 	if with_cfg.is_empty():
@@ -908,41 +908,47 @@ func _mount(file: String) -> void:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
-## Why an archive may not be mounted: an entry outside plugins/<folder>/, with
-## an odd path, a name that is both folder and file, or two folders that
-## differ only in case, else "".
+## Why an archive may not be mounted, else "": an entry that is no inert extra
+## or plugins/<folder>/, a bad path, folder-and-file, or a case-only twin.
 static func archive_problem(listing: PackedStringArray) -> String:
 	var spelled := {}
 	var named := {}
 	for entry in listing:
 		var bare := entry.trim_prefix("res://").trim_suffix("/")
 		named[bare] = named.has(bare)
-	var below := {}
 	for entry in listing:
-		var up := entry.trim_prefix("res://").trim_suffix("/").get_base_dir()
-		while up != "" and not below.has(up):
-			below[up] = true
-			up = up.get_base_dir()
-	for entry in listing:
-		if entry == "plugins/":
-			continue
-		if entry.ends_with("/") and not below.has(entry.trim_prefix("res://").trim_suffix("/")):
-			return "the folder entry %s holds nothing; not mounted" % entry.left(60)
 		if named[entry.trim_prefix("res://").trim_suffix("/")]:
 			return "the entry %s is both a folder and a file; not mounted" % entry.left(60)
 		if entry.contains("\\"):
 			return "an entry has a backslash in its path; not mounted"
 		var parts := entry.trim_prefix("res://").split("/")
-		if parts.size() < 3 or parts[0] != "plugins":
-			return "the entry %s is not under plugins/<folder>/; not mounted" % entry.left(60)
-		for part in parts.slice(1, parts.size() - (1 if entry.ends_with("/") else 0)):
+		for part in parts.slice(0, parts.size() - (1 if entry.ends_with("/") else 0)):
 			if part == "" or part == "." or part == "..":
 				return "the entry %s has a bad path; not mounted" % entry.left(60)
+		if is_inert_extra(entry) and (parts.size() < 3 or parts[0] != "plugins"):
+			continue
+		if entry == "plugins/":
+			continue
+		if parts.size() < 3 or parts[0] != "plugins":
+			return "the entry %s is not under plugins/<folder>/; not mounted" % entry.left(60)
 		var low: String = parts[1].to_lower()
 		if spelled.get(low, parts[1]) != parts[1]:
 			return "the folders plugins/%s/ and plugins/%s/ differ only in case; not mounted" % [spelled[low].left(40), parts[1].left(40)]
 		spelled[low] = parts[1]
 	return ""
+
+
+## Whether an entry is an allowed extra: root README or LICENSE (.txt, .md or
+## none), the root __MACOSX/ tree, or a .DS_Store at any depth.
+static func is_inert_extra(entry: String) -> bool:
+	var parts := entry.trim_prefix("res://").split("/")
+	if parts[0] == "__MACOSX":
+		return true
+	if entry.ends_with("/"):
+		return false
+	if parts[parts.size() - 1] == ".DS_Store":
+		return true
+	return parts.size() == 1 and parts[0].to_lower() in ["readme", "readme.txt", "readme.md", "license", "license.txt", "license.md"]
 
 
 ## The res:// paths the engine also registers as files for a listing's folder
@@ -956,9 +962,12 @@ static func archive_phantoms(listing: PackedStringArray) -> PackedStringArray:
 
 
 ## Whether `path` is a file the engine can open: not a folder, not a folder
-## entry's phantom, and written without dot parts or doubled slashes.
+## entry's phantom, and not one that climbs out above its start once cleaned.
 static func plugin_file_exists(path: String) -> bool:
-	if path.is_empty() or path.simplify_path() != path or phantoms.has(path):
+	if path.is_empty():
+		return false
+	path = path.simplify_path()
+	if phantoms.has(path) or path.trim_prefix("res://").split("/").has(".."):
 		return false
 	if DirAccess.dir_exists_absolute(path):
 		return false
