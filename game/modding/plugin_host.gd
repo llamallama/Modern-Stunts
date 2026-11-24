@@ -214,7 +214,7 @@ func _take_over(info: PluginInfo) -> void:
 			var to := str(keys[key])
 			var value: Variant = settings.plugin_option(str(old), str(key))
 			if to == "on":
-				if value == true and not settings.has_plugin_switch(info.id):
+				if value is bool and value and not settings.has_plugin_switch(info.id):
 					settings.set_plugin_enabled(info.id, true)
 			elif not settings.has_value("plugin.%s" % info.id, to):
 				settings.set_plugin_option(info.id, to, value)

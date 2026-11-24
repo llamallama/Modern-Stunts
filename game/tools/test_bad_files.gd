@@ -102,6 +102,7 @@ func _init() -> void:
 		var text := "[s]\nk=\"%s\"\n" % bad_escape
 		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
 	_tick_bits_cases()
+	_settings_cases()
 	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
 	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
@@ -109,6 +110,42 @@ func _init() -> void:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
 	finish(1 if _bad else 0)
+
+
+## settings.cfg through SidecarText.load_settings and GameSettings.
+func _settings_cases() -> void:
+	var good := "[sound]\nmusic=0\n[window]\nsize=Vector2i(800, 600)\n[plugin.a]\nd={\n\"k\": [1, 2],\n3: inf\n}\nc=Color(1, 0, 0, 1)\n"
+	var path := "user://bad_settings.cfg"
+	var broken := ["[s]\nk=Object(Node)", "[s]\nk=Resource(\"res://x.gd\")", "[s]\nk=Vector2i(1)", "[s]\nk=Vector2i(1, x)",
+			"[s]\nk=Color(1, 2, 3)", "[s]\nk={Object(Node): 1}", "[s]\nk={[1]: 1}", "[s]\nk=" + "[".repeat(100000), "[s]\nk=" + "{1: ".repeat(100000),
+			"[s]\nk=Vector2(" + "(".repeat(100000), "[s]\nk=&\"open", "[s]\nk=inf_x"]
+	var texts: Array = [good]
+	for cut in good.length():
+		texts.append(good.substr(0, cut))
+	texts.append_array(broken)
+	for k in texts.size():
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(texts[k])
+		f.close()
+		var text: String = texts[k]
+		_case("GameSettings", "settings file %d" % k, func() -> Variant:
+			var s := GameSettings.new()
+			s.path = path
+			s.load_file()
+			s.window_size()
+			s.input_bindings("x")
+			s.controller_bindings()
+			return SidecarText.load_settings(path), k >= texts.size() - broken.size())
+		DirAccess.remove_absolute(path)
+		for n in 5:
+			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
+	var ok := FileAccess.open(path, FileAccess.WRITE)
+	ok.store_string(good)
+	ok.close()
+	if not SidecarText.load_settings(path) is Dictionary:
+		print("FAIL SidecarText: the sample settings cannot be read")
+		_bad += 1
+	DirAccess.remove_absolute(path)
 
 
 ## A sidecar with damaged tick bits is refused, never played with zeros.

@@ -4,6 +4,7 @@ extends RefCounted
 ## builds Objects from untrusted files; anything the writers never write fails.
 
 const MAX_DEPTH := 2
+const SETTINGS_DEPTH := 6
 ## Far above the largest real sidecar: a 30x30 track of pieces is under 100 KB,
 ## and a replay's tick bits stay under 1 MB.
 const MAX_BYTES := 0x800000
@@ -11,6 +12,9 @@ const MAX_BYTES := 0x800000
 const MAX_ENTRIES := 100000
 
 var _s := ""
+var _max_depth := MAX_DEPTH
+## settings.cfg's extra forms: vectors, colours, inf, nan, any dictionary key.
+var _loose := false
 var _n := 0
 var _i := 0
 var _bad := false
@@ -32,6 +36,27 @@ static func load_file(path: String, comments := false) -> Variant:
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
 	return parse(bytes.get_string_from_utf8(), comments)
+
+
+## settings.cfg (GameSettings) as load_file reads it: comments, and every value
+## form ConfigFile writes except Objects; null when unreadable.
+static func load_settings(path: String) -> Variant:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() > MAX_BYTES:
+		return null
+	var bytes := f.get_buffer(f.get_length())
+	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+		return null
+	var r := SidecarText.new()
+	r._comments = true
+	r._loose = true
+	r._max_depth = SETTINGS_DEPTH
+	var text := bytes.get_string_from_utf8()
+	r._s = text
+	r._n = text.length()
+	if text.begins_with(char(0xFEFF)):
+		r._i = 1
+	return r._sections()
 
 
 ## `text` as load_file reads a file.
@@ -127,7 +152,7 @@ func _value(depth: int) -> Variant:
 	if c == "\"":
 		return _string()
 	if c == "[" or c == "{":
-		if depth >= MAX_DEPTH:
+		if depth >= _max_depth:
 			return _fail()
 		_i += 1
 		var close := "]" if c == "[" else "}"
@@ -141,9 +166,15 @@ func _value(depth: int) -> Variant:
 				arr.append(_value(depth + 1))
 			else:
 				_space()
-				if _i >= _n or _s[_i] != "\"":
-					return _fail()
-				var key := _string()
+				var key: Variant = null
+				if _loose:
+					key = _value(depth + 1)
+					if _bad or not (key is String or key is int or key is float or key is bool):
+						return _fail()
+				else:
+					if _i >= _n or _s[_i] != "\"":
+						return _fail()
+					key = _string()
 				_space()
 				if _bad or not _eat(":"):
 					return _fail()
@@ -155,6 +186,9 @@ func _value(depth: int) -> Variant:
 				return arr if c == "[" else dict
 			if not _eat(","):
 				return _fail()
+	if _loose and c == "&" and _i + 1 < _n and _s[_i + 1] == "\"":
+		_i += 1
+		return _string()
 	if c == "-" or (c >= "0" and c <= "9"):
 		var start := _i
 		while _i < _n and _s[_i] in "0123456789+-.eE":
@@ -173,6 +207,21 @@ func _value(depth: int) -> Variant:
 			return true
 		"false":
 			return false
+		"inf" when _loose:
+			return INF
+		"inf_neg" when _loose:
+			return -INF
+		"nan" when _loose:
+			return NAN
+		"Vector2i" when _loose:
+			var n := _numbers(2)
+			return Vector2i(int(n[0]), int(n[1])) if not _bad else null
+		"Vector2" when _loose:
+			var n := _numbers(2)
+			return Vector2(n[0], n[1]) if not _bad else null
+		"Color" when _loose:
+			var n := _numbers(4)
+			return Color(n[0], n[1], n[2], n[3]) if not _bad else null
 		"PackedStringArray":
 			var out := PackedStringArray()
 			_space()
@@ -194,6 +243,26 @@ func _value(depth: int) -> Variant:
 				if not _eat(","):
 					return _fail()
 	return _fail()
+
+
+## "(a, b, ...)" of `count` numbers, as the writer writes a vector.
+func _numbers(count: int) -> Array:
+	var out := []
+	_space()
+	if not _eat("("):
+		_bad = true
+		return [0, 0, 0, 0]
+	for k in count:
+		var v: Variant = _value(_max_depth)
+		if not (v is int or v is float):
+			_bad = true
+			return [0, 0, 0, 0]
+		out.append(v)
+		_space()
+		if not _eat(")" if k == count - 1 else ","):
+			_bad = true
+			return [0, 0, 0, 0]
+	return out
 
 
 ## A "string" with VariantParser's escapes (c_escape_multiline writes \\, \").

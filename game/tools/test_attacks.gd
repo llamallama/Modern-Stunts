@@ -22,6 +22,8 @@ func _init() -> void:
 
 	_sound2_cases()
 
+	_settings_cases()
+
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
@@ -335,3 +337,91 @@ const HOSTILE_SOUND := [
 	["SKIDTITL.KMS", 16, 255], ["SKIDTITL.KMS", 100, 128], ["ADSKIDMS.VCE", 8, 255],
 	["ADSKIDMS.VCE", 100, 255], ["SKIDSLCT.KMS", 0, 255], ["ADSKIDMS.VCE", 0, 255],
 ]
+
+
+## settings.cfg and --settings=PATH files: Objects never built, wrong types
+## and out of range values fall back to the defaults.
+func _settings_cases() -> void:
+	var g := "settings"
+	var marker := _root.path_join("settings_ran.txt")
+	var script := _root.path_join("settings_x.gd")
+	var f := FileAccess.open(script, FileAccess.WRITE)
+	f.store_string("extends RefCounted\nstatic func _static_init() -> void:\n\tFileAccess.open(\"%s\", FileAccess.WRITE).store_string(\"x\")\n" % marker)
+	f.close()
+	var hostile := {
+		"a Resource": "[sound]\nmusic=Resource(\"%s\")\n" % script,
+		"a Node": "[sound]\nmusic=Object(Node,\"name\":\"x\")\n",
+		"an Object in a plugin option": "[plugin.a]\nk=[Object(RefCounted,\"script\":Resource(\"%s\"))]\n" % script,
+		"a Resource as a dictionary key": "[plugin.a]\nk={Resource(\"%s\"): 1}\n" % script,
+		"100000 nested [": "[plugin.a]\nk=" + "[".repeat(100000),
+		"an unclosed string": "[sound]\ncard=\"ad\n",
+	}
+	for what: String in hostile:
+		var path := _root.path_join("hostile_%d.cfg" % str(what).hash())
+		var w := FileAccess.open(path, FileAccess.WRITE)
+		w.store_string(hostile[what])
+		w.close()
+		var s := GameSettings.new()
+		s.path = path
+		s.load_file()
+		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and FileAccess.file_exists(path + ".bad") and s.music() == 1 and s.sound_card() == "ad")
+
+	var wrong := _root.path_join("wrong.cfg")
+	var w2 := FileAccess.open(wrong, FileAccess.WRITE)
+	w2.store_string("[sound]\nmusic=[1]\ncard={\"a\": 1}\n[window]\nmode=[1]\nsize=Vector2i(-5, 99999999)\n[input]\nrace_accelerate=5\nrace_brake=[1, \"x\"]\n[controllers]\nbindings=5\nrumble=[1]\nlights=\"x\"\nrumble_off=7\n[plugins]\na=[1]\n[plugin.a]\nk=Vector2i(1, 2)\n")
+	w2.close()
+	var ws := GameSettings.new()
+	ws.path = wrong
+	ws.load_file()
+	_check(g, "wrong types load without a script error", FileAccess.file_exists(wrong) and not FileAccess.file_exists(wrong + ".bad"))
+	_check(g, "a wrong window size", ws.window_size() == Vector2i.ZERO and ws.window_mode() == "maximized")
+	_check(g, "wrong input bindings", ws.input_bindings("race_accelerate") == null and ws.input_bindings("race_brake") == PackedStringArray(["x"]))
+	_check(g, "wrong controller values", ws.controller_flag("rumble", true) and ws.controller_flag("lights", true) and ws.controller_bindings().is_empty())
+	_check(g, "a wrong plugin switch", ws.plugin_enabled("a", true))
+	var bound := GameSettings.new()
+	bound.path = ""
+	bound.set_controller_value("bindings", {"race_accelerate": 5, 3: ["a"], "race_brake": ["b", 1]})
+	var kept := bound.controller_bindings()
+	_check(g, "wrong saved pad bindings", kept.size() == 1 and kept["race_brake"] == ["b"])
+	var router := InputRouter.new(bound)
+	var ctl := Controllers.new(null, router, bound)
+	ctl.user_bindings["race_accelerate"] = 5
+	_check(g, "Array() of a wrong binding", ctl.bindings_of("race_accelerate", {}) is Array)
+	ctl.quit()
+	router.free()
+	var flagged := GameSettings.new()
+	flagged.path = ""
+	flagged.set_controller_value("rumble", [1])
+	flagged.set_controller_value("lights", "x")
+	var router2 := InputRouter.new(flagged)
+	var ctl2 := Controllers.new(null, router2, flagged)
+	_check(g, "bool() of a wrong rumble value", ctl2.rumble_on and ctl2.lights_on)
+	ctl2.quit()
+	router2.free()
+
+	# what the game writes still reads back
+	var good := _root.path_join("good.cfg")
+	var gs := GameSettings.new()
+	gs.path = good
+	gs.set_music(0)
+	gs.set_sound_card("mt")
+	gs.set_window("windowed", Vector2i(800, 600))
+	gs.set_input_bindings("race_brake", PackedStringArray(["Down", "S"]))
+	gs.set_plugin_enabled("a", false)
+	gs.set_plugin_option("a", "f", 0.25)
+	gs.set_plugin_option("a", "s", "x \"y\"\nz")
+	gs.set_plugin_option("a", "d", {"k": [1, 2], 3: INF})
+	gs.set_plugin_option("a", "v", Vector2(1.5, 2))
+	gs.set_plugin_option("a", "c", Color(1, 0, 0, 1))
+	gs.set_controller_value("bindings", {"race_brake": ["A", "B"]})
+	gs.set_controller_value("rumble", false)
+	gs.set_controller_value("rumble_off", ["wall"])
+	var back := GameSettings.new()
+	back.path = good
+	back.load_file()
+	var ok := back.music() == 0 and back.sound_card() == "mt" and back.window_mode() == "windowed" and back.window_size() == Vector2i(800, 600)
+	ok = ok and back.input_bindings("race_brake") == PackedStringArray(["Down", "S"]) and not back.plugin_enabled("a")
+	ok = ok and back.plugin_option("a", "f") == 0.25 and back.plugin_option("a", "s") == "x \"y\"\nz" and back.plugin_option("a", "d") == {"k": [1, 2], 3: INF}
+	ok = ok and back.plugin_option("a", "v") == Vector2(1.5, 2) and back.plugin_option("a", "c") == Color(1, 0, 0, 1)
+	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
+	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
