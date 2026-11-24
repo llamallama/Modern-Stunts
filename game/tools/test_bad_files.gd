@@ -9,7 +9,7 @@ const ARCHIVES := ["CARCOUN.RES", "CRED.RES"]
 ## A sidecar as Track.write_sidecar writes one (docs/formats.md).
 const SIDECAR := "[pieces]\n\n\"0,0\"=\"boost:pad\"\n\"3,4\"=\"boost:ramp\"\n\n[plugins]\n\nboost=\"1.2\"\n\n[options]\n\nboost={\n\"strength\": 3,\n\"names\": [\"a\", \"b\"],\n\"on\": true\n}\nlist=PackedStringArray(\"x\", \"y\")\n"
 const BROKEN_SIDECARS := ["[pieces", "key=Object(Node)", "key=Resource(\"res://x.tres\")", "k=\"open", "k=[1, 2",
-		"k={\"a\": 1", "k=[[[1]]]", "; comment\n[s]\nk=1", "[s]\nk=1e999999x", "[s]\n=1", "[s]\nk=\"\\", "[s]\nk=[1,,2]"]
+		"k={\"a\": 1", "k=[[[1]]]", "; comment\n[s]\nk=1", "# comment\n[s]\nk=1", "[s]\nk=1e999999x", "[s]\n=1", "[s]\nk=\"\\", "[s]\nk=[1,,2]"]
 
 var _rng := RandomNumberGenerator.new()
 var _bad := 0
@@ -145,6 +145,7 @@ func _init() -> void:
 	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), true)
 	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
+	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), false)
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
 	print("%d cases, %d bad" % [_cases, _bad])
@@ -872,3 +873,12 @@ func _choices_of(word: String) -> Variant:
 	var info := PluginInfo.new()
 	info.add_option("a", {"type": "choice", "choices": choices})
 	return null if info.add_option("b", {"type": "choice", "choices": [word]}) != "" else true
+
+
+## A manifest with # comments, as ConfigFile writes them; null unless every
+## value survives and a # inside a string stays.
+func _hash_comments() -> Variant:
+	var cfg: Variant = SidecarText.parse("# c\n[plugin]\nid=\"a\" # c\nname=\"#1\"\nlayers=[\"x\", # c\n\"y\"]\n", true)
+	if cfg == null or SidecarText.value(cfg, "plugin", "name", "") != "#1" or SidecarText.value(cfg, "plugin", "layers", []) != ["x", "y"]:
+		return null
+	return cfg

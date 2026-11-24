@@ -15,7 +15,7 @@ var _n := 0
 var _i := 0
 var _bad := false
 var _entries := 0
-## ; comments run to the end of the line (plugin.cfg, not the sidecars).
+## ; and # comments run to the end of the line (plugin.cfg, not the sidecars).
 var _comments := false
 ## The next backslash at or after _i, _n when there is none: one search per
 ## backslash for the whole file, so many strings stay linear.
@@ -337,7 +337,7 @@ func _space() -> void:
 	while _i < _n:
 		if _s.unicode_at(_i) <= 32:
 			_i += 1
-		elif _comments and _s[_i] == ";":
+		elif _comments and (_s[_i] == ";" or _s[_i] == "#"):
 			var nl := _s.find("\n", _i)
 			_i = _n if nl < 0 else nl + 1
 		else:
