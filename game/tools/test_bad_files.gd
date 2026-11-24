@@ -67,6 +67,7 @@ func _init() -> void:
 	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
+	_refused_files(base)
 	_seq_count_one()
 	_amplifier_cases()
 	_zero_pass_header()
@@ -446,3 +447,26 @@ func _pck_cases() -> void:
 	DirAccess.remove_absolute(pck)
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(root)
+
+
+## Readers given a file of the wrong size or text: a failure and no error.
+func _refused_files(base: String) -> void:
+	var big := base.path_join("BIG")
+	OS.execute("truncate", ["-s", "300M", big])
+	var short := base.path_join("SHORT")
+	var f := FileAccess.open(short, FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([1, 2, 3]))
+	f.close()
+	for path: String in [big, short, base.path_join("NONE")]:
+		var name := path.get_file()
+		_case("Track", "load_file of %s" % name, func() -> Variant: return Track.load_file(path), true)
+		_case("ReplayFile", "load_file of %s" % name, func() -> Variant: return ReplayFile.load_file(path), true)
+		_case("ResFile", "load_file of %s" % name, func() -> Variant: return ResFile.load_file(path), true)
+		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, true)
+		if path != short:
+			_case("SidecarText", "load_file of %s" % name, func() -> Variant: return SidecarText.load_file(path), true)
+	var bad := FileAccess.open(base.path_join("BAD.TRX"), FileAccess.WRITE)
+	bad.store_buffer(PackedByteArray([0x5B, 0xFF, 0xFE, 0x5D]))
+	bad.close()
+	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), true)
+	DirAccess.remove_absolute(big)

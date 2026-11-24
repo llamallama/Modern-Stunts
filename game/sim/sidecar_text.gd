@@ -31,7 +31,48 @@ static func load_file(path: String, comments := false) -> Variant:
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		return null
+	if not utf8_ok(bytes):
+		return null
 	return parse(bytes.get_string_from_utf8(), comments)
+
+
+## True when `b` is well-formed UTF-8 (no overlong, surrogate or >10FFFF).
+static func utf8_ok(b: PackedByteArray) -> bool:
+	var i := 0
+	var n := b.size()
+	while i < n:
+		var c := b[i]
+		if c < 0x80:
+			i += 1
+			continue
+		var need := 0
+		var low := 0x80
+		var high := 0xBF
+		if c >= 0xC2 and c <= 0xDF:
+			need = 1
+		elif c >= 0xE0 and c <= 0xEF:
+			need = 2
+			if c == 0xE0:
+				low = 0xA0
+			elif c == 0xED:
+				high = 0x9F
+		elif c >= 0xF0 and c <= 0xF4:
+			need = 3
+			if c == 0xF0:
+				low = 0x90
+			elif c == 0xF4:
+				high = 0x8F
+		else:
+			return false
+		if i + need >= n:
+			return false
+		if b[i + 1] < low or b[i + 1] > high:
+			return false
+		for k in range(2, need + 1):
+			if b[i + k] & 0xC0 != 0x80:
+				return false
+		i += need + 1
+	return true
 
 
 ## `text` as load_file reads a file.
