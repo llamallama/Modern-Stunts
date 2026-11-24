@@ -5,6 +5,8 @@ extends RefCounted
 
 const COUNT := 7
 const ENTRY_SIZE := 0x34
+## A .HIG's size; a longer file is refused unread.
+const FILE_SIZE := COUNT * ENTRY_SIZE
 const TIME := 0x32
 ## print_highscore_entry sets framespersec to 20 for the time.
 const FPS := 20
@@ -32,7 +34,7 @@ func load(file: String) -> bool:
 	highlight = 0xFF
 	order = [0, 1, 2, 3, 4, 5, 6]
 	path = file
-	var bytes := FileAccess.get_file_as_bytes(file)
+	var bytes := ResFile.read_capped(file, FILE_SIZE)
 	if bytes.size() < COUNT * ENTRY_SIZE:
 		return false
 	entries.clear()

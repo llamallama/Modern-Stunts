@@ -142,7 +142,7 @@ func _best_entry(config: Dictionary) -> PackedStringArray:
 	var path := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".hig")
 	if path == "":
 		return PackedStringArray()
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, HighScores.FILE_SIZE)
 	if bytes.size() < 7 * ENTRY_SIZE:
 		return PackedStringArray()
 	var e := bytes.slice(0, ENTRY_SIZE)

@@ -61,6 +61,19 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 	}
 }
 
+void BtoCore::stop_driver(const std::string &why) {
+	if (stopped) {
+		return;
+	}
+	stopped = true;
+	timer_callbacks.clear();
+	waiting = false;
+	pc = END;
+	if (warn) {
+		warn("The sound driver " + why + " and was stopped: no more sound.");
+	}
+}
+
 void BtoCore::error(const std::string &text) {
 	if (running) {
 		if (faulted) {
@@ -69,17 +82,8 @@ void BtoCore::error(const std::string &text) {
 		faulted = true;
 	}
 	if (stop_on_cap) {  // the sound driver: a fault stops it, as the cap does
-		if (!stopped) {
-			stopped = true;
-			timer_callbacks.clear();
-			waiting = false;
-			pc = END;
-			if (warn) {
-				std::string file = last_file.empty() ? "" : " on " + last_file;
-				warn("The sound driver failed (" + text + ")" + file +
-						" and was stopped: no more sound.");
-			}
-		}
+		std::string file = last_file.empty() ? "" : " on " + last_file;
+		stop_driver("failed (" + text + ")" + file);
 		return;
 	}
 	if (report) {
@@ -730,13 +734,7 @@ void BtoCore::run() {
 	while (pc != END && !blocked && !faulted) {
 		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 12 million
 			if (stop_on_cap) {
-				stopped = true;
-				timer_callbacks.clear();
-				waiting = false;
-				pc = END;
-				if (warn) {
-					warn("The sound driver ran too long and was stopped: no more sound.");
-				}
+				stop_driver("ran too long");
 			} else {
 				error("original routine did not finish");
 			}
