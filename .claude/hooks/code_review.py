@@ -16,6 +16,7 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 
 # options of `git merge` and `git commit` that take the next word as their value
 VALUED = {"-m", "-F", "-s", "-X", "-c", "-C", "--file", "--strategy", "--strategy-option",
@@ -51,7 +52,9 @@ standard input. Judge the approach: would the code it describes break the rules 
 it rest on an engine or API fact it has not checked?",
 }
 
-PROJECT = "Stunts Improved is a Godot 4.7 reimplementation of the game Stunts."
+PROJECT = "Stunts Improved is a Godot 4.7 reimplementation of the game Stunts. You have no tools: \
+judge from the text you are given."
+REVIEW_SECONDS = 300
 
 
 def git(cwd, *args):
@@ -62,9 +65,15 @@ def review(mode, text):
 	"""(ok, findings) from a headless Claude model; denied when it cannot run."""
 	prompt = "\n\n".join([INTRO[mode], PROJECT, RULES, ANSWER])
 	env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-	run = subprocess.run(
-		["claude", "-p", prompt, "--model", "claude-opus-5-5", "--tools", ""],
-		input=text, capture_output=True, text=True, env=env, timeout=840)
+	# outside the project, so the reviewer gets no project instructions or
+	# servers, only the prompt and the text
+	try:
+		run = subprocess.run(
+			["claude", "-p", prompt, "--model", "claude-opus-5-5", "--tools", "", "--strict-mcp-config"],
+			input=text, capture_output=True, text=True, env=env, timeout=REVIEW_SECONDS,
+			cwd=tempfile.gettempdir())
+	except subprocess.TimeoutExpired:
+		return False, "The review gave no answer within %d seconds." % REVIEW_SECONDS
 	answer = run.stdout.strip()
 	if run.returncode != 0 or not answer:
 		return False, "The review could not run: " + (run.stderr.strip() or "no answer")
