@@ -4,8 +4,6 @@ extends RefCounted
 ## run_intro_looped, run_menu in seg000.asm); idle, the menus play the demo.
 
 ## menu_buttons_x1 ...: drive, car, opponent, track, options.
-const PROBLEM_LINES := 64
-const PROBLEM_CHARS := 8192
 const BUTTONS_X1 := [105, 66, 5, 190, 255]
 const BUTTONS_X2 := [208, 107, 67, 253, 312]
 const BUTTONS_Y1 := [119, 77, 114, 76, 116]
@@ -532,8 +530,12 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
 	var lines := _problem_lines(problem)
-	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+const PROBLEM_LINES := 64
+const PROBLEM_CHARS := 8192
 
 
 ## The problem text's first PROBLEM_LINES lines (of its first PROBLEM_CHARS
@@ -556,12 +558,18 @@ func _problem_lines(problem: String) -> PackedStringArray:
 
 ## `lines` as dialog text, each ending in "]": those that fit on screen beside
 ## `fixed` pixels of box, the last then counting the rest.
-func _fit_lines(lines: PackedStringArray, fixed: int) -> String:
+func _fit_lines(lines: PackedStringArray, fixed: int, total := -1) -> String:
 	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
+	return fit_room(lines, room, total)
+
+
+## `lines` cut to `room` rows; `total` (if more than lines) counts the rest.
+static func fit_room(lines: PackedStringArray, room: int, total := -1) -> String:
+	var count := maxi(total, lines.size())
 	var shown := lines
-	if lines.size() > room:
+	if count > room:
 		shown = lines.slice(0, room - 1)
-		shown.append("and %d more" % (lines.size() - room + 1))
+		shown.append("and %d more" % (count - room + 1))
 	return "]".join(shown) + "]"
 
 
@@ -606,7 +614,7 @@ func track_refused(track: Track) -> bool:
 	if problem.is_empty():
 		return false
 	var lines := _problem_lines(problem)
-	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
