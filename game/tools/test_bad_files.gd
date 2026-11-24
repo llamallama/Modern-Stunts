@@ -68,6 +68,7 @@ func _init() -> void:
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
 	_refused_files(base)
+	await _long_texts()
 	_seq_count_one()
 	_amplifier_cases()
 	_zero_pass_header()
@@ -164,6 +165,12 @@ func _reader2_files() -> void:
 		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
 			var info := PluginInfo.read(cfg, "x")
 			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+	var long := FileAccess.open(cfg, FileAccess.WRITE)
+	long.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\nname=\"%s\"\n" % "x".repeat(900000))
+	long.close()
+	_case("PluginInfo", "a 900000 character name", func() -> Variant:
+		var info := PluginInfo.read(cfg, "x")
+		return null if info.name.length() > PluginInfo.MAX_NAME else info, false)
 	DirAccess.remove_absolute(cfg)
 	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
 
@@ -692,3 +699,36 @@ func _default_on_info(value: String) -> Variant:
 	var info := PluginInfo.read(path, "user://bad_cfg")
 	DirAccess.remove_absolute(path)
 	return info
+
+
+## A 640 KB text through the opponent wrap, the description lines, a dialog and
+## a plugin.cfg choice list: each returns within LIMIT_MS.
+func _long_texts() -> void:
+	var font := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
+	var word := "w".repeat(Pack.MAX_SIZE)
+	_case("EvalScreen", "a 640000 character opponent word", func() -> Variant: return EvalScreen.wrap_words([word, word, word], font, 200), false)
+	_case("Menus", "a 640000 character description", func() -> Variant: return Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)), false)
+	var start := Time.get_ticks_msec()
+	await _dialog_of(font, word)
+	_cases += 1
+	if Time.get_ticks_msec() - start > LIMIT_MS:
+		print("FAIL Dialog, a 640000 character line: %d ms" % (Time.get_ticks_msec() - start))
+		_bad += 1
+	_case("PluginInfo", "2000 choices and a 640000 character one", func() -> Variant: return _choices_of(word), true)
+
+
+func _dialog_of(font: GameFont, text: String) -> int:
+	var screen := MenuScreen.new()
+	screen.font = font
+	screen.input = InputRouter.new()
+	return await Dialog.show(screen, 0, false, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+## null when the long choice is refused, as it must be.
+func _choices_of(word: String) -> Variant:
+	var choices := []
+	for i in 2000:
+		choices.append("c%d" % i)
+	var info := PluginInfo.new()
+	info.add_option("a", {"type": "choice", "choices": choices})
+	return null if info.add_option("b", {"type": "choice", "choices": [word]}) != "" else true

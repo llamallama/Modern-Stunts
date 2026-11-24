@@ -16,8 +16,8 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
 | `id` | Yes | | Letters, digits, `_`, `-` and `.`, starting with a letter or a digit. Unique among the plugins found: the first one found keeps it. It names the settings section `[plugin.<id>]` and the data folder `user://plugin_data/<id>/`. |
-| `name` | | The id | Shown on the Plugins page. |
-| `version` | | `""` | Any text. Replays and `.TRX` tracks made with a sim or track plugin record it. The game refuses them when another version runs. |
+| `name` | | The id | Shown on the Plugins page. At most 64 characters; more are cut. |
+| `version` | | `""` | Any text of at most 32 characters (more are cut). Replays and `.TRX` tracks made with a sim or track plugin record it. The game refuses them when another version runs. |
 | `api` | Yes | | The plugin API version the plugin was written for, as a whole number or a string of one, such as `"1"` (any other value, or one over 2^50, counts as 0, so the plugin does not load). The game loads plugins from `PluginHost.API_OLDEST` to `API_VERSION`, both 1. |
 | `entry` | Yes | | The entry script, a `.gd` file relative to the folder of `plugin.cfg`. It must extend `StuntsPlugin`. |
 | `layers` | | `[]` | What the plugin touches, from `input`, `menu`, `data`, `view`, `sound`, `sim` and `track`. Only `sim` and `track` change what the game does. A plugin with either counts for replays: replays record its id and version, its options are race options by default, and it switches only outside a race. A race with a `sim` plugin on never enters the high score tables. A plugin also counts as a sim plugin, whatever its layers, once it registers something that changes the race ([simulation.md](simulation.md)). The other layers are labels. A warning at load names a plugin that changes the race or adds track pieces while it loads but names neither `sim` nor `track`, and an unknown layer. |
@@ -25,7 +25,7 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `depends` | | `[]` | Ids of plugins it needs. It loads after them, and not at all without them. Switching one of them off switches this plugin off first. |
 | `after` | | `[]` | Ids it loads after when they are on. This sets the order only. |
 | `before` | | `[]` | Ids it loads before when they are on. This sets the order only. |
-| `description` | | `""` | One line about the plugin. |
+| `description` | | `""` | One line about the plugin, at most 256 characters (more are cut). |
 | `default_on` | | `true` | With `false`, a plugin found stays off until the player switches it on on the Plugins page. Every shipped plugin but `wide_dash` sets it. |
 | `takes_over` | | `{}` | Settings of an older plugin to take over once. See [takes_over](#takes_over). |
 | `data` | | `[]` | Folders of game files put above the original's, relative to the folder of `plugin.cfg` ([data-and-services.md](data-and-services.md)). |
@@ -89,7 +89,7 @@ or off. The game then removes the old keys, so the copy happens once.
 ## [options]
 
 Each key is an option: a Dictionary with `type`, `label` and `default`. `label` defaults to the
-key. The plugin's settings screen shows the options in the order written.
+key and has at most 64 characters (more are cut). The plugin's settings screen shows the options in the order written.
 
 ```ini
 [options]
@@ -102,7 +102,7 @@ look={"type": "choice", "label": "Puddles", "choices": ["Dark", "Light"], "defau
 | Type | Keys | Default when `default` is missing |
 |---|---|---|
 | `"bool"` | `default`: true or false | false. A default that is not true or false leaves the option out. |
-| `"choice"` | `choices`: a list of texts. `default`: one of them. The value is the text. | The first choice. A default not among the choices also becomes the first choice. |
+| `"choice"` | `choices`: a list of texts of at most 64 characters each, at most 256 (more are left off). `default`: one of them. The value is the text. | The first choice. A default not among the choices also becomes the first choice. |
 | `"int"` | `min` and `max`: whole numbers (or their text) up to 2^50, min <= max. `step`: a whole number, default 1. `default`: in the range. | `min`. A default out of range is clamped. |
 
 The optional `race` key, true or false, says whether the option changes the race. Without it, every
@@ -112,7 +112,7 @@ layer, a sim reason, or track pieces. The game records a race option's value in 
 ([options.md](options.md)).
 
 The game leaves out an option it cannot read, with a warning. Examples are an option without a
-type, a choice without choices, an int without `min` and `max` or with a `step` that is no whole number, and a bool or `race` that is not
+type, a choice without choices, an int without `min` and `max` or with a `step` that is no whole number, a choice over 64 characters, and a bool or `race` that is not
 true or false. A plugin can also declare options from code with `declare_option`.
 
 Keys and controller buttons are not options. A plugin adds an action ([input.md](input.md)), and the
