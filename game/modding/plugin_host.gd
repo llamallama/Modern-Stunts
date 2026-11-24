@@ -1032,8 +1032,8 @@ static func utf8_ok(raw: PackedByteArray) -> bool:
 	return true
 
 
-## The entries of a .zip as Godot mounts it, read strictly: null unless the end
-## record, every central entry and its local header agree and nothing is odd.
+## A .zip's entries as Godot mounts it, read strictly: null unless the end
+## record, each central entry and its local header agree. Tail bytes are fine.
 static func zip_files(file: String) -> Variant:
 	var f := FileAccess.open(file, FileAccess.READ)
 	if f == null:
@@ -1055,7 +1055,7 @@ static func zip_files(file: String) -> Variant:
 			end = i
 		elif sig == 0x07064b50 or sig == 0x06064b50:
 			return null  # the zip64 records Godot would follow
-	if end < 0 or end + 22 > span or end + 22 + tail.decode_u16(end + 20) != span:
+	if end < 0 or end + 22 > span or end + 22 + tail.decode_u16(end + 20) > span:
 		return null
 	var count := tail.decode_u16(end + 10)
 	var cd_size := tail.decode_u32(end + 12)
