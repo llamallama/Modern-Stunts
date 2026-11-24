@@ -850,7 +850,32 @@ const HOSTILE_SOUND := [
 
 ## settings.cfg and --settings=PATH files: Objects never built (that key is
 ## dropped), wrong types and out of range values fall back to the defaults.
+var _warns: EngineWarnings
+
+
+## Counts warnings the engine itself logs (not push_warning from scripts).
+class EngineWarnings:
+	extends Logger
+	var n := 0
+	var _lock := Mutex.new()
+
+	func _log_error(_f: String, file: String, _l: int, _c: String, _r: String,
+			_e: bool, error_type: int, _b: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING and not file.ends_with("variant_utility.cpp"):
+			_lock.lock()
+			n += 1
+			_lock.unlock()
+
+
 func _settings_cases() -> void:
+	_warns = EngineWarnings.new()
+	OS.add_logger(_warns)
+	_settings_cases_run()
+	OS.remove_logger(_warns)
+	_check("settings", "no engine warning logged while the reader ran", _warns.n == 0)
+
+
+func _settings_cases_run() -> void:
 	var g := "settings"
 	var marker := _root.path_join("settings_ran.txt")
 	var script := _root.path_join("settings_x.gd")
@@ -1179,6 +1204,22 @@ func _settings_damage_cases(g: String) -> void:
 		var timed: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + text + "\nafter=7\n")
 		var took := Time.get_ticks_msec() - started
 		_check(g, "a %d byte file of %s lines reads in %d ms" % [text.length(), name, took], timed is Dictionary and took < 2000)
+	var huge := {
+		"k=1e999": "k=1e999\n".repeat(1000000),
+		"k=[1e999]": "k=[1e999]\n".repeat(800000),
+		"k=Vector2(1e999, 1)": "k=Vector2(1e999, 1)\n".repeat(400000),
+		"k=-1e-999": "k=-1e-999\n".repeat(800000),
+		"k=0.1e99999999999": "k=0.1e99999999999\n".repeat(400000),
+	}
+	for name: String in huge:
+		var before := _warns.n
+		var started := Time.get_ticks_msec()
+		var hr: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + huge[name] + "after=7\n")
+		var took := Time.get_ticks_msec() - started
+		var kept: bool = hr is Dictionary and not hr.get("plugin.a", {}).has("k")
+		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < 2000 and _warns.n == before)
+	var fl: Variant = SettingsText.parse("[s]\na=inf\nb=inf_neg\nc=nan\nd=1e+300\ne=-2.5e-05\n")
+	_check(g, "inf, nan and in-range exponents still read", fl is Dictionary and fl["s"].size() == 5 and is_nan(fl["s"]["c"]) and fl["s"]["d"] == 1e300)
 
 
 ## Refused files report with a warning, never an engine error, and a file

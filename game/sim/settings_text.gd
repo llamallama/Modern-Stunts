@@ -258,7 +258,26 @@ func _number() -> String:
 	var t := _s.substr(start, _i - start)
 	if t.is_valid_int():
 		return "int" if t.length() < 19 or _fits_int64(t) else ""
-	return "float" if t.is_valid_float() else ""
+	return "float" if t.is_valid_float() and _in_range(t) else ""
+
+
+## False for a literal the engine's strtod would log an exponent warning for.
+func _in_range(t: String) -> bool:
+	var e := t.to_lower().find("e")
+	var man := t if e < 0 else t.substr(0, e)
+	var ex := 0
+	if e >= 0:
+		var xs := t.substr(e + 1).lstrip("+-")
+		if xs.length() > 4:
+			return false
+		ex = int(t.substr(e + 1))
+	var dot := man.find(".")
+	var whole := (man if dot < 0 else man.substr(0, dot)).lstrip("+-").lstrip("0")
+	var eff := ex + whole.length() - 1
+	if dot >= 0 and whole.is_empty():
+		var frac := man.substr(dot + 1)
+		eff = ex - (frac.length() - frac.lstrip("0").length()) - 1
+	return abs(ex) <= 300 and eff <= 308 and eff >= -307
 
 
 func _container(open: int, depth: int) -> String:

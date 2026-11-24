@@ -154,7 +154,7 @@ func _settings_cases() -> void:
 	# a value the engine would log, change or follow with junk costs its key only
 	var tail := "\nafter=7\n\"key with space\"=1\n\"a=b\"=3\n\u043a\u043b=\"\u044f\"\n"
 	for v: String in ["Array[int]([\"x\"])", "Dictionary[int, String]({\"a\": 1})", "Array[Vector2]([1])",
-			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)",
+			"Array[String]([1])", "Array[int]([1.5])", "Array[float]([true])", "PackedByteArray(1e999)", "1e999", "[1e999]", "Vector2(1e999, 1)", "-1e-999",
 			"Vector2(1,2)Object(Node)", "\"x\" Object(Node)", "{\n\"a\": Object(Node),\n\"b\": 1\n}",
 			"[1, 2", "Array[Node]([])", "Array(Object(Node))"]:
 		var w := FileAccess.open(path, FileAccess.WRITE)
