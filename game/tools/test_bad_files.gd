@@ -976,6 +976,11 @@ func _zip_folder_case() -> void:
 			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/SUB.RES/" + f))
 		GameFiles.clear_plugins()
 		return out if n == 2 and out.size() == 8 else null, false)
+	_case("add_folder", "the plugin folder itself", func() -> Variant:
+		var a := GameFiles.add_folder(info, "res://plugins/zb", true)
+		var b := GameFiles.add_folder(info, "res://plugins/zb/.", true)
+		GameFiles.clear_plugins()
+		return a if a == 2 and b == 2 else null, false)
 
 
 ## Readers of plugin paths given a phantom, a folder or an unclean path.
@@ -1141,7 +1146,12 @@ func _text_cases() -> void:
 	for want: String in ["a/", "./a", "a//", "a/./"]:
 		pinfo = _info_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [want, want])
 		_expect("data folder %s loads as a" % want, pinfo.problem == "" and pinfo.data == PackedStringArray(["a"]) and pinfo.data_below == PackedStringArray(["a"]))
-	for bad: String in ["../a", "/a", "res://a", "a\\\\b", "", "./", "a/../b", ".."]:
+	for here: String in [".", "./", "a/..", "./a/..", "a/../"]:
+		pinfo = _info_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [here, here])
+		_expect("data folder %s is the plugin folder" % here, pinfo.problem == "" and pinfo.data == PackedStringArray(["."]) and pinfo.data_below == PackedStringArray(["."]))
+	pinfo = _info_of("data=[\"a/../b\"]\n")
+	_expect("data folder a/../b loads as b", pinfo.problem == "" and pinfo.data == PackedStringArray(["b"]))
+	for bad: String in ["../a", "/", "/a", "res://a", "a\\\\b", "", "a/../..", "..", "../"]:
 		pinfo = _info_of("data=[\"%s\"]\n" % bad)
 		_expect("data folder %s stays refused" % bad.c_escape(), pinfo.problem != "")
 	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)
