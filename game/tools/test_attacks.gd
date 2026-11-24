@@ -197,6 +197,19 @@ func _link_cases() -> void:
 	var more := Menus.fit_room(Menus.bounded_lines("\n".join(many)), 5, 100)
 	_check("refusal", "the more count covers every line", more.ends_with("and 96 more]"))
 	_check("refusal", "a short list shows all lines", Menus.fit_room(PackedStringArray(["a", "b"]), 5) == "a]b]")
+	var long_line := "L".repeat(9000)
+	var mixed := [long_line]
+	for i in 99:
+		mixed.append("s%d" % i)
+	var mixed_text := "\n".join(mixed)
+	var mixed_out := Menus.fit_room(Menus.bounded_lines(mixed_text), 16, mixed_text.count("\n") + 1)
+	_check("refusal", "one long line then 99 short shows main's 15 lines", mixed_out.count("]") == 16 and mixed_out.ends_with("and 85 more]") and mixed_out.begins_with("L".repeat(38) + "]s0]"))
+	var tens := [long_line, long_line, long_line, long_line, long_line, long_line, long_line, long_line, long_line, long_line]
+	var tens_text := "\n".join(tens)
+	var tens_out := Menus.fit_room(Menus.bounded_lines(tens_text), 16, tens_text.count("\n") + 1)
+	_check("refusal", "ten long lines all show", tens_out.count("]") == 10 and not tens_out.contains("more"))
+	_check("refusal", "a trailing newline gives an empty last line", Menus.bounded_lines("a\n") == PackedStringArray(["a", ""]))
+	_check("refusal", "an empty text is one empty line", Menus.bounded_lines("") == PackedStringArray([""]))
 	var settings := GameSettings.new()
 	settings.path = dir.path_join("settings.cfg")
 	_put(settings.path + ".tmp", "")

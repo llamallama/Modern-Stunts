@@ -535,24 +535,28 @@ func _refuse(problem: String) -> void:
 
 
 const PROBLEM_LINES := 64
-const PROBLEM_CHARS := 8192
+const PROBLEM_LINE_CHARS := 38
 
 
-## The problem text's first PROBLEM_LINES lines (of its first PROBLEM_CHARS
-## characters); a sidecar can make the text huge.
+## The problem text's first PROBLEM_LINES lines, each cut to what shows; a
+## sidecar can make the text huge, so the rest is never split.
 static func bounded_lines(problem: String) -> PackedStringArray:
 	var lines := PackedStringArray()
-	for line in problem.left(PROBLEM_CHARS).split("\n"):
-		if lines.size() >= PROBLEM_LINES:
+	var at := 0
+	while lines.size() < PROBLEM_LINES:
+		var end := problem.find("\n", at)
+		var stop := problem.length() if end < 0 else end
+		lines.append(problem.substr(at, mini(stop - at, PROBLEM_LINE_CHARS)))
+		if end < 0:
 			break
-		lines.append(line)
+		at = end + 1
 	return lines
 
 
 func _problem_lines(problem: String) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for line in bounded_lines(problem):
-		lines.append(PluginsPage.fit(screen.font, line.left(38)))
+		lines.append(PluginsPage.fit(screen.font, line))
 	return lines
 
 
