@@ -20,6 +20,8 @@ func _init() -> void:
 	_sound_cases()
 	_flag_cases()
 
+	_sound2_cases()
+
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
@@ -280,3 +282,56 @@ func _flag_cases() -> void:
 	var zl: Variant = PluginHost.archive_files(zip)
 	_check(g, "a .zip with plugins/new/ and plugins/NEW/", zl != null and PluginHost.archive_problem(zl) != "")
 	_check(g, "folders differing in case, as a listing", PluginHost.archive_problem(PackedStringArray(["plugins/new/", "plugins/NEW/"])) != "")
+
+
+## Songs and voices that make the driver read or write outside its memory: it
+## stops with a warning, no engine error.
+func _sound2_cases() -> void:
+	var g := "sound2"
+	var data := OS.get_environment("STUNTS_DIR")
+	var dir := _root.path_join("sound2")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name in ["AD15.DRV", "ADSKIDMS.VCE", "SKIDSLCT.KMS", "SKIDTITL.KMS"]:
+		var bytes := FileAccess.get_file_as_bytes(data.path_join(name))
+		var f := FileAccess.open(dir.path_join(name), FileAccess.WRITE)
+		f.store_buffer(bytes)
+		f.close()
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var stopped := 0
+		for hostile in HOSTILE_SOUND:
+			var file: String = hostile[0]
+			var path := dir.path_join(file)
+			var good := FileAccess.get_file_as_bytes(data.path_join(file))
+			var bad := good.duplicate()
+			for i in range(int(hostile[1]), bad.size()):
+				bad[i] = int(hostile[2])
+			var w := FileAccess.open(path, FileAccess.WRITE)
+			w.store_buffer(bad)
+			w.close()
+			var sound := Sound.new(dir, kind)
+			var errors := errors_logged()
+			if sound.ok:
+				sound.play_song("skidslct" if file.ends_with(".VCE") else file.get_basename(), "ADSKIDMS.VCE", "SLCT")
+				for tick in 20:
+					sound.render(500)
+				if sound._m.stopped():
+					stopped += 1
+			print("%s %s from %d with %d: stopped %s" % [kind, file, hostile[1], hostile[2], sound.ok and sound._m.stopped()])
+			_check(g, "%s %s filled from %d with %d, no engine error" % [kind, file, hostile[1], hostile[2]], errors_logged() == errors)
+			var r := FileAccess.open(path, FileAccess.WRITE)
+			r.store_buffer(good)
+			r.close()
+		_check(g, "%s some hostile file stopped the driver" % kind, stopped > 0)
+	var fine := Sound.new(dir, Sound.NATIVE if ClassDB.class_exists("NativeSound") else Sound.GD)
+	_check(g, "the original files still play", fine.ok and not fine._m.stopped())
+
+
+## [file, first byte overwritten, value] of the hostile sound files.
+const HOSTILE_SOUND := [
+	["SKIDSLCT.KMS", 16, 255], ["SKIDSLCT.KMS", 16, 127], ["SKIDSLCT.KMS", 100, 255],
+	["SKIDTITL.KMS", 16, 255], ["SKIDTITL.KMS", 100, 128], ["ADSKIDMS.VCE", 8, 255],
+	["ADSKIDMS.VCE", 100, 255], ["SKIDSLCT.KMS", 0, 255], ["ADSKIDMS.VCE", 0, 255],
+]
