@@ -282,9 +282,8 @@ static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	return v if takes_value(spec, v) else spec.get("default")
 
 
-## The folders written plainly (trailing slashes and "./" dropped; the plugin
-## folder itself is "."), or null when one is empty, climbs above the plugin
-## folder, has a scheme or a backslash, or starts at "/".
+## Folders written plainly ("." is the plugin folder), or null when one is
+## empty, climbs above it, has a scheme or backslash, or starts at "/".
 static func _clean_folders(folders: PackedStringArray) -> Variant:
 	var out := PackedStringArray()
 	for f in folders:

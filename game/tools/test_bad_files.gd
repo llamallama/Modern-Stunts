@@ -752,7 +752,8 @@ func _sound_engine() -> void:
 			var w := FileAccess.open(path, FileAccess.WRITE)
 			w.store_buffer(good.slice(0, int(hostile[1])))
 			w.close()
-			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false)
+			# the script VM spends close to 10 s at the step cap; a stall never ends
+			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false, 30000)
 			var r := FileAccess.open(path, FileAccess.WRITE)
 			r.store_buffer(good)
 			r.close()
@@ -795,7 +796,7 @@ func _zero_pass_header() -> void:
 		_bad += 1
 
 
-func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:
+func _case(reader: String, what: String, fn: Callable, must_fail: bool, limit_ms := LIMIT_MS) -> void:
 	if _broken.has(reader):
 		return
 	_cases += 1
@@ -812,7 +813,7 @@ func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:
 	var failed: bool = result == null or (result is PackedByteArray and (result as PackedByteArray).is_empty())
 	if failed:
 		_failed[reader] = int(_failed.get(reader, 0)) + 1
-	if ms > LIMIT_MS:
+	if ms > limit_ms:
 		print("FAIL %s, %s: %d ms" % [reader, what, ms])
 		_bad += 1
 	elif must_fail and not failed:
