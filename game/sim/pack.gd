@@ -7,9 +7,11 @@ extends RefCounted
 ## A stated size above DOS's 640 KB, which the original could never allocate.
 const MAX_SIZE := 0xA0000
 
-## Bytes all passes of one file may state, walk or expand: real files stay
-## under 160 KB.
+## Bytes all passes of one file may state: real files stay under 160 KB.
 const MAX_WORK := MAX_SIZE * 2
+
+## Sequence input plus output over all passes: two passes at DOS's limit.
+const MAX_SEQ_WORK := MAX_SIZE * 4
 
 
 ## Empty on failure: every empty return below is input the original would read
@@ -23,7 +25,7 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 		passes = src[0] & 0x7f
 		pos = 4
 	var data := src.slice(pos)
-	var work := [0]  # a cell the passes charge their sequence work to
+	var work := [0, 0]  # stated sizes, then sequence work
 	for _p in maxi(passes, 1):  # the asm's do-while runs at least once
 		if data.size() < 4 or _size(data) > MAX_SIZE:  # type byte and 24-bit size
 			return PackedByteArray()
@@ -35,8 +37,6 @@ static func unpack(src: PackedByteArray) -> PackedByteArray:
 			2: data = _vle(data)
 			_:
 				return PackedByteArray()
-		if work[0] > MAX_WORK:
-			return PackedByteArray()
 	return data
 
 
@@ -70,7 +70,9 @@ static func _rle(data: PackedByteArray, work: Array) -> PackedByteArray:
 		src = _rle_seq(data, pos, srclen, _at(data, base + 6))  # escapes + 1, read whatever esclen is
 		if src.is_empty() and srclen > 0:
 			return PackedByteArray()
-		work[0] += srclen + src.size()
+		work[1] += srclen + src.size()
+		if work[1] > MAX_SEQ_WORK:
+			return PackedByteArray()
 		pos = 0
 
 	var out := PackedByteArray()

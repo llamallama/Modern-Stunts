@@ -40,7 +40,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 		src += 4
 	else:
 		passes = 1
-	var work := [0]  # a cell the passes charge their sequence work to
+	var work := [0, 0]  # stated sizes, then sequence work
 	while passes > 0:
 		var length: int
 		match buf[src]:
@@ -50,7 +50,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 				length = _vle(buf, src)
 			_:
 				return PackedByteArray()
-		work[0] += maxi(length, 0)
+		work[0] += length
 		if length < 0 or work[0] > Pack.MAX_WORK:
 			return PackedByteArray()
 		passes -= 1
@@ -107,8 +107,8 @@ static func _rle(buf: PackedByteArray, src: int, decomp: int, work: Array) -> in
 		lookup[_byte(buf, escapes + i)] = i + 1
 	if not skip_seq:
 		var seq_len := _rle_seq(buf, src, 0, srclen, _byte(buf, escapes + 1))
-		work[0] += srclen + seq_len
-		if work[0] > Pack.MAX_WORK:
+		work[1] += srclen + seq_len
+		if work[1] > Pack.MAX_SEQ_WORK:
 			return -1
 		src = _relocate(buf, decomp, seq_len)
 		if src < 0:

@@ -161,6 +161,16 @@ func _readers3_cases() -> void:
 	var seq := _seq_chain(40000)
 	_case("Pack", "nested sequence expansions", func() -> Variant: return Pack.unpack(seq), true)
 	_case("PackLayout", "nested sequence expansions", func() -> Variant: return PackLayout.unpack_with_tail(seq, 0), true)
+	var one := _plain_rle(Pack.MAX_SIZE)
+	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
+	_cases += 1
+	if Pack.unpack(one).size() != Pack.MAX_SIZE or PackLayout.unpack_with_tail(one, 0).size() < Pack.MAX_SIZE:
+		print("FAIL Pack: one plain RLE pass of 640 KB is refused")
+		_bad += 1
+	_cases += 1
+	if Pack.unpack(two).size() != Pack.MAX_SIZE - 24 or PackLayout.unpack_with_tail(two, 0).size() < Pack.MAX_SIZE - 24:
+		print("FAIL Pack: two RLE passes at 640 KB are refused")
+		_bad += 1
 	var small := _nested_passes(5, 1000)
 	_cases += 1
 	if Pack.unpack(small).size() != 1000 or PackLayout.unpack_with_tail(small, 0).size() < 1000:
@@ -204,6 +214,26 @@ func _readers3_cases() -> void:
 			print("FAIL HighScores: a %d byte .HIG is refused" % size)
 			_bad += 1
 	_case("HighScores", "a 363 byte .HIG", func() -> Variant: return true if HighScores.new().load(_hig_file(base, 363)) else null, true)
+
+
+## One RLE pass with the sequence stage on that saves nothing.
+func _plain_rle(size: int) -> PackedByteArray:
+	var raw := PackedByteArray([1, size & 255, (size >> 8) & 255, size >> 16])
+	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFE, 0xFD]))
+	var body := PackedByteArray()
+	body.resize(size)
+	for i in size:
+		body[i] = i % 200
+	return raw + body
+
+
+## A literal RLE pass (sequence stage on) holding `inner`: two passes.
+func _wrapped_rle(inner: PackedByteArray) -> PackedByteArray:
+	var size := inner.size()
+	var fin := inner[1] | (inner[2] << 8) | (inner[3] << 16)
+	var raw := PackedByteArray([0x82, fin & 255, (fin >> 8) & 255, fin >> 16, 1, size & 255, (size >> 8) & 255, size >> 16])
+	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFC, 0xFB]))
+	return raw + inner
 
 
 ## Nested RLE passes whose sequence stream expands about 10 KB into about

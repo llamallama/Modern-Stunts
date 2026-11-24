@@ -134,6 +134,12 @@ func _readers3_cases() -> void:
 	_check("readers3", "Pack: nested sequence expansions", Pack.unpack(seq).is_empty())
 	_check("readers3", "PackLayout: nested sequence expansions", PackLayout.unpack_with_tail(seq, 0).is_empty())
 	_check("readers3", "the sequence expansions took over 10 s", Time.get_ticks_msec() - t <= 10000)
+	var one := _plain_rle(Pack.MAX_SIZE)
+	_check("readers3", "Pack: one plain RLE pass of 640 KB reads", Pack.unpack(one).size() == Pack.MAX_SIZE)
+	_check("readers3", "PackLayout: one plain RLE pass of 640 KB reads", PackLayout.unpack_with_tail(one, 0).size() >= Pack.MAX_SIZE)
+	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
+	_check("readers3", "Pack: two RLE passes at 640 KB read", Pack.unpack(two).size() == Pack.MAX_SIZE - 24)
+	_check("readers3", "PackLayout: two RLE passes at 640 KB read", PackLayout.unpack_with_tail(two, 0).size() >= Pack.MAX_SIZE - 24)
 	_check("readers3", "Pack: five small passes", Pack.unpack(_nested_passes(5, 1000)).size() == 1000)
 	var crack := WindscreenCrack.new()
 	for i in 1000:
@@ -166,6 +172,26 @@ func _readers3_cases() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(_hig_file(base, 365)))
 	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(_hig_file(base, 363)))
+
+
+## One RLE pass with the sequence stage on that saves nothing.
+func _plain_rle(size: int) -> PackedByteArray:
+	var raw := PackedByteArray([1, size & 255, (size >> 8) & 255, size >> 16])
+	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFE, 0xFD]))
+	var body := PackedByteArray()
+	body.resize(size)
+	for i in size:
+		body[i] = i % 200
+	return raw + body
+
+
+## A literal RLE pass (sequence stage on) holding `inner`: two passes.
+func _wrapped_rle(inner: PackedByteArray) -> PackedByteArray:
+	var size := inner.size()
+	var fin := inner[1] | (inner[2] << 8) | (inner[3] << 16)
+	var raw := PackedByteArray([0x82, fin & 255, (fin >> 8) & 255, fin >> 16, 1, size & 255, (size >> 8) & 255, size >> 16])
+	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFC, 0xFB]))
+	return raw + inner
 
 
 ## Nested RLE passes whose sequence stream expands about 10 KB into about
