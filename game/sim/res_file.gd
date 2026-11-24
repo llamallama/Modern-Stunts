@@ -85,10 +85,12 @@ static func parse(data: PackedByteArray) -> ResFile:
 	for i in count:
 		var start: int = offsets[i]
 		if not res.chunks.has(ids[i]):  # the first of a repeated id, as the asm
-			var stop := mini(dataoffset + upper[start], data.size())
-			if dataoffset + start > stop:  # an offset past the archive
+			var from := dataoffset + start
+			var to := mini(dataoffset + upper[start], data.size())
+			if from > dataoffset + upper[start] or from > data.size():  # past the stated or real end
+				push_warning("ResFile: chunk %s lies outside the archive; refused." % ids[i])
 				return null
-			var chunk := data.slice(dataoffset + start, stop)
+			var chunk := data.slice(from, to)
 			copied += chunk.size()
 			if copied > budget:
 				return null

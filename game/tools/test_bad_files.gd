@@ -108,6 +108,10 @@ func _init() -> void:
 	_reader2_files()
 	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
 	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
+	_case("ReplayFile", "64 action names", func() -> Variant: return _names_sidecar(64), true)
+	_case("ReplayFile", "63 action names", func() -> Variant: return _names_sidecar(63), false)
+	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), true)
+	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
 	for reader in _failed:
 		print("%s: %d cases came back as failure" % [reader, _failed[reader]])
@@ -565,3 +569,39 @@ func _refused_files(base: String) -> void:
 	bad.close()
 	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), true)
 	DirAccess.remove_absolute(big)
+
+
+## The replay whose sidecar lists `count` action names; null when refused.
+func _names_sidecar(count: int) -> Variant:
+	var path := "user://bad_names.rpl"
+	var list := PackedStringArray()
+	for i in count:
+		list.append("\"a%d\"" % i)
+	var f := FileAccess.open(ReplayFile.sidecar_path(path), FileAccess.WRITE)
+	f.store_string("[sidecar]\nformat=1\n[actions]\nnames=PackedStringArray(%s)\n" % ", ".join(list))
+	f.close()
+	var replay := ReplayFile.new()
+	replay.read_sidecar(path)
+	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
+	return null if replay.action_names.is_empty() else replay
+
+
+## An archive stating less than its real length with a chunk past that end.
+func _short_size_archive() -> PackedByteArray:
+	var arc := PackedByteArray()
+	arc.resize(114)
+	arc.encode_u32(0, 24)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 50)
+	return arc
+
+
+func _default_on_info(value: String) -> Variant:
+	var path := "user://bad_cfg/plugin.cfg"
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\ndefault_on=%s\n" % value)
+	f.close()
+	var info := PluginInfo.read(path, "user://bad_cfg")
+	DirAccess.remove_absolute(path)
+	return info

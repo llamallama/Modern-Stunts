@@ -26,6 +26,7 @@ func _init() -> void:
 
 	_sound3_cases()
 	_refusal_cases()
+	_replay2_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -903,3 +904,62 @@ func _bytes_file(path: String, size: int) -> String:
 	f.store_buffer(b)
 	f.close()
 	return path
+
+
+## Sidecars with too many or repeated action names, archives whose stated
+## size disagrees with the real one, and a manifest with a non-bool default_on.
+func _replay2_cases() -> void:
+	var g := "replay2"
+	var dir := _root.path_join("replay2")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var rpl := dir.path_join("A.RPL")
+	var names := ["[sidecar]\nformat=1\n[plugins]\nboost=\"1\"\n[actions]\nnames=PackedStringArray(%s)\n"]
+	var many := PackedStringArray()
+	for i in 90000:
+		many.append("\"a%d\"" % i)
+	var cases := {
+		"90000 action names": ", ".join(many),
+		"64 action names": ", ".join(many.slice(0, 64)),
+		"a name twice": "\"a\", \"b\", \"a\"",
+	}
+	for what: String in cases:
+		var f := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
+		f.store_string(names[0] % cases[what])
+		f.close()
+		var replay := ReplayFile.new()
+		replay.frames = 1410
+		var t := Time.get_ticks_msec()
+		var errors := errors_logged()
+		replay.read_sidecar(rpl)
+		_check(g, "a sidecar with " + what, replay.plugins.has("?") and replay.action_names.is_empty()
+				and errors_logged() == errors and Time.get_ticks_msec() - t < 1000)
+	var ok := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
+	ok.store_string(names[0] % ", ".join(many.slice(0, 63)))
+	ok.close()
+	var fine := ReplayFile.new()
+	fine.frames = 2
+	fine.read_sidecar(rpl)
+	_check(g, "63 action names are still kept", fine.action_names.size() == 63)
+	# stated size smaller than the real length, a chunk between the two
+	var arc := PackedByteArray()
+	arc.resize(6 + 8 + 100)
+	arc.encode_u32(0, 6 + 8 + 10)
+	arc.encode_u16(4, 1)
+	arc.encode_u32(10, 50)
+	var errors := errors_logged()
+	_check(g, "an archive with a chunk past its stated end", ResFile.parse(arc) == null and errors_logged() == errors)
+	arc.encode_u32(0, 6 + 8 + 100)
+	arc.encode_u32(10, 500)
+	_check(g, "an archive with a chunk past its real end", ResFile.parse(arc) == null and errors_logged() == errors)
+	var good := ResFile.new()
+	good.chunks["AAAA"] = PackedByteArray([1, 2, 3])
+	var back := ResFile.parse(good.to_bytes())
+	_check(g, "a valid archive is still read", back != null and back.chunks["AAAA"].size() == 3)
+	for what: Variant in ["[]", "\"yes\"", "{}", "0"]:
+		var cfg := dir.path_join("plugin.cfg")
+		var c := FileAccess.open(cfg, FileAccess.WRITE)
+		c.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\ndefault_on=%s\n" % what)
+		c.close()
+		errors = errors_logged()
+		var info := PluginInfo.read(cfg, dir)
+		_check(g, "default_on = " + what, info != null and errors_logged() == errors)

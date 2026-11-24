@@ -90,6 +90,11 @@ func read_sidecar(path: String) -> void:
 			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
+	if not _names_fit(action_names):
+		push_warning("%s: its action names do not fit the plugin bits; refused." % file)
+		action_names = PackedStringArray()
+		plugins = {"?": "an unreadable sidecar"}
+		return
 	var opponent: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
 	if opponent is bool:
 		human_opponent = opponent
@@ -204,6 +209,18 @@ func plugin_switches(host: PluginHost) -> Array:
 	return [on, off]
 
 
+## At most the plugin bits, none named twice (a freed bit is an empty name).
+static func _names_fit(names: PackedStringArray) -> bool:
+	if names.size() > InputRouter.PLUGIN_BITS:
+		return false
+	var seen := {}
+	for n in names:
+		if n != "" and seen.has(n):
+			return false
+		seen[n] = true
+	return true
+
+
 ## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);
 ## actions missing now are dropped.
 func bits_for(router: InputRouter) -> PackedInt64Array:
@@ -217,13 +234,17 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 		same = same and now == i
 	if same:
 		return bits.duplicate()
+	var used := PackedInt32Array()
+	for i in map.size():
+		if map[i] >= 0:
+			used.append(i)
 	var out := PackedInt64Array()
 	out.resize(bits.size())
 	for t in bits.size():
 		var b := bits[t]
 		var v := 0
-		for i in map.size():
-			if map[i] >= 0 and b & (1 << i):
+		for i in used:
+			if b & (1 << i):
 				v |= 1 << map[i]
 		out[t] = v
 	return out
