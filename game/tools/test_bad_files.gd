@@ -140,6 +140,21 @@ func _reader2_files() -> void:
 	arc.encode_u16(4, 1)
 	arc.encode_u32(10, 100000)
 	_case("ResFile", "a chunk offset past the end", func() -> Variant: return ResFile.parse(arc), true)
+	var bomb := PackedByteArray([0x78, 0x9C])
+	for i in 12500:
+		bomb.append_array(PackedByteArray([2, 8, 32, 128, 0, 2, 8, 32, 128, 0]))
+	bomb.append_array(PackedByteArray([1, 8, 0, 0xF7, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1]))
+	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), true)
+	var cfg := "user://bad_info.cfg"
+	for text: String in ["api=\"99999999999999999999\"\n", "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":[1]}\n",
+			"api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":\"99999999999999999999\"}\n"]:
+		var f := FileAccess.open(cfg, FileAccess.WRITE)
+		f.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\n" + text)
+		f.close()
+		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
+			var info := PluginInfo.read(cfg, "x")
+			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+	DirAccess.remove_absolute(cfg)
 	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
 
 

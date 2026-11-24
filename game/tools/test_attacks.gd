@@ -370,6 +370,71 @@ func _reader2_cases() -> void:
 	_write(info, "[plugin]\nid=\"p\"\nentry=\"a.gd\"\ndefault_on=\"no\"\n")
 	_check(g, "plugin.cfg default_on of the wrong type", _quiet(func() -> bool: return PluginInfo.read(info, "x").default_on))
 
+	var bomb := _block_bomb(100000)
+	var start := Time.get_ticks_msec()
+	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()) and Time.get_ticks_msec() - start < 1000)
+	start = Time.get_ticks_msec()
+	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
+		return r.plugins.get("?", "") == "unreadable tick bits") and Time.get_ticks_msec() - start < 1000)
+	_check(g, "eight empty blocks before a stored one still read", _quiet(func() -> bool: return Inflate.run(_block_bomb(8, 40000), 40000).size() == 40000))
+	var noisy := PackedByteArray()
+	noisy.resize(65535 * 8)
+	var seed := 12345
+	for i in noisy.size():
+		seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+		noisy[i] = (seed >> 16) & 15
+	var packed := noisy.compress(FileAccess.COMPRESSION_DEFLATE)
+	start = Time.get_ticks_msec()
+	_check(g, "the longest replay's noisy bits decode", Inflate.run(packed, noisy.size()) == noisy)
+	var took := Time.get_ticks_msec() - start
+	print("longest noisy stream (%d bytes): %d ms" % [packed.size(), took])
+	_check(g, "the longest replay's noisy bits decode in under 1 s", took < 1000)
+
+	var cfg := _root.path_join("num.cfg")
+	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
+	for api: String in ["\"99999999999999999999\"", "\"-99999999999999999999\"", "1e30", "[1]", "{}", "\"1e3\""]:
+		_write(cfg, head_cfg + "api=" + api + "\n")
+		_check(g, "plugin.cfg api = " + api, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem != ""))
+	_write(cfg, head_cfg + "api=\"1\"\n")
+	_check(g, "plugin.cfg api = \"1\" still loads", _quiet(func() -> bool: return PluginInfo.read(cfg, "x").problem == ""))
+	var base := "{\"type\":\"int\",\"min\":0,\"max\":5,%s}"
+	for part: String in ["\"step\":[1]", "\"step\":{}", "\"step\":\"99999999999999999999\"", "\"step\":1e30", "\"default\":[2]", "\"default\":\"99999999999999999999\"", "\"default\":1e30"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % part + "\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool:
+			var o := PluginInfo.read(cfg, "x").option_spec("k")
+			return o.is_empty() or (int(o["step"]) >= 1 and int(o["default"]) >= 0 and int(o["default"]) <= 5)))
+	for part: String in ["\"min\":\"99999999999999999999\"", "\"max\":1e30", "\"min\":[0]"]:
+		_write(cfg, head_cfg + "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5," + part + "}\n")
+		_check(g, "an int option with " + part, _quiet(func() -> bool: return PluginInfo.read(cfg, "x").option_spec("k").is_empty()))
+	_write(cfg, head_cfg + "api=1\n[options]\nk=" + base % "\"step\":\"2\",\"default\":3" + "\n")
+	_check(g, "an int option with a step still reads", _quiet(func() -> bool:
+		var o := PluginInfo.read(cfg, "x").option_spec("k")
+		return o.get("step", 0) == 2 and o.get("default", 0) == 3))
+
+
+## A zlib stream of `n` (a multiple of 8) empty fixed blocks, then a last
+## stored block of `size` zeros.
+func _block_bomb(n: int, size := 8) -> PackedByteArray:
+	var out := PackedByteArray([0x78, 0x9C])
+	for i in n / 8:
+		out.append_array(PackedByteArray(_EMPTY_BLOCKS))
+	out.append(1)
+	var head := PackedByteArray([0, 0, 0, 0])
+	head.encode_u16(0, size)
+	head.encode_u16(2, size ^ 0xFFFF)
+	out.append_array(head)
+	var zeros := PackedByteArray()
+	zeros.resize(size)
+	out.append_array(zeros)
+	var b := size % 65521
+	out.append_array(PackedByteArray([b >> 8, b & 255, 0, 1]))
+	return out
+
+
+## Eight empty fixed blocks, ten bits each: only bit 1 of each is set.
+const _EMPTY_BLOCKS := [0x02, 0x08, 0x20, 0x80, 0x00, 0x02, 0x08, 0x20, 0x80, 0x00]
+
 
 ## Songs and voices that make the driver read or write outside its memory: it
 ## stops with a warning, no engine error.

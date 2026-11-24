@@ -15,6 +15,12 @@ var _at := 0
 var _buf := 0
 var _cnt := 0
 var _ok := true
+var _fixed_tables: Array = []
+
+## Codes up to this many bits decode with one lookup.
+const FAST_BITS := 9
+## A block of zlib's holds at least 16383 bytes, bar the last: this is looser.
+const BLOCK_BYTES := 4096
 
 
 ## The stream's `size` bytes of output, or an empty array when it is damaged,
@@ -61,7 +67,7 @@ func _bits(n: int) -> int:
 	return v
 
 
-## [counts per length, symbols by code]; null when over-subscribed.
+## [counts per length, symbols by code, fast lookup]; null when over-subscribed.
 func _table(lengths: PackedInt32Array, first: int, n: int) -> Variant:
 	var count := PackedInt32Array()
 	count.resize(16)
@@ -82,10 +88,45 @@ func _table(lengths: PackedInt32Array, first: int, n: int) -> Variant:
 		if lengths[first + i] != 0:
 			symbol[offs[lengths[first + i]]] = i
 			offs[lengths[first + i]] += 1
-	return [count, symbol]
+	return [count, symbol, _fast(lengths, first, n, count)]
+
+
+## Entry (length << 16 | symbol) at each reversed code's FAST_BITS-bit patterns.
+func _fast(lengths: PackedInt32Array, first: int, n: int, count: PackedInt32Array) -> PackedInt32Array:
+	var fast := PackedInt32Array()
+	fast.resize(1 << FAST_BITS)
+	var next := PackedInt32Array()
+	next.resize(17)
+	var code := 0
+	for len in range(1, 16):
+		code = (code + count[len - 1]) << 1 if len > 1 else 0
+		next[len] = code
+	for i in n:
+		var len := lengths[first + i]
+		if len == 0:
+			continue
+		var c := next[len]
+		next[len] += 1
+		if len > FAST_BITS:
+			continue
+		var r := 0
+		for b in len:
+			r = (r << 1) | ((c >> b) & 1)
+		for k in 1 << (FAST_BITS - len):
+			fast[r | (k << len)] = (len << 16) | i
+	return fast
 
 
 func _decode(table: Array) -> int:
+	while _cnt < FAST_BITS and _at < _in.size():
+		_buf |= _in[_at] << _cnt
+		_at += 1
+		_cnt += 8
+	var hit: int = (table[2] as PackedInt32Array)[_buf & ((1 << FAST_BITS) - 1)]
+	if hit != 0 and hit >> 16 <= _cnt:
+		_buf >>= hit >> 16
+		_cnt -= hit >> 16
+		return hit & 0xFFFF
 	var count: PackedInt32Array = table[0]
 	var symbol: PackedInt32Array = table[1]
 	var code := 0
@@ -110,12 +151,17 @@ func _decode(table: Array) -> int:
 func _blocks(out: PackedByteArray) -> int:
 	var o := 0
 	var last := 0
+	var blocks := out.size() / BLOCK_BYTES + 4
 	while last == 0:
+		blocks -= 1
+		if blocks < 0:
+			return -1
 		last = _bits(1)
 		var kind := _bits(2)
 		if not _ok:
 			return -1
 		if kind == 0:
+			_at -= _cnt >> 3  # give back whole bytes the decoder read ahead
 			_buf = 0
 			_cnt = 0
 			if _at + 4 > _in.size():
@@ -136,17 +182,22 @@ func _blocks(out: PackedByteArray) -> int:
 			o = _codes(out, o, tables[0], tables[1])
 			if o < 0:
 				return -1
+	_at -= _cnt >> 3
+	_cnt = 0
 	return o
 
 
 func _fixed() -> Array:
+	if not _fixed_tables.is_empty():
+		return _fixed_tables
 	var lengths := PackedInt32Array()
 	lengths.resize(288 + 30)
 	for i in 288:
 		lengths[i] = 8 if i < 144 else (9 if i < 256 else (7 if i < 280 else 8))
 	for i in 30:
 		lengths[288 + i] = 5
-	return [_table(lengths, 0, 288), _table(lengths, 288, 30)]
+	_fixed_tables = [_table(lengths, 0, 288), _table(lengths, 288, 30)]
+	return _fixed_tables
 
 
 func _dynamic() -> Array:
@@ -202,10 +253,23 @@ func _dynamic() -> Array:
 
 func _codes(out: PackedByteArray, from: int, lit: Array, dist: Array) -> int:
 	var o := from
+	var fast: PackedInt32Array = lit[2]
+	var mask := (1 << FAST_BITS) - 1
 	while true:
-		var sym := _decode(lit)
-		if sym < 0:
-			return -1
+		while _cnt < FAST_BITS and _at < _in.size():
+			_buf |= _in[_at] << _cnt
+			_at += 1
+			_cnt += 8
+		var hit := fast[_buf & mask]
+		var sym := 0
+		if hit != 0 and hit >> 16 <= _cnt:
+			_buf >>= hit >> 16
+			_cnt -= hit >> 16
+			sym = hit & 0xFFFF
+		else:
+			sym = _decode(lit)
+			if sym < 0:
+				return -1
 		if sym < 256:
 			if o >= out.size():
 				return -1

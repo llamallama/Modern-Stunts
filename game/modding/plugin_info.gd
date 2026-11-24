@@ -50,6 +50,27 @@ var plugin: StuntsPlugin
 
 
 const MAX_CFG_BYTES := 1 << 20
+## _whole's answer for a value that is no whole number in range.
+const WHOLE_NONE := -(1 << 62)
+## Largest magnitude a plugin.cfg whole number may have.
+const WHOLE_LIMIT := 1 << 50
+
+
+## `v` as a whole number (a number or its text) of at most WHOLE_LIMIT in
+## size, else `default`; never logs an error.
+static func _whole(v: Variant, default: int) -> int:
+	if v is String:
+		var t := (v as String).strip_edges()
+		if t.length() > 15 or not t.is_valid_int():
+			return default
+		v = t.to_int()
+	elif v is float:
+		if not is_finite(v) or absf(v) > WHOLE_LIMIT:
+			return default
+		v = int(v)
+	if v is int and absi(v) <= WHOLE_LIMIT:
+		return v
+	return default
 
 
 ## Key `key` of plugin.cfg's [plugin] section in `cfg` (SidecarText's).
@@ -100,10 +121,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 			var why := info.add_option(key, spec if spec is Dictionary else {})
 			if why != "":
 				push_warning("Plugin %s: option %s in %s %s; left out." % [info.id, key, cfg_path, why])
-	var api: Variant = _plain(cfg, "api", 0)
-	if api is String and (api as String).strip_edges().is_valid_int():
-		api = (api as String).strip_edges().to_int()
-	info.api = int(api) if api is int or api is float else 0
+	info.api = _whole(_plain(cfg, "api", 0), 0)
 	if info.api < PluginHost.API_OLDEST or info.api > PluginHost.API_VERSION:
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
@@ -171,15 +189,17 @@ func add_option(key: String, spec: Dictionary) -> String:
 			var d := str(spec.get("default", choices[0]))
 			out["default"] = d if d in choices else choices[0]
 		"int":
-			var lo: Variant = spec.get("min")
-			var hi: Variant = spec.get("max")
-			if not (lo is int or lo is float) or not (hi is int or hi is float) or int(hi) < int(lo):
+			var lo := _whole(spec.get("min"), WHOLE_NONE)
+			var hi := _whole(spec.get("max"), WHOLE_NONE)
+			if lo == WHOLE_NONE or hi == WHOLE_NONE or hi < lo:
 				return "needs a min and a max (min <= max)"
-			out["min"] = int(lo)
-			out["max"] = int(hi)
-			out["step"] = maxi(1, int(spec.get("step", 1)))
-			var d: Variant = spec.get("default", lo)
-			out["default"] = clampi(int(d) if d is int or d is float else int(lo), int(lo), int(hi))
+			var step := _whole(spec.get("step", 1), WHOLE_NONE)
+			if step == WHOLE_NONE:
+				return "step must be a whole number"
+			out["min"] = lo
+			out["max"] = hi
+			out["step"] = maxi(1, step)
+			out["default"] = clampi(_whole(spec.get("default", lo), lo), lo, hi)
 		_:
 			return "has no type bool, choice or int"
 	if spec.has("race"):
