@@ -141,9 +141,11 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
-	elif not _clean_folders(info.data) or not _clean_folders(info.data_below):
+	elif _clean_folders(info.data) == null or _clean_folders(info.data_below) == null:
 		info.problem = "a data folder in plugin.cfg is not a plain relative path"
 	else:
+		info.data = _clean_folders(info.data)
+		info.data_below = _clean_folders(info.data_below)
 		var missing := Array(info.requires).filter(func(f: String) -> bool: return not PluginHost.FEATURES.has(f))
 		if not missing.is_empty():
 			info.problem = "needs %s, which the game does not have" % ", ".join(PackedStringArray(missing))
@@ -280,16 +282,18 @@ static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	return v if takes_value(spec, v) else spec.get("default")
 
 
-## Whether every folder is a plain relative path: no empty, dot or dot-dot
-## part, no scheme, absolute start, backslash or doubled or trailing slash.
-static func _clean_folders(folders: PackedStringArray) -> bool:
+## The folders written plainly (trailing slashes and "./" dropped), or null
+## when one is empty, has a ".." part, a scheme, a backslash or starts at "/".
+static func _clean_folders(folders: PackedStringArray) -> Variant:
+	var out := PackedStringArray()
 	for f in folders:
-		if f.is_empty() or f.contains("\\") or f.contains(":") or f.begins_with("/"):
-			return false
-		for part in f.split("/"):
-			if part == "" or part == "." or part == "..":
-				return false
-	return true
+		if f.contains("\\") or f.contains(":") or f.begins_with("/") or ".." in f.split("/"):
+			return null
+		var plain := f.rstrip("/").simplify_path().rstrip("/")
+		if plain.is_empty() or plain == ".":
+			return null
+		out.append(plain)
+	return out
 
 
 ## The entry script's path.

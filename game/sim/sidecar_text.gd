@@ -134,13 +134,14 @@ func _sections() -> Variant:
 	return null
 
 
-## A section name or key as ConfigFile writes it (String.property_name_encode).
+## A section name or key ConfigFile reads bare: no control character, space
+## or one of = " ; [ ].
 static func _bare(name: String) -> bool:
 	if name.is_empty():
 		return false
 	for c in name:
 		var u := c.unicode_at(0)
-		if u < 33 or u > 126 or c in "=\";[]":
+		if u < 33 or u == 127 or c in "=\";[]":
 			return false
 	return true
 

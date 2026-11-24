@@ -1064,10 +1064,15 @@ func _short_size_archive() -> PackedByteArray:
 
 
 func _default_on_info(value: String) -> Variant:
+	return _info_of("default_on=%s\n" % value)
+
+
+## plugin.cfg's [plugin] section with `body` after id and entry, read.
+func _info_of(body: String, tail := "") -> Variant:
 	var path := "user://bad_cfg/plugin.cfg"
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\ndefault_on=%s\n" % value)
+	f.store_string("[plugin]\nid=\"a\"\nentry=\"a.gd\"\napi=1\n%s%s" % [body, tail])
 	f.close()
 	var info := PluginInfo.read(path, "user://bad_cfg")
 	DirAccess.remove_absolute(path)
@@ -1128,6 +1133,17 @@ func _expect(what: String, ok: bool) -> void:
 
 ## Trailing commas, bad NodePaths, U+FFFD in valid text, a Latin-1 manifest.
 func _text_cases() -> void:
+	var uni: Variant = SidecarText.parse("[\u00e9]\n\u00e9=1\n")
+	_expect("a bare non-ASCII key and section load", uni is Dictionary and uni["\u00e9"] == {"\u00e9": 1})
+	_expect("a bare DEL key stays refused", SidecarText.parse("[s]\n\u007fk=1\n") == null)
+	var pinfo: Variant = _pinfo_of("\u00e9=1\n", "[\u00e9]\nk=2\n")
+	_expect("plugin.cfg with a non-ASCII key and section loads", pinfo.problem == "")
+	for want: String in ["a/", "./a", "a//", "a/./"]:
+		pinfo = _pinfo_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [want, want])
+		_expect("data folder %s loads as a" % want, pinfo.problem == "" and pinfo.data == PackedStringArray(["a"]) and pinfo.data_below == PackedStringArray(["a"]))
+	for bad: String in ["../a", "/a", "res://a", "a\\\\b", "", "./", "a/../b", ".."]:
+		pinfo = _pinfo_of("data=[\"%s\"]\n" % bad)
+		_expect("data folder %s stays refused" % bad.c_escape(), pinfo.problem != "")
 	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)
 	_expect("one-line array trailing comma", SidecarText.value(one, "a", "l") == [1, 2])
 	var many: Variant = SidecarText.parse("[a]\nl=[\n1,\n2,\n]\nd={\n\"k\": 1,\n\"j\": 2,\n}\n", true)
