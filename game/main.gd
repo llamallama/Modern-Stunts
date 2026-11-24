@@ -37,6 +37,8 @@ var _mode_before_fullscreen := Window.MODE_MAXIMIZED
 var input: InputRouter
 ## Null in a scripted launch.
 var controllers: Controllers
+## Null on the direct way to a race.
+var fps_counter: FpsCounter
 ## What race_start and the other race hooks are told.
 var _race_about := {}
 var _quit_told := false
@@ -106,6 +108,9 @@ func _ready() -> void:
 	_screen.input = input
 	add_child(_screen)
 	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
+	fps_counter = FpsCounter.new(_screen)
+	add_child(fps_counter)
+	fps_counter.show_counter(settings.fps_counter())
 	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", settings.sound_card())))
 	sound_card = SoundRegistry.id_of(sound, "ad")
 	sounds.game = self
@@ -155,6 +160,13 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if input != null and input.just_pressed("window_fullscreen"):
 		toggle_fullscreen()
+
+
+## Shown or hidden now and kept in settings.cfg.
+func set_fps_counter(on: bool) -> void:
+	settings.set_fps_counter(on)
+	if fps_counter != null:
+		fps_counter.show_counter(on)
 
 
 func is_fullscreen() -> bool:

@@ -78,8 +78,9 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Input and settings
   - Finds the original's files in stunts/ beside the game when no folder is given
-  - user://settings.cfg: Music, Sound effects, Sound card and the window kept between launches; --sound and --window override them once
+  - user://settings.cfg: Music, Sound effects, Sound card, the FPS counter and the window kept between launches; --sound and --window override them once
   - Full screen on / off from Options → Graphics or F11 (remappable)
+  - Frames-per-second counter in a corner of races and menus, off unless switched on in the Options menu's Graphics page
   - Every key, mouse button and controller input as named, remappable actions; the original's keyboard codes with the defaults
   - Game controllers: PlayStation, Xbox, Switch, Joy-Con, Steam Deck, Stadia, Luna, Shield; menus, editor, rumble felt as on a PS4, lights in car colour
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins

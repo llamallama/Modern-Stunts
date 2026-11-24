@@ -81,6 +81,16 @@ func set_sound_card(card: String) -> void:
 	_put("sound", "card", card)
 
 
+## [graphics] fps_counter: 1 on, 0 off; off when missing or not a number.
+func fps_counter() -> bool:
+	var v: Variant = _cfg.get_value("graphics", "fps_counter", 0)
+	return (v is int or v is float or v is bool) and int(v) != 0
+
+
+func set_fps_counter(on: bool) -> void:
+	_put("graphics", "fps_counter", 1 if on else 0)
+
+
 func window_mode() -> String:
 	var mode := str(_cfg.get_value("window", "mode", "maximized")).to_lower()
 	return mode if mode in WINDOW_MODES else "maximized"
