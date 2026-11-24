@@ -105,6 +105,11 @@ archive, and lists it as broken, in these cases:
   archive.
 - The game cannot read or mount it.
 - It has no `plugins/<folder>/plugin.cfg`.
+- It holds an entry outside `plugins/<folder>/`, other than a `README` or `LICENSE` file at its root
+  (no extension, `.txt` or `.md`), a root `__MACOSX/` folder with its contents, or a `.DS_Store`
+  file.
+- It has an odd path (backslash, empty, `.` or `..` part), a name that is both a folder and a file,
+  or two folders that differ only in case.
 
 The game mounts an archive whether its plugins are on or off. The archive stays mounted, because
 Godot cannot unmount it.
