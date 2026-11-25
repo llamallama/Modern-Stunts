@@ -86,7 +86,7 @@ func _run(config: Dictionary) -> String:
 	_config = config
 	_view = menus.race_view
 	var sdgame := screen.load_pvs("sdgame")
-	for id in ["rply", "rpic", "rpac", "rpmc", "rptc", "zoom", "pann"] + BUTTONS_OFF + BUTTONS_ON:
+	for id in ["rply", "rpic", "rpac", "rpmc", "rptc"] + BUTTONS_OFF + ["zoom", "pann"] + BUTTONS_ON.slice(0, 6):
 		if sdgame != null and sdgame.chunks.has(id):
 			_shapes[id] = StuntsSprite.parse(sdgame.chunks[id])
 	_fontled = GameFont.load_file(screen.data_dir.path_join("FONTLED.FNT"))

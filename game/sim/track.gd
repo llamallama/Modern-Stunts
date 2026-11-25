@@ -5,7 +5,7 @@ extends RefCounted
 
 const SIZE := 30
 const FILE_SIZE := 1802
-## The item and terrain maps' length in bytes, with the file's last byte.
+## Each map's length in bytes: its 30x30 cells and one more byte.
 const MAP_BYTES := SIZE * SIZE + 1
 
 var items := PackedByteArray()

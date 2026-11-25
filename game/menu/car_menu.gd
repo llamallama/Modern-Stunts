@@ -204,9 +204,9 @@ func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: S
 	if car != null:
 		_draw_curve(wnd, car)
 	var y := 0x74
-	for line in Menus.bracket_lines(description):
-		if line != "":
-			wnd.text(_fontn, line, 0x58, y, 0)
+	for text_line in Menus.bracket_lines(description):
+		if text_line != "":
+			wnd.text(_fontn, text_line, 0x58, y, 0)
 		y += _fontn.height()
 
 
