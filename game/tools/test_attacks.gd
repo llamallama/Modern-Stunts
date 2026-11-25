@@ -1573,9 +1573,11 @@ func _settings_cases_run() -> void:
 	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
 	for key: String in edge:
 		var got: Variant = back.plugin_option("e", key)
-		# the engine's str_to_var underflows 1.0000000000000001e-307 to 0.0
-		var tiny_zero: bool = (key == "tiny" or key == "min") and got == 0.0
-		ok = ok and got is float and (tiny_zero or absf(got / edge[key] - 1.0) < 1e-9)
+		# the engine reads 1e-307's printed text as 0.0, a different value: dropped
+		if key == "tiny":
+			ok = ok and got == null
+		else:
+			ok = ok and got is float and got == edge[key]
 	ok = ok and back.plugin_option("e", "arr") == [1e308]
 	var x := 1e-307
 	var forms := {"f1": [x], "f2": {"a": x}, "f3": {x: 1}, "f4": [[x], {"k": [x]}],
@@ -1586,8 +1588,7 @@ func _settings_cases_run() -> void:
 	back.load_file()
 	for key: String in forms:
 		var fv: Variant = back.plugin_option("e", key)
-		ok = ok and fv != null and typeof(fv) == typeof(forms[key]) and var_to_str(fv) == var_to_str(str_to_var(var_to_str(forms[key])))
-		ok = ok and fv == str_to_var(var_to_str(forms[key]))
+		ok = ok and fv == null
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
 
 	# a typed form of the wrong element type, a value the engine would change,

@@ -530,7 +530,8 @@ func _same(v: Variant, text: String) -> bool:
 	return true
 
 
-## One number of the text against the same place in what the engine prints.
+## One number of the text against the same place in what the engine prints:
+## kept when both read as the same double.
 func _number_kept(t: String, p: String) -> bool:
 	if t == p:
 		return true
@@ -544,18 +545,18 @@ func _number_kept(t: String, p: String) -> bool:
 	if t in words or p in words:
 		return t == "nan" and p == "nan"
 	var x := t.to_float()
-	var y := p.to_float()
-	if y == 0.0 and _nonzero(t):
-		# the game writes these two for tiny values; the engine reads them as 0
-		return t in ["1.0000000000000001e-307", "2.2250738585072014e-308"]
-	if is_inf(x) or is_inf(y):
-		return false
-	return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
+	if x == 0.0 and _nonzero(t):
+		return false  # the engine reads a nonzero literal this small as 0
+	return _same_bits(x, p.to_float())
 
 
 static func _nonzero(t: String) -> bool:
 	var m := t.to_lower().get_slice("e", 0)
 	return m.replace("0", "").replace(".", "").lstrip("+-") != ""
+
+
+static func _same_bits(x: float, y: float) -> bool:
+	return not is_inf(x) and PackedFloat64Array([x]).to_byte_array() == PackedFloat64Array([y]).to_byte_array()
 
 
 static func _int_text(t: String) -> String:

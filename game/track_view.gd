@@ -141,10 +141,6 @@ func _ready() -> void:
 				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
-	if Debug.ENABLED and flags.has("soundboard"):
-		get_tree().root.add_child.call_deferred(Soundboard.new(dir, flags))
-		queue_free()
-		return
 	data = StuntsData.load_dir(dir) if leader == null else leader.data
 	if views == null:
 		views = ViewRegistry.new()

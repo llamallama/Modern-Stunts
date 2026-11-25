@@ -201,8 +201,8 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   colour in a race, which `car_light(car_id, paint)` returns. While `picking` holds
   `[car_id, paint]`, the lights show that car. The car menu sets `picking` for the player's car and
   `picking_opponent` for the opponent's, and clears each with `[]`. A car menu of your own sets them
-  the same way. In the other menus and when the game closes, each light shows the controller's
-  default colour.
+  the same way. In the other menus and when the game closes, each light shows SDL's standard colour
+  for the controller's player slot (Godot cannot read the colour from the pad).
 - `set_device_rumble(device, on, info.id)` switches one controller's rumble on or off over the
   Controls page's **Rumble**. A null `on` gives the controller back to **Rumble**. Switching it off
   stops the rumble that plays. `rumble_on_for(device)` tells whether a controller rumbles. A plugin
