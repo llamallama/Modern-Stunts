@@ -133,18 +133,14 @@ func _guide_state() -> Dictionary:
 	}
 
 
-## The car's tile as detect_penalty keeps it; TrackGuide uses these in the VM's
-## memory too, so the original's run is undone before the port's.
-const TILE_VARS := ["state.game_startcol", "state.game_startcol2", "state.game_startrow", "state.game_startrow2"]
-
-
+## The car's tile as detect_penalty keeps it, in the VM's memory too.
 func _tile() -> Array:
-	return TILE_VARS.map(func(n): return _vm.get_var(n))
+	return TrackGuide.TILE_VARS.map(func(n): return _vm.get_var(n))
 
 
 func _set_tile(values: Array) -> void:
-	for i in TILE_VARS.size():
-		_vm.set_var(TILE_VARS[i], values[i])
+	for i in TrackGuide.TILE_VARS.size():
+		_vm.set_var(TrackGuide.TILE_VARS[i], values[i])
 
 
 func _hook(stage: int) -> void:

@@ -140,5 +140,5 @@ func scaled(v: Vector3) -> Vector3:
 func sync_wheels_from_classic() -> void:
 	if classic == null:
 		return
-	for i in range(8, 32):
+	for i in range(CarWheelShape.FIRST_VERT, CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS):
 		verts[i] = scaled(classic.verts[i])

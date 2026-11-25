@@ -50,14 +50,11 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 	hide()
 
 
-## Fitted to a circle round `nodes`, one texel per pixel their shadow covers
-## in `seen_by`'s picture, on a texel grid that holds still as they turn;
-## hidden without any. `axes`: stage.gd sun_axes.
-func fit(nodes: Array, seen_by: Camera3D, axes: Basis) -> void:
-	var corners := PackedVector3Array()
+## Fitted round `nodes` (their box_corners in `corners`), a texel per shadow
+## pixel in `seen_by`, on a grid that holds still; hidden without any.
+func fit(nodes: Array, corners: PackedVector3Array, seen_by: Camera3D, axes: Basis) -> void:
 	var centre := Vector3.ZERO
 	for node: Node3D in nodes:
-		box_corners(node, corners)
 		centre += node.global_position / nodes.size()
 	if corners.is_empty():
 		hide()

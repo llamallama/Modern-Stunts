@@ -41,7 +41,7 @@ const OPPONENT_OFFSET := 0xC000
 const FAR_SIZE := 0x10000
 ## load_opponent's whole resource, from OPPONENT_OFFSET.
 const OPPONENT_MEMORY := 0x800
-const PENALTY_ALIAS := FAR_LINEAR + 0xFFFE
+const PENALTY_ALIAS := FAR_LINEAR + LegacyLayout.ALIAS_OFFSET
 ## load_opponent's room from OPPONENT_OFFSET, below the wrapped td01[-1] word.
 const OPPONENT_ROOM := PENALTY_ALIAS - FAR_LINEAR - OPPONENT_OFFSET
 ## Chunk offsets from OPPONENT_OFFSET, and the `simd` size.

@@ -88,8 +88,8 @@ func texture() -> Texture2D:
 ## draw_track_preview into `wnd`, clipped to the whole window: the sky,
 ## skyline and ground, then the track's shapes as the 3D layer.
 func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
-	var sky := MaterialColors.PALETTE_INDEX[17]  # skybox_sky_color
-	var ground := MaterialColors.PALETTE_INDEX[16]  # skybox_grd_color
+	var sky := MaterialColors.PALETTE_INDEX[MaterialColors.SKY]
+	var ground := MaterialColors.PALETTE_INDEX[MaterialColors.GROUND]
 	var strips := Horizon.load_strips(data_dir, track.skybox)
 	var proj := {"fx": _fx, "fy": _fy, "cx": 160, "cy": CENTRE_ROW}
 	var edge := Horizon.to_point(Horizon.level_matrix_apply(Vector3(FAR_EDGE), _pitch, 0), proj)

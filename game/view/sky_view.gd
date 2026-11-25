@@ -87,8 +87,8 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	shader.code = SKY_SHADER % ["", "grd_col"]
 	_sky_material = ShaderMaterial.new()
 	_sky_material.shader = shader
-	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(17))
-	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(16))
+	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(MaterialColors.SKY))
+	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var sharp := _horizon.sharp != null
 	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.sharp if sharp else _horizon.panorama))
 	_sky_material.set_shader_parameter("pano_scale", _horizon.sharp_scale if sharp else 1)

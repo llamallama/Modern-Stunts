@@ -85,9 +85,9 @@ func run_3d(config: Dictionary) -> bool:
 		_random = KevinRandom.new()
 	var stars: Array[Vector3i] = []
 	for i in STARS:
-		var x := _s16((_random.random() << 7) - 0x4000)
-		var y := _s16(-((_random.random() << 7) - 0x1388))
-		var z := _s16((_random.random() << 7) - 0x4000)
+		var x := CarSim._s16((_random.random() << 7) - 0x4000)
+		var y := CarSim._s16(-((_random.random() << 7) - 0x1388))
+		var z := CarSim._s16((_random.random() << 7) - 0x4000)
 		stars.append(Vector3i(x, y, z))
 	var track := Menus.track_or_empty(screen.data_dir, config)
 	var drive := IntroDrive.new(TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]), carcoun)
@@ -129,7 +129,7 @@ func _draw(wnd: Bitmap8, drive: IntroDrive, stars: Array[Vector3i]) -> void:
 	var to_eye := Mat14.rot_zxy(0, v.pitch, v.yaw, 1)  # mat_temp
 	var proj := {"fx": _fx, "fy": _fy, "cx": 160, "cy": CENTRE_ROW}
 	for s in stars:
-		var r := Mat14.mul_vector(Vector3i(_s16(s.x - eye.x), _s16(s.y - eye.y), _s16(s.z - eye.z)), to_eye)
+		var r := Mat14.mul_vector(Vector3i(CarSim._s16(s.x - eye.x), CarSim._s16(s.y - eye.y), CarSim._s16(s.z - eye.z)), to_eye)
 		if r.z <= STAR_NEAR:
 			continue
 		var p := Horizon.to_point(Vector3(r), proj)
@@ -324,8 +324,3 @@ func free_nodes() -> void:
 	if viewport != null:
 		viewport.queue_free()
 		viewport = null
-
-
-static func _s16(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v

@@ -89,7 +89,7 @@ func update(frame: Dictionary) -> void:
 	var depth: Vector2 = _map.sun_span(corners, _stage.to_sun())
 	depth += Vector2(-_map.DEPTH_MARGIN, _map.DEPTH_MARGIN)
 	RenderingServer.global_shader_parameter_set(_stage.depth_name(frame["seat"]), Vector2(depth.x, depth.y - depth.x))
-	_map.fit([car], camera, _stage.sun_axes())
+	_map.fit([car], corners, camera, _stage.sun_axes())
 	var material: ShaderMaterial = _overlay.material
 	var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
 	material.set_shader_parameter("from_screen", view.inverse())

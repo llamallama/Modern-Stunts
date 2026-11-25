@@ -367,12 +367,10 @@ func _step_intro(input: int) -> void:
 			intro_stage = 2
 		if intro_stage == 2:
 			var angle: int = map.vm.get_var("track_angle")
-			var tile := map.gate_tile()
-			var cx := (tile.x << 10) + 0x200
-			var cz := ((29 - tile.y) << 10) + 0x200
+			var centre := map.gate_centre()
 			var lx := floori(player.wheels.body.x) >> 6
 			var lz := floori(player.wheels.body.z) >> 6
-			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
+			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), centre.y - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), centre.x - lx)
 			# the start sequence passes that distance in SI to player_op
 			if ahead <= 0xE4:
 				if player.speed != 0:
