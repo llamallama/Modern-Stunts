@@ -1,36 +1,25 @@
 ---
 name: hackcheck
-description: "Review a branch, the staged changes or a plan for hacks, workarounds and unreadable code, against CLAUDE.md's rules. Only when the user types /hackcheck."
-argument-hint: "[BRANCH | staged | PLAN_FILE] (default: the current branch against main)"
+description: "Review the current branch for hacks, workarounds and unreadable code, against CLAUDE.md's rules. Only when the user types /hackcheck."
 disable-model-invocation: true
 ---
 
 # Hack check
 
-`$ARGUMENTS` picks what to review:
-
-- A branch name: `git diff main...BRANCH`. With no argument, the current branch.
-- `staged`: `git diff --cached`.
-- A file path: a plan for a code change, before any code is written.
-
-Leave out prose, which the writing skills cover: `-- . ':(exclude)*.md'`.
+Review the current branch's changes against main:
+`git diff main...HEAD -- . ':(exclude)*.md'`. The writing skills cover prose,
+so the diff leaves out Markdown.
 
 ## Run it
 
 Give the review to one Opus agent that did not write the code, so that it
-reads the code fresh. Hand it the diff or the plan, this file's rules, and
-the repository path. Then report its findings to the user as it sorted them.
-The review only reports. Fix nothing unless the user asks.
+reads the code fresh. Hand it the diff, this file's rules, and the
+repository path. Then report its findings to the user as it sorted them. The
+review only reports. Fix nothing unless the user asks.
 
 The agent judges only the lines that the diff adds or changes. It reads the
 repository with Read, Grep and Glob to check each fact that a finding rests
-on: callers, signatures, call order and values. For a branch, the files on
-disk may be another checkout, so it judges the diff and uses the files for
-the code around it. For a plan, it judges the approach: would the code that
-the plan describes break the rules, and does the plan rest on an engine or
-API fact that it has not checked? It doesn't reopen the user's decisions of
-taste and scope. It does flag a decision that would break a rule, and it
-judges a decision by what it does, not by its label.
+on: callers, signatures, call order and values.
 
 ## Rules
 
@@ -75,5 +64,5 @@ Sort each finding as must fix or advice:
 - **Advice.** Readability points, smaller design notes, and anything the
   agent could not confirm.
 
-Each finding says where it is (file and line, or the plan's step), what is
+Each finding says where it is (file and line), what is
 wrong, and the clean way.
