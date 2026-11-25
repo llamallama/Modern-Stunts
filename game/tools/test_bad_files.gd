@@ -89,6 +89,7 @@ func _init() -> void:
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
 	_refused_files(base)
+	_refused_content(base)
 	await _long_texts()
 	_seq_count_one()
 	_amplifier_cases()
@@ -939,6 +940,40 @@ func _refused_files(base: String) -> void:
 	bad.close()
 	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), Expect.MUST_FAIL)
 	DirAccess.remove_absolute(big)
+
+
+## Archives holding a bad strip or car, a stand-in past the table, and the
+## folder rule of the file dialogs.
+func _refused_content(base: String) -> void:
+	_expect("FileSelect.folder: a drive path stays", FileSelect.folder("/g", "C:\\a") == "C:/a" and FileSelect.folder("/g", "C:/a") == "C:/a")
+	_expect("FileSelect.folder: absolute, relative and empty", FileSelect.folder("/g", "/a") == "/a" and FileSelect.folder("/g", "a") == "/g/a" and FileSelect.folder("/g", "") == "/g")
+	var sky := ResFile.new()
+	sky.chunks["scen"] = PackedByteArray([1, 2, 3, 4, 5, 6, 7, 8])
+	var good := PackedByteArray()
+	good.resize(16)
+	for id in ["sce2", "sce3", "sce4"]:
+		sky.chunks[id] = good
+	_write(base.path_join("DESERT.PVS"), sky.to_bytes())
+	_case("Horizon", "a strip of 8 bytes in load_strips", func() -> Variant: return null if Horizon.load_strips(base, 0).is_empty() else true, Expect.MUST_FAIL)
+	_case("Horizon", "a strip of 8 bytes in load_dir", func() -> Variant: return Horizon.load_dir(base, 0, PackedColorArray()), Expect.MUST_FAIL)
+	for count in [CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS - 1, CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS]:
+		var car := ResFile.new()
+		var shape := PackedByteArray()
+		shape.resize(4 + count * 6)
+		shape[0] = count
+		car.chunks["car1"] = shape
+		_write(base.path_join("STZZ.P3S"), car.to_bytes())
+		_case("StuntsData", "a car1 of %d vertices" % count, func() -> Variant: return StuntsData.load_car_shape(base, "ZZ"),
+				Expect.MUST_FAIL if count < 32 else Expect.MUST_READ)
+	var pieces := TrackRegistry.new()
+	_case("TrackRegistry", "a stand-in past the table", func() -> Variant: return true if pieces.add_piece("p", {"stand_in": TrackObjects.TABLE.size()}, "t") else null, Expect.MUST_FAIL)
+	_case("TrackRegistry", "the last stand-in of the table", func() -> Variant: return true if pieces.add_piece("q", {"stand_in": TrackObjects.TABLE.size() - 1}, "t") else null, Expect.MUST_READ)
+
+
+func _write(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
 
 
 ## The replay whose sidecar lists `count` action names; null when refused.

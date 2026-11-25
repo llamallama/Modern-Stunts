@@ -79,7 +79,7 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 ## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is
 ## H3D_RACE_GROUND for the racing shapes, H3D_SHOWROOM_GROUND for car0.
 static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float, ground: float) -> StuntsShape:
-	if data.size() < 8 or classic == null or classic.verts.size() < 32:
+	if data.size() < 8 or classic == null or classic.verts.size() < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS:
 		return null
 	var nv := data.decode_u16(0)
 	var np := data.decode_u16(2)

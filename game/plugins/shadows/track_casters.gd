@@ -32,12 +32,12 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 		if not paint in poses:
 			poses.append(paint)
 	for drawing: Dictionary in drawings:
-		var shape: StuntsShape = drawing["shape"]
-		if shape == null:
-			continue
 		var slot: int = drawing["sign"] + 1
 		if slot > 0:
 			_sign_nodes[slot] = drawing["node"]
+		var shape: StuntsShape = drawing["shape"]
+		if shape == null:
+			continue
 		var at: Transform3D = (drawing["node"] as Node3D).global_transform
 		# an animated element casts each pose, tagged with its paint + 1
 		for paint: int in poses if drawing["animated"] else [drawing["paint"]]:

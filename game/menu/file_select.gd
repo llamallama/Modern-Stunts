@@ -206,7 +206,7 @@ static func folder(data_dir: String, path: String) -> String:
 	var p := path.replace("\\", "/")
 	if p == "":
 		return data_dir
-	if p.begins_with("/"):
+	if p.is_absolute_path():
 		return p
 	return data_dir.path_join(p)
 

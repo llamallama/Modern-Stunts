@@ -195,10 +195,13 @@ func _check_calls(info: PluginInfo) -> void:
 	_expect(told == [[info.id, "test.key", 1]] and plugin.get_option("test.key") == "again",
 		"set_option: option_changed once, not re-entered: %s" % [told])
 	await _off(info)
+	var options_before := info.options.duplicate(true)
 	var got := [plugin.drive_opponent(func(_race: Race) -> int: return 0), plugin.add_data(),
 		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
-		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"])]
-	_expect(got == [false, 0, 0, 0, false, -1], "calls after switch-off: %s" % [got])
+		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"]),
+		plugin.declare_option("late", {"type": "bool", "default": false})]
+	_expect(got == [false, 0, 0, 0, false, -1, false], "calls after switch-off: %s" % [got])
+	_expect(info.options == options_before, "declare_option after switch-off left an option")
 
 
 ## Music held by set_paused stays held when the music comes on, and is freed

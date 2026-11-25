@@ -91,6 +91,8 @@ static func car_file(dir: String, stem: String, packed_ext: String, plain_ext: S
 ## the car ships one, else the ST*.P3S one.
 static func load_car_shape(dir: String, id: String) -> StuntsShape:
 	var classic := load_car_chunk(dir, id, "car1")
+	if classic == null or classic.verts.size() < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS:
+		return null
 	var h3d := load_h3d_shape(dir, id, "car1", classic)
 	return h3d if h3d != null else classic
 

@@ -3,9 +3,6 @@ extends RefCounted
 ## Track pieces plugins add (feature "track_pieces"), each stored in the .TRK
 ## as an original stand-in piece; docs/plugins/track-pieces.md has the spec.
 
-## The element ids a stand-in may be: an original piece, not a filler.
-const STAND_IN_MAX := 0xE9
-
 ## pboxshape's stride: 6 x 6 cells a category, category 0 the terrain.
 const PBOX_STRIDE := 0x24
 
@@ -38,7 +35,7 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 	if piece_name.is_empty() or owner.is_empty() or pieces.has(key(owner, piece_name)):
 		push_warning("%strack piece \"%s\" %s; not added." % [tag, piece_name, "is taken" if pieces.has(key(owner, piece_name)) else "needs a name and its plugin"])
 		return false
-	if stand_in < 1 or stand_in > STAND_IN_MAX or not _placeable(stand_in):
+	if stand_in < 1 or stand_in >= TrackObjects.TABLE.size() or not _placeable(stand_in):
 		push_warning("%strack piece %s: stand_in 0x%02X is not a piece the original's editor places; not added." % [tag, piece_name, stand_in])
 		return false
 	PluginHost.warn_spec(spec, PIECE_KEYS, "track piece %s" % piece_name, owner)
