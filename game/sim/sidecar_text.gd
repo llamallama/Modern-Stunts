@@ -45,34 +45,49 @@ static func utf8_ok(b: PackedByteArray) -> bool:
 		if c < 0x80:
 			i += 1
 			continue
-		var need := 0
-		var low := 0x80
-		var high := 0xBF
-		if c >= 0xC2 and c <= 0xDF:
-			need = 1
-		elif c >= 0xE0 and c <= 0xEF:
-			need = 2
-			if c == 0xE0:
-				low = 0xA0
-			elif c == 0xED:
-				high = 0x9F
-		elif c >= 0xF0 and c <= 0xF4:
-			need = 3
-			if c == 0xF0:
-				low = 0x90
-			elif c == 0xF4:
-				high = 0x8F
-		else:
+		var len := TextScan.seq_len(b, i, n)
+		if len == 0:
 			return false
-		if i + need >= n:
-			return false
-		if b[i + 1] < low or b[i + 1] > high:
-			return false
-		for k in range(2, need + 1):
-			if b[i + k] & 0xC0 != 0x80:
-				return false
-		i += need + 1
+		i += len
 	return true
+
+
+## `path` with its `from_ext` extension swapped for `to_ext` (in the same case
+## as the original), else `.to_ext` appended.
+static func path_beside(path: String, from_ext: String, to_ext: String) -> String:
+	var ext := path.get_extension()
+	if ext.to_lower() != from_ext:
+		return path + "." + to_ext
+	return path.get_basename() + "." + (to_ext.to_upper() if ext == ext.to_upper() else to_ext)
+
+
+## The file `own` names in either case (DOS names), "" when there is none.
+static func find_beside(own: String) -> String:
+	if FileAccess.file_exists(own):
+		return own
+	var dir := own.get_base_dir()
+	var want := own.get_file().to_lower()
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			if f.to_lower() == want:
+				return dir.path_join(f)
+	return ""
+
+
+## The plugins' race option values of the [options.<id>] sections of `cfg`.
+static func read_options(cfg: Dictionary) -> Dictionary:
+	var options := {}
+	for section: String in cfg:
+		if section.begins_with("options.") and section.length() > 8:
+			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
+	return options
+
+
+## Writes `options` as [options.<id>] sections.
+static func write_options(cfg: ConfigFile, options: Dictionary) -> void:
+	for id: String in options:
+		for key: String in options[id]:
+			cfg.set_value("options." + id, key, options[id][key])
 
 
 ## `text` as load_file reads a file.
@@ -228,7 +243,7 @@ func _value(depth: int) -> Variant:
 			_i += 1
 		var t := _s.substr(start, _i - start)
 		if t.is_valid_int():
-			return t.to_int() if _fits_int64(t) else _fail()
+			return t.to_int() if TextScan.fits_int64(t) else _fail()
 		if not t.is_valid_float() or t.length() > 64:
 			return _fail()
 		var e := t.to_lower().find("e")
@@ -312,7 +327,7 @@ func _string() -> String:
 			"u", "U":
 				var want := 4 if e == "u" else 6
 				var hex := _s.substr(_i, want)
-				var code := _hex_code(hex, true)
+				var code := TextScan.hex_code(hex, true)
 				if hex.length() != want or code < 0:
 					_bad = true
 					return ""
@@ -334,37 +349,11 @@ func _string() -> String:
 	return ""
 
 
-## A valid code point, or a high surrogate when `pair_ok`; else -1.
-func _hex_code(hex: String, pair_ok := false) -> int:
-	for k in hex.length():
-		var c := hex.unicode_at(k)
-		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return -1
-	var v := hex.hex_to_int()
-	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
-		return v
-	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
-		return -1
-	return v
-
-
 ## Reads a \u or \U escape of a low surrogate at _i; its value, else -1.
 func _low_escape() -> int:
-	var e := _s.substr(_i, 2)
-	if e != "\\u" and e != "\\U":
-		return -1
-	var want := 4 if e == "\\u" else 6
-	var hex := _s.substr(_i + 2, want)
-	if hex.length() != want:
-		return -1
-	for k in want:
-		var c := hex.unicode_at(k)
-		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return -1
-	var v := hex.hex_to_int()
-	if v < 0xDC00 or v > 0xDFFF:
-		return -1
-	_i += want + 2
+	var v := TextScan.low_surrogate_at(_s, _i)
+	if v >= 0:
+		_i += 6 if _s[_i + 1] == "u" else 8
 	return v
 
 
@@ -389,12 +378,3 @@ func _eat(c: String) -> bool:
 func _fail() -> Variant:
 	_bad = true
 	return null
-
-
-## True when the integer literal `t` is within 64 bits (to_int would log).
-static func _fits_int64(t: String) -> bool:
-	var negative := t.begins_with("-")
-	var digits := t.lstrip("+-").lstrip("0")
-	if digits.length() != 19:
-		return digits.length() < 19
-	return digits <= ("9223372036854775808" if negative else "9223372036854775807")

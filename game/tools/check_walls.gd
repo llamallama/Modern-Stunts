@@ -44,7 +44,7 @@ func _init() -> void:
 		if span == 3:
 			track.items[(arow - 1) * 30 + 15] = 0xFD
 		var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		var center: Vector2 = map._element_at(14, arow)[1]
+		var center: Vector2 = map.element_at(14, arow)[1]
 		var walls := {}  # index -> {points, height, min, orient}
 		var x0 := int(center.x) - 1024
 		var z0 := int(center.y) - 1024
@@ -80,7 +80,7 @@ func _init() -> void:
 				track.items[14 * 30 + 14] = item
 				track.terrain[(29 - 14) * 30 + 14] = t
 				var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-				var center: Vector2 = map._element_at(14, 14)[1]
+				var center: Vector2 = map.element_at(14, 14)[1]
 				var walls := {}
 				var x0 := int(center.x) - 1024
 				var z0 := int(center.y) - 1024

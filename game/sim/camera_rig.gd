@@ -48,7 +48,7 @@ func reset(map: TrackMap) -> void:
 	var angle := vm.get_var("track_angle")
 	var col := vm.get_byte("startcol2")
 	var row := vm.get_byte("startrow2")
-	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	var hill := map.start_height()
 	var beside_x := BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x300), 0x200)
 	var behind_x := BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + 0x200), 0x1000)
 	var beside_z := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x300), 0x200)
