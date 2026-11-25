@@ -12,6 +12,16 @@ diff against main. A must-fix finding denies the command, with the findings.
 A branch whose merge was denied needs a playtest by the user before its next
 merge: `code_review.py --playtested BRANCH`, once the user says they played it.
 
+A merge with code changes also needs a security audit stamp for the branch's
+tip commit, which `/secaudit diff BRANCH` writes with
+`code_review.py --secaudit-passed BRANCH` once its audit passes. A new commit,
+such as a fix after a denied review, moves the tip and needs a new audit. The
+stamp proves only that `--secaudit-passed` ran on that commit, as
+`--playtested` does. The secaudit skill is untracked, in the main checkout's
+`.claude/skills/`, so a fresh clone has no way to write a stamp. Only
+`git merge BRANCH` run on main is checked: a bare `git merge`, `git pull`,
+`git push . BRANCH:main` and `git update-ref` skip this hook.
+
 `code_review.py --design PLAN` reviews a plan before any code is written; it
 prints OK or BLOCK and the findings, and exits 1 on BLOCK."""
 
@@ -207,6 +217,17 @@ def branch_tree(folder, branch):
 	return tree
 
 
+def stamp_of(folder, branch):
+	"""(stamp file, git error): the security audit stamp for `branch`'s tip
+	commit, named after the commit so that any spelling of the branch finds it."""
+	tip = subprocess.run(["git", "-C", folder, "rev-parse", "--verify", "--quiet", branch + "^{commit}"],
+		capture_output=True, text=True)
+	if tip.returncode != 0:
+		return None, "%s is not a commit" % branch
+	common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return os.path.join(common, "secaudit", tip.stdout.strip()), None
+
+
 def check_merge(folder, branch):
 	if not branch or git(folder, "branch", "--show-current") != "main":
 		return
@@ -218,6 +239,10 @@ def check_merge(folder, branch):
 	diff = git(folder, "diff", "main..." + branch, "--", ".", *NOT_CODE)
 	if not diff:
 		return
+	stamp, error = stamp_of(folder, branch)
+	if error or not os.path.isfile(stamp):
+		deny(("%s has no security audit stamp for its current commit. Run `/secaudit diff %s`; "
+			"it writes the stamp when the audit passes.") % (branch, branch) + (" " + error if error else ""))
 	tree = branch_tree(folder, branch)
 	try:
 		ok, findings = review("merge", diff, tree)
@@ -252,6 +277,14 @@ def main():
 		if os.path.exists(mark):
 			os.remove(mark)
 		print("Playtest recorded for %s; its next merge gets a fresh review." % sys.argv[2])
+		return
+	if len(sys.argv) == 3 and sys.argv[1] == "--secaudit-passed":
+		stamp, error = stamp_of(os.getcwd(), sys.argv[2])
+		if error:
+			sys.exit(error)
+		os.makedirs(os.path.dirname(stamp), exist_ok=True)
+		open(stamp, "w").close()
+		print("Security audit stamp written for %s at %s." % (sys.argv[2], os.path.basename(stamp)))
 		return
 	if len(sys.argv) == 3 and sys.argv[1] == "--design":
 		with open(sys.argv[2]) as f:
