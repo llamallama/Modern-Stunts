@@ -16,7 +16,7 @@ static func analyze(shape: StuntsShape) -> PackedInt32Array:
 	var polys: Array[PackedVector3Array] = []
 	for prim in shape.prims:
 		var poly := PackedVector3Array()
-		if StuntsShape._is_polygon(prim.type):
+		if StuntsShape.is_polygon(prim.type):
 			for idx in prim.indices:
 				poly.append(shape.verts[idx])
 		polys.append(poly)

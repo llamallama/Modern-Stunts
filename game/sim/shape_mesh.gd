@@ -420,7 +420,7 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 				continue
 			blended = true
 			color.a = mat / 255.0
-		if not attached and not StuntsShape._is_polygon(prim.type):
+		if not attached and not StuntsShape.is_polygon(prim.type):
 			parent_valid = false  # no polygon pixels for a decal
 		if prim.type == StuntsShape.PRIM_SPHERE:
 			var c := to_scene(shape.verts[indices[0]])
@@ -431,7 +431,7 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 				sph_uvs.append(corner)
 				sph_radius.append_array([rad, DECAL_RANKS if attached else 0.0, 0.0])
 			continue
-		if not StuntsShape._is_polygon(prim.type):
+		if not StuntsShape.is_polygon(prim.type):
 			continue
 		var layer := Vector2(0.0 if not attached else parent_layer + 1.0 + decals_of_parent, 0.0)
 		var poly := PackedVector3Array()

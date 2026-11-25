@@ -819,7 +819,7 @@ func _check_plugin_rule_copies() -> void:
 	var casters: GDScript = load("res://plugins/shadows/track_casters.gd")
 	for type in range(0, 14):
 		var prim := {"type": type, "flags": 0, "materials": PackedByteArray([0])}
-		var core: bool = StuntsShape._is_polygon(type)
+		var core: bool = StuntsShape.is_polygon(type)
 		polygons = polygons and road.call("_is_surface", prim) == core
 		polygons = polygons and casters.call("_casts", prim, 0) == core
 	_expect(polygons, "plugins: their polygon types 3 to 10 are StuntsShape's")

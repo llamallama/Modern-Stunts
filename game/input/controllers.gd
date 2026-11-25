@@ -415,7 +415,7 @@ static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArra
 	for prim: Dictionary in shape.prims:
 		var idx: PackedInt32Array = prim["indices"]
 		var type := int(prim["type"])
-		if not StuntsShape._is_polygon(type) or idx.size() < 3:
+		if not StuntsShape.is_polygon(type) or idx.size() < 3:
 			continue  # particles, lines, spheres and wheels have no face to weigh
 		var materials: PackedByteArray = prim["materials"]
 		var others := -1
