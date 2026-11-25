@@ -24,6 +24,9 @@ var texel := 0.0
 var current := false
 ## The drawings as they were drawn (_contents).
 var contents := []
+## The circle's radius the map spans, kept while the drawings turn inside it,
+## so its texels stay put.
+var radius := 0.0
 
 
 func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
@@ -47,39 +50,41 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 	hide()
 
 
-## Fitted to `nodes`' boxes along `axes` (stage.gd sun_axes), one texel per
-## pixel their shadow covers in `seen_by`'s picture; hidden without any.
+## Fitted to a circle round `nodes`, one texel per pixel their shadow covers
+## in `seen_by`'s picture, on a texel grid that holds still as they turn;
+## hidden without any. `axes`: stage.gd sun_axes.
 func fit(nodes: Array, seen_by: Camera3D, axes: Basis) -> void:
 	var corners := PackedVector3Array()
+	var centre := Vector3.ZERO
 	for node: Node3D in nodes:
 		box_corners(node, corners)
+		centre += node.global_position / nodes.size()
 	if corners.is_empty():
 		hide()
 		return
-	var low := Vector2(INF, INF)
-	var high := -low
+	var reach := 0.0
 	var base := INF
 	for p in corners:
-		low = low.min(Vector2(p.dot(axes.x), p.dot(axes.y)))
-		high = high.max(Vector2(p.dot(axes.x), p.dot(axes.y)))
+		reach = maxf(reach, p.distance_to(centre))
 		base = minf(base, p.y)
-	var width := maxf(high.x - low.x, high.y - low.y)
-	if width <= 0.0:
-		hide()
-		return
+	if reach > radius or reach * REFIT < radius:
+		radius = reach
 	var shadow := corners.duplicate()
 	for p in corners:
 		shadow.append(p - axes.z * (p.y - base) / axes.z.y)
-	var map_side := clampi(ceili(_screen_size(seen_by, shadow)), MIN_SIDE, MAX_SIDE)
-	if side > 0 and map_side * REFIT > side and map_side < side * REFIT:
-		map_side = side
+	var inner := clampi(ceili(_screen_size(seen_by, shadow)), MIN_SIDE, MAX_SIDE)
+	if side > 0 and inner * REFIT > side - 2 and inner < (side - 2) * REFIT:
+		inner = side - 2
 	# nothing moved and the texels still fit: the last drawing stands
 	var now := _contents(nodes)
-	if map_side == side and now == contents and current:
+	if inner + 2 == side and now == contents and current:
 		return
 	contents = now
+	# the circle on whole texels, one texel spare each side for the snap
+	var step := 2.0 * radius / inner
+	var at := (Vector2(centre.dot(axes.x), centre.dot(axes.y)) / step).round() * step
 	var depth := sun_span(corners, axes.z)
-	draw(axes, (low + high) * 0.5, width, map_side, depth.y + DEPTH_MARGIN, depth.x - DEPTH_MARGIN)
+	draw(axes, at, step * (inner + 2), inner + 2, depth.y + DEPTH_MARGIN, depth.x - DEPTH_MARGIN)
 
 
 ## Draws the map once, `map_side` texels across `width`, centred on `at` in
