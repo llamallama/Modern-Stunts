@@ -362,9 +362,8 @@ func remove_shading(owner: String) -> void:
 		shading_changed.emit()
 
 
-## `make`() -> a Dashboard (a subclass of your own) that the game's dashboard
-## entry fills in place of a new Dashboard; Callable() lets it go. False, with
-## a warning, while another plugin has it.
+## `make`() -> a Dashboard subclass the dashboard entry fills; Callable() lets
+## it go. False, with a warning, while another plugin has it.
 func set_dashboard_base(make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not dashboard_base.is_empty() and dashboard_base["owner"] != owner:

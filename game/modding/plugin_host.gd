@@ -605,7 +605,7 @@ func _unload(info: PluginInfo) -> void:
 	if plugin == null:
 		return
 	call_as(info.id, plugin._plugin_unloading)
-	var song_hook := _changes_song(info)
+	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	if not joined("race_input"):
 		input_changed = false
@@ -616,7 +616,7 @@ func _unload(info: PluginInfo) -> void:
 	plugin.host = null
 	info.plugin = null
 	info.reset_runtime()
-	_restore_card_and_song(song_hook)
+	_restore_card_and_song(song_changed)
 	print("Plugin %s switched off." % info.id)
 
 
@@ -810,11 +810,11 @@ func fail(info: PluginInfo, why: String) -> void:
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
-	var song_hook := _changes_song(info)
+	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)
 	loaded.erase(info)
-	_restore_card_and_song(song_hook)
+	_restore_card_and_song(song_changed)
 
 
 ## Hooks, services, menu changes and the views, sounds, input, controllers and
@@ -838,12 +838,13 @@ func _drop_entries(info: PluginInfo) -> void:
 
 
 ## When the sound card was the removed plugin's, the game's own, as the next
-## launch picks it; then the menu song again if the card or a song hook went.
-func _restore_card_and_song(song_hook: bool) -> void:
+## launch picks it; then the menu song again if the card went or the song
+## changed.
+func _restore_card_and_song(song_changed: bool) -> void:
 	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
 		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
-		song_hook = true
-	if song_hook and game != null and menus != null and menus.song.size() == 3:
+		song_changed = true
+	if song_changed and game != null and menus != null and menus.song.size() == 3:
 		game.sounds.play_song(menus.song)
 
 

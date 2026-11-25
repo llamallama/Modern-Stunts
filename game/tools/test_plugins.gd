@@ -1018,7 +1018,7 @@ class SubDashboard:
 	extends Dashboard
 
 
-## set_dashboard_base: one owner at a time, its subclass made, gone with its owner.
+## set_dashboard_base: one owner, its subclass made, gone with its owner.
 func _check_dashboard_base() -> void:
 	var views := ViewRegistry.new()
 	var make := func() -> Dashboard: return SubDashboard.new()
@@ -1030,7 +1030,7 @@ func _check_dashboard_base() -> void:
 	_expect(first and not second and made is SubDashboard and gone, "dashboard base: [first, second, made, gone] %s" % [[first, second, made, gone]])
 
 
-## GameFiles.gives: a plugin's layer holds a file, in any case, and no one else's.
+## GameFiles.gives: a plugin's layer holds a file in any case; no one else's.
 func _check_song_files() -> void:
 	var info := _found("quiet_intro")
 	var other := _found("boost")
