@@ -167,17 +167,12 @@ var file_loader := Callable()
 var _heap := HEAP_SEG
 var _far := {}  # trakdata table name -> linear address
 var _far_size := {}  # each trakdata table's size in TRAKDATA
-var trace: Array[int] = []
 var camera_bp := 0
-var tracing := false
 ## BtoData's, or a few instructions from game/tools/test_vm.gd.
 var program: Array = BtoData.PROGRAM
 ## Jump tables and driver offsets -> pcs (copies after enable_sound).
 var tables: Dictionary = BtoData.TABLES
 var driver: Dictionary = BtoData.DRIVERS["ad15"]
-## Debugging: pc -> local words (bp offsets) or symbols to log when traced.
-var watches := {}
-var watch_log: Array = []
 ## NativeTrack runs build_track_object on a copy of `mem`, refreshed when stale;
 ## sync() brings its writes back before anything reads `mem`.
 var native_track: Object = null
@@ -620,14 +615,6 @@ func _run() -> void:
 				push_error("original routine did not finish")
 			return
 		var ins: Array = program[pc]
-		if tracing:
-			trace.append(pc)
-			if watches.has(pc):
-				var seen := [pc]
-				for off in watches[pc]:
-					# an int is a local word's bp offset, a String a data segment symbol
-					seen.append(_r16s(_sym(off)) if off is String else _r16s((regs[5] + off) & 0xFFFF))
-				watch_log.append(seen)
 		pc += 1
 		var op: int = ins[0]
 		match op:

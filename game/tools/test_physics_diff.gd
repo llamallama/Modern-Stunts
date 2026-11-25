@@ -22,7 +22,6 @@ var _crashes := 0
 var _context := ""
 var _local := 0
 var _from := 0  # RPL mode's FROM
-var _traced := false
 ## Ticks ending in the "5 passes" crash: carState_rc_op then reads var_16 words
 ## left on the stack, so suspension and pose are not the routine's alone.
 var _undefined := 0
@@ -238,7 +237,6 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 			_context = run[0]
 			_local = t
 			_tick += 1
-			_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
 			_race.step(CarSim.INPUT_ACCELERATE)
 		if _bad != before or OS.get_environment("VERBOSE") != "":
 			print("%s: %d ticks differ, end pos %s crash %d %s" % [run[0], _bad - before, str(Vector3i(_sim.wheels.body / 64.0)), _sim.crash_state, _sim.crash_why])
@@ -320,7 +318,6 @@ func _run_elements(pre: ResFile) -> void:
 						_sim.speed = int(mph * 256)
 						_sim.speed2 = _sim.speed
 					_tick += 1
-					_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
 					_race.step(CarSim.INPUT_ACCELERATE)
 		print("%3d %s%s: %d ticks differ, crashes in the original's routine %d" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else "", _bad - before, _crashes - crashes_before])
 
@@ -461,21 +458,7 @@ func _hook(stage: int) -> void:
 		_vm.mem[opp_state + _f["car_crashBmpFlag"]] = p.opp.crash
 	_vm.set_var("state.game_inputmode", _sim.state.input_mode)
 	_vm.set_byte("game_replay_mode", 1 if _sim.state.intro_active else 0)
-	_vm.tracing = OS.get_environment("TRACE") != "" and not _traced
-	_vm.trace.clear()
-	_vm.watch_log.clear()
-	if _vm.tracing and _vm.watches.is_empty():
-		# WATCH="label:off,off;...": local words (bp offsets) logged at labels
-		for part in OS.get_environment("WATCH").split(";", false):
-			var label := part.split(":")[0]
-			var offs := []
-			for o in part.split(":")[1].split(","):
-				offs.append(int(o))
-			for pc in BtoData.UPS_LABELS:
-				if BtoData.UPS_LABELS[pc] == label:
-					_vm.watches[pc] = offs
 	_vm.run_player_tick()
-	_vm.tracing = false
 	_hooked += 1
 	var diffs := PackedStringArray()
 	var asm_pos := Vector3i(_r32(_f["car_posWorld1"]), _r32(_f["car_posWorld1"] + 4), _r32(_f["car_posWorld1"] + 8))
@@ -536,17 +519,6 @@ func _hook(stage: int) -> void:
 			_fields_bad[key] = _fields_bad.get(key, 0) + 1
 		if _bad <= _show:
 			print("%s t%d (tick %d): %s" % [_context, _local, _tick, "; ".join(diffs)])
-		if OS.get_environment("TRACE") != "" and not _traced:
-			_traced = true
-			var names := PackedStringArray()
-			for pc in _vm.trace:
-				if BtoData.UPS_LABELS.has(pc):
-					names.append(str(BtoData.UPS_LABELS[pc]).replace("loc_", ""))
-			print("  path: " + " ".join(names))
-			print("  pre: %s" % str(_pre))
-			print("  port ip %s fall %s" % [str(_sim.wheels._ip), str(_sim.wheel_fall)])
-			for w in _vm.watch_log:
-				print("  watch %s: %s" % [BtoData.UPS_LABELS[w[0]], str(w.slice(1))])
 
 
 ## A heading as the 16 bit word the original keeps (0..0x3FF).

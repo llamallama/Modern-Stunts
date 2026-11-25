@@ -23,7 +23,6 @@ var _player_car: CarSim
 var _rstate: RaceState
 var _opp_number := 0
 var _from := int(OS.get_environment("FROM"))  # an empty FROM is 0
-var _debug_at := OS.get_environment("DEBUG_AT")
 
 
 func _init() -> void:
@@ -231,10 +230,6 @@ func _player_hook(stage: int) -> void:
 	for k in HEAD_FIELDS:
 		if str(asm[k]) != str(port[k]):
 			diffs.append("%s: asm %s port %s" % [k, str(asm[k]), str(port[k])])
-	if _debug_at == _context:
-		print("  pre: %s input %d" % [str(_pre.player), input])
-		print("  asm: %s" % str(asm))
-		print("  port: %s" % str(port))
 	_pre = {}
 	if not diffs.is_empty():
 		_bad += 1
@@ -463,11 +458,9 @@ func _read(base: int) -> Dictionary:
 func _hook(stage: int) -> void:
 	var opp := _opp_car
 	var player := _player_car
-	var debug := _debug_at == _context
 	if _tick < _from:
 		return
 	if stage == 0:
-		opp.wheels.debug = debug
 		_pre = {"opp": _snap(opp), "player": _snap(player), "speed": opp.guide.target_speed, "crash_p": player.crash_state}
 		return
 	var base_o: int = BtoData.SYMBOLS["state.opponentstate"]
@@ -481,25 +474,7 @@ func _hook(stage: int) -> void:
 	var signs: int = BtoData.SYMBOLS["state.field_3FA"]
 	for i in _rstate.signs_hit.size():
 		_vm.mem[signs + i] = 1 if _rstate.signs_hit[i] else 0
-	_vm.tracing = debug
-	_vm.trace.clear()
-	_vm.watch_log.clear()
-	if debug:
-		for pc in BtoData.UPS_LABELS:
-			if BtoData.UPS_LABELS[pc] == "loc_15257":
-				_vm.watches[pc] = [-454, -452, -450, "planindex", "terrainHeight", "elem_xCenter", "elem_zCenter", "byte_4392C"]
 	_vm.run_opponent_op()
-	_vm.tracing = false
-	opp.wheels.debug = false
-	if debug:
-		var names := PackedStringArray()
-		for pc in _vm.trace:
-			if BtoData.UPS_LABELS.has(pc):
-				names.append(str(BtoData.UPS_LABELS[pc]).replace("loc_", ""))
-		print("  asm path: " + " ".join(names))
-		print("  pre: %s" % str(_pre.opp))
-		for w in _vm.watch_log:
-			print("  watch 15257 (vec_1C6, plane, terrain, centre x z, low): %s" % str(w.slice(1)))
 	_compared += 1
 	var asm := _read(base_o)
 	var port := _snap(opp)
