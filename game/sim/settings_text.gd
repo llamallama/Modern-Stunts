@@ -58,16 +58,25 @@ var _vtags := PackedStringArray()
 
 
 ## {section: {key: value}} in file order, a repeated key's last value winning;
-## null when unreadable. A value that cannot be read drops only its key.
-static func load(path: String) -> Variant:
+## null when unreadable, with the cause appended to `why`. A value that cannot
+## be read drops only its key.
+static func load(path: String, why: Array[String] = []) -> Variant:
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null or f.get_length() > MAX_BYTES:
+	if f == null:
+		why.append("cannot be opened")
+		return null
+	if f.get_length() > MAX_BYTES:
+		why.append("is over %d MB" % (MAX_BYTES >> 20))
 		return null
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+		why.append("cannot be read")
 		return null
 	var dec: Variant = _decode(bytes)
-	return parse(dec[0], dec[1]) if dec != null else null
+	if dec == null:
+		why.append("cannot be decoded")
+		return null
+	return parse(dec[0], dec[1])
 
 
 ## `bad` is the character that stands for an invalid sequence in `text`.

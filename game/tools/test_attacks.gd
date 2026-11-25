@@ -368,6 +368,13 @@ func _flag_cases() -> void:
 	writer.add_event("c")
 	writer.save({"record": saved})
 	_check(g, "a recording keeps only the changes", FileAccess.get_file_as_string(saved) == "# stunts recording v1, 20 ticks per second\ni 0 0 0\ni 2 3 0\ni 3 3 5\ni 5 0 5\ne 0 c\nend 6\n")
+	var wide := _root.path_join("wide.txt")
+	var wf := FileAccess.open(wide, FileAccess.WRITE)
+	wf.store_string("i 0 3 %d\ni 2 0 0\nend 4\n" % (1 << 40))
+	wf.close()
+	var wide_rec := DriveRecorder.new()
+	wide_rec.load_replay(wide)
+	_check(g, "a recording keeps a plugin bit past 32", wide_rec.replay_bits.size() == 4 and wide_rec.replay_bits[1] == 1 << 40 and wide_rec.replay_bits[2] == 0)
 	var given := {"out": "x"}
 	LaunchFlags.merge_replay(given, {"out": "y", "car": "A"})
 	_check(g, "the command line's own --out", given["out"] == "x" and given["car"] == "A")

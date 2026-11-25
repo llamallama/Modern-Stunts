@@ -107,11 +107,12 @@ func _init() -> void:
 
 ## `make` gets the entry's arguments, then the Callable it replaces.
 func replace(entry: String, make: Callable, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	if not ENTRIES.has(entry):
 		push_warning("%sno view entry named \"%s\"; not replaced." % [PluginHost.tag(owner), entry])
 		return false
 	var layers: Array = _layers.get(entry, [])
-	layers.append([make, PluginHost.owner_or(owner)])
+	layers.append([make, owner])
 	_layers[entry] = layers
 	_rebuild(entry)
 	return true
@@ -194,9 +195,10 @@ func _fits(entry: String, obj: Variant) -> bool:
 ## Keyed by the original's chunk bytes, so another plugin's replacement keeps
 ## its own look.
 func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
 	var key := hash(original)
 	var list: Array = _pictures.get(key, [])
-	list.append([original, image, PluginHost.owner_or(owner), null])
+	list.append([original, image, owner, null])
 	_pictures[key] = list
 
 
@@ -304,6 +306,7 @@ const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [T
 
 ## False, with a warning, without id or place, or with a taken id.
 func add_camera(camera: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	var id: Variant = camera.get("id")
 	if not (id is String) or str(id).is_empty() or not (camera.get("place") is Callable):
 		push_warning("%sa camera needs an id (String) and place (Callable); not added." % PluginHost.tag(owner))
@@ -312,7 +315,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 		if other["id"] == id:
 			push_warning("%scamera %s is already added by %s; not added." % [PluginHost.tag(owner), id, other["owner"]])
 			return false
-	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, PluginHost.owner_or(owner))
+	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, owner)
 	var entry := camera.duplicate()
 	var replaces: Variant = camera.get("replaces", -1)
 	entry["replaces"] = int(replaces) if (replaces is int or replaces is float) else -1
@@ -325,7 +328,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 	if not (camera.get("dashboard") is bool):
 		entry.erase("dashboard")  # it shares the original modes' switch
 	entry["label"] = str(camera.get("label", id))
-	entry["owner"] = PluginHost.owner_or(owner)
+	entry["owner"] = owner
 	cameras.append(entry)
 	return true
 

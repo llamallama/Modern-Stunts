@@ -14,6 +14,10 @@ const BRAKE := ["analog_controls.brake", "analog_controls.brake2"]
 const STICK_ZONE := ["stick_dead_zone", "stick_dead_zone2"]
 const TRIGGER_ZONE := ["trigger_dead_zone", "trigger_dead_zone2"]
 
+## Action -> the action that mirrors it, as of InputRouter.revision _mirrors_at.
+var _mirrors := {}
+var _mirrors_at := -1
+
 
 func _plugin_loaded() -> void:
 	wrap_routine("upd_statef20_from_steer_input", _analog_steer)
@@ -89,13 +93,17 @@ func _pedal_value(pads: Controllers, action: String, option: String) -> int:
 
 
 ## Player 1's `action`, or player 2's copy of it; "" for none.
-static func _action(input: InputRouter, action: String, player: int) -> String:
+func _action(input: InputRouter, action: String, player: int) -> String:
 	if player == 0:
 		return action
-	for a: String in input.order:
-		if str(input.actions[a].get("mirrors", "")) == action:
-			return a
-	return ""
+	if input.revision != _mirrors_at:
+		_mirrors.clear()
+		for a: String in input.order:
+			var of := str(input.actions[a].get("mirrors", ""))
+			if of != "" and not _mirrors.has(of):
+				_mirrors[of] = a
+		_mirrors_at = input.revision
+	return _mirrors.get(action, "")
 
 
 ## A pedal pressed too lightly to hold its action still starts a waiting race.

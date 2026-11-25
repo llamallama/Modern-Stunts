@@ -334,6 +334,9 @@ func _settings_cases() -> void:
 	if not SettingsText.load(path) is Dictionary:
 		print("FAIL SidecarText: the sample settings cannot be read")
 		_bad += 1
+	var why: Array[String] = []
+	SettingsText.load(path + ".missing", why)
+	_expect("settings: an unopenable file names its cause", why == ["cannot be opened"])
 	DirAccess.remove_absolute(path)
 
 

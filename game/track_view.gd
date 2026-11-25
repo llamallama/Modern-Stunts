@@ -1077,7 +1077,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and router.pointer_pressed(event):
 			_skip_intro_key(KEY_NONE)
 		return
-	free_camera.input(event, _drive)
+	if not _drive or _free:
+		free_camera.input(event, _drive)
 	if event is InputEventKey and event.pressed and not event.echo:
 		_race_action(router.key_action(event), event.keycode)
 

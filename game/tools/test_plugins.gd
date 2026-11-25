@@ -906,6 +906,9 @@ func _check_input_tables() -> void:
 	_expect(added and router.tick_value("t.c", 3, bits) == 5 and router.tick_value("t.b", 2, bits) == 0
 		and router.plugin_actions.find("t.b#0") == b_slot and router.plugin_actions.find("t.c#0") < b_slot,
 		"input: a removed tick value's bits are reused and each value reads back")
+	_expect(router.tick_value("t.c", 3, bits) == 5, "input: a repeated tick value read comes from the cache")
+	_expect(PluginInfo._whole("1000000000000000", -1) == 1000000000000000 and PluginInfo._whole("-1000000000000000", 7) == -1000000000000000
+		and PluginInfo._whole("12345678901234567", 7) == 7, "plugin.cfg: a quoted whole number may have 16 digits")
 	var keys := {}
 	for key: Array in [[KEY_ESCAPE, 0, 0], [KEY_C, 0x63, 0], [KEY_C, 0x43, KEY_MASK_SHIFT], [KEY_C, 0x03, KEY_MASK_CTRL]]:
 		var event := InputEventKey.new()

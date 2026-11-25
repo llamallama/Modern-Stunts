@@ -121,6 +121,9 @@ var plugin_actions := PackedStringArray()
 ## Name -> {width, value, owner}; _tick_bits: "<name>#<bit>" -> [name, bit].
 var _tick_values := {}
 var _tick_bits := {}
+## Tick value name -> its bits' slots in plugin_actions (-1 for none), cleared
+## whenever a slot is given or freed.
+var _slot_cache := {}
 var _holds := {}
 ## Counts each added or removed action, for what is built from `order`.
 var revision := 0
@@ -173,6 +176,7 @@ func add_action(action: String, spec := {}) -> bool:
 			plugin_actions[free] = action
 		else:
 			plugin_actions.append(action)
+		_slot_cache.clear()
 	return true
 
 
@@ -257,6 +261,7 @@ func _free_plugin_bits() -> int:
 func _trim_plugin_actions() -> void:
 	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
 		plugin_actions.remove_at(plugin_actions.size() - 1)
+	_slot_cache.clear()
 
 
 ## `width` 1 to 32 unsigned bits from the free plugin bits, recorded as actions'
@@ -277,6 +282,7 @@ func add_tick_value(value_name: String, width: int, owner := "") -> bool:
 			plugin_actions[free] = bit_name
 		else:
 			plugin_actions.append(bit_name)
+	_slot_cache.clear()
 	return true
 
 
@@ -301,12 +307,23 @@ func set_tick_value(value_name: String, value: int) -> void:
 
 ## From a tick's Race.plugin_bits (a replay's mapped to this launch's order).
 func tick_value(value_name: String, width: int, bits: int) -> int:
+	var slots := _value_slots(value_name, width)
 	var v := 0
 	for i in width:
-		var bit := plugin_actions.find("%s#%d" % [value_name, i])
+		var bit := slots[i]
 		if bit >= 0 and bit < PLUGIN_BITS and bits & (1 << bit) != 0:
 			v |= 1 << i
 	return v
+
+
+func _value_slots(value_name: String, width: int) -> PackedInt32Array:
+	var slots: PackedInt32Array = _slot_cache.get(value_name, PackedInt32Array())
+	if slots.size() != width:
+		slots.resize(width)
+		for i in width:
+			slots[i] = plugin_actions.find("%s#%d" % [value_name, i])
+		_slot_cache[value_name] = slots
+	return slots
 
 
 ## None for core actions: their controller bindings are in controllers.json.
