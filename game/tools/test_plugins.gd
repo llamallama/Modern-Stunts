@@ -731,7 +731,7 @@ func _check_input_tables() -> void:
 	router.free()
 
 
-## A held key's steering step is the one the analog stick takes.
+## A held key steps the wheel by steer_pull and steer_clamp, as the stick does.
 func _check_steer_step() -> void:
 	var car := _default_race().player
 	var same := true

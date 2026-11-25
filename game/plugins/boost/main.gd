@@ -324,7 +324,7 @@ func _car_push(data: CarData) -> int:
 	return maxi(1, d * int(get_option("strength")) / 100)
 
 
-## Ticks the original runs per tick of this frame rate.
+## Meter units (1/20 s) in one tick: 2 at 10 fps, else 1.
 static func _unit(car: CarSim) -> int:
 	return 2 if car.state.fps == 10 else 1
 
