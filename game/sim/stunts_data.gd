@@ -20,7 +20,7 @@ static func load_dir(dir: String) -> StuntsData:
 				data.shapes[id] = StuntsShape.parse(res.chunks[id])
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs != null and pvs.chunks.has("!pal"):
-		data.palette = _parse_palette(pvs.chunks["!pal"])
+		data.palette = parse_palette(pvs.chunks["!pal"])
 	var game2 := ResFile.load_file(dir.path_join("SDGAME2.PVS"))
 	if game2 != null:
 		for id in ["ex01", "ex02", "ex03", "left", "righ"]:
@@ -30,7 +30,7 @@ static func load_dir(dir: String) -> StuntsData:
 
 
 ## 16 header bytes, then a VGA palette: 256 entries of 6-bit RGB.
-static func _parse_palette(bytes: PackedByteArray) -> PackedColorArray:
+static func parse_palette(bytes: PackedByteArray) -> PackedColorArray:
 	const HEADER := 16
 	var pal := PackedColorArray()
 	for i in 256:

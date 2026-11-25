@@ -37,8 +37,8 @@ func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> voi
 	if ViewRegistry.current != null:
 		ViewRegistry.current.shading_changed.connect(_apply_shading)
 		_apply_shading()
-	_fx = _focal(36, 160)
-	_fy = _focal(17, CENTRE_ROW)
+	_fx = focal(36, 160)
+	_fy = focal(17, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -80,7 +80,7 @@ func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> voi
 
 
 ## set_projection's focal length, half * cot(a), a = ((deg << 11) / 360) >> 1.
-static func _focal(deg: int, half: int) -> int:
+static func focal(deg: int, half: int) -> int:
 	var a := ((deg << 11) / 360) >> 1
 	return (half * BtoVm.cos_fast(a)) / BtoVm.sin_fast(a)
 
@@ -111,7 +111,7 @@ func set_car(shape: StuntsShape, paint: int) -> void:
 		return
 	_shape = shape
 	_paint = paint
-	_body.mesh = _meshes.build_with_backlight(shape, paint, 0x2D)
+	_body.mesh = _meshes.build_with_backlight(shape, paint, CarMenu.BACKLIGHTS)
 	_lines.mesh = _meshes.build_lines(shape, paint)
 	_facing = -1
 

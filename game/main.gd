@@ -46,13 +46,13 @@ var _quit_told := false
 var _files_version := -1
 
 
-
 ## Shows why the game cannot start, in a message box and the log, then quits.
 func _refuse_start(why: String) -> void:
 	push_error(why)
 	if DisplayServer.get_name() != "headless":
 		OS.alert(why, "Stunts Improved")
 	get_tree().quit(1)
+
 
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
@@ -107,7 +107,7 @@ func _ready() -> void:
 	_screen = MenuScreen.new()
 	_screen.input = input
 	add_child(_screen)
-	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
+	_screen.setup(dir, StuntsData.parse_palette(pvs.chunks["!pal"]))
 	fps_counter = FpsCounter.new(_screen)
 	add_child(fps_counter)
 	fps_counter.show_counter(settings.fps_counter())
@@ -213,7 +213,7 @@ func _sync_files() -> void:
 		return
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(_screen.data_dir.path_join("SDMAIN.PVS"))
-	var pal := StuntsData._parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
+	var pal := StuntsData.parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
 	_screen.reload_files(pal)
 
 
@@ -362,30 +362,41 @@ func _track_file(config: Dictionary) -> String:
 	return path if path != "" else _screen.data_dir.path_join(str(config["track"]) + ".TRK")
 
 
-## run_game: the race stays frozen under the see-through menus, as the
-## original's screen still shows it, until free_race.
-func run_game(config: Dictionary) -> TrackView:
+## A fresh race view, fed by the menus' sound and input.
+func _new_race() -> void:
 	free_race()
 	_race = TRACK_VIEW.instantiate()
-	_race.launch_flags = {
-		"data-dir": _screen.data_dir,
-		"track": _track_file(config),
-		"car": config["car"],
-		"paint": str(config["paint"]),
-		"transmission": str(config["transmission"]),
-	}
-	if int(config["opponent"]) != 0:
-		_race.launch_flags["opponent"] = str(config["opponent"])
-		_race.launch_flags["opp-car"] = config["opp_car"]
-		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
-		if bool(config.get("human_opponent", false)):
-			_race.launch_flags["human-opponent"] = "1"  # the opponent menu's second player
-	if config.get("track_data") is Track:
-		_race.track_data = config["track_data"]
-	_give_tables(_race)
 	_race.from_menu = true
 	_race.sound = sound
 	_race.router = input
+
+
+## The launch flags that pick a race's cars (the opponent's only with one).
+func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: int, opp_car: Variant, opp_paint: Variant, human: bool) -> Dictionary:
+	var flags := {
+		"data-dir": _screen.data_dir,
+		"car": car,
+		"paint": str(paint),
+		"transmission": str(transmission),
+	}
+	if opponent != 0:
+		flags["opponent"] = str(opponent)
+		flags["opp-car"] = opp_car
+		flags["opp-paint"] = str(opp_paint)
+		if human:
+			flags["human-opponent"] = "1"  # the opponent menu's second player
+	return flags
+
+
+## run_game: the race stays frozen under the see-through menus, as the
+## original's screen still shows it, until free_race.
+func run_game(config: Dictionary) -> TrackView:
+	_new_race()
+	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), bool(config.get("human_opponent", false)))
+	_race.launch_flags["track"] = _track_file(config)
+	if config.get("track_data") is Track:
+		_race.track_data = config["track_data"]
+	_give_tables(_race)
 	var opponent := int(config["opponent"])
 	_race_about = {
 		"track": str(config["track"]), "track_file": "" if config.get("track_data") is Track else _track_file(config),
@@ -424,25 +435,10 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 
 
 func _new_replay_race(replay: ReplayFile) -> void:
-	free_race()
-	_race = TRACK_VIEW.instantiate()
+	_new_race()
 	_race.replay = replay
-	_race.launch_flags = {
-		"data-dir": _screen.data_dir,
-		"car": replay.player_car,
-		"paint": str(replay.player_paint),
-		"transmission": str(replay.player_transmission),
-	}
-	if replay.opponent != 0:
-		_race.launch_flags["opponent"] = str(replay.opponent)
-		_race.launch_flags["opp-car"] = replay.opponent_car
-		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
-		if replay.human_opponent:
-			_race.launch_flags["human-opponent"] = "1"
+	_race.launch_flags = _race_flags(replay.player_car, replay.player_paint, replay.player_transmission, replay.opponent, replay.opponent_car, replay.opponent_paint, replay.human_opponent)
 	_give_tables(_race)
-	_race.from_menu = true
-	_race.sound = sound
-	_race.router = input
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
 		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,

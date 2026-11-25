@@ -174,6 +174,27 @@ func _readers3_cases() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(_hig_file(base, 365)))
 	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(_hig_file(base, 363)))
+	_check("readers3", "HighScores: a new best time heads the written table", _best_row_reads_back(base))
+
+
+## A new fastest entry is inserted and written; the file's first row reads back.
+func _best_row_reads_back(dir: String) -> bool:
+	var path := dir.path_join("BEST.HIG")
+	var table := HighScores.new()
+	table.write_empty(path)
+	table.load(path)
+	var entry := PackedByteArray()
+	entry.resize(HighScores.ENTRY_SIZE)
+	entry.encode_u8(0x00, "A".unicode_at(0))
+	entry.encode_u8(0x11, "C".unicode_at(0))
+	entry[0x29] = 1
+	entry.encode_u8(0x2A, "O".unicode_at(0))
+	entry.encode_u16(HighScores.TIME, 500)
+	table.insert(500, entry)
+	if table.highlight != 0 or not table.write():
+		return false
+	var read := HighScores.new()
+	return read.load(path) and read.time_of(0) == 500 and read.columns(0) == PackedStringArray(["A", "C", "(O)", GameFont.format_time(500, HighScores.FPS, true)])
 
 
 ## One RLE pass with the sequence stage on that saves nothing.

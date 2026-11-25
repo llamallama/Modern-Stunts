@@ -35,8 +35,8 @@ var _fy := 0
 func _init(screen: MenuScreen, data: StuntsData) -> void:
 	_data = data
 	_meshes = ViewRegistry.renderer("track_mesh", data) as TrackMesh
-	_fx = MenuCar._focal(HALF_ANGLE, 160)
-	_fy = MenuCar._focal(HALF_ANGLE, CENTRE_ROW)
+	_fx = MenuCar.focal(HALF_ANGLE, 160)
+	_fy = MenuCar.focal(HALF_ANGLE, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true

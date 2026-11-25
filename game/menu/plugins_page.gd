@@ -16,19 +16,18 @@ func _init(owner: Menus) -> void:
 	screen = owner.screen
 
 
-func run(_config: Dictionary) -> Variant:
+func run(config: Dictionary) -> Variant:
 	var host: PluginHost = menus.game.plugins
 	if host == null:
 		return null
 	var fresh := host.discover_new()
 	if not fresh.is_empty():
 		await host.load_waiting(fresh)
-	var pages := maxi(1, ceili(host.found.size() / float(PER_PAGE)))
 	var page := 0
 	var initial := -1
 	while true:
-		var infos := host.found.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
-		pages = maxi(1, ceili(host.found.size() / float(PER_PAGE)))
+		var infos := Dialog.page_slice(host.found, page, PER_PAGE)
+		var pages := Dialog.page_count(host.found.size(), PER_PAGE)
 		var text := "Plugins]}"
 		var greyed := []
 		for info in infos:
@@ -66,7 +65,7 @@ func run(_config: Dictionary) -> Variant:
 			elif r == 1:
 				await menus.with_screen("plugin_settings", func(settings: Object) -> Variant:
 					settings.set("plugin", info)
-					return await settings.run(_config))
+					return await settings.run(config))
 	return null
 
 

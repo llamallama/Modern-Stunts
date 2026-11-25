@@ -19,9 +19,9 @@ func run(config: Dictionary) -> Variant:
 	var initial := 0
 	while true:
 		var entries := menus.extras_entries()  # anew each time: an entry's run may switch plugins
-		var pages := maxi(1, ceili(entries.size() / float(PER_PAGE)))
+		var pages := Dialog.page_count(entries.size(), PER_PAGE)
 		page = mini(page, pages - 1)
-		var shown := entries.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var shown := Dialog.page_slice(entries, page, PER_PAGE)
 		var text := "Extras]}"
 		var greyed := []
 		for entry: Dictionary in shown:
@@ -57,7 +57,7 @@ func run(config: Dictionary) -> Variant:
 
 ## Redraws the Options menu's background after an entry's screen.
 func draw_back() -> void:
-	OptionsMenu.new(menus)._draw_back(ResFile.load_file(screen.data_dir.path_join("MISC.PRE")))
+	OptionsMenu.new(menus).draw_back(ResFile.load_file(screen.data_dir.path_join("MISC.PRE")))
 
 
 func _greyed(entry: Dictionary) -> bool:

@@ -165,8 +165,8 @@ func _build_view(title: ResFile) -> void:
 	_brav = data.shapes["brav"]
 	_shape_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
 	_track_meshes = ViewRegistry.renderer("track_mesh", data) as TrackMesh
-	_fx = MenuCar._focal(HALF_ANGLE, 160)
-	_fy = MenuCar._focal(HALF_ANGLE, CENTRE_ROW)
+	_fx = MenuCar.focal(HALF_ANGLE, 160)
+	_fy = MenuCar.focal(HALF_ANGLE, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true

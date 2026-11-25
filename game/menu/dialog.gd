@@ -227,6 +227,21 @@ static func _lower(c: int) -> int:
 	return c + 0x20 if c >= 0x41 and c <= 0x5A else c
 
 
+## font_op2_alt: the column that centres the text on the screen.
+static func centre_x(font: GameFont, s: String) -> int:
+	return trunc_half(320 - font.text_width(s))
+
+
+## How many pages `count` entries take, `per_page` on each (at least one).
+static func page_count(count: int, per_page: int) -> int:
+	return maxi(1, ceili(count / float(per_page)))
+
+
+## The entries of page `page`.
+static func page_slice(list: Array, page: int, per_page: int) -> Array:
+	return list.slice(page * per_page, (page + 1) * per_page)
+
+
 ## cwd, sub ax, dx, sar ax, 1: half, rounded toward zero.
 static func trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1

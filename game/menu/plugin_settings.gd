@@ -20,11 +20,11 @@ func run(_config: Dictionary) -> Variant:
 	if plugin == null or plugin.options.is_empty():
 		return null
 	var settings := menus.game.settings
-	var pages := maxi(1, ceili(plugin.options.size() / float(PER_PAGE)))
+	var pages := Dialog.page_count(plugin.options.size(), PER_PAGE)
 	var page := 0
 	var initial := 0
 	while true:
-		var shown := plugin.options.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var shown := Dialog.page_slice(plugin.options, page, PER_PAGE)
 		var text := "%s Settings]}" % PluginsPage.fit(screen.font, plugin.name)
 		for spec: Dictionary in shown:
 			text += "[%s]" % PluginsPage.fit(screen.font, "%s: %s" % [spec["label"], _shown(spec, value(spec))])
