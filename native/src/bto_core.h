@@ -1,5 +1,5 @@
 // BtoVm (game/sim/bto_vm.gd) in C++, instruction for instruction, quirks too;
-// test_vm.gd and sound_wav.gd check that both give the same results.
+// test_vm.gd checks the instructions in its case list on both.
 #pragma once
 
 #include <cstdint>

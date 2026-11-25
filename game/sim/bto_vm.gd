@@ -7,6 +7,14 @@ const END := 0xFFFF
 const STACK_TOP := 0xFE00
 ## Free space above the data segment for vectors passed to the routines.
 const ARGS := 0xF000
+# Scratch words in the ARGS page, one slot per routine call below.
+const PENALTY_ARGS := ARGS + 0x40
+const GUIDE_OUT := ARGS + 0x50
+const OPPONENT_OUT := ARGS + 0x60
+const POINTS_OUT := ARGS + 0x80
+const SONG_NAMES := ARGS + 0x80  # the three file names, 0x10 bytes each
+const POINTS_SPEED := ARGS + 0xA0
+const FAR_TARGET := ARGS + 0xF0
 const OBJECT_BUFFER := 0xF100
 const MATRIX_SCRATCH := 0xF400
 const FAR_SEGMENT := 0x1000
@@ -34,6 +42,15 @@ const FAR_SIZE := 0x10000
 ## load_opponent's whole resource, from OPPONENT_OFFSET.
 const OPPONENT_MEMORY := 0x800
 const PENALTY_ALIAS := FAR_LINEAR + 0xFFFE
+## load_opponent's room from OPPONENT_OFFSET, below the wrapped td01[-1] word.
+const OPPONENT_ROOM := PENALTY_ALIAS - FAR_LINEAR - OPPONENT_OFFSET
+## Chunk offsets from OPPONENT_OFFSET, and the `simd` size.
+const OPP_SPED := 0
+const OPP_PATH := 0x100
+const OPP_NAM := 0x200
+const OPP_SIMD := 0x300
+const OPP_EMPTY := 0x700
+const OPP_SIMD_SIZE := 0x400
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -118,7 +135,7 @@ var sf := false
 var of := false
 var cf := false
 var pc := 0
-var _opp_chunks := {"sped": 0, "path": 0x100, "simd": 0x300}  # from OPPONENT_OFFSET
+var _opp_chunks := {"sped": OPP_SPED, "path": OPP_PATH, "simd": OPP_SIMD}  # from OPPONENT_OFFSET
 var es := 0
 var ds := 0
 var ss := 0
@@ -300,26 +317,26 @@ func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
 	at = _sym("state.playerstate.car_posWorld1.lz")
 	_w16(at, lz & 0xFFFF)
 	_w16(at + 2, (lz >> 16) & 0xFFFF)
-	_w16(ARGS + 0x40, piece)
-	_w16(ARGS + 0x42, 0)
-	_start("detect_penalty", [ARGS + 0x40, ARGS + 0x42])
-	return {"found": regs[0] & 0xFF, "piece": _r16s(ARGS + 0x40), "counter": _r16s(ARGS + 0x42)}
+	_w16(PENALTY_ARGS, piece)
+	_w16(PENALTY_ARGS + 2, 0)
+	_start("detect_penalty", [PENALTY_ARGS, PENALTY_ARGS + 2])
+	return {"found": regs[0] & 0xFF, "piece": _r16s(PENALTY_ARGS), "counter": _r16s(PENALTY_ARGS + 2)}
 
 
 ## sub_18D60 for the player (car_vec_unk3); "word12" is +12h (field_B6). Its
 ## car_vec_unk4/5 are read only for the opponent, so not returned.
 func guide_point(piece: int, step: int) -> Dictionary:
-	_start("sub_18D60", [piece, ARGS + 0x50, step & 0xFF, 0])
-	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54)), "word12": _r16s(ARGS + 0x50 + 0x12)}
+	_start("sub_18D60", [piece, GUIDE_OUT, step & 0xFF, 0])
+	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(GUIDE_OUT), _r16s(GUIDE_OUT + 2), _r16s(GUIDE_OUT + 4)), "word12": _r16s(GUIDE_OUT + 0x12)}
 
 
 ## Every sub_18D60 point of path piece `piece`, in step order; its vector and
 ## speed byte go to scratch words that no routine of the race reads.
 func guide_points(piece: int) -> Array[Vector3i]:
-	var out := ARGS + 0x80
+	var out := POINTS_OUT
 	var points: Array[Vector3i] = []
 	for step in 256:
-		_start("sub_18D60", [piece, out, step, ARGS + 0xA0])
+		_start("sub_18D60", [piece, out, step, POINTS_SPEED])
 		points.append(_vec(out))
 		if regs[0] & 0xFF != 0:
 			break
@@ -994,13 +1011,13 @@ func _call(target: Array) -> void:
 			regs[0] = OPPONENT_OFFSET
 			regs[2] = FAR_SEGMENT
 		"locate_text_res":
-			regs[0] = OPPONENT_OFFSET + 0x200
+			regs[0] = OPPONENT_OFFSET + OPP_NAM
 			regs[2] = FAR_SEGMENT
 		"locate_shape_alt":
 			# anything else (the car names "gnam", "gsna"): an empty string at +700h
 			var name_at := _r16(regs[4] + 4)
 			var chunk := PackedByteArray([mem[name_at], mem[name_at + 1], mem[name_at + 2], mem[name_at + 3]]).get_string_from_ascii()
-			regs[0] = OPPONENT_OFFSET + _opp_chunks.get(chunk, 0x700)
+			regs[0] = OPPONENT_OFFSET + _opp_chunks.get(chunk, OPP_EMPTY)
 			regs[2] = FAR_SEGMENT
 		"copy_string":
 			var to := _r16(regs[4])
@@ -1144,10 +1161,10 @@ func call_far_proc(offset: int, segment: int, args: Array) -> void:
 	regs[4] = ((_paused[0][4] - 0x40) & 0xFFFF) if waiting else STACK_TOP
 	for i in range(args.size() - 1, -1, -1):
 		_push(args[i])
-	_w16(ARGS + 0xF0, offset)
-	_w16(ARGS + 0xF2, segment)
+	_w16(FAR_TARGET, offset)
+	_w16(FAR_TARGET + 2, segment)
 	pc = END
-	_call_far(ARGS + 0xF0)
+	_call_far(FAR_TARGET)
 	_run()
 
 
@@ -1160,7 +1177,7 @@ var crash_flags: Array[int] = []
 ## sub_18D60 for the opponent on trackdata3[index]: "left", "right" are
 ## car_vec_unk4/5, "speed" the oppnentSped it writes to state.field_3F9.
 func opponent_point(index: int, step: int) -> Dictionary:
-	var out := ARGS + 0x60
+	var out := OPPONENT_OUT
 	_start("sub_18D60", [_r16(_far["trackdata3"] + index * 2), out, step & 0xFF, _sym("state.field_3F9")])
 	return {"done": regs[0] & 0xFF, "point": _vec(out), "left": _vec(out + 6), "right": _vec(out + 0xC),
 			"b6": _r16s(out + 0x12), "speed": mem[_sym("state.field_3F9")]}
@@ -1187,10 +1204,10 @@ func run_opponent_op() -> void:
 func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
-	for i in 0x800:
+	for i in OPPONENT_MEMORY:
 		mem[at + i] = 0
-	for i in mini(simd.size(), 0x400):
-		mem[at + 0x300 + i] = simd[i]
+	for i in mini(simd.size(), OPP_SIMD_SIZE):
+		mem[at + OPP_SIMD + i] = simd[i]
 	_start("setup_aero_trackdata", [OPPONENT_OFFSET, FAR_SEGMENT, 1 if opponent else 0])
 	var table: int = _far["td05_aerotable_op" if opponent else "td04_aerotable_pl"]
 	var out := PackedInt32Array()
@@ -1204,20 +1221,20 @@ func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray, memory := PackedByteArray(), sped_at := -1, path_at := -1) -> void:
 	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
-	for i in 0x300:
+	for i in OPP_SIMD:
 		mem[at + i] = 0
-	_opp_chunks = {"sped": 0, "path": 0x100, "simd": 0x300}
-	if not memory.is_empty() and sped_at >= 0 and path_at >= 0 and OPPONENT_MEMORY + memory.size() < 0x3FFE:
+	_opp_chunks = {"sped": OPP_SPED, "path": OPP_PATH, "simd": OPP_SIMD}
+	if not memory.is_empty() and sped_at >= 0 and path_at >= 0 and OPPONENT_MEMORY + memory.size() < OPPONENT_ROOM:
 		for i in memory.size():
 			mem[at + OPPONENT_MEMORY + i] = memory[i]
 		_opp_chunks["sped"] = OPPONENT_MEMORY + sped_at
 		_opp_chunks["path"] = OPPONENT_MEMORY + path_at
-	for i in mini(sped.size(), 0x100):
-		mem[at + i] = sped[i]
+	for i in mini(sped.size(), OPP_PATH - OPP_SPED):
+		mem[at + OPP_SPED + i] = sped[i]
 	for i in mini(path.size(), 0x100):
-		mem[at + 0x100 + i] = path[i]
+		mem[at + OPP_PATH + i] = path[i]
 	for i in mini(nam.size(), 0xFF):
-		mem[at + 0x200 + i] = nam[i]
+		mem[at + OPP_NAM + i] = nam[i]
 	mem[_sym("gameconfig.game_opponenttype")] = type
 	_start("load_opponent_data", [])
 
