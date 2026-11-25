@@ -183,7 +183,7 @@ var _materials := DrawingShading.Materials.new()
 
 ## DECAL_SHADER_CODE with its slots filled.
 static func decal_shader_code() -> String:
-	return DECAL_SHADER_CODE % [str(MAX_PARENT_EDGES), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
+	return DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH, str(MAX_PARENT_EDGES), HATCH_CODE]
 
 
 ## Whether a material is dithered with an empty mask, so it is never drawn.
