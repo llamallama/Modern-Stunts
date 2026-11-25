@@ -1,6 +1,7 @@
 extends HeadlessTool
 ## BtoVm's instructions, jumps and native maths against 8086 rules and the asm
 ## (seg006/010/012/024), and a scan for jumps on flags the VM does not model.
+## With VM=native it also runs both interpreters on the same input.
 
 const MATRIX_A := 0xE000
 const MATRIX_B := 0xE020
@@ -21,6 +22,7 @@ func _init() -> void:
 		_instructions()
 		_jumps()
 		_native_helpers(shim.native)
+		_track_probe()
 	else:
 		_opcode_numbers()
 		_instructions()
@@ -113,6 +115,10 @@ func _instructions() -> void:
 		["cbw 7F", [BtoVm.CBW, 16, null, null], 0x127F, 0, false, 0x007F, ""],
 		["not 16", [BtoVm.NOT, 16, ax, null], 0x00FF, 0, false, 0xFF00, ""],
 		["not al keeps ah", [BtoVm.NOT, 8, al, null], 0x12F0, 0, false, 0x120F, ""],
+		["adc al FF+0+c", [BtoVm.ADC, 8, al, cl], 0x12FF, 0, true, 0x1200, "c1 z1 s0 o0"],
+		["adc al 7F+0+c", [BtoVm.ADC, 8, al, cl], 0x127F, 0, true, 0x1280, "c0 z0 s1 o1"],
+		["sbb al 0-0-c", [BtoVm.SBB, 8, al, cl], 0x1200, 0, true, 0x12FF, "c1 z0 s1 o0"],
+		["sbb al 80-0-c", [BtoVm.SBB, 8, al, cl], 0x1280, 0, true, 0x127F, "c0 z0 s0 o1"],
 		["stc", [BtoVm.STC, 16, null, null], 0x1234, 0, false, 0x1234, "c1 z0 s0 o0"],
 		["clc", [BtoVm.CLC, 16, null, null], 0x1234, 0, true, 0x1234, "c0 z0 s0 o0"],
 		["mov", [BtoVm.MOV, 16, ax, cx], 1, 0xBEEF, false, 0xBEEF, ""],
@@ -138,6 +144,14 @@ func _instructions() -> void:
 		_exec([c[1], 16, cx, null], c[2], c[3], false, c[4])
 		_expect(c[0] + " ax", _vm.regs[0], c[5])
 		_expect(c[0] + " dx", _vm.regs[2], c[6])
+	# 8-bit: [name, op, ax, cl in, ax out, carry and overflow out or null]
+	for c in [["mul al 5*6", BtoVm.MUL, 0x1205, 6, 0x001E, false], ["mul al FF*2", BtoVm.MUL, 0x12FF, 2, 0x01FE, true],
+			["mul al 10*10", BtoVm.MUL, 0x0010, 0x10, 0x0100, true],
+			["div ax/10h", BtoVm.DIV, 0x0107, 0x10, 0x0710, null], ["div ax/2", BtoVm.DIV, 0x00FF, 2, 0x017F, null]]:
+		_exec([c[1], 8, cl, null], c[2], c[3])
+		_expect(c[0] + " ax", _vm.regs[0], c[4])
+		if c[5] != null:
+			_expect(c[0] + " carry", [_vm.cf, _vm.of], [c[5], c[5]])
 	_exec([BtoVm.IMUL, 16, cx, null], 0x4000, 4)
 	_expect("imul overflow carry", _vm.cf, true)
 	_exec([BtoVm.IMUL, 16, cx, null], 0xFFFF, 2)
@@ -159,6 +173,13 @@ func _instructions() -> void:
 	_expect("les es", _vm.es, 0x1000)
 	_expect("lea bx+di+5", _vm.regs[0], (0xABCD + 0x0100 + 5) & 0xFFFF)
 	_vm.es = 0
+	_vm.program = [[BtoVm.LDS, 16, [0, 3], [2, -1, -1, 0xE100, 0]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_vm.regs = [0, 0, 0, 0, BtoVm.STACK_TOP, 0, 0, 0]
+	_vm.pc = 0
+	_vm._run()
+	_expect("lds bx", _vm.regs[3], 0xABCD)
+	_expect("lds ds", _vm.ds, 0x1000)
+	_vm.ds = 0
 	_vm.program = [[BtoVm.PUSH, 16, ax, null], [BtoVm.PUSH, 16, cx, null], [BtoVm.POP, 16, ax, null], [BtoVm.POP, 16, cx, null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 	_vm.regs = [0x1111, 0x2222, 0, 0, BtoVm.STACK_TOP, 0, 0, 0]
 	_vm.pc = 0
@@ -177,6 +198,8 @@ func _instructions() -> void:
 	_vm.pc = 0
 	_vm._run()
 	_expect("loop runs cx times", [_vm.regs[0], _vm.regs[1]], [5, 0])
+	_string_ops()
+	_calls_and_table_jump()
 	# an ss: override with bx as base (audio_map_song_instruments) against ds
 	_vm.program = [[BtoVm.MOV, 8, [2, 3, -1, -10, 3], [0, 8]], [BtoVm.MOV, 8, [2, 3, -1, -10, 0], [0, 9]], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 	_vm.regs = [0x55, 0x66, 0, 0xE110, BtoVm.STACK_TOP, 0, 0, 0]
@@ -188,6 +211,84 @@ func _instructions() -> void:
 	_expect("ds without override", _vm.mem[0x1000 + 0xE106], 0x66)
 	_vm.ds = 0
 	_vm.program = BtoData.PROGRAM
+
+
+## Runs `program` from its first instruction, with the registers `regs`.
+func _run_program(program: Array, regs: Array[int]) -> void:
+	_vm.program = program
+	_vm.regs = regs
+	_vm.es = 0
+	_vm.ds = 0
+	_vm.pc = 0
+	_vm._run()
+	_vm.program = BtoData.PROGRAM
+
+
+## `code` at the start, then no-ops, then `routine` at instruction `at`.
+func _program_with_routine(code: Array, at: int, routine: Array) -> Array:
+	var program := []
+	program.resize(at + routine.size())
+	program.fill([BtoVm.NOP, 16, null, null])
+	for i in code.size():
+		program[i] = code[i]
+	for i in routine.size():
+		program[at + i] = routine[i]
+	return program
+
+
+## movsb, rep movsb and repne scasb, with the cx, si, di and flags they leave.
+func _string_ops() -> void:
+	for i in 4:
+		_vm._wb(0xE210 + i, 0x11 * (i + 1))
+		_vm._wb(0xE310 + i, 0)
+	_run_program([[BtoVm.MOVSB, 16, null, null], [BtoVm.REPMOVSB, 16, null, null], [BtoVm.JMP, 16, [3, BtoVm.END], null]],
+		[0, 3, 0, 0, BtoVm.STACK_TOP, 0, 0xE210, 0xE310])
+	_expect("movsb + rep movsb", [_vm.mem[0xE310], _vm.mem[0xE311], _vm.mem[0xE312], _vm.mem[0xE313], _vm.regs[1], _vm.regs[6], _vm.regs[7]],
+		[0x11, 0x22, 0x33, 0x44, 0, 0xE214, 0xE314])
+	for i in 5:
+		_vm._wb(0xE400 + i, 5 + i)
+	var scan := [[BtoVm.REPNESCASB, 16, null, null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
+	_run_program(scan, [7, 5, 0, 0, BtoVm.STACK_TOP, 0, 0, 0xE400])
+	_expect("repne scasb finds al", [_vm.regs[1], _vm.regs[7], _flags()], [2, 0xE403, "c0 z1 s0 o0"])
+	_run_program(scan, [0x55, 5, 0, 0, BtoVm.STACK_TOP, 0, 0, 0xE400])
+	_expect("repne scasb runs out", [_vm.regs[1], _vm.regs[7], _flags()], [0, 0xE405, "c0 z0 s0 o0"])
+	_run_program(scan, [7, 0, 0, 0, BtoVm.STACK_TOP, 0, 0, 0xE400])
+	_expect("repne scasb with cx 0", _vm.regs[7], 0xE400)
+
+
+## Each call goes to a routine that sets ax to 7 and returns, then bx is set to
+## 5; and a jump through a table of the real program's targets.
+func _calls_and_table_jump() -> void:
+	var end := [BtoVm.JMP, 16, [3, BtoVm.END], null]
+	var set_bx := [BtoVm.MOV, 16, [0, 3], [1, 5]]
+	var set_ax := [BtoVm.MOV, 16, [0, 0], [1, 7]]
+	var driver_offset: int = BtoData.DRIVERS["ad15"].keys()[1]
+	var driver_pc: int = BtoData.DRIVERS["ad15"][driver_offset]
+	_vm._w16(0xE420, 4)
+	_vm._w16(0xE422, BtoVm.CODE_SEG)
+	_vm._w16(0xE424, driver_offset)
+	_vm._w16(0xE426, BtoVm.DRIVER_SEG)
+	var near := [BtoVm.RETN, 16, null, null]
+	var far := [BtoVm.RETF, 16, null, null]
+	# [name, program, dx]
+	var calls := [
+		["call and retn", _program_with_routine([[BtoVm.CALL, 16, [3, 4], null], set_bx, end], 4, [set_ax, near]), 0],
+		["callnear and retn", _program_with_routine([[BtoVm.CALLNEAR, 16, [0, 2], null], set_bx, end], driver_pc, [set_ax, near]), driver_offset],
+		["callfar and retf", _program_with_routine([[BtoVm.CALLFAR, 16, [2, -1, -1, 0xE420, 0], null], set_bx, end], 4, [set_ax, far]), 0],
+		["callfar to the driver", _program_with_routine([[BtoVm.CALLFAR, 16, [2, -1, -1, 0xE424, 0], null], set_bx, end], driver_pc, [set_ax, far]), 0],
+	]
+	for c in calls:
+		_run_program(c[1], [0, 0, c[2], 0, BtoVm.STACK_TOP, 0, 0, 0])
+		_expect(c[0], [_vm.regs[0], _vm.regs[3], _vm.regs[4]], [7, 5, BtoVm.STACK_TOP])
+	var table: Array = BtoData.TABLES["bto_branches"]
+	for i in [0, 1, 2, 5]:
+		var program := _program_with_routine([[BtoVm.JMP, 16, [4, "bto_branches", 3], null], [BtoVm.MOV, 16, [0, 0], [1, 1]], end], table[i], [set_ax, end])
+		_run_program(program, [0, 0, 0, i * 2, BtoVm.STACK_TOP, 0, 0, 0])
+		_expect("jump through table entry %d" % i, _vm.regs[0], 7)
+	# the same jump indexed by cx
+	var program := _program_with_routine([[BtoVm.JMP, 16, [4, "bto_branches", 1], null], [BtoVm.MOV, 16, [0, 0], [1, 1]], end], table[3], [set_ax, end])
+	_run_program(program, [0, 6, 0, 0, BtoVm.STACK_TOP, 0, 0, 0])
+	_expect("jump through a table by cx", _vm.regs[0], 7)
 
 
 func _jumps() -> void:
@@ -406,3 +507,27 @@ func _native_helpers(native: Object) -> void:
 			gd._run()
 			native.run_from(0)
 			_expect("%s %s" % [name, str(w)], [native.reg(0), native.reg(2), native.reg(4)], [gd.regs[0], gd.regs[2], gd.regs[4]])
+
+
+## build_track_object through BtoVm and through NativeTrack, on one track and
+## a grid of wheel moves: the same results, and the same memory afterwards.
+func _track_probe() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	var pre := ResFile.load_file(dir + "GAME.PRE")
+	_expect("DEFAULT.TRK and GAME.PRE load", track != null and pre != null, true)
+	if track == null or pre == null:
+		return
+	var with_native := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]).vm
+	var gd_only := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]).vm
+	gd_only.native_track = null
+	_expect("NativeTrack attached", with_native.native_track != null, true)
+	var spacing := 1531
+	for x in range(0, Track.SIZE * 1024, spacing):
+		for z in range(0, Track.SIZE * 1024, spacing):
+			for y in [0, 300, 900]:
+				var pos := Vector3i(x, y, z)
+				var prev := pos - Vector3i(13, -5, 29)
+				_expect("probe %s" % str(pos), with_native.probe_track_object(pos, prev), gd_only.probe_track_object(pos, prev))
+	with_native.sync()
+	_expect("memory after the probes", with_native.mem == gd_only.mem, true)
