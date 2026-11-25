@@ -52,6 +52,7 @@ func run(track_view: TrackView, dir: String) -> void:
 	view._scripted = true
 	view.free_camera.help.visible = false
 	await DebugCaptures.wait_for_size(view, SIZE)
+	_write_background_colours()
 	var only := OS.get_environment("GALLERY_ONLY")
 	var kind := OS.get_environment("GALLERY_KIND")
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
@@ -66,6 +67,16 @@ func run(track_view: TrackView, dir: String) -> void:
 	if kind != "shapes":
 		await _cars(only)
 	view.get_tree().quit()
+
+
+## The ground's and the sky's colours as hex, for the tool that prunes pictures.
+func _write_background_colours() -> void:
+	var palette := view.data.palette
+	var ground := palette[MaterialColors.PALETTE_INDEX[MaterialColors.GROUND]]
+	var sky := palette[MaterialColors.PALETTE_INDEX[MaterialColors.SKY]]
+	DirAccess.make_dir_recursive_absolute(out)
+	var file := FileAccess.open(out.path_join("ground_sky.txt"), FileAccess.WRITE)
+	file.store_line("%s %s" % [ground.to_html(false), sky.to_html(false)])
 
 
 func _view(view_name: String) -> Array:

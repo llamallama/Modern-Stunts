@@ -472,6 +472,11 @@ func _palette_texture() -> ImageTexture:
 
 
 func _pointer_texture() -> ImageTexture:
+	var img := _pointer_image()
+	return ImageTexture.create_from_image(img) if img != null else null
+
+
+func _pointer_image() -> Image:
 	if _mmou == null or _smou == null or _smou.pixels.size() < _mmou.pixels.size():
 		return null
 	var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
@@ -480,7 +485,18 @@ func _pointer_texture() -> ImageTexture:
 			var i := py * _mmou.width + px
 			if _mmou.pixels[i] == 0:
 				img.set_pixel(px, py, palette[_smou.pixels[i]])
-	return ImageTexture.create_from_image(img)
+	return img
+
+
+## The screen as the original draws it, 320x200, with the pointer when shown.
+func raw_frame() -> Image:
+	var frame := video.to_image(palette)
+	var pointer := _pointer_image()
+	if pointer != null and kbormouse and not pointer_hidden:
+		frame.convert(Image.FORMAT_RGBA8)
+		frame.blend_rect(pointer, Rect2i(Vector2i.ZERO, pointer.get_size()), Vector2i(mouse_x, mouse_y))
+		frame.convert(Image.FORMAT_RGB8)
+	return frame
 
 
 ## Runs `fn` with the menu's key groups set to `groups`, then restores them.

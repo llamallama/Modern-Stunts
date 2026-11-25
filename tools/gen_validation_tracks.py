@@ -38,10 +38,10 @@ import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SIZE = 30
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from track_table import TABLE, element_ids  # noqa: E402
+from trk_file import SIZE, fillers, pack  # noqa: E402
 assert len(TABLE) == 215
 
 
@@ -138,12 +138,7 @@ class Route:
     def _footprint(self, ident, anchor):
         span = int(TABLE[ident][4])
         tiles = [(anchor, ident)]
-        if span & 2:
-            tiles.append(((anchor[0] + 1, anchor[1]), 0xFF))
-        if span & 1:
-            tiles.append(((anchor[0], anchor[1] + 1), 0xFE))
-        if span == 3:
-            tiles.append(((anchor[0] + 1, anchor[1] + 1), 0xFD))
+        tiles += [((c, n), fill) for c, n, fill in fillers(anchor[0], anchor[1], span)]
         return tiles
 
     def step(self, names, turn='F', paint=None, only=None, out_type=None):
@@ -259,8 +254,7 @@ def write(name, route, sky):
         items[(SIZE - 1 - (s + shift_s)) * SIZE + c + shift_c] = byte
     for (c, s), t in route.terrain.items():
         terrain[(s + shift_s) * SIZE + c + shift_c] = t
-    data = bytes(items) + bytes([sky]) + bytes(terrain) + bytes([0])
-    assert len(data) == 1802
+    data = pack(items, terrain, sky)
     folder = os.path.join(ROOT, 'tracks', 'validation')
     os.makedirs(folder, exist_ok=True)
     open(os.path.join(folder, name + '.TRK'), 'wb').write(data)

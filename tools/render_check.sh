@@ -11,6 +11,7 @@ source tools/xvfb.sh  # xvfb SIZE
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
 cap_game_threads
 W=1920x1440
+GALLERY_SIZE=$(sed -n 's/^const SIZE := Vector2i(\([0-9]*\), \([0-9]*\)).*/\1x\2/p' game/gallery.gd)  # the pictures' size
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
@@ -84,7 +85,7 @@ RUNS+=("terr|$W|--input=5 --camera=2 --car=TERR $SHOTS")
 RUNS+=("ramps|$W|--input=1 --camera=1 --track=tracks/ramp_s.trk $SHOTS")
 RUNS+=("replay|960x720|@replay")
 # the review gallery (game/gallery.gd): shapes with lines, paints, animation
-for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|1280x720|@gallery $shape"); done
+for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|$GALLERY_SIZE|@gallery $shape"); done
 
 # The replay: accelerate, steer, brake, every camera key, dashboard, restart.
 REPLAY="$OUT/replay.txt"

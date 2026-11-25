@@ -135,6 +135,16 @@ func _run(line: String) -> void:
 				DirAccess.make_dir_recursive_absolute(dir)
 			if img.save_png(file) != OK:
 				_error("cannot save %s" % file)
+		"menu_shot":
+			await NextFrame.of(get_tree())
+			var frame := (get_parent() as Game).menu_frame()
+			var file := LaunchFlags.from_start_dir(rest)
+			if frame == null:
+				_error("no menu screen for %s" % file)
+			else:
+				DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+				if frame.save_png(file) != OK:
+					_error("cannot save %s" % file)
 		"log":
 			_write_log(rest)
 		"quit":

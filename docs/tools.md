@@ -33,8 +33,9 @@ The first run does these steps:
 
 ### tools/headroom.sh
 
-Every tool that runs jobs in parallel sources this file. `tools/editor_compare/runner.py` does the
-same in Python. Together they leave `HEADROOM` threads free for the rest of the machine.
+Every tool that runs jobs in parallel sources this file. `tools/editor_compare/runner.py` and
+`tools/gallery.py` run it and read `LOAD_MAX` and `SETTLE` from its output, so all of them use one
+rule. Together they leave `HEADROOM` threads free for the rest of the machine.
 
 - `HEADROOM`: the threads to leave free. Default a quarter of them, at least 2. `LOAD_MAX` is the
   number of threads less `HEADROOM`, at least 1.
@@ -189,8 +190,9 @@ docstring of `runner.py` lists the scenario steps.
 - `runner.py godot [--workers N] [--run NAME] [ID ...]` runs the same in ours. `GODOT_BUILD` is the
   build, default `build/linux/stunts`, a debug build.
 - `compare.py [RUN]` writes `scratch/editor_compare/out/RUN/index.html` and `report.txt`. The page
-  sets the pictures side by side, with their differing pixels in red. The report passes or fails
-  each scenario. The page opens in the browser unless `NO_OPEN` is set.
+  sets the pictures side by side, with their differing pixels in red. A pair of pictures matches
+  only when no pixel differs. Ours is the game's own 320x200 frame from the `menu_shot` input script
+  command, as DOSBox's capture is. The report passes or fails each scenario. The page opens in the browser unless `NO_OPEN` is set.
 - `gen_tracks.py DIR` writes the generated tracks that some scenarios need. `runner.py` runs it.
 - The scripts need Xvfb, xdotool, xwd and ImageMagick. They never write to `STUNTS_DIR`: each
   scenario runs on a fresh copy. `HEADROOM` and `SETTLE` work as in `tools/headroom.sh`.
@@ -252,7 +254,8 @@ name, and the terrain table in `track_objects.gd`. It writes the material colour
 and every terrain id (`terrain_all.trk`) gets its own 3x3 cell. Then it writes `surfaces.trk`,
 `ramp_s.trk`, `bridge.trk` and `corkscrew.trk`. `tools/track_table.py` reads the object table
 from `game/sim/track_objects.gd` for this script, `gen_validation_tracks.py`, `render_check.sh` and
-`run_tests.sh`.
+`run_tests.sh`. `tools/trk_file.py` holds the `.trk` layout that this script,
+`gen_validation_tracks.py` and `editor_compare/gen_tracks.py` share.
 
 ### tools/gen_validation_tracks.py
 
@@ -267,7 +270,8 @@ change to the script.
 `gallery/`. It runs `./build/linux/stunts`, so run `./build.sh Linux` first. The gallery has
 shapes, cars, the validation tracks and a few sequences. `DIR/index.html` lists every picture with
 the view it shows. `--index-only` only rewrites the index. It exits 1 when the game fails, keeps a
-picture ffmpeg cannot read and runs at most as many ffmpegs as the headroom leaves.
+picture ffmpeg cannot read and runs at most as many ffmpegs as the headroom leaves. It drops
+pictures that are almost all ground and sky, with the colours the game wrote to `DIR/ground_sky.txt`.
 
 ## Headless tools (game/tools/)
 

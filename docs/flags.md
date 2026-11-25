@@ -88,6 +88,7 @@ which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Es
 | `mouse_down [left\|right]`, `mouse_up [left\|right]` | Hold or release a button. |
 | `wait MS`, `frames N` | Let time pass. |
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
+| `menu_shot FILE` | Save the menu screen as the original draws it, a 320x200 PNG with the pointer when it shows, after the next frame. Used by `tools/editor_compare`. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
 | `quit` | End the program. |
 | `close` | End the program as the window's close button does. The game frees the race first and stops every loop. |
@@ -133,7 +134,7 @@ All of these flags are *debug*.
 | `--drive-shots=T1,T2,... --input=BITS --out=DIR` | Runs the simulation with fixed input and saves `drive_NN.png` at each of those ticks. BITS: 1 accelerate, 2 brake, 4 right, 8 left. Default 1. |
 | `--crash-at=TICK` | With `--drive-shots`: forces a crash at that tick. `--crash-kind=2` makes it a water crash. Default 1. |
 | `--sequence=DIR` | Saves 16 frames, `frame_NN.png`, that orbit the default track's hill, and a contact sheet, `sheet.png`. |
-| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every car and every shape from a fixed camera set, except the crash pieces, clouds, fragments and flat blocks that `Gallery.SKIP` lists, in a 1280x720 window, for `tools/gallery.py`. See the environment variables below. |
+| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every car and every shape from a fixed camera set, except the crash pieces, clouds, fragments and flat blocks that `Gallery.SKIP` lists, in a window of `Gallery.SIZE`, for `tools/gallery.py`. It also writes `DIR/ground_sky.txt` with the ground and sky colours. See the environment variables below. |
 
 `--gallery` reads these environment variables:
 
