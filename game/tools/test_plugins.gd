@@ -61,7 +61,119 @@ func _run() -> void:
 	_check_steer_step()
 	_check_plugin_rule_copies()
 	await _check_stand_ins()
+	_check_shading_markers()
+	_check_option_problem()
+	_check_replay_round_trip()
+	_check_state_copy()
+	_check_record_shift()
 	finish(1 if _bad else 0)
+
+
+## DrawingShading.compose through every drawing template: with no stage the
+## template comes back as it was, with one each marker is replaced once.
+func _check_shading_markers() -> void:
+	var stretch: String = ShapeMesh.H_STRETCH
+	var bias := str(ShapeMesh.LAYER_DEPTH_BIAS)
+	var push := str(ShapeMesh.LAYER_DEPTH_PUSH)
+	var track_bias := str(TrackMesh.LAYER_DEPTH_BIAS)
+	var track_push := str(TrackMesh.LAYER_DEPTH_PUSH)
+	var track_line: String = TrackMesh.LINE_SHADER_CODE.replace("LINE_PUSH", track_push).replace("LINE_BIAS", track_bias) % [stretch, stretch, stretch]
+	var shape_line: String = ShapeMesh.LINE_SHADER_CODE.replace("LINE_BIAS", bias) % [stretch, stretch, stretch]
+	var templates := {
+		"track faces": [TrackMesh.SHADER_CODE % ["", track_push, track_bias, stretch, ""], DrawingShading.Kind.FACES],
+		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.FACES],
+		"track lines": [track_line, DrawingShading.Kind.LINES],
+		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.FACES],
+		"shape decals": [ShapeMesh.DECAL_SHADER_CODE % [bias, stretch], DrawingShading.Kind.DECALS],
+		"shape lines": [shape_line, DrawingShading.Kind.LINES],
+		"shape spheres": [ShapeMesh.SPHERE_SHADER_CODE % [bias, stretch], DrawingShading.Kind.SPHERES],
+	}
+	var stage := {"code": "//STAGE_CODE"}
+	for name: String in templates:
+		var code: String = templates[name][0]
+		var kind: int = templates[name][1]
+		var one := true
+		for marker: String in [DrawingShading.DECLARE, DrawingShading.VERTEX, DrawingShading.DEPTH, DrawingShading.END]:
+			one = one and code.count(marker) == 1
+		var out := DrawingShading.compose(code, stage, 1, kind)
+		var replaced := not out.contains("//SHADE_") and out.count("//STAGE_CODE") == 1 and out.count("#define STAGE_SEAT 1") == 1 \
+				and out.count("shade_world = ") == 1 and out.count("stage_depth(") == 1 and out.count("stage_shade(") == 1
+		_expect(one and replaced and DrawingShading.compose(code, {}, 1, kind) == code, "shading markers: %s" % name)
+
+
+## race_option_problem names options of a plugin the replay lacks, and nothing
+## for options and plugins that match.
+func _check_option_problem() -> void:
+	_expect(_host.race_option_problem({"nope": {"k": 1}}, {}) == PackedStringArray(["nope: options, not in it"]), "option problem: options without their plugin")
+	_expect(_host.race_option_problem({}, {"nope": "1"}).is_empty(), "option problem: a plugin that is not loaded")
+	_expect(_host.race_option_problem({}, {}).is_empty(), "option problem: none")
+
+
+## A drive recorded in Race, written as a .RPL, read back and replayed in a
+## fresh race ends where the drive ended.
+func _check_replay_round_trip() -> void:
+	var dir := OS.get_environment("STUNTS_DIR")
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	var drive := _default_race()
+	if track == null or drive == null:
+		_expect(false, "replay round trip: no DEFAULT.TRK in STUNTS_DIR")
+		return
+	var ticks := 300
+	for t in ticks:
+		var input := CarSim.INPUT_ACCELERATE | (CarSim.INPUT_STEER_LEFT if t >= 150 else 0)
+		drive.record(input)
+		drive.step(input)
+	var path := "user://round_trip.RPL"
+	var err := ReplayFile.write_file(path, {"car": "COUN", "track": "DEFAULT"}, track, drive.rpl, drive.state.fps, ticks)
+	var read := ReplayFile.load_file(path)
+	DirAccess.remove_absolute(path)
+	if err != OK or read == null:
+		_expect(false, "replay round trip: the file does not write and read (%s)" % err)
+		return
+	_expect(read.inputs == drive.rpl and read.frames == ticks and read.fps == drive.state.fps and read.player_car == "COUN" and read.track_name == "DEFAULT", "replay round trip: the file holds the drive")
+	var again := _default_race()
+	again.state.replaying = true
+	again.rpl = read.inputs
+	for t in read.frames:
+		again.step_replay()
+	var same := again.state.game_frame == drive.state.game_frame and again.player.position == drive.player.position \
+			and again.player.speed == drive.player.speed and again.player.heading_units == drive.player.heading_units
+	_expect(same and drive.player.speed > 0, "replay round trip: the replay ends where the drive ended")
+
+
+## A StateCopy put back makes the next ticks the same ticks again.
+func _check_state_copy() -> void:
+	var race := _default_race()
+	if race == null:
+		_expect(false, "state copy: no DEFAULT.TRK in STUNTS_DIR")
+		return
+	for t in 100:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var copy := StateCopy.take(race)
+	var ends := []
+	for round in 2:
+		for t in 60:
+			race.step(CarSim.INPUT_ACCELERATE | CarSim.INPUT_STEER_RIGHT)
+		ends.append([race.state.game_frame, race.player.position, race.player.speed, race.player.heading_units])
+		copy.restore(race)
+	_expect(ends[0] == ends[1] and ends[0][0] == 160 and ends[0][2] > 0, "state copy: a restored race repeats its ticks: %s" % [ends])
+
+
+## Race.record on a full buffer: the first call asks, the next shifts the
+## buffer back by 30 seconds and moves the frame count with it.
+func _check_record_shift() -> void:
+	var race := _default_race()
+	if race == null:
+		_expect(false, "record shift: no DEFAULT.TRK in STUNTS_DIR")
+		return
+	var shift := race.state.fps * 30
+	race.rpl.resize(ReplayFile.BUFFER_SIZE)
+	race.rpl[shift] = 7
+	race.state.game_frame = ReplayFile.BUFFER_SIZE
+	var asked := race.record(1)
+	var shifted := race.record(2)
+	var got := [asked, shifted, race.rpl.size(), race.rpl[0], race.rpl[race.rpl.size() - 1], race.state.elapsed_time1, race.state.game_frame]
+	_expect(got == [1, 0, ReplayFile.BUFFER_SIZE - shift + 1, 7, 2, shift, ReplayFile.BUFFER_SIZE - shift], "record shift: %s" % [got])
 
 
 ## The car paint and option calls while on; once off, each does nothing.

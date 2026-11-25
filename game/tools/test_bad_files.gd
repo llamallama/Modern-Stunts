@@ -3,6 +3,8 @@ extends HeadlessTool
 ## return within LIMIT_MS without an error; a hang's case is the last printed.
 
 const LIMIT_MS := 10000
+## What a case's input must do: be refused, be read, or either.
+enum Expect { MUST_FAIL, MUST_READ, EITHER }
 ## Packed files of the game folder (Pack's input), and resource archives.
 const PACKED := ["GAME1.P3S", "SDMAIN.PVS", "CITY.PVS", "GAME.PRE"]
 const ARCHIVES := ["CARCOUN.RES", "CRED.RES"]
@@ -60,29 +62,29 @@ func _init() -> void:
 		huge[at + 1] = 0xFF
 		huge[at + 2] = 0xFF
 		huge[at + 3] = 0x0F
-		_case("PackLayout", "a pass stating 1 MB", func() -> Variant: return PackLayout.unpack_with_tail(huge, 255), at == 4)
+		_case("PackLayout", "a pass stating 1 MB", func() -> Variant: return PackLayout.unpack_with_tail(huge, 255), Expect.MUST_FAIL if at == 4 else Expect.EITHER)
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
-			_case("Pack", "truncated to %d" % cut, func() -> Variant: return Pack.unpack(part), false)
+			_case("Pack", "truncated to %d" % cut, func() -> Variant: return Pack.unpack(part), Expect.EITHER)
 			if cut >= 4:
-				_case("PackLayout", "truncated to %d" % cut, func() -> Variant: return PackLayout.unpack_with_tail(part, 255), false)
-			_case("ResFile", "packed, truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
+				_case("PackLayout", "truncated to %d" % cut, func() -> Variant: return PackLayout.unpack_with_tail(part, 255), Expect.EITHER)
+			_case("ResFile", "packed, truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), Expect.EITHER)
 	for raw in archives:
 		for cut in _cuts(raw.size()):
 			var part := raw.slice(0, cut)
-			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), false)
+			_case("ResFile", "truncated to %d" % cut, func() -> Variant: return ResFile.from_bytes(part), Expect.EITHER)
 	_inner_readers(dir)
 	var linked := DirAccess.create_temp("stunts_links")
 	var base := linked.get_current_dir()
 	OS.execute("ln", ["-s", base.path_join("t"), base.path_join("MY.HIG")])
-	_case("SafeWrite", "a high score file that is a link", func() -> Variant: return null if SafeWrite.is_link(base.path_join("MY.HIG")) else true, true)
-	_case("HighScores", "writing through a link", func() -> Variant: return null if not HighScores.new().write_empty(base.path_join("MY.HIG")) else true, true)
-	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, true)
+	_case("SafeWrite", "a high score file that is a link", func() -> Variant: return null if SafeWrite.is_link(base.path_join("MY.HIG")) else true, Expect.MUST_FAIL)
+	_case("HighScores", "writing through a link", func() -> Variant: return null if not HighScores.new().write_empty(base.path_join("MY.HIG")) else true, Expect.MUST_FAIL)
+	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, Expect.MUST_FAIL)
 	_sound_reader()
 	_sound_driver()
 	_sound_engine()
 	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
-		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, true)
+		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, Expect.MUST_FAIL)
 	if not FileSelect.name_ok("MYRACE") or not FileSelect.name_ok("a.b_1"):
 		print("FAIL FileSelect: a plain save name is refused")
 		_bad += 1
@@ -95,25 +97,25 @@ func _init() -> void:
 	_zip_cases()
 	var massless := PackedByteArray()
 	massless.resize(CarData.SIMD_SIZE)
-	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), true)
+	_case("CarData", "mass 0", func() -> Variant: return CarData.parse(massless), Expect.MUST_FAIL)
 	for i in count:
 		var junk := _garbage()
-		_case("StuntsSprite", "garbage %d" % i, func() -> Variant: return StuntsSprite.parse(junk), false)
-		_case("StuntsShape", "garbage %d" % i, func() -> Variant: return StuntsShape.parse(junk), false)
-		_case("WindscreenCrack", "garbage %d" % i, func() -> Variant: return WindscreenCrack.parse(junk, junk).line_count(5, 20) >= 0, false)
-		_case("Pack", "garbage %d" % i, func() -> Variant: return Pack.unpack(junk), false)
-		_case("PackLayout", "garbage %d" % i, func() -> Variant: return PackLayout.unpack_with_tail(junk, 255), false)
-		_case("ResFile", "garbage %d" % i, func() -> Variant: return ResFile.from_bytes(junk), false)
+		_case("StuntsSprite", "garbage %d" % i, func() -> Variant: return StuntsSprite.parse(junk), Expect.EITHER)
+		_case("StuntsShape", "garbage %d" % i, func() -> Variant: return StuntsShape.parse(junk), Expect.EITHER)
+		_case("WindscreenCrack", "garbage %d" % i, func() -> Variant: return WindscreenCrack.parse(junk, junk).line_count(5, 20) >= 0, Expect.EITHER)
+		_case("Pack", "garbage %d" % i, func() -> Variant: return Pack.unpack(junk), Expect.EITHER)
+		_case("PackLayout", "garbage %d" % i, func() -> Variant: return PackLayout.unpack_with_tail(junk, 255), Expect.EITHER)
+		_case("ResFile", "garbage %d" % i, func() -> Variant: return ResFile.from_bytes(junk), Expect.EITHER)
 		var text := junk.get_string_from_ascii()
-		_case("SidecarText", "garbage %d" % i, func() -> Variant: return SidecarText.parse(text), false)
+		_case("SidecarText", "garbage %d" % i, func() -> Variant: return SidecarText.parse(text), Expect.EITHER)
 	if SidecarText.parse(SIDECAR) == null:
 		print("FAIL SidecarText: the sample sidecar cannot be read")
 		_bad += 1
 	for cut in SIDECAR.length():
 		var part := SIDECAR.substr(0, cut)
-		_case("SidecarText", "truncated to %d" % cut, func() -> Variant: return SidecarText.parse(part), false)
+		_case("SidecarText", "truncated to %d" % cut, func() -> Variant: return SidecarText.parse(part), Expect.EITHER)
 	for text: String in BROKEN_SIDECARS:
-		_case("SidecarText", "broken %s" % text.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+		_case("SidecarText", "broken %s" % text.c_escape(), func() -> Variant: return SidecarText.parse(text), Expect.MUST_FAIL)
 	var warns := EngineWarnings.new()
 	OS.add_logger(warns)
 	for text: String in ["[s]\nk=1e999999x", "[s]\nk=1e999999\n", "[s]\nk=[1e99999]\n",
@@ -132,25 +134,25 @@ func _init() -> void:
 		print("FAIL SidecarText: %d engine warnings for a huge exponent" % warns.n)
 	for deep: String in ["[", "{\"a\": ", "PackedStringArray("]:
 		var text := "[s]\nk=" + deep.repeat(100000)
-		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), true)
+		_case("SidecarText", "%s nested 100000 deep" % deep, func() -> Variant: return SidecarText.parse(text), Expect.MUST_FAIL)
 	var escapes := "[s]\nk=\"" + "\\n".repeat(500000) + "\"\n"
-	_case("SidecarText", "500000 escapes in one string", func() -> Variant: return SidecarText.parse(escapes), false)
+	_case("SidecarText", "500000 escapes in one string", func() -> Variant: return SidecarText.parse(escapes), Expect.EITHER)
 	var strings := "[s]\nk=[" + "\"a\",".repeat(160000) + "\"a\"]\n"
-	_case("SidecarText", "160000 strings", func() -> Variant: return SidecarText.parse(strings), false)
+	_case("SidecarText", "160000 strings", func() -> Variant: return SidecarText.parse(strings), Expect.EITHER)
 	for bad_escape: String in ["\\u-001", "\\ud800", "\\U110000", "\\u0000"]:
 		var text := "[s]\nk=\"%s\"\n" % bad_escape
-		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), true)
+		_case("SidecarText", "escape %s" % bad_escape.c_escape(), func() -> Variant: return SidecarText.parse(text), Expect.MUST_FAIL)
 	_tick_bits_cases()
 	_settings_cases()
 	_reader2_files()
-	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), true)
-	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), true)
-	_case("ReplayFile", "64 action names", func() -> Variant: return _names_sidecar(64), true)
-	_case("ReplayFile", "63 action names", func() -> Variant: return _names_sidecar(63), false)
-	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), true)
-	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), false)
-	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), false)
-	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), false)
+	_case("PluginInfo", "a script object", func() -> Variant: return SidecarText.parse("[plugin]\nname=Object(RefCounted,\"script\":Resource(\"res://x.gd\"))\n", true), Expect.MUST_FAIL)
+	_case("PluginInfo", "100000 nested [", func() -> Variant: return SidecarText.parse("[plugin]\nlayers=" + "[".repeat(100000), true), Expect.MUST_FAIL)
+	_case("ReplayFile", "64 action names", func() -> Variant: return _names_sidecar(64), Expect.MUST_FAIL)
+	_case("ReplayFile", "63 action names", func() -> Variant: return _names_sidecar(63), Expect.MUST_READ)
+	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), Expect.MUST_FAIL)
+	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), Expect.MUST_READ)
+	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), Expect.MUST_READ)
+	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), Expect.MUST_READ)
 	_text_cases()
 	_text2_cases()
 	_readers3_cases()
@@ -162,14 +164,14 @@ func _init() -> void:
 
 ## Pass count, far lines, huge glyphs and .HIG length.
 func _readers3_cases() -> void:
-	var deep := _nested_passes(127, 600000)
-	_case("Pack", "127 nested passes of 600000 bytes", func() -> Variant: return Pack.unpack(deep), true)
-	_case("PackLayout", "127 nested passes of 600000 bytes", func() -> Variant: return PackLayout.unpack_with_tail(deep, 0), true)
-	var seq := _seq_chain(40000)
-	_case("Pack", "nested sequence expansions", func() -> Variant: return Pack.unpack(seq), true)
-	_case("PackLayout", "nested sequence expansions", func() -> Variant: return PackLayout.unpack_with_tail(seq, 0), true)
-	var one := _plain_rle(Pack.MAX_SIZE)
-	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
+	var deep := HostileFiles.nested_passes(127, 600000)
+	_case("Pack", "127 nested passes of 600000 bytes", func() -> Variant: return Pack.unpack(deep), Expect.MUST_FAIL)
+	_case("PackLayout", "127 nested passes of 600000 bytes", func() -> Variant: return PackLayout.unpack_with_tail(deep, 0), Expect.MUST_FAIL)
+	var seq := HostileFiles.seq_chain(40000)
+	_case("Pack", "nested sequence expansions", func() -> Variant: return Pack.unpack(seq), Expect.MUST_FAIL)
+	_case("PackLayout", "nested sequence expansions", func() -> Variant: return PackLayout.unpack_with_tail(seq, 0), Expect.MUST_FAIL)
+	var one := HostileFiles.plain_rle(Pack.MAX_SIZE)
+	var two := HostileFiles.wrapped_rle(HostileFiles.plain_rle(Pack.MAX_SIZE - 24))
 	_cases += 1
 	if Pack.unpack(one).size() != Pack.MAX_SIZE or not _same_prefix(one):
 		print("FAIL Pack: one plain RLE pass of 640 KB is refused")
@@ -178,7 +180,7 @@ func _readers3_cases() -> void:
 	if Pack.unpack(two).size() != Pack.MAX_SIZE - 24 or not _same_prefix(two):
 		print("FAIL Pack: two RLE passes at 640 KB are refused")
 		_bad += 1
-	var small := _nested_passes(5, 1000)
+	var small := HostileFiles.nested_passes(5, 1000)
 	_cases += 1
 	if Pack.unpack(small).size() != 1000 or not _same_prefix(small):
 		print("FAIL Pack: five small nested passes do not unpack")
@@ -189,19 +191,19 @@ func _readers3_cases() -> void:
 	crack.stages.append(1000)
 	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK), 10000)
 	_cases += 1
-	if _line_pixels(-30000, -30000, 30000, 30000) != 200 or _line_pixels(-9000, 50, 9000, 60) != 320 or _line_pixels(160, -5000, 170, 5000) != 200:
+	if HostileFiles.line_pixels(-30000, -30000, 30000, 30000) != 200 or HostileFiles.line_pixels(-9000, 50, 9000, 60) != 320 or HostileFiles.line_pixels(160, -5000, 170, 5000) != 200:
 		print("FAIL WindscreenCrack: a far line is not cut to the picture")
 		_bad += 1
 	for shape in [[100, 13, false], [33, 32, true]]:
-		var screen := _screen_font(shape[0], shape[1], shape[2])
-		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if screen._valid() else null, false)
+		var screen := HostileFiles.screen_font(shape[0], shape[1], shape[2])
+		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if screen._valid() else null, Expect.MUST_READ)
 	_cases += 1
-	if _screen_font(33, 32, true).text_width("A") != 255:
+	if HostileFiles.screen_font(33, 32, true).text_width("A") != 255:
 		print("FAIL GameFont: the 255x33 glyph is not 255 pixels wide")
 		_bad += 1
 	for shape in [[10, 41, false], [201, 1, false]]:
-		var over := _screen_font(shape[0], shape[1], shape[2])
-		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, true)
+		var over := HostileFiles.screen_font(shape[0], shape[1], shape[2])
+		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, Expect.MUST_FAIL)
 	var many := PackedByteArray()
 	many.resize(32767 * 8)
 	for i in 32767:
@@ -212,157 +214,19 @@ func _readers3_cases() -> void:
 	cinf.encode_s16(2, 32767)
 	var cracked := WindscreenCrack.parse(many, cinf)
 	_timed("WindscreenCrack", "32767 lines across the picture", func() -> void: cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK), 10000)
-	var font := _shared_glyph_font()
-	_case("GameFont", "256 glyphs sharing a 637500 byte bitmap", func() -> Variant: return true if font._valid() else null, true)
+	var font := HostileFiles.shared_glyph_font()
+	_case("GameFont", "256 glyphs sharing a 637500 byte bitmap", func() -> Variant: return true if font._valid() else null, Expect.MUST_FAIL)
 	var real := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
-	_case("GameFont", "the real FONTN.FNT", func() -> Variant: return real, false)
+	_case("GameFont", "the real FONTN.FNT", func() -> Variant: return real, Expect.MUST_READ)
 	var dir := DirAccess.create_temp("stunts_hig")
 	var base := dir.get_current_dir()
 	for size in [364, 365, 5000]:
-		var path := _hig_file(base, size)
+		var path := HostileFiles.hig_file(base, size)
 		_cases += 1
 		if not HighScores.new().load(path):
 			print("FAIL HighScores: a %d byte .HIG is refused" % size)
 			_bad += 1
-	_case("HighScores", "a 363 byte .HIG", func() -> Variant: return true if HighScores.new().load(_hig_file(base, 363)) else null, true)
-
-
-## One RLE pass with the sequence stage on that saves nothing.
-func _plain_rle(size: int) -> PackedByteArray:
-	var raw := PackedByteArray([1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFE, 0xFD]))
-	var body := PackedByteArray()
-	body.resize(size)
-	for i in size:
-		body[i] = i % 200
-	return raw + body
-
-
-## A literal RLE pass (sequence stage on) holding `inner`: two passes.
-func _wrapped_rle(inner: PackedByteArray) -> PackedByteArray:
-	var size := inner.size()
-	var fin := inner[1] | (inner[2] << 8) | (inner[3] << 16)
-	var raw := PackedByteArray([0x82, fin & 255, (fin >> 8) & 255, fin >> 16, 1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFC, 0xFB]))
-	return raw + inner
-
-
-## Nested RLE passes whose sequence stream expands about 10 KB into about
-## 590 KB each, while each pass states only about 10 KB of output.
-func _seq_chain(room: int) -> PackedByteArray:
-	const G := 0x47
-	var ds: Array[PackedByteArray] = [PackedByteArray()]
-	ds[0].resize(16)
-	var cs: Array[PackedByteArray] = []
-	var hs: Array[PackedByteArray] = [PackedByteArray()]
-	var es: Array[int] = [-1]
-	var ks: Array[int] = [0]
-	var work := 0
-	var n := 0
-	for j in range(1, 128):
-		var prev: PackedByteArray = ds[j - 1]
-		var used := {1: true, G: true}
-		for x in prev:
-			used[x] = true
-		var e := -1
-		for c in range(2, 256):
-			if not used.has(c):
-				e = c
-				break
-		if e < 0 or work + prev.size() > Pack.MAX_WORK:
-			break
-		var c_prev := prev.duplicate()
-		if j > 1:
-			c_prev = hs[j - 1] + cs[j - 2] + _seq_entries(es[j - 1], G, ks[j - 1])
-		var k := (Pack.MAX_SIZE - room - prev.size()) / 65536
-		var stream := c_prev + _seq_entries(e, G, 256 * k)
-		var l := prev.size()
-		var h := PackedByteArray([1, l & 255, (l >> 8) & 255, l >> 16, stream.size() & 255, (stream.size() >> 8) & 255, stream.size() >> 16, 0, 2, e, e])
-		cs.append(c_prev)
-		hs.append(h)
-		es.append(e)
-		ks.append(k)
-		ds.append(h + stream)
-		work += l
-		n = j
-	return PackedByteArray([0x80 | n, 0x00, 0x00, 0x0A]) + ds[n]
-
-
-## `count` sequences of the one byte `value`; a count byte of 1 writes it once
-## and repeats it 256 more times (the asm wrap).
-func _seq_entries(esc: int, value: int, count: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	for _i in count:
-		out.append_array(PackedByteArray([esc, value, esc, 1]))
-	return out
-
-
-## A 320x200 font: `rows` rows of `row_bytes` bytes in each of 256 glyphs
-## that share one bitmap, fixed or proportional.
-func _screen_font(rows: int, row_bytes: int, proportional: bool) -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 1 + rows * row_bytes)
-	font.bytes[0x0C] = row_bytes
-	font.bytes.encode_u16(0x0E, rows)
-	font.bytes.encode_u16(0x10, row_bytes * 8)
-	font.bytes[0x14] = 1 if proportional else 0
-	font.bytes[0x216] = mini(row_bytes * 8, 255)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## `depth` nested one-escape RLE passes around `size` zero bytes, with the
-## 0x80 header naming `depth` passes and the final size.
-func _nested_passes(depth: int, size: int) -> PackedByteArray:
-	var payload := PackedByteArray()
-	payload.resize(size)
-	for _d in depth:
-		var esc := 0
-		while payload.has(esc):
-			esc += 1
-		var head := PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0x81, esc])
-		head.encode_u16(1, payload.size())
-		head[3] = payload.size() >> 16
-		payload = head + payload
-	return PackedByteArray([0x80 | depth, size & 0xFF, (size >> 8) & 0xFF, size >> 16]) + payload
-
-
-## The pixels one line sets on a blank picture.
-func _line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
-	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
-	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
-	var n := 0
-	for y in img.get_height():
-		for x in img.get_width():
-			if img.get_pixel(x, y).a > 0:
-				n += 1
-	return n
-
-
-## A font whose 256 glyphs all point at one 2500 x 255 byte bitmap.
-func _shared_glyph_font() -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 2500 * 255)
-	font.bytes[0x0C] = 255
-	font.bytes.encode_u16(0x0E, 2500)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## An empty score table in `dir`, cut or padded with 0x1A to `size` bytes.
-func _hig_file(dir: String, size: int) -> String:
-	var path := dir.path_join("X%d.HIG" % size)
-	HighScores.new().write_empty(path)
-	var bytes := HighScores.read_file(path)
-	bytes.resize(size)
-	for i in range(HighScores.FILE_SIZE, size):
-		bytes[i] = 0x1A
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_buffer(bytes)
-	f.close()
-	return path
+	_case("HighScores", "a 363 byte .HIG", func() -> Variant: return true if HighScores.new().load(HostileFiles.hig_file(base, 363)) else null, Expect.MUST_FAIL)
 
 
 ## settings.cfg through SettingsText.load and GameSettings.
@@ -392,7 +256,7 @@ func _settings_cases() -> void:
 			if k >= texts.size() - broken.size():
 				# only the bad key goes; the file itself stays readable
 				return null if r is Dictionary and not (r["s"] as Dictionary).has("k") else "read"
-			return r, k >= texts.size() - broken.size())
+			return r, Expect.MUST_FAIL if k >= texts.size() - broken.size() else Expect.EITHER)
 		DirAccess.remove_absolute(path)
 		for n in 5:
 			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
@@ -416,7 +280,7 @@ func _settings_cases() -> void:
 				return null if kept else "read"
 			kept = kept and r["s"].get("after") == 7 and r["s"].get("key with space") == 1
 			kept = kept and r["s"].get("a=b") == 3 and r["s"].get("\u043a\u043b") == "\u044f"
-			return null if kept and not FileAccess.file_exists(path + ".bad") else "read", true)
+			return null if kept and not FileAccess.file_exists(path + ".bad") else "read", Expect.MUST_FAIL)
 		DirAccess.remove_absolute(path)
 		for n in 5:
 			DirAccess.remove_absolute(path + ".bad" + ("" if n == 0 else ".%d" % n))
@@ -432,7 +296,7 @@ func _settings_cases() -> void:
 			var r: Variant = SettingsText.load(path)
 			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
 			var rest: bool = d.get("b") == 1 and d.get("after") == 7 and d.get("q k") == 2 and d.get("last") == 8
-			return null if rest and d.has("k") == (v.length() > 100) else "read", true)
+			return null if rest and d.has("k") == (v.length() > 100) else "read", Expect.MUST_FAIL)
 		DirAccess.remove_absolute(path)
 	for bytes in [PackedByteArray([0xFF, 0xFE, 0x41]), PackedByteArray([0xC0, 0x80]), PackedByteArray([0xED, 0xA0, 0x80])]:
 		var u := FileAccess.open(path, FileAccess.WRITE)
@@ -444,7 +308,7 @@ func _settings_cases() -> void:
 			s.load_file()
 			var r: Variant = SettingsText.load(path)
 			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
-			return null if d.get("b") == 1 and d.get("after") == 7 and not d.has("k") and not FileAccess.file_exists(path + ".bad") else "read", true)
+			return null if d.get("b") == 1 and d.get("after") == 7 and not d.has("k") and not FileAccess.file_exists(path + ".bad") else "read", Expect.MUST_FAIL)
 		DirAccess.remove_absolute(path)
 	# a string split by a newline, a rescanned escape and masses of [ lines
 	var cases := {
@@ -459,7 +323,7 @@ func _settings_cases() -> void:
 		_case("SettingsText", what, func() -> Variant:
 			var r: Variant = SettingsText.load(path)
 			var d: Dictionary = r["s"] if r is Dictionary and r.has("s") else {}
-			return null if d.get(cases[what][1]) == cases[what][2] and d.get("after") == 7 else "read", true)
+			return null if d.get(cases[what][1]) == cases[what][2] and d.get("after") == 7 else "read", Expect.MUST_FAIL)
 		DirAccess.remove_absolute(path)
 	var ok := FileAccess.open(path, FileAccess.WRITE)
 	ok.store_string(good)
@@ -478,8 +342,8 @@ func _reader2_files() -> void:
 	big.encode_u16(2, 65535)
 	var palmap := PackedByteArray()
 	palmap.resize(16)
-	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return StuntsSprite.parse_ega(big, palmap).pixels.size() == 0 or null, false)
-	_case("StuntsSprite", "an EGA shape of 5 bytes", func() -> Variant: return StuntsSprite.parse_ega(PackedByteArray([1, 0, 1, 0, 0]), palmap), false)
+	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return StuntsSprite.parse_ega(big, palmap).pixels.size() == 0 or null, Expect.EITHER)
+	_case("StuntsSprite", "an EGA shape of 5 bytes", func() -> Variant: return StuntsSprite.parse_ega(PackedByteArray([1, 0, 1, 0, 0]), palmap), Expect.EITHER)
 	var path := "user://bad_race.rpl"
 	for text: String in ["[race]\nhuman_opponent=\"x\"\n", "[race]\nhuman_opponent=[1]\n",
 			"[ticks]\ncount=3\nbits=\"AAAAAAAA\"\n"]:
@@ -490,22 +354,22 @@ func _reader2_files() -> void:
 		replay.frames = 3
 		_case("ReplayFile", "sidecar %s" % text.c_escape(), func() -> Variant:
 			replay.read_sidecar(path)
-			return replay if replay.plugins.has("?") else null, false)
+			return replay if replay.plugins.has("?") else null, Expect.EITHER)
 	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
 	var arc := PackedByteArray()
 	arc.resize(18)
 	arc.encode_u32(0, 18)
 	arc.encode_u16(4, 1)
 	arc.encode_u32(10, 100000)
-	_case("ResFile", "a chunk offset past the end", func() -> Variant: return ResFile.parse(arc), true)
+	_case("ResFile", "a chunk offset past the end", func() -> Variant: return ResFile.parse(arc), Expect.MUST_FAIL)
 	var bomb := PackedByteArray([0x78, 0x9C])
 	for i in 12500:
 		bomb.append_array(PackedByteArray([2, 8, 32, 128, 0, 2, 8, 32, 128, 0]))
 	bomb.append_array(PackedByteArray([1, 8, 0, 0xF7, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1]))
 	var junk := PackedByteArray([0x78, 0x9C, 0x05])
 	junk.append_array(PackedByteArray([0xFF, 0xFF, 0xFF, 0x7F, 0x55, 0xAA, 0xFF, 0xFF, 0x00, 0xF0, 0xFF, 0xFF, 0xFF, 0xFF]))
-	_case("Inflate", "a dynamic block of junk code lengths", func() -> Variant: return Inflate.run(junk, 600), true)
-	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), true)
+	_case("Inflate", "a dynamic block of junk code lengths", func() -> Variant: return Inflate.run(junk, 600), Expect.MUST_FAIL)
+	_case("Inflate", "100000 empty blocks", func() -> Variant: return Inflate.run(bomb, 8), Expect.MUST_FAIL)
 	var cfg := "user://bad_info.cfg"
 	for text: String in ["api=\"99999999999999999999\"\n", "api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":[1]}\n",
 			"api=1\n[options]\nk={\"type\":\"int\",\"min\":0,\"max\":5,\"step\":\"99999999999999999999\"}\n"]:
@@ -514,15 +378,15 @@ func _reader2_files() -> void:
 		f.close()
 		_case("PluginInfo", "plugin.cfg %s" % text.c_escape(), func() -> Variant:
 			var info := PluginInfo.read(cfg, "x")
-			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, false)
+			return null if info.problem != "" or info.option_spec("k").is_empty() and text.contains("[options]") else info, Expect.EITHER)
 	var long := FileAccess.open(cfg, FileAccess.WRITE)
 	long.store_string("[plugin]\nid=\"p\"\nentry=\"a.gd\"\nname=\"%s\"\n" % "x".repeat(900000))
 	long.close()
 	_case("PluginInfo", "a 900000 character name", func() -> Variant:
 		var info := PluginInfo.read(cfg, "x")
-		return null if info.name.length() > PluginInfo.MAX_NAME else info, false)
+		return null if info.name.length() > PluginInfo.MAX_NAME else info, Expect.EITHER)
 	DirAccess.remove_absolute(cfg)
-	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), true)
+	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), Expect.MUST_FAIL)
 
 
 ## A sidecar with damaged tick bits is refused, never played with zeros.
@@ -537,7 +401,7 @@ func _tick_bits_cases() -> void:
 		replay.frames = 3
 		_case("ReplayFile", "damaged bits %s" % ticks.c_escape(), func() -> Variant:
 			replay.read_sidecar(path)
-			return replay, false)
+			return replay, Expect.EITHER)
 		if not replay.plugins.has("?"):
 			print("FAIL ReplayFile, damaged bits: not refused")
 			_bad += 1
@@ -557,23 +421,23 @@ func _inner_readers(dir: String) -> void:
 			for cut in _cuts(raw.size()):
 				var part := raw.slice(0, cut)
 				if name == "SDMAIN.PVS":
-					_case("StuntsSprite", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsSprite.parse(part), false)
+					_case("StuntsSprite", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsSprite.parse(part), Expect.EITHER)
 				else:
-					_case("StuntsShape", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsShape.parse(part), false)
+					_case("StuntsShape", "%s truncated to %d" % [id, cut], func() -> Variant: return StuntsShape.parse(part), Expect.EITHER)
 			break
 	var pre := ResFile.from_bytes(Pack.unpack(FileAccess.get_file_as_bytes(dir + "GAME.PRE")))
 	if pre != null and pre.chunks.has("cinf") and pre.chunks.has("crak"):
 		var cinf: PackedByteArray = pre.chunks["cinf"]
 		for cut in _cuts(cinf.size()):
 			var part := cinf.slice(0, cut)
-			_case("WindscreenCrack", "cinf truncated to %d" % cut, func() -> Variant: return WindscreenCrack.parse(pre.chunks["crak"], part).line_count(30, 20) >= 0, false)
+			_case("WindscreenCrack", "cinf truncated to %d" % cut, func() -> Variant: return WindscreenCrack.parse(pre.chunks["crak"], part).line_count(30, 20) >= 0, Expect.EITHER)
 	var font := FileAccess.get_file_as_bytes(dir + "FONTN.FNT")
 	for cut in _cuts(font.size()):
 		var part := font.slice(0, cut)
 		_case("GameFont", "truncated to %d" % cut, func() -> Variant:
 			var f := GameFont.new()
 			f.bytes = part
-			return f if f._valid() else null, false)
+			return f if f._valid() else null, Expect.EITHER)
 	var good := GameFont.new()
 	good.bytes = font
 	if not good._valid():
@@ -619,31 +483,31 @@ func _amplifier_cases() -> void:
 		body.append(1)
 	var raw := PackedByteArray([1, 0xFF, 0xFF, 0x09, body.size() & 0xFF, (body.size() >> 8) & 0xFF, body.size() >> 16, 0, 2, 0xAA, 0xBB])
 	raw.append_array(body)
-	_case("Pack", "500 sequences repeated 256 times", func() -> Variant: return Pack.unpack(raw), true)
-	_case("PackLayout", "500 sequences repeated 256 times", func() -> Variant: return PackLayout.unpack_with_tail(raw, 0), true)
+	_case("Pack", "500 sequences repeated 256 times", func() -> Variant: return Pack.unpack(raw), Expect.MUST_FAIL)
+	_case("PackLayout", "500 sequences repeated 256 times", func() -> Variant: return PackLayout.unpack_with_tail(raw, 0), Expect.MUST_FAIL)
 	var res := PackedByteArray()
 	res.resize(6 + 2000 * 8 + 200000)
 	res.encode_u32(0, res.size())
 	res.encode_u16(4, 2000)
 	for i in 2000:
 		res.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
-	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(res), true)
+	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(res), Expect.MUST_FAIL)
 	var wide := "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i)))
-	_case("SidecarText", "150000 empty entries", func() -> Variant: return SidecarText.parse(wide), true)
+	_case("SidecarText", "150000 empty entries", func() -> Variant: return SidecarText.parse(wide), Expect.MUST_FAIL)
 	var tiles := PackedStringArray()
 	for i in 900:
 		tiles.append("{\"plugin\": \"boost\", \"piece\": \"pad\", \"col\": %d, \"row\": %d}" % [i % 30, i / 30])
 	var full := "[trx]\nformat=2\n[pieces]\ntiles=[" + ", ".join(tiles) + "]\n"
-	_case("SidecarText", "a full 30x30 track of pieces", func() -> Variant: return SidecarText.parse(full), false)
+	_case("SidecarText", "a full 30x30 track of pieces", func() -> Variant: return SidecarText.parse(full), Expect.MUST_READ)
 	var path := "user://wide.TRX"
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string("[s]\nk=\"" + "a".repeat(0x800001) + "\"\n")
 	f.close()
-	_case("SidecarText", "a valid file over 8 MB", func() -> Variant: return SidecarText.load_file(path), true)
+	_case("SidecarText", "a valid file over 8 MB", func() -> Variant: return SidecarText.load_file(path), Expect.MUST_FAIL)
 	f = FileAccess.open(path, FileAccess.WRITE)
 	f.store_string("[s]\nk=\"" + "a".repeat(0x7FF000) + "\"\n")
 	f.close()
-	_case("SidecarText", "a valid file just under 8 MB", func() -> Variant: return SidecarText.load_file(path), false)
+	_case("SidecarText", "a valid file just under 8 MB", func() -> Variant: return SidecarText.load_file(path), Expect.MUST_READ)
 	DirAccess.remove_absolute(path)
 	_written_track_sidecar()
 	var empties := PackedByteArray()
@@ -659,6 +523,7 @@ func _amplifier_cases() -> void:
 func _written_track_sidecar() -> void:
 	var t := Track.new()
 	t.plugins = {"boost": "1.0"}
+	t.options = {"boost": {"pads": 3, "strength": 0.5}}
 	for i in 900:
 		t.pieces.append({"plugin": "boost", "piece": "pad", "col": i % 30, "row": i / 30})
 	var path := "user://full.TRK"
@@ -666,10 +531,25 @@ func _written_track_sidecar() -> void:
 	var back := Track.new()
 	back.read_sidecar(path)
 	_cases += 1
-	if err != OK or back.pieces.size() != 900 or back.sidecar_problem != "":
+	if err != OK or back.sidecar_problem != "" or back.pieces_value() != t.pieces_value() or back.options != t.options:
 		print("FAIL Track: a written full 30x30 sidecar does not read back")
 		_bad += 1
 	DirAccess.remove_absolute(t.sidecar_path(path))
+	_written_replay_sidecar()
+
+
+## A replay's sidecar, written with race options, reads back as written.
+func _written_replay_sidecar() -> void:
+	var path := "user://full.RPL"
+	var options := {"boost": {"pads": 3}}
+	var err := ReplayFile.write_sidecar(path, {"boost": "1.0"}, PackedStringArray(["a"]), PackedInt64Array([1]), 1, null, options)
+	var back := ReplayFile.new()
+	back.read_sidecar(path)
+	_cases += 1
+	if err != OK or back.plugins != {"boost": "1.0"} or back.options != options or back.action_names != PackedStringArray(["a"]) or back.bits != PackedInt64Array([1]):
+		print("FAIL ReplayFile: a written sidecar does not read back")
+		_bad += 1
+	ReplayFile.write_sidecar(path, {}, PackedStringArray(), PackedInt64Array(), 0)
 
 
 ## Must return within `limit_ms` whatever it returns.
@@ -711,7 +591,7 @@ func _sound_reader() -> void:
 		f.close()
 	var sound := Sound.new(dir)
 	for name in ["HUGE.KMS", "HUGE.VCE"]:
-		_case("Sound", "%s over the sound memory" % name, func() -> Variant: return sound._read_file(name, false), true)
+		_case("Sound", "%s over the sound memory" % name, func() -> Variant: return sound._read_file(name, false), Expect.MUST_FAIL)
 	for name in ["HUGE.KMS", "HUGE.VCE"]:
 		DirAccess.remove_absolute(dir.path_join(name))
 
@@ -735,7 +615,7 @@ func _sound_driver() -> void:
 		var w := FileAccess.open(path, FileAccess.WRITE)
 		w.store_buffer(bad)
 		w.close()
-		_case("Sound", "%s filled with 255 from 100" % hostile[0], func() -> Variant: return _play_song_in(dir), false)
+		_case("Sound", "%s filled with 255 from 100" % hostile[0], func() -> Variant: return _play_song_in(dir), Expect.EITHER)
 		var r := FileAccess.open(path, FileAccess.WRITE)
 		r.store_buffer(FileAccess.get_file_as_bytes(data.path_join(hostile[0])))
 		r.close()
@@ -765,7 +645,7 @@ func _sound_engine() -> void:
 			w.store_buffer(good.slice(0, int(hostile[1])))
 			w.close()
 			# the script VM spends close to 10 s at the step cap; a stall never ends
-			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false, 30000)
+			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), Expect.EITHER, 30000)
 			var r := FileAccess.open(path, FileAccess.WRITE)
 			r.store_buffer(good)
 			r.close()
@@ -808,7 +688,7 @@ func _zero_pass_header() -> void:
 		_bad += 1
 
 
-func _case(reader: String, what: String, fn: Callable, must_fail: bool, limit_ms := LIMIT_MS) -> void:
+func _case(reader: String, what: String, fn: Callable, expect: Expect, limit_ms := LIMIT_MS) -> void:
 	if _broken.has(reader):
 		return
 	_cases += 1
@@ -828,8 +708,11 @@ func _case(reader: String, what: String, fn: Callable, must_fail: bool, limit_ms
 	if ms > limit_ms:
 		print("FAIL %s, %s: %d ms" % [reader, what, ms])
 		_bad += 1
-	elif must_fail and not failed:
+	elif expect == Expect.MUST_FAIL and not failed:
 		print("FAIL %s, %s: read as if it were good" % [reader, what])
+		_bad += 1
+	elif expect == Expect.MUST_READ and failed:
+		print("FAIL %s, %s: a good input was refused" % [reader, what])
 		_bad += 1
 
 
@@ -847,14 +730,14 @@ func _pck_cases() -> void:
 	packer.add_file("res://plugins/p/plugin.cfg", src)
 	packer.flush()
 	var raw := FileAccess.get_file_as_bytes(pck)
-	_case("archive_files", "a whole format 4 .pck", func() -> Variant: return PluginHost.archive_files(pck), false)
+	_case("archive_files", "a whole format 4 .pck", func() -> Variant: return PluginHost.archive_files(pck), Expect.MUST_READ)
 	var odd := root.path_join("odd.pck")
 	for name in ["res://res://plugins/p/plugin.cfg", "plugins/q:/plugin.cfg"]:
 		var op := PCKPacker.new()
 		op.pck_start(odd)
 		op.add_file(name, src)
 		op.flush()
-		_case("archive_files", "a .pck naming " + name, func() -> Variant: return PluginHost.archive_files(odd), true)
+		_case("archive_files", "a .pck naming " + name, func() -> Variant: return PluginHost.archive_files(odd), Expect.MUST_FAIL)
 		DirAccess.remove_absolute(odd)
 	var variants := {}
 	for cut in range(0, raw.size(), 7):
@@ -875,7 +758,7 @@ func _pck_cases() -> void:
 		var out := FileAccess.open(file, FileAccess.WRITE)
 		out.store_buffer(variants[what])
 		out.close()
-		_case("archive_files", "a format 4 .pck, " + what, func() -> Variant: return PluginHost.archive_files(file), true)
+		_case("archive_files", "a format 4 .pck, " + what, func() -> Variant: return PluginHost.archive_files(file), Expect.MUST_FAIL)
 	DirAccess.remove_absolute(root.path_join("v.pck"))
 	DirAccess.remove_absolute(pck)
 	DirAccess.remove_absolute(src)
@@ -903,7 +786,7 @@ func _zip_cases() -> void:
 		packer.close_file()
 	packer.close()
 	var raw := FileAccess.get_file_as_bytes(zip)
-	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), false)
+	_case("archive_files", "a whole .zip", func() -> Variant: return PluginHost.archive_files(zip), Expect.MUST_READ)
 	var tails := {"a newline": "\n".to_ascii_buffer(), "CRLF": "\r\n".to_ascii_buffer(), "512 zero bytes": PackedByteArray()}
 	tails["512 zero bytes"].resize(512)
 	var padded := root.path_join("t.zip")
@@ -911,7 +794,7 @@ func _zip_cases() -> void:
 		var tf := FileAccess.open(padded, FileAccess.WRITE)
 		tf.store_buffer(raw + tails[what])
 		tf.close()
-		_case("archive_files", "a .zip with " + what + " after it", func() -> Variant: return PluginHost.archive_files(padded), false)
+		_case("archive_files", "a .zip with " + what + " after it", func() -> Variant: return PluginHost.archive_files(padded), Expect.EITHER)
 		var listed: Variant = PluginHost.archive_files(padded)
 		var want := PackedStringArray(["plugins/p/", "plugins/p/plugin.cfg", "plugins/p/a.txt"])
 		if listed == null or (listed as PackedStringArray).size() != 3 or not all_in(listed, want):
@@ -934,14 +817,14 @@ func _zip_cases() -> void:
 		var out := FileAccess.open(file, FileAccess.WRITE)
 		out.store_buffer(variants[what])
 		out.close()
-		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), what.begins_with("cut"))
+		_case("archive_files", "a .zip, " + what, func() -> Variant: return PluginHost.archive_files(file), Expect.MUST_FAIL if what.begins_with("cut") else Expect.EITHER)
 	var magic := raw.duplicate()
 	magic.encode_u32(raw.find(0x64, 30), PluginHost.PCK_MAGIC)  # in "data"
 	var out2 := FileAccess.open(file, FileAccess.WRITE)
 	out2.store_buffer(magic)
 	out2.close()
-	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), true)
-	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, false)
+	_case("archive_files", "a .zip, GDPC inside an entry", func() -> Variant: return PluginHost.archive_files(file), Expect.MUST_FAIL)
+	_case("zip_holds_pack", "a .zip, GDPC inside an entry", func() -> Variant: return true if PluginHost.zip_holds_pack(file) else null, Expect.MUST_READ)
 	DirAccess.remove_absolute(file)
 	DirAccess.remove_absolute(zip)
 	for odd in ["res://plugins/p/plugin.cfg", "plugins/p/../p/plugin.cfg", "plugins/q:/plugin.cfg", "/plugins/p/plugin.cfg"]:
@@ -952,7 +835,7 @@ func _zip_cases() -> void:
 		bp.write_file("data".to_utf8_buffer())
 		bp.close_file()
 		bp.close()
-		_case("archive_files", "a .zip naming " + odd, func() -> Variant: return PluginHost.archive_files(bent), true)
+		_case("archive_files", "a .zip naming " + odd, func() -> Variant: return PluginHost.archive_files(bent), Expect.MUST_FAIL)
 		DirAccess.remove_absolute(bent)
 	DirAccess.remove_absolute(root)
 	_zip_folder_case()
@@ -973,7 +856,7 @@ func _zip_folder_case() -> void:
 		packer.close_file()
 	packer.close()
 	var listing: Variant = PluginHost.archive_files(zip)
-	_case("archive_files", "a zip with folder entries", func() -> Variant: return listing, false)
+	_case("archive_files", "a zip with folder entries", func() -> Variant: return listing, Expect.MUST_READ)
 	if listing == null or not ProjectSettings.load_resource_pack(zip, false):
 		return
 	for path in PluginHost.archive_phantoms(listing):
@@ -988,12 +871,12 @@ func _zip_folder_case() -> void:
 		for f in PluginHost.files_at("res://plugins/zb/data/SUB.RES"):
 			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/SUB.RES/" + f))
 		GameFiles.clear_plugins()
-		return out if n == 2 and out.size() == 8 else null, false)
+		return out if n == 2 and out.size() == 8 else null, Expect.MUST_READ)
 	_case("add_folder", "the plugin folder itself", func() -> Variant:
 		var a := GameFiles.add_folder(info, "res://plugins/zb", true)
 		var b := GameFiles.add_folder(info, "res://plugins/zb/.", true)
 		GameFiles.clear_plugins()
-		return a if a == 2 and b == 2 else null, false)
+		return a if a == 2 and b == 2 else null, Expect.MUST_READ)
 
 
 ## Readers of plugin paths given a phantom, a folder or an unclean path.
@@ -1014,19 +897,19 @@ func _plugin_path_cases() -> void:
 		return
 	for path in PluginHost.archive_phantoms(listing):
 		PluginHost.phantoms[path] = true
-	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, true)
-	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, false)
-	_case("PluginHost", "plugin_file_exists of a doubled slash", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp//plugin.cfg") else null, false)
-	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), true)
-	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), false)
+	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, Expect.MUST_FAIL)
+	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, Expect.MUST_READ)
+	_case("PluginHost", "plugin_file_exists of a doubled slash", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp//plugin.cfg") else null, Expect.MUST_READ)
+	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), Expect.MUST_FAIL)
+	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), Expect.MUST_READ)
 	var cfg := dir.path_join("plugin.cfg")
 	var w := FileAccess.open(cfg, FileAccess.WRITE)
 	w.store_string("[plugin]\nid=\"zp\"\nentry=\"m.gd\"\napi=1\ndata=[\"./data\"]\n")
 	w.close()
-	_case("PluginInfo", "a data folder with a dot part", func() -> Variant: return null if PluginInfo.read(cfg, dir).problem != "" else true, true)
-	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, false)
-	_case("PluginHost", "archive_problem of a root x.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "x.gd"])) != "" else true, true)
-	_case("PluginHost", "archive_problem of a root LICENSE.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "LICENSE.gd"])) != "" else true, true)
+	_case("PluginInfo", "a data folder with a dot part", func() -> Variant: return null if PluginInfo.read(cfg, dir).problem != "" else true, Expect.MUST_FAIL)
+	_case("PluginHost", "archive_problem of a lone folder entry", func() -> Variant: return null if PluginHost.archive_problem(listing) != "" else true, Expect.MUST_READ)
+	_case("PluginHost", "archive_problem of a root x.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "x.gd"])) != "" else true, Expect.MUST_FAIL)
+	_case("PluginHost", "archive_problem of a root LICENSE.gd", func() -> Variant: return null if PluginHost.archive_problem(PackedStringArray(["plugins/zp/plugin.cfg", "LICENSE.gd"])) != "" else true, Expect.MUST_FAIL)
 
 
 ## Readers given a file of the wrong size or text: a failure and no error.
@@ -1039,20 +922,20 @@ func _refused_files(base: String) -> void:
 	f.close()
 	for path: String in [big, short, base.path_join("NONE")]:
 		var name := path.get_file()
-		_case("Track", "load_file of %s" % name, func() -> Variant: return Track.load_file(path), true)
-		_case("ReplayFile", "load_file of %s" % name, func() -> Variant: return ReplayFile.load_file(path), true)
-		_case("ResFile", "load_file of %s" % name, func() -> Variant: return ResFile.load_file(path), true)
-		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, path == short or path.ends_with("NONE"))
-		_case("GameFiles", "read of %s" % name, func() -> Variant: return GameFiles.read(path), path == big)
-		_case("EvalScreen", "on_disk_track of %s" % name, func() -> Variant: return EvalScreen.on_disk_track(path), path == big)
-		_case("GameFont", "load_file of %s" % name, func() -> Variant: return GameFont.load_file(path), true)
-		_case("TrackEditor", "_oversize of %s" % name, func() -> Variant: return true if not TrackEditor._oversize(path) else null, path == big)
+		_case("Track", "load_file of %s" % name, func() -> Variant: return Track.load_file(path), Expect.MUST_FAIL)
+		_case("ReplayFile", "load_file of %s" % name, func() -> Variant: return ReplayFile.load_file(path), Expect.MUST_FAIL)
+		_case("ResFile", "load_file of %s" % name, func() -> Variant: return ResFile.load_file(path), Expect.MUST_FAIL)
+		_case("HighScores", "load of %s" % name, func() -> Variant: return true if HighScores.new().load(path) else null, Expect.MUST_FAIL if path == short or path.ends_with("NONE") else Expect.EITHER)
+		_case("GameFiles", "read of %s" % name, func() -> Variant: return GameFiles.read(path), Expect.MUST_FAIL if path == big else Expect.EITHER)
+		_case("EvalScreen", "on_disk_track of %s" % name, func() -> Variant: return EvalScreen.on_disk_track(path), Expect.MUST_FAIL if path == big else Expect.EITHER)
+		_case("GameFont", "load_file of %s" % name, func() -> Variant: return GameFont.load_file(path), Expect.MUST_FAIL)
+		_case("TrackEditor", "_oversize of %s" % name, func() -> Variant: return true if not TrackEditor._oversize(path) else null, Expect.MUST_FAIL if path == big else Expect.EITHER)
 		if path != short:
-			_case("SidecarText", "load_file of %s" % name, func() -> Variant: return SidecarText.load_file(path), true)
+			_case("SidecarText", "load_file of %s" % name, func() -> Variant: return SidecarText.load_file(path), Expect.MUST_FAIL)
 	var bad := FileAccess.open(base.path_join("BAD.TRX"), FileAccess.WRITE)
 	bad.store_buffer(PackedByteArray([0x5B, 0xFF, 0xFE, 0x5D]))
 	bad.close()
-	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), true)
+	_case("SidecarText", "load_file of invalid UTF-8", func() -> Variant: return SidecarText.load_file(base.path_join("BAD.TRX")), Expect.MUST_FAIL)
 	DirAccess.remove_absolute(big)
 
 
@@ -1102,15 +985,15 @@ func _info_of(body: String, tail := "") -> Variant:
 func _long_texts() -> void:
 	var font := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
 	var word := "w".repeat(Pack.MAX_SIZE)
-	_case("EvalScreen", "a 640000 character opponent word", func() -> Variant: return EvalScreen.wrap_words([word, word, word], font, 200), false)
-	_case("Menus", "a 640000 character description", func() -> Variant: return Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)), false)
+	_case("EvalScreen", "a 640000 character opponent word", func() -> Variant: return EvalScreen.wrap_words([word, word, word], font, 200), Expect.EITHER)
+	_case("Menus", "a 640000 character description", func() -> Variant: return Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)), Expect.EITHER)
 	var start := Time.get_ticks_msec()
 	await _dialog_of(font, word)
 	_cases += 1
 	if Time.get_ticks_msec() - start > LIMIT_MS:
 		print("FAIL Dialog, a 640000 character line: %d ms" % (Time.get_ticks_msec() - start))
 		_bad += 1
-	_case("PluginInfo", "2000 choices and a 640000 character one", func() -> Variant: return _choices_of(word), true)
+	_case("PluginInfo", "2000 choices and a 640000 character one", func() -> Variant: return _choices_of(word), Expect.MUST_FAIL)
 
 
 func _dialog_of(font: GameFont, text: String) -> int:
