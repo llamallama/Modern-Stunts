@@ -224,11 +224,12 @@ func _run_program(program: Array, regs: Array[int]) -> void:
 	_vm.program = BtoData.PROGRAM
 
 
-## `code` at the start, then no-ops, then `routine` at instruction `at`.
+## `code` at the start, then stops, then `routine` at instruction `at`; a
+## call or jump that misses `at` ends with ax unchanged.
 func _program_with_routine(code: Array, at: int, routine: Array) -> Array:
 	var program := []
 	program.resize(at + routine.size())
-	program.fill([BtoVm.NOP, 16, null, null])
+	program.fill([BtoVm.JMP, 16, [3, BtoVm.END], null])
 	for i in code.size():
 		program[i] = code[i]
 	for i in routine.size():
