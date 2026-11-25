@@ -15,8 +15,10 @@ const DIGITS := 200
 ## Design choice against a face shadowing itself: a lit point is looked up
 ## this many texels out along its normal, past its own texel's depth step.
 const OFFSET_TEXELS := 1.5
-## Design choice: a caster must be this many texels nearer the sun.
+## Design choice: a caster must be this many texels nearer the sun, plus
+## the depth a tilted face spans between a texel's centre and its corner.
 const BIAS_TEXELS := 1.0
+const HALF_DIAGONAL := 0.7071
 ## A track triangle must be this much nearer the sun (world units) to shade a
 ## point: the build's and the shader's transforms round apart.
 const TRACK_EPS := 1e-3
@@ -89,7 +91,7 @@ static func code() -> String:
 	out.append(COMMON.format({
 		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
 		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
-		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "eps": "%.6f" % TRACK_EPS,
+		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "half_diagonal": "%.4f" % HALF_DIAGONAL, "eps": "%.6f" % TRACK_EPS,
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
 		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE,
 	}))
@@ -144,7 +146,10 @@ int map_test(sampler2D map, mat4 from, vec2 texel, vec2 range, vec3 world, vec3 
 	if (d.r < 0)
 		return 0;
 	float caster = range.x + float((d.r * DIGITS + d.g) * DIGITS + d.b) / TOP * range.y;
-	return caster > dot(p, TO_SUN) + texel.x * {bias} ? 1 : 0;
+	// a lit face tilted by a from the sun climbs tan(a) per texel along it
+	float lit = dot(facing, TO_SUN);
+	float tilt = lit > 0.0 ? sqrt(max(1.0 - lit * lit, 0.0)) / lit : 0.0;
+	return caster > dot(p, TO_SUN) + texel.x * ({bias} + {half_diagonal} * tilt) ? 1 : 0;
 }
 const vec3 SUN_X = {sun_x};
 const vec3 SUN_Y = {sun_y};
