@@ -80,6 +80,7 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | `path_indicator` | The frame's path and progress, a tile's drawings, plugin nodes in the race's scene |
 | `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches, and the frame's ground |
 | `respawner` | Sim hooks, plugin actions in the race, respawning, the path and progress |
+| `shadows` | A shading stage, depth cameras on render layers, global uniforms, both seat views |
 
 ## Where plugins live
 

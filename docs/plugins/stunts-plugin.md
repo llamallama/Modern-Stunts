@@ -110,6 +110,18 @@ The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when
 
 The race views put in the window by `make`(view: TrackView) -> a Control holding it, or null for the view alone.
 
+## set_shading
+
+`func set_shading(stage: Dictionary) -> bool`
+
+The race drawings' shading stage {code, ground} (docs/plugins/views.md).
+
+## remove_shading
+
+`func remove_shading() -> void`
+
+Takes this plugin's shading stage out of the drawings at once.
+
 ## provide
 
 `func provide(id: String, object: Object) -> bool`

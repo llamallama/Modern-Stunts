@@ -19,6 +19,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 | [race_scene](#race_scene) | call |  | `func _race_scene(scene: Dictionary) -> void` |
 | [race_frame](#race_frame) | call |  | `func _race_frame(frame: Dictionary) -> void` |
 | [seat_frame](#seat_frame) | call |  | `func _seat_frame(frame: Dictionary) -> void` |
+| [car_menu_frame](#car_menu_frame) | call |  | `func _car_menu_frame(frame: Dictionary) -> void` |
 | [camera_changed](#camera_changed) | call |  | `func _camera_changed(camera: Dictionary) -> void` |
 | [camera_mode](#camera_mode) | filter |  | `func _camera_mode(mode: int, seat: int) -> int` |
 | [race_pause](#race_pause) | call |  | `func _race_pause(pause: Dictionary) -> void` |
@@ -83,6 +84,14 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 - Kind: call
 - Arguments: `frame: Dictionary`
 - When: each picture of a race's seat view (TrackView.add_seat_view, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only
+
+## car_menu_frame
+
+`func _car_menu_frame(frame: Dictionary) -> void`
+
+- Kind: call
+- Arguments: `frame: Dictionary`
+- When: each picture of the car menu's turning car: root (Node3D in its world for plugin nodes), camera, car (the turning Node3D), overlay (a Control over the car's picture, behind the car), seat (ViewRegistry.MENU_VIEW) and palette (MenuCar); view only
 
 ## camera_changed
 

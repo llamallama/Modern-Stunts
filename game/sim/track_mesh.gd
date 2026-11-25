@@ -23,6 +23,7 @@ const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "g
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int view_sector = -1;
 %sbool has_sector(vec2 mask, int sector) {
 	int bit = 31 - sector;
@@ -49,10 +50,13 @@ void vertex() {
 	if (!shown(CUSTOM0, UV.y, CUSTOM3.xy, UV2.y, eye, view_sector)
 			|| (CUSTOM1.w > 0.5 && !shown(CUSTOM2, UV2.x, CUSTOM3.zw, dot(CUSTOM2.xyz, CUSTOM1.xyz), eye, view_sector)))
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
-%s}
+%s//SHADE_END
+}
 """
 
 ## Deviation: lines are quads 1/864 of the view high along the minor axis;
@@ -60,6 +64,7 @@ void fragment() {
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform vec2 line_div = vec2(864.0, 864.0);
 uniform vec2 push = vec2(LINE_PUSH, LINE_BIAS);
 void vertex() {
@@ -87,9 +92,12 @@ void vertex() {
 		? vec2(0.0, sign(dir.x) / line_div.y)
 		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / line_div.x, 0.0);
 	POSITION.xy += offset * UV.y * POSITION.w;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
@@ -98,34 +106,41 @@ void fragment() {
 const HATCH_UNIFORM := "uniform int hatch_masks[129];\n"
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
-static var _shaders := {}
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
 var _sector_materials := {}
+var _materials := DrawingShading.Materials.new()
+var _plain_materials := {}
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
-	var opaque := _shader(SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
-	_material.shader = opaque
-	var hatch := _shader(SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
-	_hatch_material.shader = hatch
+	_materials.keep(_material, SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
+	_materials.keep(_hatch_material, SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	var line := _shader(LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch])
-	_line_material.shader = line
+	_materials.keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
 
 
-## Shared by every TrackMesh, so a new race does not compile them again.
-static func _shader(code: String) -> Shader:
-	if not _shaders.has(code):
-		var shader := Shader.new()
-		shader.code = code
-		_shaders[code] = shader
-	return _shaders[code]
+## Gives every drawing material the stage (ViewRegistry.shading) for the
+## view of `seat`; {} for none.
+func set_shading(stage: Dictionary, seat: int) -> void:
+	_materials.set_shading(stage, seat)
+
+
+## A copy of `base` that never takes the shading stage (the clouds').
+func plain_material(base: Material) -> Material:
+	var code := _materials.code_of(base)
+	if code.is_empty():
+		return base
+	if not _plain_materials.has(base):
+		var plain: ShaderMaterial = base.duplicate()
+		plain.shader = DrawingShading.shader(code)
+		_plain_materials[base] = plain
+	return _plain_materials[base]
 
 
 ## Lines are 1 / div of the view high (x for lines nearer upright); 864 in
@@ -245,7 +260,7 @@ static func _to_godot(v: Vector3) -> Vector3:
 
 ## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
 ## outline by scanline, which a fan from the first corner would not match.
-static func _triangulate(poly: PackedVector3Array) -> PackedInt32Array:
+static func triangulate(poly: PackedVector3Array) -> PackedInt32Array:
 	var tris := PackedInt32Array()
 	var n := Coplanar.poly_normal(poly)
 	var u := (Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).cross(n).normalized()
@@ -373,7 +388,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		var c2 := [p_side.x, p_side.y, p_side.z, p_side.w]
 		var c3 := [prim.cull2 & 0xFFFF, (prim.cull2 >> 16) & 0xFFFF, p_cull2 & 0xFFFF, (p_cull2 >> 16) & 0xFFFF]
 		var out: Dictionary = hatch if dithered else opaque
-		for i in _triangulate(shape_poly):
+		for i in triangulate(shape_poly):
 			out.verts.append(_to_godot(shape_poly[i]))
 			out.colors.append(color)
 			out.uvs.append(Vector2(layer.x, (prim.cull1 >> 16) & 0xFFFF))
@@ -419,5 +434,6 @@ func sector_material(base: Material, sector: int) -> Material:
 	if not _sector_materials.has(key):
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
+		_materials.keep_like(m, base)
 		_sector_materials[key] = m
 	return _sector_materials[key]

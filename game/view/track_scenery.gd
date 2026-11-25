@@ -15,9 +15,13 @@ var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _sign_nodes: Array[MeshInstance3D] = []
+var _sign_shapes := PackedStringArray()
+## How many times a sign has fallen or stood up again.
+var changes := 0
 ## Paint -1 elements (windmill, highway lights, Joe's neon).
 var _animated: Array[Dictionary] = []
-var _shown_paint := 0
+## The paint the animated elements show now (ANIMATED_PAINT).
+var shown_paint := 0
 ## {node, name, rotation, unk, groups: [[line mask, node]], sector}; sector -1
 ## near, -2 none yet.
 var placed: Array[Dictionary] = []
@@ -172,6 +176,20 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 	return tiles
 
 
+## Every drawing placed: terrain, fences, elements and signs, as {node,
+## shape_name, paint, animated, sign}; `sign`: the sign's index, else -1.
+func drawings() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var animated := {}
+	for entry in _animated:
+		animated[entry.node] = true
+	for entry in placed:
+		out.append({"node": entry.node, "shape_name": entry.name, "paint": entry.paint, "animated": animated.has(entry.node), "sign": -1})
+	for i in _sign_nodes.size():
+		out.append({"node": _sign_nodes[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
+	return out
+
+
 ## The original's drawings of the element on a tile and its overlay, as
 ## read-only {node, shape_name, paint}; [] for none or a plugin's model.
 func tile_drawings(col: int, row: int) -> Array:
@@ -221,15 +239,16 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 		lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
 		node.add_child(lines)
 		groups.append([mask, lines])
-	placed.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
+	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
+	placed.append({"node": node, "name": shape_name, "paint": paint, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
 	return node
 
 
 func update_animated(frame: int) -> void:
 	var paint: int = ANIMATED_PAINT[frame & 0xF]
-	if paint == _shown_paint:
+	if paint == shown_paint:
 		return
-	_shown_paint = paint
+	shown_paint = paint
 	for entry in _animated:
 		var mesh: ArrayMesh = _meshes.get_mesh(entry.name, paint)
 		entry.node.visible = mesh != null
@@ -320,14 +339,19 @@ func build_labels() -> void:
 ## frame.c draws element 212 + type where track_setup placed a sign.
 func build_signs(signs: Array[Dictionary]) -> void:
 	for sign_data in signs:
+		var shape_name: String = TrackObjects.TABLE[212 + sign_data.type][0]
 		var node := MeshInstance3D.new()
-		node.mesh = _meshes.get_mesh(TrackObjects.TABLE[212 + sign_data.type][0], 0)
+		node.mesh = _meshes.get_mesh(shape_name, 0)
 		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
 		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
 		_parent.add_child(node)
+		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 		_sign_nodes.append(node)
+		_sign_shapes.append(shape_name)
 
 
 func update_signs(signs_hit: Array[bool]) -> void:
 	for i in _sign_nodes.size():
-		_sign_nodes[i].visible = not signs_hit[i]
+		if _sign_nodes[i].visible == signs_hit[i]:
+			_sign_nodes[i].visible = not signs_hit[i]
+			changes += 1
