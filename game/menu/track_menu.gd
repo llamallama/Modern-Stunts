@@ -43,7 +43,7 @@ func run(config: Dictionary, entry := 0) -> void:
 		menus.waitflag = 0x9B
 		var wnd := Bitmap8.new()
 		var track := Menus.track_or_empty(screen.data_dir, config)
-		wnd.clear(MaterialColors.PALETTE_INDEX[16])  # skybox_grd_color
+		wnd.clear(MaterialColors.PALETTE_INDEX[MaterialColors.GROUND])
 		wnd.set_clip(0, 320, 0, 200)
 		preview.draw(wnd, track, screen.data_dir)
 		var title := "'" + str(config["track"]) + "'"

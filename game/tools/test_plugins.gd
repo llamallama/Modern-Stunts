@@ -372,14 +372,15 @@ func _check_path() -> void:
 		_expect(false, "path: no GAME.PRE or DEFAULT.TRK in STUNTS_DIR")
 		return
 	var ends := []
+	var guided := []
+	var start := Vector3.ZERO
+	var heading := 0.0
 	for query in [false, true]:
 		var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 		map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
 		var count := map.vm.get_var("track_pieces_counter")
 		_expect(count > 0 and map.path.size() == count and map.path.is_read_only(), "path: %d pieces for %d" % [map.path.size(), count])
 		var bad := 0
-		var start := Vector3.ZERO
-		var heading := 0.0
 		for r in Track.SIZE:
 			for c in Track.SIZE:
 				var item := map.item_at(c, r)
@@ -398,6 +399,8 @@ func _check_path() -> void:
 		var mismatch := 0
 		for t in 120:
 			race.step(CarSim.INPUT_ACCELERATE)
+			if not query:
+				guided.append(_guide_fields(car.guide))
 			if query:
 				var now := car.guide.piece_now
 				var want: int = map.path[now].next
@@ -407,6 +410,33 @@ func _check_path() -> void:
 		_expect(mismatch == 0, "path: %d ticks where the queries differ from the guide" % mismatch)
 		ends.append([car.position, car.heading_units])
 	_expect(ends[0] == ends[1], "path: the queries changed the race: %s" % [ends])
+	_check_own_tile(track, pre, start, heading, guided)
+
+
+## A guide that keeps its own tile words (every two-player race) follows the
+## path as the one that shares the VM's: same fields on each of the same ticks.
+func _check_own_tile(track: Track, pre: ResFile, start: Vector3, heading: float, shared: Array) -> void:
+	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+	map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
+	var race := Race.new(map, CarData.load_car(OS.get_environment("STUNTS_DIR"), "COUN"))
+	var guide := race.player.guide
+	guide.own_tile = true
+	race.place(start, heading)
+	var differ := 0
+	for t in shared.size():
+		race.step(CarSim.INPUT_ACCELERATE)
+		differ += 0 if _guide_fields(guide) == shared[t] else 1
+	_expect(differ == 0, "own tile: %d of %d ticks differ from the shared VM words" % [differ, shared.size()])
+	var at := guide.place()
+	for t in 30:
+		race.step(CarSim.INPUT_ACCELERATE)
+	var vm_words := guide._words()
+	guide.back_to(at, false)
+	_expect(guide.tile == at["tile"] and guide._words() == vm_words, "own tile: respawn point puts back the guide's tile, not the VM's")
+
+
+func _guide_fields(g: TrackGuide) -> Array:
+	return [g.piece_now, g.piece_prev, g.state45b, g.state45c, g.state45d, g.path_index, g.point, g.point_step, g.crossings, g.penalty, g.show_penalty]
 
 
 ## Race.respawn on DEFAULT.TRK: a crashed car that waits keeps the race on

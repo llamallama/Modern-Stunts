@@ -292,29 +292,34 @@ func gate_tile() -> Vector2i:
 	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
 
 
+## The start tile's centre in world units (trackcenterpos2[startcol2],
+## trackcenterpos[startrow2]).
+func gate_centre() -> Vector2i:
+	var tile := gate_tile()
+	return Vector2i((tile.x << 10) + 0x200, ((Track.SIZE - 1 - tile.y) << 10) + 0x200)
+
+
 ## `p` mirrored across the start tile's centre line along track_angle.
 func mirror_at_start(p: Vector3i) -> Vector3i:
-	var tile := gate_tile()
+	var centre := gate_centre()
 	if vm.get_var("track_angle") & 0x100 == 0:
-		p.x = (tile.x << 11) + 0x400 - p.x
+		p.x = (centre.x << 1) - p.x
 	else:
-		p.z = ((29 - tile.y) << 11) + 0x400 - p.z
+		p.z = (centre.y << 1) - p.z
 	return p
 
 
 ## The two posts either side of the start line (update_player_state).
 func gate_posts() -> Array[Vector3i]:
-	var tile := gate_tile()
+	var centre := gate_centre()
 	var angle := vm.get_var("track_angle")
-	var cx := (tile.x << 10) + 0x200
-	var cz := ((29 - tile.y) << 10) + 0x200
 	var y := start_height()
 	var posts: Array[Vector3i] = []
 	for side in [0x100, 0x300]:
 		posts.append(Vector3i(
-			cx + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side), 0x7E),
+			centre.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side), 0x7E),
 			y,
-			cz + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side + 0x100), 0x7E)))
+			centre.y + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + side), 0x7E)))
 	return posts
 
 

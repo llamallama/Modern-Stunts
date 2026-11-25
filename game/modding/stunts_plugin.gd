@@ -1,7 +1,7 @@
 class_name StuntsPlugin
 extends RefCounted
-## The base of every plugin's entry script: one plain object per launch, no
-## node of its own (guide: docs/plugins/; hooks in docs/plugins/hooks.md).
+## The base of every plugin's entry script: a plain object made each time the
+## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
 
 ## The plugin host: the other plugins (host.loaded), has_hook, has_feature.
 var host: PluginHost
