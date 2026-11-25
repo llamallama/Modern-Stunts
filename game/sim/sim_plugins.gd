@@ -166,10 +166,7 @@ func _call(hook_name: String, args: Array) -> void:
 	for entry: Array in _hook_entries[hook_name]:
 		var fn: Callable = entry[0]
 		if fn.is_valid():
-			var was := PluginHost.acting
-			PluginHost.acting = entry[1]
-			fn.callv(args)
-			PluginHost.acting = was
+			PluginHost.call_as(entry[1], fn, args)
 
 
 ## Change trackers from the race as it is, so a restore makes no events.

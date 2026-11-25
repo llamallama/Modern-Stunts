@@ -43,10 +43,10 @@ func _init() -> void:
 func add_backend(backend: Dictionary, owner := "") -> bool:
 	var id: Variant = backend.get("id")
 	if not (id is String) or str(id).is_empty() or not (backend.get("make") is Callable):
-		push_warning("%sa sound backend needs an id (String) and make (Callable); not added." % _tag(owner))
+		push_warning("%sa sound backend needs an id (String) and make (Callable); not added." % PluginHost.tag(owner))
 		return false
 	if not find(id).is_empty():
-		push_warning("%ssound backend %s is already there; not added." % [_tag(owner), id])
+		push_warning("%ssound backend %s is already there; not added." % [PluginHost.tag(owner), id])
 		return false
 	var entry := backend.duplicate()
 	entry["label"] = str(backend.get("label", id))
@@ -93,7 +93,7 @@ func make(id: String, data_dir: String) -> SoundBackend:
 	var made: Variant = (b["make"] as Callable).call(data_dir)
 	if made is SoundBackend:
 		return made
-	push_warning("%ssound backend %s made no SoundBackend." % [_tag(b["owner"]), id])
+	push_warning("%ssound backend %s made no SoundBackend." % [PluginHost.tag(b["owner"]), id])
 	return null
 
 
@@ -165,10 +165,7 @@ static func _call_as(listener: Array, event: Array) -> void:
 	var fn: Callable = listener[0]
 	if not fn.is_valid():
 		return
-	var was := PluginHost.acting
-	PluginHost.acting = listener[1]
-	fn.call(event.duplicate())
-	PluginHost.acting = was
+	PluginHost.call_as(listener[1], fn, [event.duplicate()])
 
 
 ## A looping stream plays a copy, so stop_looping never touches the caller's.
@@ -215,10 +212,7 @@ func play_music(stream: AudioStream, volume_db := 0.0, ended := Callable(), owne
 func _music_ended(player: Variant, ended: Callable, owner: String) -> void:
 	_end(player)
 	if ended.is_valid():
-		var was := PluginHost.acting
-		PluginHost.acting = owner
-		ended.call()
-		PluginHost.acting = was
+		PluginHost.call_as(owner, ended)
 
 
 func playing(player: Variant) -> bool:
@@ -429,7 +423,3 @@ func set_music(on: int) -> void:
 		_song_player.play()
 	elif on == 0:
 		_song_player.stop()
-
-
-static func _tag(owner: String) -> String:
-	return "[%s] " % owner if owner != "" else ""

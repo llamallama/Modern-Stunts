@@ -27,6 +27,8 @@ var manifest_options: Array[Dictionary] = []
 ## Why its game files make it a sim plugin whatever its layers (GameFiles: race
 ## data of a car, a driver or the pieces); "" when they do not.
 var sim_reason := ""
+## Whether sim_reason names a routine layer the plugin joined.
+var sim_reason_is_layer := false
 ## It added a track piece, so its options are race options by default.
 var has_pieces := false
 ## plugin.cfg's folder (res://plugins/<folder> for default plugins, archives).
@@ -40,6 +42,8 @@ var is_default := false
 var problem := ""
 ## Why it did not load this launch ("" when it did, or was off).
 var skipped := ""
+## Whether skipped is a dependency not loading, which loading it ends.
+var waiting_on_dependency := false
 ## Why it took itself out after loading (StuntsPlugin.fail); "" when not.
 var failed := ""
 ## On in the settings at start, or as last switched on the Plugins page.
@@ -156,6 +160,10 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	return info
 
 
+## The fields read() sets from plugin.cfg, which refresh() copies.
+const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]
+
+
 ## plugin.cfg read again before switching on, only while not loaded; a changed
 ## id is a problem until the next start.
 func refresh() -> void:
@@ -165,7 +173,7 @@ func refresh() -> void:
 	if again.id != id:
 		problem = "its id changed to %s (restart the game)" % again.id if again.problem.is_empty() else again.problem
 		return
-	for field in ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]:
+	for field in MANIFEST_FIELDS:
 		set(field, again.get(field))
 
 
@@ -173,7 +181,9 @@ func refresh() -> void:
 func reset_runtime() -> void:
 	failed = ""
 	skipped = ""
+	waiting_on_dependency = false
 	sim_reason = ""
+	sim_reason_is_layer = false
 	has_pieces = false
 	options = manifest_options.duplicate(true)
 
@@ -251,7 +261,7 @@ func option_spec(key: String) -> Dictionary:
 func affects_race(spec: Dictionary) -> bool:
 	if spec.has("race"):
 		return bool(spec["race"])
-	return ("sim" in layers or "track" in layers or not sim_reason.is_empty() or has_pieces)
+	return PluginHost.changes_races(self)
 
 
 ## The options that change the race (affects_race), in order.

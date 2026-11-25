@@ -885,7 +885,8 @@ func _holders(id: String, plugin: Object) -> PackedStringArray:
 	var roots := {"hooks": _host._hooks, "services": _host._services, "sim": _host.sim, "track": _host.track,
 			"menu_changes": _host.menu_changes, "views": _game.views, "sounds": _game.sounds, "input": _game.input,
 			"CarPaint.color_owners": CarPaint.color_owners, "GameFiles._above": GameFiles._above,
-			"GameFiles._below": GameFiles._below, "GameFiles._memory": GameFiles._memory}
+			"GameFiles._below": GameFiles._below, "GameFiles._memory": GameFiles._memory,
+			"controllers": _game.controllers}
 	var seen := {}
 	for name: String in roots:
 		_find(roots[name], id, plugin, name, seen, out, 0)

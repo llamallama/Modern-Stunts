@@ -106,7 +106,7 @@ func _init() -> void:
 ## `make` gets the entry's arguments, then the Callable it replaces.
 func replace(entry: String, make: Callable, owner := "") -> bool:
 	if not ENTRIES.has(entry):
-		push_warning("%sno view entry named \"%s\"; not replaced." % [_tag(owner), entry])
+		push_warning("%sno view entry named \"%s\"; not replaced." % [PluginHost.tag(owner), entry])
 		return false
 	var layers: Array = _layers.get(entry, [])
 	layers.append([make, PluginHost.owner_or(owner)])
@@ -169,7 +169,7 @@ func make(entry: String, args := []) -> Object:
 	var obj: Variant = (_entries[entry] as Callable).callv(args)
 	if not _owners.has(entry) or _fits(entry, obj):
 		return obj
-	push_warning("%sview entry %s: made %s, not a %s; the game's own used." % [_tag(_owners[entry]), entry, type_string(typeof(obj)) if not (obj is Object) else (obj as Object).get_class(), ENTRIES[entry]["base"]])
+	push_warning("%sview entry %s: made %s, not a %s; the game's own used." % [PluginHost.tag(_owners[entry]), entry, type_string(typeof(obj)) if not (obj is Object) else (obj as Object).get_class(), ENTRIES[entry]["base"]])
 	return (_defaults[entry] as Callable).callv(args)
 
 
@@ -217,7 +217,7 @@ static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Varia
 	var w := sprite.width * k
 	var h := sprite.height * k
 	if k < 1 or image.get_width() != w or image.get_height() != h:
-		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [_tag(owner), sprite.width, sprite.height])
+		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [PluginHost.tag(owner), sprite.width, sprite.height])
 		return false
 	var out := image.duplicate() as Image
 	if out.is_compressed():
@@ -287,7 +287,7 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 	var node: Variant = PluginHost.call_as(entry[1], entry[0], [info])
 	if node is Node3D:
 		return node
-	push_warning("%s%s: made no Node3D; the original's drawing used." % [_tag(entry[1]), what])
+	push_warning("%s%s: made no Node3D; the original's drawing used." % [PluginHost.tag(entry[1]), what])
 	if node is Node:
 		(node as Node).free()
 	return null
@@ -302,18 +302,18 @@ const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [T
 func add_camera(camera: Dictionary, owner := "") -> bool:
 	var id: Variant = camera.get("id")
 	if not (id is String) or str(id).is_empty() or not (camera.get("place") is Callable):
-		push_warning("%sa camera needs an id (String) and place (Callable); not added." % _tag(owner))
+		push_warning("%sa camera needs an id (String) and place (Callable); not added." % PluginHost.tag(owner))
 		return false
 	for other in cameras:
 		if other["id"] == id:
-			push_warning("%scamera %s is already added by %s; not added." % [_tag(owner), id, other["owner"]])
+			push_warning("%scamera %s is already added by %s; not added." % [PluginHost.tag(owner), id, other["owner"]])
 			return false
 	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, PluginHost.owner_or(owner))
 	var entry := camera.duplicate()
 	var replaces: Variant = camera.get("replaces", -1)
 	entry["replaces"] = int(replaces) if (replaces is int or replaces is float) else -1
 	if entry["replaces"] >= CameraRig.MODES or entry["replaces"] < -1:
-		push_warning("%scamera %s: replaces is 0 to 3; it replaces none." % [_tag(owner), id])
+		push_warning("%scamera %s: replaces is 0 to 3; it replaces none." % [PluginHost.tag(owner), id])
 		entry["replaces"] = -1
 	var like: Variant = camera.get("like", entry["replaces"] if entry["replaces"] >= 0 else 2)
 	entry["like"] = clampi(int(like) if (like is int or like is float) else 2, 0, CameraRig.MODES - 1)
@@ -330,7 +330,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 func set_race_container(make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not race_container.is_empty() and race_container["owner"] != owner:
-		push_warning("%sthe race container is %s's already; not taken." % [_tag(owner), race_container["owner"]])
+		push_warning("%sthe race container is %s's already; not taken." % [PluginHost.tag(owner), race_container["owner"]])
 		return false
 	race_container = {} if not make.is_valid() else {"make": make, "owner": owner}
 	return true
@@ -341,10 +341,10 @@ func set_race_container(make: Callable, owner := "") -> bool:
 func set_shading(stage: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not shading.is_empty() and shading["owner"] != owner:
-		push_warning("%sthe shading stage is %s's already; not taken." % [_tag(owner), shading["owner"]])
+		push_warning("%sthe shading stage is %s's already; not taken." % [PluginHost.tag(owner), shading["owner"]])
 		return false
 	if not stage.get("code") is String or not stage.get("ground", false) is bool:
-		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % _tag(owner))
+		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % PluginHost.tag(owner))
 		return false
 	shading = {"code": stage["code"], "ground": stage.get("ground", false), "owner": owner}
 	shading_changed.emit()
@@ -365,7 +365,7 @@ func contain_race(view: TrackView) -> Control:
 	var made: Variant = PluginHost.call_as(race_container["owner"], race_container["make"], [view])
 	if made == null or made is Control:
 		return made
-	push_warning("%sthe race container gave no Control; the race alone in the window." % _tag(str(race_container["owner"])))
+	push_warning("%sthe race container gave no Control; the race alone in the window." % PluginHost.tag(str(race_container["owner"])))
 	return null
 
 
@@ -373,7 +373,7 @@ func contain_race(view: TrackView) -> Control:
 ## is SCOPE_BOTH. An id already there is replaced.
 func add_pass(id: String, material: Material, order := 0, owner := "", scope := SCOPE_BOTH) -> void:
 	if not scope in SCOPES:
-		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [_tag(owner), id, scope])
+		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [PluginHost.tag(owner), id, scope])
 		scope = SCOPE_BOTH
 	remove_pass(id)
 	passes.append({"id": id, "material": material, "order": order, "owner": PluginHost.owner_or(owner), "seq": _seq, "scope": scope})
@@ -471,7 +471,3 @@ class PostLayer extends CanvasLayer:
 				mat.set_shader_parameter("original_size", Vector2(320.0, 200.0))
 				mat.set_shader_parameter("window_scale", Vector2(size.y / 240.0, size.y / 200.0))
 				mat.set_shader_parameter("original_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-
-
-static func _tag(owner: String) -> String:
-	return "[%s] " % owner if owner != "" else ""
