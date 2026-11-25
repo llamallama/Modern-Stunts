@@ -481,3 +481,12 @@ func _pointer_texture() -> ImageTexture:
 			if _mmou.pixels[i] == 0:
 				img.set_pixel(px, py, palette[_smou.pixels[i]])
 	return ImageTexture.create_from_image(img)
+
+
+## Runs `fn` with the menu's key groups set to `groups`, then restores them.
+static func with_groups(screen: MenuScreen, groups: PackedStringArray, fn: Callable) -> Variant:
+	var saved := screen.input.menu_groups
+	screen.input.menu_groups = groups
+	var result: Variant = await fn.call()
+	screen.input.menu_groups = saved
+	return result

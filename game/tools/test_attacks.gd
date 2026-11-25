@@ -1406,6 +1406,15 @@ func _settings_cases_run() -> void:
 	bound.set_controller_value("bindings", {"race_accelerate": 5, 3: ["a"], "race_brake": ["b", 1]})
 	var kept := bound.controller_bindings()
 	_check(g, "wrong saved pad bindings", kept.size() == 1 and kept["race_brake"] == ["b"])
+	var many := []
+	for i in GameSettings.MAX_BINDINGS + 6:
+		many.append("k%d" % i)
+	many.insert(3, 7)
+	bound.set_controller_value("bindings", {"race_brake": many})
+	bound.set_input_bindings("race_accelerate", PackedStringArray(many.filter(func(k: Variant) -> bool: return k is String)))
+	var capped := bound.controller_bindings()["race_brake"] as Array
+	_check(g, "pad bindings stop at the cap", capped.size() == GameSettings.MAX_BINDINGS and capped[3] == "k3")
+	_check(g, "key bindings stop at the cap", bound.input_bindings("race_accelerate").size() == GameSettings.MAX_BINDINGS)
 	var router := InputRouter.new(bound)
 	var ctl := Controllers.new(null, router, bound)
 	ctl.user_bindings["race_accelerate"] = 5

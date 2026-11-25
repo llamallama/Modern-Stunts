@@ -131,8 +131,13 @@ func input_bindings(action: String) -> Variant:
 	var v: Variant = _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
 	if not (v is Array or v is PackedStringArray):
 		return null
-	var out := PackedStringArray()
-	for k in v:
+	return PackedStringArray(_strings(v))
+
+
+## The String entries of `list`, up to MAX_BINDINGS.
+static func _strings(list: Variant) -> Array:
+	var out := []
+	for k in list:
 		if k is String and out.size() < MAX_BINDINGS:
 			out.append(k)
 	return out
@@ -183,11 +188,7 @@ func controller_bindings() -> Dictionary:
 		var list: Variant = saved[action]
 		if not (action is String and (list is Array or list is PackedStringArray)):
 			continue
-		var names := []
-		for b in list:
-			if b is String and names.size() < MAX_BINDINGS:
-				names.append(b)
-		out[action] = names
+		out[action] = _strings(list)
 	return out
 
 

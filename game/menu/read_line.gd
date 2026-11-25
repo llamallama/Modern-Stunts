@@ -3,7 +3,8 @@ extends RefCounted
 ## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
 ## field; read_line's time-out and idle callback are not ported.
 
-const BLINK_TICKS := 20
+# set_add_value(4) on the 20 Hz counter, which counts 5 hundredths a step
+const BLINK_TICKS := 4 * 5
 
 
 ## Returns [key, text].
