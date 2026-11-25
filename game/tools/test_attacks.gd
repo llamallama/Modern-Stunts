@@ -29,7 +29,7 @@ func _init() -> void:
 	await _name_cases()
 	await _zip_data_cases()
 	_settings_cases()
-	_nested_pass_cases()
+	_best_row_case()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -105,7 +105,6 @@ func _reader_cases() -> void:
 	t = Time.get_ticks_msec()
 	_check("readers", "Pack: a sequence pass over MAX_SIZE", Pack.unpack(over).is_empty())
 	_check("readers", "Pack: that pass took over 1 s", Time.get_ticks_msec() - t <= 1000)
-	_check("readers", "ResFile: 2000 chunks at one offset", ResFile.from_bytes(_shared_offsets()) == null)
 	var many := PackedByteArray()
 	many.resize(100)
 	many.encode_u32(0, 100)
@@ -127,57 +126,11 @@ func _reader_cases() -> void:
 	_check("readers", "low_surrogate_at: a low surrogate", TextScan.low_surrogate_at("\\uDC00", 0) == 0xDC00)
 
 
-## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
-func _nested_pass_cases() -> void:
-	var deep := HostileFiles.nested_passes(127, 600000)
-	var t := Time.get_ticks_msec()
-	_check("readers3", "Pack: 127 nested passes", Pack.unpack(deep).is_empty())
-	_check("readers3", "PackLayout: 127 nested passes", PackLayout.unpack_with_tail(deep, 0).is_empty())
-	_check("readers3", "the nested passes took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var seq := HostileFiles.seq_chain(40000)
-	t = Time.get_ticks_msec()
-	_check("readers3", "Pack: nested sequence expansions", Pack.unpack(seq).is_empty())
-	_check("readers3", "PackLayout: nested sequence expansions", PackLayout.unpack_with_tail(seq, 0).is_empty())
-	_check("readers3", "the sequence expansions took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var one := HostileFiles.plain_rle(Pack.MAX_SIZE)
-	_check("readers3", "Pack: one plain RLE pass of 640 KB reads", Pack.unpack(one).size() == Pack.MAX_SIZE)
-	_check("readers3", "PackLayout: one plain RLE pass of 640 KB reads", PackLayout.unpack_with_tail(one, 0).size() >= Pack.MAX_SIZE)
-	var two := HostileFiles.wrapped_rle(HostileFiles.plain_rle(Pack.MAX_SIZE - 24))
-	_check("readers3", "Pack: two RLE passes at 640 KB read", Pack.unpack(two).size() == Pack.MAX_SIZE - 24)
-	_check("readers3", "PackLayout: two RLE passes at 640 KB read", PackLayout.unpack_with_tail(two, 0).size() >= Pack.MAX_SIZE - 24)
-	_check("readers3", "Pack: five small passes", Pack.unpack(HostileFiles.nested_passes(5, 1000)).size() == 1000)
-	var crack := WindscreenCrack.new()
-	for i in 1000:
-		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
-	crack.stages.append(1000)
-	t = Time.get_ticks_msec()
-	crack.render(1000, 0, 200, Color.WHITE, Color.BLACK)
-	_check("readers3", "WindscreenCrack: 1000 far lines took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var many := PackedByteArray()
-	many.resize(32767 * 8)
-	for i in 32767:
-		many.encode_s16(i * 8, -32768)
-		many.encode_s16(i * 8 + 2, -32768)
-		many.encode_s16(i * 8 + 4, 32767)
-		many.encode_s16(i * 8 + 6, 32767 - i % 5)
-	var cinf := PackedByteArray([1, 0, 0, 0])
-	cinf.encode_s16(2, 32767)
-	var cracked := WindscreenCrack.parse(many, cinf)
-	t = Time.get_ticks_msec()
-	cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK)
-	_check("readers3", "WindscreenCrack: 32767 lines took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	_check("readers3", "WindscreenCrack: lines are capped", cracked.lines.size() == WindscreenCrack.MAX_LINES)
-	_check("readers3", "WindscreenCrack: a far line is cut to the picture", HostileFiles.line_pixels(-30000, -30000, 30000, 30000) == 200)
-	_check("readers3", "GameFont: 256 glyphs sharing one huge bitmap", not HostileFiles.shared_glyph_font()._valid())
-	_check("readers3", "GameFont: a fixed 100x100 font loads", HostileFiles.screen_font(100, 13, false)._valid())
-	_check("readers3", "GameFont: a proportional 255x33 glyph loads", HostileFiles.screen_font(33, 32, true)._valid())
-	_check("readers3", "GameFont: that glyph is 255 pixels wide", HostileFiles.screen_font(33, 32, true).text_width("A") == 255)
-	_check("readers3", "GameFont: a glyph wider than the screen", not HostileFiles.screen_font(10, 41, false)._valid())
-	_check("readers3", "GameFont: a glyph taller than the screen", not HostileFiles.screen_font(201, 1, false)._valid())
+## The inputs that attacks and bad_files shared run in test_bad_files.gd only;
+## this .HIG case is not one of them.
+func _best_row_case() -> void:
 	var base := _root.path_join("hig3")
 	DirAccess.make_dir_recursive_absolute(base)
-	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(HostileFiles.hig_file(base, 365)))
-	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(HostileFiles.hig_file(base, 363)))
 	_check("readers3", "HighScores: a new best time heads the written table", _best_row_reads_back(base))
 
 
@@ -215,18 +168,6 @@ func _empty_seq_file(size: int) -> PackedByteArray:
 	var raw := PackedByteArray([1, 0xFF, 0xFF, 0x09])
 	raw.append_array(PackedByteArray([body.size() & 0xFF, (body.size() >> 8) & 0xFF, body.size() >> 16, 0, 2, 0xAA, 0xBB]))
 	raw.append_array(body)
-	return raw
-
-
-## An archive of 2000 distinct ids that all start at offset 0 of 200 KB.
-func _shared_offsets() -> PackedByteArray:
-	var count := 2000
-	var raw := PackedByteArray()
-	raw.resize(6 + count * 8 + 200000)
-	raw.encode_u32(0, raw.size())
-	raw.encode_u16(4, count)
-	for i in count:
-		raw.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
 	return raw
 
 

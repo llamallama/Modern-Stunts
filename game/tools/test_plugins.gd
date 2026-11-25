@@ -1,6 +1,6 @@
 extends HeadlessTool
-## Switches each of res://plugins/ off, on and off, then tries the car and
-## option calls; once off, nothing may still name a plugin or reach it.
+## Switches each plugin, example and the sample off, on and off, then tries
+## the car and option calls; once off, nothing may name or reach a plugin.
 
 ## Not searched: they name plugins by id by design, or lead back to the roots.
 var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
@@ -24,11 +24,16 @@ func _run() -> void:
 	_host = PluginHost.new(_game, _game.settings)
 	_game.plugins = _host
 	_host.use_temp_data()
-	_host.discover(PackedStringArray())
+	var game_dir := OS.get_environment("STUNTS_DIR")
+	var has_folder := FileAccess.file_exists(game_dir.path_join("GAME1.P3S"))
+	if has_folder:
+		_open_game_folder(game_dir)
+	var docs := ProjectSettings.globalize_path("res://../docs")
+	_host.discover(PackedStringArray([docs.path_join("plugin_examples"), docs]))
 	_host.load_enabled()
 	_game.input.host = _host
 	if _host.found.is_empty():
-		print("no plugins in res://plugins/")
+		print("no plugins found")
 		finish(2)
 		return
 	for info in _host.found:
@@ -42,6 +47,8 @@ func _run() -> void:
 			return
 		_check_on(info, "switched on")
 		await _off(info)
+	if has_folder:
+		_close_game_folder()
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	await _check_calls(_host.found[0])
 	await _check_music(_host.found[0])
@@ -1155,12 +1162,8 @@ func _check_ground(view: TrackView) -> void:
 	_expect(ok, "ground: %s at %s, the probe's %s" % [got, at, want])
 
 
-## Game.data_dir comes from its screen: a bare one, taken away again before
-## a switch would make it reread the files.
 func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
-	GameFiles.setup(dir)
-	_game._screen = MenuScreen.new()
-	_game._screen.data_dir = dir
+	_open_game_folder(dir)
 	var id := plugin.info.id
 	_expect(plugin.copy_car("COUN", "XTST", {"name": "Test car"}), "copy_car COUN to XTST")
 	var listed := plugin.cars().filter(func(c: Dictionary) -> bool: return c["id"] == "XTST")
@@ -1178,6 +1181,21 @@ func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
 	_expect(same == 0, "repaint_car with the same materials changes none (%d)" % same)
 	_expect(plugin.repaint_car("NONE", func(p: Dictionary) -> PackedByteArray: return p["materials"]) == -1,
 		"repaint_car of a car without a shape: -1")
+	_close_game_folder()
+
+
+## Game.data_dir comes from its screen; one with the game's palette also
+## rereads its files when a switch changes the layers.
+func _open_game_folder(dir: String) -> void:
+	GameFiles.setup(dir)
+	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
+	_game._screen = MenuScreen.new()
+	_game._screen.input = _game.input
+	root.add_child(_game._screen)
+	_game._screen.setup(dir, StuntsData.parse_palette(pvs.chunks["!pal"]))
+
+
+func _close_game_folder() -> void:
 	_game._screen.free()
 	_game._screen = null
 
@@ -1208,9 +1226,9 @@ func _expect(ok: bool, what: String) -> void:
 func _check_on(info: PluginInfo, when: String) -> void:
 	var places := _holders(info.id, info.plugin)
 	print("%s %s: in %d places" % [info.id, when, places.size()])
-	# a data plugin patches files only with a game folder, which this run lacks
+	# a data plugin patches files only with a game folder
 	var data_only: bool = Array(info.layers).all(func(l: String) -> bool: return l == "data" or l == "sound")
-	if places.is_empty() and not data_only:
+	if places.is_empty() and not (data_only and GameFiles.root == ""):
 		print("FAIL %s: found nowhere while on, so the search cannot see it" % info.id)
 		_bad += 1
 

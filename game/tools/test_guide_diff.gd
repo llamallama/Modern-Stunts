@@ -143,28 +143,20 @@ func _set_tile(values: Array) -> void:
 		_vm.set_var(TrackGuide.TILE_VARS[i], values[i])
 
 
-func _hook(stage: int) -> void:
+func _hook(stage: int, _input := 0) -> void:
 	if stage != 2:
 		return
 	# just before TrackGuide.tail: run the original's tail, then wait for ours
 	_pre = _guide_state()
 	var p := _pre
 	var b := _sim.wheels.body
-	_vm.set_dword("state.playerstate.car_posWorld1.lx", floori(b.x))
-	_vm.set_dword("state.playerstate.car_posWorld1.ly", floori(b.y))
-	_vm.set_dword("state.playerstate.car_posWorld1.lz", floori(b.z))
-	_vm.set_var_at("state.playerstate.car_rotate", 0, -_sim.heading_units)
-	_vm.set_var_at("state.playerstate.car_rotate", 2, _sim.wheels.rot_x)
-	_vm.set_var_at("state.playerstate.car_rotate", 4, _sim.wheels.rot_z)
+	var base: int = BtoData.SYMBOLS["state.playerstate"]
+	CarStateBridge.write_pose(_vm, base, Vector3i(floori(b.x), floori(b.y), floori(b.z)),
+			Vector3i(-_sim.heading_units, _sim.wheels.rot_x, _sim.wheels.rot_z))
+	CarStateBridge.write_guide(_vm, base, p.point, p.direction, p.b6, p.path_index)
 	_vm.set_byte("state.playerstate.car_crashBmpFlag", p.crash)
-	_vm.set_var("state.playerstate.car_trackdata3_index", p.path_index)
-	_vm.set_var_at("state.playerstate.car_vec_unk3", 0, p.point.x)
-	_vm.set_var_at("state.playerstate.car_vec_unk3", 2, p.point.y)
-	_vm.set_var_at("state.playerstate.car_vec_unk3", 4, p.point.z)
 	_vm.set_byte("state.playerstate.field_CE", p.point_step)
 	_vm.set_byte("state.playerstate.field_CD", p.crossings)
-	_vm.set_var("state.playerstate.field_48", p.direction)
-	_vm.set_var("state.playerstate.field_B6", p.b6)
 	_vm.set_byte("state.field_45B", p["45b"])
 	_vm.set_byte("state.field_45C", p["45c"])
 	_vm.set_byte("state.field_45D", p["45d"])
