@@ -68,11 +68,15 @@ func _alone() -> void:
 	leader.drive_camera.apply_view()
 
 
-## The replay panel's camera keys: both halves get the leader's camera mode.
+## The replay panel's camera keys: both halves get the leader's camera.
 func same_camera() -> void:
 	if second != null and is_instance_valid(second) and second.rig != null and leader.rig != null:
 		second.rig.dashboard_on = leader.rig.dashboard_on
-		second.drive_camera.set_mode(leader.rig.mode)
+		var plugin_camera := second.drive_camera.plugin_camera_index(leader.drive_camera.plugin_camera_id())
+		if plugin_camera >= 0:
+			second.drive_camera.set_plugin_camera(plugin_camera)
+		else:
+			second.drive_camera.set_mode(leader.rig.mode)
 
 
 ## The line between the halves: at least 2 px, height / 360.

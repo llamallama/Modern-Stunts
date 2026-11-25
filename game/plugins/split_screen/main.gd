@@ -132,7 +132,9 @@ func _camera_mode(mode: int, _seat: int) -> int:
 ## Replay panel camera keys (race halted or replaying) set both halves alike.
 func _camera_changed(camera: Dictionary) -> void:
 	var split: Variant = _split.get_ref() if _split != null else null
-	if split == null or (camera["mode"] == camera["from_mode"] and camera["dashboard"] == camera["from_dashboard"]):
+	var unchanged: bool = camera["mode"] == camera["from_mode"] and camera["dashboard"] == camera["from_dashboard"] \
+		and camera["plugin_camera"] == camera["from_plugin_camera"]
+	if split == null or unchanged:
 		return
 	var leader: TrackView = split.leader
 	if leader.race != null and (leader.halted or leader.race.state.replaying):
