@@ -14,6 +14,9 @@ const MARGIN := 0.15
 ## Design choice: a map is drawn again when its texels should be this many
 ## times finer or coarser.
 const REFIT := 1.3
+## Design choice for frame time: cascades drawn again per picture, finest
+## first. One not yet drawn again still holds the track where it reaches.
+const CASCADE_DRAWS := 1
 ## Design choice: a moving drawing's map side in texels, at least and at most.
 const FITTED_MIN_SIDE := 32
 const FITTED_MAX_SIDE := 2048
@@ -79,30 +82,36 @@ func _update_cascades(camera: Camera3D) -> void:
 	var far := _track_reach(camera)
 	var near := camera.near
 	var count := 0
+	var draws := CASCADE_DRAWS
 	while count < MAX_CASCADES and near < far:
 		var reach := far if count == MAX_CASCADES - 1 else minf(far, NEAREST * pow(SPLIT, count + 1))
 		if count == _cascades.size():
 			_cascades.append(_shadow_map.new(_stage.cascade_name(_seat, count), _parent, _world, ViewRegistry.LAYER_TRACK))
-		_fit_cascade(_cascades[count], camera, near, reach)
+		var corners := _view_corners(camera, near, reach)
+		var wanted := _pixel_size(camera, maxf(near, NEAREST))
+		if draws > 0 and not _cascade_fits(_cascades[count], corners, wanted):
+			_draw_cascade(_cascades[count], camera, corners, wanted)
+			draws -= 1
 		near = reach
 		count += 1
 	while _cascades.size() > count:
 		_cascades.pop_back().free_map()
 
 
-## Draws `map` again when the view from `near` to `far` has left it or its
-## texels no longer match the screen's pixels there.
-func _fit_cascade(map: RefCounted, camera: Camera3D, near: float, far: float) -> void:
-	var corners := _view_corners(camera, near, far)
-	var wanted := _pixel_size(camera, maxf(near, NEAREST))
-	if map.side > 0:
-		var local := PackedVector3Array()
-		for p in corners:
-			local.append(map.local(p))
-		var finest: float = map.extent / MAX_SIDE
-		var texel := maxf(wanted, finest)
-		if map.holds(local) and texel * REFIT > map.texel and texel < map.texel * REFIT:
-			return
+## Whether `map` still holds the view's `corners` with texels near `wanted`.
+func _cascade_fits(map: RefCounted, corners: PackedVector3Array, wanted: float) -> bool:
+	if map.side == 0:
+		return false
+	var local := PackedVector3Array()
+	for p in corners:
+		local.append(map.local(p))
+	var finest: float = map.extent / MAX_SIDE
+	var texel := maxf(wanted, finest)
+	return map.holds(local) and texel * REFIT > map.texel and texel < map.texel * REFIT
+
+
+## `map` around the view's `corners`, its texels the size `wanted`.
+func _draw_cascade(map: RefCounted, camera: Camera3D, corners: PackedVector3Array, wanted: float) -> void:
 	var axes := _axes(camera.global_basis.x)
 	var low := Vector2(INF, INF)
 	var high := -low
@@ -145,6 +154,11 @@ func _draw_fitted(map: RefCounted, nodes: Array, camera: Camera3D) -> void:
 	var side := clampi(ceili(_screen_size(camera, shadow)), FITTED_MIN_SIDE, FITTED_MAX_SIDE)
 	if map.side > 0 and side * REFIT > map.side and side < map.side * REFIT:
 		side = map.side
+	# nothing moved and the texels still fit: the last drawing stands
+	var contents := _contents(nodes)
+	if side == map.side and contents == map.contents and map.current:
+		return
+	map.contents = contents
 	var depth := _sun_span(corners)
 	map.draw(axes, (low + high) * 0.5, width, side, depth.y + DEPTH_MARGIN, depth.x - DEPTH_MARGIN)
 
@@ -236,6 +250,23 @@ func _track_box(tile_drawings: Callable) -> PackedVector3Array:
 			for z in [0.0, -width]:
 				out.append(Vector3(x, y, z))
 	return out
+
+
+## What `nodes`' drawings look like now: each one's pose, mesh and box.
+func _contents(nodes: Array) -> Array:
+	var out := []
+	for node: Node3D in nodes:
+		_add_contents(node, out)
+	return out
+
+
+func _add_contents(node: Node3D, out: Array) -> void:
+	if node is MeshInstance3D and node.visible:
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		out.append([node.global_transform, mesh, mesh.get_aabb() if mesh != null else AABB()])
+	for child in node.get_children():
+		if child is Node3D:
+			_add_contents(child, out)
 
 
 ## The world corners of `node`'s and its children's drawings' boxes.

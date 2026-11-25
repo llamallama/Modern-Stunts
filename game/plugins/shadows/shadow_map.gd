@@ -15,6 +15,8 @@ var side := 0
 var texel := 0.0
 ## False once what the map draws has changed since it was drawn.
 var current := false
+## A fitted map's drawings as they were drawn (shadow_rig.gd's _contents).
+var contents := []
 
 
 func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
@@ -63,6 +65,7 @@ func draw(basis: Basis, at: Vector2, width: float, map_side: int, top: float, bo
 ## The shaders stop reading the map.
 func hide() -> void:
 	RenderingServer.global_shader_parameter_set(name + "_texel", Vector2.ZERO)
+	current = false
 
 
 ## `point` in the drawn map's axes: x and y across it, z towards the sun.
