@@ -60,11 +60,11 @@ for id in $IDS; do
   d="$OUT/g_$id/cars/$id"
   size_ok "$id" || { echo "no pictures for $id"; continue; }
   inputs=()
-  for v in "${VIEWS[@]}"; do inputs+=(-i "$d/straight_$v.png"); done
+  for v in "${VIEWS[@]}"; do inputs+=(-threads 1 -i "$d/straight_$v.png"); done
   wait_slot
-  ffmpeg -threads 1 -loglevel error -y "${inputs[@]}" \
+  ffmpeg -loglevel error -y -filter_complex_threads 1 "${inputs[@]}" \
     -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[4][5]hstack[c];[6][7]hstack[d];[a][b]hstack[r1];[c][d]hstack[r2];[r1][r2]vstack,drawtext=text=$id:x=10:y=10:fontcolor=yellow:fontsize=40" \
-    "$OUT/$id.png" &
+    -threads 1 "$OUT/$id.png" &
   FILES+=("$OUT/$id.png")
 done
 wait

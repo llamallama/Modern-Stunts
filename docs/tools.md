@@ -239,8 +239,9 @@ segment at its real offsets.
 ### tools/gen_track_objects.py
 
 `tools/gen_track_objects.py RESTUNTS/src/restunts/asm/dseg.asm game/sim/material_colors.gd >
-game/sim/track_objects.gd` generates the track object table and the low-detail shape table in
-`track_objects.gd`. It writes the material colours and patterns to `material_colors.gd`.
+game/sim/track_objects.gd` generates the track object table, with each element's low-detail shape
+name, and the terrain table in `track_objects.gd`. It writes the material colours and patterns to
+`material_colors.gd`.
 
 ### tools/gen_test_tracks.py
 
@@ -359,11 +360,13 @@ player's table and the opponent's. Compares the 64 words with `CarData.aero_tabl
 
 ### game/tools/test_bad_files.gd
 
-Feeds truncated copies of the game's files, and random bytes, to `Pack.unpack`,
-`PackLayout.unpack_with_tail`, `ResFile.from_bytes`, `SidecarText.parse` and the sprite, shape,
-font and windscreen crack readers. Each case must return
-within 10 s without an error, and the parser must refuse a broken sidecar line. The tool prints each
-case before it runs, so after a hang the last case printed is the one that hung.
+Feeds truncated copies of the game's files, and random bytes, to the game's file readers: packed
+files and resource archives, sidecars, settings and plugin manifests, plugin `.pck` and `.zip`
+archives, high scores, replays, tracks, fonts, sprites, shapes, the windscreen crack, the sound
+drivers and `Inflate`. Each case must return without an error within 10 s. The sound engine's
+cases get 30 s, and two packed-file stress cases get 1 s. The parser must refuse a broken sidecar
+line. The tool prints each case before it runs, except the timed stress cases, so after a hang the
+last case printed is the one that hung.
 
 - `CASES`: the random buffers per reader, default 200.
 - `SEED`: the random seed, default 1.

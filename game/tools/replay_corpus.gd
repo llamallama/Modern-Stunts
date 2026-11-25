@@ -46,6 +46,10 @@ func _run() -> void:
 		names.sort()
 		if OS.get_environment("COUNT") != "":
 			names.resize(mini(int(OS.get_environment("COUNT")), names.size()))
+	if names.is_empty():
+		print("no replays to compare (RPLS, NAMES or COUNT)")
+		finish(2)
+		return
 	var shards := maxi(1, int(OS.get_environment("SHARDS")))
 	var shard := int(OS.get_environment("SHARD"))
 	var pre := ResFile.load_file(dir + "GAME.PRE")
