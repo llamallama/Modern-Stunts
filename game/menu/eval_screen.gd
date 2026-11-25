@@ -3,9 +3,9 @@ extends RefCounted
 ## end_hiscore (seg000.asm): the race's statistics, the opponent's animation or
 ## the high score table; returns 0 View Replay, 1 Drive again, 2 Main Menu.
 
-## Button rects (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); 5th: Continue.
 ## The most characters of one opponent text that are wrapped.
 const MAX_SAID := 2048
+## Button rects (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); 5th: Continue.
 const BUTTONS_X1 := [4, 84, 164, 244, 128]
 const BUTTONS_X2 := [75, 155, 235, 315, 199]
 const BUTTONS_Y1 := [174, 174, 174, 174, 174]
@@ -18,8 +18,7 @@ const FRAME_TICKS := 0x1E
 
 var screen: MenuScreen
 var menus: Menus
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 var _font: GameFont
 var _fontn: GameFont
 var _misc: ResFile
@@ -188,8 +187,7 @@ func _run(config: Dictionary) -> int:
 				if not freed:
 					menus.game.cover_race()
 					freed = true
-				_blink_time = 0
-				_blink_colour = 0
+				_blink.reset()
 				menus.idle_counter = 0
 				await screen.check_input()
 				var waiting := true
@@ -218,13 +216,12 @@ func _run(config: Dictionary) -> int:
 				first_blit = -2
 			elif table == 0xFF and bool(shown["table"]):
 				var na := _t("hna")
-				Menus.draw_outlined(wnd, _font, na, Dialog._trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
+				Menus.draw_outlined(wnd, _font, na, Dialog.trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
 			elif bool(shown["table"]):
 				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		# loc_13FDA: the buttons
 		var drawn := 1
-		_blink_time = 0
-		_blink_colour = 0
+		_blink.reset()
 		menus.idle_counter = 0
 		var three := with_opponent == 0 or table == 0xFF
 		var shift := -36 if three else 0  # var_9C
@@ -248,10 +245,9 @@ func _run(config: Dictionary) -> int:
 		while not toggled:
 			if selected != drawn:
 				drawn = selected
-				CarMenu._copy_rect(wnd, screen.video, 0, 320, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
+				CarMenu.copy_rect(wnd, screen.video, 0, 320, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
 				screen.timer_get_delta()
-				_blink_time = 0
-				_blink_colour = 0
+				_blink.reset()
 				menus.idle_counter = 0
 			var delta := _blink_frame(selected, x1, x2)
 			if not showing_table and outcome != 2:
@@ -290,7 +286,7 @@ func _run(config: Dictionary) -> int:
 
 ## A line of the statistics: outlined, centred, 10 rows down for the next.
 func _line(wnd: Bitmap8, text: String, y: int) -> int:
-	Menus.draw_outlined(wnd, _font, text, Dialog._trunc_half(320 - _font.text_width(text)), y, Dialog.DIALOG_FNT_COLOUR, 0)
+	Menus.draw_outlined(wnd, _font, text, Dialog.trunc_half(320 - _font.text_width(text)), y, Dialog.DIALOG_FNT_COLOUR, 0)
 	return y + 10
 
 
@@ -341,7 +337,7 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 	var first := StuntsSprite.parse(_pictures.chunks["op01"])
 	_pic_x = 0x138 - first.width
 	_pic_y = (0x63 - first.height) >> 1
-	draw_bevel(wnd, _pic_x - 3, _pic_y - 3, first.width + 5, first.height + 5, Dialog.DIALOG_FNT_COLOUR, 0, BEVEL_DARK)
+	CarMenu.draw_bevel(wnd, _pic_x - 3, _pic_y - 3, first.width + 5, first.height + 5, Dialog.DIALOG_FNT_COLOUR, 0, BEVEL_DARK)
 	wnd.put_at(_picture(_frame), _pic_x, _pic_y)
 	_shown = _frame
 	var ids: Array[String] = []
@@ -492,33 +488,6 @@ static func _same_track(bytes: PackedByteArray, track: Track) -> bool:
 	return bytes[Track.SIZE * Track.SIZE] == track.skybox
 
 
-## draw_lines_unk(x, y, w, h, light, inner, dark): two light/dark bevel lines
-## each side (light top and left), then one `inner` all round.
-static func draw_bevel(b: Bitmap8, x: int, y: int, w: int, h: int, light: int, inner: int, dark: int) -> void:
-	var r := x + w
-	var bottom := y + h
-	CarMenu._line(b, x, y, r, y, light)
-	CarMenu._line(b, x + 1, y + 1, r - 1, y + 1, light)
-	CarMenu._line(b, x + 2, y + 2, r - 2, y + 2, inner)
-	CarMenu._line(b, x, y, x, bottom, light)
-	CarMenu._line(b, x + 1, y + 1, x + 1, bottom - 1, light)
-	CarMenu._line(b, x + 2, y + 2, x + 2, bottom - 2, inner)
-	CarMenu._line(b, x, bottom, r, bottom, dark)
-	CarMenu._line(b, x + 1, bottom - 1, r - 1, bottom - 1, dark)
-	CarMenu._line(b, x + 2, bottom - 2, r - 2, bottom - 2, inner)
-	CarMenu._line(b, r, y, r, bottom, dark)
-	CarMenu._line(b, r - 1, y + 1, r - 1, bottom - 1, dark)
-	CarMenu._line(b, r - 2, y + 2, r - 2, bottom - 2, inner)
-
-
 ## mouse_timer_sprite_unk on button `i` of the rectangles.
 func _blink_frame(i: int, x1: Array, x2: Array) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(x1[i], BUTTONS_Y1[i], x2[i], BUTTONS_Y2[i], colour)
-	return delta
+	return _blink.frame(screen, x1[i], BUTTONS_Y1[i], x2[i], BUTTONS_Y2[i])

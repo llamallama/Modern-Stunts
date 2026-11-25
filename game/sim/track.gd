@@ -5,6 +5,8 @@ extends RefCounted
 
 const SIZE := 30
 const FILE_SIZE := 1802
+## The item and terrain maps' length in bytes, with the file's last byte.
+const MAP_BYTES := SIZE * SIZE + 1
 
 var items := PackedByteArray()
 var terrain := PackedByteArray()
@@ -20,6 +22,13 @@ var sidecar_problem := ""
 var options := {}
 ## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
+
+
+## td14 and td15 in the VM from two buffers of MAP_BYTES from the offsets.
+static func load_maps(vm: BtoVm, items_in: PackedByteArray, items_at: int, terrain_in: PackedByteArray, terrain_at: int) -> void:
+	for i in MAP_BYTES:
+		vm.set_far_byte("td14_elem_map_main", i, items_in[items_at + i])
+		vm.set_far_byte("td15_terr_map_main", i, terrain_in[terrain_at + i])
 
 
 static func load_file(path: String) -> Track:

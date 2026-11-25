@@ -198,7 +198,7 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 
 ## font_op2_alt: the column that centres the text on the screen.
 static func _centre(font: GameFont, s: String) -> int:
-	return Dialog._trunc_half(320 - font.text_width(s))
+	return Dialog.trunc_half(320 - font.text_width(s))
 
 
 ## g_ascii_props: a letter in lower case, else 0 (keys past ASCII too).

@@ -46,7 +46,8 @@ const KEY_HOME_CODE := 0x4700
 const KEY_END_CODE := 0x4F00
 const KEY_INSERT_CODE := 0x5200
 const KEY_DELETE_CODE := 0x5300
-const KEY_F1_CODE := 0x3B00
+const KEY_PLUS_CODE := 0x2B
+const KEY_MINUS_CODE := 0x2D
 const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
@@ -111,10 +112,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 		input = InputRouter.new()
 		add_child(input)
 	font = GameFont.load_file(dir.path_join("FONTDEF.FNT"))
-	var main := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
-	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
-		_mmou = StuntsSprite.parse(main.chunks["mmou"])
-		_smou = StuntsSprite.parse(main.chunks["smou"])
+	_load_pointer()
 	var back := ColorRect.new()
 	back.color = Color.BLACK
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -442,6 +440,14 @@ func load_pvs(name: String) -> ResFile:
 	return ResFile.load_file(data_dir.path_join(name.to_upper() + ".PVS"))
 
 
+## SDMAIN.PVS's pointer sprites, when the file has them.
+func _load_pointer() -> void:
+	var main := ResFile.load_file(data_dir.path_join("SDMAIN.PVS"))
+	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
+		_mmou = StuntsSprite.parse(main.chunks["mmou"])
+		_smou = StuntsSprite.parse(main.chunks["smou"])
+
+
 ## The game folder's palette, font and pointer read again once the plugins'
 ## layers are there (GameFiles).
 func reload_files(game_palette: PackedColorArray) -> void:
@@ -449,10 +455,7 @@ func reload_files(game_palette: PackedColorArray) -> void:
 	var f := GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))
 	if f != null:
 		font = f
-	var main := ResFile.load_file(data_dir.path_join("SDMAIN.PVS"))
-	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
-		_mmou = StuntsSprite.parse(main.chunks["mmou"])
-		_smou = StuntsSprite.parse(main.chunks["smou"])
+	_load_pointer()
 	(_rect.material as ShaderMaterial).set_shader_parameter("palette_tex", _palette_texture())
 	_pointer.texture = _pointer_texture()
 
