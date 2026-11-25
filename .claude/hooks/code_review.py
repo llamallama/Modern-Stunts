@@ -2,18 +2,23 @@
 """Code review by a separate Claude model, against CLAUDE.md's rules: no hacks
 or workarounds, and code a person can read.
 
+The reviewer may read the repository (Read, Grep, Glob) to check facts. Opus
+reviews plans and merges, Sonnet commits, and a merge review reads a checkout
+of the branch. A must-fix finding blocks; advice reaches the coding agent.
+
 As a PreToolUse hook on Bash it reviews what a command is about to record:
 `git commit` the staged changes, `git merge BRANCH` into main the branch's
-diff against main. A finding denies the command, with a file:line list.
+diff against main. A must-fix finding denies the command, with the findings.
 A branch whose merge was denied needs a playtest by the user before its next
 merge: `code_review.py --playtested BRANCH`, once the user says they played it.
 
 `code_review.py --design PLAN` reviews a plan before any code is written; it
-prints OK, or BLOCK and the findings, and exits 1 on BLOCK."""
+prints OK or BLOCK and the findings, and exits 1 on BLOCK."""
 
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,11 +41,25 @@ A hack or workaround is: a special case, or two methods joined by a threshold, w
 method would do; a magic offset, box or number tuned to make something look right; behaviour faked \
 around a missing engine or core capability; a test switch or debug code left in; plugin behaviour \
 placed in core code (core may gain general plugin API); a comment that admits a workaround. Code \
-forced by a real engine limit still counts: name the limit."""
+forced by a real engine limit still counts: name the limit.
 
-ANSWER = """Answer with OK alone on the first line if there are no findings. Otherwise put BLOCK \
-on the first line, then one line per finding: where (file:line, or the plan's step), what is \
-wrong, and the clean way."""
+Not hacks: in view-only plugin code (a plugin whose plugin.cfg `layers` holds only `view`), a \
+named constant for a matter of taste, such as a distance, an angle or how quickly something \
+eases, whose comment says it is a design choice, and sampling a query at a named spacing. A \
+number that hides a bug, or is tuned to make a broken picture look right, is still a hack \
+whatever its comment says."""
+
+ANSWER = """Sort each finding as must fix or advice. Must fix: a bug (wrong behaviour, a crash, \
+broken determinism or replays) or a hack or workaround as defined above, that you confirmed. \
+Advice: readability points, smaller design notes, and anything you could not confirm.
+
+Put each finding in must_fix or advice as one string: where (file:line, or the plan's step), \
+what is wrong, and the clean way. An empty list means none."""
+
+# the reviewer's answer; the hook blocks when must_fix is not empty
+SCHEMA = {"type": "object", "required": ["must_fix", "advice"], "properties": {
+	"must_fix": {"type": "array", "items": {"type": "string"}},
+	"advice": {"type": "array", "items": {"type": "string"}}}}
 
 INTRO = {
 	"merge": "You review a git branch before it merges into main. Its diff against main is on \
@@ -49,36 +68,57 @@ standard input. Judge only the lines it adds or changes.",
 Judge only the lines it adds or changes.",
 	"design": "You review a plan for a code change before any code is written. The plan is on \
 standard input. Judge the approach: would the code it describes break the rules below, and does \
-it rest on an engine or API fact it has not checked?",
+it rest on an engine or API fact it has not checked? Its Decisions section records the user's \
+choices of taste and scope: do not reopen those, but flag a Decision that would break the rules, \
+and judge each Decision on what it does, not on its label.",
 }
 
-PROJECT = "Stunts Improved is a Godot 4.7 reimplementation of the game Stunts. You have no tools: \
-judge from the text you are given."
-REVIEW_SECONDS = 300
+PROJECT = "Stunts Improved is a Godot 4.7 reimplementation of the game Stunts."
+
+READING = """The repository is at %s. Read it with Read, Grep and Glob to check each fact a \
+finding rests on that the text under review does not show: callers, signatures, call order, \
+values. The text on standard input is the code under review and counts as read. For a merge, the \
+files on disk are the branch's last commit, without what main gained after the branch forked, \
+and the diff runs from the merge base; for a commit, they may hold unstaged edits. So judge the \
+text, and use the files for the code around it."""
+
+# plans and merges get the stronger model; commits come far more often
+MODELS = {"design": "claude-opus-5-5", "merge": "claude-opus-5-5", "commit": "claude-sonnet-5-5"}
+REVIEW_SECONDS = 600
 
 
 def git(cwd, *args):
 	return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True).stdout.strip()
 
 
-def review(mode, text):
-	"""(ok, findings) from a headless Claude model; denied when it cannot run."""
-	prompt = "\n\n".join([INTRO[mode], PROJECT, RULES, ANSWER])
-	env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
-	# outside the project, so the reviewer gets no project instructions or
-	# servers, only the prompt and the text
+def review(mode, text, folder):
+	"""(ok, findings) from a headless Claude model that may read the repository
+	holding `folder`; denied when it cannot run."""
+	root = git(folder, "rev-parse", "--show-toplevel") or folder
+	prompt = "\n\n".join([INTRO[mode], PROJECT, READING % root, RULES, ANSWER])
+	hidden = {"CLAUDECODE", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"}
+	env = {k: v for k, v in os.environ.items() if k not in hidden}
+	# run outside the project with user settings only, so no project
+	# instructions, hooks or servers reach the reviewer
 	try:
 		run = subprocess.run(
-			["claude", "-p", prompt, "--model", "claude-opus-5-5", "--tools", "", "--strict-mcp-config"],
+			["claude", "-p", prompt, "--model", MODELS[mode], "--tools", "Read,Grep,Glob",
+				"--add-dir", root, "--setting-sources", "user", "--strict-mcp-config",
+				"--output-format", "json", "--json-schema", json.dumps(SCHEMA)],
 			input=text, capture_output=True, text=True, env=env, timeout=REVIEW_SECONDS,
 			cwd=tempfile.gettempdir())
 	except subprocess.TimeoutExpired:
 		return False, "The review gave no answer within %d seconds." % REVIEW_SECONDS
-	answer = run.stdout.strip()
-	if run.returncode != 0 or not answer:
-		return False, "The review could not run: " + (run.stderr.strip() or "no answer")
-	lines = answer.splitlines()
-	return lines[0].strip() == "OK", "\n".join(lines[1:]) or answer
+	try:
+		answer = json.loads(run.stdout)["structured_output"]
+		must_fix, advice = list(answer["must_fix"]), list(answer["advice"])
+	except (ValueError, KeyError, TypeError):
+		return False, "The review could not run: " + (run.stderr.strip() or run.stdout.strip() or "no answer")
+	parts = []
+	for title, items in (("Must fix:", must_fix), ("Advice:", advice)):
+		if items:
+			parts.append("\n".join([title] + ["- " + str(item) for item in items]))
+	return not must_fix, "\n".join(parts)
 
 
 def commands(command, cwd):
@@ -137,13 +177,34 @@ def owed(folder, branch):
 	return os.path.join(common, "merge-review", branch.replace("/", "__"))
 
 
+# advice from the reviews that passed, for the coding agent
+passed_advice = []
+
+
 def deny(reason):
+	if passed_advice:
+		reason += "\n\nAdvice from the reviews that passed:\n" + "\n".join(passed_advice)
 	print(json.dumps({"hookSpecificOutput": {
 		"hookEventName": "PreToolUse",
 		"permissionDecision": "deny",
 		"permissionDecisionReason": reason,
 	}}))
 	sys.exit(0)
+
+
+def branch_tree(folder, branch):
+	"""A fresh detached checkout of `branch` under the git folder, for the
+	reviewer to read; earlier reviews' leftovers there are cleared first."""
+	common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	trees = os.path.join(common, "merge-review", "trees")
+	shutil.rmtree(trees, ignore_errors=True)
+	git(folder, "worktree", "prune")
+	tree = os.path.join(trees, branch.replace("/", "__"))
+	add = subprocess.run(["git", "-C", folder, "worktree", "add", "--detach", tree, branch],
+		capture_output=True, text=True)
+	if add.returncode != 0:
+		deny("The merge review could not check out %s: %s" % (branch, add.stderr.strip()))
+	return tree
 
 
 def check_merge(folder, branch):
@@ -157,7 +218,14 @@ def check_merge(folder, branch):
 	diff = git(folder, "diff", "main..." + branch, "--", ".", *NOT_CODE)
 	if not diff:
 		return
-	ok, findings = review("merge", diff)
+	tree = branch_tree(folder, branch)
+	try:
+		ok, findings = review("merge", diff, tree)
+	finally:
+		git(folder, "worktree", "remove", "--force", tree)
+		shutil.rmtree(tree, ignore_errors=True)
+	if ok and findings:
+		passed_advice.append("Merge of %s:\n%s" % (branch, findings))
 	if not ok:
 		os.makedirs(os.path.dirname(mark), exist_ok=True)
 		with open(mark, "w") as f:
@@ -171,7 +239,9 @@ def check_commit(folder, flags):
 	diff = git(folder, *base, "--", ".", *NOT_CODE)
 	if not diff:
 		return
-	ok, findings = review("commit", diff)
+	ok, findings = review("commit", diff, folder)
+	if ok and findings:
+		passed_advice.append("Commit:\n" + findings)
 	if not ok:
 		deny("Review of this commit:\n%s\nFix them before committing." % findings)
 
@@ -185,8 +255,8 @@ def main():
 		return
 	if len(sys.argv) == 3 and sys.argv[1] == "--design":
 		with open(sys.argv[2]) as f:
-			ok, findings = review("design", f.read())
-		print("OK" if ok else "BLOCK\n" + findings)
+			ok, findings = review("design", f.read(), os.getcwd())
+		print("\n".join(["OK" if ok else "BLOCK", findings]).strip())
 		sys.exit(0 if ok else 1)
 	data = json.load(sys.stdin)
 	command = data.get("tool_input", {}).get("command", "")
@@ -195,6 +265,11 @@ def main():
 			check_merge(folder, branch)
 		else:
 			check_commit(folder, flags)
+	if passed_advice:
+		print(json.dumps({"hookSpecificOutput": {
+			"hookEventName": "PreToolUse",
+			"additionalContext": "Code review advice:\n" + "\n\n".join(passed_advice),
+		}}))
 
 
 main()
