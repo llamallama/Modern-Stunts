@@ -815,8 +815,13 @@ func _check_plugin_rule_copies() -> void:
 		seats_match = seats_match and mine == pads._seat_devices(seat) and not mine.is_empty()
 	_expect(seats_match, "boost: its seat controllers are Controllers' routing for seats 0 and 1")
 	var polygons := true
+	var road: GDScript = load("res://plugins/path_indicator/road_mesh.gd")
+	var casters: GDScript = load("res://plugins/shadows/track_casters.gd")
 	for type in range(0, 14):
-		polygons = polygons and (type >= 3 and type <= 10) == StuntsShape._is_polygon(type)
+		var prim := {"type": type, "flags": 0, "materials": PackedByteArray([0])}
+		var core: bool = StuntsShape._is_polygon(type)
+		polygons = polygons and road.call("_is_surface", prim) == core
+		polygons = polygons and casters.call("_casts", prim, 0) == core
 	_expect(polygons, "plugins: their polygon types 3 to 10 are StuntsShape's")
 	router.free()
 
