@@ -156,9 +156,9 @@ static func format_time(frames: int, framespersec: int, fraction := false) -> St
 	frames -= minutes * per_minute
 	var seconds := frames / framespersec
 	frames -= seconds * framespersec
-	var text := _pad(minutes, false) + ":" + _pad(seconds, true)
+	var text := pad_int(minutes, 2, false) + ":" + pad_int(seconds, 2, true)
 	if fraction:
-		text += "." + _pad((100 / framespersec) * frames, true)
+		text += "." + pad_int((100 / framespersec) * frames, 2, true)
 	return text
 
 
@@ -168,15 +168,5 @@ static func pad_int(value: int, width: int, zeros: bool) -> String:
 	if s.length() > width:
 		s = s.substr(s.length() - width)
 	while s.length() < width:
-		s = ("0" if zeros else " ") + s
-	return s
-
-
-## print_int_as_string_maybe at width 2.
-static func _pad(value: int, zeros: bool) -> String:
-	var s := str(value)
-	if s.length() > 2:
-		s = s.substr(s.length() - 2)
-	while s.length() < 2:
 		s = ("0" if zeros else " ") + s
 	return s

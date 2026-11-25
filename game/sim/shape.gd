@@ -14,6 +14,11 @@ const PRIM_FLAG_ZBIAS := 2
 const H3D_SHOWROOM_GROUND := 0.0
 const H3D_RACE_GROUND := -6.0
 
+## Types 3 to 10 are polygons of that many corners.
+static func is_polygon(type: int) -> bool:
+	return type > PRIM_LINE and type < PRIM_SPHERE
+
+
 var verts := PackedVector3Array()
 var num_paints := 0
 ## For an H3D car: its 3SH shape, whose wheel vertices the physics and

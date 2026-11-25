@@ -205,7 +205,7 @@ func _build_view(title: ResFile) -> void:
 func layout() -> void:
 	var px := screen.pixel_size()
 	var h := maxi(1, roundi(ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
+	var aspect := ShapeMesh.STRETCH * 160.0 / _fx
 	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
 	if viewport.size == size:
 		return

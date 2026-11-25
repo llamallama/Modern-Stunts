@@ -9,7 +9,6 @@ const NAMES := ["DESERT", "TROPICAL", "ALPINE", "CITY", "COUNTRY"]
 const STRIPS := ["scen", "sce2", "sce3", "sce4"]
 const PANORAMA_WIDTH := 1024
 const HORIZON_DISTANCE := 0x3A98
-const HORIZON_SPAN := 0x4650
 ## word_3BE34: the clouds' angles around the horizon (1/1024 turns).
 const CLOUD_ANGLES := [30, 200, 320, 400, 530, 700, 880, 960]
 ## off_3BE44: game3dshapes 48, 47, 46.
@@ -23,29 +22,36 @@ var panorama: Image
 ## (ViewRegistry.set_picture), else null; not in the original.
 var sharp: Image
 var sharp_scale := 1
-## skybox_current / word_454CE: the shortest and the tallest strip.
-var min_height := 0
+## word_454CE: the tallest strip.
 var max_height := 0
+
+
+## The skybox's strips scen..sce4; empty if the file or a strip is missing, or
+## the index is past the name table (which the original would read past).
+static func load_strips(dir: String, skybox: int) -> Array[StuntsSprite]:
+	var out: Array[StuntsSprite] = []
+	var index := skybox & 7
+	if index >= NAMES.size():
+		return out
+	var res := ResFile.load_file(dir.path_join(NAMES[index] + ".PVS"))
+	if res == null:
+		return out
+	for id in STRIPS:
+		if not res.chunks.has(id):
+			out.clear()
+			return out
+		out.append(StuntsSprite.parse(res.chunks[id]))
+	return out
 
 
 ## load_skybox (whose bit 8 only re-reads the colours); null if the file is
 ## missing.
 static func load_dir(dir: String, skybox: int, palette: PackedColorArray) -> Horizon:
-	var index := skybox & 7
-	if index >= NAMES.size():
-		return null  # the original would read past the name table
-	var res := ResFile.load_file(dir.path_join(NAMES[index] + ".PVS"))
-	if res == null:
+	var strips := load_strips(dir, skybox)
+	if strips.is_empty():
 		return null
-	var strips: Array[StuntsSprite] = []
-	for id in STRIPS:
-		if not res.chunks.has(id):
-			return null
-		strips.append(StuntsSprite.parse(res.chunks[id]))
 	var sky := Horizon.new()
-	sky.min_height = strips[0].height
 	for s in strips:
-		sky.min_height = mini(sky.min_height, s.height)
 		sky.max_height = maxi(sky.max_height, s.height)
 	sky.panorama = Image.create(PANORAMA_WIDTH, sky.max_height, false, Image.FORMAT_RGBA8)
 	sky.panorama.fill(Color(0, 0, 0, 0))

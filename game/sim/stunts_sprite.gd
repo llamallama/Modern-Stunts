@@ -88,7 +88,7 @@ static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsS
 			at += length
 			flip >>= 1
 	s.pixels.resize(length * 8)
-	if length == 0 or length > 8000:
+	if length == 0:
 		return s
 	s.pixels.fill(data[13] >> 4)
 	var src := 0

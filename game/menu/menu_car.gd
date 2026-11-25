@@ -90,7 +90,7 @@ static func _focal(deg: int, half: int) -> int:
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()
 	var h := maxi(1, roundi(CLIP_ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
+	var aspect := ShapeMesh.STRETCH * 160.0 / _fx
 	viewport.size = Vector2i(maxi(1, roundi(h * aspect)), h)
 	var top := float(CENTRE_ROW) / _fy
 	var bottom := float(CENTRE_ROW - CLIP_ROWS) / _fy
