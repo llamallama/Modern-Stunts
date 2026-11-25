@@ -4,7 +4,7 @@ extends RefCounted
 ## every car found, sorted (deviation: the original, the first 32 CAR*.RES).
 
 ## run_car_menu: the shape's own back lights.
-const BACKLIGHTS := 0x2D
+const BACKLIGHTS := CarPaint.LIGHTS
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
 const BUTTONS_X2 := [316, 316, 316, 316, 316]

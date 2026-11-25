@@ -405,7 +405,7 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 		var indices: PackedInt32Array = prim.indices
 		var materials: PackedByteArray = prim.materials
 		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-		if mat == 0x2D:
+		if mat == CarPaint.LIGHTS:
 			mat = backlight
 		var color := material_color(mat)
 		# dithered: the hatch leaves the unpainted pixels out

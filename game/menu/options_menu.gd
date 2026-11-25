@@ -161,10 +161,7 @@ func _greyed(button: Dictionary) -> bool:
 		return not menus.screens.has(button["id"])
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
-	if not _core(button) and not (button.get("run") is Callable):
-		return true
-	var greyed: Variant = button.get("greyed", false)
-	return bool(menus.entry_call(button, "greyed")) if greyed is Callable else bool(greyed)
+	return menus.entry_greyed(button, not _core(button))
 
 
 ## The game's own buttons (mop's, the sound card's, Plugins) need no run.

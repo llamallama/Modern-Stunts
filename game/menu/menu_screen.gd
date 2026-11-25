@@ -89,6 +89,7 @@ var _layer_texture: ImageTexture
 ## (copies, as an assigned packed array shares later element writes).
 var _shown_pixels := PackedByteArray()
 var _shown_layer := PackedByteArray()
+var _sent_flags := []
 var _hires_texture: ImageTexture
 var _shown_hires_rev := -1
 ## The 3D picture shown where `video`'s layer is set (null: none).
@@ -159,8 +160,11 @@ func refresh() -> void:
 			_texture.update(_index_image)
 	var mat := _rect.material as ShaderMaterial
 	var show := (_scene != null or _see_through or video.hires != null) and not video.layer.is_empty()
-	mat.set_shader_parameter("has_layer", show)
-	mat.set_shader_parameter("has_scene", _scene != null)
+	var flags := [show, _scene != null]
+	if flags != _sent_flags:
+		mat.set_shader_parameter("has_layer", flags[0])
+		mat.set_shader_parameter("has_scene", flags[1])
+		_sent_flags = flags
 	if show and video.hires != null and video.hires_rev != _shown_hires_rev:
 		_shown_hires_rev = video.hires_rev
 		if _hires_texture == null or _hires_texture.get_size() != Vector2(video.hires.get_size()):
@@ -200,8 +204,9 @@ func set_scene(texture: Texture2D) -> void:
 func _layout() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var px := _pixel()
-	_rect.size = Vector2(320.0 * px.x, 200.0 * px.y)
-	_rect.position = Vector2((view.x - _rect.size.x) / 2.0, 0.0)
+	var shown := ViewRegistry.original_rect(view)
+	_rect.position = shown.position
+	_rect.size = shown.size
 	for c in _covers:
 		var region: Rect2i = c.get_meta("region")
 		c.position = _rect.position + Vector2(region.position) * px
