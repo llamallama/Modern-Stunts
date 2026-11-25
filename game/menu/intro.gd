@@ -40,7 +40,7 @@ const ARROW_FRAMES := ["arw1", "arw2", "arw3", "arw4", "arw5", "arw6", "arw7", "
 ## intro_colorvalue (kept from one intro to the next, as the original's global).
 static var _star_colour := 1
 ## g_kevinrandom_seed for the star field.
-static var _random: Debris
+static var _random: KevinRandom
 
 var menus: Menus
 var screen: MenuScreen
@@ -82,7 +82,7 @@ func run_3d(config: Dictionary) -> bool:
 	if title == null or pre == null or carcoun == null or not (title.chunks.has("logo") and title.chunks.has("log2") and title.chunks.has("brav")) or not (pre.chunks.has("wall") and pre.chunks.has("plan")):
 		return false
 	if _random == null:
-		_random = Debris.new()
+		_random = KevinRandom.new()
 	var stars: Array[Vector3i] = []
 	for i in STARS:
 		var x := _s16((_random.random() << 7) - 0x4000)

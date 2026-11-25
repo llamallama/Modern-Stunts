@@ -5,6 +5,8 @@ extends RefCounted
 
 const FALL := [21, 21, 15, 15]  # word_3BD72, per tick gravity step
 const UNIT := TAU / 1024.0
+## How far the body centre sits above the wheels' average height.
+const BODY_ABOVE_WHEELS := 6.0
 
 var sim: CarSim
 ## Body centre in 1/64 units (pState_lvec1).
@@ -63,7 +65,7 @@ func reset(x: float, z: float, heading_units: int, y: float) -> void:
 		whl1[i] = at
 		whl2[i] = at
 		sum += at.y
-	body = Vector3(x, sum / 4.0 + 6.0, z) * 64.0
+	body = Vector3(x, sum / 4.0 + BODY_ABOVE_WHEELS, z) * 64.0
 	_publish()
 
 
@@ -118,11 +120,9 @@ static func _w(v: Vector3) -> Vector3i:
 ## a stopped, crashed player car reads as angles.
 func move(other: CarSim = null) -> void:
 	var s := sim
-	var map := s.track_map
 	var res: RaceState = s.state
-	if res != null:
-		for i in 4:  # contact distances: what update_car_speed and update_grip left
-			_ip[i] = res.residue_grip[i]
+	for i in 4:  # contact distances: what update_car_speed and update_grip left
+		_ip[i] = res.residue_grip[i]
 	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
 	_rot_y2 = -s.heading_units
@@ -164,19 +164,18 @@ func move(other: CarSim = null) -> void:
 		var ang := s.wheel_angle36
 		if f40 != 0 and i < 2:
 			ang -= f40
-		if _speed_scaled != 0 or res == null:
+		if _speed_scaled != 0:
 			_wheel_ang[i] = ang
-			if res != null:  # var_140someWhlData is only stored while moving
-				res.residue_plane[i] = CarSim._s16(ang)
-				if s.is_opponent:
-					res.residue_opp[i] = CarSim._s16(ang)
-			if _speed_scaled != 0:
-				if sim.plugins == null:
-					p += _plane_move(-1, _speed_scaled, ang)
-				else:
-					p += sim.plugins.plane_move.call(self, -1, _speed_scaled, ang)
+			# var_140someWhlData is only stored while moving
+			res.residue_plane[i] = CarSim._s16(ang)
+			if s.is_opponent:
+				res.residue_opp[i] = CarSim._s16(ang)
+			if sim.plugins == null:
+				p += _plane_move(-1, _speed_scaled, ang)
+			else:
+				p += sim.plugins.plane_move.call(self, -1, _speed_scaled, ang)
 		_wp.append(p)
-	if _speed_scaled == 0 and res != null:
+	if _speed_scaled == 0:
 		# stopped: the angles are whatever an earlier call left in that stack slot
 		for i in 4:
 			_wheel_ang[i] = res.residue_opp[i] if s.is_opponent else res.residue_plane[i]
@@ -240,7 +239,7 @@ func move(other: CarSim = null) -> void:
 ## The player's wall and plane rotations: their words 4-7 lie where a stopped
 ## opponent reads its wheel angles.
 func _keep_rotation_words(m: PackedInt32Array) -> void:
-	if sim.state != null and not sim.is_opponent:
+	if not sim.is_opponent:
 		for k in 4:
 			sim.state.residue_opp[k] = CarSim._s16(m[4 + k])
 

@@ -170,4 +170,4 @@ func _cars(only: String) -> void:
 					view.car_view.update_wheels(view.sim, view.camera)
 					await _shot("%s/cars/%s/%s%s_%s.png" % [out, id, lock[0], "_brake" if brake else "", v[0]])
 		node.queue_free()
-		view.sim.wheels.sim = null  # no Race breaks the CarSim <-> CarWheels cycle
+		view.sim.release()

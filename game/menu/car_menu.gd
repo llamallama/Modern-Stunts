@@ -224,14 +224,14 @@ func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
 	var sim := CarSim.new(car)
 	sim.automatic = true
 	for i in 800:
-		sim._update_speed(CarSim.INPUT_ACCELERATE)
+		sim.update_speed(CarSim.INPUT_ACCELERATE)
 		var mph := sim.speed >> 8
 		var y := 0xB5 - (mph << 6) / 150
 		if y < 0x75:
 			break
 		var x := 0x26 * i / 0x320 + 0x1C
 		wnd.fill(x, y, 1, 1, GRAPH_COLOUR)
-	sim.wheels.sim = null  # no Race to break the CarSim <-> CarWheels cycle
+	sim.release()
 
 
 ## draw_button (seg008.asm): a w x h face with 3-pixel bevels, light top/left,
