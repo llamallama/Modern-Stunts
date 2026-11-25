@@ -221,9 +221,8 @@ func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 	return hit
 
 
-## The element id on a tile (0 if none) and the centre its coordinates are
-## relative to: [id, Vector2 centre]. Fillers resolve to their anchor;
-## multi-tile elements centre on the shared corner.
+## [element id (0 if none), Vector2 centre]: fillers resolve to their anchor,
+## multi-tile elements centre on the shared corner (span_centre).
 func element_at(col: int, row: int) -> Array:
 	var id := item_at(col, row)
 	var acol := col
@@ -269,14 +268,14 @@ const START_ELEMENTS := {
 
 
 ## Where a car waits at the line: [position, heading], 210 behind the last start
-## tile's centre and 36 to the left. `item_at` is a (col, row) -> item lookup.
-static func start_pose(item_at: Callable) -> Array:
+## tile's centre and 36 to the left. `item_of` is a (col, row) -> item lookup.
+static func start_pose(item_of: Callable) -> Array:
 	var col := 15
 	var row := 15
 	var angle := 512
 	for r in Track.SIZE:
 		for c in Track.SIZE:
-			var id: int = item_at.call(c, r)
+			var id: int = item_of.call(c, r)
 			if START_ELEMENTS.has(id):
 				col = c
 				row = r

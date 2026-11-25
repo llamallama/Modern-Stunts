@@ -390,7 +390,6 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 	var parent := PackedVector3Array()  # the last primitive without z-bias
 	var parent_valid := false
 	var parent_two_sided := 0.0
-	var parent_rows := 0
 	var parent_edges: Array = []  # per parent: inward edge planes
 	var parent_row := -1
 	var d_verts := PackedVector3Array()

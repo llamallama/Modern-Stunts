@@ -33,12 +33,19 @@ static func seq_len(b: PackedByteArray, i: int, n: int) -> int:
 	return need + 1
 
 
-## A valid code point, or a high surrogate when `pair_ok`; else -1.
-static func hex_code(hex: String, pair_ok := false) -> int:
+## True when every character of `hex` is 0-9, A-F or a-f.
+static func _all_hex(hex: String) -> bool:
 	for k in hex.length():
 		var c := hex.unicode_at(k)
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return -1
+			return false
+	return true
+
+
+## A valid code point, or a high surrogate when `pair_ok`; else -1.
+static func hex_code(hex: String, pair_ok := false) -> int:
+	if not _all_hex(hex):
+		return -1
 	var v := hex.hex_to_int()
 	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
 		return v
@@ -57,10 +64,8 @@ static func low_surrogate_at(s: String, at: int) -> int:
 	var hex := s.substr(at + 2, want)
 	if hex.length() != want:
 		return -1
-	for k in want:
-		var c := hex.unicode_at(k)
-		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return -1
+	if not _all_hex(hex):
+		return -1
 	var v := hex.hex_to_int()
 	return v if v >= 0xDC00 and v <= 0xDFFF else -1
 

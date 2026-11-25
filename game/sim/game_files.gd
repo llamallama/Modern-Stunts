@@ -80,11 +80,6 @@ static func covers(path: String) -> bool:
 	return root != "" and (not _above.is_empty() or not _below.is_empty()) and _norm(path.get_base_dir()) == root
 
 
-## Any plugin gave files.
-static func has_plugin_layers() -> bool:
-	return not _above.is_empty() or _below.any(func(l: Layer) -> bool: return l.owner != null)
-
-
 ## The highest whole file; empty for one made of chunks alone (use bytes); a
 ## plain read when no level has it.
 static func read(path: String) -> PackedByteArray:

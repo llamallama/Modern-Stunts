@@ -7,12 +7,12 @@ const END := 0xFFFF
 const STACK_TOP := 0xFE00
 ## Free space above the data segment for vectors passed to the routines.
 const ARGS := 0xF000
-# Scratch words in the ARGS page, one slot per routine call below.
+# Scratch words in the ARGS page for the track VM's routine calls below.
 const PENALTY_ARGS := ARGS + 0x40
 const GUIDE_OUT := ARGS + 0x50
 const OPPONENT_OUT := ARGS + 0x60
 const POINTS_OUT := ARGS + 0x80
-const SONG_NAMES := ARGS + 0x80  # the three file names, 0x10 bytes each
+const SONG_NAMES := ARGS + 0x80  # the sound VM's own: three file names, 0x10 bytes each
 const POINTS_SPEED := ARGS + 0xA0
 const FAR_TARGET := ARGS + 0xF0
 const OBJECT_BUFFER := 0xF100
