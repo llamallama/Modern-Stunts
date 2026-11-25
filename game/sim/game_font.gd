@@ -109,6 +109,23 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 
 ## font_draw_text (bg -1) or sub_345BC: bg fills whole bytes, which the next
 ## glyph overdraws; drops what is outside, where the original never clips.
+## `text` in palette colour `colour` over `shadow` one pixel right and down.
+func shadowed_image(text: String, palette: PackedColorArray, colour: int, shadow: int) -> Image:
+	var w := text_width(text) + 2
+	var h := height() + 2
+	var indices := Image.create(w, h, false, Image.FORMAT_LA8)
+	draw_text(indices, text, 1, 1, shadow)
+	draw_text(indices, text, 0, 0, colour)
+	var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for py in h:
+		for px in w:
+			var t := indices.get_pixel(px, py)
+			var index := roundi(t.r * 255.0)
+			if t.a > 0.5 and index < palette.size():
+				out.set_pixel(px, py, palette[index])
+	return out
+
+
 func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
 	var proportional := bytes[0x14] != 0
 	var row_bytes := bytes[0x0C]

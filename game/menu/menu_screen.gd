@@ -252,8 +252,7 @@ func pixel_size() -> Vector2:
 
 
 func _pixel() -> Vector2:
-	var vh := get_viewport().get_visible_rect().size.y
-	return Vector2(vh / 240.0, vh / 200.0)
+	return ViewRegistry.original_pixel(get_viewport().get_visible_rect().size)
 
 
 ## One pass of a menu loop: the picture shown, then the next frame.

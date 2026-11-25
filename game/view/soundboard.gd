@@ -168,7 +168,7 @@ func _build_ui(car_id: String) -> void:
 		_new_race())
 	box.add_child(race_row)
 
-	# buttons: a dropdown's popup logged signal errors in Godot 4.4
+	# buttons: one press each, reachable with the arrow keys
 	var cameras := HBoxContainer.new()
 	cameras.add_theme_constant_override("separation", 12)
 	var camera_label := Label.new()

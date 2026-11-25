@@ -264,8 +264,8 @@ func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
 		var rank := DECAL_RANKS if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0.0
 		var materials: PackedByteArray = prim.materials
 		var color := material_color((materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0))
-		var a := _to_godot(shape.verts[prim.indices[0]])
-		var b := _to_godot(shape.verts[prim.indices[1]])
+		var a := to_scene(shape.verts[prim.indices[0]])
+		var b := to_scene(shape.verts[prim.indices[1]])
 		# the far end's side is negated: its direction is reversed
 		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
 			verts.append(corner[0])
@@ -315,8 +315,14 @@ func _inward_edges(poly: PackedVector3Array) -> Array:
 	return out
 
 
-static func _to_godot(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.y, -v.z) * SCALE
+## The original's left-handed point as the scene draws it, without the scale.
+static func flip_z(v: Vector3) -> Vector3:
+	return Vector3(v.x, v.y, -v.z)
+
+
+## A shape point in scene units.
+static func to_scene(v: Vector3) -> Vector3:
+	return flip_z(v) * SCALE
 
 
 func _poly_normal(poly: PackedVector3Array) -> Vector3:
@@ -364,7 +370,7 @@ func wheel_facing(shape: StuntsShape, car: Transform3D, camera: Camera3D) -> int
 			continue
 		var points: Array[Vector2] = []
 		for k in 3:
-			points.append(camera.unproject_position(car * _to_godot(shape.verts[prim.indices[k]])))
+			points.append(camera.unproject_position(car * to_scene(shape.verts[prim.indices[k]])))
 		var d0 := points[0] - points[1]
 		var d1 := points[2] - points[1]
 		if d1.x * d0.y - d0.x * d1.y > 0.0:
@@ -453,7 +459,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		if not attached and not (prim.type >= 3 and prim.type <= 10):
 			parent_valid = false  # no polygon pixels for a decal
 		if prim.type == StuntsShape.PRIM_SPHERE:
-			var c := _to_godot(shape.verts[indices[0]])
+			var c := to_scene(shape.verts[indices[0]])
 			var rad := (shape.verts[indices[0]] - shape.verts[indices[1]]).length() * SCALE
 			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				sph_verts.append(c)
@@ -466,7 +472,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		var layer := Vector2(base_layer + (0.0 if not attached else parent_layer + 1.0 + decals_of_parent), 0.0)
 		var poly := PackedVector3Array()
 		for idx in indices:
-			poly.append(_to_godot(shape.verts[idx]))
+			poly.append(to_scene(shape.verts[idx]))
 		if attached and parent_valid:
 			decals_of_parent += 1.0
 			layer.x += 1.0
@@ -593,7 +599,7 @@ func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_
 	for quad in quads:
 		var color := material_color(quad[1])
 		for n in [0, 1, 2, 0, 2, 3]:
-			verts.append(_to_godot(quad[0][n]))
+			verts.append(to_scene(quad[0][n]))
 			colors.append(color)
 			uvs.append(Vector2(quad[2], 0.0))
 
