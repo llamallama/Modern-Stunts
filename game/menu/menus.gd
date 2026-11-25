@@ -311,6 +311,15 @@ func add_control(entry: Dictionary, before := "") -> void:
 	_insert_before(controls, entry, before)
 
 
+## An entry greyed: with no run Callable when `needs_run`, else as its
+## "greyed" says.
+func entry_greyed(entry: Dictionary, needs_run := true) -> bool:
+	if needs_run and not (entry.get("run") is Callable):
+		return true
+	var greyed: Variant = entry.get("greyed", false)
+	return bool(entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
+
+
 ## Field `key` of a plugin's menu entry called with `args` as its plugin's code
 ## (PluginHost.acting), so what it registers is that plugin's.
 func entry_call(entry: Dictionary, key: String, args := []) -> Variant:

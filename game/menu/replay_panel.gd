@@ -490,10 +490,7 @@ func _display_text(mdo: String, entries: Array) -> String:
 
 ## A plugin entry greyed: as it says, and always without a run Callable.
 func _greyed(entry: Dictionary) -> bool:
-	if not (entry.get("run") is Callable):
-		return true
-	var greyed: Variant = entry.get("greyed", false)
-	return bool(menus.entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
+	return menus.entry_greyed(entry)
 
 
 ## loc_2450A, Load REPLAY: never an evaluation after (byte_43966 0); the file

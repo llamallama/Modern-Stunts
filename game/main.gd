@@ -441,7 +441,7 @@ func _new_replay_race(replay: ReplayFile) -> void:
 	_give_tables(_race)
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
-		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,
+		"opponent_car": replay.opponent_car_or_none(), "replay": true, "demo": false,
 	}
 
 

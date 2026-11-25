@@ -220,7 +220,7 @@ func _show_sprite(sprite: TextureRect, id: String, x: int, y: int) -> void:
 	var view := _view.get_viewport().get_visible_rect().size
 	var pixel := _original_pixel()
 	sprite.size = Vector2(shape.width * pixel.x, shape.height * pixel.y)
-	sprite.position = Vector2(_inside(view.x, (view.x - 320.0 * pixel.x) / 2.0 + x * pixel.x, sprite.size.x), y * pixel.y)
+	sprite.position = Vector2(_inside(view.x, ViewRegistry.original_rect(view).position.x + x * pixel.x, sprite.size.x), y * pixel.y)
 	sprite.visible = true
 
 
@@ -234,7 +234,7 @@ func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: in
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
 	sprite.size = sprite.texture.get_size() * px
-	sprite.position = Vector2(_inside(view.x, (view.x - 320.0 * px.x) / 2.0 + x * px.x, sprite.size.x), y * px.y)
+	sprite.position = Vector2(_inside(view.x, ViewRegistry.original_rect(view).position.x + x * px.x, sprite.size.x), y * px.y)
 	sprite.visible = true
 
 

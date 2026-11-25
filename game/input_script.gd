@@ -190,7 +190,7 @@ func _key(k: Key, pressed: bool, unicode := -1) -> void:
 func _from_screen(p: Vector2) -> Vector2:
 	var view := get_viewport().get_visible_rect().size
 	var px := ViewRegistry.original_pixel(view)
-	return Vector2((view.x - 320.0 * px.x) / 2.0, 0.0) + (p + Vector2(0.5, 0.5)) * px
+	return ViewRegistry.original_rect(view).position + (p + Vector2(0.5, 0.5)) * px
 
 
 func _move(pos: Vector2) -> void:

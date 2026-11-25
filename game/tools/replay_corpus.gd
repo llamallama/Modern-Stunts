@@ -87,7 +87,7 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 			return "skipped: no opponent %d in car %s" % [r.opponent, r.opponent_car]
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	# the dumps were made with the original's default sound driver, the PC speaker
-	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car if r.opponent != 0 else "", "pc"))
+	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car_or_none(), "pc"))
 	var race := Race.new(map, car, driver, opp_car)
 	if _mode == "path":
 		race.set_plugins(SimPlugins.new(SimRegistry.new()))

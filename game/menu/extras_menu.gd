@@ -61,7 +61,4 @@ func draw_back() -> void:
 
 
 func _greyed(entry: Dictionary) -> bool:
-	if not (entry.get("run") is Callable):
-		return true
-	var greyed: Variant = entry.get("greyed", false)
-	return bool(menus.entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
+	return menus.entry_greyed(entry)

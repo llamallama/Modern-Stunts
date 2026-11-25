@@ -288,8 +288,7 @@ func _entry_label(entry: Dictionary) -> String:
 
 
 func _entry_greyed(entry: Dictionary) -> bool:
-	var g: Variant = entry.get("greyed", false)
-	return not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
+	return menus.entry_greyed(entry)
 
 
 ## The Controls pages' name of the group of `action`.
