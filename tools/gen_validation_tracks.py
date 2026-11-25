@@ -40,8 +40,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZE = 30
 
-src = open(os.path.join(ROOT, 'game/sim/track_objects.gd')).read().split('const TERRAIN')[0]
-TABLE = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]', src)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from track_table import TABLE, element_ids  # noqa: E402
 assert len(TABLE) == 215
 
 
@@ -613,7 +613,7 @@ def main():
             continue
         used |= route.used
         print('%-9s %3d elements placed' % (name, len(route.items)))
-    missing = [i for i, row in enumerate(TABLE) if i and not row[0].startswith('?') and i not in used and i < 0xB6]
+    missing = [i for i in element_ids() if i not in used and i < 0xB6]
     print('placeable elements not used:', ' '.join('%02X:%s' % (i, TABLE[i][0]) for i in missing) or 'none')
     hill = sorted({v for table in SUBST.values() for v in table.values()})
     print('hill substitutes reachable:', ' '.join('%02X' % v for v in hill))

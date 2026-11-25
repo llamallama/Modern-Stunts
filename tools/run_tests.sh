@@ -67,16 +67,15 @@ else
   job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000
   # every element, in JOBS parts
   IDS=$(PARTS=$JOBS python3 -c '
-import os, re
-src = open("game/sim/track_objects.gd").read().split("const TERRAIN")[0]
-rows = re.findall(r"\[\"([^\"]*)\", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)\]", src)
-ids = [i for i, r in enumerate(rows) if i and not r[0].startswith("?")]
-n = int(os.environ["PARTS"])
+import os, sys
+sys.path.insert(0, "tools")
+from track_table import element_ids
+ids, n = element_ids(), int(os.environ["PARTS"])
 print(" ".join(",".join(str(x) for x in ids[k::n]) for k in range(n)))
 ')
   k=0
   for part in $IDS; do job "elements_$k" test_physics_diff.gd "ELEMENTS=$part"; k=$((k + 1)); done
-  for id in $(seq 1 18); do job "terrain_$id" test_physics_diff.gd "TERRAIN=$id"; done
+  for id in $(python3 -c 'import sys; sys.path.insert(0, "tools"); from track_table import TERRAIN_IDS; print(*TERRAIN_IDS)'); do job "terrain_$id" test_physics_diff.gd "TERRAIN=$id"; done
   job random_default test_physics_diff.gd RANDOM=2500 SEED=1
   for f in tracks/validation/*.TRK; do
     job "random_$(basename "$f" .TRK)" test_physics_diff.gd "TRACK=validation/$(basename "$f")" RANDOM=2500 SEED=1

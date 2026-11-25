@@ -259,7 +259,7 @@ func _run_elements(pre: ResFile) -> void:
 			items = []
 			for t in OS.get_environment("TERRAIN_ITEMS").split(","):
 				items.append(int(t))
-		for terrain_id in range(1, 19):
+		for terrain_id in range(1, TrackObjects.TERRAIN.size()):
 			if only >= 0 and terrain_id != only:
 				continue
 			for item in items:

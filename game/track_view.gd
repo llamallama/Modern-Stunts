@@ -107,6 +107,8 @@ var leader: TrackView
 var follower: TrackView
 var seat := 0
 var shares_window := false
+## The size --window asked for (debug), else zero; captures wait for it.
+var asked_window_size := Vector2i.ZERO
 ## Plugin action -> DriveCamera.key code.
 var seat_keys := {}
 var _own_rig: CameraRig
@@ -140,7 +142,8 @@ func _ready() -> void:
 		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
 				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
-			get_window().size = Vector2i(int(size[0]), int(size[1]))
+			asked_window_size = Vector2i(int(size[0]), int(size[1]))
+			get_window().size = asked_window_size
 	if Debug.ENABLED and flags.has("soundboard"):
 		get_tree().root.add_child.call_deferred(Soundboard.new(dir, flags))
 		queue_free()
@@ -209,11 +212,11 @@ func _ready() -> void:
 		get_tree().quit(0 if shot else 1)
 		return
 	if flags.has("sequence"):
-		await DebugCaptures.sequence(self, flags["sequence"])
+		await DebugCaptures.sequence(self, flags["sequence"], asked_window_size)
 		get_tree().quit()
 	elif flags.has("cams"):
 		if flags["cams"] is String and flags.get("out") is String:
-			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+			await DebugCaptures.cams(self, flags["cams"], flags["out"], asked_window_size)
 			get_tree().quit()
 		else:
 			push_error("--cams needs a list of cameras and --out=DIR.")
@@ -224,6 +227,8 @@ func _ready() -> void:
 ## False when its flags are missing.
 func _drive_shots(flags: Dictionary) -> bool:
 	_scripted = true  # the frame loop must not step the sim with live keys
+	if asked_window_size != Vector2i.ZERO:
+		await DebugCaptures.wait_for_size(self, asked_window_size)
 	if not flags.get("out") is String or not flags.get("drive-shots") is String:
 		push_error("--drive-shots needs a list of ticks and --out=DIR.")
 		return false

@@ -51,8 +51,7 @@ func run(track_view: TrackView, dir: String) -> void:
 	window.size = SIZE
 	view._scripted = true
 	view.free_camera.help.visible = false
-	await NextFrame.of(view.get_tree())
-	await NextFrame.of(view.get_tree())
+	await DebugCaptures.wait_for_size(view, SIZE)
 	var only := OS.get_environment("GALLERY_ONLY")
 	var kind := OS.get_environment("GALLERY_KIND")
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
@@ -67,6 +66,14 @@ func run(track_view: TrackView, dir: String) -> void:
 	if kind != "shapes":
 		await _cars(only)
 	view.get_tree().quit()
+
+
+func _view(view_name: String) -> Array:
+	for v in VIEWS:
+		if v[0] == view_name:
+			return v
+	push_error("No gallery view called %s." % view_name)
+	return VIEWS[0]
 
 
 func _stage() -> Vector3:
@@ -96,7 +103,8 @@ func _aim(center: Vector3, radius: float, v: Array) -> void:
 
 func _shot(path: String) -> void:
 	await NextFrame.of(view.get_tree())
-	await NextFrame.of(view.get_tree())
+	await NextFrame.of(view.get_tree())  # the new camera is drawn
+	await DebugCaptures.wait_for_size(view, SIZE)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	view.get_viewport().get_texture().get_image().save_png(path)
 
@@ -128,7 +136,7 @@ func _shapes(only: String) -> void:
 			view.scenery.placed[0].sector = -2
 			for group in view.scenery.placed[0].groups:
 				group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
-			_aim(center, b[1], VIEWS[4])
+			_aim(center, b[1], _view("near_3q_high_se"))
 			view.scenery.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
 		node.queue_free()
