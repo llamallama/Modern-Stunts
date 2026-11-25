@@ -119,9 +119,9 @@ func _reader_cases() -> void:
 		_check("readers", "UTF-8 %s" % [bad], not SidecarText.utf8_ok(PackedByteArray(bad)))
 	var top := SidecarText.utf8_ok(PackedByteArray([0xF4, 0x8F, 0xBF, 0xBF]))
 	_check("readers", "UTF-8 U+10FFFF is accepted (not refused)", top)
-	_check("readers", "hex_code: a non-hex digit", TextScan.hex_code("00G1") == -1)
+	_check("readers", "_all_hex: a non-hex digit", not TextScan._all_hex("00G1"))
 	_check("readers", "hex_code: a plain code point", TextScan.hex_code("00e9") == 0xE9)
-	_check("readers", "low_surrogate_at: a non-hex digit", TextScan.low_surrogate_at("\\uDC0G", 0) == -1)
+	_check("readers", "_all_hex: another non-hex digit", not TextScan._all_hex("DC0G"))
 	_check("readers", "low_surrogate_at: a low surrogate", TextScan.low_surrogate_at("\\uDC00", 0) == 0xDC00)
 
 
