@@ -142,6 +142,19 @@ func set_race_container(make: Callable) -> bool:
 	return game.views.set_race_container(make, info.id)
 
 
+## The race drawings' shading stage {code, ground} (docs/plugins/views.md).
+func set_shading(stage: Dictionary) -> bool:
+	if _switched_off("set_shading") or game == null or game.views == null:
+		return false
+	return game.views.set_shading(stage, info.id)
+
+
+## Takes this plugin's shading stage out of the drawings at once.
+func remove_shading() -> void:
+	if game != null and game.views != null:
+		game.views.remove_shading(info.id)
+
+
 ## Publishes `object` as service `id` for the other plugins.
 func provide(id: String, object: Object) -> bool:
 	if _switched_off("provide"):

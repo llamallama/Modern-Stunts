@@ -3,7 +3,7 @@ extends RefCounted
 ## The start truck (shape `truk`) on the start tile while input mode is 0.
 ## Ramp vertices 8-11 of its own copy follow the ramp angle (word_44DCA).
 
-var _node: MeshInstance3D
+var node: MeshInstance3D
 var _shape: StuntsShape
 var _meshes: ShapeMesh
 var _meshes_by_angle := {}
@@ -25,8 +25,9 @@ func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> v
 	_shape.h3d_scale = shared.h3d_scale
 	_shape.h3d_ground = shared.h3d_ground
 	_shape.prims = shared.prims
-	_node = MeshInstance3D.new()
-	parent.add_child(_node)
+	node = MeshInstance3D.new()
+	parent.add_child(node)
+	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_MOVING)
 	var vm := race.map.vm
 	var angle: int = vm.get_var("track_angle")
 	var side := angle + (0x300 if race.starts_swapped() else 0x100)
@@ -38,15 +39,19 @@ func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> v
 			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(side), 0x24)
 			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1B6))
 	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
-	_node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
-	_node.rotation.y = -TAU * float(angle) / 1024.0
+	node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
+	node.rotation.y = -TAU * float(angle) / 1024.0
+
+
+func shown() -> bool:
+	return node != null and node.visible
 
 
 func update(race: Race) -> void:
-	if _node == null:
+	if node == null:
 		return
-	_node.visible = race.state.input_mode == 0
-	if not _node.visible or _angle == race.ramp_angle:
+	node.visible = race.state.input_mode == 0
+	if not node.visible or _angle == race.ramp_angle:
 		return
 	_angle = race.ramp_angle
 	if not _meshes_by_angle.has(_angle):
@@ -58,4 +63,4 @@ func update(race: Race) -> void:
 			v.z = z
 			_shape.verts[8 + i] = v
 		_meshes_by_angle[_angle] = _meshes.build(_shape, mini(_angle >> 6, 3))
-	_node.mesh = _meshes_by_angle[_angle]
+	node.mesh = _meshes_by_angle[_angle]

@@ -78,7 +78,7 @@ func run(config: Dictionary) -> void:
 	_fontn = GameFont.load_file(screen.data_dir.path_join("FONTN.FNT"))
 	var data := StuntsData.new()
 	data.palette = screen.palette
-	_car = MenuCar.new(screen, data)
+	_car = MenuCar.new(screen, data, menus.game.plugins if menus.game != null else null)
 	var opp_picture: StuntsSprite = null
 	var human_sdosel: ResFile = null
 	var cover: TextureRect = null

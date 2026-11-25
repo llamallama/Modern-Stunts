@@ -156,12 +156,11 @@ func _ready() -> void:
 		track_data = replay.track
 	if leader != null:
 		track = leader.track
-		meshes = leader.meshes
-		track_meshes = leader.track_meshes
 	else:
 		track = track_data if track_data != null else Track.load_file(flags.get("track", dir.path_join("DEFAULT.TRK")))
-		meshes = views.make("shape_mesh", [data]) as ShapeMesh
-		track_meshes = views.make("track_mesh", [data]) as TrackMesh
+	# a seat view's own renderers: a shading stage is compiled per view
+	meshes = views.make("shape_mesh", [data]) as ShapeMesh
+	track_meshes = views.make("track_mesh", [data]) as TrackMesh
 	scenery.setup(track, track_meshes)
 	if leader != null:
 		piece_map = leader.piece_map
@@ -188,6 +187,8 @@ func _ready() -> void:
 	_sky = views.make("sky_view", [self]) as SkyView
 	if not _lighting.own_sky():
 		_sky.build(_world_env, flags)
+	_apply_shading()
+	views.shading_changed.connect(_apply_shading)
 	free_camera.build_help(self)
 	free_camera.set_pose(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
@@ -375,14 +376,14 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		scenery.build_signs(map.signs)
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
-	car_view.setup(self, shape, meshes, paint)
+	_setup_car(car_view, 0, shape, paint)
 	if race.opponent != null:
 		opponent_view = views.make("car_view", [self, 1]) as CarView
 		# game_opponentmaterial, else game_playermaterial xor 1
 		var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
 		if opp_paint >= opp_shape.num_paints:
 			opp_paint = 0
-		opponent_view.setup(self, opp_shape, meshes, opp_paint)
+		_setup_car(opponent_view, 1, opp_shape, opp_paint)
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# cameramode 0 with the dashboard at every race start
 	drive_camera.set_mode(0)
@@ -444,12 +445,12 @@ func _setup_second(dir: String, car_id: String) -> void:
 		scenery.build_signs(race.map.signs)
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
-	car_view.setup(self, shape, meshes, paint)
+	_setup_car(car_view, 0, shape, paint)
 	opponent_view = views.make("car_view", [self, 1]) as CarView
 	var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
 	if opp_paint >= opp_shape.num_paints:
 		opp_paint = 0
-	opponent_view.setup(self, opp_shape, meshes, opp_paint)
+	_setup_car(opponent_view, 1, opp_shape, opp_paint)
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	var seat_dir := opp_dir if seat == 1 else car_dir
@@ -602,6 +603,27 @@ func add_seat_view(seat_no: int, keys: Dictionary, parent: Node) -> TrackView:
 	parent.add_child(view)
 	follower = view
 	return view
+
+
+## The plugins' shading stage (ViewRegistry.shading) on this view's drawings.
+func _apply_shading() -> void:
+	track_meshes.set_shading(views.shading, seat)
+	meshes.set_shading(views.shading, seat)
+	_sky.set_shading(views.shading)
+
+
+## Car `index` (0 the player) drawn on its own render layer.
+func _setup_car(view: CarView, index: int, shape: StuntsShape, paint: int) -> void:
+	view.setup(self, shape, meshes, paint)
+	ViewRegistry.put_on_layer(view.node, ViewRegistry.LAYER_CAR + index)
+
+
+## The crash pieces and the start truck shown now (LAYER_MOVING).
+func moving_drawings() -> Array[Node3D]:
+	var out: Array[Node3D] = _debris.shown()
+	if _truck.shown():
+		out.append(_truck.node)
+	return out
 
 
 ## car_posWorld1 >> 6 interpolated by `alpha`, original units and axes.

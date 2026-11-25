@@ -12,7 +12,17 @@ func build(parent: Node3D) -> void:
 		var piece := MeshInstance3D.new()
 		piece.visible = false
 		parent.add_child(piece)
+		ViewRegistry.put_on_layer(piece, ViewRegistry.LAYER_MOVING)
 		_nodes.append(piece)
+
+
+## The pieces flying now.
+func shown() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for node in _nodes:
+		if node.visible:
+			out.append(node)
+	return out
 
 
 ## `owner`: 0 the player, 1 the opponent.

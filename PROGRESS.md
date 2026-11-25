@@ -114,6 +114,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
   - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
   - Path indicator plugin (off by default): after a spin, a crash or a wrong turn, the next road tile glows under a small arrow until reached
+  - Shadows plugin (off by default): hard sun shadows on the track, cars and grass, in the palette's own darker colours
   - Respawn plugin (off by default, sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin (off by default): near and medium trailing cameras replace the tracking and chase cameras in drives
   - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
