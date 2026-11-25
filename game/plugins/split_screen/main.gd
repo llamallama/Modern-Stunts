@@ -107,7 +107,7 @@ func _plugin_loaded() -> void:
 		return hud, info.id)
 
 
-## Split ("columns") when Player 2 drives the opponent's car, else null (alone).
+## Split side by side when Player 2 drives the opponent's car, else null (alone).
 func _contain(view: TrackView) -> Control:
 	_split = null
 	if not view.human_opponent():
@@ -115,7 +115,7 @@ func _contain(view: TrackView) -> Control:
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
-	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, "columns", keys)
+	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, keys)
 	_split = weakref(split)
 	return split
 
@@ -466,15 +466,7 @@ func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool
 func _opponent_input(race: Race) -> int:
 	var bits := race.state.plugin_bits
 	var input := 0
-	if _on(bits, "split.p2_accelerate"):
-		input |= CarSim.INPUT_ACCELERATE
-	if _on(bits, "split.p2_brake"):
-		input |= CarSim.INPUT_BRAKE
-	if _on(bits, "split.p2_left"):
-		input |= CarSim.INPUT_STEER_LEFT
-	if _on(bits, "split.p2_right"):
-		input |= CarSim.INPUT_STEER_RIGHT
-	for action in ["split.p2_shift_up", "split.p2_shift_down"]:
+	for action: String in DRIVE:
 		if _on(bits, action):
 			input |= int(DRIVE[action]["bit"])
 	return input

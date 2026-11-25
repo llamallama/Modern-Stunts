@@ -19,8 +19,6 @@ class RaceVars:
 
 
 var vars := RaceVars.new()
-## Not race state: touches seen (a headless check reads it).
-var touches := 0
 
 
 func _plugin_loaded() -> void:
@@ -70,7 +68,6 @@ func _dry_oldest(race: Race) -> void:
 ## Half the race's grip for half a second; a quarter less in its own puddle
 ## (once ignore_owner runs out: never with -1, but a spawn may give a count).
 func _puddle_hit(_puddle: Dictionary, car: CarSim, race: Race, owner: CarSim) -> void:
-	touches += 1
 	@warning_ignore("integer_division")
 	var scale := vars.grip * 3 / 4 if owner == car else vars.grip / 2
 	@warning_ignore("integer_division")

@@ -101,7 +101,7 @@ func _car_menu_frame(frame: Dictionary) -> void:
 		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 			_build_table(frame["palette"])
 		_menu_root = frame["root"]
-		_menu = _menu_script.new(_stage, _shadow_map, frame, frame["palette"], _palette_lab)
+		_menu = _menu_script.new(_stage, _shadow_map, frame, _palette, _palette_lab)
 	_menu.update(frame)
 
 
