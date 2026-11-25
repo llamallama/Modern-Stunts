@@ -428,11 +428,16 @@ func _check_own_tile(track: Track, pre: ResFile, start: Vector3, heading: float,
 		differ += 0 if _guide_fields(guide) == shared[t] else 1
 	_expect(differ == 0, "own tile: %d of %d ticks differ from the shared VM words" % [differ, shared.size()])
 	var at := guide.place()
-	for t in 30:
+	var moved := 0
+	while guide.tile == at["tile"] and moved < 600:
 		race.step(CarSim.INPUT_ACCELERATE)
+		moved += 1
+	_expect(guide.tile != at["tile"], "own tile: the car left the tile within %d ticks" % moved)
+	var later := guide.tile.duplicate()
 	var vm_words := guide._words()
 	guide.back_to(at, false)
 	_expect(guide.tile == at["tile"] and guide._words() == vm_words, "own tile: respawn point puts back the guide's tile, not the VM's")
+	_expect(later != guide.tile, "own tile: the put-back tile differs from the later one")
 
 
 func _guide_fields(g: TrackGuide) -> Array:

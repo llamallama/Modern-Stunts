@@ -50,10 +50,8 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 	hide()
 
 
-## Fitted to a circle round `nodes`, one texel per pixel their shadow covers
-## in `seen_by`'s picture, on a texel grid that holds still as they turn;
-## hidden without any. `corners`: box_corners of each of `nodes`; `axes`:
-## stage.gd sun_axes.
+## Fitted round `nodes` (their box_corners in `corners`), a texel per shadow
+## pixel in `seen_by`, on a grid that holds still; hidden without any.
 func fit(nodes: Array, corners: PackedVector3Array, seen_by: Camera3D, axes: Basis) -> void:
 	var centre := Vector3.ZERO
 	for node: Node3D in nodes:
