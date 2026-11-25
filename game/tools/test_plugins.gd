@@ -640,6 +640,40 @@ func _check_lost_rules() -> void:
 	var was_lost: bool = map_view.get("_lost")
 	map_view.call("_track_lost", back, 2.05)
 	_expect(was_lost and map_view.get("_lost") == false, "minimap: a respawn ends being lost")
+	var next: int = path[piece]["next"]
+	var on_next := Vector3((path[next].col + 0.5) * 1024.0, 0.0, (path[next].row + 0.5) * 1024.0)
+	var off_path := Vector3(-5000.0, 0.0, -5000.0)
+	var drive := {"piece": piece, "crash": 0, "body": body, "on_ground": true, "going_back": false, "arrow": 0, "respawned": -1}
+	var scripts := {
+		"off the path": [[30, {"body": off_path}]],
+		"flying off the path": [[30, {"body": off_path, "on_ground": false}]],
+		"going back": [[5, {"going_back": true}], [5, {}]],
+		"arrow 3": [[5, {"arrow": 3}], [5, {}]],
+		"back on the next piece": [[5, {"going_back": true}], [5, {"piece": next, "body": on_next}]],
+		"a piece off the goals": [[5, {"arrow": 3}], [5, {"piece": mini(next + 1, path.size() - 1), "body": on_next}]],
+	}
+	for name: String in scripts:
+		map_view.set("_lost", false)
+		map_view.set("_last_time", -1.0)
+		map_view.set("_crash_at", -1.0)
+		map_view.set("_off_for", 0.0)
+		var twin: Object = seat_class.new()
+		twin.set("path", path)
+		twin.set("cover", info.plugin.call("_cover", path))
+		var apart := []
+		var tick := 0
+		for step: Array in scripts[name]:
+			var frame := drive.duplicate()
+			frame.merge(step[1], true)
+			for i in int(step[0]):
+				var t := tick * 0.05
+				map_view.call("_track_lost", frame, t)
+				# the minimap has no time step on its first frame
+				info.plugin.call("_targets", twin, frame, int(frame["piece"]), t, 0.05 if tick > 0 else 0.0)
+				if map_view.get("_lost") != twin.get("lost"):
+					apart.append(tick)
+				tick += 1
+		_expect(apart.is_empty(), "lost rules: the minimap and the path indicator agree, %s (apart at ticks %s)" % [name, apart])
 	var gone := MeshInstance3D.new()
 	gone.free()
 	var kept := MeshInstance3D.new()

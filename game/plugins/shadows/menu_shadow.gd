@@ -57,7 +57,7 @@ var _map: RefCounted
 var _overlay: ColorRect
 
 
-func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: PackedColorArray, palette_lab: Texture2D) -> void:
+func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette_tex: Texture2D, palette_lab: Texture2D) -> void:
 	_stage = stage
 	var seat: int = frame["seat"]
 	var camera: Camera3D = frame["camera"]
@@ -66,10 +66,7 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: Pa
 	shader.code = OVERLAY % [seat, _stage.code(), str(_stage.SHADE)]
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	var image := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
-	for i in palette.size():
-		image.set_pixel(i, 0, palette[i])
-	material.set_shader_parameter("palette", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("palette", palette_tex)
 	material.set_shader_parameter("palette_lab", palette_lab)
 	_overlay = ColorRect.new()
 	_overlay.material = material

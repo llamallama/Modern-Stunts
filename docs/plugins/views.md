@@ -456,7 +456,7 @@ func _contain(view: TrackView) -> Control:
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
-	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, "columns", keys)
+	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, keys)
 	_split = weakref(split)
 	return split
 ```
