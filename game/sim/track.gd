@@ -7,6 +7,8 @@ const SIZE := 30
 const FILE_SIZE := 1802
 ## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
+## Each map's length in bytes: its 30x30 cells and one more byte.
+const MAP_BYTES := SIZE * SIZE + 1
 
 var items := PackedByteArray()
 var terrain := PackedByteArray()
@@ -20,6 +22,13 @@ var plugins := {}
 var sidecar_problem := ""
 ## Those plugins' race option values: id -> {key: value}.
 var options := {}
+
+
+## td14 and td15 in the VM from two buffers of MAP_BYTES from the offsets.
+static func load_maps(vm: BtoVm, items_in: PackedByteArray, items_at: int, terrain_in: PackedByteArray, terrain_at: int) -> void:
+	for i in MAP_BYTES:
+		vm.set_far_byte("td14_elem_map_main", i, items_in[items_at + i])
+		vm.set_far_byte("td15_terr_map_main", i, terrain_in[terrain_at + i])
 
 
 static func load_file(path: String) -> Track:

@@ -51,8 +51,9 @@ const GRAPHICS_ITEM := 3
 ## Keys of handle_ingame_kb_shortcuts as the race takes them.
 const SHORTCUTS := {0x64: "d", 0x44: "d", 0x63: "c", 0x43: "c", 0x74: "t", 0x72: "r", 0x52: "r",
 	0x3B00: "1", 0x3C00: "2", 0x3D00: "3", 0x3E00: "4"}
-const KEY_PLUS := 0x2B
-const KEY_MINUS := 0x2D
+## The seven buttons' pictures, not lit and lit (the last has no lit one).
+const BUTTONS_OFF := ["bof6", "bof5", "bof4", "bof3", "bof2", "bof1", "bof0"]
+const BUTTONS_ON := ["bon6", "bon5", "bon4", "bon3", "bon2", "bon1", "bof0"]
 ## Ticks per frame while the race catches up after a jump (the original runs
 ## them as fast as it can).
 const CATCH_UP_PER_FRAME := 200
@@ -85,7 +86,7 @@ func _run(config: Dictionary) -> String:
 	_config = config
 	_view = menus.race_view
 	var sdgame := screen.load_pvs("sdgame")
-	for id in ["rply", "rpic", "rpac", "rpmc", "rptc", "bof6", "bof5", "bof4", "bof3", "bof2", "bof1", "bof0", "zoom", "pann", "bon6", "bon5", "bon4", "bon3", "bon2", "bon1"]:
+	for id in ["rply", "rpic", "rpac", "rpmc", "rptc"] + BUTTONS_OFF + ["zoom", "pann"] + BUTTONS_ON.slice(0, 6):
 		if sdgame != null and sdgame.chunks.has(id):
 			_shapes[id] = StuntsSprite.parse(sdgame.chunks[id])
 	_fontled = GameFont.load_file(screen.data_dir.path_join("FONTLED.FNT"))
@@ -123,7 +124,7 @@ func _run(config: Dictionary) -> String:
 		elif screen.hit_test(1, [PICTURE.position.x], [PICTURE.end.x], [PICTURE.position.y], [PICTURE.end.y]) == 0:
 			if key == MenuScreen.KEY_ENTER_CODE or key == MenuScreen.KEY_SPACE_CODE:
 				key = 0x63  # 'c'
-		if key != 0 and key != MenuScreen.KEY_ESC_CODE and SHORTCUTS.has(key):
+		if key != 0 and SHORTCUTS.has(key):
 			# handle_ingame_kb_shortcuts took it: run_game redraws the picture and panel
 			if SHORTCUTS[key] != "t" or race.opponent != null:
 				_view.replay_key(SHORTCUTS[key])
@@ -141,12 +142,12 @@ func _run(config: Dictionary) -> String:
 			if key in [MenuScreen.KEY_RIGHT_CODE, MenuScreen.KEY_LEFT_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE]:
 				_turn(key)
 				continue
-			if key != KEY_PLUS and key != KEY_MINUS:
+			if key != MenuScreen.KEY_PLUS_CODE and key != MenuScreen.KEY_MINUS_CODE:
 				key = 0
 		match key:
-			KEY_PLUS:
+			MenuScreen.KEY_PLUS_CODE:
 				_zoom(true)
-			KEY_MINUS:
+			MenuScreen.KEY_MINUS_CODE:
 				_zoom(false)
 			MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_SPACE_CODE:
 				var action := await _press(menus.replay_focus)
@@ -388,9 +389,7 @@ func _draw(mark: int, cursor: int) -> void:
 
 ## A button's picture: lit (bon) or not (bof).
 func _button(i: int) -> void:
-	var off: Array = ["bof6", "bof5", "bof4", "bof3", "bof2", "bof1", "bof0"]
-	var on: Array = ["bon6", "bon5", "bon4", "bon3", "bon2", "bon1", "bof0"]
-	_put(on[i] if i == _lit else off[i])
+	_put(BUTTONS_ON[i] if i == _lit else BUTTONS_OFF[i])
 
 
 func _focus_frame() -> void:
@@ -515,7 +514,7 @@ func _load() -> bool:
 		_layout()
 		await menus.replay_refused(replay)
 		replay = null
-	if replay != null and await menus.start_refused(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else ""):
+	if replay != null and await menus.start_refused(replay.player_car, replay.track, replay.opponent_car_or_none()):
 		_clear_view_rows()
 		_layout()
 		replay = null

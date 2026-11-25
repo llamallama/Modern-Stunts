@@ -20,8 +20,7 @@ const HIGHSCORE_FPS := 20
 
 var screen: MenuScreen
 var menus: Menus
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 
 
 func _init(owner: Menus) -> void:
@@ -63,15 +62,13 @@ func run(config: Dictionary, entry := 0) -> void:
 				wnd.text(fontn, best[i], ENTRY_COLUMNS[i], 0x1E, 0)
 		for i in 3:
 			CarMenu.draw_button(wnd, screen.font, Menus.text(tedit, BUTTON_TEXTS[i]) if tedit != null else "", BUTTON_LEFT[i], 0xAC, 0x5E, 0x18, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-		_blink_time = 0
-		_blink_colour = 0
+		_blink.reset()
 		while true:
 			if drawn != selected:
 				drawn = selected
 				await screen.blit_to_video(wnd, first_blit)
 				first_blit = -2
-				_blink_time = 0  # sub_29772
-				_blink_colour = 0
+				_blink.reset()  # sub_29772
 				menus.idle_counter = 0
 			var delta := _blink_frame(selected)
 			await screen.frame()
@@ -164,17 +161,11 @@ static func _cstr(b: PackedByteArray, offset: int) -> String:
 
 
 static func _centre(font: GameFont, s: String) -> int:
-	return Dialog._trunc_half(320 - font.text_width(s))
+	return Dialog.trunc_half(320 - font.text_width(s))
 
 
 ## mouse_timer_sprite_unk on the track menu's buttons.
 func _blink_frame(selected: int) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
-	return delta
+	return _blink.frame(
+		screen, BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected]
+	)

@@ -94,7 +94,7 @@ func columns(row: int) -> PackedStringArray:
 ## 7 rows in FONTN from 0x19, 10 apart, the new one in dialogarg2.
 func draw_table(b: Bitmap8, font: GameFont, fontn: GameFont, main_res: ResFile, track: String) -> void:
 	var title := Menus.text(main_res, "hs1") + " '" + track + "'"
-	Menus.draw_outlined(b, font, title, Dialog._trunc_half(320 - font.text_width(title)), 5, Dialog.DIALOG_FNT_COLOUR, 0)
+	Menus.draw_outlined(b, font, title, Dialog.trunc_half(320 - font.text_width(title)), 5, Dialog.DIALOG_FNT_COLOUR, 0)
 	var heads := ["hs2", "hs3", "hs5", "hs4"]
 	for i in 4:
 		Menus.draw_outlined(b, font, Menus.text(main_res, heads[i]), COLUMNS[i], 0x0F, Dialog.DIALOG_FNT_COLOUR, 0)

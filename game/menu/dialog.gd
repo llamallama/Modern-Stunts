@@ -32,9 +32,9 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 			buf.append(c)
 	w = (w + 24) & ~7
 	if x == -1:
-		x = _trunc_half(320 - w) & ~7
+		x = trunc_half(320 - w) & ~7
 	if y == -1:
-		y = _trunc_half(200 - h)
+		y = trunc_half(200 - h)
 	var left := x
 	var right := x + w
 	var top := y - 8
@@ -228,7 +228,7 @@ static func _lower(c: int) -> int:
 
 
 ## cwd, sub ax, dx, sar ax, 1: half, rounded toward zero.
-static func _trunc_half(v: int) -> int:
+static func trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 

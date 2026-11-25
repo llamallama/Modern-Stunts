@@ -55,6 +55,11 @@ static func find_sidecar(path: String) -> String:
 	return SidecarText.find_beside(sidecar_path(path))
 
 
+## The opponent's car id, empty when the replay has no opponent.
+func opponent_car_or_none() -> String:
+	return opponent_car if opponent != 0 else ""
+
+
 ## The sidecar beside `path` into plugins, options, action_names and bits.
 func read_sidecar(path: String) -> void:
 	var file := find_sidecar(path)

@@ -107,7 +107,7 @@ func _draw_back(misc: ResFile) -> void:
 	video.clear(BACK_COLOUR)
 	for line in [["gstu", 6], ["gver", 0x10]]:
 		var text := _chunk_text(misc, line[0])
-		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
+		Menus.draw_shadowed(video, screen.font, text, Dialog.trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 
 
 ## The dialog's text: mop's up to its first button, then each shown button
@@ -150,7 +150,7 @@ func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
 	if text == plain:
 		return -1
-	var y := Dialog._trunc_half(200 - Dialog.box_height(screen.font, plain))
+	var y := Dialog.trunc_half(200 - Dialog.box_height(screen.font, plain))
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
 

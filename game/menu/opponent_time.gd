@@ -25,7 +25,7 @@ static func run(screen: MenuScreen, data_dir: String, view: TrackView) -> void:
 			if si == fps:
 				si = 0
 				var text := GameFont.format_time(race.state.game_frame + race.state.elapsed_time1, fps, true)
-				screen.video.text(screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), fields[1], Dialog.DIALOG_FNT_COLOUR, Dialog.BACK_COLOUR)
+				screen.video.text(screen.font, text, Dialog.trunc_half(320 - screen.font.text_width(text)), fields[1], Dialog.DIALOG_FNT_COLOUR, Dialog.BACK_COLOUR)
 			if race.opponent.crash_state != 0 or race.state.game_frame + race.state.elapsed_time1 == limit:
 				return
 		await screen.frame()
