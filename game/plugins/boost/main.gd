@@ -38,6 +38,17 @@ const SHAKE := 0.004
 const FOV_WIDEN := 0.15
 const BLUR := 0.08
 const FLASH_FADE := 2.5
+## Design choices for the meter bar: its size and distance from the corner as
+## shares of the overlay's height, and the height that gives a 1 pixel border.
+const BAR_SIZE := Vector2(0.22, 0.03)
+const BAR_MARGIN := 0.025
+const BORDER_PER_HEIGHT := 864.0
+## Design choices for the shake: each axis is two sines at these rates (rad/s).
+const SHAKE_PITCH_RATES := Vector2(47.0, 29.0)
+const SHAKE_YAW_RATES := Vector2(53.0, 31.0)
+## Design choices: the yaw sine's phase, and the second sine's share of each.
+const SHAKE_YAW_PHASE := 1.7
+const SHAKE_SECOND_SHARE := 0.5
 const BLUR_PASS := "boost.blur"
 const BLUR_SHADER := """
 shader_type canvas_item;
@@ -124,13 +135,12 @@ var _bars := [[], []]
 ## Per seat: last rumble pulse (ticks msec, -1 none); frame time last seen.
 var _rumbled := [-1, -1]
 var _last_time := [-1.0, -1.0]
-## Per seat: kick end (ms), eased boost, flash, last meter, camera state, last
-## picture's process frame; each car's CarData (sim_reset).
+## Per seat: kick end (ms), eased boost, flash, last meter, last picture's
+## process frame; each car's CarData (sim_reset).
 var _kick_until := [0, 0]
 var _boost := [0.0, 0.0]
 var _flash := [0.0, 0.0]
 var _last_meter := [0, 0]
-var _lens := [{}, {}]
 var _seen_at := [-10, -10]
 ## What the blur material holds now, per seat; null before the first send.
 var _sent_rect := [null, null]
@@ -157,7 +167,7 @@ func _plugin_loaded() -> void:
 	_sent_strength = [null, null]
 	_blur.shader = shader
 	game.views.add_pass(BLUR_PASS, _blur, 0, info.id, ViewRegistry.SCOPE_RACE)
-	game.views.replace("dashboard", _make_dashboard, info.id)
+	set_dashboard_base(_make_dashboard)
 
 
 func _plugin_unloading() -> void:
@@ -392,9 +402,9 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	var fill: ColorRect = bar[2]
 	var s := states[seat]
 	var h := overlay.size.y
-	var line := maxf(1.0, roundf(h / 864.0))
-	var size := Vector2(roundf(h * 0.22), roundf(h * 0.03))
-	var margin := roundf(h * 0.025)
+	var line := maxf(1.0, roundf(h / BORDER_PER_HEIGHT))
+	var size := (BAR_SIZE * h).round()
+	var margin := roundf(h * BAR_MARGIN)
 	rect.position = overlay.size - size - Vector2(margin, margin)
 	rect.size = size
 	back.position = Vector2(line, line)
@@ -412,42 +422,21 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	fill.color = (FILL_ON if s.boosting else FILL).lerp(Color.WHITE, _flash[seat])
 	rect.color = BORDER.lerp(Color.WHITE, _flash[seat])
 	var replaying := bool(frame.get("replaying", false))
-	_camera_effect(seat, frame.get("camera") as Camera3D, time)
 	_blur_effect(seat, overlay, 0.0 if replaying or bool(frame.get("dashboard", false)) else BLUR * float(_boost[seat]))
 	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
 
 
-## Shakes and widens the camera by the eased boost from its own state, taken
-## again whenever the game moved or set it since this changed it.
-func _camera_effect(seat: int, camera: Camera3D, time: float) -> void:
-	if camera == null or not is_instance_valid(camera):
-		return
-	var lens: Dictionary = _lens[seat]
-	if lens.get("camera") != camera:
-		lens = {"camera": camera}
-		_lens[seat] = lens
+## The camera_offset filter: shakes and widens the view by the eased boost.
+func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Dictionary:
 	var k := float(_boost[seat])
-	if not lens.has("xf_set") or not camera.transform.is_equal_approx(lens["xf_set"]):
-		lens["xf_base"] = camera.transform
-	var base: Transform3D = lens["xf_base"]
+	var time := float(frame["time"])
 	var a := SHAKE * k
-	var shake := Basis.from_euler(Vector3((sin(time * 47.0) + 0.5 * sin(time * 29.0)) * a, (sin(time * 53.0 + 1.7) + 0.5 * sin(time * 31.0)) * a, 0.0))
-	camera.transform = Transform3D(base.basis * shake, base.origin)
-	lens["xf_set"] = camera.transform
-	var widen := 1.0 + FOV_WIDEN * k
-	if camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		if not lens.has("fov_set") or not is_equal_approx(camera.fov, float(lens["fov_set"])):
-			lens["fov_base"] = camera.fov
-		var fov := minf(float(lens["fov_base"]) * widen, 170.0)
-		camera.fov = fov
-		lens["fov_set"] = camera.fov
-	elif camera.projection == Camera3D.PROJECTION_FRUSTUM:
-		if not lens.has("size_set") or not is_equal_approx(camera.size, float(lens["size_set"])):
-			lens["size_base"] = camera.size
-			lens["offset_base"] = camera.frustum_offset
-		camera.size = float(lens["size_base"]) * widen
-		camera.frustum_offset = (lens["offset_base"] as Vector2) * widen
-		lens["size_set"] = camera.size
+	var pitch := (sin(time * SHAKE_PITCH_RATES.x) + SHAKE_SECOND_SHARE * sin(time * SHAKE_PITCH_RATES.y)) * a
+	var yaw := (sin(time * SHAKE_YAW_RATES.x + SHAKE_YAW_PHASE) + SHAKE_SECOND_SHARE * sin(time * SHAKE_YAW_RATES.y)) * a
+	var out := offset.duplicate()
+	out["turn"] = Vector3(pitch, yaw, 0.0)
+	out["widen"] = 1.0 + FOV_WIDEN * k
+	return out
 
 
 ## The seat's blur; the other seat's drops to 0 once its view goes undrawn.
@@ -474,15 +463,9 @@ func _send_strength(seat: int, strength: float) -> void:
 		_sent_strength[seat] = strength
 
 
-## The "dashboard" entry: the game's Dashboard copied into a BoostDash.
-func _make_dashboard(car_dir: String, car_id: String, car: CarData, original: Callable) -> Dashboard:
-	var made: Dashboard = original.call(car_dir, car_id, car)
-	if made == null or made is BoostDash:
-		return made
+## A new BoostDash for the game's dashboard entry to fill.
+func _make_dashboard() -> Dashboard:
 	var dash := BoostDash.new()
-	for p in made.get_property_list():
-		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
-			dash.set(p.name, made.get(p.name))
 	dash.pegged = _pegged
 	return dash
 
@@ -504,29 +487,15 @@ func _rumble(seat: int, on: bool) -> void:
 	var now := Time.get_ticks_msec()
 	if on:
 		if int(_rumbled[seat]) < 0:
-			for d in _seat_devices(seat):
+			for d in pads.seat_devices(seat):
 				pads.rumble(KICK_WEAK, KICK_STRONG, RUMBLE_KICK / 1000.0, d)
 			_rumbled[seat] = now
 			_kick_until[seat] = now + RUMBLE_KICK
 		elif now >= int(_kick_until[seat]) and now - int(_rumbled[seat]) >= RUMBLE_REFRESH:
-			for d in _seat_devices(seat):
+			for d in pads.seat_devices(seat):
 				pads.rumble(RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS, d)
 			_rumbled[seat] = now
 	elif int(_rumbled[seat]) >= 0:
-		for d in _seat_devices(seat):
+		for d in pads.seat_devices(seat):
 			pads.stop_rumble(d)
 		_rumbled[seat] = -1
-
-
-## Seat 1's controllers are those whose race_accelerate is routed away.
-func _seat_devices(seat: int) -> Array[int]:
-	return _seat_of(Input.get_connected_joypads(), seat, game.input)
-
-
-static func _seat_of(devices: Array[int], seat: int, router: InputRouter) -> Array[int]:
-	var out: Array[int] = []
-	for d in devices:
-		var second: bool = router.routed_action("joy%d" % d, "race_accelerate") != "race_accelerate"
-		if second == (seat == 1):
-			out.append(d)
-	return out

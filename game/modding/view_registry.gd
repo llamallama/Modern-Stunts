@@ -44,7 +44,7 @@ static var current: ViewRegistry
 const ENTRIES := {
 	"sky_view": {"base": "SkyView", "args": "view: TrackView", "doc": "the horizon and clouds (skybox_op)"},
 	"hud": {"base": "Hud", "args": "view: TrackView", "doc": "the race's 2D overlay: dashboard picture, timer, texts, cracks, water, explosion"},
-	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "the cockpit's dashboard picture and the 3D view's rows it leaves (null: none)"},
+	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "the cockpit's dashboard picture and the 3D view's rows it leaves (null: none); set_dashboard_base makes it a subclass"},
 	"track_scenery": {"base": "TrackScenery", "args": "view: TrackView", "doc": "the track's shapes placed in the scene (the whole track drawing)"},
 	"car_view": {"base": "CarView", "args": "view: TrackView, index: int", "doc": "a race car's drawing (0 the player, 1 the opponent), placed at its interpolated pose each frame"},
 	"debris_view": {"base": "DebrisView", "args": "view: TrackView", "doc": "the pieces of a crashed car or a hit sign"},
@@ -75,6 +75,8 @@ var cameras: Array[Dictionary] = []
 var race_container := {}
 ## set_shading's {code, ground, owner}, {} without.
 var shading := {}
+## set_dashboard_base's {make, owner}, {} without.
+var dashboard_base := {}
 ## A race view applies the new stage to its drawings at once.
 signal shading_changed
 ## hash(bytes) -> [[bytes, image, owner, prepared: Image, false or null], ...]
@@ -92,7 +94,7 @@ func _init() -> void:
 	_defaults = {
 		"sky_view": func(view: TrackView) -> SkyView: return SkyView.new(view),
 		"hud": func(view: TrackView) -> Hud: return Hud.new(view),
-		"dashboard": func(car_dir: String, car_id: String, car: CarData) -> Dashboard: return Dashboard.load_for(car_dir, car_id, car),
+		"dashboard": func(car_dir: String, car_id: String, car: CarData) -> Dashboard: return Dashboard.load_for(car_dir, car_id, car, _blank_dashboard()),
 		"track_scenery": func(view: TrackView) -> TrackScenery: return TrackScenery.new(view),
 		"car_view": func(_view: TrackView, _index: int) -> CarView: return CarView.new(),
 		"debris_view": func(_view: TrackView) -> DebrisView: return DebrisView.new(),
@@ -146,6 +148,8 @@ func remove_owner(owner: String) -> void:
 	if race_container.get("owner", "") == owner:
 		race_container = {}
 	remove_shading(owner)
+	if dashboard_base.get("owner", "") == owner:
+		dashboard_base = {}
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
 	if passes.size() != before:
@@ -356,6 +360,29 @@ func remove_shading(owner: String) -> void:
 	if shading.get("owner", "") == owner:
 		shading = {}
 		shading_changed.emit()
+
+
+## `make`() -> a Dashboard (a subclass of your own) that the game's dashboard
+## entry fills in place of a new Dashboard; Callable() lets it go. False, with
+## a warning, while another plugin has it.
+func set_dashboard_base(make: Callable, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not dashboard_base.is_empty() and dashboard_base["owner"] != owner:
+		push_warning("%sthe dashboard base is %s's already; not taken." % [PluginHost.tag(owner), dashboard_base["owner"]])
+		return false
+	dashboard_base = {} if not make.is_valid() else {"make": make, "owner": owner}
+	return true
+
+
+## The Dashboard that the game's entry fills: the plugin's base, else null.
+func _blank_dashboard() -> Dashboard:
+	if dashboard_base.is_empty():
+		return null
+	var made: Variant = PluginHost.call_as(dashboard_base["owner"], dashboard_base["make"])
+	if made is Dashboard:
+		return made
+	push_warning("%sthe dashboard base made no Dashboard; the game's own used." % PluginHost.tag(str(dashboard_base["owner"])))
+	return null
 
 
 ## The container's Control for `view`, null to put the view in the window alone.

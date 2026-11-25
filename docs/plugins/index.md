@@ -71,11 +71,11 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | Plugin | Uses |
 |---|---|
 | `split_screen` | The opponent driver, a race container, seat views, binding pages |
-| `boost` | Sim routines, overlays, a post-process pass, a dashboard wrap, rumble |
+| `boost` | Sim routines, overlays, a post-process pass, the camera offset, a dashboard base, rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, per-car engine and brake scales, the `race_input` filter, `takes_over` |
 | `wide_dash` | Overlays, Display Options entries |
 | `minimap` | Overlays per seat view, the frame's path, options |
-| `quiet_intro` | A game file patched from code, the menu song hook |
+| `quiet_intro` | A game file patched from code, with the menu song played again |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
 | `path_indicator` | The frame's path and progress, a tile's drawings, plugin nodes in the race's scene |
 | `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches, and the frame's ground |

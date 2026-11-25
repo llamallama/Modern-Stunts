@@ -110,6 +110,12 @@ The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when
 
 The race views put in the window by `make`(view: TrackView) -> a Control holding it, or null for the view alone.
 
+## set_dashboard_base
+
+`func set_dashboard_base(make: Callable) -> bool`
+
+The dashboard the game builds is `make`() -> a Dashboard of your own subclass, which the game's dashboard entry fills; Callable() lets it go.
+
 ## set_shading
 
 `func set_shading(stage: Dictionary) -> bool`

@@ -116,5 +116,6 @@ func _menu_song(song: Dictionary) -> Dictionary:
 
 A key that the result leaves out keeps its value. `game.sounds.set_song_volume(volume_db)` changes
 the volume of a stream that plays as the menu song. It does nothing to the card's own song. When a plugin with this hook is switched on or off,
-the menu song starts again, so the player hears the change at once. `game/plugins/quiet_intro/` joins
-the hook only for that restart.
+the menu song starts again, so the player hears the change at once. The song also starts again when
+a plugin that loads, unloads or fails has a game file layer with the playing song's `.KMS` file.
+`game/plugins/quiet_intro/` patches `SKIDTITL.KMS` this way and joins no hook.

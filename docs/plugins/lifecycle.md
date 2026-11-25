@@ -154,7 +154,8 @@ The Plugins page switches a plugin at once (`PluginHost.switch`) and saves the s
    switched on live comes last in load order, and its hooks run after the others' of the same order.
 3. It runs the plugin's `menus_ready` callable with the menus that are already there.
 4. If the plugin brings the sound card that the settings name, the game switches to that card. If
-   the plugin joined `menu_song`, the menu song starts again through it.
+   the plugin joined `menu_song` or has a game file layer with the playing menu song's `.KMS` file,
+   the menu song starts again.
 
 ### Switching off
 

@@ -96,8 +96,8 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and tick values on 63 per-tick bits, recorded in replays; input hooks and filters
   - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
-  - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
-  - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered
+  - Views: renderers, HUD, dashboard (also a subclass of it), scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
+  - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered; a turn and widening added to each view's camera
   - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
   - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, the menu song filter
   - Simulation plugins: tick hooks, every ported car routine replaceable or wrappable, car data and track point filters
