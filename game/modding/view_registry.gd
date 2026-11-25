@@ -10,7 +10,8 @@ const SCOPE_BOTH := "both"
 const SCOPE_RACE := "race"
 const SCOPE_MENUS := "menus"
 const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
-## Render layers (1 to 20) of the race's drawings; cameras see them all, and
+## Render layers (1 to 20) of the race's drawings; race cameras see all but
+## LAYER_DEPTH, and
 ## plugin nodes stay on layer 1.
 const LAYER_TRACK := 2
 ## Car 0's drawing with its wheels and lines; car 1 is on the next layer.

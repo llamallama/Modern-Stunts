@@ -128,7 +128,8 @@ vec3 depth_colour(vec3 world, vec2 range) {
 int map_test(sampler2D map, mat4 from, vec2 texel, vec2 range, vec3 world, vec3 facing) {
 	if (texel.y < 0.5)
 		return -1;
-	vec3 p = world + facing * texel.x * {offset};
+	// a point with no face of its own looks up from towards the sun
+	vec3 p = world + (dot(facing, facing) > 0.0 ? facing : TO_SUN) * texel.x * {offset};
 	vec2 uv = (from * vec4(p, 1.0)).xy;
 	if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0)
 		return -1;

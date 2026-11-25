@@ -15,8 +15,6 @@ var _staged := false
 ## Per seat: the rig of that race view, and the view's plugin root.
 var _rigs: Array = [null, null]
 var _roots: Array = [null, null]
-## Read at the first race, when the game folder is known.
-var _palette := PackedColorArray()
 var _table := ImageTexture.new()
 ## ShapeMesh.plugin_colors when the table was built; null before.
 var _table_extras: Variant = null
@@ -28,9 +26,7 @@ func _plugin_loaded() -> void:
 	_rig_script = load(path("shadow_rig.gd"))
 	_casters_script = load(path("track_casters.gd"))
 	_add_globals()
-	_staged = set_shading({"code": _stage.code(), "ground": true})
-	if not _staged:
-		log_warning("another plugin shades the drawings: no shadows")
+	_take_stage()
 
 
 func _plugin_unloading() -> void:
@@ -50,13 +46,16 @@ func _seat_frame(frame: Dictionary) -> void:
 
 
 func _draw(frame: Dictionary) -> void:
-	if not _staged:
-		return
 	var seat: int = frame["seat"]
 	if not is_instance_valid(_roots[seat]) or frame["root"] != _roots[seat]:
 		_drop_rig(seat)
-		if not _palette_ready():
+		# another plugin may have let the stage go since
+		if not _staged:
+			_take_stage()
+		if not _staged:
 			return
+		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
+			_build_table(frame["palette"])
 		_roots[seat] = frame["root"]
 		_rigs[seat] = _rig_script.new(_stage, _shadow_map, frame)
 		if seat == 0:
@@ -89,43 +88,21 @@ func _drop_rig(seat: int) -> void:
 	_roots[seat] = null
 
 
-## The shadow colour table for the palette and the plugins' paints now; false,
-## with the stage taken out, when the game files have no palette.
-func _palette_ready() -> bool:
-	if _palette.is_empty():
-		_palette = _read_palette()
-		if _palette.is_empty():
-			log_error("SDMAIN.PVS has no palette (chunk !pal): no shadows")
-			remove_shading()
-			_staged = false
-			return false
-	if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
-		_build_table()
-	return true
-
-
-## 256 colours of 6-bit VGA levels after a 16-byte header.
-func _read_palette() -> PackedColorArray:
-	var res := game_res("SDMAIN.PVS")
-	if res == null or not res.chunks.has("!pal") or (res.chunks["!pal"] as PackedByteArray).size() < 16 + 768:
-		return PackedColorArray()
-	var bytes: PackedByteArray = res.chunks["!pal"]
-	var out := PackedColorArray()
-	for i in 256:
-		var at := 16 + i * 3
-		out.append(Color(bytes[at] / 63.0, bytes[at + 1] / 63.0, bytes[at + 2] / 63.0))
-	return out
+func _take_stage() -> void:
+	_staged = set_shading({"code": _stage.code(), "ground": true})
+	if not _staged:
+		log_warning("another plugin shades the drawings: no shadows")
 
 
 ## Each drawn colour's cell, by its 6-bit RGB, holds the palette colour nearest
 ## to it times SHADE; 64 slices of 64x64 by blue, eight to a row.
-func _build_table() -> void:
+func _build_table(palette: PackedColorArray) -> void:
 	var image := Image.create(512, 512, false, Image.FORMAT_RGBAF)
-	var colours := Array(_palette) + ShapeMesh.plugin_colors.values()
+	var colours := Array(palette) + ShapeMesh.plugin_colors.values()
 	for colour: Color in colours:
 		var target: Color = colour * float(_stage.SHADE)
-		var best := _palette[0]
-		for p in _palette:
+		var best := palette[0]
+		for p in palette:
 			if _distance(p, target) < _distance(best, target):
 				best = p
 		var r := roundi(colour.r * 63.0)

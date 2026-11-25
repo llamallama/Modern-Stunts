@@ -195,7 +195,7 @@ func frame(keep := true) -> Dictionary:
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": _view.moving_drawings(), "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "steering_wheel": _steering_wheel(),
+		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": _view.moving_drawings(), "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

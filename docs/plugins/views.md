@@ -261,6 +261,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `track_changes` | How many times a sign has fallen or stood up again. A change means the track's drawings changed |
 | `track_drawings` | Every drawing of the track: terrain, fences, elements and signs. Each read-only Dictionary has `node`, `shape_name`, `shape`, `paint`, `animated` (its drawing changes as it turns) and `sign` (the sign's index, -1 for others) |
 | `animated_paint` | The paint that the animated elements show now, one of `TrackScenery.ANIMATED_PAINT` |
+| `palette` | The game's 256 colours (`SDMAIN.PVS`, chunk `!pal`) that the drawings use |
 | `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
 
 `time` is never the wall clock. It stands while the race stands, and it goes back when a replay
@@ -389,7 +390,9 @@ use only what both kinds of shader have. The clouds never take the stage.
 
 ### Render layers and depth cameras
 
-Each kind of drawing is on its own render layer. The race's camera sees them all.
+Each kind of drawing is on its own render layer. The race's camera sees every layer but
+`LAYER_DEPTH`. A camera of your own that draws the race must also leave `LAYER_DEPTH` out of its
+`cull_mask`, or the drawings write depth colours for it.
 
 | Layer | Drawings |
 |---|---|

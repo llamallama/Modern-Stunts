@@ -6,11 +6,7 @@ extends RefCounted
 var name: String
 var viewport: SubViewport
 var camera: Camera3D
-## The last drawing's axes (z towards the sun), centre in those axes' x and
-## y, width, texture side and texel size; side 0 before the first.
-var axes := Basis()
-var centre := Vector2.ZERO
-var extent := 0.0
+## The last drawing's texture side and texel size; side 0 before the first.
 var side := 0
 var texel := 0.0
 ## False once what the map draws has changed since it was drawn.
@@ -43,9 +39,6 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 ## Draws the map once, `map_side` texels across `width`, centred on `at` in
 ## `basis`' x and y, seeing from `top` to `bottom` along its z.
 func draw(basis: Basis, at: Vector2, width: float, map_side: int, top: float, bottom: float) -> void:
-	axes = basis
-	centre = at
-	extent = width
 	texel = width / map_side
 	if map_side != side:
 		side = map_side
@@ -66,22 +59,6 @@ func draw(basis: Basis, at: Vector2, width: float, map_side: int, top: float, bo
 func hide() -> void:
 	RenderingServer.global_shader_parameter_set(name + "_texel", Vector2.ZERO)
 	current = false
-
-
-## `point` in the drawn map's axes: x and y across it, z towards the sun.
-func local(point: Vector3) -> Vector3:
-	return Vector3(point.dot(axes.x), point.dot(axes.y), point.dot(axes.z))
-
-
-## Whether the map is current and `points` (in its axes) all lie inside it.
-func holds(points: PackedVector3Array) -> bool:
-	if not current:
-		return false
-	var half := extent * 0.5
-	for p in points:
-		if absf(p.x - centre.x) > half or absf(p.y - centre.y) > half:
-			return false
-	return true
 
 
 ## Its viewport may have gone already, with its race view.

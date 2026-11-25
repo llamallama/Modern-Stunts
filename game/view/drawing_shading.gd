@@ -43,8 +43,9 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append("\tif (%s) {" % depth_test)
 			lines.append("\t\tALBEDO = stage_depth(shade_world);")
 			lines.append("\t} else {")
-		elif line.strip_edges() == END:
+			# derivatives are read before any discard can stop a neighbour
 			lines.append(_facing(kind))
+		elif line.strip_edges() == END:
 			lines.append("\tALBEDO = stage_shade(ALBEDO, shade_world, facing);")
 			lines.append("\t}")
 		else:
