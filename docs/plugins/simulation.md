@@ -302,7 +302,7 @@ To make a car skid, lower its grip, so that it slides when it turns. Do not fake
 `car.steer_pull(steer_input)` gives the step that the wheel takes in one tick towards the pressed
 side (`steer_input` 1 right, 2 left). It is four times as big while the wheel is on the other side
 of the centre. `car.steer_clamp(step)` limits a step to the most that the wheel moves in one tick at
-the race's frame rate. `update_car_speed`'s steering routine takes its step with these two. A plugin
+the race's frame rate. `upd_statef20_from_steer_input` takes its step with these two. A plugin
 that steers by other means, such as a stick, takes the same steps (`game/plugins/analog_controls/`).
 
 `race.state.eval_replay` is true while the replay that the evaluation screen offers plays. The

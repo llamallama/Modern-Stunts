@@ -270,9 +270,8 @@ static func new_car_rumble_state() -> Dictionary:
 	return {"landed_seen": -1, "thump": Vector2.ZERO}
 
 
-## This tick's [weak, strong] for `car`: walls, hard landings, sliding tyres
-## and rough ground, except the RUMBLE_KINDS in `off`, the strongest of each
-## motor. `state` is the car's new_car_rumble_state, kept between ticks.
+## This tick's [weak, strong] for `car`, the strongest of each motor, without
+## the RUMBLE_KINDS in `off`; `state` is its new_car_rumble_state.
 static func car_rumble(car: CarSim, off: Array, state: Dictionary) -> Vector2:
 	var landed: bool = car.landed_tick >= 0 and car.landed_tick != state["landed_seen"]
 	state["landed_seen"] = car.landed_tick

@@ -34,7 +34,7 @@ const HEAD_R := 0.22
 const NECK_HALF_WIDTH := 0.1
 const NECK_END := 0.64
 const SHOULDER_RADII := Vector2(0.46, 0.38)
-## The shoulders' squareness: exponents of the superellipse in x and y.
+## Design choice: the shoulders' squareness, the superellipse's exponents.
 const SHOULDER_POWERS := Vector2(4.0, 2.5)
 ## Screen pixels are this much taller than wide (320x200 on a 4:3 screen).
 const PIXEL_TALL := 1.2

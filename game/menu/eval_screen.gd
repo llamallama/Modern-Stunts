@@ -310,8 +310,7 @@ static func time_texts(t: Callable, fps: int, finish: int, penalty: int, suffix 
 
 
 ## The lines of average and top speed, impact and jumps, from the race's
-## statistics (trav_dist, impact_speed, top_speed, jump_count) and the frame
-## `end_frame` at which the car finished.
+## `stats` and the frame `end_frame` at which the car finished.
 static func stat_texts(t: Callable, end_frame: int, stats: Dictionary) -> Array[String]:
 	var average := 0
 	if end_frame != 0:
