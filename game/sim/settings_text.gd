@@ -57,9 +57,8 @@ var _ktags := PackedStringArray()
 var _vtags := PackedStringArray()
 
 
-## {section: {key: value}} in file order, a repeated key's last value winning;
-## null when unreadable, with the cause appended to `why`. A value that cannot
-## be read drops only its key.
+## {section: {key: value}} in file order, the last of a repeated key winning;
+## null when unreadable, its cause appended to `why`; a bad value drops its key.
 static func load(path: String, why: Array[String] = []) -> Variant:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
