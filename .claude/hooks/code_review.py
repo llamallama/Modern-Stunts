@@ -44,8 +44,10 @@ placed in core code (core may gain general plugin API); a comment that admits a 
 forced by a real engine limit still counts: name the limit.
 
 Not hacks: in view-only plugin code (a plugin whose plugin.cfg `layers` holds only `view`), a \
-named constant whose comment says it is a design choice, and sampling a query at a named \
-spacing."""
+named constant for a matter of taste, such as a distance, an angle or how quickly something \
+eases, whose comment says it is a design choice, and sampling a query at a named spacing. A \
+number that hides a bug, or is tuned to make a broken picture look right, is still a hack \
+whatever its comment says."""
 
 ANSWER = """Sort each finding as must fix or advice. Must fix: a bug (wrong behaviour, a crash, \
 broken determinism or replays) or a hack or workaround as defined above, that you confirmed. \
@@ -66,8 +68,9 @@ standard input. Judge only the lines it adds or changes.",
 Judge only the lines it adds or changes.",
 	"design": "You review a plan for a code change before any code is written. The plan is on \
 standard input. Judge the approach: would the code it describes break the rules below, and does \
-it rest on an engine or API fact it has not checked? Its Decisions section records choices the \
-user made: treat them as settled, and raise none of them as a finding.",
+it rest on an engine or API fact it has not checked? Its Decisions section records the user's \
+choices of taste and scope: do not reopen those, but flag a Decision that would break the rules, \
+and judge each Decision on what it does, not on its label.",
 }
 
 PROJECT = "Stunts Improved is a Godot 4.7 reimplementation of the game Stunts."
