@@ -15,7 +15,7 @@ const H3D_SHOWROOM_GROUND := 0.0
 const H3D_RACE_GROUND := -6.0
 
 ## Types 3 to 10 are polygons of that many corners.
-static func is_polygon(type: int) -> bool:
+static func _is_polygon(type: int) -> bool:
 	return type > PRIM_LINE and type < PRIM_SPHERE
 
 

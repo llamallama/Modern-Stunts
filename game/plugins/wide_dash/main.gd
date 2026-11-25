@@ -6,12 +6,11 @@ const ORDER := -100
 const SAMPLES := 4
 const DARKER := 0.35
 const MODES := {"Gradient": 0, "Repeat edges": 1, "Black bars": 2, "Full black bars": 3}
+const PARAMS := [&"rect", &"size", &"mode", &"fade"]
 const FADES := {"Darker": 0, "Black": 1, "Opposite edge": 2}
 ## Gradient: each row's edge colour (opaque pixels of its SAMPLES outer columns)
 ## fades to `fade`; a see-through edge pixel leaves its row see-through.
-const SHADER := """
-shader_type canvas_item;
-uniform sampler2D dash : filter_nearest;
+const SHADER_BODY := """uniform sampler2D dash : filter_nearest;
 uniform sampler2D palette : filter_nearest;
 uniform vec4 rect;
 uniform vec2 size;
@@ -90,6 +89,8 @@ class Sides:
 	var material: ShaderMaterial
 	var image: Image
 	var texture: ImageTexture
+	## The last rect, size, mode and fade sent to the material.
+	var params := []
 
 
 var _sides: Array[Sides] = [Sides.new(), Sides.new()]
@@ -150,10 +151,12 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 			s.material.set_shader_parameter("dash", s.texture)
 		else:
 			s.texture.update(s.image)
-	s.material.set_shader_parameter("rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-	s.material.set_shader_parameter("size", size)
-	s.material.set_shader_parameter("mode", MODES[method])
-	s.material.set_shader_parameter("fade", FADES.get(str(get_option("fade")), 0))
+	var params := [Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y), size,
+		MODES[method], FADES.get(str(get_option("fade")), 0)]
+	if params != s.params:
+		for i in PARAMS.size():
+			s.material.set_shader_parameter(PARAMS[i], params[i])
+		s.params = params
 	s.rect.visible = true
 
 
@@ -176,7 +179,7 @@ static func _constants() -> String:
 
 func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	var shader := Shader.new()
-	shader.code = SHADER.replace("shader_type canvas_item;\n", "shader_type canvas_item;\n" + _constants())
+	shader.code = "\nshader_type canvas_item;\n" + _constants() + SHADER_BODY
 	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
 		palette.set_pixel(i, 0, view.data.palette[i])
@@ -192,6 +195,7 @@ func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	(frame["overlay"] as Callable).call(ORDER).add_child(s.rect)
 	s.image = null
 	s.texture = null
+	s.params = []
 
 
 ## The Hud's dashboard sprite widened to the window; the Hud recentres it each
@@ -210,4 +214,5 @@ static func _drop(s: Sides) -> void:
 	s.material = null
 	s.image = null
 	s.texture = null
+	s.params = []
 	s.view_id = 0

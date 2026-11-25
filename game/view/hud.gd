@@ -269,7 +269,7 @@ func _car_screen_rect(car_view: CarView) -> Rect2i:
 	var hi := Vector2i(-1, -1)
 	for prim in car_view.shape.prims:
 		var is_wheel: bool = prim.type == StuntsShape.PRIM_WHEEL
-		if not is_wheel and not StuntsShape.is_polygon(prim.type):
+		if not is_wheel and not StuntsShape._is_polygon(prim.type):
 			continue
 		var pts: Array[Vector2i] = []
 		var behind := false

@@ -231,7 +231,7 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 	var best_normal := Vector3.ZERO
 	var best_point := Vector3.ZERO
 	for prim in shape.prims:
-		if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+		if not StuntsShape._is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 			continue
 		var base := PackedVector3Array()
 		for idx in prim.indices:
@@ -348,7 +348,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 	var parent := []
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
-		var polygon: bool = StuntsShape.is_polygon(prim.type)
+		var polygon: bool = StuntsShape._is_polygon(prim.type)
 		var zbias: bool = (prim.flags & StuntsShape.PRIM_FLAG_ZBIAS) != 0
 		var poly := PackedVector3Array()
 		if polygon:
