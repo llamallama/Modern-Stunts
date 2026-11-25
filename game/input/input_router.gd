@@ -26,12 +26,12 @@ const CONTEXTS := {
 	"track editor": ["editor", "window", "plugin"],
 }
 const ACTIONS := {
-	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
-	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": 0x02},
-	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": 0x08},
-	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": 0x04},
-	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": 0x10},
-	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": 0x20},
+	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": CarSim.INPUT_ACCELERATE},
+	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": CarSim.INPUT_BRAKE},
+	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": CarSim.INPUT_STEER_LEFT},
+	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": CarSim.INPUT_STEER_RIGHT},
+	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": CarSim.INPUT_SHIFT_UP},
+	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": CarSim.INPUT_SHIFT_DOWN},
 	"race_escape": {"group": "race", "label": "End the drive", "keys": ["Escape"], "code": 0x1B},
 	"camera_cycle": {"group": "camera", "label": "Next camera", "keys": ["C"], "code": 0x63},
 	"camera_dashboard": {"group": "camera", "label": "Dashboard", "keys": ["D"], "code": 0x64},
@@ -105,7 +105,7 @@ var host: PluginHost
 var menus_on := false
 ## Looked up in order; the editor puts "editor" first, the replay panel
 ## "camera" and "replay".
-var menu_groups := PackedStringArray(["menu"])
+var menu_groups := PackedStringArray(MENU_GROUPS)
 ## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
 ## With its modifiers, for a page that waits for a key to bind.
@@ -232,14 +232,6 @@ func unroute_source(source: String) -> void:
 		release_source(source)
 
 
-## Then the Controls pages call the player's own page Player 1 controls.
-func has_mirrors() -> bool:
-	for action: String in order:
-		if is_mirror(action):
-			return true
-	return false
-
-
 ## The action a mirror copies, else itself: its group says where it is read.
 func _context_action(action: String) -> String:
 	var of := str(actions[action].get("mirrors", ""))
@@ -299,10 +291,6 @@ func remove_tick_value(value_name: String) -> void:
 			plugin_actions[bit] = ""
 	_tick_values.erase(value_name)
 	_trim_plugin_actions()
-
-
-func has_tick_value(value_name: String) -> bool:
-	return _tick_values.has(value_name)
 
 
 ## Masked to its width; for the ticks from now on.
@@ -539,9 +527,9 @@ func _race_code_matches(event: InputEventKey, action: String) -> bool:
 ## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
 func race_input() -> int:
 	var input := 0
-	for action in ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down"]:
-		if held(action):
-			input |= int(actions[action]["bit"])
+	for action: String in ACTIONS:
+		if ACTIONS[action].has("bit") and held(action):
+			input |= int(ACTIONS[action]["bit"])
 	return input
 
 

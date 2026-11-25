@@ -40,12 +40,17 @@ func _add_zone(menus: Menus, player: int, option: String, what: String, part: St
 		"label": func() -> String: return "%s dead zone: %d%%" % [what, dead_zone(option)],
 		"greyed": func() -> bool: return not get_option(part),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_option(option, (dead_zone(option) + 5) % 55)
+			var spec := info.option_spec(option)
+			var low := int(spec.get("min", 0))
+			var step := int(spec.get("step", 5))
+			var span := int(spec.get("max", 50)) - low + step
+			set_option(option, low + (dead_zone(option) - low + step) % span)
 			return null})
 
 
 func dead_zone(option: String) -> int:
-	return clampi(int(get_option(option)), 0, 50)
+	var spec := info.option_spec(option)
+	return clampi(int(get_option(option)), int(spec.get("min", 0)), int(spec.get("max", 50)))
 
 
 ## Tick values: steering 128 + the stick (-127 to 127), each pedal how far down
@@ -114,8 +119,8 @@ func _tick_value(names: Array, width: int, car: CarSim) -> int:
 	return game.input.tick_value(names[1 if car.is_opponent else 0], width, car.state.plugin_bits)
 
 
-## Steps the wheel to the target as a held key does (SteerTable, x4 across the
-## centre, same clamps); no stick leaves the tick to the original.
+## Steps the wheel to the target as a held key does (CarSim.steer_pull and
+## steer_clamp); no stick leaves the tick to the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
 	var raw := _tick_value(STEER, STEER_BITS, car) if _human(car) else 0
 	if raw == 0 or raw == 128:
@@ -125,12 +130,7 @@ func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
 	var di := car.steering_angle
 	if di == target:
 		return
-	var ten := car.state.fps == 10
-	var table: Array[int] = SteerTable.TABLE_10 if ten else SteerTable.TABLE
-	var si: int = table[((car.speed2 >> 10) & 0xFC) + (1 if target > di else 2)]
-	if (si > 0 and di < -1) or (si < 0 and di > 1):
-		si <<= 2
-	si = clampi(si, -0xA0, 0xA0) if ten else clampi(si, -0x50, 0x50)
+	var si := car.steer_clamp(car.steer_pull(1 if target > di else 2))
 	di = mini(di + si, target) if si > 0 else maxi(di + si, target)
 	car.steering_angle = clampi(di, -0xF0, 0xF0)
 

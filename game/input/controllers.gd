@@ -289,9 +289,16 @@ func _car_rumble(car: CarSim) -> Vector2:
 ## Player 1's controllers, the one used last alone if it is one; never one
 ## routed to another player's actions (InputRouter.route_source).
 func player_devices() -> Array:
-	var own := _devices.keys().filter(func(d: int) -> bool:
-		return input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate")
+	var own := seat_devices(0)
 	return [last_device] if own.has(last_device) else own
+
+
+## Seat 0's controllers are those whose race_accelerate is routed to it, seat
+## 1's the others (InputRouter.route_source).
+func seat_devices(seat: int) -> Array:
+	return _devices.keys().filter(func(d: int) -> bool:
+		var own := input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate"
+		return own == (seat == 0))
 
 
 func _save(key: String, value: Variant) -> void:
@@ -581,8 +588,6 @@ func _connect(device: int) -> void:
 	var mapping := str(entry.get("mapping", ""))
 	if mapping != "" and not Input.is_joy_known(device):
 		Input.add_joy_mapping("%s,%s,%s" % [guid, entry.get("name", "Controller"), mapping], true)
-		if entry.has("placeholder"):
-			push_warning("[controllers] controller %d (%s): its mapping is a placeholder, see controllers.json" % [device, entry.get("name", "")])
 	print("[controllers] controller %d: %s as %s (GUID %s, USB %04x:%04x)" % [device, Input.get_joy_name(device), entry.get("name", "?"), guid, ids.x, ids.y])
 	_devices[device] = {"entry": entry, "bindings": {}, "by_binding": {}, "state": {}, "timer": {}, "armed": {}}
 	_rebuild_device(device)

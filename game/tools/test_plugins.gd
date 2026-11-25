@@ -57,6 +57,8 @@ func _run() -> void:
 	await _check_lost_rules()
 	_check_boost_once()
 	_check_circle()
+	_check_input_tables()
+	_check_steer_step()
 	await _check_stand_ins()
 	finish(1 if _bad else 0)
 
@@ -692,6 +694,57 @@ func _check_boost_once() -> void:
 	_expect(state.get("meter") == 0, "boost: a respawn in the air is no landing (meter %d)" % state.get("meter"))
 	if plugin is Node:
 		(plugin as Node).free()
+
+
+## The pad name lists agree, plugin bits are reused, and modified keys keep the
+## original's codes.
+func _check_input_tables() -> void:
+	_expect(InputRouter.PAD_BUTTONS == Controllers.PAD.keys(), "input: PAD_BUTTONS are PAD's keys, in order")
+	var names: Array = Controllers.BUTTONS.keys()
+	for axis: String in ["leftx", "lefty", "rightx", "righty"]:
+		names.append_array([axis + "-", axis + "+"])
+	names.append_array(["lefttrigger", "righttrigger"])
+	_expect(Controllers.BINDING_NAMES == names, "input: BINDING_NAMES are the buttons, signed axes and triggers")
+	var router := InputRouter.new(_game.settings)
+	var added := router.add_tick_value("t.a", 3) and router.add_tick_value("t.b", 2)
+	var b_slot := router.plugin_actions.find("t.b#0")
+	router.remove_tick_value("t.a")
+	added = router.add_tick_value("t.c", 3) and added
+	var bits := 0
+	for i in 3:
+		if (5 >> i) & 1 != 0:
+			bits |= 1 << router.plugin_actions.find("t.c#%d" % i)
+	_expect(added and router.tick_value("t.c", 3, bits) == 5 and router.tick_value("t.b", 2, bits) == 0
+		and router.plugin_actions.find("t.b#0") == b_slot and router.plugin_actions.find("t.c#0") < b_slot,
+		"input: a removed tick value's bits are reused and each value reads back")
+	var keys := {}
+	for key: Array in [[KEY_ESCAPE, 0, 0], [KEY_C, 0x63, 0], [KEY_C, 0x43, KEY_MASK_SHIFT], [KEY_C, 0x03, KEY_MASK_CTRL]]:
+		var event := InputEventKey.new()
+		event.pressed = true
+		event.keycode = key[0]
+		event.unicode = key[1]
+		event.shift_pressed = key[2] == KEY_MASK_SHIFT
+		event.ctrl_pressed = key[2] == KEY_MASK_CTRL
+		keys[key] = router.key_action(event)
+	var got := keys.values()
+	_expect(got == ["race_escape", "camera_cycle", "camera_cycle", ""], "input: Esc, c and Shift+C act, Ctrl+C does not: %s" % [got])
+	router.free()
+
+
+## A held key steps the wheel by steer_pull and steer_clamp, as the stick does.
+func _check_steer_step() -> void:
+	var car := _default_race().player
+	var same := true
+	for speed in [0, 0x4000, 0x8000, 0xF000]:
+		for angle in [-200, -5, 0, 100]:
+			for side in [1, 2]:
+				car.speed2 = speed
+				car.steering_angle = angle
+				var pull := car.steer_pull(side)
+				var want := clampi(angle + car.steer_clamp(pull), -0xF0, 0xF0)
+				car._update_steering(side)
+				same = same and (pull == 0 or car.steering_angle == want)
+	_expect(same, "steering: _update_steering steps by steer_pull and steer_clamp")
 
 
 ## Circle (pad b) by default: Next camera in a race, Back on the replay panel,

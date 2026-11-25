@@ -1,14 +1,13 @@
 class_name PadBindings
-extends BindingSource
-## The Controls pages' source for controller buttons and stick directions, named
-## as the first connected controller names them; mirror actions excluded.
+extends RefCounted
+## PlayerBindings' controller half: buttons and stick directions, named as the
+## first connected controller names them; mirror actions excluded.
 
 var plugin: Controllers
 
 
 func _init(owner: Controllers) -> void:
 	plugin = owner
-	title = "Controller buttons"
 
 
 func bound(action: String) -> Array:
@@ -29,15 +28,6 @@ func remove(action: String, binding: String) -> void:
 		plugin.toggle_binding(action, binding, _entry())
 
 
-## Mirrors (another player's copies of an action) have a page of their own.
-func actions_in(group: String) -> PackedStringArray:
-	var out := PackedStringArray()
-	for action in plugin.input.actions_in(group):
-		if not plugin.input.is_mirror(action):
-			out.append(action)
-	return out
-
-
 func reset_all() -> void:
 	var actions := PackedStringArray()
 	for action: String in plugin.user_bindings:
@@ -48,25 +38,6 @@ func reset_all() -> void:
 
 func reset_actions(actions: PackedStringArray) -> void:
 	plugin.reset_bindings(actions)
-
-
-## "" for Esc or nothing in time; returns once the press is let go.
-func capture(menu: ControlsMenu, action: String) -> String:
-	var screen := menu.screen
-	await Dialog.show(screen, 0, true, "%s]}Press a button or move a stick.]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
-	var before := begin_capture()
-	var waited := 0.0
-	var got := []
-	screen.timer_get_delta()
-	while got.is_empty() and waited < ControlsMenu.WAIT_SECONDS:
-		await screen.frame()
-		waited += screen.timer_get_delta() / 100.0
-		if menu.esc_pressed():
-			break
-		got = poll_capture(before)
-	await end_capture(screen, got)
-	Dialog.restore_saved(screen)
-	return str(got[1]) if not got.is_empty() else ""
 
 
 ## The controllers give no actions meanwhile; what each holds now is ignored.
