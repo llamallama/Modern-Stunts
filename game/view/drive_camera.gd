@@ -19,10 +19,15 @@ func _init(view: TrackView) -> void:
 
 
 func set_mode(mode: int) -> void:
+	_show(mode, -1)
+
+
+## Mode `mode` (a plugin camera's like), drawn by camera `index` or -1.
+func _show(mode: int, index: int) -> void:
 	var host := _view.plugins
 	if host != null and host.joined("camera_mode"):
 		mode = clampi(int(host.filter_hook("camera_mode", mode, [_view.seat])), 0, CameraRig.MODES - 1)
-	plugin_camera = -1
+	plugin_camera = index
 	_view.rig.mode = mode
 	# the cockpit eye is only car_height - 6 up: a far near plane cuts the road
 	_view.camera.near = 0.02 if mode == 0 else 0.5
@@ -150,9 +155,13 @@ static func _step(slot: int, index: int) -> int:
 
 
 func set_plugin_camera(index: int) -> void:
-	set_mode(int(_plugin_cameras()[index]["like"]))
-	plugin_camera = index
-	apply_view()  # its own dashboard switch may differ from the mode's
+	_show(int(_plugin_cameras()[index]["like"]), index)
+
+
+## At a replay's start: a camera that replays leave out gives way to its like.
+func replay_started() -> void:
+	if plugin_camera >= 0 and not _available(_plugin_cameras()[plugin_camera]):
+		set_mode(_view.rig.mode)
 
 
 func plugin_camera_id() -> String:
@@ -228,8 +237,6 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			var tilt := lerpf(from.pitch * CarWheels.UNIT, to.pitch * CarWheels.UNIT, alpha)
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
-	if plugin_camera >= 0 and not _available(_plugin_cameras()[plugin_camera]):
-		set_mode(_view.rig.mode)  # its like, on entering a replay
 	if plugin_camera >= 0:
 		# the frame with the cars placed; race_frame gets it after the picture
 		var cam: Dictionary = _plugin_cameras()[plugin_camera]

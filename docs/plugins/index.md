@@ -78,7 +78,7 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | `quiet_intro` | A game file patched from code, the menu song hook |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
 | `path_indicator` | The frame's path and progress, a tile's drawings, plugin nodes in the race's scene |
-| `chase_cam` | Cameras in place of original modes, left out of replays, each with its own dashboard switch |
+| `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches, and the frame's ground |
 | `respawner` | Sim hooks, plugin actions in the race, respawning, the path and progress |
 
 ## Where plugins live

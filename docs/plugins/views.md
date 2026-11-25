@@ -143,14 +143,15 @@ shows in replays and whether it has its own dashboard switch:
 | `replays` | False leaves the camera out while a replay or the idle demo plays. The replaced mode then comes back on C, and a view that showed the camera switches to its `like` |
 | `dashboard` | Gives the camera its own dashboard switch, which starts at this value. D changes only that switch while the camera shows. Without this key, the camera uses the switch of the original modes |
 
-`game/plugins/chase_cam/` replaces modes 1 and 2 in drives, with the dashboard off:
+`game/plugins/chase_cam/` replaces modes 1, 2 and 3 in drives, each without the dashboard at first.
+Its TV camera returns null from `place`, so it shows the original track camera:
 
 ```gdscript
 views.add_camera({"id": "chase_cam.near", "label": "Near", "replaces": 1, "replays": false, "dashboard": false, "place": _near}, info.id)
 ```
 
 `place(frame)` returns the camera's pose for each picture. Its `frame` is made fresh, with the cars
-already placed. The game reads the mode in many places: the sound, the replay panel, the cockpit's
+already placed. A `place` that returns null keeps the pose of the mode `like`. The game reads the mode in many places: the sound, the replay panel, the cockpit's
 car hiding and the idle demo. In all of them a plugin camera acts as the original mode `like` (0 to 3,
 default 2). So nothing that the game keeps or records ever holds a plugin camera.
 
@@ -250,6 +251,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `dashboard` | True when the dashboard shows |
 | `root`, `overlay` | As in `race_scene` |
 | `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile. See below |
+| `ground` | `Callable(at: Vector3) -> float`: the height of the ground or road under the point `at`, both in the frame's units. It runs the original's probe without plugin code. Feature `ground` |
 | `cars` | One read-only Dictionary per car, the player first. See below |
 | `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |
 | `steering_wheel` | The cockpit's wheel. See below |
