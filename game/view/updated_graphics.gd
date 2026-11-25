@@ -10,9 +10,12 @@ const MENUS := [
 	["SDOSEL.PVS", "scrn", "menus/opponent.png"],
 ]
 const SCENES := ["desert", "tropical", "alpine", "city", "country"]
+## The photo's box inside the opponent tile, in original pixels; photo-only
+## pictures are this size times HIRES.
 const PORTRAIT_LEFT := 2
 const PORTRAIT_TOP := 2
 const PORTRAIT_INNER := Vector2i(74, 79)
+## The opponent number's palette colour and the cell that holds it.
 const DIGIT_COLOR := 39
 const DIGIT_RECT := Rect2i(66, 4, 6, 9)
 const HIRES := Bitmap8.HIRES

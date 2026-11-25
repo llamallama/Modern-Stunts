@@ -2,11 +2,19 @@ extends Control
 ## One view's minimap: the TrackShape in a corner, the cars' arrows, and the
 ## next path piece flashing while the car is lost, with option assist on.
 
+## Design choices: the gap to the view's edge, the inner pad in pixels, and
+## the tiles across a turning map.
 const MARGIN := 0.02
 const PAD := 4.0
-const WINDOW := 14.0  # tiles across a turning map
+const WINDOW := 14.0
+## The track's size in tiles; track_shape.gd keeps the same value.
 const TILES := 30.0
-## Seconds: a crash, or driving off the path, before the next tile shows.
+## Design choice, in pixels: the off-screen arrow's tip, back and half width.
+const CHEVRON_TIP := 4.0
+const CHEVRON_BACK := 5.0
+const CHEVRON_HALF_WIDTH := 5.0
+## Design choice, in seconds: a crash, or driving off the path, before the
+## next tile shows.
 const CRASH_DELAY := 1.5
 const OFF_GRACE := 0.75
 
@@ -129,11 +137,11 @@ func _arrow(view: Transform2D, at: Vector2, f: Vector2, length: float, color: Co
 func _chevron(at: Vector2, color: Color) -> void:
 	var centre := size / 2
 	var dir := (at - centre).normalized()
-	var half := size / 2 - Vector2(PAD + 5, PAD + 5)
+	var half := size / 2 - Vector2(PAD + CHEVRON_BACK, PAD + CHEVRON_BACK)
 	var scale := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
 	var tip := centre + dir * scale
-	var side := dir.orthogonal() * 5.0
-	var points := PackedVector2Array([tip + dir * 4.0, tip - dir * 5.0 + side, tip - dir * 5.0 - side])
+	var side := dir.orthogonal() * CHEVRON_HALF_WIDTH
+	var points := PackedVector2Array([tip + dir * CHEVRON_TIP, tip - dir * CHEVRON_BACK + side, tip - dir * CHEVRON_BACK - side])
 	draw_colored_polygon(points, Color(color, 1.0))
 
 
@@ -215,7 +223,7 @@ func _crossing(path: Array, n: int) -> bool:
 
 ## Original units (x east, Z north) to tile units (y south).
 static func _tile_pos(body: Vector3) -> Vector2:
-	return Vector2(body.x / 1024.0, 30.0 - body.z / 1024.0)
+	return Vector2(body.x / 1024.0, TILES - body.z / 1024.0)
 
 
 ## The car's facing on the map: heading 0 is north, a quarter turn is east.
