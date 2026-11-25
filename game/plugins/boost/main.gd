@@ -7,6 +7,8 @@ const P2_ACTION := "boost.p2_use"
 ## Meter units are 1/20 s of race (2 a tick at 10 fps).
 const METER_MAX := 600
 const DRAIN := 10
+const RECT_PARAMS := [&"rect0", &"rect1"]
+const STRENGTH_PARAMS := [&"strength0", &"strength1"]
 const FLIP_FILL := 150
 ## Meter for every 4 units in the air.
 const AIR_FILL := 15
@@ -130,6 +132,9 @@ var _flash := [0.0, 0.0]
 var _last_meter := [0, 0]
 var _lens := [{}, {}]
 var _seen_at := [-10, -10]
+## What the blur material holds now, per seat; null before the first send.
+var _sent_rect := [null, null]
+var _sent_strength := [null, null]
 var _cars := [null, null]
 var _blur: ShaderMaterial
 
@@ -148,6 +153,8 @@ func _plugin_loaded() -> void:
 	var shader := Shader.new()
 	shader.code = BLUR_SHADER
 	_blur = ShaderMaterial.new()
+	_sent_rect = [null, null]
+	_sent_strength = [null, null]
 	_blur.shader = shader
 	game.views.add_pass(BLUR_PASS, _blur, 0, info.id, ViewRegistry.SCOPE_RACE)
 	game.views.replace("dashboard", _make_dashboard, info.id)
@@ -451,11 +458,20 @@ func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
 	_seen_at[seat] = frame_no
 	var viewport := overlay.get_viewport_rect().size
 	var r := overlay.get_global_rect()
-	_blur.set_shader_parameter("rect%d" % seat, Vector4(r.position.x / viewport.x, r.position.y / viewport.y, r.size.x / viewport.x, r.size.y / viewport.y))
-	_blur.set_shader_parameter("strength%d" % seat, strength)
+	var rect := Vector4(r.position.x / viewport.x, r.position.y / viewport.y, r.size.x / viewport.x, r.size.y / viewport.y)
+	if rect != _sent_rect[seat]:
+		_blur.set_shader_parameter(RECT_PARAMS[seat], rect)
+		_sent_rect[seat] = rect
+	_send_strength(seat, strength)
 	var other := 1 - seat
 	if frame_no - int(_seen_at[other]) > 1:
-		_blur.set_shader_parameter("strength%d" % other, 0.0)
+		_send_strength(other, 0.0)
+
+
+func _send_strength(seat: int, strength: float) -> void:
+	if strength != _sent_strength[seat]:
+		_blur.set_shader_parameter(STRENGTH_PARAMS[seat], strength)
+		_sent_strength[seat] = strength
 
 
 ## The "dashboard" entry: the game's Dashboard copied into a BoostDash.
@@ -502,7 +518,15 @@ func _rumble(seat: int, on: bool) -> void:
 		_rumbled[seat] = -1
 
 
+## Seat 1's controllers are those whose race_accelerate is routed away.
 func _seat_devices(seat: int) -> Array[int]:
+	return _seat_of(Input.get_connected_joypads(), seat, game.input)
+
+
+static func _seat_of(devices: Array[int], seat: int, router: InputRouter) -> Array[int]:
 	var out: Array[int] = []
-	out.assign(game.controllers.seat_devices(seat))
+	for d in devices:
+		var second: bool = router.routed_action("joy%d" % d, "race_accelerate") != "race_accelerate"
+		if second == (seat == 1):
+			out.append(d)
 	return out

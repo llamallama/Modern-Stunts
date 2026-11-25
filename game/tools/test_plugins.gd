@@ -59,6 +59,7 @@ func _run() -> void:
 	_check_circle()
 	_check_input_tables()
 	_check_steer_step()
+	_check_plugin_rule_copies()
 	await _check_stand_ins()
 	finish(1 if _bad else 0)
 
@@ -769,20 +770,60 @@ func _check_input_tables() -> void:
 	router.free()
 
 
-## A held key steps the wheel by steer_pull and steer_clamp, as the stick does.
+## The analog plugin's stick at full lock steps the wheel as a held key does,
+## tick by tick, from several speeds and angles at both frame rates.
 func _check_steer_step() -> void:
-	var car := _default_race().player
+	var analog: GDScript = load("res://plugins/analog_controls/main.gd")
+	var race := _default_race(true)
+	var key_car := race.player
+	var stick_car := race.opponent
+	var fps := race.state.fps
 	var same := true
-	for speed in [0, 0x4000, 0x8000, 0xF000]:
-		for angle in [-200, -5, 0, 100]:
-			for side in [1, 2]:
-				car.speed2 = speed
-				car.steering_angle = angle
-				var pull := car.steer_pull(side)
-				var want := clampi(angle + car.steer_clamp(pull), -0xF0, 0xF0)
-				car._update_steering(side)
-				same = same and (pull == 0 or car.steering_angle == want)
-	_expect(same, "steering: _update_steering steps by steer_pull and steer_clamp")
+	var compared := 0
+	for rate in [20, 10]:
+		race.state.fps = rate
+		for speed in [0, 0x4000, 0x8000, 0xF000]:
+			for angle in [-200, -5, 0, 100]:
+				for side in [1, 2]:
+					key_car.speed2 = speed
+					key_car.steering_angle = angle
+					stick_car.speed2 = speed
+					stick_car.steering_angle = angle
+					for tick in 30:
+						if key_car._steer_pull(side) == 0:
+							break  # the key centres the wheel here, the stick has no step
+						key_car._update_steering(side)
+						analog.call("_steer_toward", stick_car, 0xF0 if side == 1 else -0xF0)
+						compared += 1
+						same = same and key_car.steering_angle == stick_car.steering_angle
+	race.state.fps = fps
+	_expect(same and compared > 0, "steering: the stick's step matches the held key's (%d ticks)" % compared)
+
+
+## The plugins keep their own copies of two core rules; each must match.
+func _check_plugin_rule_copies() -> void:
+	var router := InputRouter.new()
+	router.route_source("joy6", {"race_accelerate": "other"})
+	var boost: GDScript = load("res://plugins/boost/main.gd")
+	var pads := Controllers.new(_game, router, _game.settings)
+	var ids: Array[int] = [5, 6]
+	for id in ids:
+		pads._devices[id] = {}
+	var seats_match := true
+	for seat in 2:
+		var mine: Array = boost.call("_seat_of", ids, seat, router)
+		seats_match = seats_match and mine == pads._seat_devices(seat) and not mine.is_empty()
+	_expect(seats_match, "boost: its seat controllers are Controllers' routing for seats 0 and 1")
+	var polygons := true
+	var road: GDScript = load("res://plugins/path_indicator/road_mesh.gd")
+	var casters: GDScript = load("res://plugins/shadows/track_casters.gd")
+	for type in range(0, 14):
+		var prim := {"type": type, "flags": 0, "materials": PackedByteArray([0])}
+		var core: bool = StuntsShape.is_polygon(type)
+		polygons = polygons and road.call("_is_surface", prim) == core
+		polygons = polygons and casters.call("_casts", prim, 0) == core
+	_expect(polygons, "plugins: their polygon types 3 to 10 are StuntsShape's")
+	router.free()
 
 
 ## Circle (pad b) by default: Next camera in a race, Back on the replay panel,

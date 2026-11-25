@@ -289,13 +289,13 @@ func _car_rumble(car: CarSim) -> Vector2:
 ## Player 1's controllers, the one used last alone if it is one; never one
 ## routed to another player's actions (InputRouter.route_source).
 func player_devices() -> Array:
-	var own := seat_devices(0)
+	var own := _seat_devices(0)
 	return [last_device] if own.has(last_device) else own
 
 
 ## Seat 0's controllers are those whose race_accelerate is routed to it, seat
 ## 1's the others (InputRouter.route_source).
-func seat_devices(seat: int) -> Array:
+func _seat_devices(seat: int) -> Array:
 	return _devices.keys().filter(func(d: int) -> bool:
 		var own := input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate"
 		return own == (seat == 0))

@@ -119,18 +119,26 @@ func _tick_value(names: Array, width: int, car: CarSim) -> int:
 	return game.input.tick_value(names[1 if car.is_opponent else 0], width, car.state.plugin_bits)
 
 
-## Steps the wheel to the target as a held key does (CarSim.steer_pull and
-## steer_clamp); no stick leaves the tick to the original.
+## Steps the wheel to the target as a held key does (SteerTable, x4 across the
+## centre, same clamps); no stick leaves the tick to the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
 	var raw := _tick_value(STEER, STEER_BITS, car) if _human(car) else 0
 	if raw == 0 or raw == 128:
 		original.call(car, steer)
 		return
-	var target := (raw - 128) * 0xF0 / 127
+	_steer_toward(car, (raw - 128) * 0xF0 / 127)
+
+
+static func _steer_toward(car: CarSim, target: int) -> void:
 	var di := car.steering_angle
 	if di == target:
 		return
-	var si := car.steer_clamp(car.steer_pull(1 if target > di else 2))
+	var ten := car.state.fps == 10
+	var table: Array[int] = SteerTable.TABLE_10 if ten else SteerTable.TABLE
+	var si: int = table[((car.speed2 >> 10) & 0xFC) + (1 if target > di else 2)]
+	if (si > 0 and di < -1) or (si < 0 and di > 1):
+		si <<= 2
+	si = clampi(si, -0xA0, 0xA0) if ten else clampi(si, -0x50, 0x50)
 	di = mini(di + si, target) if si > 0 else maxi(di + si, target)
 	car.steering_angle = clampi(di, -0xF0, 0xF0)
 
