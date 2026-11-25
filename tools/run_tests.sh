@@ -47,7 +47,7 @@ job physics_default test_physics_diff.gd
 job physics_extra test_physics_diff.gd EXTRA=1
 job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
 job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
-job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460
+job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460 "NEED=new piece,lap,braking,shift"
 job leaks test_leaks.gd
 job plugins test_plugins.gd
 job core_names check_core_names.gd
@@ -61,10 +61,10 @@ elif [ -z "${ONLY:-}" ] || [[ replay_corpus =~ $ONLY ]]; then
   echo "SKIP replay_corpus: no replays.zip or BINs.zip; tools/replay_corpus.sh sets them up"
 fi
 if [ "${1:-}" != full ]; then
-  job opponent test_opponent_diff.gd OPP=1 TICKS=500
+  job opponent test_opponent_diff.gd OPP=1 TICKS=500 "NEED=near 1,contact,new piece,braking,shift"
 else
-  job opponent test_opponent_diff.gd TICKS=1500
-  job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000
+  job opponent test_opponent_diff.gd TICKS=1500 "NEED=near 1,near 2,contact,new piece,braking,shift"
+  job opponent_finish test_opponent_diff.gd OPP=6 TICKS=4000 "NEED=near 1,near 2,contact,finish,new piece,lap,braking,shift"
   # every element, in JOBS parts
   IDS=$(PARTS=$JOBS python3 -c '
 import os, sys

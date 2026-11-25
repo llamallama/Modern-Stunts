@@ -354,11 +354,6 @@ func _r16(offset: int) -> int:
 	return _vm._r16s(_state + offset)
 
 
-func _w32(offset: int, value: int) -> void:
-	_vm._w16(_state + offset, value & 0xFFFF)
-	_vm._w16(_state + offset + 2, (value >> 16) & 0xFFFF)
-
-
 func _r32(offset: int) -> int:
 	return _vm._r32s(_state + offset)
 
@@ -401,7 +396,7 @@ func _opponent_snapshot() -> Dictionary:
 			"speed2": o.speed2, "angle36": o.wheel_angle36, "c8": o.touching, "crash": o.crash_state}
 
 
-func _hook(stage: int) -> void:
+func _hook(stage: int, _input := 0) -> void:
 	if _from > 0 and _local < _from:
 		return  # RPL with FROM: only the port runs before that tick
 	if stage == 2 or stage < 0:
@@ -413,44 +408,19 @@ func _hook(stage: int) -> void:
 	var port := _snapshot()
 	# the original's routine from the same starting state
 	var p := _pre
-	_w32(_f["car_posWorld1"], p.pos.x)
-	_w32(_f["car_posWorld1"] + 4, p.pos.y)
-	_w32(_f["car_posWorld1"] + 8, p.pos.z)
-	for i in 3:
-		_w16(_f["car_rotate"] + i * 2, p.rot[i])
+	CarStateBridge.write_pose(_vm, _state, p.pos, p.rot)
 	_w16(_f["car_speed2"], p.speed2)
 	_w16(_f["car_36MwhlAngle"], p.angle36)
 	_w16(_f["car_40MfrontWhlAngle"], p.angle40)
 	_w16(_f["car_angle_z"], p.angle_z)
-	var front := 0
-	var rear := 0
-	for i in 4:
-		_w16(_f["car_rc1"] + i * 2, p.rc1[i])
-		_w16(_f["car_rc2"] + i * 2, p.rc2[i])
-		_w16(_f["car_rc3"] + i * 2, 0)
-		_w16(_f["car_rc4"] + i * 2, p.rc4[i])
-		_w16(_f["car_rc5"] + i * 2, p.rc5[i])
-		for k in 3:
-			_w16(_f["car_whlWorldCrds1"] + i * 6 + k * 2, int(p.whl1[i][k]))
-			_w16(_f["car_whlWorldCrds2"] + i * 6 + k * 2, int(p.whl2[i][k]))
-		_vm.mem[_state + _f["car_surfaceWhl"] + i] = p.surf[i]
-		if i < 2:
-			front += p.surf[i]
-		else:
-			rear += p.surf[i]
-	_vm.mem[_state + _f["car_sumSurfFrontWheels"]] = front
-	_vm.mem[_state + _f["car_sumSurfRearWheels"]] = rear
-	_vm.mem[_state + _f["car_sumSurfAllWheels"]] = (front + rear) if p.on_ground else 0
+	CarStateBridge.write_wheels(_vm, _state, p)
 	_vm.mem[_state + _f["field_CF"]] = 0
 	_vm.mem[_state + _f["car_crashBmpFlag"]] = p.crash
 	_w16(_f["car_speed"], p.speed)
 	_vm.mem[_state + _f["field_C8"]] = 1 if p.c8 else 0
 	var opp_state: int = BtoData.SYMBOLS["state.opponentstate"]
 	if not p.opp.is_empty():
-		for i in 3:
-			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4, p.opp.pos[i] & 0xFFFF)
-			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4 + 2, (p.opp.pos[i] >> 16) & 0xFFFF)
-			_vm._w16(opp_state + _f["car_rotate"] + i * 2, p.opp.rot[i])
+		CarStateBridge.write_pose(_vm, opp_state, p.opp.pos, p.opp.rot)
 		_vm._w16(opp_state + _f["car_speed"], p.opp.speed)
 		_vm._w16(opp_state + _f["car_speed2"], p.opp.speed2)
 		_vm._w16(opp_state + _f["car_36MwhlAngle"], p.opp.angle36)

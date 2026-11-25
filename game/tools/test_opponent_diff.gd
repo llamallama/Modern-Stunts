@@ -87,14 +87,8 @@ func _init() -> void:
 				if _race.opponent.crash_state != 0 and _race.opponent.speed2 == 0 and _race.opponent.crash_state != 3:
 					_start()
 			print("driver %d (%s) %s: %d ticks differ, opponent %s, laps %d" % [n, driver.initials, mode, _bad - before, ["racing", "crashed", "sunk", "finished"][_race.opponent.crash_state], _race.opponent.guide.crossings])
-	print("%d ticks compared, %d differ, not comparable: %d five-pass crash ticks; fields %s; cases %s" % [_compared, _bad, _undefined, str(_fields_bad), str(_seen)])
-	var missing := []
-	for k in _seen:
-		if _seen[k] == 0:
-			missing.append(k)
-	if not missing.is_empty():
-		print("cases that never came up: %s" % str(missing))
-	finish(2 if _compared == 0 else (0 if _bad == 0 else 1))
+	print("%d ticks compared, %d differ, not comparable: %d five-pass crash ticks; fields %s" % [_compared, _bad, _undefined, str(_fields_bad)])
+	_finish_run()
 
 
 ## The 3D intro's drive (init_plantrak's loop, game_inputmode 2, no opponent
@@ -130,7 +124,26 @@ func _run_intro(dir: String, ticks: int) -> void:
 		_hook(1)
 	var at := drive.car_position()
 	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
-	finish(2 if _compared == 0 else (0 if _bad == 0 else 1))
+	_finish_run()
+
+
+## Prints the cases that never came up; NEED, a list of case names, makes
+## them an error.
+func _finish_run() -> void:
+	print("cases %s" % str(_seen))
+	var missing := []
+	for k in _seen:
+		if _seen[k] == 0:
+			missing.append(k)
+	if not missing.is_empty():
+		print("cases that never came up: %s" % str(missing))
+	var need_missing := []
+	for k in OS.get_environment("NEED").split(",", false):
+		if _seen.get(k, 0) == 0:
+			need_missing.append(k)
+	if not need_missing.is_empty():
+		print("FAIL: required cases that never came up: %s" % str(need_missing))
+	finish(2 if _compared == 0 else (0 if _bad == 0 and need_missing.is_empty() else 1))
 
 
 ## The car file's simd chunk, or an empty one after finish(2).
@@ -205,12 +218,12 @@ const HEAD_FIELDS := ["steer", "rpm", "last_rpm", "speed_diff", "speed", "speed2
 	"limiter", "sliding", "changing", "timer"]
 
 
-func _player_hook(stage: int) -> void:
+func _player_hook(stage: int, tick_input := 0) -> void:
 	if _tick < _from:
 		return
 	var player := _race.player
 	if stage == -1:
-		_pre = {"player": _snap(player), "input": player.tick_input}
+		_pre = {"player": _snap(player), "input": tick_input}
 		return
 	if stage != 0 or _pre.is_empty():
 		return
@@ -325,14 +338,7 @@ func _r8(base: int, field: String, offset := 0) -> int:
 
 ## The port's car into a CARSTATE of the data segment.
 func _write(base: int, p: Dictionary) -> void:
-	for i in 3:
-		var v: int = p.pos[i]
-		_w16(base, "car_posWorld1", v & 0xFFFF, i * 4)
-		_w16(base, "car_posWorld1", (v >> 16) & 0xFFFF, i * 4 + 2)
-	var rot: Vector3i = p.rot
-	_w16(base, "car_rotate", rot.x)
-	_w16(base, "car_rotate", rot.y, 2)
-	_w16(base, "car_rotate", rot.z, 4)
+	CarStateBridge.write_pose(_vm, base, p.pos, p.rot)
 	_w16(base, "car_pseudoGravity", p.gravity)
 	_w16(base, "car_steeringAngle", p.steer)
 	_w16(base, "car_currpm", p.rpm)
@@ -353,35 +359,14 @@ func _write(base: int, p: Dictionary) -> void:
 	_w16(base, "field_42", 0)
 	_w16(base, "car_demandedGrip", p.demanded)
 	_w16(base, "car_surfacegrip_sum", p.grip_sum)
-	_w16(base, "field_48", p.dir48)
-	_w16(base, "car_trackdata3_index", p.route)
-	var front := 0
-	var rear := 0
-	for i in 4:
-		_w16(base, "car_rc1", p.rc1[i], i * 2)
-		_w16(base, "car_rc2", p.rc2[i], i * 2)
-		_w16(base, "car_rc3", 0, i * 2)
-		_w16(base, "car_rc4", p.rc4[i], i * 2)
-		_w16(base, "car_rc5", p.rc5[i], i * 2)
-		for k in 3:
-			_w16(base, "car_whlWorldCrds1", p.whl1[i][k], i * 6 + k * 2)
-			_w16(base, "car_whlWorldCrds2", p.whl2[i][k], i * 6 + k * 2)
-		_w8(base, "car_surfaceWhl", p.surf[i], i)
-		if i < 2:
-			front += p.surf[i]
-		else:
-			rear += p.surf[i]
+	CarStateBridge.write_wheels(_vm, base, p)
+	CarStateBridge.write_guide(_vm, base, p.point, p.dir48, p.b6, p.route)
 	for k in 3:
-		_w16(base, "car_vec_unk3", p.point[k], k * 2)
 		_w16(base, "car_vec_unk4", p.left[k], k * 2)
 		_w16(base, "car_vec_unk5", p.right[k], k * 2)
-	_w16(base, "field_B6", p.b6)
 	_w8(base, "car_is_braking", 1 if p.braking else 0)
 	_w8(base, "car_is_accelerating", 1 if p.accel else 0)
 	_w8(base, "car_current_gear", p.gear)
-	_w8(base, "car_sumSurfFrontWheels", front)
-	_w8(base, "car_sumSurfRearWheels", rear)
-	_w8(base, "car_sumSurfAllWheels", (front + rear) if p.on_ground else 0)
 	_w8(base, "car_engineLimiterTimer", p.limiter)
 	_w8(base, "car_slidingFlag", 1 if p.sliding else 0)
 	_w8(base, "field_C8", 1 if p.c8 else 0)
@@ -455,7 +440,7 @@ func _read(base: int) -> Dictionary:
 	return out
 
 
-func _hook(stage: int) -> void:
+func _hook(stage: int, _input := 0) -> void:
 	var opp := _opp_car
 	var player := _player_car
 	if _tick < _from:

@@ -138,3 +138,42 @@ static func hig_file(dir: String, size: int) -> String:
 	f.store_buffer(bytes)
 	f.close()
 	return path
+
+
+## 1000 lines from far off the picture to far off it, in one stage.
+static func far_crack() -> WindscreenCrack:
+	var crack := WindscreenCrack.new()
+	for i in 1000:
+		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
+	crack.stages.append(1000)
+	return crack
+
+
+## The .CRK records of 32767 lines across the picture, and their header.
+static func crack_records() -> PackedByteArray:
+	var many := PackedByteArray()
+	many.resize(32767 * 8)
+	for i in 32767:
+		many.encode_s16(i * 8, -32768)
+		many.encode_s16(i * 8 + 2, -32768)
+		many.encode_s16(i * 8 + 4, 32767)
+		many.encode_s16(i * 8 + 6, 32767 - i % 5)
+	return many
+
+
+static func crack_header() -> PackedByteArray:
+	var header := PackedByteArray([1, 0, 0, 0])
+	header.encode_s16(2, 32767)
+	return header
+
+
+## An archive of 2000 distinct ids that all start at offset 0 of 200 KB.
+static func shared_offsets() -> PackedByteArray:
+	var count := 2000
+	var raw := PackedByteArray()
+	raw.resize(6 + count * 8 + 200000)
+	raw.encode_u32(0, raw.size())
+	raw.encode_u16(4, count)
+	for i in count:
+		raw.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
+	return raw

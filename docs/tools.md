@@ -366,8 +366,8 @@ player's table and the opponent's. Compares the 64 words with `CarData.aero_tabl
 Feeds truncated copies of the game's files, and random bytes, to the game's file readers: packed
 files and resource archives, sidecars, settings and plugin manifests, plugin `.pck` and `.zip`
 archives, high scores, replays, tracks, fonts, sprites, shapes, the windscreen crack, the sound
-drivers and `Inflate`. Each case must return without an error within 10 s. The sound engine's
-cases get 30 s, and two packed-file stress cases get 1 s. The parser must refuse a broken sidecar
+drivers and `Inflate`. An MT-32 card with a damaged driver, and one with no ROMs, must fall back to
+the AdLib. Each case must return without an error within 10 s. The sound engine's cases get 30 s, and two packed-file stress cases get 1 s. The parser must refuse a broken sidecar
 line. The tool prints each case before it runs, except the timed stress cases, so after a hang the
 last case printed is the one that hung.
 
@@ -379,7 +379,14 @@ last case printed is the one that hung.
 Builds hostile files in a temporary folder and checks that the game refuses each one with a
 message and no error. The files are plugin manifests and archives, packed game files and
 sidecars too big to read, symbolic links where the game saves, oversized sound files, a driver
-stuck in a loop, and a recording that sets output flags.
+stuck in a loop, and a recording that sets output flags. A hostile input that both tests use runs
+in `test_bad_files.gd` only, and its builders are in `game/tools/hostile_files.gd`.
+
+### game/tools/car_state_bridge.gd
+
+`CarStateBridge` is not a test. It writes the port car's pose, wheel and track guide fields into a
+`CARSTATE` of the translated routines' memory. The camera, guide, physics and opponent tests share
+it.
 
 ### game/tools/test_camera_diff.gd
 
@@ -419,6 +426,8 @@ while the player waits at the start.
 - `OPP=1,2`: these drivers. Default all.
 - `TICKS`: the ticks per drive, default 3000.
 - `FROM=N`: compares from tick N on. Before that tick only the port runs, which is much faster.
+- `NEED="near 1,contact"`: cases that the run must reach, or it fails. The cases are the names in
+  the `cases` line. Without `NEED` the run only lists the cases that never came up.
 - `SHOW`: the differences printed, default 10.
 - `FPS`: the race's frames per second, default 20.
 - `RPL=FILE`: a replay's drive instead, as a path or a name in the game folder. It compares the
@@ -450,8 +459,10 @@ below choose other drives.
 
 ### game/tools/test_plugins.gd
 
-Loads the game's own plugins from `res://plugins/` as a launch does. Then it switches each plugin
-off, on and off again. Once a plugin is off, nothing in the host, the registries or the game may
+Loads the game's own plugins from `res://plugins/`, the examples in `docs/plugin_examples/` and
+the sample in `docs/plugin_sample/`, as a launch does. When `STUNTS_DIR` has a game folder, it is
+open for all of them. Then it switches each plugin off, on and off again. Once a plugin is off,
+nothing in the host, the registries or the game may
 still hold its id or its object. Exits 2 when a plugin does not load. No environment variables.
 
 ### game/tools/test_vm.gd

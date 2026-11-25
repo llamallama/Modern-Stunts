@@ -84,10 +84,9 @@ var slip := 0
 var skid := 0
 ## oppnentSped[0] of the opponent's driver (update_car_speed).
 var opponent_sped0 := 0
-## Test hook (game/tools/test_*_diff.gd): -1 before update_car_speed, 0 and 1
-## around update_player_state, 2 before TrackGuide.tail.
+## Test hook (game/tools/test_*_diff.gd): -1 before update_car_speed (with the
+## tick's input), 0 and 1 around update_player_state, 2 before TrackGuide.tail.
 var tick_hook := Callable()
-var tick_input := 0
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## The path piece, guide point and penalty bookkeeping of player_op.
@@ -384,9 +383,8 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
 			return
-	tick_input = input
 	if tick_hook.is_valid():
-		tick_hook.call(-1)
+		tick_hook.call(-1, input)
 	if plugins == null:
 		_update_speed(input)
 	else:

@@ -33,14 +33,15 @@ var _opl_b0 := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 
 
 ## main (seg031): audio_load_driver; `card` is the /s switch ("ad", "mt"). The
-## MT-32 needs its ROMs and the translated MT15.DRV, else it is the AdLib.
-func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void:
+## MT-32 needs its ROMs (`rom_files`) and the translated MT15.DRV, else it is
+## the AdLib.
+func _init(data_dir: String, kind := NATIVE, log := false, card := "ad", rom_files := mt32_roms()) -> void:
 	_dir = data_dir
 	driver = card.to_lower() + "15"
 	if not BtoData.DRIVERS.has(driver):
 		push_warning("No sound card %s: the AdLib instead." % card)
 		driver = "ad15"
-	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
+	var roms := rom_files if driver == "mt15" else PackedStringArray()
 	if driver == "mt15" and not _driver_valid("mt15"):
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"

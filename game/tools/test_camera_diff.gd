@@ -70,19 +70,11 @@ func _init() -> void:
 ## Copies the port's state into the translated routines' data segment.
 func _load_state(vm: BtoVm, sim: CarSim, vec1: Vector3i, index: int) -> void:
 	var b := sim.wheels.body
-	vm.set_dword("state.playerstate.car_posWorld1.lx", floori(b.x))
-	vm.set_dword("state.playerstate.car_posWorld1.ly", floori(b.y))
-	vm.set_dword("state.playerstate.car_posWorld1.lz", floori(b.z))
-	vm.set_var_at("state.playerstate.car_rotate", 0, -sim.heading_units)
-	vm.set_var_at("state.playerstate.car_rotate", 2, sim.wheels.rot_x)
-	vm.set_var_at("state.playerstate.car_rotate", 4, sim.wheels.rot_z)
+	var base: int = BtoData.SYMBOLS["state.playerstate"]
+	CarStateBridge.write_pose(vm, base, Vector3i(floori(b.x), floori(b.y), floori(b.z)),
+			Vector3i(-sim.heading_units, sim.wheels.rot_x, sim.wheels.rot_z))
+	CarStateBridge.write_guide(vm, base, sim.guide.point, sim.guide.direction, sim.guide.field_b6, sim.guide.path_index)
 	vm.set_var("state.playerstate.car_crashBmpFlag", sim.crash_state)
-	vm.set_var_at("state.playerstate.car_vec_unk3", 0, sim.guide.point.x)
-	vm.set_var_at("state.playerstate.car_vec_unk3", 2, sim.guide.point.y)
-	vm.set_var_at("state.playerstate.car_vec_unk3", 4, sim.guide.point.z)
-	vm.set_var("state.playerstate.field_48", sim.guide.direction)
-	vm.set_var("state.playerstate.field_B6", sim.guide.field_b6)
-	vm.set_var("state.playerstate.car_trackdata3_index", sim.guide.path_index)
 	vm.set_byte("state.field_45B", sim.guide.state45b)
 	vm.set_byte("state.field_45C", sim.guide.state45c)
 	vm.set_var("state.game_frame", sim.state.game_frame)

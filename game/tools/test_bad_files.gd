@@ -82,6 +82,7 @@ func _init() -> void:
 	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, Expect.MUST_FAIL)
 	_sound_reader()
 	_sound_driver()
+	_sound_mt32_fallbacks()
 	_sound_engine()
 	for typed: String in ["", ".x", "../x", "..", "a/b", "a\\b", "c:x", "/x"]:
 		_case("FileSelect", "save name '%s'" % typed, func() -> Variant: return true if FileSelect.name_ok(typed) else null, Expect.MUST_FAIL)
@@ -188,10 +189,7 @@ func _readers3_cases() -> void:
 	if Pack.unpack(small).size() != 1000 or not _same_prefix(small):
 		print("FAIL Pack: five small nested passes do not unpack")
 		_bad += 1
-	var crack := WindscreenCrack.new()
-	for i in 1000:
-		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
-	crack.stages.append(1000)
+	var crack := HostileFiles.far_crack()
 	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK), 10000)
 	_cases += 1
 	if HostileFiles.line_pixels(-30000, -30000, 30000, 30000) != 200 or HostileFiles.line_pixels(-9000, 50, 9000, 60) != 320 or HostileFiles.line_pixels(160, -5000, 170, 5000) != 200:
@@ -207,16 +205,12 @@ func _readers3_cases() -> void:
 	for shape in [[10, 41, false], [201, 1, false]]:
 		var over := HostileFiles.screen_font(shape[0], shape[1], shape[2])
 		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, Expect.MUST_FAIL)
-	var many := PackedByteArray()
-	many.resize(32767 * 8)
-	for i in 32767:
-		many.encode_s16(i * 8, -32768)
-		many.encode_s16(i * 8 + 4, 32767)
-		many.encode_s16(i * 8 + 6, 32767 - i % 5)
-	var cinf := PackedByteArray([1, 0, 0, 0])
-	cinf.encode_s16(2, 32767)
-	var cracked := WindscreenCrack.parse(many, cinf)
+	var cracked := WindscreenCrack.parse(HostileFiles.crack_records(), HostileFiles.crack_header())
 	_timed("WindscreenCrack", "32767 lines across the picture", func() -> void: cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK), 10000)
+	_cases += 1
+	if cracked.lines.size() != WindscreenCrack.MAX_LINES:
+		print("FAIL WindscreenCrack: 32767 lines are not capped")
+		_bad += 1
 	var font := HostileFiles.shared_glyph_font()
 	_case("GameFont", "256 glyphs sharing a 637500 byte bitmap", func() -> Variant: return true if font._valid() else null, Expect.MUST_FAIL)
 	var real := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
@@ -488,13 +482,7 @@ func _amplifier_cases() -> void:
 	raw.append_array(body)
 	_case("Pack", "500 sequences repeated 256 times", func() -> Variant: return Pack.unpack(raw), Expect.MUST_FAIL)
 	_case("PackLayout", "500 sequences repeated 256 times", func() -> Variant: return PackLayout.unpack_with_tail(raw, 0), Expect.MUST_FAIL)
-	var res := PackedByteArray()
-	res.resize(6 + 2000 * 8 + 200000)
-	res.encode_u32(0, res.size())
-	res.encode_u16(4, 2000)
-	for i in 2000:
-		res.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
-	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(res), Expect.MUST_FAIL)
+	_case("ResFile", "2000 chunks at one offset", func() -> Variant: return ResFile.from_bytes(HostileFiles.shared_offsets()), Expect.MUST_FAIL)
 	var wide := "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i)))
 	_case("SidecarText", "150000 empty entries", func() -> Variant: return SidecarText.parse(wide), Expect.MUST_FAIL)
 	var tiles := PackedStringArray()
@@ -624,6 +612,42 @@ func _sound_driver() -> void:
 		r.close()
 	for name in files:
 		DirAccess.remove_absolute(dir.path_join(name))
+
+
+## An MT-32 card that cannot run: the sound is the AdLib's and starts. The
+## ROM check is the native machine's; the other one has no MT-32 to load.
+func _sound_mt32_fallbacks() -> void:
+	var data := OS.get_environment("STUNTS_DIR")
+	var temp := DirAccess.create_temp("stunts_bad_sound_mt")
+	var dir := temp.get_current_dir()
+	var mt := FileAccess.get_file_as_bytes(data.path_join("MT15.DRV"))
+	var kinds := [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	_write_file(dir.path_join("AD15.DRV"), FileAccess.get_file_as_bytes(data.path_join("AD15.DRV")))
+	_write_file(dir.path_join("MT15.DRV"), PackedByteArray([1]))
+	for kind: String in kinds:
+		_case("Sound", "a one byte MT15.DRV (%s machine)" % kind,
+			func() -> Variant: return _fell_back(Sound.new(dir, kind, false, "mt")), Expect.MUST_READ)
+	_write_file(dir.path_join("MT15.DRV"), mt)
+	if Sound._hash(mt) != BtoData.DRIVER_HASHES["mt15"]:
+		print("skipped: the game folder's MT15.DRV is not the version translated")
+	elif ClassDB.class_exists("NativeSound"):
+		_case("Sound", "an MT-32 with no ROMs", func() -> Variant:
+			return _fell_back(Sound.new(dir, Sound.NATIVE, false, "mt", PackedStringArray())), Expect.MUST_READ)
+	for name in ["AD15.DRV", "MT15.DRV"]:
+		DirAccess.remove_absolute(dir.path_join(name))
+
+
+## `sound` is the AdLib's and started, else null.
+func _fell_back(sound: Sound) -> Variant:
+	return true if sound.driver == "ad15" and sound.ok else null
+
+
+func _write_file(path: String, bytes: PackedByteArray) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
 
 
 ## Engine files with no chunk, and a song cut short: each machine stops the
