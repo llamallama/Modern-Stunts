@@ -187,7 +187,7 @@ func projection_rows() -> int:
 		return _view.dashboard.view_bottom
 	if _view.panel_rows():
 		return 0x97
-	return WindscreenCrack.HEIGHT
+	return ViewRegistry.HEIGHT
 
 
 ## rect_windshield as (top, height) in the 320x200 picture.
@@ -196,7 +196,7 @@ func view_rows() -> Vector2i:
 		return Vector2i(_view.dashboard.roof_height, _view.dashboard.view_bottom - _view.dashboard.roof_height)
 	if _view.panel_rows():
 		return Vector2i(0, 0x97)  # dashbmp_y_copy above the replay panel
-	return Vector2i(0, WindscreenCrack.HEIGHT)
+	return Vector2i(0, ViewRegistry.HEIGHT)
 
 
 ## set_projection's half-angle (arg << 11) / 360 >> 1 about row h / 2, as a
@@ -206,12 +206,12 @@ func apply_view() -> void:
 	if camera == null:
 		return
 	var bottom := projection_rows()
-	if bottom != WindscreenCrack.HEIGHT:
+	if bottom != ViewRegistry.HEIGHT:
 		var angle := ((bottom / 6) << 11) / 360 >> 1
 		var centre := bottom / 2.0
 		var focal := centre / tan(angle * TAU / 1024.0)
 		var top_tan := centre / focal
-		var bottom_tan := (centre - WindscreenCrack.HEIGHT) / focal
+		var bottom_tan := (centre - ViewRegistry.HEIGHT) / focal
 		camera.projection = Camera3D.PROJECTION_FRUSTUM
 		camera.set_frustum((top_tan - bottom_tan) * camera.near, Vector2(0.0, (top_tan + bottom_tan) * 0.5 * camera.near), camera.near, camera.far)
 	else:

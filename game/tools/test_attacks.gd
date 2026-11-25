@@ -361,6 +361,13 @@ func _flag_cases() -> void:
 	for name: String in ["sequence", "out", "cams", "drive-shots", "gallery", "plugins-dir", "settings"]:
 		_check(g, "a recording setting --" + name, not flags.has(name))
 	_check(g, "a recording's car and opponent still apply", flags.get("car") == "COUN" and flags.get("opponent") == "2")
+	var saved := _root.path_join("saved.txt")
+	var writer := DriveRecorder.new()
+	for step: Array in [[0, 0], [0, 0], [3, 0], [3, 5], [3, 5], [0, 5]]:
+		writer.add_input(step[0], step[1])
+	writer.add_event("c")
+	writer.save({"record": saved})
+	_check(g, "a recording keeps only the changes", FileAccess.get_file_as_string(saved) == "# stunts recording v1, 20 ticks per second\ni 0 0 0\ni 2 3 0\ni 3 3 5\ni 5 0 5\ne 0 c\nend 6\n")
 	var given := {"out": "x"}
 	LaunchFlags.merge_replay(given, {"out": "y", "car": "A"})
 	_check(g, "the command line's own --out", given["out"] == "x" and given["car"] == "A")
