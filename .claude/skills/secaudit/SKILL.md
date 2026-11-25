@@ -19,7 +19,7 @@ into main. The merge hook in `.claude/hooks/code_review.py` denies
 `git merge BRANCH` on main while the branch's tip commit has no stamp, unless
 the merge changes no code. Run the mode yourself when the hook denies a
 merge, or before you ask the user to merge. Without DURATION and TOKENS, the
-limits are DIFF_LIMITS.
+limits are 20 minutes and 5M tokens.
 
 1. Find the commits to audit. Walk `git rev-list BRANCH` from the tip for the
    newest commit with a stamp in `$(git rev-parse --git-common-dir)/secaudit/`.
