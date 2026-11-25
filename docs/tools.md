@@ -61,8 +61,9 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
   - the physics tests: the default track, the gates, signs and map edges, four elements, and car
     against car
   - the 3D intro's drive, and one opponent driver for 500 ticks
-  - the leak check, the plugin switch check and the bad file check
+  - the leak check, the plugin switch check, the bad file check and the attack check
   - the core names check
+  - the frame wait check
   - the first 5 corpus replays, when `tools/replay_corpus.sh` has set them up
 - `full` also runs every opponent driver for 1500 ticks, one driver to its finish, every element,
   every terrain id, and random drives on the default track and every validation track. It takes
@@ -329,6 +330,7 @@ normally runs it.
 - `COUNT`: the first N replays in name order. Default all.
 - `NAMES=0001,0002`: these replays instead, without the extension.
 - `SHARD`, `SHARDS`: every SHARDS-th replay from SHARD, for parallel runs.
+- `PLUGINS=path`: runs the plugin code paths with nothing registered. Default is vanilla.
 
 ### game/tools/sound_wav.gd
 

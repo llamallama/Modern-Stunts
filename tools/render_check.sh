@@ -23,28 +23,33 @@ done
 # per row; pictures named <hex id>_<shape>.png, or T<id>.png for terrain
 CELL=960x720
 mapfile -t CELLRUNS < <(python3 - "$CELL" <<'PY'
-import math, re, sys
+import glob, itertools, math, re, sys
+sys.path.insert(0, 'tools')
+from test_cells import SIZE, cells
 table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)', open('game/sim/track_objects.gd').read().split('const TERRAIN')[0])
 TILE = 10.24
-for t in ['all_items_1', 'all_items_2', 'all_items_3', 'terrain_all']:
+OFFSET_SPAN, OFFSET_TILE = 1.1, 0.8  # framing choice: tiles south-west of the target
+HEIGHT_PER_OFFSET = 9.0  # framing choice: world units of height per tile of offset
+YAW = -math.pi / 4
+for t in [p[7:-4] for p in sorted(glob.glob('tracks/all_items_*.trk'))] + ['terrain_all']:
     data = open('tracks/%s.trk' % t, 'rb').read()
-    for k, n in enumerate(range(25, 0, -3)):
+    for k, (n, row) in enumerate(itertools.groupby(cells(), key=lambda cell: cell[1])):
         cams, names = [], []
-        for c in range(1, 26, 3):
-            r = 29 - n  # item file row of the anchor tile (terrain file row n)
+        for c, _ in row:
+            r = SIZE - 1 - n  # item file row of the anchor tile (terrain file row n)
             if t == 'terrain_all':
-                ident = data[901 + n * 30 + c]
+                ident = data[SIZE * SIZE + 1 + n * SIZE + c]
                 span, name = 0, 'T%d' % ident
             else:
-                ident = data[r * 30 + c]
+                ident = data[r * SIZE + c]
                 span, name = int(table[ident][4]) if ident else 0, '%02x_%s' % (ident, table[ident][0])
             if not ident:
                 continue
             x = c + (1.0 if span & 2 else 0.5)  # 2: also the tile to the east
             z = r + (0.0 if span & 1 else 0.5)  # 1: also the row to the south
-            a = 1.1 if span else 0.8  # camera offset in tiles south and west of the target
-            h = a * 9.0  # height in world units
-            cams.append('%.2f,%.1f,%.2f,%.4f,%.4f' % (x - a, h, z - a, -math.pi / 4, -math.atan2(h, a * math.sqrt(2) * TILE)))
+            a = OFFSET_SPAN if span else OFFSET_TILE
+            h = a * HEIGHT_PER_OFFSET
+            cams.append('%.2f,%.1f,%.2f,%.4f,%.4f' % (x - a, h, z - a, YAW, -math.atan2(h, a * math.sqrt(2) * TILE)))
             names.append(name)
         if cams:
             print('cells_%s_%d|%s|--track=tracks/%s.trk --cams=%s|%s' % (t, k, sys.argv[1], t, ';'.join(cams), ','.join(names)))
