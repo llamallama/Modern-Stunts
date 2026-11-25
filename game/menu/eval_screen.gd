@@ -73,39 +73,18 @@ func _run(config: Dictionary) -> int:
 			_line(wnd, str(line[1]), int(line[0]))
 	else:
 		var y := 0x6B
-		var text := _t("elt")
-		if total != 0:
-			text += GameFont.format_time(total - penalty, fps, true)
-			if view.race.state.continued:
-				text += _t("con")  # loc_13281: a continued race says so
-			y = _line(wnd, text, y)
-			if penalty != 0:
-				y = _line(wnd, _t("ppt") + GameFont.format_time(penalty, fps, true), y)
-		else:
-			y = _line(wnd, text + _t("dnf"), y)
+		# loc_13281: a continued race says so
+		var continued: bool = total != 0 and view.race.state.continued
+		for row in time_texts(_t, fps, total, penalty, _t("con") if continued else ""):
+			y = _line(wnd, row, y)
 		if opponent != 0:
-			if field_144 == 0:
-				text = _t("olt") + _t("dnf")
-				if total != 0:
-					outcome = 0
-			elif total == 0 or field_144 < total:
-				text = _t("owt") + GameFont.format_time(field_144, fps, true)
-				outcome = 1
-			else:
-				text = _t("olt") + GameFont.format_time(field_144, fps, true)
-				outcome = 0
+			outcome = outcome_of(total, field_144)
+			var text := _t("olt") + _t("dnf")
+			if field_144 != 0:
+				text = _t("owt" if outcome == 1 else "olt") + GameFont.format_time(field_144, fps, true)
 			y = _line(wnd, text, y)
-		var average := 0
-		if p_end != 0:
-			average = ((int(stats.get("trav_dist", 0)) / p_end) >> 8) & 0xFFFF
-		y = _line(wnd, _t("avs") + GameFont.pad_int(average, 3, false) + _t("mph"), y)
-		var impact := int(stats.get("impact_speed", 0))
-		if impact != 0:
-			y = _line(wnd, _t("imp") + GameFont.pad_int(impact >> 8, 3, false) + _t("mph"), y)
-		y = _line(wnd, _t("top") + GameFont.pad_int(int(stats.get("top_speed", 0)) >> 8, 3, false) + _t("mph"), y)
-		var jumps := int(stats.get("jump_count", 0))
-		if jumps != 0:
-			_line(wnd, _t("jum") + GameFont.pad_int(jumps, 3, false), y)
+		for row in stat_texts(_t, p_end, stats):
+			y = _line(wnd, row, y)
 	if outcome == 0:
 		menus.file_load_audiores("skidvict", "skidms", "VICT")
 	else:
@@ -307,6 +286,44 @@ func _evaluation(view: TrackView, stats: Dictionary, fps: int, opponent: int) ->
 	if not shown["lines"] is Array:
 		shown["lines"] = []
 	return shown
+
+
+## var_18 for the opponent's finish `field_144` against the player's `total`
+## (0 means no finish): 0 the player won, 1 the opponent, 2 neither.
+static func outcome_of(total: int, field_144: int) -> int:
+	if field_144 == 0:
+		return 0 if total != 0 else 2
+	return 1 if total == 0 or field_144 < total else 0
+
+
+## The time lines: the elapsed time (then `suffix`), or its dnf, and the
+## penalty. `t` maps a text id to the game's text.
+static func time_texts(t: Callable, fps: int, finish: int, penalty: int, suffix := "") -> Array[String]:
+	var texts: Array[String] = []
+	if finish == 0:
+		texts.append(t.call("elt") + t.call("dnf"))
+		return texts
+	texts.append(t.call("elt") + GameFont.format_time(finish - penalty, fps, true) + suffix)
+	if penalty != 0:
+		texts.append(t.call("ppt") + GameFont.format_time(penalty, fps, true))
+	return texts
+
+
+## The lines of average and top speed, impact and jumps, from the race's
+## `stats` and the frame `end_frame` at which the car finished.
+static func stat_texts(t: Callable, end_frame: int, stats: Dictionary) -> Array[String]:
+	var average := 0
+	if end_frame != 0:
+		average = ((int(stats.get("trav_dist", 0)) / end_frame) >> 8) & 0xFFFF
+	var texts: Array[String] = [t.call("avs") + GameFont.pad_int(average, 3, false) + t.call("mph")]
+	var impact := int(stats.get("impact_speed", 0))
+	if impact != 0:
+		texts.append(t.call("imp") + GameFont.pad_int(impact >> 8, 3, false) + t.call("mph"))
+	texts.append(t.call("top") + GameFont.pad_int(int(stats.get("top_speed", 0)) >> 8, 3, false) + t.call("mph"))
+	var jumps := int(stats.get("jump_count", 0))
+	if jumps != 0:
+		texts.append(t.call("jum") + GameFont.pad_int(jumps, 3, false))
+	return texts
 
 
 func _t(id: String) -> String:

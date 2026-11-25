@@ -60,10 +60,10 @@ func _run() -> void:
 	_check_input_tables()
 	_check_steer_step()
 	_check_seat_devices()
-	_check_plugin_rule_copies()
 	_check_camera_offset()
 	_check_dashboard_base()
 	_check_song_files()
+	_check_evaluation_lines()
 	await _check_stand_ins()
 	_check_shading_markers()
 	_check_option_problem()
@@ -768,7 +768,6 @@ func _check_lost_rules() -> void:
 		var me := {"piece": piece, "crash": crash, "body": body, "on_ground": true, "going_back": false, "arrow": 0, "respawned": -1}
 		map_view.set("_frame", {"path": path})
 		map_view.set("_lost", false)
-		map_view.set("_last_time", -1.0)
 		map_view.set("_crash_at", -1.0)
 		var seat: Object = seat_class.new()
 		seat.set("path", path)
@@ -776,7 +775,7 @@ func _check_lost_rules() -> void:
 		var targets := {}
 		for i in 41:
 			var t := i * 0.05
-			map_view.call("_track_lost", me, t)
+			map_view.call("_track_lost", me, t, 0.05)
 			targets = info.plugin.call("_targets", seat, me, piece, t, 0.05)
 		got.append([crash, map_view.get("_lost"), not targets.is_empty()])
 	_expect(got == [[1, true, true], [2, true, true], [3, false, false]], "lost rules: [crash state, minimap, path indicator] %s" % [got])
@@ -792,12 +791,11 @@ func _check_lost_rules() -> void:
 	var after: Dictionary = info.plugin.call("_targets", lost, back, piece, 2.05, 0.05)
 	_expect(lost.get("lost") == false and after.is_empty(), "path indicator: a respawn ends being lost")
 	map_view.set("_lost", false)
-	map_view.set("_last_time", -1.0)
 	map_view.set("_crash_at", -1.0)
 	for i in 41:
-		map_view.call("_track_lost", crashed, i * 0.05)
+		map_view.call("_track_lost", crashed, i * 0.05, 0.05)
 	var was_lost: bool = map_view.get("_lost")
-	map_view.call("_track_lost", back, 2.05)
+	map_view.call("_track_lost", back, 2.05, 0.05)
 	_expect(was_lost and map_view.get("_lost") == false, "minimap: a respawn ends being lost")
 	var next: int = path[piece]["next"]
 	var on_next := Vector3((path[next].col + 0.5) * 1024.0, 0.0, (path[next].row + 0.5) * 1024.0)
@@ -813,7 +811,6 @@ func _check_lost_rules() -> void:
 	}
 	for name: String in scripts:
 		map_view.set("_lost", false)
-		map_view.set("_last_time", -1.0)
 		map_view.set("_crash_at", -1.0)
 		map_view.set("_off_for", 0.0)
 		var twin: Object = seat_class.new()
@@ -826,9 +823,8 @@ func _check_lost_rules() -> void:
 			frame.merge(step[1], true)
 			for i in int(step[0]):
 				var t := tick * 0.05
-				map_view.call("_track_lost", frame, t)
-				# the minimap has no time step on its first frame
-				info.plugin.call("_targets", twin, frame, int(frame["piece"]), t, 0.05 if tick > 0 else 0.0)
+				map_view.call("_track_lost", frame, t, 0.05)
+				info.plugin.call("_targets", twin, frame, int(frame["piece"]), t, 0.05)
 				if map_view.get("_lost") != twin.get("lost"):
 					apart.append(tick)
 				tick += 1
@@ -944,7 +940,7 @@ func _check_steer_step() -> void:
 					stick_car.speed2 = speed
 					stick_car.steering_angle = angle
 					for tick in 30:
-						if key_car._steer_pull(side) == 0:
+						if key_car.steer_pull(side) == 0:
 							break  # the key centres the wheel here, the stick has no step
 						key_car._update_steering(side)
 						analog.call("_steer_toward", stick_car, 0xF0 if side == 1 else -0xF0)
@@ -952,6 +948,20 @@ func _check_steer_step() -> void:
 						same = same and key_car.steering_angle == stick_car.steering_angle
 	race.state.fps = fps
 	_expect(same and compared > 0, "steering: the stick's step matches the held key's (%d ticks)" % compared)
+
+
+## The results screen's outcome and lines, which split screen's panel reuses.
+func _check_evaluation_lines() -> void:
+	var t := func(id: String) -> String: return id + "|"
+	var outcomes := [EvalScreen.outcome_of(0, 0), EvalScreen.outcome_of(5, 0), EvalScreen.outcome_of(0, 5),
+		EvalScreen.outcome_of(5, 3), EvalScreen.outcome_of(5, 5), EvalScreen.outcome_of(5, 9)]
+	_expect(outcomes == [2, 0, 1, 1, 0, 0], "evaluation: outcomes %s" % [outcomes])
+	var times := EvalScreen.time_texts(t, 20, 1250, 100, "+") + EvalScreen.time_texts(t, 20, 0, 0)
+	_expect(times == ["elt| 0:57.50+", "ppt| 0:05.00", "elt|dnf|"], "evaluation: times %s" % [times])
+	var stats := {"trav_dist": 100 * 2560, "impact_speed": 0x1500, "top_speed": 0x4000, "jump_count": 3}
+	var lines := EvalScreen.stat_texts(t, 100, stats) + EvalScreen.stat_texts(t, 0, {})
+	_expect(lines == ["avs| 10mph|", "imp| 21mph|", "top| 64mph|", "jum|  3", "avs|  0mph|", "top|  0mph|"],
+		"evaluation: statistics %s" % [lines])
 
 
 ## Controllers.seat_devices follows the routing of race_accelerate.
@@ -964,19 +974,6 @@ func _check_seat_devices() -> void:
 	var seats: Array = [pads.seat_devices(0), pads.seat_devices(1)]
 	_expect(seats == [[5], [6]], "seat devices: [seat 0, seat 1] %s" % [seats])
 	router.free()
-
-
-## The plugins keep their own copy of a core rule; it must match.
-func _check_plugin_rule_copies() -> void:
-	var polygons := true
-	var road: GDScript = load("res://plugins/path_indicator/road_mesh.gd")
-	var casters: GDScript = load("res://plugins/shadows/track_casters.gd")
-	for type in range(0, 14):
-		var prim := {"type": type, "flags": 0, "materials": PackedByteArray([0])}
-		var core: bool = StuntsShape.is_polygon(type)
-		polygons = polygons and road.call("_is_surface", prim) == core
-		polygons = polygons and casters.call("_casts", prim, 0) == core
-	_expect(polygons, "plugins: their polygon types 3 to 10 are StuntsShape's")
 
 
 ## A picture's frame without a race to read, for the offset hook's argument.

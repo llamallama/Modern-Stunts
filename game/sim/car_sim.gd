@@ -600,7 +600,7 @@ func _pos64() -> Vector3i:
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
 	var table := _steer_table()
-	var pull := _steer_pull(steer_input)
+	var pull := steer_pull(steer_input)
 	var si := pull
 	if si == 0 and speed2 != 0 and di != 0:
 		si = table[((speed2 >> 10) & 0xFC) + 1] << 1
@@ -609,7 +609,7 @@ func _update_steering(steer_input: int) -> void:
 				si = -si
 		else:
 			si = -di
-	di = clampi(di + _steer_clamp(si), -0xF0, 0xF0)
+	di = clampi(di + steer_clamp(si), -0xF0, 0xF0)
 	if pull == 0 and absi(di) < 8:
 		di = 0
 	steering_angle = di
@@ -621,7 +621,7 @@ func _steer_table() -> Array[int]:
 
 ## The step towards the pressed side (1 right, 2 left), four times as big while
 ## the wheel is on the other side of the centre.
-func _steer_pull(steer_input: int) -> int:
+func steer_pull(steer_input: int) -> int:
 	var si: int = _steer_table()[((speed2 >> 10) & 0xFC) + steer_input]
 	if (si > 0 and steering_angle < -1) or (si < 0 and steering_angle > 1):
 		si <<= 2
@@ -629,7 +629,7 @@ func _steer_pull(steer_input: int) -> int:
 
 
 ## The most the wheel moves in one tick.
-func _steer_clamp(si: int) -> int:
+func steer_clamp(si: int) -> int:
 	return clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
 
 

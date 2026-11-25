@@ -56,7 +56,7 @@ static func build(shape: StuntsShape, paint: int) -> ArrayMesh:
 
 ## A polygon without the z-bias flag, which marks the road markings.
 static func _is_surface(prim: Dictionary) -> bool:
-	if prim.type < 3 or prim.type > 10 or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+	if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 		return false
 	var materials: PackedByteArray = prim.materials
 	return materials.size() > 0

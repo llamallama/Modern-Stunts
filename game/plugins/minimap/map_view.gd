@@ -45,7 +45,12 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 	_frame = frame
 	_shape = shape
 	_options = options
-	_track_lost(frame["cars"][frame["followed"]], float(frame["time"]))
+	var t := float(frame["time"])
+	if t < _last_time:
+		_reset_lost()
+	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
+	_last_time = t
+	_track_lost(frame["cars"][frame["followed"]], t, dt)
 	var area := (get_parent() as Control).size
 	var side := roundf(float(options["size"]) / 100.0 * minf(area.x, area.y))
 	var gap := roundf(MARGIN * minf(area.x, area.y))
@@ -145,18 +150,22 @@ func _chevron(at: Vector2, color: Color) -> void:
 	draw_colored_polygon(points, Color(color, 1.0))
 
 
-## The path indicator's rule for being lost, for the followed car `me`.
-func _track_lost(me: Dictionary, t: float) -> void:
-	if t < _last_time:
-		_lost = false
-		_crash_at = -1.0
-		_off_for = 0.0
-	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
-	_last_time = t
+## Back to not lost, as the path indicator's reset.
+func _reset_lost() -> void:
+	_lost = false
+	_from = -1
+	_goal = {}
+	_crash_at = -1.0
+	_off_for = 0.0
+
+
+## The path indicator's rule for being lost, for the followed car `me`, `dt`
+## seconds after the last frame.
+func _track_lost(me: Dictionary, t: float, dt: float) -> void:
 	var path: Array = _frame["path"]
 	var piece: int = me["piece"]
 	if piece < 0 or piece >= path.size() or me["crash"] == 3:
-		_lost = false
+		_reset_lost()
 		return
 	if not is_same(path, _cover_path):
 		_cover_path = path
@@ -171,9 +180,7 @@ func _track_lost(me: Dictionary, t: float) -> void:
 			goal[int(path[n]["next"])] = true  # the piece past a crossing
 	if me["respawned"] != _respawned:  # a respawn ends being lost
 		_respawned = me["respawned"]
-		_lost = false
-		_crash_at = -1.0
-		_off_for = 0.0
+		_reset_lost()
 	var body: Vector3 = me["body"]
 	var here := Vector2i(floori(body.x) >> 10, floori(body.z) >> 10)
 	var on_path: bool = (path[piece]["tiles"] as Rect2i).has_point(here)

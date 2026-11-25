@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats, halted), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/camera_rig.gd (dashboard_on), game/view/hud.gd (dash_sprite), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -508,3 +508,14 @@ opponent's car. It returns null when the race has no opponent. The seat view wor
 
 Set `view.shares_window = true` on a race view that shares the window. The replay panel then lies over
 the pictures and takes no rows of the 3D view. `add_seat_view` sets it on the seat view.
+
+## Other public members of a view
+
+- `view.halted` is true after the race was left for a menu. Nothing runs then, and the last picture
+  stays.
+- `view.drive_camera.apply_view()` sets the camera's projection again after the camera mode changed.
+- `view.drive_camera.plugin_camera_id()` gives the id of the plugin camera that shows, or `""`.
+  `plugin_camera_index(id)` gives the index of an available plugin camera, or -1.
+- `view.rig.dashboard_on` is the dashboard switch that D flips in the original's camera modes.
+- `view.hud.dash_sprite()` gives the dashboard's `TextureRect`, null without a dashboard. A plugin
+  may move or stretch it after the HUD's update.

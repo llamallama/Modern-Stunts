@@ -53,7 +53,7 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 ## Polygons cast unless they are z-bias markings, which lie on a face that
 ## casts, or a dither with no pixels (as TrackMesh leaves them out).
 static func _casts(prim: Dictionary, paint: int) -> bool:
-	if prim.type < 3 or prim.type > 10 or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+	if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 		return false
 	var materials: PackedByteArray = prim.materials
 	var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
