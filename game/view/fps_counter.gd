@@ -1,9 +1,9 @@
 class_name FpsCounter
 extends CanvasLayer
-## DEVIATION: the frames per second in the window's top right corner, over
+## DEVIATION: the frames per second in the window's top left corner, over
 ## races and menus, in the menu font as intro_draw_text draws (Hud._show_text).
 
-## In the original's pixels, from the window's top and right edges.
+## In the original's pixels, from the window's top and left edges.
 const MARGIN := 2
 const SHADOW := 0
 const COLOUR := 15
@@ -42,5 +42,5 @@ func _process(_delta: float) -> void:
 	var view := get_viewport().get_visible_rect().size
 	var pixel := ViewRegistry.original_pixel(view)
 	_sprite.size = Vector2(_sprite.texture.get_size()) * pixel
-	_sprite.position = Vector2(view.x - _sprite.size.x - MARGIN * pixel.x, MARGIN * pixel.y)
+	_sprite.position = Vector2(MARGIN * pixel.x, MARGIN * pixel.y)
 
