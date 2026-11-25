@@ -22,6 +22,8 @@ var _opp_car: CarSim
 var _player_car: CarSim
 var _rstate: RaceState
 var _opp_number := 0
+var _from := int(OS.get_environment("FROM"))  # an empty FROM is 0
+var _debug_at := OS.get_environment("DEBUG_AT")
 
 
 func _init() -> void:
@@ -205,7 +207,7 @@ const HEAD_FIELDS := ["steer", "rpm", "last_rpm", "speed_diff", "speed", "speed2
 
 
 func _player_hook(stage: int) -> void:
-	if _tick < int(OS.get_environment("FROM")):
+	if _tick < _from:
 		return
 	var player := _race.player
 	if stage == -1:
@@ -229,7 +231,7 @@ func _player_hook(stage: int) -> void:
 	for k in HEAD_FIELDS:
 		if str(asm[k]) != str(port[k]):
 			diffs.append("%s: asm %s port %s" % [k, str(asm[k]), str(port[k])])
-	if OS.get_environment("DEBUG_AT") == _context:
+	if _debug_at == _context:
 		print("  pre: %s input %d" % [str(_pre.player), input])
 		print("  asm: %s" % str(asm))
 		print("  port: %s" % str(port))
@@ -461,8 +463,8 @@ func _read(base: int) -> Dictionary:
 func _hook(stage: int) -> void:
 	var opp := _opp_car
 	var player := _player_car
-	var debug := OS.get_environment("DEBUG_AT") == _context
-	if _tick < int(OS.get_environment("FROM")):  # an empty FROM is 0
+	var debug := _debug_at == _context
+	if _tick < _from:
 		return
 	if stage == 0:
 		opp.wheels.debug = debug

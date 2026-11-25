@@ -12,28 +12,22 @@ func _init() -> void:
 	var temp := DirAccess.create_temp("stunts_attacks")
 	_root = temp.get_current_dir()
 	_manifest_cases()
-
 	_reader_cases()
-
 	_link_cases()
-
 	_sound_cases()
 	_flag_cases()
 	_zip_cases()
-	_reader2_cases()
-
-	_sound2_cases()
-
-	_sound3_cases()
-	_sound4_cases()
+	_sprite_and_number_cases()
+	_driver_memory_cases()
+	_endless_song_cases()
+	_silenced_chip_cases()
 	_refusal_cases()
-	_replay2_cases()
-	_caps2_cases()
+	_sidecar_and_size_cases()
+	_file_cap_cases()
 	await _name_cases()
 	await _zip_data_cases()
-
 	_settings_cases()
-	_readers3_cases()
+	_nested_pass_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -124,7 +118,7 @@ func _reader_cases() -> void:
 
 
 ## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
-func _readers3_cases() -> void:
+func _nested_pass_cases() -> void:
 	var deep := _nested_passes(127, 600000)
 	var t := Time.get_ticks_msec()
 	_check("readers3", "Pack: 127 nested passes", Pack.unpack(deep).is_empty())
@@ -1038,7 +1032,7 @@ func _replay_of(text: String, name: String) -> ReplayFile:
 
 
 ## Sprites, replay sidecars, archives and numbers that were not checked.
-func _reader2_cases() -> void:
+func _sprite_and_number_cases() -> void:
 	var g := "readers2"
 	var chunk := PackedByteArray()
 	chunk.resize(40)
@@ -1271,7 +1265,7 @@ const _EMPTY_BLOCKS := [0x02, 0x08, 0x20, 0x80, 0x00, 0x02, 0x08, 0x20, 0x80, 0x
 
 ## Songs and voices that make the driver read or write outside its memory: it
 ## stops with a warning, no engine error.
-func _sound2_cases() -> void:
+func _driver_memory_cases() -> void:
 	var g := "sound2"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound2")
@@ -1316,7 +1310,7 @@ func _sound2_cases() -> void:
 
 ## A driver stopped mid-song, even with release rate 0 voices, leaves the chip
 ## silent and sends every MIDI channel pedal off and all-notes-off.
-func _sound4_cases() -> void:
+func _silenced_chip_cases() -> void:
 	var g := "sound4"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound4")
@@ -1376,7 +1370,7 @@ func _sound4_stop(g: String, dir: String, kind: String, voice: String) -> void:
 
 ## Engine files the sound code cannot use, and a song that never ends: the
 ## driver stops with a warning in both machines, within its step cap.
-func _sound3_cases() -> void:
+func _endless_song_cases() -> void:
 	var g := "sound3"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound3")
@@ -1905,7 +1899,7 @@ func _bytes_file(path: String, size: int) -> String:
 
 ## Sidecars with too many or repeated action names, archives whose stated
 ## size disagrees with the real one, and a manifest with a non-bool default_on.
-func _replay2_cases() -> void:
+func _sidecar_and_size_cases() -> void:
 	var g := "replay2"
 	var dir := _root.path_join("replay2")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -1964,7 +1958,7 @@ func _replay2_cases() -> void:
 
 ## Files longer than the reader's cap are never read whole: an editor track,
 ## the track a replay names, and a game folder file no plugin layer covers.
-func _caps2_cases() -> void:
+func _file_cap_cases() -> void:
 	var g := "caps2"
 	var dir := _root.path_join("caps2")
 	DirAccess.make_dir_recursive_absolute(dir)

@@ -225,6 +225,7 @@ func _check_rumble_feel() -> void:
 func _check_drawings() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	if not FileAccess.file_exists(dir.path_join("DEFAULT.TRK")):
+		_expect(false, "drawings: no DEFAULT.TRK in STUNTS_DIR")
 		return
 	var parent := Node3D.new()
 	var scenery := TrackScenery.new(parent)
@@ -535,6 +536,9 @@ func _check_respawn_rule(plugin: Object) -> void:
 	for i in race.map.path.size():
 		if twist < 0 and TrackObjects.TABLE[race.map.path[i].element][0] in ["loop", "vcor"]:
 			twist = i
+	if twist < 0:
+		_expect(false, "respawner: the track has no loop or corkscrew")
+		return
 	var loop := race.map.guide_points(twist)
 	var at := Vector3(loop[0] + loop[1]) / 2.0
 	car.guide.piece_now = twist
@@ -709,8 +713,6 @@ func _check_circle() -> void:
 	_expect(got == [["b"], true, "menu", false, true], "circle: [camera pads, back on b, replay panel's first group, clash, race] %s" % [got])
 
 
-## Game.data_dir comes from its screen: a bare one, taken away again before
-## a switch would make it reread the files.
 ## C, F2/F3 and D with cameras in modes 1 and 2's places: in a drive, then
 ## in a replay, where they are out and the original's four come back.
 func _check_stand_ins() -> void:
@@ -810,6 +812,8 @@ func _check_ground(view: TrackView) -> void:
 	_expect(ok, "ground: %s at %s, the probe's %s" % [got, at, want])
 
 
+## Game.data_dir comes from its screen: a bare one, taken away again before
+## a switch would make it reread the files.
 func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
 	GameFiles.setup(dir)
 	_game._screen = MenuScreen.new()

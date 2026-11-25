@@ -507,27 +507,14 @@ func replay_globals() -> Dictionary:
 ## 210 behind the start tile's centre and 36 to the left, as the original;
 ## without `intro` it waits at the line (init_game_state, no truck).
 func _reset_car(intro := false, sound := true) -> void:
-	var col := 15
-	var row := 15
-	var angle := 512
-	for r in Track.SIZE:
-		for c in Track.SIZE:
-			var id := scenery.item_at(c, r)
-			if TrackMap.START_ELEMENTS.has(id):
-				col = c
-				row = r
-				angle = TrackMap.START_ELEMENTS[id]
-	var heading := angle * TAU / 1024.0
-	var fwd := Vector3(sin(heading), 0.0, cos(heading))
-	var left := Vector3(cos(heading), 0.0, -sin(heading))
-	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+	var pose := TrackMap.start_pose(scenery.item_at)
 	if _start_place.size() == 3:
 		# --place: racing there at once
 		race.place(Vector3(_start_place[0] * 1024.0, 0.0, _start_place[1] * 1024.0 - CarSim.Z_OFFSET), -deg_to_rad(_start_place[2]))
 	elif intro and race.map != null and replay == null and not (Debug.ENABLED and _flags().has("no-intro")):
-		race.begin_intro(center - fwd * 210.0 + left * 36.0, heading)
+		race.begin_intro(pose[0], pose[1])
 	else:
-		race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+		race.start_waiting(pose[0], pose[1])
 	_sounds_tick = -1
 	if follower != null:
 		follower._second_reset()

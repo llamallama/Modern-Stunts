@@ -17,23 +17,9 @@ func _init() -> void:
 		finish(2)
 		return
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
-	var col := 15
-	var row := 15
-	var angle := 512
-	for r in Track.SIZE:
-		for c in Track.SIZE:
-			var id := map.item_at(c, r)
-			if TrackMap.START_ELEMENTS.has(id):
-				col = c
-				row = r
-				angle = TrackMap.START_ELEMENTS[id]
 	var race := Race.new(map, car)
-	var heading := angle * TAU / 1024.0
-	var fwd := Vector3(sin(heading), 0.0, cos(heading))
-	var left := Vector3(cos(heading), 0.0, -sin(heading))
-	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-	race.place(center - fwd * 210.0 + left * 36.0, heading)
+	var pose := TrackMap.start_pose(map.item_at)
+	race.place(pose[0], pose[1])
 	var t0 := Time.get_ticks_usec()
 	var backend := OS.get_environment("BACKEND")
 	var ports := OS.get_environment("PORTS")

@@ -262,6 +262,26 @@ const START_ELEMENTS := {
 }
 
 
+## Where a car waits at the line: [position, heading], 210 behind the last start
+## tile's centre and 36 to the left. `item_at` is a (col, row) -> item lookup.
+static func start_pose(item_at: Callable) -> Array:
+	var col := 15
+	var row := 15
+	var angle := 512
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var id: int = item_at.call(c, r)
+			if START_ELEMENTS.has(id):
+				col = c
+				row = r
+				angle = START_ELEMENTS[id]
+	var heading := angle * TAU / 1024.0
+	var fwd := Vector3(sin(heading), 0.0, cos(heading))
+	var left := Vector3(cos(heading), 0.0, -sin(heading))
+	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+	return [center - fwd * 210.0 + left * 36.0, heading]
+
+
 ## The start line's tile as (col, tile_south).
 func gate_tile() -> Vector2i:
 	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
