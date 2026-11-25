@@ -159,12 +159,7 @@ func _greyed(button: Dictionary) -> bool:
 		return not menus.screens.has(button["id"])
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
-	return menus.entry_greyed(button, not _core(button))
-
-
-## The game's own buttons (mop's, the sound card's, Plugins) need no run.
-static func _core(button: Dictionary) -> bool:
-	return button.has("mop") or button.get("id", "") in ["card", "plugins"]
+	return menus.entry_greyed(button, Menus.plugin_option(button))
 
 
 static func _index(buttons: Array[Dictionary], id: String) -> int:

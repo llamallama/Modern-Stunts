@@ -25,9 +25,9 @@ func load_file() -> void:
 	if not FileAccess.file_exists(path):
 		return
 	# ConfigFile.load would build Objects from the file's values
-	var parsed: Variant = SettingsText.load(path)
-	var err := OK if parsed is Dictionary else ERR_PARSE_ERROR
-	if err == OK:
+	var why: Array[String] = []
+	var parsed: Variant = SettingsText.load(path, why)
+	if parsed is Dictionary:
 		for section: String in parsed:
 			for key: String in parsed[section]:
 				_cfg.set_value(section, key, parsed[section][key])
@@ -40,10 +40,10 @@ func load_file() -> void:
 		aside = "%s.bad.%d" % [path, n]
 	var moved := DirAccess.rename_absolute(path, aside)
 	if moved == OK:
-		push_warning("%s could not be read (error %d): kept as %s; the default settings." % [path, err, aside])
+		push_warning("%s %s: kept as %s; the default settings." % [path, why[0], aside])
 	else:
 		_no_save = true
-		push_warning("%s could not be read (error %d) nor renamed (error %d): the default settings, not saved." % [path, err, moved])
+		push_warning("%s %s and cannot be renamed (error %d): the default settings, not saved." % [path, why[0], moved])
 
 
 ## Written beside it, then renamed over it: a crash mid-write keeps the old file.

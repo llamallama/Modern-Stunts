@@ -287,22 +287,3 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 ## sub_345BC: unset bits of each glyph's whole bytes in `bg`.
 func text(font: GameFont, s: String, x: int, y: int, fg: int, bg: int = -1) -> void:
 	font.draw_indexed(self, s, x, y, fg, bg)
-
-
-## The picture as RGB in `palette` (the screen shown).
-func to_image(palette: PackedColorArray) -> Image:
-	var rgb := PackedByteArray()
-	rgb.resize(width * height * 3)
-	var lut := PackedByteArray()
-	lut.resize(256 * 3)
-	for i in 256:
-		var c: Color = palette[i] if i < palette.size() else Color.BLACK
-		lut[i * 3] = c.r8
-		lut[i * 3 + 1] = c.g8
-		lut[i * 3 + 2] = c.b8
-	for i in width * height:
-		var p := pixels[i] * 3
-		rgb[i * 3] = lut[p]
-		rgb[i * 3 + 1] = lut[p + 1]
-		rgb[i * 3 + 2] = lut[p + 2]
-	return Image.create_from_data(width, height, false, Image.FORMAT_RGB8, rgb)

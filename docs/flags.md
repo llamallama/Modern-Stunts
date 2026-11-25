@@ -23,7 +23,7 @@ keeps the path as given, and Godot reads it from the executable's folder.
 ## Title or direct race
 
 The game starts at the title when it gets only these flags: `--data-dir`, `--window`, `--sound`,
-`--settings`, `--plugins-dir`, `--rpl`, `--rpl-play` and `--input-script`. Any other flag starts a
+`--settings`, `--plugins-dir`, `--record`, `--rpl`, `--rpl-play` and `--input-script`. Any other flag starts a
 race at once, the direct race. The direct race reads no settings file and loads no plugins.
 
 ## Player flags
@@ -123,7 +123,7 @@ All of these flags are *debug*.
 | `--place=X,ROW,DEG` | Starts racing at once at tile X and item row ROW, heading DEG degrees. 0 is north, and positive turns left. |
 | `--near=N` | The near plane of the debug views without a car (`--free`, `--labels`, `--cams`, `--sequence`, and the shape pictures of `--gallery`). Default 0.5. The drive cameras and the gallery's car pictures set their own. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
-| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
+| `--record=FILE` | Writes the session's flags, the input changes per tick, the plugin actions' bits and the events to FILE. Given alone, it records each race you drive from the menus, with the plugins on, and a later race overwrites the file. Given with other flags, it records the direct race. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
 | `--replay=FILE` | Plays a `--record` file back. Only the file's race flags apply (track, car, paint, transmission, opponent flags, `--place`, `--camera`, `--dash`, `--no-intro`, `--cloud-random`), unless the command line gives them again. The game ignores its other flags with a warning, so a recording never sets a path or an output. |
 
 ### Picture flags

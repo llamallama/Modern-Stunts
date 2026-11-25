@@ -41,6 +41,7 @@ func _init() -> void:
 ## A sound card for the Options menu (keys in docs/plugins/sound.md); false,
 ## with a warning, without id or make or with a taken id.
 func add_backend(backend: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	var id: Variant = backend.get("id")
 	if not (id is String) or str(id).is_empty() or not (backend.get("make") is Callable):
 		push_warning("%sa sound backend needs an id (String) and make (Callable); not added." % PluginHost.tag(owner))
@@ -52,7 +53,7 @@ func add_backend(backend: Dictionary, owner := "") -> bool:
 	entry["label"] = str(backend.get("label", id))
 	if not (entry.get("available") is Callable):
 		entry["available"] = func() -> bool: return true
-	entry["owner"] = PluginHost.owner_or(owner)
+	entry["owner"] = owner
 	backends.append(entry)
 	return true
 

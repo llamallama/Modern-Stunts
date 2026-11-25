@@ -27,7 +27,9 @@ func load_replay(path: String) -> void:
 	if text.is_empty():
 		push_warning("Cannot read the recording %s" % path)
 		return
-	var changes: Array[Vector3i] = []
+	var change_ticks := PackedInt64Array()
+	var change_inputs := PackedInt64Array()
+	var change_bits := PackedInt64Array()
 	var end := 0
 	for line in text.split("\n", false):
 		var f := line.split(" ", false)
@@ -39,7 +41,9 @@ func load_replay(path: String) -> void:
 				replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
 			"i":
 				if f.size() >= 3:
-					changes.append(Vector3i(int(f[1]), int(f[2]), int(f[3]) if f.size() > 3 else 0))
+					change_ticks.append(int(f[1]))
+					change_inputs.append(int(f[2]))
+					change_bits.append(int(f[3]) if f.size() > 3 else 0)
 			"e":
 				if f.size() >= 3:
 					replay_events[int(f[1])] = replay_events.get(int(f[1]), "") + f[2]
@@ -54,9 +58,9 @@ func load_replay(path: String) -> void:
 	var bits := 0
 	var at := 0
 	for t in end:
-		while at < changes.size() and changes[at].x <= t:
-			value = changes[at].y
-			bits = changes[at].z
+		while at < change_ticks.size() and change_ticks[at] <= t:
+			value = change_inputs[at]
+			bits = change_bits[at]
 			at += 1
 		replay_inputs[t] = value
 		replay_bits[t] = bits

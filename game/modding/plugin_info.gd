@@ -65,6 +65,9 @@ const MAX_CHOICES := 256
 const WHOLE_NONE := -(1 << 62)
 ## Largest magnitude a plugin.cfg whole number may have.
 const WHOLE_LIMIT := 1 << 50
+## WHOLE_LIMIT's digit count: longer text is out of range, and shorter text
+## cannot overflow to_int.
+const WHOLE_DIGITS := 16
 
 
 ## `v` as a whole number (a number or its text) of at most WHOLE_LIMIT in
@@ -72,7 +75,7 @@ const WHOLE_LIMIT := 1 << 50
 static func _whole(v: Variant, default: int) -> int:
 	if v is String:
 		var t := (v as String).strip_edges()
-		if t.length() > 15 or not t.is_valid_int():
+		if t.lstrip("+-").length() > WHOLE_DIGITS or not t.is_valid_int():
 			return default
 		v = t.to_int()
 	elif v is float:

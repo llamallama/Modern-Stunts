@@ -4,7 +4,7 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir", "record"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).
@@ -33,6 +33,8 @@ var sounds := SoundRegistry.new()
 var sound_card := "ad"
 ## --window gave the window, so it is not saved.
 var _window_from_flag := false
+## --record's file (debug): the races driven from the menus write to it.
+var _record_file := ""
 var _mode_before_fullscreen := Window.MODE_MAXIMIZED
 var input: InputRouter
 ## Null in a scripted launch.
@@ -60,6 +62,8 @@ func _ready() -> void:
 	var flags := LaunchFlags.read()
 	if Debug.ENABLED and flags.has("input-script"):
 		add_child(InputScript.new(str(flags["input-script"])))
+	if Debug.ENABLED and flags.get("record") is String:
+		_record_file = flags["record"]
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:
@@ -399,6 +403,8 @@ func run_game(config: Dictionary) -> TrackView:
 	_new_race()
 	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), bool(config.get("human_opponent", false)))
 	_race.launch_flags["track"] = _track_file(config)
+	if _record_file != "":
+		_race.launch_flags["record"] = _record_file
 	if config.get("track_data") is Track:
 		_race.track_data = config["track_data"]
 	_give_tables(_race)
