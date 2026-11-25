@@ -64,5 +64,5 @@ Sort each finding as must fix or advice:
 - **Advice.** Readability points, smaller design notes, and anything the
   agent could not confirm.
 
-Each finding says where it is (file and line, or the plan's step), what is
+Each finding says where it is (file and line), what is
 wrong, and the clean way.
