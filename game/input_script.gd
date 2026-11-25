@@ -189,7 +189,7 @@ func _key(k: Key, pressed: bool, unicode := -1) -> void:
 ## The middle of 320x200 pixel `p`, as MenuScreen.to_screen maps it.
 func _from_screen(p: Vector2) -> Vector2:
 	var view := get_viewport().get_visible_rect().size
-	var px := MenuScreen.pixel_of(view)
+	var px := ViewRegistry.original_pixel(view)
 	return Vector2((view.x - 320.0 * px.x) / 2.0, 0.0) + (p + Vector2(0.5, 0.5)) * px
 
 

@@ -226,24 +226,14 @@ func _show_sprite(sprite: TextureRect, id: String, x: int, y: int) -> void:
 
 ## intro_draw_text: colour 0 one pixel right and down, then dialog_fnt_colour.
 func _show_text(sprite: TextureRect, font: GameFont, text: String, x: int, y: int) -> void:
-	var w := font.text_width(text) + 2
-	var h := font.height() + 2
 	var key := "%s|%d|%d" % [text, x, y]
 	if sprite.get_meta("key", "") != key:
 		sprite.set_meta("key", key)
-		var idx := Image.create(w, h, false, Image.FORMAT_LA8)
-		font.draw_text(idx, text, 1, 1, 0)
-		font.draw_text(idx, text, 0, 0, 15)
-		var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-		for py in h:
-			for px in w:
-				var t := idx.get_pixel(px, py)
-				if t.a > 0.5:
-					img.set_pixel(px, py, _view.data.palette[roundi(t.r * 255.0)])
+		var img := font.shadowed_image(text, _view.data.palette, 15, 0)
 		sprite.texture = ImageTexture.create_from_image(img)
 	var view := _view.get_viewport().get_visible_rect().size
 	var px := _original_pixel()
-	sprite.size = Vector2(w * px.x, h * px.y)
+	sprite.size = sprite.texture.get_size() * px
 	sprite.position = Vector2(_inside(view.x, (view.x - 320.0 * px.x) / 2.0 + x * px.x, sprite.size.x), y * px.y)
 	sprite.visible = true
 
@@ -265,8 +255,7 @@ static func _show_image(sprite: TextureRect, image: Image) -> void:
 
 ## 320x200 stretched to 4:3: a pixel is vh / 240 wide and vh / 200 tall.
 func _original_pixel() -> Vector2:
-	var vh := _view.get_viewport().get_visible_rect().size.y
-	return Vector2(vh / 240.0, vh / 200.0)
+	return ViewRegistry.original_pixel(_view.get_viewport().get_visible_rect().size)
 
 
 ## transformed_shape_op (seg006): drawn polygons' vertices, +1 right and bottom;
@@ -285,7 +274,7 @@ func _car_screen_rect(car_view: CarView) -> Rect2i:
 		var pts: Array[Vector2i] = []
 		var behind := false
 		for index in prim.indices:
-			var w: Vector3 = to_world * ShapeMesh._to_godot(car_view.shape.verts[index])
+			var w: Vector3 = to_world * ShapeMesh.to_scene(car_view.shape.verts[index])
 			if _view.camera.is_position_behind(w):
 				behind = true
 				break

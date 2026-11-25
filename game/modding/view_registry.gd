@@ -409,10 +409,15 @@ func attach_post(parent: Node, race_shown := Callable()) -> void:
 	_build_post()
 
 
+## A 320x200 pixel stretched to 4:3: vh / 240 wide and vh / 200 tall.
+static func original_pixel(size: Vector2) -> Vector2:
+	return Vector2(size.y / 240.0, size.y / 200.0)
+
+
 ## The original's 320x200 picture: the middle 4:3 at full height, vh / 240
 ## across and vh / 200 down, as MenuScreen and the Hud place it.
 static func original_rect(size: Vector2) -> Rect2:
-	var px := Vector2(size.y / 240.0, size.y / 200.0)
+	var px := original_pixel(size)
 	var w := 320.0 * px.x
 	return Rect2((size.x - w) / 2.0, 0.0, w, 200.0 * px.y)
 
@@ -469,5 +474,5 @@ class PostLayer extends CanvasLayer:
 			var mat := p["material"] as ShaderMaterial
 			if mat != null and resized:
 				mat.set_shader_parameter("original_size", Vector2(320.0, 200.0))
-				mat.set_shader_parameter("window_scale", Vector2(size.y / 240.0, size.y / 200.0))
+				mat.set_shader_parameter("window_scale", ViewRegistry.original_pixel(size))
 				mat.set_shader_parameter("original_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
