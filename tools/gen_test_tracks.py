@@ -6,12 +6,13 @@ Grids: items are stored north to south, terrain south to north; multi-tile
 elements are anchored on their south-west tile."""
 import os
 import re
+import sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = open(os.path.join(root, 'game/sim/track_objects.gd')).read().split('const TERRAIN')[0]
 table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]', src)
-SIZE = 30
-PITCH = 3
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_cells import PER_FILE, PITCH, SIZE, cells  # noqa: E402
 
 
 def blank():
@@ -35,20 +36,12 @@ def write(name, items, terrain, sky=1):
     open(os.path.join(root, 'tracks', name), 'wb').write(data)
 
 
-def cells():
-    # reading order: top row (north) first, left to right
-    for n in range(25, 0, -PITCH):
-        for c in range(1, 26, PITCH):
-            yield c, n
-
-
 ids = [i for i, r in enumerate(table) if i and r[0] and not r[0].startswith('?')]
-per = 81
-for k in range(0, len(ids), per):
+for k in range(0, len(ids), PER_FILE):
     items, terrain = blank()
-    for (c, n), ident in zip(cells(), ids[k:k + per]):
+    for (c, n), ident in zip(cells(), ids[k:k + PER_FILE]):
         put_item(items, c, n, ident, int(table[ident][4]))
-    write('all_items_%d.trk' % (k // per + 1), items, terrain)
+    write('all_items_%d.trk' % (k // PER_FILE + 1), items, terrain)
 
 items, terrain = blank()
 for (c, n), t in zip(cells(), range(1, 19)):
@@ -98,4 +91,4 @@ for n in range(28, 30):
     put_item(items, 15, n, ROAD, 0)
 write('corkscrew.trk', items, terrain)
 
-print('wrote', len(ids), 'elements in', (len(ids) + per - 1) // per, 'tracks plus terrain_all, surfaces, ramp_s, bridge and corkscrew')
+print('wrote', len(ids), 'elements in', (len(ids) + PER_FILE - 1) // PER_FILE, 'tracks plus terrain_all, surfaces, ramp_s, bridge and corkscrew')

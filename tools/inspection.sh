@@ -53,13 +53,16 @@ for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, 
   [ -z "$TODO" ] && break
   echo "wrong size or missing, rendering again:$TODO"
 done
+SETTLE=0
+JOBS=$LOAD_MAX
 FILES=()
 for id in $IDS; do
   d="$OUT/g_$id/cars/$id"
   size_ok "$id" || { echo "no pictures for $id"; continue; }
   inputs=()
   for v in "${VIEWS[@]}"; do inputs+=(-i "$d/straight_$v.png"); done
-  ffmpeg -loglevel error -y "${inputs[@]}" \
+  wait_slot
+  ffmpeg -threads 1 -loglevel error -y "${inputs[@]}" \
     -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[4][5]hstack[c];[6][7]hstack[d];[a][b]hstack[r1];[c][d]hstack[r2];[r1][r2]vstack,drawtext=text=$id:x=10:y=10:fontcolor=yellow:fontsize=40" \
     "$OUT/$id.png" &
   FILES+=("$OUT/$id.png")
