@@ -35,6 +35,18 @@ static func _install() -> ErrorCount:
 	return errors
 
 
+## Every .gd file under `dir`, skipping dot folders and any path in `skip`.
+static func scripts(dir: String, skip: Array = []) -> PackedStringArray:
+	var out := PackedStringArray()
+	for name in DirAccess.get_files_at(dir):
+		if name.ends_with(".gd") and not dir.path_join(name) in skip:
+			out.append(dir.path_join(name))
+	for name in DirAccess.get_directories_at(dir):
+		if not name.begins_with(".") and not dir.path_join(name) in skip:
+			out.append_array(scripts(dir.path_join(name), skip))
+	return out
+
+
 func errors_logged() -> int:
 	return _errors.count()
 

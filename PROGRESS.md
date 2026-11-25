@@ -122,4 +122,4 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
-  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps, vanilla or through the plugin code with no plugin on
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick dumps, vanilla or through plugin code with none on
