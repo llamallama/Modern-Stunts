@@ -150,7 +150,9 @@ func _init() -> void:
 	_case("ReplayFile", "64 action names", func() -> Variant: return _names_sidecar(64), Expect.MUST_FAIL)
 	_case("ReplayFile", "63 action names", func() -> Variant: return _names_sidecar(63), Expect.MUST_READ)
 	_case("ResFile", "a chunk past the stated end", func() -> Variant: return ResFile.parse(_short_size_archive()), Expect.MUST_FAIL)
-	_case("PluginInfo", "default_on = []", func() -> Variant: return _default_on_info("[]"), Expect.MUST_READ)
+	_case("PluginInfo", "default_on = []", func() -> Variant:
+		var info: PluginInfo = _default_on_info("[]")
+		return info if info.problem == "" else null, Expect.MUST_READ)
 	_case("PluginInfo", "a commented manifest", func() -> Variant: return SidecarText.parse("; c\n[plugin]\nid=\"a\" ; c\nlayers=[\"x\", ; c\n\"y\"]\n", true), Expect.MUST_READ)
 	_case("PluginInfo", "a manifest with # comments", func() -> Variant: return _hash_comments(), Expect.MUST_READ)
 	_text_cases()
@@ -342,7 +344,7 @@ func _reader2_files() -> void:
 	big.encode_u16(2, 65535)
 	var palmap := PackedByteArray()
 	palmap.resize(16)
-	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return StuntsSprite.parse_ega(big, palmap).pixels.size() == 0 or null, Expect.EITHER)
+	_case("StuntsSprite", "an EGA shape of 65535x65535", func() -> Variant: return null if StuntsSprite.parse_ega(big, palmap).pixels.is_empty() else true, Expect.MUST_FAIL)
 	_case("StuntsSprite", "an EGA shape of 5 bytes", func() -> Variant: return StuntsSprite.parse_ega(PackedByteArray([1, 0, 1, 0, 0]), palmap), Expect.EITHER)
 	var path := "user://bad_race.rpl"
 	for text: String in ["[race]\nhuman_opponent=\"x\"\n", "[race]\nhuman_opponent=[1]\n",
@@ -354,7 +356,7 @@ func _reader2_files() -> void:
 		replay.frames = 3
 		_case("ReplayFile", "sidecar %s" % text.c_escape(), func() -> Variant:
 			replay.read_sidecar(path)
-			return replay if replay.plugins.has("?") else null, Expect.EITHER)
+			return null if replay.plugins.has("?") else replay, Expect.MUST_FAIL)
 	DirAccess.remove_absolute(ReplayFile.sidecar_path(path))
 	var arc := PackedByteArray()
 	arc.resize(18)
@@ -384,7 +386,7 @@ func _reader2_files() -> void:
 	long.close()
 	_case("PluginInfo", "a 900000 character name", func() -> Variant:
 		var info := PluginInfo.read(cfg, "x")
-		return null if info.name.length() > PluginInfo.MAX_NAME else info, Expect.EITHER)
+		return null if info.name.length() > PluginInfo.MAX_NAME else info, Expect.MUST_READ)
 	DirAccess.remove_absolute(cfg)
 	_case("SidecarText", "a 25 digit integer", func() -> Variant: return SidecarText.parse("[s]\nk=9999999999999999999999999\n"), Expect.MUST_FAIL)
 

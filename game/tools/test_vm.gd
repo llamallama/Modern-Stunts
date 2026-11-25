@@ -1,7 +1,6 @@
 extends HeadlessTool
 ## BtoVm's instructions, jumps and native maths against 8086 rules and the asm
 ## (seg006/010/012/024), and a scan for jumps on flags the VM does not model.
-## With VM=native it also runs both interpreters on the same input.
 
 const MATRIX_A := 0xE000
 const MATRIX_B := 0xE020

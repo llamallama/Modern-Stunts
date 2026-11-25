@@ -56,15 +56,7 @@ func run(_config: Dictionary) -> Variant:
 
 ## Option `spec`'s stored value, else its default (also for a wrong type).
 func value(spec: Dictionary) -> Variant:
-	var v: Variant = menus.game.settings.plugin_option(plugin.id, spec["key"], spec["default"])
-	match str(spec["type"]):
-		"bool":
-			return v if v is bool else spec["default"]
-		"choice":
-			return v if v is String and v in spec["choices"] else spec["default"]
-		"int":
-			return clampi(int(v), spec["min"], spec["max"]) if v is int or v is float else spec["default"]
-	return v if v is String else spec["default"]
+	return PluginInfo.fit_value(spec, menus.game.settings.plugin_option(plugin.id, spec["key"], spec["default"]))
 
 
 ## The value as the list shows it.

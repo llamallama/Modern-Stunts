@@ -921,10 +921,12 @@ func _check_plugin_rule_copies() -> void:
 	var ids: Array[int] = [5, 6]
 	for id in ids:
 		pads._devices[id] = {}
+	var own: Array = pads._own_devices()
+	var others: Array = ids.filter(func(d: int) -> bool: return not own.has(d))
 	var seats_match := true
 	for seat in 2:
 		var mine: Array = boost.call("_seat_of", ids, seat, router)
-		seats_match = seats_match and mine == pads._seat_devices(seat) and not mine.is_empty()
+		seats_match = seats_match and mine == (own if seat == 0 else others) and not mine.is_empty()
 	_expect(seats_match, "boost: its seat controllers are Controllers' routing for seats 0 and 1")
 	var polygons := true
 	var road: GDScript = load("res://plugins/path_indicator/road_mesh.gd")

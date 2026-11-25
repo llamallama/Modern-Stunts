@@ -5,7 +5,7 @@ extends HeadlessTool
 
 func _init() -> void:
 	var failed := 0
-	var paths := _scripts("res://")
+	var paths := scripts("res://")
 	for path in paths:
 		var script := load(path) as GDScript
 		# an @abstract class compiles but cannot be instantiated
@@ -14,14 +14,3 @@ func _init() -> void:
 			failed += 1
 	print("scripts: %d loaded, %d failed" % [paths.size(), failed])
 	finish(1 if failed else 0)
-
-
-func _scripts(dir: String) -> PackedStringArray:
-	var out := PackedStringArray()
-	for name in DirAccess.get_files_at(dir):
-		if name.ends_with(".gd"):
-			out.append(dir.path_join(name))
-	for name in DirAccess.get_directories_at(dir):
-		if not name.begins_with("."):
-			out.append_array(_scripts(dir.path_join(name)))
-	return out
