@@ -11,12 +11,6 @@ const BUTTONS_Y2 := [197, 197, 197]
 ## draw_button's places for TEDIT's bmt, bet, bmm.
 const BUTTON_LEFT := [0x11, 0x71, 0xD1]
 const BUTTON_TEXTS := ["bmt", "bet", "bmm"]
-## The best entry's columns (font_draw_text at y 0x1E).
-const ENTRY_COLUMNS := [0x10, 0x78, 0xE0, 0x110]
-## td11_highscores' entry size (docs/formats.md).
-const ENTRY_SIZE := 0x34
-## print_highscore_entry sets framespersec to 20 for the time.
-const HIGHSCORE_FPS := 20
 
 var screen: MenuScreen
 var menus: Menus
@@ -54,13 +48,13 @@ func run(config: Dictionary, entry := 0) -> void:
 		wnd.set_clip(0, 320, 0, 200)
 		preview.draw(wnd, track, screen.data_dir)
 		var title := "'" + str(config["track"]) + "'"
-		Menus.draw_shadowed(wnd, screen.font, title, _centre(screen.font, title), 6, Dialog.DIALOG_FNT_COLOUR, 0)
+		Menus.draw_shadowed(wnd, screen.font, title, Dialog.centre_x(screen.font, title), 6, Dialog.DIALOG_FNT_COLOUR, 0)
 		var best := _best_entry(config)
 		if not best.is_empty() and fontn != null:
 			var fastest := Menus.text(menus.main_res, "hs0")
-			Menus.draw_shadowed(wnd, screen.font, fastest, _centre(screen.font, fastest), 0x12, Dialog.DIALOG_FNT_COLOUR, 0)
+			Menus.draw_shadowed(wnd, screen.font, fastest, Dialog.centre_x(screen.font, fastest), 0x12, Dialog.DIALOG_FNT_COLOUR, 0)
 			for i in 4:
-				wnd.text(fontn, best[i], ENTRY_COLUMNS[i], 0x1E, 0)
+				wnd.text(fontn, best[i], HighScores.COLUMNS[i], 0x1E, 0)
 		for i in 3:
 			CarMenu.draw_button(wnd, screen.font, Menus.text(tedit, BUTTON_TEXTS[i]) if tedit != null else "", BUTTON_LEFT[i], 0xAC, 0x5E, 0x18, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 		_blink_time = 0
@@ -142,29 +136,10 @@ func _best_entry(config: Dictionary) -> PackedStringArray:
 	var path := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".hig")
 	if path == "":
 		return PackedStringArray()
-	var bytes := HighScores.read_file(path)
-	if bytes.size() < 7 * ENTRY_SIZE:
+	var scores := HighScores.new()
+	if not scores.load(path) or scores.time_of(0) == 0xFFFF:
 		return PackedStringArray()
-	var e := bytes.slice(0, ENTRY_SIZE)
-	var time := e.decode_u16(0x32)
-	if time == 0xFFFF:
-		return PackedStringArray()
-	var opponent := _cstr(e, 0x2A)
-	if e[0x29] == 1:
-		opponent = "(" + opponent + ")"
-	return PackedStringArray([_cstr(e, 0), _cstr(e, 0x11), opponent, GameFont.format_time(time, HIGHSCORE_FPS, true)])
-
-
-## The C string at `offset`: up to the first 0, running into later fields.
-static func _cstr(b: PackedByteArray, offset: int) -> String:
-	var end := offset
-	while end < b.size() and b[end] != 0:
-		end += 1
-	return b.slice(offset, end).get_string_from_ascii()
-
-
-static func _centre(font: GameFont, s: String) -> int:
-	return Dialog._trunc_half(320 - font.text_width(s))
+	return scores.columns(0)
 
 
 ## mouse_timer_sprite_unk on the track menu's buttons.

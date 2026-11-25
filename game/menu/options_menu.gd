@@ -17,7 +17,7 @@ func _init(owner: Menus) -> void:
 func run(config: Dictionary) -> Variant:
 	var misc := ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
 	var mop := Menus.text(misc, "mop")
-	_draw_back(misc)
+	draw_back(misc)
 	var initial := -1
 	while true:
 		# the buttons of Menus.options_shown that are there, as show_dialog numbers them
@@ -39,7 +39,7 @@ func run(config: Dictionary) -> Variant:
 			var result: Variant = await menus.entry_run(button, "run", [self, config])
 			if result != null:
 				return result
-			_draw_back(misc)
+			draw_back(misc)
 			initial = pick
 			continue
 		match button.get("id", ""):
@@ -75,10 +75,10 @@ func run(config: Dictionary) -> Variant:
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
-						_draw_back(misc)  # "Please Wait..." gone first (not in the original)
+						draw_back(misc)  # "Please Wait..." gone first (not in the original)
 						if not await menus.replay_refused(replay):
 							return replay
-						_draw_back(misc)
+						draw_back(misc)
 					elif replay != null:
 						return replay
 			"controls", "graphics":
@@ -86,12 +86,12 @@ func run(config: Dictionary) -> Variant:
 					var result: Variant = await menus.open(button["id"], config)
 					if result != null:
 						return result
-				_draw_back(misc)
+				draw_back(misc)
 				initial = pick
 			"plugins":
 				if menus.screens.has("plugins"):
 					await menus.open("plugins", config)
-				_draw_back(misc)
+				draw_back(misc)
 				initial = pick
 			"done", "":
 				return null  # Done, Esc
@@ -101,13 +101,13 @@ func run(config: Dictionary) -> Variant:
 
 
 ## Cleared to BACK_COLOUR, MISC's "gstu" and "gver" shadowed at rows 6 and 16.
-func _draw_back(misc: ResFile) -> void:
+func draw_back(misc: ResFile) -> void:
 	var video := screen.video
 	video.reset_clip()
 	video.clear(BACK_COLOUR)
 	for line in [["gstu", 6], ["gver", 0x10]]:
 		var text := _chunk_text(misc, line[0])
-		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
+		Menus.draw_shadowed(video, screen.font, text, Dialog.centre_x(screen.font, text), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 
 
 ## The dialog's text: mop's up to its first button, then each shown button
@@ -150,7 +150,7 @@ func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
 	if text == plain:
 		return -1
-	var y := Dialog._trunc_half(200 - Dialog.box_height(screen.font, plain))
+	var y := Dialog.trunc_half(200 - Dialog.box_height(screen.font, plain))
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
 

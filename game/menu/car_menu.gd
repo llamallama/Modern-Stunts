@@ -3,6 +3,8 @@ extends RefCounted
 ## run_car_menu (seg000.asm), for the opponent's car with `opponent`; lists
 ## every car found, sorted (deviation: the original, the first 32 CAR*.RES).
 
+## run_car_menu: the shape's own back lights.
+const BACKLIGHTS := 0x2D
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
 const BUTTONS_X2 := [316, 316, 316, 316, 316]
@@ -66,7 +68,7 @@ func car_ids() -> PackedStringArray:
 
 ## config's car, paint and transmission (or the opponent's) change as picked.
 func run(config: Dictionary) -> void:
-	menus.game.backlights = 0x2D  # run_car_menu: the shape's own back lights
+	menus.game.backlights = BACKLIGHTS
 	var ids := car_ids()
 	if ids.is_empty():
 		return
@@ -251,19 +253,15 @@ static func draw_button(b: Bitmap8, font: GameFont, label: String, x: int, y: in
 	if font == null or label == "":
 		return
 	var lines := label.split("]")
-	var top := _trunc_half(h - lines.size() * 8) + 1
+	var top := Dialog.trunc_half(h - lines.size() * 8) + 1
 	for i in lines.size():
-		var tx := _trunc_half(w - font.text_width(lines[i])) + x
+		var tx := Dialog.trunc_half(w - font.text_width(lines[i])) + x
 		b.text(font, lines[i], tx, i * 8 + y + top, text_colour)
 
 
 ## preRender_line for the button's straight lines, both ends drawn.
 static func _line(b: Bitmap8, x1: int, y1: int, x2: int, y2: int, colour: int) -> void:
 	b.fill(mini(x1, x2), mini(y1, y2), absi(x2 - x1) + 1, absi(y2 - y1) + 1, colour)
-
-
-static func _trunc_half(v: int) -> int:
-	return -((-v) >> 1) if v < 0 else v >> 1
 
 
 ## sprite_set_1_size + sprite_putimage: a rectangle of `src` copied to `dst`.

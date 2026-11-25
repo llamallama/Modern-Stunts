@@ -218,7 +218,7 @@ func _run(config: Dictionary) -> int:
 				first_blit = -2
 			elif table == 0xFF and bool(shown["table"]):
 				var na := _t("hna")
-				Menus.draw_outlined(wnd, _font, na, Dialog._trunc_half(320 - _font.text_width(na)), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
+				Menus.draw_outlined(wnd, _font, na, Dialog.centre_x(_font, na), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
 			elif bool(shown["table"]):
 				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
 		# loc_13FDA: the buttons
@@ -290,7 +290,7 @@ func _run(config: Dictionary) -> int:
 
 ## A line of the statistics: outlined, centred, 10 rows down for the next.
 func _line(wnd: Bitmap8, text: String, y: int) -> int:
-	Menus.draw_outlined(wnd, _font, text, Dialog._trunc_half(320 - _font.text_width(text)), y, Dialog.DIALOG_FNT_COLOUR, 0)
+	Menus.draw_outlined(wnd, _font, text, Dialog.centre_x(_font, text), y, Dialog.DIALOG_FNT_COLOUR, 0)
 	return y + 10
 
 

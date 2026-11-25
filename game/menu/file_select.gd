@@ -60,9 +60,9 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 			continue
 		if names.size() > ROWS:
 			buf = Menus.text(main_res, "lsu")
-			video.text(font, buf, _centre(font, buf), y1[1], fg, bg)
+			video.text(font, buf, Dialog.centre_x(font, buf), y1[1], fg, bg)
 			buf = Menus.text(main_res, "lsd")
-			video.text(font, buf, _centre(font, buf), y1[9] - 1, fg, bg)
+			video.text(font, buf, Dialog.centre_x(font, buf), y1[9] - 1, fg, bg)
 		var sel := 0  # var_716
 		var top := 0  # var_69A
 		var drawn_sel := 0xFF
@@ -131,7 +131,7 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 			if top < 0:
 				edit = true
 				break
-			while top + 6 < sel:
+			while top + ROWS - 1 < sel:
 				top += 1
 			if done == -1:
 				break
@@ -194,11 +194,6 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 			break
 	Dialog.restore_saved(screen)
 	return result
-
-
-## font_op2_alt: the column that centres the text on the screen.
-static func _centre(font: GameFont, s: String) -> int:
-	return Dialog._trunc_half(320 - font.text_width(s))
 
 
 ## g_ascii_props: a letter in lower case, else 0 (keys past ASCII too).

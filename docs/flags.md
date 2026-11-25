@@ -134,7 +134,7 @@ All of these flags are *debug*.
 | `--drive-shots=T1,T2,... --input=BITS --out=DIR` | Runs the simulation with fixed input and saves `drive_NN.png` at each of those ticks. BITS: 1 accelerate, 2 brake, 4 right, 8 left. Default 1. |
 | `--crash-at=TICK` | With `--drive-shots`: forces a crash at that tick. `--crash-kind=2` makes it a water crash. Default 1. |
 | `--sequence=DIR` | Saves 16 frames, `frame_NN.png`, that orbit the default track's hill, and a contact sheet, `sheet.png`. |
-| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every shape and car from a fixed camera set, in a 1280x720 window, for `tools/gallery.py`. See the environment variables below. |
+| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every car and every shape from a fixed camera set, except the crash pieces, clouds, fragments and flat blocks that `Gallery.SKIP` lists, in a 1280x720 window, for `tools/gallery.py`. See the environment variables below. |
 
 `--gallery` reads these environment variables:
 
