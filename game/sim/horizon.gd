@@ -26,8 +26,8 @@ var sharp_scale := 1
 var max_height := 0
 
 
-## The strips scen..sce4 of the skybox's scenery; empty if the file or a
-## strip is missing (the original would read past the name table).
+## The skybox's strips scen..sce4; empty if the file or a strip is missing, or
+## the index is past the name table (which the original would read past).
 static func load_strips(dir: String, skybox: int) -> Array[StuntsSprite]:
 	var out: Array[StuntsSprite] = []
 	var index := skybox & 7
