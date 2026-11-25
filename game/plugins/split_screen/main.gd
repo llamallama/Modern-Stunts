@@ -105,7 +105,7 @@ func _plugin_loaded() -> void:
 		var hud: Hud = base.call(view)
 		hud.finish_at_once = view.human_opponent()
 		return hud, info.id)
-
+## Side by side when Player 2 drives the opponent's car, else null (alone).
 
 ## Split side by side when Player 2 drives the opponent's car, else null (alone).
 func _contain(view: TrackView) -> Control:
