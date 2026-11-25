@@ -12,10 +12,15 @@ so the diff leaves out Markdown.
 
 ## Run it
 
-Give the review to one Opus agent that did not write the code, so that it
-reads the code fresh. Hand it the diff, this file's rules, and the
-repository path. Then report its findings to the user as it sorted them. The
-review only reports. Fix nothing unless the user asks.
+The check has two rounds. Each round gives the review to a new Opus agent
+that did not write the code, so that it reads the code fresh. Hand it the
+diff, this file's rules, and the repository path.
+
+1. Prep round. Fix every must-fix finding, run the area's checks, and commit
+   the fixes on the branch. Leave the advice for the report.
+2. Check round. Take the diff again and give it to another new agent. Report
+   its findings to the user as it sorted them, with the advice from the prep
+   round that still applies. Fix nothing in this round unless the user asks.
 
 The agent judges only the lines that the diff adds or changes. It reads the
 repository with Read, Grep and Glob to check each fact that a finding rests
