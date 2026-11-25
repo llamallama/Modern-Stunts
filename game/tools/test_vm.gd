@@ -17,10 +17,12 @@ func _init() -> void:
 	if OS.get_environment("VM") == "native":
 		var shim := NativeShim.new()
 		_vm = shim
+		_opcode_numbers()
 		_instructions()
 		_jumps()
 		_native_helpers(shim.native)
 	else:
+		_opcode_numbers()
 		_instructions()
 		_jumps()
 		_helpers()
@@ -51,6 +53,13 @@ func _exec(ins: Array, ax: int, cx: int, carry := false, dx := 0) -> void:
 	_vm.pc = 0
 	_vm._run()
 	_vm.program = BtoData.PROGRAM
+
+
+## Every BtoVm opcode constant equals its name's index in BtoData.OPS.
+func _opcode_numbers() -> void:
+	var consts: Dictionary = (BtoVm as Script).get_script_constant_map()
+	for i in BtoData.OPS.size():
+		_expect("opcode " + BtoData.OPS[i], consts.get(BtoData.OPS[i].to_upper(), -1), i)
 
 
 func _flags() -> String:
@@ -102,6 +111,10 @@ func _instructions() -> void:
 		["rol 4000 c1", [BtoVm.ROL, 16, ax, [1, 1]], 0x4000, 0, true, 0x8000, ""],
 		["cbw 80", [BtoVm.CBW, 16, null, null], 0x1280, 0, false, 0xFF80, ""],
 		["cbw 7F", [BtoVm.CBW, 16, null, null], 0x127F, 0, false, 0x007F, ""],
+		["not 16", [BtoVm.NOT, 16, ax, null], 0x00FF, 0, false, 0xFF00, ""],
+		["not al keeps ah", [BtoVm.NOT, 8, al, null], 0x12F0, 0, false, 0x120F, ""],
+		["stc", [BtoVm.STC, 16, null, null], 0x1234, 0, false, 0x1234, "c1 z0 s0 o0"],
+		["clc", [BtoVm.CLC, 16, null, null], 0x1234, 0, true, 0x1234, "c0 z0 s0 o0"],
 		["mov", [BtoVm.MOV, 16, ax, cx], 1, 0xBEEF, false, 0xBEEF, ""],
 		["mov al keeps ah", [BtoVm.MOV, 8, al, cl], 0x1200, 0x34, false, 0x1234, ""],
 	]

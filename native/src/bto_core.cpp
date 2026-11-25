@@ -763,7 +763,7 @@ void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
 	while (pc != END && !blocked && !faulted) {
-		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 12 million
+		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 6.8 million
 			if (stop_on_cap) {
 				stop_driver("ran too long");
 			} else {

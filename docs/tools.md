@@ -230,7 +230,8 @@ segment at its real offsets.
 - The track building comes from restunts' `asm/`. The car, camera, opponent, maths and sound
   routines come from the original listing, `asmorig/` beside `asm/`.
 - The AdLib driver is restunts' `AD15.DRV`. The MT-32 driver is the game folder's `MT15.DRV`, from
-  `STUNTS_DIR`. `tools/drv_listing.py` disassembles both.
+  `STUNTS_DIR`. `tools/drv_listing.py` disassembles both. `gen_bto.py` adds one instruction to
+  the MT-32 driver's entry 21h, the older driver's reload of `es:bx`, so crash sounds are not muted.
 - `ALL_ERRORS=1`: lists every routine that does not translate, instead of stopping at the first.
 
 ### tools/gen_track_objects.py
@@ -451,7 +452,8 @@ still hold its id or its object. Exits 2 when a plugin does not load. No environ
 
 ### game/tools/test_vm.gd
 
-Checks BtoVm itself. It tests every instruction and conditional jump against the 8086 rules, and
+Checks BtoVm itself. It tests the instructions in its case list and every conditional jump against
+the 8086 rules, checks the opcode numbers against `BtoData.OPS`, and tests
 the native maths helpers against the original's code. It also scans the program for jumps on flags
 that the VM does not model.
 

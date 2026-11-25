@@ -448,7 +448,7 @@ static func _race_data(name: String) -> Array:
 			if o == null:
 				return []
 			var window := o.memory.slice(o.sped_at, o.sped_at + 256) if o.sped_at >= 0 else PackedByteArray()
-			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < 0x3FFE]
+			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < BtoVm.OPPONENT_ROOM]
 	return []
 
 

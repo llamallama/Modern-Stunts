@@ -325,7 +325,7 @@ func play_song(song: String, voice: String, part: String) -> void:
 		_stop_song()
 	_m.finish_waits()  # a waiting fade ends before the new files load
 	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
-	var names := BtoVm.ARGS + 0x80  # free data segment words for the three names
+	var names := BtoVm.POINTS_OUT  # free data segment words for the three names
 	_poke_string(names, voice)
 	_poke_string(names + 0x10, song)
 	_poke_string(names + 0x20, part)
