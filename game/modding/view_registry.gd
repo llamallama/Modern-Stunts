@@ -10,16 +10,15 @@ const SCOPE_BOTH := "both"
 const SCOPE_RACE := "race"
 const SCOPE_MENUS := "menus"
 const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
-## Render layers (1 to 20) of the race's drawings; race cameras see all but
-## LAYER_DEPTH, and
+## Render layers (1 to 20) of the race's drawings; cameras see them all, and
 ## plugin nodes stay on layer 1.
 const LAYER_TRACK := 2
 ## Car 0's drawing with its wheels and lines; car 1 is on the next layer.
 const LAYER_CAR := 3
 ## Crash pieces and the start truck.
 const LAYER_MOVING := 5
-## A camera that sees this layer makes the drawings write the shading stage's
-## depth colour (set_shading).
+## A camera that sees this layer but not layer 1 makes the drawings write
+## the shading stage's depth colour (set_shading).
 const LAYER_DEPTH := 20
 
 
@@ -34,6 +33,8 @@ static func put_on_layer(node: Node, layer: int) -> void:
 		(node as VisualInstance3D).layers = layer_bit(layer)
 	for child in node.get_children():
 		put_on_layer(child, layer)
+
+
 ## Game's registry, for the menus' renderers; null on the direct way to a race.
 static var current: ViewRegistry
 ## The entries: name -> its class, what its Callable gets, what it is.

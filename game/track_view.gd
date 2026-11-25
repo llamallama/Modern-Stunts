@@ -182,7 +182,6 @@ func _ready() -> void:
 	camera.fov = ShapeMesh.CAMERA_FOV
 	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # the cockpit's 0.02 shows depth problems
 	camera.far = 1500.0
-	camera.cull_mask &= ~ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
 	add_child(camera)
 	free_camera.camera = camera
 	_sky = views.make("sky_view", [self]) as SkyView

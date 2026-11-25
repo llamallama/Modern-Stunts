@@ -120,8 +120,6 @@ func jumped(from: int, to: int) -> void:
 	host.call_hook("replay_jump", [about])
 
 
-## The original's drawings of a tile's element and overlay, each as a
-## read-only {node, shape_name, paint, shape}; rows count from the south.
 ## Read-only copies of TrackScenery.drawings with their shapes, made once.
 func track_drawings() -> Array:
 	if _track_drawings.is_empty():
@@ -133,6 +131,8 @@ func track_drawings() -> Array:
 	return _track_drawings
 
 
+## The original's drawings of a tile's element and overlay, each as a
+## read-only {node, shape_name, paint, shape}; rows count from the south.
 func tile_drawings(col: int, row: int) -> Array:
 	var out := []
 	for drawing: Dictionary in _view.scenery.tile_drawings(col, row):
@@ -189,13 +189,15 @@ func frame(keep := true) -> Dictionary:
 		time = _time  # a restarted race's first picture is near alpha 0, its last stood at 1
 	if keep:
 		_time = time
+	var moving := _view.moving_drawings()
+	moving.make_read_only()
 	var made := {
 		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
 		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": _view.moving_drawings(), "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
+		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

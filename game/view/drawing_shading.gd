@@ -17,14 +17,17 @@ const END := "//SHADE_END"
 ## them; spheres, camera-facing discs without a facing; lines, with neither.
 enum Kind { FACES, DECALS, SPHERES, LINES }
 
-const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) != 0u"
+## A depth camera sees LAYER_DEPTH but not layer 1, which every camera that
+## draws the picture sees.
+const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
 
 
 ## `seat` is the view's (TrackView.seat), as the stage's STAGE_SEAT.
 static func compose(template: String, stage: Dictionary, seat: int, kind := Kind.FACES) -> String:
 	if stage.is_empty():
 		return template
-	var depth_test := _DEPTH_TEST % ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
+	var depth := ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
+	var depth_test := _DEPTH_TEST % [depth | ViewRegistry.layer_bit(1), depth]
 	var lines := PackedStringArray()
 	for line in template.split("\n"):
 		var at := line.find(VERTEX)
@@ -64,3 +67,47 @@ static func _facing(kind: Kind) -> String:
 		return "\tvec3 facing = vec3(0.0);"
 	return "\tvec3 facing = normalize(cross(dFdx(shade_world), dFdy(shade_world)));\n" \
 		+ "\tif (dot(facing, CAMERA_POSITION_WORLD - shade_world) < 0.0) facing = -facing;"
+
+
+## A renderer's drawing materials with their vanilla shader code; each one
+## gets the stage's shader from set_shading (TrackMesh, ShapeMesh).
+class Materials:
+	extends RefCounted
+	## Material -> [its vanilla shader code, Kind].
+	var _templates := {}
+	var _stage := {}
+	var _seat := 0
+
+	## `material` draws `code`, through the shading stage when there is one.
+	func keep(material: ShaderMaterial, code: String, kind := Kind.FACES) -> void:
+		_templates[material] = [code, kind]
+		material.shader = DrawingShading.shader(DrawingShading.compose(code, _stage, _seat, kind))
+
+	## `copy` (of `base`) draws as `base` does; nothing for a material not kept.
+	func keep_like(copy: ShaderMaterial, base: Material) -> void:
+		if _templates.has(base):
+			keep(copy, _templates[base][0], _templates[base][1])
+
+	## `base`'s vanilla shader code, "" for a material not kept.
+	func code_of(base: Material) -> String:
+		return _templates[base][0] if _templates.has(base) else ""
+
+	## Every material through `stage` (ViewRegistry.shading) for the view of
+	## `seat`; {} for none.
+	func set_shading(stage: Dictionary, seat: int) -> void:
+		_stage = stage
+		_seat = seat
+		for material: ShaderMaterial in _templates:
+			keep(material, _templates[material][0], _templates[material][1])
+
+
+static var _shaders := {}
+
+
+## One Shader per code, shared, so a new race does not compile them again.
+static func shader(code: String) -> Shader:
+	if not _shaders.has(code):
+		var made := Shader.new()
+		made.code = code
+		_shaders[code] = made
+	return _shaders[code]

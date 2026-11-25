@@ -20,8 +20,6 @@ var _world: World3D
 var _fitted: Array = []
 var _to_sun: Vector3
 var _shadow_map: GDScript
-## The corners of the box around the track's drawings.
-var _box := PackedVector3Array()
 
 
 func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary) -> void:
@@ -35,8 +33,7 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary) -> void:
 	for i in _stage.CARS:
 		_fitted.append(_shadow_map.new(_stage.car_name(_seat, i), _parent, _world, ViewRegistry.LAYER_CAR + i))
 	_fitted.append(_shadow_map.new(_stage.moving_name(_seat), _parent, _world, ViewRegistry.LAYER_MOVING))
-	_box = _track_box(frame["track_drawings"])
-	var depth := _sun_span(_box)
+	var depth := _sun_span(_track_box(frame["track_drawings"]))
 	RenderingServer.global_shader_parameter_set(_stage.depth_name(_seat), Vector2(depth.x, depth.y - depth.x))
 
 
@@ -56,12 +53,6 @@ func free_maps() -> void:
 	_fitted.clear()
 
 
-
-
-
-
-
-
 ## A map fitted to `nodes`' boxes, one texel per pixel their shadow covers;
 ## hidden without any.
 func _draw_fitted(map: RefCounted, nodes: Array, camera: Camera3D) -> void:
@@ -71,7 +62,7 @@ func _draw_fitted(map: RefCounted, nodes: Array, camera: Camera3D) -> void:
 	if corners.is_empty():
 		map.hide()
 		return
-	var axes := _axes(Vector3.RIGHT)
+	var axes: Basis = _stage.sun_axes()
 	var low := Vector2(INF, INF)
 	var high := -low
 	var base := INF
@@ -98,19 +89,6 @@ func _draw_fitted(map: RefCounted, nodes: Array, camera: Camera3D) -> void:
 	map.draw(axes, (low + high) * 0.5, width, side, depth.y + DEPTH_MARGIN, depth.x - DEPTH_MARGIN)
 
 
-## Axes for a map: z towards the sun, x along `right` across the rays.
-func _axes(right: Vector3) -> Basis:
-	var x := right - _to_sun * right.dot(_to_sun)
-	if x.length() < 1e-4:
-		x = Vector3.RIGHT - _to_sun * _to_sun.x
-	x = x.normalized()
-	return Basis(x, _to_sun.cross(x), _to_sun)
-
-
-
-
-
-
 ## The widest extent on screen, in pixels, of the points before the camera.
 func _screen_size(camera: Camera3D, points: PackedVector3Array) -> float:
 	var size := camera.get_viewport().get_visible_rect().size
@@ -129,8 +107,6 @@ func _screen_size(camera: Camera3D, points: PackedVector3Array) -> float:
 	high = high.min(size)
 	low = low.max(Vector2.ZERO)
 	return maxf(high.x - low.x, high.y - low.y)
-
-
 
 
 ## `points`' span along the sun: (lowest, highest).

@@ -176,8 +176,6 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 	return tiles
 
 
-## The original's drawings of the element on a tile and its overlay, as
-## read-only {node, shape_name, paint}; [] for none or a plugin's model.
 ## Every drawing placed: terrain, fences, elements and signs, as {node,
 ## shape_name, paint, animated, sign}; `sign`: the sign's index, else -1.
 func drawings() -> Array[Dictionary]:
@@ -192,6 +190,8 @@ func drawings() -> Array[Dictionary]:
 	return out
 
 
+## The original's drawings of the element on a tile and its overlay, as
+## read-only {node, shape_name, paint}; [] for none or a plugin's model.
 func tile_drawings(col: int, row: int) -> Array:
 	return _drawings.get(row * Track.SIZE + col, [])
 
@@ -339,14 +339,15 @@ func build_labels() -> void:
 ## frame.c draws element 212 + type where track_setup placed a sign.
 func build_signs(signs: Array[Dictionary]) -> void:
 	for sign_data in signs:
+		var shape_name: String = TrackObjects.TABLE[212 + sign_data.type][0]
 		var node := MeshInstance3D.new()
-		node.mesh = _meshes.get_mesh(TrackObjects.TABLE[212 + sign_data.type][0], 0)
+		node.mesh = _meshes.get_mesh(shape_name, 0)
 		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
 		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
 		_parent.add_child(node)
 		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 		_sign_nodes.append(node)
-		_sign_shapes.append(TrackObjects.TABLE[212 + sign_data.type][0])
+		_sign_shapes.append(shape_name)
 
 
 func update_signs(signs_hit: Array[bool]) -> void:

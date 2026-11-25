@@ -50,7 +50,7 @@ func _draw(frame: Dictionary) -> void:
 	if not is_instance_valid(_roots[seat]) or frame["root"] != _roots[seat]:
 		_drop_rig(seat)
 		# another plugin may have let the stage go since
-		if not _staged:
+		if not _staged and game.views.shading.is_empty():
 			_take_stage()
 		if not _staged:
 			return

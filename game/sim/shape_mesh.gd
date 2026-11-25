@@ -180,7 +180,6 @@ var _data: StuntsData
 var _cache := {}
 ## Plugins' colours of materials past the original's list (CarPaint).
 static var plugin_colors := {}
-static var _shaders := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _decal_code: String
@@ -189,55 +188,34 @@ var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
 var _blend_material_cull := ShaderMaterial.new()
 var _car_line_material := ShaderMaterial.new()
-## Every drawing material -> [its vanilla shader code, DrawingShading.Kind].
-var _templates := {}
-var _stage := {}
-var _seat := 0
+var _materials := DrawingShading.Materials.new()
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
 	var opaque := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
-	_keep(_material, opaque)
+	_materials.keep(_material, opaque)
 	var blend := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
-	_keep(_blend_material, blend)
+	_materials.keep(_blend_material, blend)
 	# transformed_shape_op skips a polygon facing away unless it is two-sided
-	_keep(_material_cull, opaque.replace("cull_disabled", "cull_back"))
-	_keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"))
+	_materials.keep(_material_cull, opaque.replace("cull_disabled", "cull_back"))
+	_materials.keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"))
 	var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
 	var line := LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
-	_keep(_line_material, line, DrawingShading.Kind.LINES)
+	_materials.keep(_line_material, line, DrawingShading.Kind.LINES)
 	# the car's lines are one 320x200 pixel thick
-	_keep(_car_line_material, line, DrawingShading.Kind.LINES)
+	_materials.keep(_car_line_material, line, DrawingShading.Kind.LINES)
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
 	_decal_code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
-	_keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], DrawingShading.Kind.SPHERES)
-
-
-## `material` draws `code`, through the shading stage when there is one.
-func _keep(material: ShaderMaterial, code: String, kind := DrawingShading.Kind.FACES) -> void:
-	_templates[material] = [code, kind]
-	material.shader = _shader(DrawingShading.compose(code, _stage, _seat, kind))
+	_materials.keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], DrawingShading.Kind.SPHERES)
 
 
 ## Gives every drawing material the stage (ViewRegistry.shading) for the
 ## view of `seat`; {} for none.
 func set_shading(stage: Dictionary, seat: int) -> void:
-	_stage = stage
-	_seat = seat
-	for material: ShaderMaterial in _templates:
-		_keep(material, _templates[material][0], _templates[material][1])
-
-
-## Shared by every ShapeMesh, so a new race does not compile them again.
-static func _shader(code: String) -> Shader:
-	if not _shaders.has(code):
-		var shader := Shader.new()
-		shader.code = code
-		_shaders[code] = shader
-	return _shaders[code]
+	_materials.set_shading(stage, seat)
 
 
 ## Null without polygons.
@@ -557,7 +535,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		# on the parent's plane (project 1), then on its own geometry (0)
 		for part in 2:
 			var material := ShaderMaterial.new()
-			_keep(material, _decal_code, DrawingShading.Kind.DECALS)
+			_materials.keep(material, _decal_code, DrawingShading.Kind.DECALS)
 			material.set_shader_parameter("parent_tex", tex)
 			material.set_shader_parameter("hatch_masks", masks)
 			material.set_shader_parameter("project", 1.0 - part)

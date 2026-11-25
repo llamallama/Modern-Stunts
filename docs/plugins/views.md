@@ -390,9 +390,7 @@ use only what both kinds of shader have. The clouds never take the stage.
 
 ### Render layers and depth cameras
 
-Each kind of drawing is on its own render layer. The race's camera sees every layer but
-`LAYER_DEPTH`. A camera of your own that draws the race must also leave `LAYER_DEPTH` out of its
-`cull_mask`, or the drawings write depth colours for it.
+Each kind of drawing is on its own render layer. The race's camera sees them all.
 
 | Layer | Drawings |
 |---|---|
@@ -400,10 +398,11 @@ Each kind of drawing is on its own render layer. The race's camera sees every la
 | `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
 | `ViewRegistry.LAYER_CAR` (3) | Car 0, with its wheels and lines; car 1 is on layer 4 |
 | `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
-| `ViewRegistry.LAYER_DEPTH` (20) | None: it marks a depth camera |
+| `ViewRegistry.LAYER_DEPTH` (20) | None: with layer 1 left out, it marks a depth camera |
 
-A camera whose `cull_mask` has `LAYER_DEPTH` makes the game's drawings write `stage_depth`, with no
-face culling. Lines write nothing, and dithered faces write their whole surface. Give such a camera
+A camera whose `cull_mask` has `LAYER_DEPTH` and not layer 1 makes the game's drawings write
+`stage_depth`, with no face culling. Every camera that draws the picture sees layer 1, as Godot's
+default `cull_mask` does. Lines write nothing, and dithered faces write their whole surface. Give such a camera
 a SubViewport that shares the view's `World3D`, and a `cull_mask` of the layers it should see.
 Plugin nodes and models draw with their own materials, so keep them out of depth cameras: they
 neither take the stage nor write its depth.

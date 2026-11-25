@@ -106,60 +106,39 @@ void fragment() {
 const HATCH_UNIFORM := "uniform int hatch_masks[129];\n"
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
-static var _shaders := {}
 var _data: StuntsData
 var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
 var _sector_materials := {}
-## Every drawing material -> [its vanilla shader code, DrawingShading.Kind].
-var _templates := {}
-var _stage := {}
-var _seat := 0
+var _materials := DrawingShading.Materials.new()
 var _plain_materials := {}
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
-	_keep(_material, SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
-	_keep(_hatch_material, SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
+	_materials.keep(_material, SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
+	_materials.keep(_hatch_material, SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	_keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
-
-
-## Shared by every TrackMesh, so a new race does not compile them again.
-static func _shader(code: String) -> Shader:
-	if not _shaders.has(code):
-		var shader := Shader.new()
-		shader.code = code
-		_shaders[code] = shader
-	return _shaders[code]
-
-
-## `material` draws `code`, through the shading stage when there is one.
-func _keep(material: ShaderMaterial, code: String, kind := DrawingShading.Kind.FACES) -> void:
-	_templates[material] = [code, kind]
-	material.shader = _shader(DrawingShading.compose(code, _stage, _seat, kind))
+	_materials.keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
 
 
 ## Gives every drawing material the stage (ViewRegistry.shading) for the
 ## view of `seat`; {} for none.
 func set_shading(stage: Dictionary, seat: int) -> void:
-	_stage = stage
-	_seat = seat
-	for material: ShaderMaterial in _templates:
-		_keep(material, _templates[material][0], _templates[material][1])
+	_materials.set_shading(stage, seat)
 
 
 ## A copy of `base` that never takes the shading stage (the clouds').
 func plain_material(base: Material) -> Material:
-	if not _templates.has(base):
+	var code := _materials.code_of(base)
+	if code.is_empty():
 		return base
 	if not _plain_materials.has(base):
 		var plain: ShaderMaterial = base.duplicate()
-		plain.shader = _shader(_templates[base][0])
+		plain.shader = DrawingShading.shader(code)
 		_plain_materials[base] = plain
 	return _plain_materials[base]
 
@@ -455,7 +434,6 @@ func sector_material(base: Material, sector: int) -> Material:
 	if not _sector_materials.has(key):
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
-		if _templates.has(base):
-			_keep(m, _templates[base][0], _templates[base][1])
+		_materials.keep_like(m, base)
 		_sector_materials[key] = m
 	return _sector_materials[key]
