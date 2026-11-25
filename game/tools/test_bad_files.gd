@@ -632,9 +632,11 @@ func _sound_mt32_fallbacks() -> void:
 	_write_file(dir.path_join("MT15.DRV"), mt)
 	if Sound._hash(mt) != BtoData.DRIVER_HASHES["mt15"]:
 		print("skipped: the game folder's MT15.DRV is not the version translated")
+	elif not Sound.mt32_roms().is_empty():
+		print("skipped: MT-32 ROMs are present, so the no-ROM case cannot run")
 	elif ClassDB.class_exists("NativeSound"):
 		_case("Sound", "an MT-32 with no ROMs", func() -> Variant:
-			return _fell_back(Sound.new(dir, Sound.NATIVE, false, "mt", PackedStringArray())), Expect.MUST_READ)
+			return _fell_back(Sound.new(dir, Sound.NATIVE, false, "mt")), Expect.MUST_READ)
 	for name in ["AD15.DRV", "MT15.DRV"]:
 		DirAccess.remove_absolute(dir.path_join(name))
 

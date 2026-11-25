@@ -1,7 +1,6 @@
 extends HeadlessTool
-## Switches each of res://plugins/ and the add-ons of docs/plugin_examples/ and
-## docs/plugin_sample/ off, on and off, then tries the car and option calls;
-## once off, nothing may still name a plugin or reach it.
+## Switches each plugin, example and the sample off, on and off, then tries
+## the car and option calls; once off, nothing may name or reach a plugin.
 
 ## Not searched: they name plugins by id by design, or lead back to the roots.
 var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
