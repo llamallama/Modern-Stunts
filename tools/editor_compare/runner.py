@@ -32,7 +32,7 @@ scenarios.txt: "== ID title" starts a scenario; one step per line; "#" starts a 
   file NAME                note the game folder's file NAME (size, first bytes)
   keep pointer             compare.py compares the mouse pointer too (otherwise it is blanked)
 """
-import json, os, shutil, struct, subprocess, sys, threading, time
+import json, os, select, shutil, struct, subprocess, sys, threading, time
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
@@ -48,7 +48,7 @@ GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux",
 NPROC = len(os.sched_getaffinity(0))
 LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
 SETTLE = float(os.environ.get("SETTLE", 3))
-XVFB_TIMEOUT = 10  # seconds until the display socket exists
+XVFB_TIMEOUT = 10  # seconds until Xvfb serves the display
 DOSBOX_TIMEOUT = 30  # seconds until its window is up
 _running, _last_start, _slots = 0, 0.0, threading.Lock()
 
@@ -130,15 +130,18 @@ def note_files(res, game, steps):
 
 
 def xvfb(num, size):
-    p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp"],
+    # Xvfb writes to -displayfd only once it serves the display, so a stale
+    # server holding :num ends the pipe unwritten and fails the start.
+    r, w = os.pipe()
+    p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp",
+                          "-displayfd", str(w)], pass_fds=[w],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    socket = f"/tmp/.X11-unix/X{num}"
-    deadline = time.time() + XVFB_TIMEOUT
-    while not os.path.exists(socket):
-        if p.poll() is not None or time.time() > deadline:
-            p.kill()
-            raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
-        time.sleep(0.05)
+    os.close(w)
+    ready = select.select([r], [], [], XVFB_TIMEOUT)[0] and os.read(r, 16)
+    os.close(r)
+    if not ready:
+        p.kill()
+        raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
     return p
 
 

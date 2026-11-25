@@ -204,8 +204,6 @@ func _ready() -> void:
 	_lighting.finish(self, _world_env)
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false
-	if asked_window_size != Vector2i.ZERO:
-		await DebugCaptures.wait_for_size(self, asked_window_size)
 	if Debug.ENABLED and flags.has("gallery"):
 		await Gallery.new().run(self, flags["gallery"])
 		return
@@ -214,11 +212,11 @@ func _ready() -> void:
 		get_tree().quit(0 if shot else 1)
 		return
 	if flags.has("sequence"):
-		await DebugCaptures.sequence(self, flags["sequence"])
+		await DebugCaptures.sequence(self, flags["sequence"], asked_window_size)
 		get_tree().quit()
 	elif flags.has("cams"):
 		if flags["cams"] is String and flags.get("out") is String:
-			await DebugCaptures.cams(self, flags["cams"], flags["out"])
+			await DebugCaptures.cams(self, flags["cams"], flags["out"], asked_window_size)
 			get_tree().quit()
 		else:
 			push_error("--cams needs a list of cameras and --out=DIR.")
@@ -229,6 +227,8 @@ func _ready() -> void:
 ## False when its flags are missing.
 func _drive_shots(flags: Dictionary) -> bool:
 	_scripted = true  # the frame loop must not step the sim with live keys
+	if asked_window_size != Vector2i.ZERO:
+		await DebugCaptures.wait_for_size(self, asked_window_size)
 	if not flags.get("out") is String or not flags.get("drive-shots") is String:
 		push_error("--drive-shots needs a list of ticks and --out=DIR.")
 		return false

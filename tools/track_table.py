@@ -5,18 +5,27 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TERRAIN_IDS = range(1, 19)  # terrain byte 0 is flat ground; the game checks 19 rows
 
 
 def _rows():
     path = os.path.join(ROOT, 'game/sim/track_objects.gd')
     src = open(path).read().split('const TERRAIN')[0]
-    # name, then six numbers (span is the fifth), then the low-detail name
+    # name, five numbers (span is the fourth), then the low-detail name
     row = r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]'
     return re.findall(row, src)
 
 
 TABLE = _rows()
+
+
+def _terrain_rows():
+    path = os.path.join(ROOT, 'game/sim/track_objects.gd')
+    block = open(path).read().split('const TERRAIN')[1].split('\n]')[0]
+    return re.findall(r'^\t\["', block, re.M)
+
+
+# Terrain byte 0 is flat ground; the bytes 1 up to the row count are drawn.
+TERRAIN_IDS = range(1, len(_terrain_rows()))
 
 
 def element_ids():
