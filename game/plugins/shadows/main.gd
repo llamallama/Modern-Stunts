@@ -5,6 +5,11 @@ extends StuntsPlugin
 var _stage: GDScript
 var _shadow_map: GDScript
 var _rig_script: GDScript
+var _casters_script: GDScript
+## The race's track triangles (track_casters.gd), built for seat 0's view.
+var _casters: RefCounted
+## The frame's track_changes when the signs were last read.
+var _track_changes := 0
 ## Whether this plugin holds the shading stage.
 var _staged := false
 ## Per seat: the rig of that race view, and the view's plugin root.
@@ -21,8 +26,9 @@ func _plugin_loaded() -> void:
 	_stage = load(path("stage.gd"))
 	_shadow_map = load(path("shadow_map.gd"))
 	_rig_script = load(path("shadow_rig.gd"))
+	_casters_script = load(path("track_casters.gd"))
 	_add_globals()
-	_staged = set_shading({"code": _stage.code(_rig_script.MAX_CASCADES), "ground": true})
+	_staged = set_shading({"code": _stage.code(), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
 
@@ -53,7 +59,25 @@ func _draw(frame: Dictionary) -> void:
 			return
 		_roots[seat] = frame["root"]
 		_rigs[seat] = _rig_script.new(_stage, _shadow_map, frame)
+		if seat == 0:
+			_build_casters(frame)
+	if seat == 0 and frame["track_changes"] != _track_changes:
+		_track_changes = frame["track_changes"]
+		_casters.update_signs()
 	_rigs[seat].update(frame)
+
+
+## The track's triangles for this race, handed to the stage's globals.
+func _build_casters(frame: Dictionary) -> void:
+	_casters = _casters_script.new(frame["track_drawings"], _stage.sun_axes(), _stage.ROW)
+	_track_changes = frame["track_changes"]
+	var values := {
+		_stage.TRIANGLES: _casters.triangles, _stage.CELLS: _casters.cells,
+		_stage.REFS: _casters.refs, _stage.SIGNS: _casters.signs,
+		_stage.GRID: _casters.grid, _stage.GRID_SIZE: _casters.grid_size,
+	}
+	for global: String in values:
+		RenderingServer.global_shader_parameter_set(global, values[global])
 
 
 func _drop_rig(seat: int) -> void:
@@ -127,10 +151,14 @@ func _add_globals() -> void:
 
 ## [name, type, value] of every global uniform the stage declares.
 func _globals() -> Array:
-	var out := [[_stage.TABLE, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null]]
+	var out := []
+	for sampler in [_stage.TABLE, _stage.TRIANGLES, _stage.CELLS, _stage.REFS, _stage.SIGNS]:
+		out.append([sampler, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
+	out.append([_stage.GRID, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
+	out.append([_stage.GRID_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
 	for seat in _stage.SEATS:
 		out.append([_stage.depth_name(seat), RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2(0.0, 1.0)])
-		for map: String in _stage.map_names(seat, _rig_script.MAX_CASCADES):
+		for map: String in _stage.map_names(seat):
 			out.append([map, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
 			out.append([map + "_from", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection.IDENTITY])
 			out.append([map + "_texel", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])

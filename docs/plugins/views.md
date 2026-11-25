@@ -259,6 +259,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `steering_wheel` | The cockpit's wheel. See below |
 | `moving` | The crash pieces, the start truck and the animated track elements shown now, as Node3D |
 | `track_changes` | How many times a sign has fallen or stood up again. A change means the track's drawings changed |
+| `track_drawings` | Every drawing of the track: terrain, fences, elements and signs. Each read-only Dictionary has `node`, `shape_name`, `shape`, `paint`, `animated` (its drawing changes as it turns) and `sign` (the sign's index, -1 for others) |
 | `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
 
 `time` is never the wall clock. It stands while the race stands, and it goes back when a replay

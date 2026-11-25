@@ -281,7 +281,7 @@ static func _to_godot(v: Vector3) -> Vector3:
 
 ## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
 ## outline by scanline, which a fan from the first corner would not match.
-static func _triangulate(poly: PackedVector3Array) -> PackedInt32Array:
+static func triangulate(poly: PackedVector3Array) -> PackedInt32Array:
 	var tris := PackedInt32Array()
 	var n := Coplanar.poly_normal(poly)
 	var u := (Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).cross(n).normalized()
@@ -409,7 +409,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 		var c2 := [p_side.x, p_side.y, p_side.z, p_side.w]
 		var c3 := [prim.cull2 & 0xFFFF, (prim.cull2 >> 16) & 0xFFFF, p_cull2 & 0xFFFF, (p_cull2 >> 16) & 0xFFFF]
 		var out: Dictionary = hatch if dithered else opaque
-		for i in _triangulate(shape_poly):
+		for i in triangulate(shape_poly):
 			out.verts.append(_to_godot(shape_poly[i]))
 			out.colors.append(color)
 			out.uvs.append(Vector2(layer.x, (prim.cull1 >> 16) & 0xFFFF))

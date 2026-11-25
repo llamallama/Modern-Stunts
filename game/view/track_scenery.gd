@@ -15,6 +15,7 @@ var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _sign_nodes: Array[MeshInstance3D] = []
+var _sign_shapes := PackedStringArray()
 ## How many times a sign has fallen or stood up again.
 var changes := 0
 ## Paint -1 elements (windmill, highway lights, Joe's neon).
@@ -176,6 +177,20 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 
 ## The original's drawings of the element on a tile and its overlay, as
 ## read-only {node, shape_name, paint}; [] for none or a plugin's model.
+## Every drawing placed: terrain, fences, elements and signs, as {node,
+## shape_name, paint, animated, sign}; `sign`: the sign's index, else -1.
+func drawings() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var animated := {}
+	for entry in _animated:
+		animated[entry.node] = true
+	for entry in placed:
+		out.append({"node": entry.node, "shape_name": entry.name, "paint": entry.paint, "animated": animated.has(entry.node), "sign": -1})
+	for i in _sign_nodes.size():
+		out.append({"node": _sign_nodes[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
+	return out
+
+
 func tile_drawings(col: int, row: int) -> Array:
 	return _drawings.get(row * Track.SIZE + col, [])
 
@@ -226,7 +241,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 		node.add_child(lines)
 		groups.append([mask, lines])
 	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-	placed.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
+	placed.append({"node": node, "name": shape_name, "paint": paint, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
 	return node
 
 
@@ -341,6 +356,7 @@ func build_signs(signs: Array[Dictionary]) -> void:
 		_parent.add_child(node)
 		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 		_sign_nodes.append(node)
+		_sign_shapes.append(TrackObjects.TABLE[212 + sign_data.type][0])
 
 
 func update_signs(signs_hit: Array[bool]) -> void:

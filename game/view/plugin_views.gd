@@ -21,6 +21,7 @@ var _camera: Array = []
 ## The last kept frame's time, -1 after a jump.
 var _time := -1.0
 var _paused := false
+var _track_drawings := []
 ## Car view -> [the shape's lowest z, highest z], original units.
 var _ends := {}
 
@@ -121,6 +122,17 @@ func jumped(from: int, to: int) -> void:
 
 ## The original's drawings of a tile's element and overlay, each as a
 ## read-only {node, shape_name, paint, shape}; rows count from the south.
+## Read-only copies of TrackScenery.drawings with their shapes, made once.
+func track_drawings() -> Array:
+	if _track_drawings.is_empty():
+		for drawing: Dictionary in _view.scenery.drawings():
+			drawing["shape"] = _view.data.shapes.get(drawing["shape_name"])
+			drawing.make_read_only()
+			_track_drawings.append(drawing)
+		_track_drawings.make_read_only()
+	return _track_drawings
+
+
 func tile_drawings(col: int, row: int) -> Array:
 	var out := []
 	for drawing: Dictionary in _view.scenery.tile_drawings(col, row):
@@ -183,7 +195,7 @@ func frame(keep := true) -> Dictionary:
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": _view.moving_drawings(), "track_changes": _view.scenery.changes, "steering_wheel": _steering_wheel(),
+		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": _view.moving_drawings(), "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

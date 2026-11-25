@@ -17,6 +17,9 @@ const DIGITS := 200
 const OFFSET_TEXELS := 1.5
 ## Design choice: a caster must be this many texels nearer the sun.
 const BIAS_TEXELS := 1.0
+## A track triangle must be this much nearer the sun (world units) to shade a
+## point: the build's and the shader's transforms round apart.
+const TRACK_EPS := 1e-3
 ## The race's view and a seat view (TrackView.seat), each with its own maps.
 const SEATS := 2
 const CARS := 2
@@ -24,6 +27,15 @@ const CARS := 2
 ## Global uniform names. A map's `_from` takes world to its texture's UV, and
 ## its `_texel` is (texel size, 1 when drawn); `depth` is (lowest, span).
 const TABLE := "shadows_table"
+## The track's triangles, grid and signs (track_casters.gd), for both seats.
+const TRIANGLES := "shadows_triangles"
+const CELLS := "shadows_cells"
+const REFS := "shadows_refs"
+const SIGNS := "shadows_signs"
+const GRID := "shadows_grid"
+const GRID_SIZE := "shadows_grid_size"
+## The track's float textures hold their lists in rows of this many texels.
+const ROW := 4096
 
 
 static func to_sun() -> Vector3:
@@ -32,12 +44,15 @@ static func to_sun() -> Vector3:
 	return Vector3(cos(h) * sin(b), sin(h), -cos(h) * cos(b))
 
 
+## x and y across the sun's rays, z towards the sun.
+static func sun_axes() -> Basis:
+	var z := to_sun()
+	var x := (Vector3.RIGHT - z * z.x).normalized()
+	return Basis(x, z.cross(x), z)
+
+
 static func depth_name(seat: int) -> String:
 	return "shadows_%d_depth" % seat
-
-
-static func cascade_name(seat: int, i: int) -> String:
-	return "shadows_%d_cascade_%d" % [seat, i]
 
 
 static func car_name(seat: int, i: int) -> String:
@@ -48,52 +63,52 @@ static func moving_name(seat: int) -> String:
 	return "shadows_%d_moving" % seat
 
 
-## A seat's maps, finest first: the cars', the moving drawings', the cascades.
-static func map_names(seat: int, cascades: int) -> PackedStringArray:
+## A seat's maps: the cars' and the moving drawings'.
+static func map_names(seat: int) -> PackedStringArray:
 	var names := PackedStringArray()
 	for i in CARS:
 		names.append(car_name(seat, i))
 	names.append(moving_name(seat))
-	for i in cascades:
-		names.append(cascade_name(seat, i))
 	return names
 
 
-static func code(cascades: int) -> String:
-	var sun := to_sun()
-	var out := PackedStringArray(["global uniform sampler2D %s;" % TABLE])
+static func code() -> String:
+	var sun := sun_axes()
+	var out := PackedStringArray()
+	for sampler in [TABLE, TRIANGLES, CELLS, REFS, SIGNS]:
+		out.append("global uniform sampler2D %s;" % sampler)
+	out.append("global uniform vec4 %s;" % GRID)
+	out.append("global uniform vec2 %s;" % GRID_SIZE)
 	out.append(COMMON.format({
-		"sun": "vec3(%.9f, %.9f, %.9f)" % [sun.x, sun.y, sun.z], "table": TABLE,
-		"lowest": LOWEST_CODE, "digits": DIGITS,
-		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS,
+		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
+		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
+		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "eps": "%.6f" % TRACK_EPS,
+		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
+		"grid": GRID, "grid_size": GRID_SIZE,
 	}))
 	for seat in SEATS:
 		out.append("#if STAGE_SEAT == %d" % seat)
-		out.append(_seat_code(seat, cascades))
+		out.append(_seat_code(seat))
 		out.append("#endif")
 	out.append(SHADE_CODE)
 	return "\n".join(out)
 
 
+static func _vec(v: Vector3) -> String:
+	return "vec3(%.9f, %.9f, %.9f)" % [v.x, v.y, v.z]
+
+
 ## The seat's maps and the functions that read them.
-static func _seat_code(seat: int, cascades: int) -> String:
+static func _seat_code(seat: int) -> String:
 	var out := PackedStringArray(["global uniform vec2 %s;" % depth_name(seat)])
 	var tests := PackedStringArray()
-	var maps := map_names(seat, cascades)
-	for i in maps.size():
-		var map := maps[i]
+	for map in map_names(seat):
 		out.append("global uniform sampler2D %s;" % map)
 		out.append("global uniform mat4 %s_from;" % map)
 		out.append("global uniform vec2 %s_texel;" % map)
-		var test := "map_test(%s, %s_from, %s_texel, %s, world, facing)" % [map, map, map, depth_name(seat)]
-		if i < CARS + 1:
-			# a moving drawing's map holds only it: the track can still shadow
-			tests.append("\tif (%s == 1) return true;" % test)
-		else:
-			# the first cascade that holds the point decides
-			tests.append("\tint c%d = %s;\n\tif (c%d >= 0) return c%d == 1;" % [i, test, i, i])
+		tests.append("\tif (map_test(%s, %s_from, %s_texel, %s, world, facing) == 1) return true;" % [map, map, map, depth_name(seat)])
 	out.append("vec3 stage_depth(vec3 world) {\n\treturn depth_colour(world, %s);\n}" % depth_name(seat))
-	out.append("bool in_shadow(vec3 world, vec3 facing) {\n%s\n\treturn false;\n}" % "\n".join(tests))
+	out.append("bool in_shadow(vec3 world, vec3 facing) {\n%s\n\treturn track_shadow(world);\n}" % "\n".join(tests))
 	return "\n".join(out)
 
 
@@ -120,6 +135,43 @@ int map_test(sampler2D map, mat4 from, vec2 texel, vec2 range, vec3 world, vec3 
 		return 0;
 	float caster = range.x + float((d.r * DIGITS + d.g) * DIGITS + d.b) / TOP * range.y;
 	return caster > dot(p, TO_SUN) + texel.x * {bias} ? 1 : 0;
+}
+const vec3 SUN_X = {sun_x};
+const vec3 SUN_Y = {sun_y};
+ivec2 texel_at(int i) {
+	return ivec2(i % {row}, i / {row});
+}
+float cross2(vec2 u, vec2 v) {
+	return u.x * v.y - u.y * v.x;
+}
+// a standing track triangle covers the point, seen from the sun, nearer it
+bool track_shadow(vec3 world) {
+	vec2 q = vec2(dot(world, SUN_X), dot(world, SUN_Y));
+	float depth = dot(world, TO_SUN);
+	ivec2 g = ivec2(floor((q - {grid}.xy) * {grid}.z));
+	ivec2 size = ivec2({grid_size});
+	if (g.x < 0 || g.y < 0 || g.x >= size.x || g.y >= size.y)
+		return false;
+	vec2 cell = texelFetch({cells}, texel_at(g.y * size.x + g.x), 0).xy;
+	int first = int(cell.x);
+	int count = int(cell.y);
+	for (int k = 0; k < count; k++) {
+		int t = 3 * int(texelFetch({refs}, texel_at(first + k), 0).r);
+		vec4 ab = texelFetch({triangles}, texel_at(t), 0);
+		vec4 c = texelFetch({triangles}, texel_at(t + 1), 0);
+		if (texelFetch({signs}, ivec2(int(c.z), 0), 0).r < 0.5)
+			continue;
+		float e0 = cross2(ab.zw - ab.xy, q - ab.xy);
+		float e1 = cross2(c.xy - ab.zw, q - ab.zw);
+		float e2 = cross2(ab.xy - c.xy, q - c.xy);
+		bool inside = (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0);
+		if (!inside)
+			continue;
+		vec3 plane = texelFetch({triangles}, texel_at(t + 2), 0).xyz;
+		if (plane.x * q.x + plane.y * q.y + plane.z > depth + {eps})
+			return true;
+	}
+	return false;
 }
 vec3 shadow_colour(vec3 colour) {
 	ivec3 k = ivec3(round(colour * 63.0));
