@@ -27,20 +27,17 @@ const NOT_P1 := ["camera_1", "camera_2", "camera_3", "camera_4"]
 ## Player 2's picture: background (nearest palette colour) and ink index.
 const HUMAN_BACK := Color(0.42, 0.0, 0.0)
 const HUMAN_INK := 0
-## Player 2's rumble [weak, strong, seconds] at a crash, a splash and the
-## finish (by crash_state), as Player 1's (Controllers).
-const END_RUMBLE := {1: [0.5, 1.0, 0.6], 2: [0.8, 0.3, 0.8], 3: [0.25, 0.0, 0.3]}
-## Player 2's car each tick as Player 1's (Controllers): [weak, strong] pulses
-## of CAR_PULSE seconds for walls, hard landings, skids and rough ground.
-const CAR_PULSE := 0.1
-const WALL_RUMBLE := Vector2(0.6, 0.2)
-const LANDING_WEAK := 0.1
-const LANDING_STRONG := Vector2(0.3, 0.9)
-const LANDING_TICKS := 2
-const SKID_RUMBLE := {1: Vector2(0.25, 0.0), 2: Vector2(0.4, 0.25), 3: Vector2(0.05, 0.0),
-	4: Vector2(0.08, 0.2)}
-const ROUGH_RUMBLE := {2: Vector2(0.05, 0.05), 4: Vector2(0.05, 0.05)}
-const ROUGH_MPH := 60.0
+## The figure's shares of the picture's inner width and height; a design
+## choice that makes a head and shoulders silhouette.
+const HEAD_Y := 0.37
+const HEAD_R := 0.22
+const NECK_HALF_WIDTH := 0.1
+const NECK_END := 0.64
+const SHOULDER_RADII := Vector2(0.46, 0.38)
+## The shoulders' squareness: exponents of the superellipse in x and y.
+const SHOULDER_POWERS := Vector2(4.0, 2.5)
+## Screen pixels are this much taller than wide (320x200 on a 4:3 screen).
+const PIXEL_TALL := 1.2
 ## A driver picture's white frame and right-hand shadow, in pixels.
 const FRAME := 2
 const SHADOW := 2
@@ -60,11 +57,10 @@ var _shown := {}
 var _race: WeakRef
 ## Player 2's crash_state as _p2_rumble last saw it.
 var _p2_end := 0
-## The game_frame _p2_rumble last felt; a landing's strong motor, ticks left.
+## The game_frame _p2_rumble last felt, and Controllers.car_rumble's state
+## for Player 2's car.
 var _p2_frame := -1
-var _p2_thump := Vector2.ZERO
-## Player 2's car's landed_tick last felt.
-var _p2_landed_seen := -1
+var _p2_car := Controllers.new_car_rumble_state()
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -221,7 +217,7 @@ func _p2_off() -> Array:
 
 
 ## Player 2's rumble on or off, then each kind, as Player 1's sub-menu; a
-## kind switched on plays its rumble (_sample).
+## kind switched on plays its rumble (ControlsMenu.rumble_sample).
 func _rumble_menu(menu: ControlsMenu) -> void:
 	var initial := 0
 	while true:
@@ -239,7 +235,7 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 		var kinds := Controllers.RUMBLE_KINDS.keys()
 		if pick < 0 or pick > kinds.size():
 			return
-		var r: Array = [0.3, 0.6, 0.3]
+		var r: Array = ControlsMenu.DEFAULT_SAMPLE
 		var on: bool
 		if pick == 0:
 			on = not all
@@ -253,25 +249,9 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 			else:
 				off.append(kind)
 			set_option("rumble_off", off)
-			r = _sample(kind)
+			r = ControlsMenu.rumble_sample(kind)
 		if on and _p2_pad != "" and game.controllers != null:
 			game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
-
-
-## [weak, strong, seconds]: a kind's rumble as a drive plays it, half a second
-## of a lasting one, a landing from halfway up.
-static func _sample(kind: String) -> Array:
-	match kind:
-		"wall":
-			return [WALL_RUMBLE.x, WALL_RUMBLE.y, 0.5]
-		"landing":
-			return [LANDING_WEAK, lerpf(LANDING_STRONG.x, LANDING_STRONG.y, 0.5), LANDING_TICKS * 0.05 + CAR_PULSE]
-		"skid":
-			return [SKID_RUMBLE[1].x, SKID_RUMBLE[1].y, 0.5]
-		"ground":
-			return [ROUGH_RUMBLE[2].x, ROUGH_RUMBLE[2].y, 0.5]
-	var end: Variant = Controllers.END_KINDS.find_key(kind)
-	return END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
 
 
 ## Player 2's controller follows the undeclared option rumble (the Controls
@@ -293,44 +273,17 @@ func _p2_rumble() -> void:
 		return
 	if _p2_pad != "" and not race.state.replaying and race.state.game_frame != _p2_frame:
 		_p2_frame = race.state.game_frame
-		var r := _car_rumble(race.opponent)
+		var r := Controllers.car_rumble(race.opponent, _p2_off(), _p2_car)
 		if r != Vector2.ZERO:
-			game.controllers.rumble(r.x, r.y, CAR_PULSE, int(_p2_pad.trim_prefix("joy")))
+			game.controllers.rumble(r.x, r.y, Controllers.CAR_PULSE, int(_p2_pad.trim_prefix("joy")))
 	var kind := race.opponent.crash_state
 	if kind == _p2_end:
 		return
 	_p2_end = kind
-	if _p2_pad != "" and END_RUMBLE.has(kind) and not race.state.replaying \
+	if _p2_pad != "" and Controllers.END_RUMBLE.has(kind) and not race.state.replaying \
 			and not Controllers.END_KINDS[kind] in _p2_off():
-		var r: Array = END_RUMBLE[kind]
+		var r: Array = Controllers.END_RUMBLE[kind]
 		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
-
-
-## This tick's [weak, strong] for `car`, the strongest of each motor, without
-## the kinds Player 2 switched off.
-func _car_rumble(car: CarSim) -> Vector2:
-	var landed := car.landed_tick >= 0 and car.landed_tick != _p2_landed_seen
-	_p2_landed_seen = car.landed_tick
-	if car.crash_state != 0:
-		_p2_thump = Vector2.ZERO
-		return Vector2.ZERO
-	var off := _p2_off()
-	var r := Vector2.ZERO
-	if car.skid & 0x10 != 0 and not "wall" in off:
-		r = r.max(WALL_RUMBLE)
-	if landed and not "landing" in off:
-		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
-		_p2_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
-	if _p2_thump.y > 0:
-		r = r.max(Vector2(LANDING_WEAK, _p2_thump.x))
-		_p2_thump.y -= 1
-	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
-	for surface: int in car.surface_whl:
-		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not "skid" in off:
-			r = r.max(SKID_RUMBLE[surface])
-		if ROUGH_RUMBLE.has(surface) and not "ground" in off:
-			r = r.max(ROUGH_RUMBLE[surface] * rough)
-	return r
 
 
 ## Each start: Player 2's gearbox (a race option), the counts cleared.
@@ -347,7 +300,7 @@ func _sim_reset(race: Race) -> void:
 	_stats.o_crashed = false
 	_shown = {}
 	_race = weakref(race)
-	_p2_landed_seen = race.opponent.landed_tick if race.opponent != null else -1
+	_p2_car["landed_seen"] = race.opponent.landed_tick if race.opponent != null else -1
 	_p2_end = 0
 
 
@@ -416,19 +369,14 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 	var stats: Dictionary = about["stats"]
 	var total := int(stats.get("total_finish", 0))
 	var field_144 := int(stats.get("field_144", 0))
-	var outcome := 2
-	if field_144 == 0:
-		if total != 0:
-			outcome = 0
-	elif total == 0 or field_144 < total:
-		outcome = 1
-	else:
-		outcome = 0
+	var outcome := EvalScreen.outcome_of(total, field_144)
 	var lines := []
-	_player_lines(lines, about, 0x0C, 1, outcome == 0, total, int(stats.get("penalty", 0)), int(stats.get("p_end_frame", 0)),
-		int(stats.get("trav_dist", 0)), int(stats.get("impact_speed", 0)), int(_shown["p_top"]), int(stats.get("jump_count", 0)))
-	_player_lines(lines, about, 0x69, 2, outcome == 1, field_144, int(_shown["o_penalty"]), int(stats.get("o_end_frame", 0)),
-		int(_shown["o_trav"]), int(_shown["o_impact"]), int(_shown["o_top"]), int(_shown["o_jumps"]))
+	var p1 := {"trav_dist": stats.get("trav_dist", 0), "impact_speed": stats.get("impact_speed", 0),
+		"top_speed": _shown["p_top"], "jump_count": stats.get("jump_count", 0)}
+	var p2 := {"trav_dist": _shown["o_trav"], "impact_speed": _shown["o_impact"],
+		"top_speed": _shown["o_top"], "jump_count": _shown["o_jumps"]}
+	_player_lines(lines, about, 0x0C, 1, outcome == 0, total, int(stats.get("penalty", 0)), int(stats.get("p_end_frame", 0)), p1)
+	_player_lines(lines, about, 0x69, 2, outcome == 1, field_144, int(_shown["o_penalty"]), int(stats.get("o_end_frame", 0)), p2)
 	shown["lines"] = lines
 	shown["outcome"] = outcome
 	shown["driver"] = false
@@ -436,26 +384,13 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 	return shown
 
 
-## One player's statistics as evaluation lines from row `y`, under its name.
-func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, trav: int, impact: int, top: int, jumps: int) -> void:
+## One player's statistics (see EvalScreen.stat_texts) as evaluation lines
+## from row `y`, under its name.
+func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool, finish: int, pen: int, end_frame: int, stats: Dictionary) -> void:
 	var t: Callable = about["text"]
-	var fps := int(about["fps"])
 	var texts: Array[String] = [("Player %d wins!" if won else "Player %d") % seat]
-	if finish != 0:
-		texts.append(t.call("elt") + GameFont.format_time(finish - pen, fps, true))
-		if pen != 0:
-			texts.append(t.call("ppt") + GameFont.format_time(pen, fps, true))
-	else:
-		texts.append(t.call("elt") + t.call("dnf"))
-	var average := 0
-	if end_frame != 0:
-		average = ((trav / end_frame) >> 8) & 0xFFFF
-	texts.append(t.call("avs") + GameFont.pad_int(average, 3, false) + t.call("mph"))
-	if impact != 0:
-		texts.append(t.call("imp") + GameFont.pad_int(impact >> 8, 3, false) + t.call("mph"))
-	texts.append(t.call("top") + GameFont.pad_int(top >> 8, 3, false) + t.call("mph"))
-	if jumps != 0:
-		texts.append(t.call("jum") + GameFont.pad_int(jumps, 3, false))
+	texts.append_array(EvalScreen.time_texts(t, int(about["fps"]), finish, pen))
+	texts.append_array(EvalScreen.stat_texts(t, end_frame, stats))
 	for text in texts:
 		lines.append([y, text])
 		y += 10
@@ -489,18 +424,18 @@ func _picture(wnd: Bitmap8, sdosel: ResFile, palette: PackedColorArray, at: Vect
 	var top := float(inner.position.y)
 	var iw := float(inner.size.x)
 	var ih := float(inner.size.y)
-	# head (round on screen: pixels are 1.2 times as tall as wide), neck, and as
+	# head (round on screen: pixels are taller than wide), neck, and as
 	# shoulders the top of a squarish ellipse the frame's bottom cuts
-	var head := Vector2(cx, top + ih * 0.37)
-	var head_r := iw * 0.22
+	var head := Vector2(cx, top + ih * HEAD_Y)
+	var head_r := iw * HEAD_R
 	var body := Vector2(cx, top + ih)
-	var body_r := Vector2(iw * 0.46, ih * 0.38)
+	var body_r := Vector2(iw * SHOULDER_RADII.x, ih * SHOULDER_RADII.y)
 	for y in range(inner.position.y, inner.end.y):
 		for x in range(inner.position.x, inner.end.x):
 			var p := Vector2(x + 0.5, y + 0.5)
-			var in_head := pow((p.x - head.x) / head_r, 2) + pow((p.y - head.y) * 1.2 / head_r, 2) <= 1.0
-			var in_neck := absf(p.x - cx) <= iw * 0.1 and p.y >= head.y and p.y <= top + ih * 0.64
-			var in_body := pow(absf(p.x - body.x) / body_r.x, 4) + pow(absf(p.y - body.y) / body_r.y, 2.5) <= 1.0
+			var in_head := pow((p.x - head.x) / head_r, 2) + pow((p.y - head.y) * PIXEL_TALL / head_r, 2) <= 1.0
+			var in_neck := absf(p.x - cx) <= iw * NECK_HALF_WIDTH and p.y >= head.y and p.y <= top + ih * NECK_END
+			var in_body := pow(absf(p.x - body.x) / body_r.x, SHOULDER_POWERS.x) + pow(absf(p.y - body.y) / body_r.y, SHOULDER_POWERS.y) <= 1.0
 			sprite.pixels[y * w + x] = HUMAN_INK if in_head or in_neck or in_body else back
 	sprite.hires = null  # opp1's sharper picture is the driver's, not this one
 	if at.x < 0:

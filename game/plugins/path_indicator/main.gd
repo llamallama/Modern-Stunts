@@ -263,7 +263,7 @@ static func _place_arrow(e: Dictionary, f: Dictionary) -> void:
 		return
 	var view := camera.get_viewport().get_visible_rect().size
 	var pixel := Vector2(view.y / 200.0, view.y / 240.0)
-	var stretch := 1.91878 / absf(camera.get_camera_projection().y.y)
+	var stretch := ShapeMesh.horizontal_stretch(camera)
 	var at := camera.unproject_position(point)
 	at.x = view.x / 2.0 + (at.x - view.x / 2.0) * stretch
 	var size := arrow.texture.get_size() * pixel

@@ -212,6 +212,16 @@ A key left out of the result keeps its value.
 and `text`. `text` is a Callable that gives a MISC.PRE text by id, such as `"elt"`, `"top"` or
 `"mph"`. `game/plugins/split_screen/` uses the hook for two players' statistics.
 
+A filter that builds its own lines can use the screen's rules:
+
+- `EvalScreen.outcome_of(total, field_144)` gives `outcome` for the player's finish `total` and the
+  opponent's `field_144`, each 0 for none.
+- `EvalScreen.time_texts(t, fps, finish, penalty, suffix := "")` gives the lines of the time (or its
+  dnf) and the penalty. `t` is the `text` Callable.
+- `EvalScreen.stat_texts(t, end_frame, stats)` gives the lines of average speed, impact, top speed
+  and jumps. `stats` has `trav_dist`, `impact_speed`, `top_speed` and `jump_count`, and `end_frame`
+  is the frame at which the car finished.
+
 ## The opponent menu's own entry
 
 A plugin that drives the opponent's car with `drive_opponent`

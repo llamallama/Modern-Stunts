@@ -58,7 +58,9 @@ Each action that `add_action` adds gets a per-tick bit, unless it is cosmetic.
 `game.input.plugin_bit(action)` gives the bit's number. All plugins' actions and tick values share 63
 bits (`InputRouter.PLUGIN_BITS`).
 
-Each tick, the race takes the plugin actions held at that time as `race.state.plugin_bits`. The
+Each tick, the race takes the plugin actions held at that time as `race.state.plugin_bits`.
+`game.input.tick_plugin_bits` holds the same bits as the input router last gave them to the race.
+It is for the view side. Sim code reads `race.state.plugin_bits`. The
 `.RPX` sidecar records them beside the `.RPL`, and a replay plays them back. Sim code reads the bit,
 never the key:
 
@@ -187,7 +189,13 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   plugin started on the same controller. The game also rumbles the controllers when the player
   crashes, lands in water, or finishes. Nothing rumbles in a replay. The game skips a controller
   routed away to another player. A plugin that adds a second player rumbles that
-  player's controller itself. The same object is the service `"controller.rumble"`, so a plugin
+  player's controller itself, with `Controllers.car_rumble(car, off, state)`, the same rule for any
+  car. `off` lists the `RUMBLE_KINDS` that it leaves out. `state` is a
+  `Controllers.new_car_rumble_state()` that the plugin keeps for that car between ticks. A pulse
+  lasts `Controllers.CAR_PULSE` seconds. At a crash, a splash or the finish, `END_RUMBLE[kind]`
+  (`[weak, strong, seconds]`) plays, with `kind` from `END_KINDS`. `ControlsMenu.rumble_sample(kind)`
+  gives the sample that a Controls page plays for a kind, and `ControlsMenu.DEFAULT_SAMPLE` one for
+  a kind without its own. The same object is the service `"controller.rumble"`, so a plugin
   without the `controllers` feature can use it when it is there:
 
   ```gdscript
