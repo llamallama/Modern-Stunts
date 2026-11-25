@@ -107,6 +107,8 @@ var leader: TrackView
 var follower: TrackView
 var seat := 0
 var shares_window := false
+## The size --window asked for (debug), else zero; captures wait for it.
+var asked_window_size := Vector2i.ZERO
 ## Plugin action -> DriveCamera.key code.
 var seat_keys := {}
 var _own_rig: CameraRig
@@ -140,7 +142,8 @@ func _ready() -> void:
 		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
 				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
-			get_window().size = Vector2i(int(size[0]), int(size[1]))
+			asked_window_size = Vector2i(int(size[0]), int(size[1]))
+			get_window().size = asked_window_size
 	if Debug.ENABLED and flags.has("soundboard"):
 		get_tree().root.add_child.call_deferred(Soundboard.new(dir, flags))
 		queue_free()
@@ -201,6 +204,8 @@ func _ready() -> void:
 	_lighting.finish(self, _world_env)
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false
+	if asked_window_size != Vector2i.ZERO:
+		await DebugCaptures.wait_for_size(self, asked_window_size)
 	if Debug.ENABLED and flags.has("gallery"):
 		await Gallery.new().run(self, flags["gallery"])
 		return

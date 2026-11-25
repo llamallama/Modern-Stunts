@@ -5,14 +5,12 @@ one by one; then surfaces.trk, ramp_s.trk, bridge.trk and corkscrew.trk (below).
 Grids: items are stored north to south, terrain south to north; multi-tile
 elements are anchored on their south-west tile."""
 import os
-import re
 import sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = open(os.path.join(root, 'game/sim/track_objects.gd')).read().split('const TERRAIN')[0]
-table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)(?:, "[^"]*")?\]', src)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_cells import PER_FILE, PITCH, SIZE, cells  # noqa: E402
+from track_table import TABLE as table, TERRAIN_IDS, element_ids  # noqa: E402
 
 
 def blank():
@@ -36,7 +34,7 @@ def write(name, items, terrain, sky=1):
     open(os.path.join(root, 'tracks', name), 'wb').write(data)
 
 
-ids = [i for i, r in enumerate(table) if i and r[0] and not r[0].startswith('?')]
+ids = element_ids()
 for k in range(0, len(ids), PER_FILE):
     items, terrain = blank()
     for (c, n), ident in zip(cells(), ids[k:k + PER_FILE]):
@@ -44,7 +42,7 @@ for k in range(0, len(ids), PER_FILE):
     write('all_items_%d.trk' % (k // PER_FILE + 1), items, terrain)
 
 items, terrain = blank()
-for (c, n), t in zip(cells(), range(1, 19)):
+for (c, n), t in zip(cells(), TERRAIN_IDS):
     terrain[n * SIZE + c] = t
 write('terrain_all.trk', items, terrain)
 # A straight road north from the start line, its surface changing every few

@@ -123,9 +123,9 @@ output. Then compare the two folders with `tools/compare_pictures.sh`.
 - `JOBS`: the game windows at once, default half the threads, at most `LOAD_MAX`. Each window has
   its own Xvfb display, the size of the window. The windows render in software, so compare their
   pictures only with pictures from this script.
-- The script renders a picture of the wrong size, or a missing one, again with fewer windows at once.
+- Each run starts once. The game waits for its window to reach the size asked for, and quits with an error if it never does.
 - The replay runs alone after the others, since it writes an `override.cfg` beside the build.
-- It exits 1 when a run still fails after the retries or a log shows a script error.
+- It exits 1 when a run ends without its pictures at the right size or a log shows a script error.
 - Output: `OUTDIR/RUN/*.png` and `OUTDIR/log_RUN.txt`.
 
 ### tools/compare_pictures.sh
@@ -194,6 +194,8 @@ docstring of `runner.py` lists the scenario steps.
 - `gen_tracks.py DIR` writes the generated tracks that some scenarios need. `runner.py` runs it.
 - The scripts need Xvfb, xdotool, xwd and ImageMagick. They never write to `STUNTS_DIR`: each
   scenario runs on a fresh copy. `HEADROOM` and `SETTLE` work as in `tools/headroom.sh`.
+- Each Xvfb display and each DOSBox window is waited for until it is ready. A timeout stops the run
+  with an error, and nothing starts again.
 
 ## Driving the game
 
@@ -246,7 +248,9 @@ name, and the terrain table in `track_objects.gd`. It writes the material colour
 
 `tools/gen_test_tracks.py` writes test tracks into `tracks/`. Every element id (`all_items_N.trk`)
 and every terrain id (`terrain_all.trk`) gets its own 3x3 cell. Then it writes `surfaces.trk`,
-`ramp_s.trk`, `bridge.trk` and `corkscrew.trk`.
+`ramp_s.trk`, `bridge.trk` and `corkscrew.trk`. `tools/track_table.py` reads the object table
+from `game/sim/track_objects.gd` for this script, `gen_validation_tracks.py`, `render_check.sh` and
+`run_tests.sh`.
 
 ### tools/gen_validation_tracks.py
 

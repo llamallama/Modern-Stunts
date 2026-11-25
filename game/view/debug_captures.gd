@@ -3,6 +3,21 @@ extends RefCounted
 ## Debug captures of the track view: --cams shots and the --sequence fly-around.
 
 
+const SIZE_WAIT_FRAMES := 600
+
+
+## Waits until the viewport has the size asked for. If it never does, the
+## game logs an error and quits with 1.
+static func wait_for_size(view: Node, size: Vector2i) -> void:
+	var tree := view.get_tree()
+	for _frame in SIZE_WAIT_FRAMES:
+		if Vector2i(view.get_viewport().get_visible_rect().size) == size:
+			return
+		await NextFrame.of(tree)
+	push_error("The window never reached %s." % size)
+	tree.quit(1)
+
+
 ## Drawn twice first, so the new camera shows.
 static func picture(view: TrackView) -> Image:
 	await NextFrame.of(view.get_tree())

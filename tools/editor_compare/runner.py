@@ -48,6 +48,8 @@ GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux",
 NPROC = len(os.sched_getaffinity(0))
 LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
 SETTLE = float(os.environ.get("SETTLE", 3))
+XVFB_TIMEOUT = 10  # seconds until the display socket exists
+DOSBOX_TIMEOUT = 30  # seconds until its window is up
 _running, _last_start, _slots = 0, 0.0, threading.Lock()
 
 
@@ -130,9 +132,13 @@ def note_files(res, game, steps):
 def xvfb(num, size):
     p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
-    if p.poll() is not None:
-        raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
+    socket = f"/tmp/.X11-unix/X{num}"
+    deadline = time.time() + XVFB_TIMEOUT
+    while not os.path.exists(socket):
+        if p.poll() is not None or time.time() > deadline:
+            p.kill()
+            raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
+        time.sleep(0.05)
     return p
 
 
@@ -152,7 +158,7 @@ class DosBox:
     def x(self, *args):
         return subprocess.run(["xdotool", *map(str, args)], env=self.env, capture_output=True, text=True).stdout
 
-    def start(self, retry=True):
+    def start(self):
         cap = os.path.join(self.work, "capture")
         shutil.rmtree(cap, ignore_errors=True)
         os.makedirs(cap)
@@ -164,16 +170,13 @@ class DosBox:
             ["flatpak", "run", "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
              "io.github.dosbox-staging", "-conf", self.conf],
             env=self.env, stdout=open(os.path.join(self.work, "dosbox.log"), "w"), stderr=subprocess.STDOUT)
-        for _ in range(100):
+        deadline = time.time() + DOSBOX_TIMEOUT
+        while not self.win and time.time() < deadline:
             self.refresh_win()
-            if self.win:
-                break
             time.sleep(0.1)
         if not self.win:
             self.stop()
-            if retry:  # now and then the Flatpak's DOSBox does not come up
-                return self.start(False)
-            raise RuntimeError("no DOSBox window")
+            raise RuntimeError(f"no DOSBox window after {DOSBOX_TIMEOUT} s (see {self.work}/dosbox.log)")
         time.sleep(0.3)
         self.x("windowfocus", self.win)
         self.pending = []

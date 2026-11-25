@@ -7,6 +7,7 @@ BIN=$1
 OUT=${2:-scratch/screen_check}
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 source tools/headroom.sh  # LOAD_MAX, cap_game_threads
+source tools/xvfb.sh  # xvfb SIZE
 JOBS=1
 cap_game_threads
 SIZE=1920x1440
@@ -35,15 +36,10 @@ for s in "${STEPS[@]}"; do
 done
 echo quit >> "$CMDS"
 
-fifo=$(mktemp -u)
-mkfifo "$fifo"
-Xvfb -displayfd 3 -screen 0 "${SIZE}x24" -nolisten tcp -noreset 3> "$fifo" > /dev/null 2>&1 &
-XPID=$!
-read -r d < "$fifo"
-rm -f "$fifo"
+xvfb "$SIZE" || exit 1
 trap 'kill $XPID 2> /dev/null' EXIT
 game() {  # COMMANDS LOG: the game on this display, driven by a command file
-  DISPLAY=":$d" WAYLAND_DISPLAY= timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$SIZE" --fixed-fps 20 -- \
+  timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$SIZE" --fixed-fps 20 -- \
     --data-dir="$DATA" --window="$SIZE" --input-script="$1" > "$2" 2>&1
 }
 game "$CMDS" "$OUT/log.txt"

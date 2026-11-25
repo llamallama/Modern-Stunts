@@ -7,6 +7,7 @@ BIN=$1
 OUT=$2
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 source tools/headroom.sh  # LOAD_MAX, wait_slot
+source tools/xvfb.sh  # xvfb SIZE
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
 cap_game_threads
 W=1920x1440
@@ -26,10 +27,10 @@ done
 # per row; pictures named <hex id>_<shape>.png, or T<id>.png for terrain
 CELL=960x720
 mapfile -t CELLRUNS < <(python3 - "$CELL" "${TRACKS[@]}" <<'PY'
-import itertools, math, re, sys
+import itertools, math, sys
 sys.path.insert(0, 'tools')
 from test_cells import SIZE, cells
-table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)', open('game/sim/track_objects.gd').read().split('const TERRAIN')[0])
+from track_table import TABLE as table
 TILE = 10.24
 OFFSET_SPAN, OFFSET_TILE = 1.1, 0.8  # framing choice: tiles south-west of the target
 HEIGHT_PER_OFFSET = 9.0  # framing choice: world units of height per tile of offset
@@ -112,15 +113,6 @@ e 330 1
 end 380
 EOF
 
-xvfb() {  # SIZE: starts an Xvfb display of that size; sets DISPLAY and XPID
-  local fifo d
-  fifo=$(mktemp -u); mkfifo "$fifo"
-  Xvfb -displayfd 3 -screen 0 "${1}x24" -nolisten tcp -noreset 3> "$fifo" > /dev/null 2>&1 &
-  XPID=$!
-  read -r d < "$fifo"; rm -f "$fifo"
-  export DISPLAY=":$d"
-  unset WAYLAND_DISPLAY
-}
 game_run() {  # a run that timed out (124) or crashed (a signal) leaves a marker
   timeout 300 "$@"
   local s=$?
@@ -131,7 +123,7 @@ run() {  # one entry of RUNS
   IFS='|' read -r name size flags names <<< "$1"
   dir="$OUT/$name"
   rm -rf "$dir"; mkdir -p "$dir"
-  xvfb "$size"
+  xvfb "$size" || return 1
   if [ "${flags%% *}" = "@gallery" ]; then
     GALLERY_ONLY=${flags#* } game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
@@ -176,19 +168,13 @@ size_ok() {  # the run ended, the named pictures exist, all have the expected si
 # ONLY=<regex>: just the runs whose names match
 TODO=()
 for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
-for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
-  [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
-  [ $attempt -ge 4 ] && JOBS=1
-  cap_game_threads
-  for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && continue; wait_slot; run "$r" & done
-  wait
-  for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && run "$r"; done  # alone: override.cfg
-  RETRY=()
-  for r in "${TODO[@]}"; do size_ok "$r" || RETRY+=("$r"); done
-  TODO=("${RETRY[@]}")
-  [ ${#TODO[@]} -eq 0 ] && break
-  echo "wrong size or missing, rendering again: $(for r in "${TODO[@]}"; do echo -n "${r%%|*} "; done)"
-done
+cap_game_threads
+for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && continue; wait_slot; run "$r" & done
+wait
+for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && run "$r"; done  # alone: override.cfg
+FAILED=()
+for r in "${TODO[@]}"; do size_ok "$r" || FAILED+=("$r"); done
+TODO=("${FAILED[@]}")
 for r in "${TODO[@]}"; do echo "FAILED ${r%%|*} (see $OUT/log_${r%%|*}.txt)"; done
 grep -l "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null | sed 's/^/script errors in /'
 echo "$(find "$OUT" -name '*.png' | wc -l) pictures in $OUT"

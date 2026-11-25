@@ -34,25 +34,16 @@ render() {  # the gallery's eight views of car $1
   rm -rf "$OUT/g_$id"
   GALLERY_VIEWS=$(IFS=,; echo "${VIEWS[*]}") GALLERY_ONLY=$id timeout 120 "$BIN" -- --data-dir="$DATA" ${INSPECTION_FLAGS:-} --gallery="$OUT/g_$id" --track=tracks/gallery_empty.trk > "$OUT/log_$id.txt" 2>&1
 }
-size_ok() {  # every view of car $1 is 1280x720 (gallery.gd SIZE; busy runs miss it)
+size_ok() {  # every view of car $1 is 1280x720 (gallery.gd SIZE)
   local v
   for v in "${VIEWS[@]}"; do
     file "$OUT/g_$1/cars/$1/straight_$v.png" 2>/dev/null | grep -q "1280 x 720" || return 1
   done
 }
-TODO=$IDS
-for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
-  [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
-  [ $attempt -ge 4 ] && JOBS=1
-  cap_game_threads
-  for id in $TODO; do wait_slot; render "$id" & done
-  wait
-  RETRY=""
-  for id in $TODO; do size_ok "$id" || RETRY="$RETRY $id"; done
-  TODO=$RETRY
-  [ -z "$TODO" ] && break
-  echo "wrong size or missing, rendering again:$TODO"
-done
+cap_game_threads
+for id in $IDS; do wait_slot; render "$id" & done
+wait
+for id in $IDS; do size_ok "$id" || echo "wrong size or missing: $id (see $OUT/log_$id.txt)"; done
 SETTLE=0
 JOBS=$LOAD_MAX
 FILES=()
