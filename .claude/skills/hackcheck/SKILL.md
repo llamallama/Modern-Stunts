@@ -7,19 +7,33 @@ disable-model-invocation: true
 # Hack check
 
 Review the current branch's changes against main:
-`git diff main...HEAD -- . ':(exclude)*.md'`. The writing skills cover prose,
-so the diff leaves out Markdown.
+
+```
+git diff main...HEAD -- . ':(exclude)*.md' ':(exclude)*.uid' \
+  ':(exclude)native/third_party' ':(exclude)game/sim/bto_data.gd'
+```
+
+The writing skills cover prose, so the diff leaves out Markdown. It also
+leaves out Godot's `.uid` files, vendored code, and `bto_data.gd`, which
+`tools/gen_bto.py` generates.
 
 ## Run it
 
-Give the review to one Opus agent that did not write the code, so that it
-reads the code fresh. Hand it the diff, this file's rules, and the
-repository path. Then report its findings to the user as it sorted them. The
-review only reports. Fix nothing unless the user asks.
+Split the diff into groups of about 800 changed lines each. Keep a folder's
+files in one group, and never split a file. Use at most six groups; a
+smaller diff needs fewer. Give each group to its own Opus agent, all started
+in one message so that they run at the same time. No agent wrote the code,
+so each reads it fresh. Hand each agent its group's diff, the list of every
+file that the whole diff changes, this file's rules, and the repository path.
 
-The agent judges only the lines that the diff adds or changes. It reads the
-repository with Read, Grep and Glob to check each fact that a finding rests
-on: callers, signatures, call order and values.
+Each agent judges only the lines that its group adds or changes. It reads the
+repository with Read, Grep and Glob to check each fact that its findings rest
+on: callers, signatures, call order and values. It checks only the facts
+behind its own findings.
+
+When all agents are done, merge their findings, drop any duplicates, and
+report them to the user as the agents sorted them. The review only reports.
+Fix nothing unless the user asks.
 
 ## Rules
 
