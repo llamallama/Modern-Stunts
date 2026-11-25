@@ -557,7 +557,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		# on the parent's plane (project 1), then on its own geometry (0)
 		for part in 2:
 			var material := ShaderMaterial.new()
-			_keep(material, _decal_code)
+			_keep(material, _decal_code, DrawingShading.Kind.DECALS)
 			material.set_shader_parameter("parent_tex", tex)
 			material.set_shader_parameter("hatch_masks", masks)
 			material.set_shader_parameter("project", 1.0 - part)

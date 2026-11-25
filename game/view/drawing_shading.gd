@@ -13,9 +13,9 @@ const DEPTH := "//SHADE_DEPTH"
 ## Ends fragment(): the stage's colour.
 const END := "//SHADE_END"
 
-## What a template draws: faces, spheres (camera-facing discs, so without a
-## facing) or lines (no area, so they cast nothing either).
-enum Kind { FACES, SPHERES, LINES }
+## What a template draws: faces; decals, which lie on a face that casts for
+## them; spheres, camera-facing discs without a facing; lines, with neither.
+enum Kind { FACES, DECALS, SPHERES, LINES }
 
 const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) != 0u"
 
@@ -32,7 +32,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			var indent := line.substr(0, at)
 			lines.append("%sshade_world = %s;" % [indent, line.substr(at + VERTEX.length())])
 			lines.append("%sif (%s)" % [indent, depth_test])
-			if kind == Kind.LINES:
+			if kind == Kind.DECALS or kind == Kind.LINES:
 				lines.append("%s\tPOSITION = vec4(2.0, 2.0, 2.0, 1.0);" % indent)
 			else:
 				lines.append("%s\tPOSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(shade_world, 1.0));" % indent)
@@ -59,7 +59,7 @@ static func declare(stage: Dictionary, seat: int) -> String:
 
 ## The face's normal on the camera's side, from the position's derivatives.
 static func _facing(kind: Kind) -> String:
-	if kind != Kind.FACES:
+	if kind == Kind.SPHERES or kind == Kind.LINES:
 		return "\tvec3 facing = vec3(0.0);"
 	return "\tvec3 facing = normalize(cross(dFdx(shade_world), dFdy(shade_world)));\n" \
 		+ "\tif (dot(facing, CAMERA_POSITION_WORLD - shade_world) < 0.0) facing = -facing;"
