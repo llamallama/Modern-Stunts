@@ -997,42 +997,6 @@ static func folder_taken(folder: String, sources: Dictionary) -> String:
 	return ""
 
 
-## Whether `raw` is strict UTF-8: no overlong forms, surrogates or values
-## above U+10FFFF (Godot logs an error when it decodes anything else).
-static func utf8_ok(raw: PackedByteArray) -> bool:
-	var i := 0
-	var n := raw.size()
-	while i < n:
-		var b := raw[i]
-		var extra := 0
-		var low := 0x80
-		if b < 0x80:
-			i += 1
-			continue
-		elif b >= 0xC2 and b <= 0xDF:
-			extra = 1
-		elif b >= 0xE0 and b <= 0xEF:
-			extra = 2
-			low = 0x800
-		elif b >= 0xF0 and b <= 0xF4:
-			extra = 3
-			low = 0x10000
-		else:
-			return false
-		if i + extra >= n:
-			return false
-		var value := b & (0x3F >> extra)
-		for k in extra:
-			var c := raw[i + 1 + k]
-			if c & 0xC0 != 0x80:
-				return false
-			value = (value << 6) | (c & 0x3F)
-		if value < low or value > 0x10FFFF or (value >= 0xD800 and value <= 0xDFFF):
-			return false
-		i += extra + 1
-	return true
-
-
 ## A .zip's entries as Godot mounts it, read strictly: null unless the end
 ## record, each central entry and its local header agree. Tail bytes are fine.
 static func zip_files(file: String) -> Variant:
@@ -1084,7 +1048,7 @@ static func zip_files(file: String) -> Variant:
 				or local == 0xFFFFFFFF:
 			return null
 		var raw := cd.slice(at + 46, at + 46 + length)
-		if raw.has(0) or not utf8_ok(raw):
+		if raw.has(0) or not SidecarText.utf8_ok(raw):
 			return null
 		var name := raw.get_string_from_utf8()
 		if seen.has(name):
@@ -1193,7 +1157,7 @@ static func archive_files(file: String) -> Variant:
 		while used > 0 and raw[used - 1] == 0:
 			used -= 1  # the packer pads names with NULs
 		raw = raw.slice(0, used)
-		if raw.has(0) or not utf8_ok(raw):
+		if raw.has(0) or not SidecarText.utf8_ok(raw):
 			return null
 		var name := raw.get_string_from_utf8()
 		if seen.has(name.trim_prefix("res://")):

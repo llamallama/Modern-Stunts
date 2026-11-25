@@ -115,6 +115,14 @@ func _reader_cases() -> void:
 	var wide := _root.path_join("wide.TRX")
 	_write(wide, "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i))))
 	_check("readers", "SidecarText: 150000 empty entries", SidecarText.load_file(wide) == null)
+	for bad: Array in [[0xC0, 0x80], [0xE0, 0x80, 0x80], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE2, 0x82]]:
+		_check("readers", "UTF-8 %s" % [bad], not SidecarText.utf8_ok(PackedByteArray(bad)))
+	var top := SidecarText.utf8_ok(PackedByteArray([0xF4, 0x8F, 0xBF, 0xBF]))
+	_check("readers", "UTF-8 U+10FFFF is accepted (not refused)", top)
+	_check("readers", "_all_hex: a non-hex digit", not TextScan._all_hex("00G1"))
+	_check("readers", "hex_code: a plain code point", TextScan.hex_code("00e9") == 0xE9)
+	_check("readers", "_all_hex: another non-hex digit", not TextScan._all_hex("DC0G"))
+	_check("readers", "low_surrogate_at: a low surrogate", TextScan.low_surrogate_at("\\uDC00", 0) == 0xDC00)
 
 
 ## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
@@ -381,7 +389,7 @@ func _link_cases() -> void:
 	_check("links", "track sidecar removed through a link", Track.new().write_sidecar(trk) == 0 and kept.call() and not SafeWrite.is_link(side))
 	var rtrk := dir.path_join("B.RPL")
 	_put(rtrk, "x")
-	var rside: String = link.call("B.RPX")
+	link.call("B.RPX")
 	err = ReplayFile.write_sidecar(rtrk, {"a": "1"}, PackedStringArray(), PackedInt64Array(), 0)
 	_check("links", "replay sidecar written through a link", err != 0 and kept.call())
 	var vrpl := dir.path_join("V.RPL")
