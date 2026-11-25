@@ -46,6 +46,8 @@ func get_option(key: String, default: Variant = null) -> Variant:
 ## Option `key` as [options] declares one (plugin-cfg.md), only while loaded;
 ## false, with a warning, when `spec` is invalid.
 func declare_option(key: String, spec: Dictionary) -> bool:
+	if _switched_off("declare_option"):
+		return false
 	var why := info.add_option(key, spec)
 	if why != "":
 		log_warning("option %s %s; left out" % [key, why])
