@@ -838,8 +838,7 @@ func _drop_entries(info: PluginInfo) -> void:
 
 
 ## When the sound card was the removed plugin's, the game's own, as the next
-## launch picks it; then the menu song again if the card went or the song
-## changed.
+## launch picks it; then the menu song again if the card or song changed.
 func _restore_card_and_song(song_changed: bool) -> void:
 	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
 		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
