@@ -221,6 +221,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 		lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
 		node.add_child(lines)
 		groups.append([mask, lines])
+	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 	placed.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
 	return node
 
@@ -325,6 +326,7 @@ func build_signs(signs: Array[Dictionary]) -> void:
 		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
 		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
 		_parent.add_child(node)
+		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 		_sign_nodes.append(node)
 
 

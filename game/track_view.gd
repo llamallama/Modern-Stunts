@@ -183,11 +183,16 @@ func _ready() -> void:
 	camera.fov = ShapeMesh.CAMERA_FOV
 	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # the cockpit's 0.02 shows depth problems
 	camera.far = 1500.0
+	camera.cull_mask &= ~ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
+	if leader == null:
+		camera.cull_mask &= ~ViewRegistry.layer_bit(ViewRegistry.LAYER_SEAT)
 	add_child(camera)
 	free_camera.camera = camera
 	_sky = views.make("sky_view", [self]) as SkyView
 	if not _lighting.own_sky():
 		_sky.build(_world_env, flags)
+	_apply_shading()
+	views.shading_changed.connect(_apply_shading)
 	free_camera.build_help(self)
 	free_camera.set_pose(Vector3(15 * TILE, 12, 3 * TILE), 0.0, -0.5)
 	if flags.has("labels"):
@@ -376,6 +381,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
 	car_view.setup(self, shape, meshes, paint)
+	ViewRegistry.put_on_layer(car_view.node, ViewRegistry.LAYER_CAR)
 	if race.opponent != null:
 		opponent_view = views.make("car_view", [self, 1]) as CarView
 		# game_opponentmaterial, else game_playermaterial xor 1
@@ -383,6 +389,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		if opp_paint >= opp_shape.num_paints:
 			opp_paint = 0
 		opponent_view.setup(self, opp_shape, meshes, opp_paint)
+		ViewRegistry.put_on_layer(opponent_view.node, ViewRegistry.LAYER_CAR + 1)
 		_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	# cameramode 0 with the dashboard at every race start
 	drive_camera.set_mode(0)
@@ -445,11 +452,13 @@ func _setup_second(dir: String, car_id: String) -> void:
 		_debris.build(self)
 		_truck.build(self, data, race, meshes)
 	car_view.setup(self, shape, meshes, paint)
+	ViewRegistry.put_on_layer(car_view.node, ViewRegistry.LAYER_CAR)
 	opponent_view = views.make("car_view", [self, 1]) as CarView
 	var opp_paint := int(flags["opp-paint"]) if flags.has("opp-paint") else (paint ^ 1 if opp_shape.num_paints > 1 else 0)
 	if opp_paint >= opp_shape.num_paints:
 		opp_paint = 0
 	opponent_view.setup(self, opp_shape, meshes, opp_paint)
+	ViewRegistry.put_on_layer(opponent_view.node, ViewRegistry.LAYER_CAR + 1)
 	_debris.load_car_pieces(0, car_dir, car_id, meshes, paint)
 	_debris.load_car_pieces(1, opp_dir, opp_id, meshes, opp_paint)
 	var seat_dir := opp_dir if seat == 1 else car_dir
@@ -602,6 +611,15 @@ func add_seat_view(seat_no: int, keys: Dictionary, parent: Node) -> TrackView:
 	parent.add_child(view)
 	follower = view
 	return view
+
+
+## The plugins' shading stage (ViewRegistry.shading) on this view's drawings;
+## a seat view shares its leader's renderers.
+func _apply_shading() -> void:
+	if leader == null:
+		track_meshes.set_shading(views.shading)
+		meshes.set_shading(views.shading)
+	_sky.set_shading(views.shading)
 
 
 ## car_posWorld1 >> 6 interpolated by `alpha`, original units and axes.

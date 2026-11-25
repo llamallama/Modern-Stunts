@@ -23,6 +23,7 @@ const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "g
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int view_sector = -1;
 %sbool has_sector(vec2 mask, int sector) {
 	int bit = 31 - sector;
@@ -49,10 +50,13 @@ void vertex() {
 	if (!shown(CUSTOM0, UV.y, CUSTOM3.xy, UV2.y, eye, view_sector)
 			|| (CUSTOM1.w > 0.5 && !shown(CUSTOM2, UV2.x, CUSTOM3.zw, dot(CUSTOM2.xyz, CUSTOM1.xyz), eye, view_sector)))
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
-%s}
+%s//SHADE_END
+}
 """
 
 ## Deviation: lines are quads 1/864 of the view high along the minor axis;
@@ -60,6 +64,7 @@ void fragment() {
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform vec2 line_div = vec2(864.0, 864.0);
 uniform vec2 push = vec2(LINE_PUSH, LINE_BIAS);
 void vertex() {
@@ -87,9 +92,12 @@ void vertex() {
 		? vec2(0.0, sign(dir.x) / line_div.y)
 		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / line_div.x, 0.0);
 	POSITION.xy += offset * UV.y * POSITION.w;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
@@ -105,18 +113,19 @@ var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
 var _sector_materials := {}
+## Every drawing material -> [its vanilla shader code, surface], for set_shading.
+var _templates := {}
+var _stage := {}
+var _plain_materials := {}
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
-	var opaque := _shader(SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
-	_material.shader = opaque
-	var hatch := _shader(SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
-	_hatch_material.shader = hatch
+	_keep(_material, SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
+	_keep(_hatch_material, SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	var line := _shader(LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch])
-	_line_material.shader = line
+	_keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], false)
 
 
 ## Shared by every TrackMesh, so a new race does not compile them again.
@@ -126,6 +135,30 @@ static func _shader(code: String) -> Shader:
 		shader.code = code
 		_shaders[code] = shader
 	return _shaders[code]
+
+
+## `material` draws `code`, through the shading stage when there is one.
+func _keep(material: ShaderMaterial, code: String, surface := true) -> void:
+	_templates[material] = [code, surface]
+	material.shader = _shader(DrawingShading.compose(code, _stage, surface))
+
+
+## Gives every drawing material the stage (ViewRegistry.shading), {} for none.
+func set_shading(stage: Dictionary) -> void:
+	_stage = stage
+	for material: ShaderMaterial in _templates:
+		_keep(material, _templates[material][0], _templates[material][1])
+
+
+## A copy of `base` that never takes the shading stage (the clouds').
+func plain_material(base: Material) -> Material:
+	if not _templates.has(base):
+		return base
+	if not _plain_materials.has(base):
+		var plain: ShaderMaterial = base.duplicate()
+		plain.shader = _shader(_templates[base][0])
+		_plain_materials[base] = plain
+	return _plain_materials[base]
 
 
 ## Lines are 1 / div of the view high (x for lines nearer upright); 864 in
@@ -419,5 +452,7 @@ func sector_material(base: Material, sector: int) -> Material:
 	if not _sector_materials.has(key):
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
+		if _templates.has(base):
+			_keep(m, _templates[base][0], _templates[base][1])
 		_sector_materials[key] = m
 	return _sector_materials[key]

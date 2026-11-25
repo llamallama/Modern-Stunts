@@ -27,6 +27,7 @@ func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> v
 	_shape.prims = shared.prims
 	_node = MeshInstance3D.new()
 	parent.add_child(_node)
+	ViewRegistry.put_on_layer(_node, ViewRegistry.LAYER_MOVING)
 	var vm := race.map.vm
 	var angle: int = vm.get_var("track_angle")
 	var side := angle + (0x300 if race.starts_swapped() else 0x100)

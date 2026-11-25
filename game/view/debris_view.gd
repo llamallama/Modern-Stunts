@@ -12,6 +12,7 @@ func build(parent: Node3D) -> void:
 		var piece := MeshInstance3D.new()
 		piece.visible = false
 		parent.add_child(piece)
+		ViewRegistry.put_on_layer(piece, ViewRegistry.LAYER_MOVING)
 		_nodes.append(piece)
 
 

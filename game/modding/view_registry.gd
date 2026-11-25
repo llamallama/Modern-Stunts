@@ -10,6 +10,31 @@ const SCOPE_BOTH := "both"
 const SCOPE_RACE := "race"
 const SCOPE_MENUS := "menus"
 const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
+## Render layers (1 to 20) of the race's drawings; cameras see them all, and
+## plugin nodes stay on layer 1.
+const LAYER_TRACK := 2
+## Car 0's drawing with its wheels and lines; car 1 is on the next layer.
+const LAYER_CAR := 3
+## Crash pieces and the start truck.
+const LAYER_MOVING := 5
+## A seat view's camera also sees this layer, so shaders can tell its pictures.
+const LAYER_SEAT := 19
+## A camera that sees this layer makes the drawings write the shading stage's
+## depth colour (set_shading).
+const LAYER_DEPTH := 20
+
+
+## `layer` (1 to 20) as a cull mask or `layers` bit.
+static func layer_bit(layer: int) -> int:
+	return 1 << (layer - 1)
+
+
+## `node` and every VisualInstance3D below it on `layer` alone.
+static func put_on_layer(node: Node, layer: int) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = layer_bit(layer)
+	for child in node.get_children():
+		put_on_layer(child, layer)
 ## Game's registry, for the menus' renderers; null on the direct way to a race.
 static var current: ViewRegistry
 ## The entries: name -> its class, what its Callable gets, what it is.
@@ -45,6 +70,10 @@ var _piece_models := {}
 var cameras: Array[Dictionary] = []
 ## set_race_container's {make, owner}, {} without.
 var race_container := {}
+## set_shading's {code, ground, owner}, {} without.
+var shading := {}
+## A race view applies the new stage to its drawings at once.
+signal shading_changed
 ## hash(bytes) -> [[bytes, image, owner, prepared: Image, false or null], ...]
 var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
@@ -113,6 +142,7 @@ func remove_owner(owner: String) -> void:
 	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
 	if race_container.get("owner", "") == owner:
 		race_container = {}
+	remove_shading(owner)
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
 	if passes.size() != before:
@@ -301,6 +331,27 @@ func set_race_container(make: Callable, owner := "") -> bool:
 		return false
 	race_container = {} if not make.is_valid() else {"make": make, "owner": owner}
 	return true
+
+
+## The race drawings' shading stage (docs/plugins/views.md): `code` GLSL with
+## stage_shade and stage_depth; `ground` true shades the sky canvas's ground too.
+func set_shading(stage: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not shading.is_empty() and shading["owner"] != owner:
+		push_warning("%sthe shading stage is %s's already; not taken." % [_tag(owner), shading["owner"]])
+		return false
+	if not stage.get("code") is String or not stage.get("ground", false) is bool:
+		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % _tag(owner))
+		return false
+	shading = {"code": stage["code"], "ground": stage.get("ground", false), "owner": owner}
+	shading_changed.emit()
+	return true
+
+
+func remove_shading(owner: String) -> void:
+	if shading.get("owner", "") == owner:
+		shading = {}
+		shading_changed.emit()
 
 
 ## The container's Control for `view`, null to put the view in the window alone.

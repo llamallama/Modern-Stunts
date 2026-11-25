@@ -38,6 +38,7 @@ const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec
 const DECAL_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int hatch_masks[129];
 uniform sampler2D parent_tex : filter_nearest;
 uniform float project = 1.0;
@@ -65,8 +66,10 @@ void vertex() {
 	if (!front) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(v, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	if (project > 0.5) {
 		int row = int(round(parent_row));
 		int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
@@ -89,12 +92,14 @@ void fragment() {
 		}
 	}
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int hatch_masks[129];
 void vertex() {
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -102,10 +107,13 @@ void vertex() {
 	v *= 1.0 - UV.x * %s;
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
 	POSITION.x *= %s;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
-%s}
+%s//SHADE_END
+}
 """
 
 ## Lines are quads 1 / line_div of the view high along the minor axis; UV.x is
@@ -113,6 +121,7 @@ void fragment() {
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform vec2 line_div = vec2(864.0, 864.0);
 void vertex() {
 	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -136,9 +145,12 @@ void vertex() {
 		? vec2(0.0, sign(dir.x) / line_div.y)
 		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / line_div.x, 0.0);
 	POSITION.xy += offset * UV.y * POSITION.w;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
@@ -147,16 +159,20 @@ void fragment() {
 const SPHERE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 void vertex() {
 	vec3 c = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	c.xy += UV * CUSTOM0.x;
 	c *= 1.0 - CUSTOM0.y * %s;
 	POSITION = PROJECTION_MATRIX * vec4(c, 1.0);
 	POSITION.x *= %s;
+	//SHADE_VERTEX (INV_VIEW_MATRIX * vec4(c, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	if (dot(UV, UV) > 1.0) discard;
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
@@ -167,36 +183,49 @@ static var plugin_colors := {}
 static var _shaders := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
-var _decal_shader: Shader
+var _decal_code: String
 var _blend_material := ShaderMaterial.new()
 var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
 var _blend_material_cull := ShaderMaterial.new()
 var _car_line_material := ShaderMaterial.new()
+## Every drawing material -> [its vanilla shader code, surface], for set_shading.
+var _templates := {}
+var _stage := {}
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
-	var opaque := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""])
-	_material.shader = opaque
-	var blend := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE])
-	_blend_material.shader = blend
+	var opaque := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
+	_keep(_material, opaque)
+	var blend := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
+	_keep(_blend_material, blend)
 	# transformed_shape_op skips a polygon facing away unless it is two-sided
-	var opaque_cull := _shader(opaque.code.replace("cull_disabled", "cull_back"))
-	_material_cull.shader = opaque_cull
-	var blend_cull := _shader(blend.code.replace("cull_disabled", "cull_back"))
-	_blend_material_cull.shader = blend_cull
+	_keep(_material_cull, opaque.replace("cull_disabled", "cull_back"))
+	_keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"))
 	var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
-	var line := _shader(LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH])
-	_line_material.shader = line
+	var line := LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
+	_keep(_line_material, line, false)
 	# the car's lines are one 320x200 pixel thick
-	_car_line_material.shader = line
+	_keep(_car_line_material, line, false)
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	_decal_shader = _shader(DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
-	var sphere := _shader(SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
-	_sphere_material.shader = sphere
+	_decal_code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
+	_keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], false)
+
+
+## `material` draws `code`, through the shading stage when there is one.
+func _keep(material: ShaderMaterial, code: String, surface := true) -> void:
+	_templates[material] = [code, surface]
+	material.shader = _shader(DrawingShading.compose(code, _stage, surface))
+
+
+## Gives every drawing material the stage (ViewRegistry.shading), {} for none.
+func set_shading(stage: Dictionary) -> void:
+	_stage = stage
+	for material: ShaderMaterial in _templates:
+		_keep(material, _templates[material][0], _templates[material][1])
 
 
 ## Shared by every ShapeMesh, so a new race does not compile them again.
@@ -525,7 +554,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		# on the parent's plane (project 1), then on its own geometry (0)
 		for part in 2:
 			var material := ShaderMaterial.new()
-			material.shader = _decal_shader
+			_keep(material, _decal_code)
 			material.set_shader_parameter("parent_tex", tex)
 			material.set_shader_parameter("hatch_masks", masks)
 			material.set_shader_parameter("project", 1.0 - part)
