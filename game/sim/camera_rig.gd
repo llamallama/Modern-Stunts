@@ -74,17 +74,17 @@ func _step_car(sim: CarSim, i: int) -> void:
 			or guide.path_index == TrackGuide.NONE or (guide.direction > 0x80 and guide.direction < 0x380))
 	if on_path:
 		target = guide.point
-	var vec1 := vecs[i]
-	var dy := vec1.y - (car.y + 0x10E)
+	var cam := vecs[i]
+	var dy := cam.y - (car.y + 0x10E)
 	if dy != 0:
-		vec1.y -= clampi(dy, -30, 30)
-	var angle := BtoVm.polar_angle(target.x - vec1.x, target.z - vec1.z)
-	var far := BtoVm.polar_radius(car.x - vec1.x, car.z - vec1.z)
+		cam.y -= clampi(dy, -30, 30)
+	var angle := BtoVm.polar_angle(target.x - cam.x, target.z - cam.z)
+	var far := BtoVm.polar_radius(car.x - cam.x, car.z - cam.z)
 	if far > 0x1C2:
 		var move := mini(far - 0x1C2, 0x78 if sim.state.fps == 20 else 0xF0)
-		vec1.x += BtoVm.multiply_and_scale(move, BtoVm.sin_fast(angle))
-		vec1.z += BtoVm.multiply_and_scale(move, BtoVm.cos_fast(angle))
-	vecs[i] = vec1
+		cam.x += BtoVm.multiply_and_scale(move, BtoVm.sin_fast(angle))
+		cam.z += BtoVm.multiply_and_scale(move, BtoVm.cos_fast(angle))
+	vecs[i] = cam
 	if sim.state.game_frame % (sim.state.fps >> 1) == 0:
 		var best := 10000
 		var vm := _map.vm

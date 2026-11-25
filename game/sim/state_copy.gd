@@ -45,14 +45,6 @@ func restore(race: Race) -> void:
 		race.plugins.resync(race)
 
 
-## The game frame the copy was taken at.
-func game_frame() -> int:
-	for entry in _objects:
-		if entry[0] is RaceState:
-			return entry[1]["game_frame"]
-	return 0
-
-
 ## replay_unk2 moving the buffer on: cvxptr[i].game_frame -= 30 s.
 func shift_frame(ticks: int) -> void:
 	for entry in _objects:
@@ -61,7 +53,7 @@ func shift_frame(ticks: int) -> void:
 
 
 static func _objects_of(race: Race) -> Array:
-	var out: Array = [race.state, race.state.debris, race.camera]
+	var out: Array = [race.state, race.state.debris, race.state.debris.kevin, race.camera]
 	for car in race.cars:
 		out.append_array([car, car.wheels, car.guide])
 	if race.plugins != null:

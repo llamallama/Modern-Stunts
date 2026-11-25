@@ -37,8 +37,8 @@ func _init(track_map: TrackMap, carcoun: CarData) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for c in [player, car]:
-			if c != null and c.wheels != null:
-				c.wheels.sim = null
+			if c != null:
+				c.release()
 
 
 ## init_plantrak (seg001.asm): input mode 2, loop's pieces, route, sped 0xC8,

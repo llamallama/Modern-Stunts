@@ -22,9 +22,8 @@ var offset: Array[Vector3i] = []
 var owner: Array[int] = []
 var shape: Array[int] = []
 
-## g_kevinrandom_seed: "kevin", which the original then advances by a
-## timing-dependent amount at start-up (random_wait); here it is not.
-var _seed := PackedByteArray([107, 101, 118, 105, 110, 0])
+## The original's global random bytes; StateCopy copies it with the debris.
+var kevin := KevinRandom.new()
 
 
 func _init() -> void:
@@ -40,20 +39,6 @@ func clear() -> void:
 	offset.clear()
 	offset.resize(SLOTS)
 	offset.fill(Vector3i.ZERO)
-
-
-## get_kevinrandom: a byte.
-func random() -> int:
-	_seed[4] = (_seed[4] + _seed[5]) & 0xFF
-	_seed[3] = (_seed[3] + _seed[4]) & 0xFF
-	_seed[2] = (_seed[2] + _seed[3]) & 0xFF
-	_seed[1] = (_seed[1] + _seed[2]) & 0xFF
-	_seed[0] = (_seed[0] + _seed[1]) & 0xFF
-	for i in range(5, -1, -1):
-		_seed[i] = (_seed[i] + 1) & 0xFF
-		if _seed[i] != 0:
-			break
-	return _seed[0]
 
 
 ## state_op_unk: a fan of pieces about `angle`, at least `base_speed` fast.
@@ -87,10 +72,10 @@ func spawn(who: int, angle: int, base_speed: int) -> void:
 		owner[i] = who
 		shape[i] = (made & 3) + first_shape
 		offset[i] = Vector3i.ZERO
-		roll[i] = CarSim._s16(random() << 2)
-		pitch[i] = CarSim._s16(random() << 2)
+		roll[i] = CarSim._s16(kevin.random() << 2)
+		pitch[i] = CarSim._s16(kevin.random() << 2)
 		heading[i] = ((spread * made) / count + start) & 0x3FF
-		var v := ((random() * 6) >> 2) + base_speed + 0x180
+		var v := ((kevin.random() * 6) >> 2) + base_speed + 0x180
 		speed[i] = CarSim._s16(v)
 		rise[i] = CarSim._s16(lift * speed[i]) >> 2
 		made += 1
