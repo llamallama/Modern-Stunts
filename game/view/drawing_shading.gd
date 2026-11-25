@@ -7,7 +7,7 @@ extends RefCounted
 const DECLARE := "//SHADE_DECLARE"
 ## Ends vertex(), followed on its line by the vertex's world position.
 const VERTEX := "//SHADE_VERTEX "
-## Starts fragment(): a depth camera's branch, before any dither discard,
+## Starts a depth camera's branch in fragment(), before any dither discard,
 ## so a dithered face writes its whole depth.
 const DEPTH := "//SHADE_DEPTH"
 ## Ends fragment(): the stage's colour.

@@ -169,8 +169,8 @@ void vertex() {
 	//SHADE_VERTEX (INV_VIEW_MATRIX * vec4(c, 1.0)).xyz
 }
 void fragment() {
-//SHADE_DEPTH
 	if (dot(UV, UV) > 1.0) discard;
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
 //SHADE_END
 }

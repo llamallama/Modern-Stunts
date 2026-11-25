@@ -195,6 +195,8 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		return
 	if obj[3] < 0:
 		_animated.append(placed[-1])
+		# its drawing changes as it turns: drawn as moving, not as the track
+		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_MOVING)
 	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
@@ -226,6 +228,15 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
 	placed.append({"node": node, "name": shape_name, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
 	return node
+
+
+## The animated elements shown now (windmills and the like).
+func animated_shown() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for entry in _animated:
+		if (entry.node as Node3D).visible:
+			out.append(entry.node)
+	return out
 
 
 func update_animated(frame: int) -> void:
