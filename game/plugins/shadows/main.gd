@@ -20,6 +20,9 @@ var _staged := false
 var _rigs: Array = [null, null]
 var _roots: Array = [null, null]
 var _table := ImageTexture.new()
+var _palette := ImageTexture.new()
+## The palette in CIELAB, for the car menu's turntable (menu_shadow.gd).
+var _palette_lab := ImageTexture.new()
 ## ShapeMesh.plugin_colors when the table was built; null before.
 var _table_extras: Variant = null
 
@@ -98,7 +101,7 @@ func _car_menu_frame(frame: Dictionary) -> void:
 		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 			_build_table(frame["palette"])
 		_menu_root = frame["root"]
-		_menu = _menu_script.new(_stage, _shadow_map, frame, frame["palette"])
+		_menu = _menu_script.new(_stage, _shadow_map, frame, frame["palette"], _palette_lab)
 	_menu.update(frame)
 
 
@@ -115,27 +118,39 @@ func _take_stage() -> void:
 		log_warning("another plugin shades the drawings: no shadows")
 
 
-## Each drawn colour's cell, by its 6-bit RGB, holds the palette colour nearest
-## to it times SHADE; 64 slices of 64x64 by blue, eight to a row.
+## For each light level, each drawn colour's cell (by its 6-bit RGB) holds the
+## index of the palette colour nearest (in CIELAB) to it times that level's
+## factor; 64 slices of 64x64 by blue, eight to a row, a 512x512 block a level.
 func _build_table(palette: PackedColorArray) -> void:
-	var image := Image.create(512, 512, false, Image.FORMAT_RGBAF)
-	var colours := Array(palette) + ShapeMesh.plugin_colors.values()
-	for colour: Color in colours:
-		var target: Color = colour * float(_stage.SHADE)
-		var best := palette[0]
-		for p in palette:
-			if _distance(p, target) < _distance(best, target):
-				best = p
-		var r := roundi(colour.r * 63.0)
-		var g := roundi(colour.g * 63.0)
-		var b := roundi(colour.b * 63.0)
-		image.set_pixel(r + 64 * (b % 8), g + 64 * (b / 8), Color(best.r, best.g, best.b, 1.0))
+	var levels: int = _stage.LEVELS
+	var image := Image.create(512, 512 * levels, false, Image.FORMAT_R8)
+	var shades := PackedVector3Array()
+	for p in palette:
+		shades.append(_stage.lab(Vector3(p.r, p.g, p.b)))
+	var done := {}
+	for colour: Color in Array(palette) + ShapeMesh.plugin_colors.values():
+		var cell := Vector2i(roundi(colour.r * 63.0) + 64 * (roundi(colour.b * 63.0) % 8), roundi(colour.g * 63.0) + 64 * (roundi(colour.b * 63.0) / 8))
+		if done.has(cell):
+			continue
+		done[cell] = true
+		for level in levels:
+			var factor: float = lerpf(_stage.SHADE, 1.0, float(level) / (levels - 1))
+			var target: Vector3 = _stage.lab(Vector3(colour.r, colour.g, colour.b) * factor)
+			var best := 0
+			for i in shades.size():
+				if shades[i].distance_squared_to(target) < shades[best].distance_squared_to(target):
+					best = i
+			image.set_pixel(cell.x, cell.y + 512 * level, Color(best / 255.0, 0.0, 0.0))
 	_table.set_image(image)
+	var colours := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
+	for i in palette.size():
+		colours.set_pixel(i, 0, palette[i])
+	_palette.set_image(colours)
+	var labs := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
+	for i in shades.size():
+		labs.set_pixel(i, 0, Color(shades[i].x, shades[i].y, shades[i].z))
+	_palette_lab.set_image(labs)
 	_table_extras = ShapeMesh.plugin_colors.duplicate()
-
-
-static func _distance(a: Color, b: Color) -> float:
-	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length_squared()
 
 
 func _add_globals() -> void:
@@ -144,6 +159,8 @@ func _add_globals() -> void:
 		var value: Variant = global[2]
 		if global[0] == _stage.TABLE:
 			value = _table
+		elif global[0] == _stage.PALETTE:
+			value = _palette
 		elif global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D:
 			value = empty
 		RenderingServer.global_shader_parameter_add(global[0], global[1], value)
@@ -152,7 +169,7 @@ func _add_globals() -> void:
 ## [name, type, value] of every global uniform the stage declares.
 func _globals() -> Array:
 	var out := []
-	for sampler in [_stage.TABLE, _stage.TRIANGLES, _stage.CELLS, _stage.REFS, _stage.SIGNS]:
+	for sampler in [_stage.TABLE, _stage.PALETTE, _stage.TRIANGLES, _stage.CELLS, _stage.REFS, _stage.SIGNS]:
 		out.append([sampler, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
 	out.append([_stage.GRID, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
 	out.append([_stage.GRID_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])

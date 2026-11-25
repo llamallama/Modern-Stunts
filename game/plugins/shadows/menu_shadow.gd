@@ -8,23 +8,36 @@ const OVERLAY := """
 shader_type canvas_item;
 uniform sampler2D behind : hint_screen_texture, filter_nearest;
 uniform sampler2D palette : filter_nearest;
+uniform sampler2D palette_lab : filter_nearest;
 uniform mat4 from_screen;
 uniform vec3 eye;
 uniform float stretch = 1.0;
 uniform float base;
 #define STAGE_SEAT %d
 %s
-// the palette colour nearest to the colour times SHADE: the picture behind
-// may hold colours the table lacks (a plugin's sharper pictures)
+// stage.gd lab, for one colour
+vec3 lab(vec3 rgb) {
+	vec3 lin = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, rgb));
+	vec3 xyz = vec3(dot(lin, vec3(0.4124, 0.3576, 0.1805)) / 0.95047,
+		dot(lin, vec3(0.2126, 0.7152, 0.0722)),
+		dot(lin, vec3(0.0193, 0.1192, 0.9505)) / 1.08883);
+	vec3 f = mix(7.787 * xyz + 16.0 / 116.0, pow(xyz, vec3(1.0 / 3.0)), step(0.008856, xyz));
+	return vec3(116.0 * f.y - 16.0, 500.0 * (f.x - f.y), 200.0 * (f.y - f.z));
+}
+// the palette colour nearest (in CIELAB) to the colour times SHADE: the
+// picture behind may hold colours the table lacks (sharper pictures)
 vec3 nearest_shadow(vec3 colour) {
-	vec3 target = colour * %s;
-	vec3 best = texelFetch(palette, ivec2(0, 0), 0).rgb;
-	for (int i = 1; i < 256; i++) {
-		vec3 p = texelFetch(palette, ivec2(i, 0), 0).rgb;
-		if (dot(p - target, p - target) < dot(best - target, best - target))
-			best = p;
+	vec3 target = lab(colour * %s);
+	int best = 0;
+	float best_distance = 1e30;
+	for (int i = 0; i < 256; i++) {
+		vec3 d = texelFetch(palette_lab, ivec2(i, 0), 0).rgb - target;
+		if (dot(d, d) < best_distance) {
+			best_distance = dot(d, d);
+			best = i;
+		}
 	}
-	return best;
+	return texelFetch(palette, ivec2(best, 0), 0).rgb;
 }
 void fragment() {
 	vec2 ndc = vec2((UV.x * 2.0 - 1.0) / stretch, 1.0 - UV.y * 2.0);
@@ -44,7 +57,7 @@ var _map: RefCounted
 var _overlay: ColorRect
 
 
-func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: PackedColorArray) -> void:
+func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: PackedColorArray, palette_lab: Texture2D) -> void:
 	_stage = stage
 	var seat: int = frame["seat"]
 	var camera: Camera3D = frame["camera"]
@@ -57,6 +70,7 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: Pa
 	for i in palette.size():
 		image.set_pixel(i, 0, palette[i])
 	material.set_shader_parameter("palette", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("palette_lab", palette_lab)
 	_overlay = ColorRect.new()
 	_overlay.material = material
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE

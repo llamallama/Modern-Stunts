@@ -8,6 +8,11 @@ const SUN_BEARING := 225.0
 const SUN_HEIGHT := 42.0
 ## A shadowed colour is the palette colour nearest to the colour times this.
 const SHADE := 0.6
+## Design choice: a face at least this lit (the cosine to the sun) keeps its
+## colour; below, it darkens towards the shadow colour as it turns away.
+const FULL_LIGHT := 0.5
+## Design choice: palette shades from the shadow colour to the full colour.
+const LEVELS := 8
 ## Godot's colour round trip keeps 8-bit codes 56 to 255 exact and changes
 ## 1 to 55, so a depth is three base-200 digits stored from code 56.
 const LOWEST_CODE := 56
@@ -30,6 +35,7 @@ const CARS := 2
 ## Global uniform names. A map's `_from` takes world to its texture's UV, and
 ## its `_texel` is (texel size, 1 when drawn); `depth` is (lowest, span).
 const TABLE := "shadows_table"
+const PALETTE := "shadows_palette"
 ## The track's triangles, grid and signs (track_casters.gd), for both seats.
 const TRIANGLES := "shadows_triangles"
 const CELLS := "shadows_cells"
@@ -54,6 +60,23 @@ static func sun_axes() -> Basis:
 	var z := to_sun()
 	var x := (Vector3.RIGHT - z * z.x).normalized()
 	return Basis(x, z.cross(x), z)
+
+
+## `rgb` (sRGB, 0 to 1) in CIELAB (D65), where distance follows how far
+## apart two colours look.
+static func lab(rgb: Vector3) -> Vector3:
+	var linear := Vector3.ZERO
+	for i in 3:
+		var c := rgb[i]
+		linear[i] = c / 12.92 if c <= 0.04045 else pow((c + 0.055) / 1.055, 2.4)
+	var xyz := Vector3(
+		linear.dot(Vector3(0.4124, 0.3576, 0.1805)) / 0.95047,
+		linear.dot(Vector3(0.2126, 0.7152, 0.0722)),
+		linear.dot(Vector3(0.0193, 0.1192, 0.9505)) / 1.08883)
+	var f := Vector3.ZERO
+	for i in 3:
+		f[i] = pow(xyz[i], 1.0 / 3.0) if xyz[i] > 0.008856 else 7.787 * xyz[i] + 16.0 / 116.0
+	return Vector3(116.0 * f.y - 16.0, 500.0 * (f.x - f.y), 200.0 * (f.y - f.z))
 
 
 static func depth_name(seat: int) -> String:
@@ -83,13 +106,14 @@ static func map_names(seat: int) -> PackedStringArray:
 static func code() -> String:
 	var sun := sun_axes()
 	var out := PackedStringArray()
-	for sampler in [TABLE, TRIANGLES, CELLS, REFS, SIGNS]:
+	for sampler in [TABLE, PALETTE, TRIANGLES, CELLS, REFS, SIGNS]:
 		out.append("global uniform sampler2D %s;" % sampler)
 	out.append("global uniform vec4 %s;" % GRID)
 	out.append("global uniform vec2 %s;" % GRID_SIZE)
 	out.append("global uniform float %s;" % POSE)
 	out.append(COMMON.format({
 		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
+		"palette": PALETTE, "levels": LEVELS, "full_light": "%.3f" % FULL_LIGHT,
 		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
 		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "half_diagonal": "%.4f" % HALF_DIAGONAL, "eps": "%.6f" % TRACK_EPS,
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
@@ -125,6 +149,7 @@ static func _seat_code(seat: int) -> String:
 
 const COMMON := """
 const vec3 TO_SUN = {sun};
+const float FULL_LIGHT = {full_light};
 const int DIGITS = {digits};
 const float TOP = float(DIGITS * DIGITS * DIGITS - 1);
 vec3 depth_colour(vec3 world, vec2 range) {
@@ -190,15 +215,23 @@ bool track_shadow(vec3 world) {
 	}
 	return false;
 }
-vec3 shadow_colour(vec3 colour) {
+// light 0 is the shadow colour, 1 the colour itself; between, palette steps
+vec3 lit_colour(vec3 colour, float light) {
+	int level = int(round(clamp(light, 0.0, 1.0) * float({levels} - 1)));
+	if (level == {levels} - 1)
+		return colour;
 	ivec3 k = ivec3(round(colour * 63.0));
-	return texelFetch({table}, ivec2(k.r + 64 * (k.b % 8), k.g + 64 * (k.b / 8)), 0).rgb;
+	ivec2 cell = ivec2(k.r + 64 * (k.b % 8), k.g + 64 * (k.b / 8) + 512 * level);
+	int index = int(round(texelFetch({table}, cell, 0).r * 255.0));
+	return texelFetch({palette}, ivec2(index, 0), 0).rgb;
 }
 """
 
 const SHADE_CODE := """
 vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
-	bool away = dot(facing, facing) > 0.0 && dot(facing, TO_SUN) <= 0.0;
-	return away || in_shadow(world, facing) ? shadow_colour(colour) : colour;
+	float light = dot(facing, facing) > 0.0 ? dot(facing, TO_SUN) / FULL_LIGHT : 1.0;
+	if (light > 0.0 && in_shadow(world, facing))
+		light = 0.0;
+	return lit_colour(colour, light);
 }
 """
