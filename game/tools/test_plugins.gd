@@ -751,6 +751,12 @@ func _check_stand_ins() -> void:
 	view.dashboard = null
 	cam.set_mode(0)
 	cam.key("c")
+	var on_switch := cam.fresh
+	cam.fresh = false
+	cam.key("c")
+	_expect(on_switch and cam.fresh, "stand-ins: fresh on each switch")
+	cam.set_mode(0)
+	cam.key("c")
 	view.race.state.replaying = true
 	cam.replay_started()
 	var gave_way := [cam.plugin_camera, view.rig.mode]

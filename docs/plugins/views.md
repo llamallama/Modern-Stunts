@@ -251,6 +251,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `dashboard` | True when the dashboard shows |
 | `root`, `overlay` | As in `race_scene` |
 | `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile. See below |
+| `fresh` | True in a plugin camera's `place` when that camera did not draw the picture before: it was just switched to, the followed car changed, or the race restarted or jumped. False everywhere else, `race_frame` included. Feature `camera_fresh` |
 | `ground` | `Callable(at: Vector3) -> float`: the height of the ground or road under the point `at`, both in the frame's units. It runs the original's probe without plugin code. Feature `ground` |
 | `cars` | One read-only Dictionary per car, the player first. See below |
 | `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |

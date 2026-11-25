@@ -12,6 +12,8 @@ var _cam_index := -1  # the track camera (CameraRig.paths) of the current pose
 var plugin_camera := -1
 ## The dashboard switch of each camera with one of its own, by id.
 var _own_dash := {}
+## The frame's fresh: the plugin camera now shown did not draw the last picture.
+var fresh := true
 
 
 func _init(view: TrackView) -> void:
@@ -24,6 +26,7 @@ func set_mode(mode: int) -> void:
 
 ## Mode `mode` (a plugin camera's like), drawn by camera `index` or -1.
 func _show(mode: int, index: int) -> void:
+	fresh = true
 	var host := _view.plugins
 	if host != null and host.joined("camera_mode"):
 		mode = clampi(int(host.filter_hook("camera_mode", mode, [_view.seat])), 0, CameraRig.MODES - 1)
@@ -100,6 +103,7 @@ func key(code: String) -> void:
 		"t":
 			if race.opponent != null:
 				_view.set_following_other(not _view.following_other())
+				fresh = true
 				refresh_pose(true)
 				apply_view()
 
@@ -238,8 +242,9 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 			camera.basis = Basis.from_euler(Vector3(tilt, heading, 0.0), EULER_ORDER_YXZ)
 			camera.position = Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE
 	if plugin_camera >= 0:
-		# the frame with the cars placed; race_frame gets it after the picture
 		var cam: Dictionary = _plugin_cameras()[plugin_camera]
-		var pose: Variant = PluginHost.call_as(cam["owner"], cam["place"], [_view.plugin_views.frame(false)])
+		var frame_with_cars_placed := _view.plugin_views.frame(false)
+		var pose: Variant = PluginHost.call_as(cam["owner"], cam["place"], [frame_with_cars_placed])
 		if pose is Transform3D:
 			camera.global_transform = pose
+	fresh = false
