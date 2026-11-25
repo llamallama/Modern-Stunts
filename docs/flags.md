@@ -120,7 +120,7 @@ All of these flags are *debug*.
 | `--dash=0` | Starts with the dashboard off. |
 | `--no-intro` | Skips the start intro. |
 | `--place=X,ROW,DEG` | Starts racing at once at tile X and item row ROW, heading DEG degrees. 0 is north, and positive turns left. |
-| `--near=N` | The near plane of the debug views without a car (`--free`, `--labels`, `--cams`, `--sequence`, `--gallery`). Default 0.5. The drive cameras set their own. |
+| `--near=N` | The near plane of the debug views without a car (`--free`, `--labels`, `--cams`, `--sequence`, and the shape pictures of `--gallery`). Default 0.5. The drive cameras and the gallery's car pictures set their own. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--soundboard` | In place of the race, a board that plays the race's sounds and the menus' songs. |
 | `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
