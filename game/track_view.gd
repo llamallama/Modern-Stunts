@@ -856,6 +856,7 @@ func enter_replay() -> void:
 	replay_recorded = race.rpl.size()
 	replay_target = race.state.game_frame
 	replay_ended = false
+	drive_camera.replay_started()
 
 
 ## View Replay (byte_43966 4): run_game again on the recording, mode 0, no
