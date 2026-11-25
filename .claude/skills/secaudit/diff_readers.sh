@@ -10,14 +10,15 @@ AUDIT=$(readlink -f "$2")
 mkdir -p "$3"
 OUT=$(readlink -f "$3")
 GAME=${GAME_DIR:-$HOME/Downloads/stunts}
-BIN_SOURCE=${BIN_SOURCE:-/home/chris/personal/dev/stunts_improved/scratch/secaudit/game/bin}
+CHECKOUT=$(dirname "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)")
+BIN_SOURCE=${BIN_SOURCE:-$CHECKOUT/game/bin}  # the main checkout's native library
 LIMIT=${LIMIT:-3300}   # seconds for one container run
 STALL=${STALL:-90}    # seconds without a log line before the run is killed
 
 for w in "$MAIN" "$AUDIT"; do
   if ! ls "$w"/game/bin/*.so >/dev/null 2>&1; then
     echo "copying game/bin into $w from $BIN_SOURCE"
-    mkdir -p "$w/game/bin" && cp -a "$BIN_SOURCE"/. "$w/game/bin/"
+    mkdir -p "$w/game/bin" && cp -a "$BIN_SOURCE"/. "$w/game/bin/" || exit 2
   fi
 done
 
