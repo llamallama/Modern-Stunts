@@ -61,8 +61,9 @@ same in Python. Together they leave `HEADROOM` threads free for the rest of the 
   - the physics tests: the default track, the gates, signs and map edges, four elements, and car
     against car
   - the 3D intro's drive, and one opponent driver for 500 ticks
-  - the leak check, the plugin switch check and the bad file check
-  - the core names check
+  - the leak check, the plugin switch check, the bad file check and the attacks test
+  - the aero test
+  - the core names check and the frame waits check
   - the first 5 corpus replays, when `tools/replay_corpus.sh` has set them up
 - `full` also runs every opponent driver for 1500 ticks, one driver to its finish, every element,
   every terrain id, and random drives on the default track and every validation track. It takes
@@ -352,6 +353,7 @@ Checks the sound engine and drivers. It drives the COUN car on a track at full t
 
 Runs the original's `setup_aero_trackdata` on the `simd` chunk of every original car, for the
 player's table and the opponent's. Compares the 64 words with `CarData.aero_table`.
+`run_tests.sh` runs it as `aero`.
 
 ### game/tools/test_bad_files.gd
 

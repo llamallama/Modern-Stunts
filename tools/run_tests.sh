@@ -54,6 +54,7 @@ job core_names check_core_names.gd
 job frame_waits check_frame_waits.gd
 job bad_files test_bad_files.gd
 job attacks test_attacks.gd
+job aero test_aero.gd
 [ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 if [ "${1:-}" != full ]; then
   job opponent test_opponent_diff.gd OPP=1 TICKS=500
