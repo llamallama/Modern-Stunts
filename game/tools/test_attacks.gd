@@ -119,23 +119,23 @@ func _reader_cases() -> void:
 
 ## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
 func _nested_pass_cases() -> void:
-	var deep := _nested_passes(127, 600000)
+	var deep := HostileFiles.nested_passes(127, 600000)
 	var t := Time.get_ticks_msec()
 	_check("readers3", "Pack: 127 nested passes", Pack.unpack(deep).is_empty())
 	_check("readers3", "PackLayout: 127 nested passes", PackLayout.unpack_with_tail(deep, 0).is_empty())
 	_check("readers3", "the nested passes took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var seq := _seq_chain(40000)
+	var seq := HostileFiles.seq_chain(40000)
 	t = Time.get_ticks_msec()
 	_check("readers3", "Pack: nested sequence expansions", Pack.unpack(seq).is_empty())
 	_check("readers3", "PackLayout: nested sequence expansions", PackLayout.unpack_with_tail(seq, 0).is_empty())
 	_check("readers3", "the sequence expansions took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var one := _plain_rle(Pack.MAX_SIZE)
+	var one := HostileFiles.plain_rle(Pack.MAX_SIZE)
 	_check("readers3", "Pack: one plain RLE pass of 640 KB reads", Pack.unpack(one).size() == Pack.MAX_SIZE)
 	_check("readers3", "PackLayout: one plain RLE pass of 640 KB reads", PackLayout.unpack_with_tail(one, 0).size() >= Pack.MAX_SIZE)
-	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
+	var two := HostileFiles.wrapped_rle(HostileFiles.plain_rle(Pack.MAX_SIZE - 24))
 	_check("readers3", "Pack: two RLE passes at 640 KB read", Pack.unpack(two).size() == Pack.MAX_SIZE - 24)
 	_check("readers3", "PackLayout: two RLE passes at 640 KB read", PackLayout.unpack_with_tail(two, 0).size() >= Pack.MAX_SIZE - 24)
-	_check("readers3", "Pack: five small passes", Pack.unpack(_nested_passes(5, 1000)).size() == 1000)
+	_check("readers3", "Pack: five small passes", Pack.unpack(HostileFiles.nested_passes(5, 1000)).size() == 1000)
 	var crack := WindscreenCrack.new()
 	for i in 1000:
 		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
@@ -157,17 +157,17 @@ func _nested_pass_cases() -> void:
 	cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK)
 	_check("readers3", "WindscreenCrack: 32767 lines took over 10 s", Time.get_ticks_msec() - t <= 10000)
 	_check("readers3", "WindscreenCrack: lines are capped", cracked.lines.size() == WindscreenCrack.MAX_LINES)
-	_check("readers3", "WindscreenCrack: a far line is cut to the picture", _line_pixels(-30000, -30000, 30000, 30000) == 200)
-	_check("readers3", "GameFont: 256 glyphs sharing one huge bitmap", not _shared_glyph_font()._valid())
-	_check("readers3", "GameFont: a fixed 100x100 font loads", _screen_font(100, 13, false)._valid())
-	_check("readers3", "GameFont: a proportional 255x33 glyph loads", _screen_font(33, 32, true)._valid())
-	_check("readers3", "GameFont: that glyph is 255 pixels wide", _screen_font(33, 32, true).text_width("A") == 255)
-	_check("readers3", "GameFont: a glyph wider than the screen", not _screen_font(10, 41, false)._valid())
-	_check("readers3", "GameFont: a glyph taller than the screen", not _screen_font(201, 1, false)._valid())
+	_check("readers3", "WindscreenCrack: a far line is cut to the picture", HostileFiles.line_pixels(-30000, -30000, 30000, 30000) == 200)
+	_check("readers3", "GameFont: 256 glyphs sharing one huge bitmap", not HostileFiles.shared_glyph_font()._valid())
+	_check("readers3", "GameFont: a fixed 100x100 font loads", HostileFiles.screen_font(100, 13, false)._valid())
+	_check("readers3", "GameFont: a proportional 255x33 glyph loads", HostileFiles.screen_font(33, 32, true)._valid())
+	_check("readers3", "GameFont: that glyph is 255 pixels wide", HostileFiles.screen_font(33, 32, true).text_width("A") == 255)
+	_check("readers3", "GameFont: a glyph wider than the screen", not HostileFiles.screen_font(10, 41, false)._valid())
+	_check("readers3", "GameFont: a glyph taller than the screen", not HostileFiles.screen_font(201, 1, false)._valid())
 	var base := _root.path_join("hig3")
 	DirAccess.make_dir_recursive_absolute(base)
-	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(_hig_file(base, 365)))
-	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(_hig_file(base, 363)))
+	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(HostileFiles.hig_file(base, 365)))
+	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(HostileFiles.hig_file(base, 363)))
 	_check("readers3", "HighScores: a new best time heads the written table", _best_row_reads_back(base))
 
 
@@ -189,144 +189,6 @@ func _best_row_reads_back(dir: String) -> bool:
 		return false
 	var read := HighScores.new()
 	return read.load(path) and read.time_of(0) == 500 and read.columns(0) == PackedStringArray(["A", "C", "(O)", GameFont.format_time(500, HighScores.FPS, true)])
-
-
-## One RLE pass with the sequence stage on that saves nothing.
-func _plain_rle(size: int) -> PackedByteArray:
-	var raw := PackedByteArray([1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFE, 0xFD]))
-	var body := PackedByteArray()
-	body.resize(size)
-	for i in size:
-		body[i] = i % 200
-	return raw + body
-
-
-## A literal RLE pass (sequence stage on) holding `inner`: two passes.
-func _wrapped_rle(inner: PackedByteArray) -> PackedByteArray:
-	var size := inner.size()
-	var fin := inner[1] | (inner[2] << 8) | (inner[3] << 16)
-	var raw := PackedByteArray([0x82, fin & 255, (fin >> 8) & 255, fin >> 16, 1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFC, 0xFB]))
-	return raw + inner
-
-
-## Nested RLE passes whose sequence stream expands about 10 KB into about
-## 590 KB each, while each pass states only about 10 KB of output.
-func _seq_chain(room: int) -> PackedByteArray:
-	const G := 0x47
-	var ds: Array[PackedByteArray] = [PackedByteArray()]
-	ds[0].resize(16)
-	var cs: Array[PackedByteArray] = []
-	var hs: Array[PackedByteArray] = [PackedByteArray()]
-	var es: Array[int] = [-1]
-	var ks: Array[int] = [0]
-	var work := 0
-	var n := 0
-	for j in range(1, 128):
-		var prev: PackedByteArray = ds[j - 1]
-		var used := {1: true, G: true}
-		for x in prev:
-			used[x] = true
-		var e := -1
-		for c in range(2, 256):
-			if not used.has(c):
-				e = c
-				break
-		if e < 0 or work + prev.size() > Pack.MAX_WORK:
-			break
-		var c_prev := prev.duplicate()
-		if j > 1:
-			c_prev = hs[j - 1] + cs[j - 2] + _seq_entries(es[j - 1], G, ks[j - 1])
-		var k := (Pack.MAX_SIZE - room - prev.size()) / 65536
-		var stream := c_prev + _seq_entries(e, G, 256 * k)
-		var l := prev.size()
-		var h := PackedByteArray([1, l & 255, (l >> 8) & 255, l >> 16, stream.size() & 255, (stream.size() >> 8) & 255, stream.size() >> 16, 0, 2, e, e])
-		cs.append(c_prev)
-		hs.append(h)
-		es.append(e)
-		ks.append(k)
-		ds.append(h + stream)
-		work += l
-		n = j
-	return PackedByteArray([0x80 | n, 0x00, 0x00, 0x0A]) + ds[n]
-
-
-## `count` sequences of the one byte `value`; a count byte of 1 writes it once
-## and repeats it 256 more times (the asm wrap).
-func _seq_entries(esc: int, value: int, count: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	for _i in count:
-		out.append_array(PackedByteArray([esc, value, esc, 1]))
-	return out
-
-
-## A 320x200 font: `rows` rows of `row_bytes` bytes in each of 256 glyphs
-## that share one bitmap, fixed or proportional.
-func _screen_font(rows: int, row_bytes: int, proportional: bool) -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 1 + rows * row_bytes)
-	font.bytes[0x0C] = row_bytes
-	font.bytes.encode_u16(0x0E, rows)
-	font.bytes.encode_u16(0x10, row_bytes * 8)
-	font.bytes[0x14] = 1 if proportional else 0
-	font.bytes[0x216] = mini(row_bytes * 8, 255)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## `depth` nested one-escape RLE passes around `size` zero bytes, with the
-## 0x80 header naming `depth` passes and the final size.
-func _nested_passes(depth: int, size: int) -> PackedByteArray:
-	var payload := PackedByteArray()
-	payload.resize(size)
-	for _d in depth:
-		var esc := 0
-		while payload.has(esc):
-			esc += 1
-		var head := PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0x81, esc])
-		head.encode_u16(1, payload.size())
-		head[3] = payload.size() >> 16
-		payload = head + payload
-	return PackedByteArray([0x80 | depth, size & 0xFF, (size >> 8) & 0xFF, size >> 16]) + payload
-
-
-## The pixels one line sets on a blank picture.
-func _line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
-	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
-	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
-	var n := 0
-	for y in img.get_height():
-		for x in img.get_width():
-			if img.get_pixel(x, y).a > 0:
-				n += 1
-	return n
-
-
-## A font whose 256 glyphs all point at one 2500 x 255 byte bitmap.
-func _shared_glyph_font() -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 2500 * 255)
-	font.bytes[0x0C] = 255
-	font.bytes.encode_u16(0x0E, 2500)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## An empty score table in `dir`, cut or padded with 0x1A to `size` bytes.
-func _hig_file(dir: String, size: int) -> String:
-	var path := dir.path_join("X%d.HIG" % size)
-	HighScores.new().write_empty(path)
-	var bytes := HighScores.read_file(path)
-	bytes.resize(size)
-	for i in range(HighScores.FILE_SIZE, size):
-		bytes[i] = 0x1A
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_buffer(bytes)
-	f.close()
-	return path
 
 
 func _write(path: String, text: String) -> void:
@@ -1032,7 +894,6 @@ func _pck_hostile_cases() -> void:
 		out.store_buffer(variants[what])
 		out.close()
 		_check(g, what, PluginHost.archive_files(file) == null)
-
 
 
 ## True when `fn` returns true and logs no engine or script error.
