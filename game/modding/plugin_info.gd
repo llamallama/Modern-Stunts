@@ -41,7 +41,8 @@ var is_default := false
 ## archive); "" when it can.
 var problem := ""
 ## Why it did not load this launch ("" when it did, or was off).
-var skipped := ""## Whether skipped is a dependency not loading, which loading it ends.
+var skipped := ""
+## Whether skipped is a dependency not loading, which loading it ends.
 var waiting_on_dependency := false
 ## Why it took itself out after loading (StuntsPlugin.fail); "" when not.
 var failed := ""

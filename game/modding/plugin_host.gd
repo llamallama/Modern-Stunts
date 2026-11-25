@@ -393,7 +393,7 @@ func info_of(id: String) -> PluginInfo:
 
 
 ## Plugin `owner` is a sim plugin; `why` is its sim_reason unless it has one.
-## `from_layer`: `why` names a routine layer it joined (unmark_sim takes it back).
+## from_layer: `why` names a routine layer joined (unmark_sim undoes it).
 func mark_sim(owner: String, why: String, from_layer := false) -> void:
 	var info := _find(owner)
 	if info != null and info.sim_reason.is_empty():
