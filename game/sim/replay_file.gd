@@ -4,6 +4,8 @@ extends RefCounted
 ## update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33).
 
 const HEADER_SIZE := 0x1A
+## The header, the track and the most frames its 16-bit count can state.
+const MAX_FILE_SIZE := 0x1A + 1802 + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
 
 var player_car := ""
@@ -33,9 +35,9 @@ const SIDECAR_FORMAT := 2
 
 ## file_load_replay; null when the file is shorter than its header and track.
 static func load_file(path: String) -> ReplayFile:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, MAX_FILE_SIZE)
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
-		push_error("%s: not a replay (%d bytes)" % [path, bytes.size()])
+		push_warning("%s: not a replay" % path)
 		return null
 	var r := from_bytes(bytes)
 	if r != null:
@@ -88,12 +90,23 @@ func read_sidecar(path: String) -> void:
 			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
-	human_opponent = SidecarText.value(cfg, "race", "human_opponent", false) == true
+	if not _names_fit(action_names):
+		push_warning("%s: its action names do not fit the plugin bits; refused." % file)
+		action_names = PackedStringArray()
+		plugins = {"?": "an unreadable sidecar"}
+		return
+	var opponent: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
+	if opponent is bool:
+		human_opponent = opponent
+	else:
+		plugins["?"] = "a malformed race setting"
 	var text := str(SidecarText.value(cfg, "ticks", "bits", ""))
 	var packed := Marshalls.base64_to_raw(text) if _is_base64(text) else PackedByteArray()
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
-		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+		var raw := Inflate.run(packed, count * 8)
+		if raw.size() == count * 8:
+			bits = raw.to_int64_array()
 	if (cfg.has("ticks") or not action_names.is_empty()) and bits.size() < frames:
 		plugins["?"] = "unreadable tick bits"
 	if bits.size() < frames:
@@ -126,6 +139,8 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	var old := find_sidecar(path)
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
+	if SafeWrite.any_link([old, sidecar_path(path)]):
+		return ERR_FILE_NO_PERMISSION
 	var cfg := ConfigFile.new()
 	cfg.set_value("sidecar", "format", SIDECAR_FORMAT if not option_values.is_empty() else 1)
 	cfg.set_value("sidecar", "frames", frames)
@@ -194,6 +209,18 @@ func plugin_switches(host: PluginHost) -> Array:
 	return [on, off]
 
 
+## At most the plugin bits, none named twice (a freed bit is an empty name).
+static func _names_fit(names: PackedStringArray) -> bool:
+	if names.size() > InputRouter.PLUGIN_BITS:
+		return false
+	var seen := {}
+	for n in names:
+		if n != "" and seen.has(n):
+			return false
+		seen[n] = true
+	return true
+
+
 ## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);
 ## actions missing now are dropped.
 func bits_for(router: InputRouter) -> PackedInt64Array:
@@ -207,13 +234,17 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 		same = same and now == i
 	if same:
 		return bits.duplicate()
+	var used := PackedInt32Array()
+	for i in map.size():
+		if map[i] >= 0:
+			used.append(i)
 	var out := PackedInt64Array()
 	out.resize(bits.size())
 	for t in bits.size():
 		var b := bits[t]
 		var v := 0
-		for i in map.size():
-			if map[i] >= 0 and b & (1 << i):
+		for i in used:
+			if b & (1 << i):
 				v |= 1 << map[i]
 		out[t] = v
 	return out
@@ -280,6 +311,8 @@ static func write_file(path: String, cfg: Dictionary, track: Track, inputs: Pack
 	var buffer := inputs.slice(0, frames)
 	buffer.resize(frames)
 	bytes.append_array(buffer)
+	if SafeWrite.is_link(path):
+		return ERR_FILE_NO_PERMISSION
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return FileAccess.get_open_error()

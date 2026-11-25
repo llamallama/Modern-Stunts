@@ -3,6 +3,10 @@ extends RefCounted
 ## A .FNT file (format in docs/formats.md) drawn as font_draw_text, font_op2
 ## and font_set_unk (seg012) do.
 
+## The most a glyph can cover on the 320x200 screen.
+const MAX_ROWS := 200
+const MAX_ROW_BYTES := 40
+
 var bytes := PackedByteArray()
 
 
@@ -14,18 +18,20 @@ static func load_file(path: String) -> GameFont:
 			return null
 		font.bytes = GameFiles.read(path)
 		return font if font._valid() else null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	font.bytes = ResFile.read_capped(path, Pack.MAX_SIZE)
+	if font.bytes.is_empty():
 		return null
-	font.bytes = file.get_buffer(file.get_length())
 	return font if font._valid() else null
 
 
-## Every glyph's rows lie inside the file.
+## Every glyph's rows lie inside the file and none is taller or wider than
+## the screen.
 func _valid() -> bool:
 	if bytes.size() < 0x216:
 		return false
 	var rows := _word(0x0E)
+	if rows > MAX_ROWS:
+		return false
 	for c in 256:
 		var glyph := _word(0x16 + c * 2)
 		if glyph == 0:
@@ -37,7 +43,7 @@ func _valid() -> bool:
 		if bytes[0x14] != 0:
 			row_bytes = (bytes[glyph] + 7) >> 3
 			start += 1
-		if start + rows * row_bytes > bytes.size():
+		if row_bytes > MAX_ROW_BYTES or start + rows * row_bytes > bytes.size():
 			return false
 	return true
 
@@ -86,7 +92,11 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 			src += 1
 			row_bytes = (width + 7) >> 3
 		for row in rows:
+			if y + row < 0 or y + row >= image.get_height():
+				continue
 			for b in row_bytes:
+				if pen + b * 8 >= image.get_width() or pen + b * 8 + 8 <= 0:
+					continue
 				var bits := bytes[src + row * row_bytes + b]
 				for bit in 8:
 					if bits & (0x80 >> bit):
@@ -117,7 +127,11 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 			row_bytes = (width + 7) >> 3
 		for row in rows:
 			var py := y + row
+			if py < 0 or py >= bitmap.height:
+				continue
 			for b in row_bytes:
+				if pen + b * 8 >= bitmap.width or pen + b * 8 + 8 <= 0:
+					continue
 				var bits := bytes[src + row * row_bytes + b]
 				for bit in 8:
 					var px := pen + b * 8 + bit

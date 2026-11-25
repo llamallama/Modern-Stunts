@@ -23,7 +23,7 @@ var replay_end_frames := 0
 func load_replay(path: String) -> void:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
-		push_error("Cannot read the recording %s" % path)
+		push_warning("Cannot read the recording %s" % path)
 		return
 	var changes: Array[Vector3i] = []
 	var end := 0

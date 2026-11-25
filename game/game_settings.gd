@@ -5,6 +5,8 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const CARDS := ["ad", "mt"]
+const MAX_WINDOW := 16384
+const MAX_BINDINGS := 64
 const WINDOW_MODES := ["maximized", "windowed", "fullscreen"]
 
 var path := PATH
@@ -20,8 +22,15 @@ func load_file() -> void:
 		_no_save = true
 		push_warning("%s is a folder, not a settings file: the default settings, not saved." % path)
 		return
-	var err := _cfg.load(path)
-	if err == OK or err == ERR_FILE_NOT_FOUND:
+	if not FileAccess.file_exists(path):
+		return
+	# ConfigFile.load would build Objects from the file's values
+	var parsed: Variant = SettingsText.load(path)
+	var err := OK if parsed is Dictionary else ERR_PARSE_ERROR
+	if err == OK:
+		for section: String in parsed:
+			for key: String in parsed[section]:
+				_cfg.set_value(section, key, parsed[section][key])
 		return
 	_cfg = ConfigFile.new()
 	var aside := path + ".bad"
@@ -42,6 +51,9 @@ func save() -> void:
 	if path.is_empty() or _no_save:
 		return
 	var temp := path + ".tmp"
+	if SafeWrite.is_link(temp):
+		push_warning("%s is a symbolic link: not written." % temp)
+		return
 	var err := _cfg.save(temp)
 	if err == OK:
 		err = DirAccess.rename_absolute(temp, path)
@@ -99,7 +111,9 @@ func window_mode() -> String:
 ## (0, 0) when none was kept.
 func window_size() -> Vector2i:
 	var size: Variant = _cfg.get_value("window", "size", Vector2i.ZERO)
-	return size if size is Vector2i else Vector2i.ZERO
+	if not size is Vector2i or size.x < 1 or size.y < 1 or size.x > MAX_WINDOW or size.y > MAX_WINDOW:
+		return Vector2i.ZERO
+	return size
 
 
 func set_window(mode: String, size: Vector2i) -> void:
@@ -111,9 +125,17 @@ func set_window(mode: String, size: Vector2i) -> void:
 	save()
 
 
-## A PackedStringArray, null when the action has its defaults.
+## A PackedStringArray, null when the action has its defaults (or a value of
+## another type was saved).
 func input_bindings(action: String) -> Variant:
-	return _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
+	var v: Variant = _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
+	if not (v is Array or v is PackedStringArray):
+		return null
+	var out := PackedStringArray()
+	for k in v:
+		if k is String and out.size() < MAX_BINDINGS:
+			out.append(k)
+	return out
 
 
 ## null forgets them (the defaults again).
@@ -143,6 +165,30 @@ func has_value(section: String, key: String) -> bool:
 ## [controllers]: bindings, rumble, rumble_off, lights.
 func controller_value(key: String, default: Variant = null) -> Variant:
 	return _cfg.get_value("controllers", key, default)
+
+
+## A bool setting, `default` when another type was saved.
+func controller_flag(key: String, default: bool) -> bool:
+	var v: Variant = _cfg.get_value("controllers", key, default)
+	return v if v is bool else default
+
+
+## The saved bindings: {action: Array of Strings}, what is not that left out.
+func controller_bindings() -> Dictionary:
+	var out := {}
+	var saved: Variant = _cfg.get_value("controllers", "bindings", {})
+	if not saved is Dictionary:
+		return out
+	for action: Variant in saved:
+		var list: Variant = saved[action]
+		if not (action is String and (list is Array or list is PackedStringArray)):
+			continue
+		var names := []
+		for b in list:
+			if b is String and names.size() < MAX_BINDINGS:
+				names.append(b)
+		out[action] = names
+	return out
 
 
 func set_controller_value(key: String, value: Variant) -> void:

@@ -308,7 +308,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	var car := CarData.load_car(car_dir, car_id)
 	var shape := StuntsData.load_car_shape(car_dir, car_id)
 	if car == null or shape == null:
-		push_error("Cannot load car %s" % car_id)
+		push_warning("Cannot load car %s" % car_id)
 		return
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
 	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
@@ -331,7 +331,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 		opp_car = CarData.load_car(opp_dir, opp_id)
 		opp_shape = StuntsData.load_car_shape(opp_dir, opp_id)  # its own copy: the wheels rewrite it
 		if driver == null or opp_car == null or opp_shape == null:
-			push_error("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
+			push_warning("Cannot load opponent %s in car %s" % [flags["opponent"], opp_id])
 			driver = null
 	var piece_plugins := piece_map.plugin_versions(plugins) if piece_map != null else {}
 	if plugins != null:
@@ -436,7 +436,7 @@ func _setup_second(dir: String, car_id: String) -> void:
 	var shape := StuntsData.load_car_shape(car_dir, car_id)
 	var opp_shape := StuntsData.load_car_shape(opp_dir, opp_id)
 	if shape == null or opp_shape == null or race.opponent == null:
-		push_error("Cannot load the cars of the second view")
+		push_warning("Cannot load the cars of the second view")
 		return
 	var pre := ResFile.load_file(dir.path_join("GAME.PRE"))
 	var paint := int(flags.get("paint", "0"))

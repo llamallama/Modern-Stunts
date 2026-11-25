@@ -4,6 +4,8 @@ extends RefCounted
 ## the high score table; returns 0 View Replay, 1 Drive again, 2 Main Menu.
 
 ## Button rects (word_3BCEC, word_3BCF6, hiscore_buttons_y1/y2); 5th: Continue.
+## The most characters of one opponent text that are wrapped.
+const MAX_SAID := 2048
 const BUTTONS_X1 := [4, 84, 164, 244, 128]
 const BUTTONS_X2 := [75, 155, 235, 315, 199]
 const BUTTONS_Y1 := [174, 174, 174, 174, 174]
@@ -136,11 +138,11 @@ func _run(config: Dictionary) -> int:
 	# the high score table: only for the track on disk as it was raced
 	var table := 0  # var_6E: 0 the table, 1 a new entry, 2 the table asked for, 0xFF unavailable
 	var trk := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".trk")
-	var on_disk := FileAccess.get_file_as_bytes(trk) if trk != "" else PackedByteArray()
+	var on_disk := on_disk_track(trk)
 	if on_disk.is_empty():
 		var again := await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ihd"), -1, -1, Dialog.BORDER_COLOUR)
 		if again != 0 and trk != "":
-			on_disk = FileAccess.get_file_as_bytes(trk)
+			on_disk = on_disk_track(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
 		table = 0xFF
 	# not in the original: a race with a sim plugin on never enters a .HIG table
@@ -349,31 +351,44 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 		var picks: Array = menus.eval_picks
 		for i in 3:
 			ids.append(letter + str(i + 1) + char(0x61 + int(picks[i])))
+	var texts: Array[String] = []
+	for id in ids:
+		texts.append(Menus.text(_opp_res, id) if _opp_res != null else "")
 	# wrapped at (8, 8), 8 rows a line, 16 columns before the picture, < 80 chars
 	var line_y := 8
+	for line in wrap_words(texts, _fontn, _pic_x - 0x10):
+		wnd.text(_fontn, line, 8, line_y, 0)
+		line_y += 8
+
+
+## The opponent's texts split at spaces and packed into lines narrower than
+## `width`, under 80 characters. Each text is cut to MAX_SAID characters first.
+static func wrap_words(texts: Array[String], font: GameFont, width: int) -> PackedStringArray:
+	var out := PackedStringArray()
 	var line := ""
 	var line_w := 0
-	var word := ""
-	for id in ids:
-		var said := Menus.text(_opp_res, id) if _opp_res != null else ""
-		# each character, then the text's terminating 0 (an empty string here)
+	var lead := ""  # the space that starts every word but the first
+	for full in texts:
+		var said := full.left(MAX_SAID)
+		var start := 0
+		# each word to its space, then the text's end (the terminating 0)
 		for k in said.length() + 1:
-			var c := said[k] if k < said.length() else ""
-			if c != " " and c != "":
-				word += c
+			if k < said.length() and said[k] != " ":
 				continue
-			var w := _fontn.text_width(word)
-			if w + line_w < _pic_x - 0x10 and line.length() + word.length() < 0x50:
+			var word := lead + said.substr(start, k - start)
+			start = k + 1
+			var w := font.text_width(word)
+			if w + line_w < width and line.length() + word.length() < 0x50:
 				line += word
 				line_w += w
 			else:
-				wnd.text(_fontn, line, 8, line_y, 0)
-				line_y += 8
+				out.append(line)
 				line = word.substr(1) if word.begins_with(" ") else word
-				line_w = _fontn.text_width(line)
-			word = " "
+				line_w = font.text_width(line)
+			lead = " "
 	if line.length() != 0:
-		wnd.text(_fontn, line, 8, line_y, 0)
+		out.append(line)
+	return out
 
 
 ## Every frame the sequence names, up to its 0, is a chunk of the pictures.
@@ -460,6 +475,11 @@ static func _put(e: PackedByteArray, offset: int, s: String) -> void:
 			e[offset + i] = b[i]
 	if offset + b.size() < e.size():
 		e[offset + b.size()] = 0
+
+
+## The track file's bytes; empty when missing or longer than a track.
+static func on_disk_track(path: String) -> PackedByteArray:
+	return ResFile.read_capped(path, Track.FILE_SIZE) if path != "" else PackedByteArray()
 
 
 ## td14_elem_map_main against the file: the 900 element bytes and the skybox.

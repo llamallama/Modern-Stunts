@@ -60,7 +60,7 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	var data := _view.data
 	_horizon = Horizon.load_dir(_view.data_dir, _view.track.skybox, data.palette)
 	if _horizon == null:
-		push_error("Cannot load the scenery file of skybox %d" % _view.track.skybox)
+		push_warning("Cannot load the scenery file of skybox %d" % _view.track.skybox)
 		return
 	var shader := Shader.new()
 	shader.code = SKY_SHADER

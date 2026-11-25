@@ -117,13 +117,12 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 	threshold = float(data.get("threshold", 0.5))
 	for action in data.get("repeat", []):
 		_repeat[str(action)] = true
-	var saved: Variant = settings.controller_value("bindings", {}) if settings != null else {}
-	user_bindings = (saved as Dictionary).duplicate() if saved is Dictionary else {}
-	rumble_on = bool(settings.controller_value("rumble", true)) if settings != null else true
+	user_bindings = settings.controller_bindings() if settings != null else {}
+	rumble_on = settings.controller_flag("rumble", true) if settings != null else true
 	var off: Variant = settings.controller_value("rumble_off", []) if settings != null else []
 	for kind in (off if off is Array else []):
 		rumble_off[str(kind)] = true
-	lights_on = bool(settings.controller_value("lights", true)) if settings != null else true
+	lights_on = settings.controller_flag("lights", true) if settings != null else true
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	for device in Input.get_connected_joypads():
 		_connect(device)
@@ -499,8 +498,8 @@ func binding_label(binding: String, entry: Dictionary) -> String:
 ## The Controls pages' choice, the entry's own, the defaults, else a plugin
 ## action's pad buttons (InputRouter.pad_defaults).
 func bindings_of(action: String, entry: Dictionary) -> Array:
-	if user_bindings.has(action):
-		return Array(user_bindings[action])
+	if user_bindings.has(action) and user_bindings[action] is Array:
+		return user_bindings[action].duplicate()
 	var own: Dictionary = entry.get("bindings", {})
 	if own.has(action):
 		return Array(own[action])

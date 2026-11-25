@@ -40,16 +40,18 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 		src += 4
 	else:
 		passes = 1
+	var work := [0, 0]  # stated sizes, then sequence work
 	while passes > 0:
 		var length: int
 		match buf[src]:
 			1:
-				length = _rle(buf, src, decomp)
+				length = _rle(buf, src, decomp, work)
 			2:
 				length = _vle(buf, src)
 			_:
 				return PackedByteArray()
-		if length < 0:
+		work[0] += length
+		if length < 0 or work[0] > Pack.MAX_WORK:
 			return PackedByteArray()
 		passes -= 1
 		if passes > 0:
@@ -87,7 +89,7 @@ static func _byte(buf: PackedByteArray, at: int) -> int:
 	return buf[at] if at < buf.size() else 0
 
 
-static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
+static func _rle(buf: PackedByteArray, src: int, decomp: int, work: Array) -> int:
 	var length := _byte(buf, src + 1) | (_byte(buf, src + 2) << 8) | (_byte(buf, src + 3) << 16)
 	src += 4
 	var origin := src
@@ -105,6 +107,9 @@ static func _rle(buf: PackedByteArray, src: int, decomp: int) -> int:
 		lookup[_byte(buf, escapes + i)] = i + 1
 	if not skip_seq:
 		var seq_len := _rle_seq(buf, src, 0, srclen, _byte(buf, escapes + 1))
+		work[1] += srclen + seq_len
+		if work[1] > Pack.MAX_SEQ_WORK:
+			return -1
 		src = _relocate(buf, decomp, seq_len)
 		if src < 0:
 			return -1
@@ -134,8 +139,12 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 				rep = 256
 			src += 1
 			var seq_end := src
+			if seq_end - 2 <= seq_start and dst - start <= buf.size():
+				rep = 0  # an empty sequence stores nothing, however often
 			while rep > 0:
 				rep -= 1
+				if dst - start > buf.size():  # past the buffer: _relocate refuses
+					return dst - start
 				var s := seq_start
 				while s < seq_end - 2:
 					_store(buf, dst, _byte(buf, s))

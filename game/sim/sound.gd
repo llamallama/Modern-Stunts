@@ -511,6 +511,8 @@ func _poke_string(at: int, text: String) -> void:
 
 ## The SHA-256 of `bytes` in hex, as gen_bto.py writes DRIVER_HASHES.
 static func _hash(bytes: PackedByteArray) -> String:
+	if bytes.is_empty():
+		return ""
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(bytes)
@@ -531,5 +533,8 @@ func _read_file(name: String, packed: bool) -> PackedByteArray:
 		path = _dir.path_join(want)
 	if path == "":
 		return PackedByteArray()
-	var bytes := GameFiles.read(path) if song else FileAccess.get_file_as_bytes(path)
+	if GameFiles.size_of(path) > BtoVm.SOUND_MEMORY:
+		push_warning("sound memory full: %s is too big" % want)
+		return PackedByteArray()
+	var bytes := GameFiles.read(path) if song else ResFile.read_capped(path, Pack.MAX_SIZE)
 	return Pack.unpack(bytes) if packed and not bytes.is_empty() else bytes

@@ -129,12 +129,23 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 
 
+const MAX_DESCRIPTION := 2048
+
+
 ## locate_text_res: text resource "e" + id of `res`.
 static func text(res: ResFile, id: String) -> String:
 	if res == null:
 		return ""
 	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
 	return bytes.get_string_from_ascii()
+
+
+## The lines of a description: the texts ended by "]" (text after the last
+## "]" is never drawn). The first MAX_DESCRIPTION characters count.
+static func bracket_lines(description: String) -> PackedStringArray:
+	var parts := description.left(MAX_DESCRIPTION).split("]")
+	parts.remove_at(parts.size() - 1)
+	return parts
 
 
 ## ported_stuntsmain_'s loop from _do_intro on. Returns when the player quits.
@@ -518,21 +529,51 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
-	var lines := PackedStringArray()
-	for line in problem.split("\n"):
-		lines.append(PluginsPage.fit(screen.font, line.left(38)))
-	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	var lines := _problem_lines(problem)
+	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+const PROBLEM_LINES := 64
+const PROBLEM_LINE_CHARS := 38
+
+
+## The problem text's first PROBLEM_LINES lines, each cut to what shows; a
+## sidecar can make the text huge, so the rest is never split.
+static func bounded_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var at := 0
+	while lines.size() < PROBLEM_LINES:
+		var end := problem.find("\n", at)
+		var stop := problem.length() if end < 0 else end
+		lines.append(problem.substr(at, mini(stop - at, PROBLEM_LINE_CHARS)))
+		if end < 0:
+			break
+		at = end + 1
+	return lines
+
+
+func _problem_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for line in bounded_lines(problem):
+		lines.append(PluginsPage.fit(screen.font, line))
+	return lines
 
 
 ## `lines` as dialog text, each ending in "]": those that fit on screen beside
 ## `fixed` pixels of box, the last then counting the rest.
-func _fit_lines(lines: PackedStringArray, fixed: int) -> String:
+func _fit_lines(lines: PackedStringArray, fixed: int, total := -1) -> String:
 	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
+	return fit_room(lines, room, total)
+
+
+## `lines` cut to `room` rows; `total` (if more than lines) counts the rest.
+static func fit_room(lines: PackedStringArray, room: int, total := -1) -> String:
+	var count := maxi(total, lines.size())
 	var shown := lines
-	if lines.size() > room:
+	if count > room:
 		shown = lines.slice(0, room - 1)
-		shown.append("and %d more" % (lines.size() - room + 1))
+		shown.append("and %d more" % (count - room + 1))
 	return "]".join(shown) + "]"
 
 
@@ -576,10 +617,8 @@ func track_refused(track: Track) -> bool:
 	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
 	if problem.is_empty():
 		return false
-	var lines := PackedStringArray()
-	for line in problem.split("\n"):
-		lines.append(PluginsPage.fit(screen.font, line.left(38)))
-	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	var lines := _problem_lines(problem)
+	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 

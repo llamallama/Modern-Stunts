@@ -49,6 +49,42 @@ var was_on := false
 var plugin: StuntsPlugin
 
 
+const MAX_CFG_BYTES := 1 << 20
+## Longest name, version, description, option label and choice kept, in
+## characters, and most choices an option keeps.
+const MAX_NAME := 64
+const MAX_VERSION := 32
+const MAX_DESCRIPTION := 2048
+const MAX_LABEL := 64
+const MAX_CHOICES := 256
+## _whole's answer for a value that is no whole number in range.
+const WHOLE_NONE := -(1 << 62)
+## Largest magnitude a plugin.cfg whole number may have.
+const WHOLE_LIMIT := 1 << 50
+
+
+## `v` as a whole number (a number or its text) of at most WHOLE_LIMIT in
+## size, else `default`; never logs an error.
+static func _whole(v: Variant, default: int) -> int:
+	if v is String:
+		var t := (v as String).strip_edges()
+		if t.length() > 15 or not t.is_valid_int():
+			return default
+		v = t.to_int()
+	elif v is float:
+		if not is_finite(v) or absf(v) > WHOLE_LIMIT:
+			return default
+		v = int(v)
+	if v is int and absi(v) <= WHOLE_LIMIT:
+		return v
+	return default
+
+
+## Key `key` of plugin.cfg's [plugin] section in `cfg` (SidecarText's).
+static func _plain(cfg: Variant, key: String, default: Variant) -> Variant:
+	return SidecarText.value(cfg, "plugin", key, default)
+
+
 ## The manifest at `cfg_path`; problem says what is wrong with it.
 static func read(cfg_path: String, from: String, default := false) -> PluginInfo:
 	var info := PluginInfo.new()
@@ -56,46 +92,60 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.source = from
 	info.is_default = default
 	info.name = info.dir.get_file()
-	var cfg := ConfigFile.new()
-	var err := cfg.load(cfg_path)
-	if err != OK:
-		info.problem = "plugin.cfg unreadable (error %d)" % err
+	var probe := FileAccess.open(cfg_path, FileAccess.READ)
+	if probe != null and probe.get_length() > MAX_CFG_BYTES:
+		info.problem = "plugin.cfg too big"
 		return info
-	var id := str(cfg.get_value("plugin", "id", "")).strip_edges()
+	var raw := probe.get_buffer(probe.get_length()) if probe != null else PackedByteArray()
+	if raw.has(0):
+		info.problem = "plugin.cfg holds a NUL byte"
+		return info
+	if not SidecarText.utf8_ok(raw):
+		info.problem = "plugin.cfg is not UTF-8"
+		return info
+	probe = null
+	var cfg: Variant = SidecarText.load_file(cfg_path, true)
+	if cfg == null:
+		info.problem = "plugin.cfg unreadable"
+		return info
+	var id := str(_plain(cfg, "id", "")).strip_edges()
 	if id.is_empty() or not _valid_id(id):
-		info.name = str(cfg.get_value("plugin", "name", info.name))
+		info.name = str(_plain(cfg, "name", info.name)).left(MAX_NAME)
 		info.problem = "no valid id in plugin.cfg"
 		return info
 	info.id = id
-	info.name = str(cfg.get_value("plugin", "name", info.id))
-	info.version = str(cfg.get_value("plugin", "version", ""))
-	info.entry = str(cfg.get_value("plugin", "entry", ""))
-	info.description = str(cfg.get_value("plugin", "description", ""))
-	info.default_on = cfg.get_value("plugin", "default_on", true) != false
-	info.layers = _list(cfg.get_value("plugin", "layers", []))
-	info.depends = _list(cfg.get_value("plugin", "depends", []))
-	info.after = _list(cfg.get_value("plugin", "after", []))
-	info.before = _list(cfg.get_value("plugin", "before", []))
-	info.requires = _list(cfg.get_value("plugin", "requires", []))
-	info.data = _list(cfg.get_value("plugin", "data", []))
-	info.data_below = _list(cfg.get_value("plugin", "data_below", []))
-	var over: Variant = cfg.get_value("plugin", "takes_over", {})
+	info.name = str(_plain(cfg, "name", info.id)).left(MAX_NAME)
+	info.version = str(_plain(cfg, "version", "")).left(MAX_VERSION)
+	info.entry = str(_plain(cfg, "entry", ""))
+	info.description = str(_plain(cfg, "description", "")).left(MAX_DESCRIPTION)
+	var on: Variant = _plain(cfg, "default_on", true)
+	info.default_on = not (on is bool and not on)
+	info.layers = _list(_plain(cfg, "layers", []))
+	info.depends = _list(_plain(cfg, "depends", []))
+	info.after = _list(_plain(cfg, "after", []))
+	info.before = _list(_plain(cfg, "before", []))
+	info.requires = _list(_plain(cfg, "requires", []))
+	info.data = _list(_plain(cfg, "data", []))
+	info.data_below = _list(_plain(cfg, "data_below", []))
+	var over: Variant = _plain(cfg, "takes_over", {})
 	info.takes_over = over if over is Dictionary else {}
-	if cfg.has_section("options"):
-		for key in cfg.get_section_keys("options"):
-			var spec: Variant = cfg.get_value("options", key)
+	var opts: Variant = (cfg as Dictionary).get("options")
+	if opts is Dictionary:
+		for key: String in opts:
+			var spec: Variant = opts[key]
 			var why := info.add_option(key, spec if spec is Dictionary else {})
 			if why != "":
 				push_warning("Plugin %s: option %s in %s %s; left out." % [info.id, key, cfg_path, why])
-	var api: Variant = cfg.get_value("plugin", "api", 0)
-	if api is String and (api as String).strip_edges().is_valid_int():
-		api = (api as String).strip_edges().to_int()
-	info.api = int(api) if api is int or api is float else 0
+	info.api = _whole(_plain(cfg, "api", 0), 0)
 	if info.api < PluginHost.API_OLDEST or info.api > PluginHost.API_VERSION:
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
+	elif _clean_folders(info.data) == null or _clean_folders(info.data_below) == null:
+		info.problem = "a data folder in plugin.cfg is not a plain relative path"
 	else:
+		info.data = _clean_folders(info.data)
+		info.data_below = _clean_folders(info.data_below)
 		var missing := Array(info.requires).filter(func(f: String) -> bool: return not PluginHost.FEATURES.has(f))
 		if not missing.is_empty():
 			info.problem = "needs %s, which the game does not have" % ", ".join(PackedStringArray(missing))
@@ -143,7 +193,7 @@ func add_option(key: String, spec: Dictionary) -> String:
 	if key.strip_edges().is_empty():
 		return "has no key"
 	var type := str(spec.get("type", ""))
-	var out := {"key": key, "type": type, "label": str(spec.get("label", key))}
+	var out := {"key": key, "type": type, "label": str(spec.get("label", key)).left(MAX_LABEL)}
 	match type:
 		"bool":
 			var d: Variant = spec.get("default", false)
@@ -152,21 +202,28 @@ func add_option(key: String, spec: Dictionary) -> String:
 			out["default"] = bool(d)
 		"choice":
 			var choices := _list(spec.get("choices", []))
+			if choices.size() > MAX_CHOICES:
+				choices.resize(MAX_CHOICES)
+			for choice in choices:
+				if choice.length() > MAX_LABEL:
+					return "has a choice over %d characters" % MAX_LABEL
 			if choices.is_empty():
 				return "has no choices"
 			out["choices"] = choices
 			var d := str(spec.get("default", choices[0]))
 			out["default"] = d if d in choices else choices[0]
 		"int":
-			var lo: Variant = spec.get("min")
-			var hi: Variant = spec.get("max")
-			if not (lo is int or lo is float) or not (hi is int or hi is float) or int(hi) < int(lo):
+			var lo := _whole(spec.get("min"), WHOLE_NONE)
+			var hi := _whole(spec.get("max"), WHOLE_NONE)
+			if lo == WHOLE_NONE or hi == WHOLE_NONE or hi < lo:
 				return "needs a min and a max (min <= max)"
-			out["min"] = int(lo)
-			out["max"] = int(hi)
-			out["step"] = maxi(1, int(spec.get("step", 1)))
-			var d: Variant = spec.get("default", lo)
-			out["default"] = clampi(int(d) if d is int or d is float else int(lo), int(lo), int(hi))
+			var step := _whole(spec.get("step", 1), WHOLE_NONE)
+			if step == WHOLE_NONE:
+				return "step must be a whole number"
+			out["min"] = lo
+			out["max"] = hi
+			out["step"] = maxi(1, step)
+			out["default"] = clampi(_whole(spec.get("default", lo), lo), lo, hi)
 		_:
 			return "has no type bool, choice or int"
 	if spec.has("race"):
@@ -223,6 +280,22 @@ static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	if str(spec.get("type", "")) == "int" and (v is int or v is float):
 		return clampi(int(v), int(spec["min"]), int(spec["max"]))
 	return v if takes_value(spec, v) else spec.get("default")
+
+
+## Folders written plainly ("." is the plugin folder), or null when one is
+## empty, climbs above it, has a scheme or backslash, or starts at "/".
+static func _clean_folders(folders: PackedStringArray) -> Variant:
+	var out := PackedStringArray()
+	for f in folders:
+		if f.is_empty() or f.contains("\\") or f.contains(":") or f.begins_with("/"):
+			return null
+		var plain := f.rstrip("/").simplify_path().rstrip("/")
+		if plain.is_empty():
+			plain = "."
+		if plain.split("/")[0] == "..":
+			return null
+		out.append(plain)
+	return out
 
 
 ## The entry script's path.

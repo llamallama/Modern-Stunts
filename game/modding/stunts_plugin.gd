@@ -328,6 +328,9 @@ func log_error(text: String) -> void:
 ## The file's bytes, null when it cannot be read.
 func read_bytes(file: String) -> Variant:
 	var p := _resolve(file)
+	if not PluginHost.plugin_file_exists(p):
+		log_warning("cannot read %s (no such file)" % p)
+		return null
 	var bytes := FileAccess.get_file_as_bytes(p)
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		log_warning("cannot read %s (error %d)" % [p, FileAccess.get_open_error()])
@@ -386,6 +389,9 @@ func load_sound(file: String, loop := false) -> AudioStream:
 ## the caller owns; null when it cannot be read.
 func load_scene(file: String) -> Node:
 	var p := _resolve(file)
+	if not PluginHost.plugin_file_exists(p):
+		log_warning("cannot read the glTF scene %s (no such file)" % p)
+		return null
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var err := doc.append_from_file(p, state)

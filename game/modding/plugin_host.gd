@@ -104,6 +104,8 @@ const _UNRECORDED := ["race_frame", "seat_frame", "input_frame", "race_input", "
 ## Id of the plugin whose code the host runs now, "" for none: the owner a
 ## registry records when none is given (owner_or).
 static var acting := ""
+## res:// paths the engine mounted as files for folder entries; never opened.
+static var phantoms := {}
 
 var game: Game
 var settings: GameSettings
@@ -215,7 +217,7 @@ func _take_over(info: PluginInfo) -> void:
 			var to := str(keys[key])
 			var value: Variant = settings.plugin_option(str(old), str(key))
 			if to == "on":
-				if value == true and not settings.has_plugin_switch(info.id):
+				if value is bool and value and not settings.has_plugin_switch(info.id):
 					settings.set_plugin_enabled(info.id, true)
 			elif not settings.has_value("plugin.%s" % info.id, to):
 				settings.set_plugin_option(info.id, to, value)
@@ -857,6 +859,8 @@ func shutdown() -> void:
 
 func _add(cfg_path: String, from: String, default: bool) -> void:
 	var info := PluginInfo.read(cfg_path, from, default)
+	if info == null:
+		return
 	var other := _find(info.id)
 	if other != null and info.problem.is_empty():
 		info.problem = "the id %s is taken by %s" % [info.id, other.source]
@@ -868,7 +872,14 @@ func _add(cfg_path: String, from: String, default: bool) -> void:
 func _mount(file: String) -> void:
 	var listing: Variant = archive_files(file)
 	if listing == null:
-		found.append(PluginInfo.broken(file, "the archive could not be read"))
+		var why := "the archive could not be read"
+		if file.get_extension().to_lower() == "zip" and zip_holds_pack(file):
+			why = "the zip holds a Godot pack header (GDPC); repack it"
+		found.append(PluginInfo.broken(file, why))
+		return
+	var why := archive_problem(listing as PackedStringArray)
+	if why != "":
+		found.append(PluginInfo.broken(file, why))
 		return
 	# folder -> it has a plugin.cfg
 	var folders := {}
@@ -881,8 +892,9 @@ func _mount(file: String) -> void:
 		found.append(PluginInfo.broken(file, "no plugins/<folder>/plugin.cfg in the archive"))
 		return
 	for folder in folders:
-		if _folder_source.has(folder) or DirAccess.dir_exists_absolute(DEFAULT_DIR.path_join(folder)):
-			var owner: String = _folder_source.get(folder, "another pack")
+		var taken := folder_taken(folder, _folder_source)
+		if taken != "":
+			var owner := taken
 			found.append(PluginInfo.broken(file, "its folder plugins/%s/ is already there (from %s); not mounted" % [folder, owner]))
 			return
 	if not ProjectSettings.load_resource_pack(file, false):
@@ -890,50 +902,314 @@ func _mount(file: String) -> void:
 		return
 	for folder in folders:
 		_folder_source[folder] = file
+	for path in archive_phantoms(listing as PackedStringArray):
+		phantoms[path] = true
 	with_cfg.sort()
 	for folder in with_cfg:
 		_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), file, false)
 
 
+## Why an archive may not be mounted, else "": an entry that is no inert extra
+## or plugins/<folder>/, a bad path, folder-and-file, or a case-only twin.
+static func archive_problem(listing: PackedStringArray) -> String:
+	var spelled := {}
+	var named := {}
+	for entry in listing:
+		var bare := entry.trim_prefix("res://").trim_suffix("/")
+		named[bare] = named.has(bare)
+	for entry in listing:
+		if named[entry.trim_prefix("res://").trim_suffix("/")]:
+			return "the entry %s is both a folder and a file; not mounted" % entry.left(60)
+		if entry.contains("\\"):
+			return "an entry has a backslash in its path; not mounted"
+		var parts := entry.trim_prefix("res://").split("/")
+		for part in parts.slice(0, parts.size() - (1 if entry.ends_with("/") else 0)):
+			if part == "" or part == "." or part == "..":
+				return "the entry %s has a bad path; not mounted" % entry.left(60)
+		if is_inert_extra(entry) and (parts.size() < 3 or parts[0] != "plugins"):
+			continue
+		if entry == "plugins/":
+			continue
+		if parts.size() < 3 or parts[0] != "plugins":
+			return "the entry %s is not under plugins/<folder>/; not mounted" % entry.left(60)
+		var low: String = parts[1].to_lower()
+		if spelled.get(low, parts[1]) != parts[1]:
+			return "the folders plugins/%s/ and plugins/%s/ differ only in case; not mounted" % [spelled[low].left(40), parts[1].left(40)]
+		spelled[low] = parts[1]
+	return ""
+
+
+## Whether an entry is an allowed extra: root README or LICENSE (.txt, .md or
+## none), the root __MACOSX/ tree, or a .DS_Store at any depth.
+static func is_inert_extra(entry: String) -> bool:
+	var parts := entry.trim_prefix("res://").split("/")
+	if parts[0] == "__MACOSX":
+		return true
+	if entry.ends_with("/"):
+		return false
+	if parts[parts.size() - 1] == ".DS_Store":
+		return true
+	return parts.size() == 1 and parts[0].to_lower() in ["readme", "readme.txt", "readme.md", "license", "license.txt", "license.md"]
+
+
+## The res:// paths the engine also registers as files for a listing's folder
+## entries (it drops their slash), which no file can be opened at.
+static func archive_phantoms(listing: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for entry in listing:
+		if entry.ends_with("/"):
+			out.append("res://" + entry.trim_prefix("res://").trim_suffix("/"))
+	return out
+
+
+## Whether `path` is a file the engine can open: not a folder, not a folder
+## entry's phantom, and not one that climbs out above its start once cleaned.
+static func plugin_file_exists(path: String) -> bool:
+	if path.is_empty():
+		return false
+	path = path.simplify_path()
+	if phantoms.has(path) or path.trim_prefix("res://").split("/").has(".."):
+		return false
+	if DirAccess.dir_exists_absolute(path):
+		return false
+	# an exported script is compiled behind a remap, which ResourceLoader finds
+	return FileAccess.file_exists(path) or (path.get_extension() == "gd" and ResourceLoader.exists(path))
+
+
+## The files in `dir`, less any name that is also a folder or a folder entry's
+## phantom file, which the engine lists but cannot open.
+static func files_at(dir: String) -> PackedStringArray:
+	var folders := DirAccess.get_directories_at(dir)
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(dir):
+		if not folders.has(f) and not phantoms.has(dir.path_join(f)):
+			out.append(f)
+	return out
+
+
+## Where `folder` already is, among `sources` (folder -> where from), compared
+## without regard to case; "" when nowhere.
+static func folder_taken(folder: String, sources: Dictionary) -> String:
+	var low := folder.to_lower()
+	for other: String in sources:
+		if other.to_lower() == low:
+			return sources[other]
+	return ""
+
+
+## Whether `raw` is strict UTF-8: no overlong forms, surrogates or values
+## above U+10FFFF (Godot logs an error when it decodes anything else).
+static func utf8_ok(raw: PackedByteArray) -> bool:
+	var i := 0
+	var n := raw.size()
+	while i < n:
+		var b := raw[i]
+		var extra := 0
+		var low := 0x80
+		if b < 0x80:
+			i += 1
+			continue
+		elif b >= 0xC2 and b <= 0xDF:
+			extra = 1
+		elif b >= 0xE0 and b <= 0xEF:
+			extra = 2
+			low = 0x800
+		elif b >= 0xF0 and b <= 0xF4:
+			extra = 3
+			low = 0x10000
+		else:
+			return false
+		if i + extra >= n:
+			return false
+		var value := b & (0x3F >> extra)
+		for k in extra:
+			var c := raw[i + 1 + k]
+			if c & 0xC0 != 0x80:
+				return false
+			value = (value << 6) | (c & 0x3F)
+		if value < low or value > 0x10FFFF or (value >= 0xD800 and value <= 0xDFFF):
+			return false
+		i += extra + 1
+	return true
+
+
+## A .zip's entries as Godot mounts it, read strictly: null unless the end
+## record, each central entry and its local header agree. Tail bytes are fine.
+static func zip_files(file: String) -> Variant:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null:
+		return null
+	var size := f.get_length()
+	var first := f.get_32() if size >= 22 else 0
+	if first != 0x04034b50 and first != 0x06054b50:
+		return null
+	f.seek(size - 4)
+	if f.get_32() == PCK_MAGIC:
+		return null  # Godot would mount the end of it as a .pck
+	var span := mini(size, 65557)
+	f.seek(size - span)
+	var tail := f.get_buffer(span)
+	var end := -1
+	for i in range(span - 3):
+		var sig := tail.decode_u32(i)
+		if sig == 0x06054b50:
+			end = i
+		elif sig == 0x07064b50 or sig == 0x06064b50:
+			return null  # the zip64 records Godot would follow
+	if end < 0 or end + 22 > span or end + 22 + tail.decode_u16(end + 20) > span:
+		return null
+	var count := tail.decode_u16(end + 10)
+	var cd_size := tail.decode_u32(end + 12)
+	var cd_start := tail.decode_u32(end + 16)
+	if tail.decode_u16(end + 4) != 0 or tail.decode_u16(end + 6) != 0 or tail.decode_u16(end + 8) != count \
+			or count == 0xFFFF or cd_size == 0xFFFFFFFF or cd_start == 0xFFFFFFFF \
+			or cd_size > 1 << 24 or cd_start + cd_size != size - span + end:
+		return null
+	f.seek(cd_start)
+	var cd := f.get_buffer(cd_size)
+	var out := PackedStringArray()
+	var seen := {}
+	var at := 0
+	for i in count:
+		if at + 46 > cd_size or cd.decode_u32(at) != 0x02014b50:
+			return null
+		var flags := cd.decode_u16(at + 8)
+		var method := cd.decode_u16(at + 10)
+		var packed := cd.decode_u32(at + 20)
+		var length := cd.decode_u16(at + 28)
+		var step := 46 + length + cd.decode_u16(at + 30) + cd.decode_u16(at + 32)
+		var local := cd.decode_u32(at + 42)
+		if flags & 1 != 0 or not method in [0, 8] or length < 1 or length > 255 or at + step > cd_size \
+				or cd.decode_u16(at + 34) != 0 or packed == 0xFFFFFFFF or cd.decode_u32(at + 24) == 0xFFFFFFFF \
+				or local == 0xFFFFFFFF:
+			return null
+		var raw := cd.slice(at + 46, at + 46 + length)
+		if raw.has(0) or not utf8_ok(raw):
+			return null
+		var name := raw.get_string_from_utf8()
+		if seen.has(name):
+			return null
+		seen[name] = true
+		if local + 30 + length > cd_start:
+			return null
+		f.seek(local)
+		var head := f.get_buffer(30 + length)
+		if head.size() != 30 + length or head.decode_u32(0) != 0x04034b50 or head.decode_u16(26) != length \
+				or head.slice(30) != raw or head.decode_u16(8) != method \
+				or (head.decode_u16(6) != flags and head.decode_u16(6) & 8 == 0) \
+				or local + 30 + length + head.decode_u16(28) + packed > cd_start:
+			return null
+		out.append(name)
+		at += step
+	return out if at == cd_size and not has_pck_magic(f) else null
+
+
+## Whether "GDPC" is anywhere in `f`: Godot tries a .pck first, at the start, at
+## the end and where the executable's own pck section lies, so none may match.
+static func has_pck_magic(f: FileAccess) -> bool:
+	f.seek(0)
+	var left := f.get_length()
+	var carry := PackedByteArray()
+	while left > 0:
+		var chunk := carry + f.get_buffer(mini(left, 1 << 22))
+		left -= chunk.size() - carry.size()
+		for shift in 4:  # the magic at each alignment, as native int searches
+			var words := (chunk.size() - shift) / 4
+			if words > 0 and chunk.slice(shift, shift + words * 4).to_int32_array().find(PCK_MAGIC) >= 0:
+				return true
+		carry = chunk.slice(maxi(0, chunk.size() - 3))
+	return false
+
+
+## Whether `file` starts like a zip and holds "GDPC" somewhere.
+static func zip_holds_pack(file: String) -> bool:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null or f.get_length() < 22:
+		return false
+	var first := f.get_32()
+	return (first == 0x04034b50 or first == 0x06054b50) and has_pck_magic(f)
+
+
+## Whether the engine mounts an archive entry at the path it names. A .zip's
+## name gets "res://" in front, a .pck's is kept; both are then simplified.
+static func mounts_as_named(name: String, zip: bool) -> bool:
+	var bare := (name if zip else name.trim_prefix("res://")).trim_suffix("/")
+	if bare.is_empty() or bare.begins_with("/") or bare.contains(":"):
+		return false
+	var mounted := ("res://" + bare).simplify_path().trim_prefix("res://")
+	return mounted == bare
+
+
 ## The paths in a .zip or .pck as they mount under res://, null if unreadable
-## (a .pck must be pack format 2 or 3 with an unencrypted directory).
+## (a .pck must be pack format 4, made by this engine or older,
+## with no flag but the relative file base).
 static func archive_files(file: String) -> Variant:
 	if file.get_extension().to_lower() == "zip":
+		var walked: Variant = zip_files(file)
+		if walked == null:
+			return null
 		var zip := ZIPReader.new()
 		if zip.open(file) != OK:
 			return null
-		var files := zip.get_files()
+		var listed := zip.get_files()
 		zip.close()
-		return files
+		if listed != walked:
+			return null
+		for name in walked as PackedStringArray:
+			if not mounts_as_named(name, true):
+				return null
+		return walked
 	var f := FileAccess.open(file, FileAccess.READ)
-	if f == null or f.get_length() < 32 or f.get_32() != PCK_MAGIC:
+	if f == null:
+		return null
+	var total := f.get_length()  # read once: a later call clears eof
+	if total < 32 or f.get_32() != PCK_MAGIC:
 		return null
 	var version := f.get_32()
-	f.get_32()  # Godot's major, minor and patch version
-	f.get_32()
-	f.get_32()
+	var major := f.get_32()
+	var minor := f.get_32()
+	f.get_32()  # patch
+	var engine := Engine.get_version_info()
+	if major > int(engine["major"]) or (major == int(engine["major"]) and minor > int(engine["minor"])):
+		return null  # made by a newer engine: loading it logs an error
 	var pack_flags := f.get_32()
-	f.get_64()  # the files' base
-	if version == 3:
-		f.seek(f.get_64())  # the directory
-	elif version == 2:
-		for i in 16:
-			f.get_32()  # reserved
-	else:
+	var file_base := f.get_64()
+	if file_base > 1 << 60:
 		return null
-	if pack_flags & 1 != 0:
-		return null  # an encrypted directory
+	if version != 4:
+		return null  # Godot 4.7 writes pack format 4 only
+	f.seek(f.get_64())  # the directory
+	if pack_flags & ~2 != 0:
+		return null  # encrypted, or sparse (files read from disk instead)
 	var count := f.get_32()
 	var out := PackedStringArray()
+	var seen := {}
 	for i in count:
 		var length := f.get_32()
-		if f.eof_reached() or length > 4096 or f.get_position() + length > f.get_length():
+		if f.eof_reached() or length > 4096 or f.get_position() + length > total:
 			return null
-		out.append(f.get_buffer(length).get_string_from_utf8())
-		f.get_64()  # offset, size, md5, flags
-		f.get_64()
-		f.get_buffer(16)
-		f.get_32()
+		var raw := f.get_buffer(length)
+		var used := length
+		while used > 0 and raw[used - 1] == 0:
+			used -= 1  # the packer pads names with NULs
+		raw = raw.slice(0, used)
+		if raw.has(0) or not utf8_ok(raw):
+			return null
+		var name := raw.get_string_from_utf8()
+		if seen.has(name.trim_prefix("res://")):
+			return null
+		seen[name.trim_prefix("res://")] = true
+		if not mounts_as_named(name, false):
+			return null
+		out.append(name)
+		var offset := f.get_64()
+		var size := f.get_64()
+		f.get_buffer(16)  # md5
+		var flags := f.get_32()
+		var end := file_base + offset + size
+		# a flag is encryption, removal of another file or a delta
+		if flags != 0 or offset < 0 or size < 0 or offset > 1 << 60 or size > 1 << 60 or end > total:
+			return null
 	return null if f.eof_reached() else out
 
 
@@ -1031,7 +1307,7 @@ func _instantiate(info: PluginInfo) -> void:
 			_skip(info, "needs plugin %s, which did not load" % dep)
 			return
 	# an exported script is compiled behind a remap, which ResourceLoader finds
-	if not FileAccess.file_exists(info.entry_path()) and not ResourceLoader.exists(info.entry_path()):
+	if not plugin_file_exists(info.entry_path()):
 		_skip(info, "its entry script %s is not there" % info.entry_path())
 		return
 	var script := load(info.entry_path()) as GDScript
