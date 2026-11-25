@@ -310,13 +310,13 @@ func note_off(channel: int, note: int) -> void:
 
 
 func _opl(register: int, value: int) -> void:
-	_m.write_port(0x388, register)
-	_m.write_port(0x389, value)
+	_m.write_port(GdSoundMachine.OPL_PORT, register)
+	_m.write_port(GdSoundMachine.OPL_DATA, value)
 
 
 func _midi(bytes: Array) -> void:
 	for b in bytes:
-		_m.write_port(0x330, int(b))
+		_m.write_port(GdSoundMachine.MPU_PORT, int(b))
 
 
 ## file_load_audiores (seg008); `part`: "TITL", "SLCT", "VICT" or "OVER". The

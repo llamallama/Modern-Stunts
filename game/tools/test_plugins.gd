@@ -95,7 +95,7 @@ func _check_shading_markers() -> void:
 		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.FACES],
 		"track lines": [track_line, DrawingShading.Kind.LINES],
 		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.FACES],
-		"shape decals": [ShapeMesh.DECAL_SHADER_CODE % [bias, stretch], DrawingShading.Kind.DECALS],
+		"shape decals": [ShapeMesh.decal_shader_code(), DrawingShading.Kind.DECALS],
 		"shape lines": [shape_line, DrawingShading.Kind.LINES],
 		"shape spheres": [ShapeMesh.SPHERE_SHADER_CODE % [bias, stretch], DrawingShading.Kind.SPHERES],
 	}
