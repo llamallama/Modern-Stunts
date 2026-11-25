@@ -144,9 +144,8 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 	return out
 
 
-## The dialog's top: centred, but with non-original buttons the original box's
-## top (the original's buttons with the card), so those stay put (centred if
-## the box would not fit).
+## The dialog's top: the top of mop's own box with the card, so the original
+## buttons stay put; -1 (centred) when the box would not fit.
 func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
 	var y := Dialog.trunc_half(200 - Dialog.box_height(screen.font, plain))
