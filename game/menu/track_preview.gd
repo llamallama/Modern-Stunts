@@ -68,7 +68,7 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()
 	var h := maxi(1, roundi(ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
+	var aspect := ShapeMesh.STRETCH * 160.0 / _fx
 	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
 	if viewport.size != size:
 		viewport.size = size
@@ -90,7 +90,7 @@ func texture() -> Texture2D:
 func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
 	var sky := MaterialColors.PALETTE_INDEX[17]  # skybox_sky_color
 	var ground := MaterialColors.PALETTE_INDEX[16]  # skybox_grd_color
-	var strips := _strips(data_dir, track.skybox)
+	var strips := Horizon.load_strips(data_dir, track.skybox)
 	var proj := {"fx": _fx, "fy": _fy, "cx": 160, "cy": CENTRE_ROW}
 	var edge := Horizon.to_point(Horizon.level_matrix_apply(Vector3(FAR_EDGE), _pitch, 0), proj)
 	var horizon := maxi(0, int(edge.y))
@@ -106,23 +106,6 @@ func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
 	wnd.set_clip(0, 320, 0, 200)
 	_build(track)
 	wnd.show_layer(0, 0, 320, 200)
-
-
-## load_skybox's strips scen..sce4 of the track's scenery (empty if missing).
-static func _strips(data_dir: String, skybox: int) -> Array[StuntsSprite]:
-	var out: Array[StuntsSprite] = []
-	var index := skybox & 7
-	if index >= Horizon.NAMES.size():
-		return out
-	var res := ResFile.load_file(data_dir.path_join(Horizon.NAMES[index] + ".PVS"))
-	if res == null:
-		return out
-	for id in Horizon.STRIPS:
-		if not res.chunks.has(id):
-			out.clear()
-			return out
-		out.append(StuntsSprite.parse(res.chunks[id]))
-	return out
 
 
 ## The tiles' shapes, as the loops of draw_track_preview pick them.

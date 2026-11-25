@@ -27,7 +27,8 @@ func play_effect(_effect: int, _car: int) -> bool:
 
 
 ## For plugins: `channel` is AdLib 0-8 or MIDI 0-15, `velocity` 1-127,
-## `instrument` as in Sound.note_on (null: the channel's); false if it can't.
+## `instrument` as in Sound.note_on (null: the channel's, or Sound.DEFAULT_PATCH
+## on the AdLib); false if it can't.
 func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
 	return false
 

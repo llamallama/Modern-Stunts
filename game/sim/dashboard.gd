@@ -197,13 +197,8 @@ func _gear_window(knob: Vector2i) -> Image:
 
 ## Where _draw_dot puts the mark for `steering` (+-240).
 func mark_at(steering: int) -> Vector2i:
-	var turn := absi(steering) >> 3
-	var dots := car.steering_dots
-	var at := mini(turn, dots.size() / 2 - 1) * 2
-	var x := dots[at]
-	if steering < 0 and turn != 0:
-		x = (x - ((x - dots[0]) * 2 & 0xFF)) & 0xFF
-	return Vector2i(x, dots[at + 1])
+	var turn := mini(absi(steering) >> 3, car.steering_dots.size() / 2 - 1)
+	return _dot_at(-turn if steering < 0 else turn)
 
 
 ## For plugins: the centre of the circle through the straight and full-turn
@@ -225,13 +220,19 @@ func wheel_centre() -> Vector2:
 
 ## steeringdots for |turn|, mirrored about the straight mark for a left turn
 ## in byte arithmetic, as the original.
-func _draw_dot(img: Image, turn: int) -> void:
+func _dot_at(turn: int) -> Vector2i:
 	var dots := car.steering_dots
 	var at := absi(turn) * 2
 	var x := dots[at]
-	var y := dots[at + 1]
 	if turn < 0:
 		x = (x - ((x - dots[0]) * 2 & 0xFF)) & 0xFF
+	return Vector2i(x, dots[at + 1])
+
+
+func _draw_dot(img: Image, turn: int) -> void:
+	var p := _dot_at(turn)
+	var x := p.x
+	var y := p.y
 	var mask: StuntsSprite = shapes["dota"]
 	var dot: StuntsSprite = shapes["dot "]
 	_and(img, mask, x - mask.anchor_x, y - mask.anchor_y)
