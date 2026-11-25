@@ -26,8 +26,8 @@ func play_effect(_effect: int, _car: int) -> bool:
 	return false
 
 
-## For plugins: `channel` AdLib 0-8 or MIDI 0-15, `velocity` 1-127, `instrument`
-## as Sound.note_on (null: the channel's, AdLib DEFAULT_PATCH); false if it can't.
+## For plugins: `channel` AdLib 0-8 or MIDI 0-15, `velocity` 1-127; false if
+## it can't. A null `instrument` is the MT-32 channel's or AdLib DEFAULT_PATCH.
 func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
 	return false
 
