@@ -19,6 +19,10 @@ void NativeTrack::set_memory(const PackedByteArray &bytes) {
 	bto_godot::set_memory(core, bytes);
 }
 
+void NativeTrack::set_layout(const Dictionary &values) {
+	bto_godot::set_layout(core, values);
+}
+
 void NativeTrack::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
 	bto_godot::set_program(core, program, natives);
 }
@@ -66,6 +70,7 @@ PackedByteArray NativeTrack::merge_writes(const PackedByteArray &into) {
 
 void NativeTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_memory", "bytes"), &NativeTrack::set_memory);
+	ClassDB::bind_method(D_METHOD("set_layout", "values"), &NativeTrack::set_layout);
 	ClassDB::bind_method(D_METHOD("set_program", "program", "natives"), &NativeTrack::set_program);
 	ClassDB::bind_method(D_METHOD("set_tables", "tables", "driver_pairs"), &NativeTrack::set_tables);
 	ClassDB::bind_method(D_METHOD("set_helpers", "sintab", "atantable_at", "filetemp_at"), &NativeTrack::set_helpers);

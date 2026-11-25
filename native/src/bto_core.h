@@ -22,13 +22,23 @@ struct BtoIns {
 
 class BtoCore {
 public:
-	static constexpr int64_t END = 0xFFFF;
-	static constexpr int64_t STACK_TOP = 0xFE00;
-	static constexpr int64_t ARGS = 0xF000;
-	static constexpr int64_t CODE_SEG = 0xC0DE;
-	static constexpr int64_t DRIVER_SEG = 0x2000;
-	static constexpr int64_t HEAP_SEG = 0x2200;
-	static constexpr int RECORD = 12;  // ints per packed instruction
+	// the interpreter's memory map and instruction record, from BtoVm and
+	// NativeProgram (GDScript is their one source); set_layout before any run
+	struct Layout {
+		int64_t end = 0;  // the pc that ends a routine
+		int64_t stack_top = 0;
+		int64_t interrupt_gap = 0;  // below a waiting routine's stack
+		int64_t far_target = 0;  // the far pointer a callback call builds
+		int64_t code_seg = 0;
+		int64_t driver_seg = 0;
+		int64_t heap_seg = 0;
+		int record = 0;  // ints per packed instruction
+	} layout;
+	void set_layout(const Layout &values) {
+		layout = values;
+		cs = layout.code_seg;
+		heap = layout.heap_seg;
+	}
 
 	std::vector<uint8_t> mem;
 	std::vector<BtoIns> program;
@@ -36,7 +46,7 @@ public:
 	std::vector<int32_t> driver = std::vector<int32_t>(0x10000, -1);  // driver offset -> pc
 	int64_t regs[8] = {0, 0, 0, 0, 0, 0, 0, 0};  // ax cx dx bx sp bp si di
 	bool zf = false, sf = false, of = false, cf = false;
-	int64_t pc = 0, es = 0, ds = 0, ss = 0, cs = CODE_SEG;
+	int64_t pc = 0, es = 0, ds = 0, ss = 0, cs = 0;
 	std::vector<std::pair<int64_t, int64_t>> timer_callbacks;
 	// BtoVm's timer waits: timer_callback_counter's and timer_copy_unk's offsets;
 	// waiting: a routine paused in timer_wait_for_dx
@@ -53,7 +63,7 @@ public:
 	void timer_tick();
 	void resume();
 	void finish_waits();
-	int64_t heap = HEAP_SEG;
+	int64_t heap = 0;
 	int64_t filetemp_at = 0;
 	int32_t sintab[257] = {};
 	uint8_t atan_table[257] = {};
@@ -69,7 +79,7 @@ public:
 	std::vector<uint8_t> before;
 	void clear_writes();
 
-	// program: RECORD ints per instruction (op, bits, dst kind a-d, src kind a-d);
+	// program: layout.record ints per instruction (op, bits, dst, src);
 	// natives: the names native operands index
 	void set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives);
 	void call_proc(int64_t entry, const std::vector<int64_t> &args);
@@ -88,6 +98,7 @@ public:
 
 private:
 	std::vector<int32_t> native_ids;
+	std::vector<std::string> native_names;
 	bool blocked = false;
 	struct Paused {
 		int64_t regs[8];

@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
@@ -20,6 +21,7 @@ public:
 
 	// the BtoVm's memory; forgets the bytes written since the last merge
 	void set_memory(const PackedByteArray &bytes);
+	void set_layout(const Dictionary &values);  // BtoCore::Layout, before set_program
 	void set_program(const PackedInt32Array &program, const PackedStringArray &natives);
 	void set_tables(const Array &tables, const PackedInt32Array &driver_pairs);
 	void set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at);
