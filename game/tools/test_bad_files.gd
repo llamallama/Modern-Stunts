@@ -942,7 +942,7 @@ func _refused_files(base: String) -> void:
 	DirAccess.remove_absolute(big)
 
 
-## Files that read as archives but hold a bad strip, car or piece, and the
+## Archives holding a bad strip or car, a stand-in past the table, and the
 ## folder rule of the file dialogs.
 func _refused_content(base: String) -> void:
 	_expect("FileSelect.folder: a drive path stays", FileSelect.folder("/g", "C:\\a") == "C:/a" and FileSelect.folder("/g", "C:/a") == "C:/a")

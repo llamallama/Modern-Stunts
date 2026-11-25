@@ -27,7 +27,7 @@ var max_height := 0
 
 
 ## The skybox's strips scen..sce4; empty if the file or a strip is missing or
-## unreadable, or the index is past the name table (which the original would read past).
+## unreadable, or the index is past the name table (the original reads past).
 static func load_strips(dir: String, skybox: int) -> Array[StuntsSprite]:
 	var out: Array[StuntsSprite] = []
 	var index := skybox & 7
