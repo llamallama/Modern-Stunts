@@ -7,8 +7,10 @@ extends RefCounted
 const MAX_TICKS := 72000
 
 var tick := 0
-var _inputs: Array[int] = []
-var _bits: Array[int] = []
+var _changes := PackedStringArray()
+var _count := 0
+var _last := -1
+var _last_bits := 0
 var _events: Array[String] = []
 var replay_flags := {}
 var replay_inputs := PackedInt32Array()
@@ -66,8 +68,11 @@ func add_event(code: String) -> void:
 
 
 func add_input(input: int, bits := 0) -> void:
-	_inputs.append(input)
-	_bits.append(bits)
+	if input != _last or bits != _last_bits:
+		_last = input
+		_last_bits = bits
+		_changes.append("i %d %d %d" % [_count, input, bits])
+	_count += 1
 
 
 func save(flags: Dictionary) -> void:
@@ -75,15 +80,9 @@ func save(flags: Dictionary) -> void:
 	for name in flags:
 		if name != "record" and name != "replay":
 			lines.append("flag %s" % name if flags[name] is bool else "flag %s=%s" % [name, flags[name]])
-	var last := -1
-	var last_bits := 0
-	for t in _inputs.size():
-		if _inputs[t] != last or _bits[t] != last_bits:
-			last = _inputs[t]
-			last_bits = _bits[t]
-			lines.append("i %d %d %d" % [t, last, last_bits])
+	lines.append_array(_changes)
 	lines.append_array(_events)
-	lines.append("end %d" % _inputs.size())
+	lines.append("end %d" % _count)
 	var file := FileAccess.open(flags["record"], FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(lines) + "\n")

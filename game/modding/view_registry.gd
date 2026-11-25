@@ -409,6 +409,11 @@ func attach_post(parent: Node, race_shown := Callable()) -> void:
 	_build_post()
 
 
+## The size of the original's picture, in its pixels.
+const WIDTH := 320
+const HEIGHT := 200
+
+
 ## A 320x200 pixel stretched to 4:3: vh / 240 wide and vh / 200 tall.
 static func original_pixel(size: Vector2) -> Vector2:
 	return Vector2(size.y / 240.0, size.y / 200.0)
@@ -418,8 +423,8 @@ static func original_pixel(size: Vector2) -> Vector2:
 ## across and vh / 200 down, as MenuScreen and the Hud place it.
 static func original_rect(size: Vector2) -> Rect2:
 	var px := original_pixel(size)
-	var w := 320.0 * px.x
-	return Rect2((size.x - w) / 2.0, 0.0, w, 200.0 * px.y)
+	var w := WIDTH * px.x
+	return Rect2((size.x - w) / 2.0, 0.0, w, HEIGHT * px.y)
 
 
 func _build_post() -> void:
