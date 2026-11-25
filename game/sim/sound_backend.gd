@@ -6,6 +6,10 @@ extends RefCounted
 ## Its files and machine are there.
 var ok := false
 
+## audio_toggle_flag2 (music) and audio_toggle_flag6 (effects): 1 when on.
+var _music := 1
+var _effects := 1
+
 
 func begin_race(_race: Race) -> void:
 	pass
@@ -78,11 +82,6 @@ func finish_waits() -> void:
 ## is_audioloaded
 func song_loaded() -> bool:
 	return false
-
-
-## audio_toggle_flag2 (music) and audio_toggle_flag6 (effects): 1 when on.
-var _music := 1
-var _effects := 1
 
 
 func toggle_music() -> int:

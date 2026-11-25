@@ -6,6 +6,7 @@ extends RefCounted
 ## timer_setup_interrupt: the PIT's 1193182 Hz / 11977, about 99.6 Hz.
 const TIMER_HZ := 1193182.0 / 11977.0
 const OPL_PORT := 0x388
+const OPL_DATA := 0x389
 const MPU_PORT := 0x330
 const MT32_RATE := 32000  # NativeSound.MT32_RATE
 
@@ -182,7 +183,7 @@ func _port_out(port: int, value: int) -> void:
 	match port:
 		OPL_PORT:
 			_latch = value
-		0x389:
+		OPL_DATA:
 			opl.write(_latch, value)
 		0x331:
 			if value == 0xFF:

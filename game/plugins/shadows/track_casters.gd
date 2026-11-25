@@ -57,7 +57,7 @@ static func _casts(prim: Dictionary, paint: int) -> bool:
 		return false
 	var materials: PackedByteArray = prim.materials
 	var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-	return not (mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1 and MaterialColors.PATTERN_MASK[mat] == 0)
+	return not ShapeMesh.is_see_through(mat)
 
 
 ## Each triangle as 3 texels: corners a and b, corner c with the sign slot

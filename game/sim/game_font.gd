@@ -103,7 +103,7 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 						var px := pen + b * 8 + bit
 						var py := y + row
 						if px >= 0 and px < image.get_width() and py >= 0 and py < image.get_height():
-							image.set_pixel(px, py, Dashboard._index_color(color))
+							image.set_pixel(px, py, Dashboard.index_color(color))
 		pen += width
 
 

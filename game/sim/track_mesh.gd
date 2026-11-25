@@ -258,6 +258,14 @@ static func _to_godot(v: Vector3) -> Vector3:
 	return Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
 
 
+## The material that `paint` gives a polygon; the brake lights (0x2D) show as
+## the unlit 0x2E.
+static func material_of(prim: Dictionary, paint: int) -> int:
+	var materials: PackedByteArray = prim.materials
+	var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
+	return 0x2E if mat == 0x2D else mat
+
+
 ## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
 ## outline by scanline, which a fan from the first corner would not match.
 static func triangulate(poly: PackedVector3Array) -> PackedInt32Array:
@@ -360,10 +368,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 			parent = [poly[0], side, prim.cull2, prim.cull1] if polygon and poly.size() > 0 else []
 		if not polygon:
 			continue
-		var materials: PackedByteArray = prim.materials
-		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-		if mat == 0x2D:
-			mat = 0x2E
+		var mat := material_of(prim, paint)
 		var color := material_color(mat)
 		var dithered := false
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:

@@ -62,8 +62,8 @@ static func sun_axes() -> Basis:
 	return Basis(x, z.cross(x), z)
 
 
-## `rgb` (sRGB, 0 to 1) in CIELAB (D65), where distance follows how far
-## apart two colours look.
+## `rgb` (sRGB, 0 to 1) in CIELAB (D65). menu_shadow.gd's shader repeats it
+## for one colour, so change both together.
 static func lab(rgb: Vector3) -> Vector3:
 	var linear := Vector3.ZERO
 	for i in 3:

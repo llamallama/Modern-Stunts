@@ -28,6 +28,9 @@ const LAYER_DEPTH_PUSH := 0.0
 ## COLOR.a is the material (a mask in UV lost bits to half precision).
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
 
+## The most edges of a decal's parent that the clip reads.
+const MAX_PARENT_EDGES := 12
+
 ## HyperVision's family rule for z-bias decals: `project` 1 puts it on its
 ## parent's plane inside its edges, 0 depth tests it 1.0001 nearer.
 const DECAL_SHADER_CODE := """
@@ -68,7 +71,7 @@ void fragment() {
 	if (project > 0.5) {
 		int row = int(round(parent_row));
 		int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
-		for (int i = 0; i < 12; i++) {
+		for (int i = 0; i < %s; i++) {
 			if (i >= count) {
 				break;
 			}
@@ -79,13 +82,7 @@ void fragment() {
 		}
 	}
 	if (COLOR.a < 0.9) {
-		int m = hatch_masks[int(round(COLOR.a * 255.0))];
-		ivec2 p = ivec2(floor(FRAGCOORD.xy));
-		int b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);
-		if (((b >> (7 - (p.x & 7))) & 1) == 0) {
-			discard;
-		}
-	}
+%s	}
 	ALBEDO = COLOR.rgb;
 //SHADE_END
 }
@@ -184,6 +181,17 @@ var _car_line_material := ShaderMaterial.new()
 var _materials := DrawingShading.Materials.new()
 
 
+## DECAL_SHADER_CODE with its slots filled.
+static func decal_shader_code() -> String:
+	return DECAL_SHADER_CODE % [str(MAX_PARENT_EDGES), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
+
+
+## Whether a material is dithered with an empty mask, so it is never drawn.
+static func is_see_through(mat: int) -> bool:
+	return mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1 \
+			and MaterialColors.PATTERN_MASK[mat] == 0
+
+
 ## H_STRETCH for `camera`, which Camera3D.unproject_position does not know.
 static func horizontal_stretch(camera: Camera3D) -> float:
 	return STRETCH / absf(camera.get_camera_projection()[1][1])
@@ -205,7 +213,7 @@ func _init(data: StuntsData) -> void:
 	# the car's lines are one 320x200 pixel thick
 	_materials.keep(_car_line_material, line, DrawingShading.Kind.LINES)
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	_decal_code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
+	_decal_code = decal_shader_code()
 	_materials.keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], DrawingShading.Kind.SPHERES)
 
 
@@ -409,14 +417,12 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 		var color := material_color(mat)
 		# dithered: the hatch leaves the unpainted pixels out
 		var blended := false
-		var mask := 0
 		var attached: bool = (prim.flags & StuntsShape.PRIM_FLAG_ZBIAS) != 0
+		if is_see_through(mat):
+			if not attached:
+				parent_valid = false
+			continue
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
-			mask = MaterialColors.PATTERN_MASK[mat]
-			if mask == 0:
-				if not attached:
-					parent_valid = false
-				continue
 			blended = true
 			color.a = mat / 255.0
 		if not attached and not StuntsShape.is_polygon(prim.type):
@@ -491,11 +497,11 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 	_add_surface(mesh, blend_verts, blend_colors, blend_uvs, _blend_material)
 	_add_surface(mesh, oneblend_verts, oneblend_colors, oneblend_uvs, _blend_material_cull)
 	if not d_verts.is_empty():
-		var tex_image := Image.create(13, maxi(parent_edges.size(), 1), false, Image.FORMAT_RGBAF)
+		var tex_image := Image.create(MAX_PARENT_EDGES + 1, maxi(parent_edges.size(), 1), false, Image.FORMAT_RGBAF)
 		for row in parent_edges.size():
 			var edges: Array = parent_edges[row]
 			tex_image.set_pixel(0, row, Color(edges.size(), 0, 0, 0))
-			for i in mini(edges.size(), 12):
+			for i in mini(edges.size(), MAX_PARENT_EDGES):
 				var e: Vector4 = edges[i]
 				tex_image.set_pixel(i + 1, row, Color(e.x, e.y, e.z, e.w))
 		var tex := ImageTexture.create_from_image(tex_image)

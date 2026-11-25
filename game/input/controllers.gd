@@ -442,9 +442,8 @@ static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArra
 		if others == 0:
 			continue  # trim, the same in every paint job
 		var material := int(materials[paint % shape.num_paints])
-		if material < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[material] == 1 \
-				and MaterialColors.PATTERN_MASK[material] == 0:
-			continue  # see-through, as ShapeMesh reads it
+		if ShapeMesh.is_see_through(material):
+			continue
 		var area := 0.0
 		for k in range(1, idx.size() - 1):
 			area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0

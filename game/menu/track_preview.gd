@@ -64,19 +64,13 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 
 
 ## The SubViewport for the window: 200 rows at its height, its aspect giving
-## projectiondata9 columns once stretched (see MenuCar.layout).
+## projectiondata9 columns once stretched (see MenuCar.fit_view).
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()
-	var h := maxi(1, roundi(ROWS * px.y))
-	var aspect := ShapeMesh.STRETCH * 160.0 / _fx
-	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
-	if viewport.size != size:
-		viewport.size = size
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - ROWS) / _fy
-	camera.projection = Camera3D.PROJECTION_FRUSTUM
-	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
+	if not MenuCar.fit_view(viewport, camera, px, ROWS, _fx, _fy, CENTRE_ROW):
+		return
 	# the race's line thickness: 1/864 of the window's height both ways
+	var size := viewport.size
 	var shown := Vector2(320.0 * px.x, ROWS * px.y)
 	_meshes.set_line_div(Vector2(864.0 * size.y * shown.x / (size.x * shown.y), 864.0))
 

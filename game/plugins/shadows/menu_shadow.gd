@@ -15,7 +15,7 @@ uniform float stretch = 1.0;
 uniform float base;
 #define STAGE_SEAT %d
 %s
-// stage.gd lab, for one colour
+// stage.gd's lab for one colour; a shader cannot call it, so edit both
 vec3 lab(vec3 rgb) {
 	vec3 lin = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, rgb));
 	vec3 xyz = vec3(dot(lin, vec3(0.4124, 0.3576, 0.1805)) / 0.95047,

@@ -106,7 +106,7 @@ static func nested_passes(depth: int, size: int) -> PackedByteArray:
 ## The pixels one line sets on a blank picture.
 static func line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
 	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
-	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
+	PreRenderLine.draw(img, x1, y1, x2, y2, Color.WHITE)
 	var n := 0
 	for y in img.get_height():
 		for x in img.get_width():

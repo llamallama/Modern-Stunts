@@ -85,19 +85,28 @@ static func focal(deg: int, half: int) -> int:
 	return (half * BtoVm.cos_fast(a)) / BtoVm.sin_fast(a)
 
 
-## Viewport size and frustum: rows 0-95 at window height; the aspect undoes
-## the car shaders' x stretch (ShapeMesh.H_STRETCH) for projectiondata9 columns.
-func layout(screen: MenuScreen) -> void:
-	var px := screen.pixel_size()
-	var h := maxi(1, roundi(CLIP_ROWS * px.y))
-	var aspect := ShapeMesh.STRETCH * 160.0 / _fx
-	viewport.size = Vector2i(maxi(1, roundi(h * aspect)), h)
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - CLIP_ROWS) / _fy
+## Fits `viewport` and `camera` to `rows` of the picture; false if they fit.
+## The aspect undoes the car shaders' x stretch (ShapeMesh.H_STRETCH).
+static func fit_view(viewport: SubViewport, camera: Camera3D, px: Vector2, rows: int, fx: int, fy: int, centre_row: int) -> bool:
+	var h := maxi(1, roundi(rows * px.y))
+	var aspect := ShapeMesh.STRETCH * 160.0 / fx
+	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
+	if viewport.size == size and camera.projection == Camera3D.PROJECTION_FRUSTUM:
+		return false
+	viewport.size = size
+	var top := float(centre_row) / fy
+	var bottom := float(centre_row - rows) / fy
 	camera.projection = Camera3D.PROJECTION_FRUSTUM
 	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
-	# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
-	_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
+	return true
+
+
+## Rows 0-95 at window height, then the car's picture over them.
+func layout(screen: MenuScreen) -> void:
+	var px := screen.pixel_size()
+	if fit_view(viewport, camera, px, CLIP_ROWS, _fx, _fy, CENTRE_ROW):
+		# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
+		_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
 	rect.position = screen.to_screen(Vector2.ZERO)
 	rect.size = Vector2(320.0 * px.x, CLIP_ROWS * px.y)
 	if _overlay != null:
