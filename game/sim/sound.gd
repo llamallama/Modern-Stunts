@@ -109,6 +109,7 @@ func begin_race(race: Race) -> void:
 		_stop_song()  # its files are released with the race's
 		_m.finish_waits()  # a waiting fade ends before the race's files load
 	_m.set_heap(_heap_after_driver)  # the previous race's sound files are released
+	_copy_track_cameras(race.map)
 	var framespersec := race.state.fps
 	_set_var("framespersec", framespersec)
 	_set_var("word_4499C", 100 / framespersec)
@@ -146,6 +147,15 @@ func begin_race(race: Race) -> void:
 	_race_ref = race
 	_heap_after_race = _m.heap()
 	_m.unlock()
+
+
+## The original shares trackdata9 with the sound code. In cameramode 3,
+## audio_carstate reads the camera's position from it.
+func _copy_track_cameras(map: TrackMap) -> void:
+	var at: int = (_m.r16(_sym("trackdata9") + 2) << 4) + _m.r16(_sym("trackdata9"))
+	var cameras := map.vm.far_table("trackdata9")
+	for i in cameras.size():
+		_m.poke(at + i, cameras[i])
 
 
 ## run_game's end: is_in_replay = 1, audio_carstate, audio_remove_driver_timer.

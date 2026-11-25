@@ -132,6 +132,15 @@ func tile_drawings(col: int, row: int) -> Array:
 	return out
 
 
+## The height of the ground or road under `at`, both in Godot units; the
+## original's probe without plugin code (SimPlugins.surface_at, hooks false).
+func ground(at: Vector3) -> float:
+	if _view.race == null:
+		return 0.0
+	var pos := Vector3i((Vector3(at.x, at.y, -at.z) / ShapeMesh.SCALE).round())
+	return float(SimPlugins.surface_at(_view.race, pos, false)["height"]) * ShapeMesh.SCALE
+
+
 ## Made once per picture; `keep` false makes a fresh one, for a plugin camera
 ## before the rest of the picture is updated.
 func frame(keep := true) -> Dictionary:
@@ -174,7 +183,7 @@ func frame(keep := true) -> Dictionary:
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "cars": cars, "steering_wheel": _steering_wheel(),
+		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

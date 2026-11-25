@@ -728,8 +728,8 @@ func _check_stand_ins() -> void:
 			out.append(cam.plugin_camera_id().get_slice(".", 1) if cam.plugin_camera >= 0 else str(view.rig.mode))
 		return out
 	cam.set_mode(0)
-	var drive: Array = seen.call("cccccc23")
-	var want := ["near", "medium", "far", "3", "0", "near", "near", "medium"]
+	var drive: Array = seen.call("ccccc23")
+	var want := ["near", "medium", "tv", "0", "near", "near", "medium"]
 	_expect(drive == want, "stand-ins: a drive's C, C, ... F2, F3 %s" % [drive])
 	view.dashboard = Dashboard.new()
 	view.dashboard.view_bottom = 150  # a dashboard narrows the projection
@@ -749,14 +749,42 @@ func _check_stand_ins() -> void:
 	var whole := view.camera.projection == Camera3D.PROJECTION_PERSPECTIVE
 	_expect(whole, "stand-ins: no dashboard, so the whole picture's projection")
 	view.dashboard = null
+	cam.set_mode(0)
+	cam.key("c")
+	var on_switch := cam.fresh
+	cam.fresh = false
+	cam.key("c")
+	_expect(on_switch and cam.fresh, "stand-ins: fresh on each switch")
+	cam.set_mode(0)
+	cam.key("c")
 	view.race.state.replaying = true
+	cam.replay_started()
+	var gave_way := [cam.plugin_camera, view.rig.mode]
+	_expect(gave_way == [-1, 1], "stand-ins: a replay's start gives Near's place back %s" % [gave_way])
 	cam.set_mode(0)
 	var replay: Array = seen.call("cccc23")
 	_expect(replay == ["1", "2", "3", "0", "1", "2"], "stand-ins: a replay's C and F keys %s" % [replay])
 	_expect(cam.plugin_camera_index("chase_cam.near") == -1, "stand-ins: a replay carries none in")
+	_check_ground(view)
 	view.camera.free()
 	view.free()
 	await _off(info)
+
+
+## The frame's ground on the first raised tile centre: the probe's height,
+## converted.
+func _check_ground(view: TrackView) -> void:
+	var views := PluginViews.new(view, null, _game.views)
+	var at := Vector3i.ZERO
+	var want := 0
+	for i in Track.SIZE * Track.SIZE:
+		at = Vector3i(roundi((i % Track.SIZE + 0.5) * 1024.0), 2000, roundi((i / Track.SIZE + 0.5) * 1024.0))
+		want = int(SimPlugins.surface_at(view.race, at, false)["height"])
+		if want > 0:
+			break
+	var got := views.ground(Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE)
+	var ok := want > 0 and is_equal_approx(got, want * ShapeMesh.SCALE)
+	_expect(ok, "ground: %s at %s, the probe's %s" % [got, at, want])
 
 
 func _check_cars(plugin: StuntsPlugin, dir: String) -> void:

@@ -149,6 +149,7 @@ var _paused := []
 var file_loader := Callable()
 var _heap := HEAP_SEG
 var _far := {}  # trakdata table name -> linear address
+var _far_size := {}  # each trakdata table's size in TRAKDATA
 var trace: Array[int] = []
 var camera_bp := 0
 var tracing := false
@@ -182,6 +183,7 @@ func _init() -> void:
 	var offset := 0
 	for entry in TRAKDATA:
 		_far[entry[0]] = FAR_LINEAR + offset
+		_far_size[entry[0]] = entry[1]
 		_w16(_sym(entry[0]), offset)
 		_w16(_sym(entry[0]) + 2, FAR_SEGMENT)
 		offset += entry[1]
@@ -343,6 +345,14 @@ func far_byte(table: String, index: int) -> int:
 	if _native_writes:
 		sync()
 	return mem[_far[table] + index]
+
+
+## A trakdata table's bytes, its whole size in TRAKDATA.
+func far_table(table: String) -> PackedByteArray:
+	if _native_writes:
+		sync()
+	var start: int = _far[table]
+	return mem.slice(start, start + _far_size[table])
 
 
 func far_s16(table: String, byte_offset: int) -> int:
