@@ -81,8 +81,10 @@ the plugin that registered it. So what such a callable registers belongs to that
   car, the track menu's preview and the title's shapes. To change one, replace the whole entry with a
   class of your own. To change only the colours, use a shading stage
   ([Shading the race's drawings](#shading-the-races-drawings)).
-- `dashboard`: `game/plugins/boost/` wraps it. It returns a subclass and copies the made dashboard's
-  script variables into it.
+- `dashboard`: `set_dashboard_base(make)` (feature `dashboard_base`) makes the game build a subclass
+  of `Dashboard`. `make()` returns a new instance, which the game fills with the car's pictures, as
+  `Dashboard.load_for(..., into)` does. One plugin holds the base at a time, and `game/plugins/boost/`
+  uses it for a rev needle that pegs. To wrap the entry instead, use `replace`.
 - `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
   original stops the timers only when the race is over. `game/plugins/split_screen/` sets it for a
   second player's race.
@@ -161,6 +163,24 @@ default 2). So nothing that the game keeps or records ever holds a plugin camera
 The `camera_mode` filter hook (`func _camera_mode(mode: int, seat: int) -> int`) sees each original
 mode before a view sets it. `seat` is 0 for the race's view and 1 for a seat view. Return the mode or
 another of the four.
+
+The `camera_offset` filter hook (feature `camera_offset`) runs for each picture of a race view, after
+the game placed the camera. It gets `{turn, widen}`, the seat and the picture's frame, and returns them
+changed or as they were:
+
+```gdscript
+func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Dictionary:
+	var out := offset.duplicate()
+	out["turn"] = Vector3(0.0, sin(frame["time"] * 40.0) * 0.004, 0.0)
+	out["widen"] = 1.1
+	return out
+```
+
+`turn` is a Vector3 of Euler angles in radians, turned about the camera's own axes. `widen` is
+1 for the original's view. The field of view, or the size of the dashboard's frustum, is multiplied by
+it, up to Godot's 179 degrees. The next picture places the camera again, so nothing builds up. A
+plugin that returns nothing changed leaves the original's camera. `game/plugins/boost/` shakes and
+widens the view this way.
 
 The `camera_changed` call hook runs when a picture's mode, plugin camera, followed car or dashboard
 differs from the picture before. It does not run for the first picture.
@@ -324,8 +344,8 @@ are Vector2 in window pixels:
 | `original` | The centre in the 320x200 picture (`Dashboard.wheel_centre`) |
 
 The camera and the cars' nodes are the live ones. You can read them, for example to unproject a
-point. You can also move them for this picture only, because the next picture places them again.
-`game/plugins/boost/` shakes the camera this way.
+point. You can also move them for this picture only, because the next picture places them again. To move
+the camera, use the `camera_offset` hook, which also keeps the field of view right.
 
 ### A tile's drawings
 

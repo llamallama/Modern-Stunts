@@ -59,7 +59,11 @@ func _run() -> void:
 	_check_circle()
 	_check_input_tables()
 	_check_steer_step()
+	_check_seat_devices()
 	_check_plugin_rule_copies()
+	_check_camera_offset()
+	_check_dashboard_base()
+	_check_song_files()
 	await _check_stand_ins()
 	_check_shading_markers()
 	_check_option_problem()
@@ -950,22 +954,20 @@ func _check_steer_step() -> void:
 	_expect(same and compared > 0, "steering: the stick's step matches the held key's (%d ticks)" % compared)
 
 
-## The plugins keep their own copies of two core rules; each must match.
-func _check_plugin_rule_copies() -> void:
+## Controllers.seat_devices follows the routing of race_accelerate.
+func _check_seat_devices() -> void:
 	var router := InputRouter.new()
 	router.route_source("joy6", {"race_accelerate": "other"})
-	var boost: GDScript = load("res://plugins/boost/main.gd")
 	var pads := Controllers.new(_game, router, _game.settings)
-	var ids: Array[int] = [5, 6]
-	for id in ids:
+	for id in [5, 6]:
 		pads._devices[id] = {}
-	var own: Array = pads._own_devices()
-	var others: Array = ids.filter(func(d: int) -> bool: return not own.has(d))
-	var seats_match := true
-	for seat in 2:
-		var mine: Array = boost.call("_seat_of", ids, seat, router)
-		seats_match = seats_match and mine == (own if seat == 0 else others) and not mine.is_empty()
-	_expect(seats_match, "boost: its seat controllers are Controllers' routing for seats 0 and 1")
+	var seats: Array = [pads.seat_devices(0), pads.seat_devices(1)]
+	_expect(seats == [[5], [6]], "seat devices: [seat 0, seat 1] %s" % [seats])
+	router.free()
+
+
+## The plugins keep their own copy of a core rule; it must match.
+func _check_plugin_rule_copies() -> void:
 	var polygons := true
 	var road: GDScript = load("res://plugins/path_indicator/road_mesh.gd")
 	var casters: GDScript = load("res://plugins/shadows/track_casters.gd")
@@ -975,7 +977,71 @@ func _check_plugin_rule_copies() -> void:
 		polygons = polygons and road.call("_is_surface", prim) == core
 		polygons = polygons and casters.call("_casts", prim, 0) == core
 	_expect(polygons, "plugins: their polygon types 3 to 10 are StuntsShape's")
-	router.free()
+
+
+## A picture's frame without a race to read, for the offset hook's argument.
+class StillViews:
+	extends PluginViews
+
+	func frame(_keep := true) -> Dictionary:
+		return {"time": 1.0}
+
+
+## The camera_offset filter turns and widens the placed camera; with it gone the
+## original's view comes back.
+func _check_camera_offset() -> void:
+	var view := TrackView.new()
+	view.race = _default_race()
+	view.views = _game.views
+	view.plugins = _host
+	view.plugin_views = StillViews.new(view, _host, _game.views)
+	view.camera = Camera3D.new()
+	root.add_child(view.camera)
+	var cam := view.drive_camera
+	cam.apply_view()
+	cam._placed = true
+	var shake := func(offset: Dictionary, _seat: int, _frame: Dictionary) -> Dictionary:
+		var out := offset.duplicate()
+		out["turn"] = Vector3(0.1, 0.0, 0.0)
+		out["widen"] = 1.2
+		return out
+	_host.add_hook("camera_offset", shake, 0, "test")
+	cam.apply_offset()
+	var turned := is_equal_approx(view.camera.global_transform.basis.get_euler().x, 0.1)
+	var widened := is_equal_approx(view.camera.fov, ShapeMesh.CAMERA_FOV * 1.2)
+	_host.remove_hook("camera_offset", shake)
+	cam.apply_offset()
+	var back := is_equal_approx(view.camera.fov, ShapeMesh.CAMERA_FOV)
+	_expect(turned and widened and back, "camera offset: [turned, widened, back] %s" % [[turned, widened, back]])
+	view.camera.free()
+	view.free()
+
+
+class SubDashboard:
+	extends Dashboard
+
+
+## set_dashboard_base: one owner, its subclass made, gone with its owner.
+func _check_dashboard_base() -> void:
+	var views := ViewRegistry.new()
+	var make := func() -> Dashboard: return SubDashboard.new()
+	var first := views.set_dashboard_base(make, "a")
+	var second := views.set_dashboard_base(make, "b")
+	var made := views._blank_dashboard()
+	views.remove_owner("a")
+	var gone := views._blank_dashboard() == null
+	_expect(first and not second and made is SubDashboard and gone, "dashboard base: [first, second, made, gone] %s" % [[first, second, made, gone]])
+
+
+## GameFiles.gives: a plugin's layer holds a file in any case; no one else's.
+func _check_song_files() -> void:
+	var info := _found("quiet_intro")
+	var other := _found("boost")
+	GameFiles.add_bytes(info, "SKIDTITL.KMS", PackedByteArray([1]))
+	var got := [GameFiles.gives(info, "skidtitl.kms"), GameFiles.gives(other, "SKIDTITL.KMS"), GameFiles.gives(info, "SKIDSLCT.KMS")]
+	GameFiles.remove_plugin(info)
+	got.append(GameFiles.gives(info, "SKIDTITL.KMS"))
+	_expect(got == [true, false, false, false], "song files: [own, other's, other file, removed] %s" % [got])
 
 
 ## Circle (pad b) by default: Next camera in a race, Back on the replay panel,
@@ -1145,7 +1211,9 @@ func _expect(ok: bool, what: String) -> void:
 func _check_on(info: PluginInfo, when: String) -> void:
 	var places := _holders(info.id, info.plugin)
 	print("%s %s: in %d places" % [info.id, when, places.size()])
-	if places.is_empty():
+	# a data plugin patches files only with a game folder, which this run lacks
+	var data_only: bool = Array(info.layers).all(func(l: String) -> bool: return l == "data" or l == "sound")
+	if places.is_empty() and not data_only:
 		print("FAIL %s: found nowhere while on, so the search cannot see it" % info.id)
 		_bad += 1
 

@@ -328,6 +328,16 @@ static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: Pac
 	_check_sim(layer, [layer.key(file)])
 
 
+## Plugin `owner` has a layer with the whole file `file` or chunks of it.
+static func gives(owner: PluginInfo, file: String) -> bool:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner:
+			var key := layer.key(file.get_file())
+			if layer.files.has(key) or layer.chunks.has(key):
+				return true
+	return false
+
+
 ## Removes all of plugin `owner`'s layers, including its files from code.
 static func remove_plugin(owner: PluginInfo) -> void:
 	var before := _above.size() + _below.size()

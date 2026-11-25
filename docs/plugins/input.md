@@ -211,6 +211,9 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   **Rumble** under that player's name. **Rumble** opens a page that switches all rumble, and each
   of the game's own kinds in `RUMBLE_KINDS`, on or off. `rumble_off` holds the kinds switched off,
   and `set_rumble_kind(kind, on)` sets one. A plugin's own rumbles follow only the switch for all.
+- `seat_devices(seat)` lists the connected controllers of seat 0 (player 1) or seat 1. Seat 1's are
+  those whose `race_accelerate` is routed to another action (`route_source`). `player_devices()` is
+  built on it. `game/plugins/boost/` rumbles each seat's controllers with it.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 

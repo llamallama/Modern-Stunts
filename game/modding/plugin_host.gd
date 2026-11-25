@@ -25,6 +25,7 @@ const HOOKS := {
 	"car_menu_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of the car menu's turning car: root (Node3D in its world for plugin nodes), camera, car (the turning Node3D), overlay (a Control over the car's picture, behind the car), seat (ViewRegistry.MENU_VIEW) and palette (MenuCar); view only"},
 	"camera_changed": {"kind": CALL, "args": "camera: Dictionary", "doc": "a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from_* (PluginViews)"},
 	"camera_mode": {"kind": FILTER, "args": "mode: int, seat: int", "doc": "a race view's camera mode about to be set (DriveCamera.set_mode: 0 cockpit, 1 trackside, 2 chase, 3 track camera; seat 0 the race's view, 1 a seat view's): returned as it was or another of the four; view only"},
+	"camera_offset": {"kind": FILTER, "args": "offset: Dictionary, seat: int, frame: Dictionary", "doc": "each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it)} returned changed or as it was; frame is as race_frame's (PluginViews.frame); view only"},
 	"race_pause": {"kind": CALL, "args": "pause: Dictionary", "doc": "the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)"},
 	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)"},
 	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream, volume_db}; other names, or stream an AudioStream played instead at volume_db (SoundRegistry)"},
@@ -64,6 +65,8 @@ const FEATURES := {
 	"pictures": "ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon",
 	"post_process": "ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms",
 	"cameras": "ViewRegistry.add_camera: plugin cameras after the original's four on the camera key",
+	"camera_offset": "the camera_offset filter: a turn and a widening added to each race view's camera after the game placed it",
+	"dashboard_base": "StuntsPlugin.set_dashboard_base: the game's dashboard built as a subclass of the plugin's, in place of a new Dashboard",
 	"camera_fresh": "the frame's fresh: true in a plugin camera's place when it did not draw the picture before",
 	"camera_stand_ins": "add_camera's replaces, replays and dashboard keys: a camera in an original mode's place on the camera key and its F key, a camera left out of replays, and a camera with its own dashboard switch",
 	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
@@ -105,7 +108,7 @@ const PCK_MAGIC := 0x43504447
 const _NONE := []
 ## Hooks run each frame or tick, and the sim ones, skip the menu snapshot
 ## (_menus_before): it would cost the frame.
-const _UNRECORDED := ["race_frame", "seat_frame", "input_frame", "race_input", "sim_event"]
+const _UNRECORDED := ["race_frame", "seat_frame", "camera_offset", "input_frame", "race_input", "sim_event"]
 ## Id of the plugin whose code the host runs now, "" for none: the owner a
 ## registry records when none is given (owner_or).
 static var acting := ""
@@ -559,8 +562,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 			if not card in GameSettings.CARDS and game.sound_card != card and str(game.sounds.find(card).get("owner", "")) == info.id and game.sounds.available(card):
 				game.switch_card(card, int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
 				song_again = true
-			# a menu_song hook: the song played again through it, as at launch
-			if _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id):
+			if _changes_song(info):
 				song_again = true
 		if song_again and menus != null and menus.song.size() == 3:
 			game.sounds.play_song(menus.song)
@@ -588,6 +590,14 @@ func _load_index(info: PluginInfo) -> int:
 	return at if at >= 0 else loaded.size() + found.find(info)
 
 
+## `info` joined the menu_song hook or gives the playing menu song's file, so
+## the song plays again when it loads, unloads or fails.
+func _changes_song(info: PluginInfo) -> bool:
+	if _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id):
+		return true
+	return menus != null and menus.song.size() == 3 and GameFiles.gives(info, menus.song[0] + ".KMS")
+
+
 ## Takes `info` out: _plugin_unloading, every entry it owns removed, its menu
 ## changes undone, its object let go.
 func _unload(info: PluginInfo) -> void:
@@ -595,7 +605,7 @@ func _unload(info: PluginInfo) -> void:
 	if plugin == null:
 		return
 	call_as(info.id, plugin._plugin_unloading)
-	var song_hook: bool = _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id)
+	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	if not joined("race_input"):
 		input_changed = false
@@ -606,7 +616,7 @@ func _unload(info: PluginInfo) -> void:
 	plugin.host = null
 	info.plugin = null
 	info.reset_runtime()
-	_restore_card_and_song(song_hook)
+	_restore_card_and_song(song_changed)
 	print("Plugin %s switched off." % info.id)
 
 
@@ -800,11 +810,11 @@ func fail(info: PluginInfo, why: String) -> void:
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
-	var song_hook: bool = _hooks.get("menu_song", _NONE).any(func(e: Array) -> bool: return e[3] == info.id)
+	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)
 	loaded.erase(info)
-	_restore_card_and_song(song_hook)
+	_restore_card_and_song(song_changed)
 
 
 ## Hooks, services, menu changes and the views, sounds, input, controllers and
@@ -828,12 +838,12 @@ func _drop_entries(info: PluginInfo) -> void:
 
 
 ## When the sound card was the removed plugin's, the game's own, as the next
-## launch picks it; then the menu song again if the card or a song hook went.
-func _restore_card_and_song(song_hook: bool) -> void:
+## launch picks it; then the menu song again if the card or song changed.
+func _restore_card_and_song(song_changed: bool) -> void:
 	if game != null and game.sound != null and game.sounds.find(game.sound_card).is_empty():
 		game.switch_card(settings.sound_card(), int(menus.config["music"]) if menus != null else 1, int(menus.config["sound_effects"]) if menus != null else 1)
-		song_hook = true
-	if song_hook and game != null and menus != null and menus.song.size() == 3:
+		song_changed = true
+	if song_changed and game != null and menus != null and menus.song.size() == 3:
 		game.sounds.play_song(menus.song)
 
 

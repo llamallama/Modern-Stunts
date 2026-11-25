@@ -27,8 +27,9 @@ var image: Image
 const REQUIRED := ["dash", "ins1", "ins2", "ins3", "inm1", "inm3", "gbox", "gnab", "gnob", "dot ", "dota", "whl1", "whl2", "whl3"]
 
 
-static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboard:
-	var d := Dashboard.new()
+## `into` is a Dashboard, or a subclass of it, to fill in place of a new one.
+static func load_for(dir: String, car_id: String, car_data: CarData, into: Dashboard = null) -> Dashboard:
+	var d := into if into != null else Dashboard.new()
 	d.car = car_data
 	for prefix in ["STDA", "STDB"]:
 		var res := ResFile.load_file(StuntsData.car_file(dir, "%s%s" % [prefix, car_id.to_upper()], ".PVS", ".VSH"))

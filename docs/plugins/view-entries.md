@@ -8,7 +8,7 @@ The entries of the race's picture a plugin can replace or wrap (`ViewRegistry.EN
 |---|---|---|---|
 | `sky_view` | `SkyView` | `view: TrackView` | the horizon and clouds (skybox_op) |
 | `hud` | `Hud` | `view: TrackView` | the race's 2D overlay: dashboard picture, timer, texts, cracks, water, explosion |
-| `dashboard` | `Dashboard` | `car_dir: String, car_id: String, car: CarData` | the cockpit's dashboard picture and the 3D view's rows it leaves (null: none) |
+| `dashboard` | `Dashboard` | `car_dir: String, car_id: String, car: CarData` | the cockpit's dashboard picture and the 3D view's rows it leaves (null: none); set_dashboard_base makes it a subclass |
 | `track_scenery` | `TrackScenery` | `view: TrackView` | the track's shapes placed in the scene (the whole track drawing) |
 | `car_view` | `CarView` | `view: TrackView, index: int` | a race car's drawing (0 the player, 1 the opponent), placed at its interpolated pose each frame |
 | `debris_view` | `DebrisView` | `view: TrackView` | the pieces of a crashed car or a hit sign |

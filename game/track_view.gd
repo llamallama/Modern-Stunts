@@ -967,6 +967,7 @@ func _update_drive_view(alpha: float) -> void:
 	_truck.update(race)
 	scenery.update_view_sectors(camera)
 	free_camera.sync_from_camera()
+	drive_camera.apply_offset()
 	plugin_views.end()
 	if follower != null:
 		follower._update_drive_view(alpha)

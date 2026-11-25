@@ -144,6 +144,14 @@ func set_race_container(make: Callable) -> bool:
 	return game.views.set_race_container(make, info.id)
 
 
+## The dashboard the game builds is `make`() -> a Dashboard of your own
+## subclass, which the game's dashboard entry fills; Callable() lets it go.
+func set_dashboard_base(make: Callable) -> bool:
+	if _switched_off("set_dashboard_base") or game == null or game.views == null:
+		return false
+	return game.views.set_dashboard_base(make, info.id)
+
+
 ## The race drawings' shading stage {code, ground} (docs/plugins/views.md).
 func set_shading(stage: Dictionary) -> bool:
 	if _switched_off("set_shading") or game == null or game.views == null:
