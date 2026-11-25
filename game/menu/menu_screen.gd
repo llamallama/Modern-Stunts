@@ -284,7 +284,7 @@ func clock_usec() -> int:
 
 
 func _process(delta: float) -> void:
-	_clock_usec += int(delta * 1000000.0)
+	_clock_usec += roundi(delta * 1000000.0)
 
 
 func _input(event: InputEvent) -> void:

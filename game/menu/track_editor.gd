@@ -1057,10 +1057,9 @@ static func _xor_frame(b: Bitmap8, x1: int, y1: int, x2: int, y2: int) -> void:
 		b.xor_fill(x2, y1 + 1, 1, h, CURSOR_XOR)
 
 
-## timer_get_counter_unk(10) between the path's pieces: frames until 0.1 s on,
-## less 1 ms (six 1/60 s frames, in whole microseconds, are 4 us short).
+## timer_get_counter_unk(10) between the path's pieces: frames until 0.1 s on.
 func _walk_wait() -> void:
-	var due := screen.clock_usec() + WALK_STEP_USEC - 1000
+	var due := screen.clock_usec() + WALK_STEP_USEC
 	while screen.clock_usec() < due:
 		await screen.frame()
 
