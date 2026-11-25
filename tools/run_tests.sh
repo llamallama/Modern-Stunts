@@ -55,7 +55,11 @@ job frame_waits check_frame_waits.gd
 job bad_files test_bad_files.gd
 job attacks test_attacks.gd
 job aero test_aero.gd
-[ ${#CORPUS[@]} -gt 0 ] && job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
+if [ ${#CORPUS[@]} -gt 0 ]; then
+  job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
+elif [ -z "${ONLY:-}" ] || [[ replay_corpus =~ $ONLY ]]; then
+  echo "SKIP replay_corpus: no replays.zip or BINs.zip; tools/replay_corpus.sh sets them up"
+fi
 if [ "${1:-}" != full ]; then
   job opponent test_opponent_diff.gd OPP=1 TICKS=500
 else

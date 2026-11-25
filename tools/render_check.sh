@@ -16,14 +16,17 @@ mkdir -p "$OUT"
 # name|expected picture size|game flags (after --data-dir)
 RUNS=()
 GRID="15,330,15,0,-1.5708;15,90,-3,0,-0.7;15,90,33,3.1416,-0.7"
-for t in all_items_1 all_items_2 all_items_3 terrain_all; do
+TRACKS=()
+for f in tracks/all_items_*.trk; do TRACKS+=("$(basename "$f" .trk)"); done
+TRACKS+=(terrain_all)
+for t in "${TRACKS[@]}"; do
   RUNS+=("cams_$t|$W|--track=tracks/$t.trk --cams=$GRID")
 done
 # A close view from the south-west of every cell (gen_test_tracks.py), one run
 # per row; pictures named <hex id>_<shape>.png, or T<id>.png for terrain
 CELL=960x720
-mapfile -t CELLRUNS < <(python3 - "$CELL" <<'PY'
-import glob, itertools, math, re, sys
+mapfile -t CELLRUNS < <(python3 - "$CELL" "${TRACKS[@]}" <<'PY'
+import itertools, math, re, sys
 sys.path.insert(0, 'tools')
 from test_cells import SIZE, cells
 table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)', open('game/sim/track_objects.gd').read().split('const TERRAIN')[0])
@@ -31,7 +34,7 @@ TILE = 10.24
 OFFSET_SPAN, OFFSET_TILE = 1.1, 0.8  # framing choice: tiles south-west of the target
 HEIGHT_PER_OFFSET = 9.0  # framing choice: world units of height per tile of offset
 YAW = -math.pi / 4
-for t in [p[7:-4] for p in sorted(glob.glob('tracks/all_items_*.trk'))] + ['terrain_all']:
+for t in sys.argv[2:]:
     data = open('tracks/%s.trk' % t, 'rb').read()
     for k, (n, row) in enumerate(itertools.groupby(cells(), key=lambda cell: cell[1])):
         cams, names = [], []
