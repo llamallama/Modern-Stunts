@@ -14,7 +14,7 @@ const TRAIL := 16
 ## Pieces no respawn stands on, so it goes before them: loops and corkscrews.
 const TWISTS := ["loop", "vcor", "lco0", "rco0"]
 ## Pieces that need speed: a respawn on or before one goes RUN_UP tiles back.
-const STUNTS := ["loop", "vcor", "lco0", "rco0", "ramp", "sram", "brid"]
+const STUNTS := TWISTS + ["ramp", "sram", "brid"]
 ## Tiles of run-up; the slowest car (LM02) reaches 70 mph in 2.3 tiles.
 const RUN_UP := 3
 ## Pieces whose line runs up the wall: a respawn stands on the bottom instead.

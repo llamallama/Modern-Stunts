@@ -9,6 +9,8 @@ const INPUT_BRAKE := 2
 ## The original's input bits: its key table maps Right to 4 and Left to 8.
 const INPUT_STEER_RIGHT := 4
 const INPUT_STEER_LEFT := 8
+const INPUT_SHIFT_UP := 0x10
+const INPUT_SHIFT_DOWN := 0x20
 
 const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
 ## position.z is the original's Z minus this, so it runs from -30720 to 0.
@@ -577,28 +579,38 @@ func _pos64() -> Vector3i:
 ## amount per tick towards the pressed side and back to center.
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
-	var base := (speed2 >> 10) & 0xFC
-	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE
-	var response: int = table[base + steer_input]
-	var si := response
-	if si > 0:
-		if di < -1:
-			si <<= 2
-	elif si < 0:
-		if di > 1:
-			si <<= 2
+	var table := _steer_table()
+	var pull := steer_pull(steer_input)
+	var si := pull
 	if si == 0 and speed2 != 0 and di != 0:
-		si = table[base + 1] << 1
+		si = table[((speed2 >> 10) & 0xFC) + 1] << 1
 		if absi(di) > si:
 			if di > 0:
 				si = -si
 		else:
 			si = -di
-	si = clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
-	di = clampi(di + si, -0xF0, 0xF0)
-	if response == 0 and absi(di) < 8:
+	di = clampi(di + steer_clamp(si), -0xF0, 0xF0)
+	if pull == 0 and absi(di) < 8:
 		di = 0
 	steering_angle = di
+
+
+func _steer_table() -> Array[int]:
+	return SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE
+
+
+## The step towards the pressed side (1 right, 2 left), four times as big while
+## the wheel is on the other side of the centre.
+func steer_pull(steer_input: int) -> int:
+	var si: int = _steer_table()[((speed2 >> 10) & 0xFC) + steer_input]
+	if (si > 0 and steering_angle < -1) or (si < 0 and steering_angle > 1):
+		si <<= 2
+	return si
+
+
+## The most the wheel moves in one tick.
+func steer_clamp(si: int) -> int:
+	return clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
 
 
 ## update_grip (seg001.asm): grass, demanded grip against the tyres', the

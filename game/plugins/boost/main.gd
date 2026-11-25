@@ -196,9 +196,9 @@ func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
 	if car.crash_state != 0:
 		_drop_pending(s)
 		return
-	var unit := 2 if car.state.fps == 10 else 1
+	var unit := _unit(car)
 	_jump_tick(s, car, unit)
-	var tile := _flip_tile(race, car)
+	var tile := _flip_anchor(race, car)
 	if tile != s.flip_tile:
 		if s.flip_tile >= 0 and s.inverted:
 			s.flip_due = CLEAN
@@ -285,7 +285,7 @@ func _speed(car: CarSim, input: int, original: Callable) -> void:
 		return
 	if car.surface_whl[2] + car.surface_whl[3] == 0:
 		return
-	var unit := 2 if car.state.fps == 10 else 1
+	var unit := _unit(car)
 	var base := car.speed
 	if (input & 3) != CarSim.INPUT_BRAKE:
 		base = maxi(base, before)
@@ -324,8 +324,13 @@ func _car_push(data: CarData) -> int:
 	return maxi(1, d * int(get_option("strength")) / 100)
 
 
-## Anchor-tile key of the loop or corkscrew under the body, else -1.
-func _flip_tile(race: Race, car: CarSim) -> int:
+## Ticks the original runs per tick of this frame rate.
+static func _unit(car: CarSim) -> int:
+	return 2 if car.state.fps == 10 else 1
+
+
+## Anchor-tile key of the FLIP_ELEMENTS piece under the body, else -1.
+func _flip_anchor(race: Race, car: CarSim) -> int:
 	var map := race.map
 	if map == null:
 		return -1
@@ -497,11 +502,7 @@ func _rumble(seat: int, on: bool) -> void:
 		_rumbled[seat] = -1
 
 
-## Seat 1's controllers are those whose race_accelerate is routed away.
 func _seat_devices(seat: int) -> Array[int]:
 	var out: Array[int] = []
-	for d in Input.get_connected_joypads():
-		var second: bool = game.input.routed_action("joy%d" % d, "race_accelerate") != "race_accelerate"
-		if second == (seat == 1):
-			out.append(d)
+	out.assign(game.controllers.seat_devices(seat))
 	return out

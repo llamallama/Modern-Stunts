@@ -53,11 +53,11 @@ void fragment() {
 	int side = left ? 0 : 1;
 	if (!left && !right) {
 		COLOR = vec4(0.0);
-	} else if (mode == 3) {
+	} else if (mode == MODE_FULL_BLACK_BARS) {
 		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
-	} else if (mode == 2) {
+	} else if (mode == MODE_BLACK_BARS) {
 		COLOR = vec4(0.0, 0.0, 0.0, at(left ? 0 : 319, row).a < 0.5 ? 0.0 : 1.0);
-	} else if (mode == 1) {
+	} else if (mode == MODE_REPEAT_EDGES) {
 		vec4 c = at(left ? 0 : 319, row);
 		COLOR = c.a < 0.5 ? vec4(0.0) : vec4(c.rgb, 1.0);
 	} else {
@@ -68,9 +68,9 @@ void fragment() {
 			float width = left ? rect.x : size.x - rect.x - rect.z;
 			float t = clamp((left ? rect.x - p.x : p.x - rect.x - rect.z) / width, 0.0, 1.0);
 			vec3 target = base.rgb * darker;
-			if (fade == 1) {
+			if (fade == FADE_BLACK) {
 				target = vec3(0.0);
-			} else if (fade == 2) {
+			} else if (fade == FADE_OPPOSITE_EDGE) {
 				vec4 other = edge(1 - side, row);
 				if (other.a >= 0.5) {
 					target = other.rgb;
@@ -164,9 +164,19 @@ static func _track_view(node: Node) -> TrackView:
 	return node as TrackView
 
 
+## The shader's names for the numbers in MODES and FADES.
+static func _constants() -> String:
+	var code := ""
+	for table: Dictionary in [MODES, FADES]:
+		var prefix := "MODE_" if table == MODES else "FADE_"
+		for label: String in table:
+			code += "const int %s%s = %d;\n" % [prefix, label.to_upper().replace(" ", "_"), table[label]]
+	return code
+
+
 func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	var shader := Shader.new()
-	shader.code = SHADER
+	shader.code = SHADER.replace("shader_type canvas_item;\n", "shader_type canvas_item;\n" + _constants())
 	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
 		palette.set_pixel(i, 0, view.data.palette[i])
