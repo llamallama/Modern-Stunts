@@ -64,13 +64,8 @@ static func repaint(bytes: PackedByteArray, fn: Callable) -> Dictionary:
 	return {"bytes": out, "changed": changed}
 
 
-## {bytes, changed}: materials of `map` (old -> new) changed on `part`'s
-## primitives, in paint job `paint` (-1: every one).
-static func recolor(bytes: PackedByteArray, map: Dictionary, part := "paint", paint := -1) -> Dictionary:
-	return repaint(bytes, recolor_fn(map, part, paint))
-
-
-## recolor's change as a repaint Callable (StuntsPlugin.repaint_car).
+## Materials of `map` (old -> new) changed on `part`'s primitives, in paint job
+## `paint` (-1: every one), as a repaint Callable (StuntsPlugin.recolor_car).
 static func recolor_fn(map: Dictionary, part := "paint", paint := -1) -> Callable:
 	return func(prim: Dictionary) -> PackedByteArray:
 		var mats: PackedByteArray = (prim["materials"] as PackedByteArray).duplicate()

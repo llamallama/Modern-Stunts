@@ -326,11 +326,7 @@ func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
 	var owner := _entry_owner(entry, key)
 	if owner.is_empty():
 		return (entry[key] as Callable).callv(args)
-	var was := PluginHost.acting
-	PluginHost.acting = owner
-	var out: Variant = (entry[key] as Callable).callv(args)
-	PluginHost.acting = was
-	return out
+	return PluginHost.call_as(owner, entry[key] as Callable, args)
 
 
 ## entry_call's, `key`'s callable awaited (an entry's run).
