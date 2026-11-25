@@ -25,7 +25,6 @@ var passes := 0  # wheel passes the last tick took (5: gave up, the "5 passes" c
 ## Set when a stopped car used a wheel's stored angle (var_140someWhlData),
 ## the original stores only while moving: a stack leftover otherwise.
 var stale_angle_used := false
-var debug := false  # test_physics_diff.gd: print the wheel passes of this tick
 
 # Per tick working state.
 var _wp: Array[Vector3] = []  # vecl_1C0, wheel positions in 1/64 units
@@ -311,8 +310,6 @@ func _wheel_pass(i: int) -> bool:
 	var hit := _probe(pos, Vector3i(whl1[i]))
 	s.surface_whl[i] = hit.surface
 	var ip := _height(hit, pos)  # loc_15257
-	if debug:
-		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
 		if s.plugins == null:
 			if _wall(hit, i):
@@ -350,8 +347,6 @@ func _wheel_pass(i: int) -> bool:
 		var inverse := Mat14.transpose(p.matrix)
 		var old_rel := _imul(inverse, Vector3(_w(_wprev[i])) - origin)
 		var new_rel := _imul(inverse, Vector3(_w(_wp[i])) - origin)
-		if debug:
-			print("  port below: wheel %d old_rel %s new_rel %s wp %s wprev %s" % [i, old_rel, new_rel, _wp[i], _wprev[i]])
 		if _speed_scaled == 0:
 			stale_angle_used = true
 		var penalty := false
@@ -391,8 +386,6 @@ func _wheel_pass(i: int) -> bool:
 				_push_out(i, hit, penalty)
 			else:
 				s.plugins.push_out.call(self, i, hit, penalty)
-		if debug:
-			print("  port after: wheel %d wp %s" % [i, _wp[i]])
 		if sim.plugins == null:
 			_land(i)
 		else:
@@ -518,8 +511,6 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		slide.x = -slide.x
 	var wall_mat := Mat14.rot_zxy(-rot_z, -rot_x, wall_dir, 0)
 	var push := Mat14.mul_vector(slide, wall_mat)
-	if debug:
-		print("  port wall: wheel %d c %s n %s swapped %s f2 %d f4 %d speed %d slide %s dir %d push %s orient %d start %d,%d" % [i, c, n, swapped, f2, f4, speed, slide, wall_dir, push, hit.wall_orientation, start_x, start_z])
 	var angle := (s.heading_units - wall_dir) & 0x3FF
 	var negative := false
 	if angle > 0x100:

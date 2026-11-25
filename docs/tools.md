@@ -423,8 +423,6 @@ while the player waits at the start.
 - `FPS`: the race's frames per second, default 20.
 - `RPL=FILE`: a replay's drive instead, as a path or a name in the game folder. It compares the
   player's `update_car_speed`, `upd_statef20_from_steer_input` and `update_grip`.
-- `DEBUG_AT="opp 1 alone t1338"`, or `"rpl t340"`: on that tick, prints the original's path
-  through `update_player_state`, its wheel and plane data, and the port's wheel debug lines.
 
 ### game/tools/test_physics_diff.gd
 
@@ -449,10 +447,6 @@ below choose other drives.
   `SPEED` in mph, default 60. The default `LANES` is `0,-150,150,-300,300,-450,450`.
 - `TERRAIN=all|N`: the same for terrain ids, each under every item in `TERRAIN_ITEMS`, default
   `0,4,5`.
-- `DBGTICK=N`, with `EXTRA`, `ELEMENTS` or `TERRAIN`: prints the port's wheel debug lines on that
-  tick.
-- `TRACE=1`: prints the original's path through the routine at the first difference.
-  `WATCH="label:off,off;..."` also logs local words, as bp offsets, at those labels.
 
 ### game/tools/test_plugins.gd
 
