@@ -134,5 +134,5 @@ static func load_h3d_shape(dir: String, id: String, name: String, classic: Stunt
 			var length := data.decode_u32(rec + 8)
 			if offset + length > data.size():
 				return null
-			return StuntsShape.parse_h3d(data.slice(offset, offset + length), classic, scale, 0.0 if name == "car0" else -6.0)
+			return StuntsShape.parse_h3d(data.slice(offset, offset + length), classic, scale, StuntsShape.H3D_SHOWROOM_GROUND if name == "car0" else StuntsShape.H3D_RACE_GROUND)
 	return null

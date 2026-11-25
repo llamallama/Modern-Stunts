@@ -271,7 +271,7 @@ func _stand_still() -> void:
 func stand_at_start(lift := 0) -> void:
 	if track_map == null:
 		return
-	stand_at(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0, lift)
+	stand_at(track_map.start_height(), lift)
 
 
 ## init_carstate_from_simd's height: wheels at `height` (world units), the body

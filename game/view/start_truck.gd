@@ -38,7 +38,7 @@ func build(parent: Node3D, data: StuntsData, race: Race, meshes: ShapeMesh) -> v
 	var z := (((29 - tile.y) << 10) + 0x200
 			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(side), 0x24)
 			+ BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + 0x200), 0x1B6))
-	var hill := TrackMap.PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	var hill := race.map.start_height()
 	node.position = Vector3(x, hill, -z) * ShapeMesh.SCALE
 	node.rotation.y = -TAU * float(angle) / 1024.0
 

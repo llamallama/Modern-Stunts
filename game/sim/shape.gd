@@ -10,13 +10,17 @@ const PRIM_WHEEL := 12
 const PRIM_FLAG_TWOSIDED := 1
 const PRIM_FLAG_ZBIAS := 2
 
+## Chocolate's shape3d_mesh.c: the H3D ground of car0 and of the race shapes.
+const H3D_SHOWROOM_GROUND := 0.0
+const H3D_RACE_GROUND := -6.0
+
 var verts := PackedVector3Array()
 var num_paints := 0
 ## For an H3D car: its 3SH shape, whose wheel vertices the physics and
 ## steering drive, and the H3D scaling (see `parse_h3d`).
 var classic: StuntsShape = null
 var h3d_scale := 1.0
-var h3d_ground := -6.0
+var h3d_ground := H3D_RACE_GROUND
 ## {type, flags, materials, indices, cull1, cull2 (view sector masks)}
 var prims: Array[Dictionary] = []
 
@@ -67,8 +71,8 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 	return s
 
 
-## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is -6
-## for the racing shapes, 0 for car0.
+## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is
+## H3D_RACE_GROUND for the racing shapes, H3D_SHOWROOM_GROUND for car0.
 static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float, ground: float) -> StuntsShape:
 	if data.size() < 8 or classic == null or classic.verts.size() < 32:
 		return null

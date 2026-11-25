@@ -50,6 +50,11 @@ func _init() -> void:
 	for name: String in ARCHIVES:
 		archives.append(FileAccess.get_file_as_bytes(dir + name))
 	for raw in packed:
+		_cases += 1
+		if not _same_prefix(raw):
+			print("FAIL Pack and PackLayout differ on a game file")
+			_bad += 1
+	for raw in packed:
 		var huge := raw.duplicate()
 		var at := 4 if huge[0] & 0x80 else 0  # the first pass's own 24-bit size
 		huge[at + 1] = 0xFF
@@ -166,16 +171,16 @@ func _readers3_cases() -> void:
 	var one := _plain_rle(Pack.MAX_SIZE)
 	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
 	_cases += 1
-	if Pack.unpack(one).size() != Pack.MAX_SIZE or PackLayout.unpack_with_tail(one, 0).size() < Pack.MAX_SIZE:
+	if Pack.unpack(one).size() != Pack.MAX_SIZE or not _same_prefix(one):
 		print("FAIL Pack: one plain RLE pass of 640 KB is refused")
 		_bad += 1
 	_cases += 1
-	if Pack.unpack(two).size() != Pack.MAX_SIZE - 24 or PackLayout.unpack_with_tail(two, 0).size() < Pack.MAX_SIZE - 24:
+	if Pack.unpack(two).size() != Pack.MAX_SIZE - 24 or not _same_prefix(two):
 		print("FAIL Pack: two RLE passes at 640 KB are refused")
 		_bad += 1
 	var small := _nested_passes(5, 1000)
 	_cases += 1
-	if Pack.unpack(small).size() != 1000 or PackLayout.unpack_with_tail(small, 0).size() < 1000:
+	if Pack.unpack(small).size() != 1000 or not _same_prefix(small):
 		print("FAIL Pack: five small nested passes do not unpack")
 		_bad += 1
 	var crack := WindscreenCrack.new()
@@ -675,6 +680,13 @@ func _timed(reader: String, what: String, fn: Callable, limit_ms := 1000) -> voi
 	if Time.get_ticks_msec() - start > limit_ms:
 		print("FAIL %s, %s: over %d ms" % [reader, what, limit_ms])
 		_bad += 1
+
+
+## True when PackLayout's output starts with the bytes Pack unpacks.
+func _same_prefix(raw: PackedByteArray) -> bool:
+	var plain := Pack.unpack(raw)
+	var laid := PackLayout.unpack_with_tail(raw, 0)
+	return not plain.is_empty() and laid.size() >= plain.size() and laid.slice(0, plain.size()) == plain
 
 
 ## A sequence count byte of 1 repeats 256 times in the asm: both decoders agree.

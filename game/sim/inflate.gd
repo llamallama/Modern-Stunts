@@ -10,19 +10,19 @@ const DIST_BASE: Array[int] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 
 const DIST_EXTRA: Array[int] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
 const CODE_ORDER: Array[int] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
-var _in := PackedByteArray()
-var _at := 0
-var _buf := 0
-var _cnt := 0
-var _ok := true
-var _fixed_tables: Array = []
-
 ## Codes up to this many bits decode with one lookup, longer with two.
 const FAST_BITS := 9
 const MASK := (1 << FAST_BITS) - 1
 const LINK := 1 << 30
 ## A block of zlib's holds at least 16383 bytes, bar the last: this is looser.
 const BLOCK_BYTES := 4096
+
+var _in := PackedByteArray()
+var _at := 0
+var _buf := 0
+var _cnt := 0
+var _ok := true
+var _fixed_tables: Array = []
 
 
 ## The stream's `size` bytes of output, or an empty array when it is damaged,
@@ -264,19 +264,9 @@ func _codes(out: PackedByteArray, from: int, lit: PackedInt32Array, dist: Packed
 	var o := from
 	var cap := out.size()
 	while true:
-		while _cnt < 15 and _at < _in.size():
-			_buf |= _in[_at] << _cnt
-			_at += 1
-			_cnt += 8
-		var hit := lit[_buf & MASK]
-		if hit & LINK != 0:
-			hit = lit[(hit & 0xFFFF) + ((_buf >> FAST_BITS) & ((1 << ((hit >> 16) & 15)) - 1))]
-		var len := hit >> 16
-		if hit == 0 or len > _cnt:
+		var sym := _decode(lit)
+		if sym < 0:
 			return -1
-		_buf >>= len
-		_cnt -= len
-		var sym := hit & 0xFFFF
 		if sym < 256:
 			if o >= cap:
 				return -1

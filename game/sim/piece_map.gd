@@ -3,8 +3,8 @@ extends RefCounted
 ## A race's plugin pieces (docs/plugins/track-pieces.md), null without any: the
 ## asm runs on each stand-in, then the piece's callables change the results.
 
-const SIZE := 30
-const TILE := 1024
+const SIZE := Track.SIZE
+const TILE := TrackMap.TILE
 
 ## Per tile (row * SIZE + col, row 0 southmost): 0 none, else 1 + placed index.
 var tiles := PackedInt32Array()
@@ -28,11 +28,7 @@ static func create(registry: TrackRegistry, track: Track) -> PieceMap:
 		var span := int(spec["span"])
 		if (span & 2 and col >= SIZE - 1) or (span & 1 and row < 1):
 			continue
-		var center := Vector2i(col * TILE + TILE / 2, row * TILE + TILE / 2)
-		if span & 1:
-			center.y = row * TILE
-		if span & 2:
-			center.x = (col + 1) * TILE
+		var center := TrackMap.span_centre(col, row, span)
 		var tile := {"plugin": spec["plugin"], "piece": spec["name"], "stand_in": spec["stand_in"], "col": col, "row": row, "span": span, "center": center}
 		tile.make_read_only()
 		m.placed.append({"spec": spec, "tile": tile})

@@ -3,7 +3,7 @@ extends RefCounted
 ## A track as the original sees it: track_setup and build_track_object in BtoVm.
 ## Original coordinates (+Z north); row is Z >> 10, `terrain` rows reversed.
 
-const SIZE := 30
+const SIZE := Track.SIZE
 const TILE := 1024
 
 # Surface types (the original's numbering).
@@ -139,7 +139,7 @@ func _read_path() -> void:
 			"next": vm.path_link("td01_track_file_cpy", i),
 			"fork": vm.path_link("td02_penalty_related", i),
 			"tiles": Rect2i(col, row - 1 if span & 1 else row, 2 if span & 2 else 1, 2 if span & 1 else 1),
-			"centre": _element_at(col, row)[1],
+			"centre": element_at(col, row)[1],
 		}
 		piece.make_read_only()
 		path.append(piece)
@@ -222,14 +222,9 @@ func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 
 
 ## The element id on a tile (0 if none) and the centre its coordinates are
-## relative to: [id, Vector2 centre] (_element_at).
+## relative to: [id, Vector2 centre]. Fillers resolve to their anchor;
+## multi-tile elements centre on the shared corner.
 func element_at(col: int, row: int) -> Array:
-	return _element_at(col, row)
-
-
-## Fillers resolve to their anchor; multi-tile elements centre on the shared
-## corner.
-func _element_at(col: int, row: int) -> Array:
 	var id := item_at(col, row)
 	var acol := col
 	var arow := row
@@ -244,14 +239,25 @@ func _element_at(col: int, row: int) -> Array:
 	if id >= 0xFD:
 		id = item_at(acol, arow) if acol >= 0 and arow < SIZE else 0
 	if id == 0 or id >= TrackObjects.TABLE.size():
-		return [0, Vector2((col + 0.5) * TILE, (row + 0.5) * TILE)]
+		return [0, Vector2(span_centre(col, row, 0))]
 	var span: int = TrackObjects.TABLE[id][4]
-	var center := Vector2((acol + 0.5) * TILE, (arow + 0.5) * TILE)
+	return [id, Vector2(span_centre(acol, arow, span))]
+
+
+## The centre of an element anchored at (col, row): span bit 1 moves it to the
+## tile's south edge, bit 2 to its east edge.
+static func span_centre(col: int, row: int, span: int) -> Vector2i:
+	var centre := Vector2i(col * TILE + TILE / 2, row * TILE + TILE / 2)
 	if span & 1:
-		center.y = arow * TILE
+		centre.y = row * TILE
 	if span & 2:
-		center.x = (acol + 1) * TILE
-	return [id, center]
+		centre.x = (col + 1) * TILE
+	return centre
+
+
+## hillHeightConsts[hillFlag]: the start's ground height.
+func start_height() -> int:
+	return PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
 
 
 ## Start/finish elements and the heading of the road through them.
@@ -283,7 +289,7 @@ func gate_posts() -> Array[Vector3i]:
 	var angle := vm.get_var("track_angle")
 	var cx := (tile.x << 10) + 0x200
 	var cz := ((29 - tile.y) << 10) + 0x200
-	var y := PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	var y := start_height()
 	var posts: Array[Vector3i] = []
 	for side in [0x100, 0x300]:
 		posts.append(Vector3i(

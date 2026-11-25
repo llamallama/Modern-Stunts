@@ -302,7 +302,7 @@ func _run_elements(pre: ResFile) -> void:
 			# plus one lane aimed at every solid point of the element
 			var all_lanes := lanes.duplicate()
 			var probe_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-			var probe_center: Vector2 = probe_map._element_at(14, 14)[1]
+			var probe_center: Vector2 = probe_map.element_at(14, 14)[1]
 			for tile in [Vector2i(14, 14), Vector2i(14, 13), Vector2i(15, 14), Vector2i(15, 13)]:
 				for o in probe_map.objects_near(tile.x, 29 - tile.y):
 					var aimed := float(roundi((Vector2(o.x, o.z) - probe_center).dot(perp)))
@@ -310,7 +310,7 @@ func _run_elements(pre: ResFile) -> void:
 						all_lanes.append(aimed)
 			for lane in all_lanes:
 				var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-				var center: Vector2 = map._element_at(14, 14)[1]
+				var center: Vector2 = map.element_at(14, 14)[1]
 				var start: Vector2 = center - fwd * 1300.0 + perp * lane
 				_begin(map, Vector3(start.x, 0, start.y - CarSim.Z_OFFSET), h)
 				_context = "%d %s terrain %d q%d lane %d" % [id, obj[0], config[1], quarter, int(lane)]
