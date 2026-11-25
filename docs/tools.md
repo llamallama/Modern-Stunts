@@ -464,5 +464,5 @@ the 8086 rules, checks the opcode numbers against `BtoData.OPS`, and tests
 the native maths helpers against the original's code. It also scans the program for jumps on flags
 that the VM does not model.
 
-- `VM=native`: runs the instruction and jump checks in the C++ interpreter, and compares its
-  natives with those of BtoVm.
+- `VM=native`: runs the instruction and jump checks in the C++ interpreter, compares its
+  natives with those of BtoVm, and compares track probes through BtoVm and NativeTrack.
