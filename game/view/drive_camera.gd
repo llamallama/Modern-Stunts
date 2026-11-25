@@ -108,9 +108,9 @@ func key(code: String) -> void:
 				apply_view()
 
 
-## None on the direct way to a race, nor in a seat view.
+## None on the direct way to a race.
 func _plugin_cameras() -> Array[Dictionary]:
-	return _view.views.cameras if _view.views != null and _view.leader == null else ([] as Array[Dictionary])
+	return _view.views.cameras if _view.views != null else ([] as Array[Dictionary])
 
 
 ## A camera with replays false is out while a replay or the demo plays.

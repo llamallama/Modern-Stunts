@@ -766,9 +766,32 @@ func _check_stand_ins() -> void:
 	_expect(replay == ["1", "2", "3", "0", "1", "2"], "stand-ins: a replay's C and F keys %s" % [replay])
 	_expect(cam.plugin_camera_index("chase_cam.near") == -1, "stand-ins: a replay carries none in")
 	_check_ground(view)
+	_check_seat_cameras()
 	view.camera.free()
 	view.free()
 	await _off(info)
+
+
+## Player 2's seat view, in a race with two cars, cycles C to Near too.
+func _check_seat_cameras() -> void:
+	var leader := TrackView.new()
+	leader.race = _default_race(true)
+	var seat := TrackView.new()
+	seat.leader = leader
+	leader.follower = seat
+	seat.seat = 1
+	seat.race = leader.race
+	seat._own_rig = CameraRig.new()
+	seat._own_rig.source = leader.race.camera
+	seat.views = _game.views
+	seat.camera = Camera3D.new()
+	seat.drive_camera.set_mode(0)
+	seat.drive_camera.key("c")
+	var shown := seat.drive_camera.plugin_camera_id()
+	_expect(shown == "chase_cam.near", "seat view: C reaches Near (%s)" % shown)
+	seat.camera.free()
+	seat.free()
+	leader.free()
 
 
 ## The frame's ground on the first raised tile centre: the probe's height,

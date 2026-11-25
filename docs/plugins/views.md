@@ -134,6 +134,8 @@ func _helicopter(frame: Dictionary) -> Transform3D:
 
 The camera key (C) and the replay panel's camera button go through the cameras in this order: the
 original's modes 0, 1, 2 and 3, then the plugin cameras in the order added, then mode 0 again.
+A seat view offers the plugin cameras too. Both views can show one camera at once, so keep any
+state that lasts between pictures per `frame.seat`.
 
 The feature `camera_stand_ins` adds three keys. They set where a camera sits in that order, whether it
 shows in replays and whether it has its own dashboard switch:
@@ -480,6 +482,8 @@ opponent's car. It returns null when the race has no opponent. The seat view wor
   with the seat view's own camera, root and overlay. Of the other view hooks, only `camera_mode` sees
   the seat view, with `seat` 1. A plugin that draws in each view, such as a meter or the wide
   dashboard's sides, joins both `race_frame` and `seat_frame`.
+- It offers the plugin cameras on its camera keys. A camera's `place` then gets the seat view's
+  frame, with `seat` 1.
 - For what a view shows, view code reads `followed()`, `following_other()` and `rig` on the view.
 
 Set `view.shares_window = true` on a race view that shares the window. The replay panel then lies over

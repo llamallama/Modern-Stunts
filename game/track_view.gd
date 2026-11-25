@@ -823,7 +823,8 @@ func replay_restore(frame: int) -> void:
 	var dash := race.camera.dashboard_on
 	var follow := race.state.follow_opponent
 	var plugin_camera := drive_camera.plugin_camera
-	var second := [follower.rig.mode, follower.rig.dashboard_on, follower._follow_other] if follower != null else []
+	var second := [follower.rig.mode, follower.rig.dashboard_on, follower._follow_other,
+		follower.drive_camera.plugin_camera] if follower != null else []
 	var from := race.state.game_frame
 	race.restore_gamestate(frame, func() -> void: _reset_car(false, false))
 	if follower != null:
@@ -831,6 +832,8 @@ func replay_restore(frame: int) -> void:
 		follower.rig.dashboard_on = second[1]
 		follower._follow_other = second[2]
 		follower.drive_camera.set_mode(second[0])
+		if second[3] >= 0:
+			follower.drive_camera.set_plugin_camera(second[3])
 	_sounds_tick = -1
 	race.camera.mode = mode
 	race.camera.dashboard_on = dash
@@ -879,6 +882,8 @@ func enter_replay() -> void:
 	replay_target = race.state.game_frame
 	replay_ended = false
 	drive_camera.replay_started()
+	if follower != null:
+		follower.drive_camera.replay_started()
 	replay_redraw = true
 
 
