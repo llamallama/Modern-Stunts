@@ -172,7 +172,7 @@ func _menu_file(base: String) -> String:
 
 ## The folder's MP3 and Ogg files, sorted by name as people number them.
 func _music_in(folder: String) -> PackedStringArray:
-	var names := Array(DirAccess.get_files_at(folder)).filter(
+	var names := Array(PluginHost.files_at(folder)).filter(
 		func(f: String) -> bool: return f.get_extension().to_lower() in EXTENSIONS)
 	names.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
 	return PackedStringArray(names.map(func(f: String) -> String: return folder.path_join(f)))

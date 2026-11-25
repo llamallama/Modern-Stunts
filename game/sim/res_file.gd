@@ -9,11 +9,20 @@ var chunks := {}
 static func load_file(path: String) -> ResFile:
 	if GameFiles.covers(path):
 		return GameFiles.load_res(path)
-	var raw := FileAccess.get_file_as_bytes(path)
+	var raw := read_capped(path, Pack.MAX_SIZE)
 	if raw.is_empty():
-		push_error("Cannot read %s" % path)
+		push_warning("Cannot read %s" % path)
 		return null
 	return from_bytes(raw)
+
+
+## The file's bytes, empty when it is missing, unreadable or longer than
+## `limit`: the length is checked before anything is read, and nothing logs.
+static func read_capped(path: String, limit: int) -> PackedByteArray:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() > limit:
+		return PackedByteArray()
+	return f.get_buffer(f.get_length())
 
 
 ## The chunks as a plain, unpacked archive, in their order.
@@ -71,8 +80,19 @@ static func parse(data: PackedByteArray) -> ResFile:
 			upper[sorted[i]] = above
 			above = sorted[i]
 	var res := ResFile.new()
+	var copied := 0
+	var budget := 2 * data.size() + 0x100000  # chunks sharing an offset overlap
 	for i in count:
 		var start: int = offsets[i]
 		if not res.chunks.has(ids[i]):  # the first of a repeated id, as the asm
-			res.chunks[ids[i]] = data.slice(dataoffset + start, dataoffset + upper[start])
+			var from := dataoffset + start
+			var to := mini(dataoffset + upper[start], data.size())
+			if from > dataoffset + upper[start] or from > data.size():  # past the stated or real end
+				push_warning("ResFile: chunk %s lies outside the archive; refused." % ids[i])
+				return null
+			var chunk := data.slice(from, to)
+			copied += chunk.size()
+			if copied > budget:
+				return null
+			res.chunks[ids[i]] = chunk
 	return res

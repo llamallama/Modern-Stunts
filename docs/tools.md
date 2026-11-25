@@ -363,6 +363,13 @@ case before it runs, so after a hang the last case printed is the one that hung.
 - `CASES`: the random buffers per reader, default 200.
 - `SEED`: the random seed, default 1.
 
+### game/tools/test_attacks.gd
+
+Builds hostile files in a temporary folder and checks that the game refuses each one with a
+message and no error. The files are plugin manifests and archives, packed game files and
+sidecars too big to read, symbolic links where the game saves, oversized sound files, a driver
+stuck in a loop, and a recording that sets output flags.
+
 ### game/tools/test_camera_diff.gd
 
 Runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`, and

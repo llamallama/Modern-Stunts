@@ -206,16 +206,11 @@ func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: S
 	draw_button(wnd, font, Menus.text(_misc, "bco"), BUTTONS_X1[4] + 1, BUTTONS_Y1[4] + 1, 0x56, 0x10, LIGHT, DARK, FACE, 0)
 	if car != null:
 		_draw_curve(wnd, car)
-	var line := ""
 	var y := 0x74
-	for c in description:
-		if c == "]":
-			if line != "":
-				wnd.text(_fontn, line, 0x58, y, 0)
-			line = ""
-			y += _fontn.height()
-		else:
-			line += c
+	for line in Menus.bracket_lines(description):
+		if line != "":
+			wnd.text(_fontn, line, 0x58, y, 0)
+		y += _fontn.height()
 
 
 func _transmission_button(bitmap: Bitmap8, config: Dictionary) -> void:

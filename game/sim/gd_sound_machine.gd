@@ -47,6 +47,14 @@ func set_file_loader(loader: Callable) -> void:
 	vm.file_loader = func(name: String) -> PackedByteArray: return loader.call(name, false)
 
 
+func set_max_steps(steps: int) -> void:
+	vm.max_steps = steps
+
+
+func stopped() -> bool:
+	return vm.stopped
+
+
 func call_proc(entry: int, args: PackedInt32Array) -> void:
 	vm.call_at(entry, Array(args))
 

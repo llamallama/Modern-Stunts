@@ -23,9 +23,9 @@ const SIDECAR_FORMAT := 2
 
 
 static func load_file(path: String) -> Track:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, FILE_SIZE)
 	if bytes.size() != FILE_SIZE:
-		push_error("%s: expected %d bytes, got %d" % [path, FILE_SIZE, bytes.size()])
+		push_warning("%s: not a track (%d bytes needed)" % [path, FILE_SIZE])
 		return null
 	var track := from_bytes(bytes)
 	track.read_sidecar(path)
@@ -134,6 +134,8 @@ func write_sidecar(path: String) -> int:
 	var old := find_sidecar(path)
 	if pieces.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
+	if SafeWrite.any_link([old, sidecar_path(path)]):
+		return ERR_FILE_NO_PERMISSION
 	var cfg := ConfigFile.new()
 	var value := pieces_value()
 	cfg.set_value("trx", "format", SIDECAR_FORMAT if not options.is_empty() else 1)

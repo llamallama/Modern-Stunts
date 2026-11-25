@@ -101,7 +101,7 @@ when its owner is switched off. It returns null without a stream. `game/plugins/
 ## The menu song
 
 The `menu_song` filter hook gets each menu song as `{song, voice, part, stream, volume_db}`.
-Return other names to play another song of the game files, such as a plugin's own `.KMS`. Or set
+Return other names to play another song of the game files, such as a plugin's own `.KMS`. A song file over 384 KB is refused with a warning. Or set
 `stream` to an AudioStream. It then plays looped in the card's place while the music is on, at
 `volume_db`, which is 0 by default:
 

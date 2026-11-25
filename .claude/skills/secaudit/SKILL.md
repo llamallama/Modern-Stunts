@@ -15,11 +15,10 @@ session's id).
 ## Diff mode
 
 `/secaudit diff BRANCH [DURATION TOKENS]` audits one branch before it merges
-into main. The merge hook in `.claude/hooks/code_review.py` denies
-`git merge BRANCH` on main while the branch's tip commit has no stamp, unless
-the merge changes no code. Run the mode yourself when the hook denies a
-merge, or before you ask the user to merge. Without DURATION and TOKENS, the
-limits are DIFF_LIMITS.
+into main. The git hook `.githooks/reference-transaction` refuses any update of main that
+brings in code while the branch's tip commit has no stamp. Run the mode
+yourself when the hook refuses a merge, or before you ask the user to merge. Without DURATION and TOKENS, the
+limits are 20 minutes and 5M tokens.
 
 1. Find the commits to audit. Walk `git rev-list BRANCH` from the tip for the
    newest commit with a stamp in `$(git rev-parse --git-common-dir)/secaudit/`.
@@ -35,7 +34,7 @@ limits are DIFF_LIMITS.
    adds a reader, fuzz it.
 4. Repeat until a review round finds nothing new. A fix commit moves the tip,
    so audit the fix commits in the next round.
-5. Run `python3 .claude/hooks/code_review.py --secaudit-passed BRANCH`, then
+5. Run `python3 .claude/scripts/secaudit_stamp.py --passed BRANCH`, then
    tell the user what the audit found and fixed.
 
 A later commit on the branch, such as a fix after a denied merge review,

@@ -61,12 +61,61 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 	}
 }
 
+// Mute and key off every OPL voice, then free every MIDI channel's notes,
+// pedal included; nothing else runs once the driver is stopped.
+void BtoCore::silence_ports() {
+	if (!port_out) {
+		return;
+	}
+	for (int group = 0; group < 3; group++) {
+		for (int op = 0; op < 6; op++) {
+			int offset = group * 8 + op;
+			port_out(0x388, 0x40 + offset);
+			port_out(0x389, 0x3F);
+			port_out(0x388, 0x80 + offset);
+			port_out(0x389, 0xFF);
+		}
+	}
+	for (int reg = 0xB0; reg <= 0xB8; reg++) {
+		port_out(0x388, reg);
+		port_out(0x389, 0);
+	}
+	port_out(0x388, 0xBD);
+	port_out(0x389, 0);
+	for (int ch = 0; ch < 16; ch++) {
+		for (int controller : {0x40, 0x7B, 0x78}) {
+			port_out(0x330, 0xB0 | ch);
+			port_out(0x330, controller);
+			port_out(0x330, 0);
+		}
+	}
+}
+
+void BtoCore::stop_driver(const std::string &why) {
+	if (stopped) {
+		return;
+	}
+	stopped = true;
+	timer_callbacks.clear();
+	waiting = false;
+	pc = END;
+	silence_ports();
+	if (warn) {
+		warn("The sound driver " + why + " and was stopped: no more sound.");
+	}
+}
+
 void BtoCore::error(const std::string &text) {
 	if (running) {
 		if (faulted) {
 			return;
 		}
 		faulted = true;
+	}
+	if (stop_on_cap) {  // the sound driver: a fault stops it, as the cap does
+		std::string file = last_file.empty() ? "" : " on " + last_file;
+		stop_driver("failed (" + text + ")" + file);
+		return;
 	}
 	if (report) {
 		report(text);
@@ -293,6 +342,9 @@ void BtoCore::shift(int op, const BtoIns &ins) {
 // --- running ---
 
 void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	if (waiting) {
 		finish_waits();  // its stack is where this call's goes
 	}
@@ -317,6 +369,9 @@ int64_t BtoCore::r32u(int64_t a) {
 }
 
 void BtoCore::timer_tick() {
+	if (stopped) {
+		return;
+	}
 	if (counter_at >= 0) {  // unset until set_timer_symbols
 		int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
 		w16(counter_at, count & 0xFFFF);
@@ -332,7 +387,7 @@ void BtoCore::timer_tick() {
 }
 
 void BtoCore::resume() {
-	if (!waiting) {
+	if (!waiting || stopped) {
 		return;
 	}
 	for (int i = 0; i < 8; i++) {
@@ -380,6 +435,9 @@ void BtoCore::pause_if_blocked() {
 }
 
 void BtoCore::call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	for (int64_t &r : regs) {
 		r = 0;
 	}
@@ -531,6 +589,7 @@ int64_t BtoCore::load_file(const std::string &name, bool packed) {
 	if (bytes.empty()) {
 		return 0;
 	}
+	last_file = name;
 	int64_t segment = heap;
 	std::string up = upper(name);
 	if (up.size() >= 4 && up.compare(up.size() - 4, 4, ".DRV") == 0) {
@@ -704,8 +763,12 @@ void BtoCore::run() {
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
 	while (pc != END && !blocked && !faulted) {
-		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
-			error("original routine did not finish");
+		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 12 million
+			if (stop_on_cap) {
+				stop_driver("ran too long");
+			} else {
+				error("original routine did not finish");
+			}
 			return;
 		}
 		if (pc < 0 || pc >= size) {

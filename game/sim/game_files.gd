@@ -95,7 +95,24 @@ static func read(path: String) -> PackedByteArray:
 				return _bytes(src)
 		if has_chunks(path):
 			return PackedByteArray()
-	return FileAccess.get_file_as_bytes(path)
+	return ResFile.read_capped(path, Pack.MAX_SIZE)
+
+
+## The byte length `read` would return, without reading the file.
+static func size_of(path: String) -> int:
+	var src: Variant = path
+	if covers(path):
+		src = null
+		for level in _levels():
+			src = _whole(level, path)
+			if src != null:
+				break
+		if src == null:
+			return 0
+	if src is PackedByteArray:
+		return (src as PackedByteArray).size()
+	var f := FileAccess.open(str(src), FileAccess.READ)
+	return f.get_length() if f != null else 0
 
 
 ## Some level has single chunks of the file.
@@ -234,9 +251,7 @@ static func load_res(path: String) -> ResFile:
 			break
 	if not overlay:
 		if res == null and (base < 0 or _bytes(_whole(levels[base], path)).is_empty()):
-			if base < 0:
-				FileAccess.get_file_as_bytes(path)  # the error a plain read gives
-			push_error("Cannot read %s" % path)
+			push_warning("Cannot read %s" % path)
 		return res
 	if res == null:
 		res = ResFile.new()
@@ -258,14 +273,15 @@ static func load_res(path: String) -> ResFile:
 ## Plugin `owner`'s folder `dir` as a layer; a subfolder named after a file
 ## holds its chunks. Returns the number of files and chunks.
 static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
-	if not DirAccess.dir_exists_absolute(dir):
+	dir = dir.simplify_path()
+	if dir.trim_prefix("res://").split("/").has("..") or not DirAccess.dir_exists_absolute(dir):
 		push_warning("[%s] no data folder %s." % [owner.id, dir])
 		return 0
 	var layer := Layer.new()
 	layer.owner = owner
 	layer.dir = dir
 	var count := 0
-	var files := Array(DirAccess.get_files_at(dir))
+	var files := Array(PluginHost.files_at(dir))
 	files.sort()
 	for f: String in files:
 		layer.files[layer.key(f)] = dir.path_join(f)
@@ -275,7 +291,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		var chunk_files := Array(DirAccess.get_files_at(dir.path_join(folder)))
+		var chunk_files := Array(PluginHost.files_at(dir.path_join(folder)))
 		chunk_files.sort()
 		for f: String in chunk_files:
 			var stem := f.get_slice(".", 0)
@@ -363,7 +379,7 @@ static func _chunks(level: Variant, path: String) -> Dictionary:
 
 static func _bytes(src: Variant) -> PackedByteArray:
 	return (src as PackedByteArray).duplicate() if src is PackedByteArray \
-			else FileAccess.get_file_as_bytes(str(src))
+			else ResFile.read_capped(str(src), Pack.MAX_SIZE)
 
 
 static func _memory_layer(owner: PluginInfo) -> Layer:
