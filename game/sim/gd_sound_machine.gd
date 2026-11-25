@@ -7,12 +7,16 @@ extends RefCounted
 const TIMER_HZ := 1193182.0 / 11977.0
 const OPL_PORT := 0x388
 const MPU_PORT := 0x330
-const MT32_RATE := 32000  # NativeSound.MT32_RATE
+## Munt's MT-32 output rate (its coarse analog mode).
+const MT32_RATE := 32000
+## The stream's rate when no card is set up.
+const FALLBACK_RATE := 49716
 
 var vm := BtoVm.new()
 var opl: Object  # Opl2
 var _latch := 0
 var _owed := 0.0  # samples to make before the next timer tick
+var _ticks_owed := 0.0  # advance_timer's fraction of a tick
 var _lock := Mutex.new()
 var _produced := 0
 var _logging := false
@@ -98,6 +102,19 @@ func remove_timer_callback(offset: int, segment: int) -> void:
 ## BtoVm.timer_waits: on while samples are made.
 func set_timer_waits(on: bool) -> void:
 	vm.timer_waits = on
+
+
+## No stream is pulled: only render() makes samples.
+func is_pulled() -> bool:
+	return false
+
+
+## Moves the timer on by `seconds`, as render() does by the samples it makes.
+func advance_timer(seconds: float) -> void:
+	_ticks_owed += seconds * TIMER_HZ
+	while _ticks_owed >= 1.0:
+		vm.timer_tick()
+		_ticks_owed -= 1.0
 
 
 func is_waiting() -> bool:

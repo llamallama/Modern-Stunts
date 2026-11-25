@@ -235,6 +235,8 @@ segment at its real offsets.
 - The AdLib driver is restunts' `AD15.DRV`. The MT-32 driver is the game folder's `MT15.DRV`, from
   `STUNTS_DIR`. `tools/drv_listing.py` disassembles both. `gen_bto.py` adds one instruction to
   the MT-32 driver's entry 21h, the older driver's reload of `es:bx`, so crash sounds are not muted.
+- The code segment in the data image's far pointers is `CODE_SEG`, read from `game/sim/bto_vm.gd`.
+  GDScript is the one source of the interpreter's constants. The C++ core receives them at load.
 - `ALL_ERRORS=1`: lists every routine that does not translate, instead of stopping at the first.
 
 ### tools/gen_track_objects.py
@@ -379,7 +381,9 @@ last case printed is the one that hung.
 Builds hostile files in a temporary folder and checks that the game refuses each one with a
 message and no error. The files are plugin manifests and archives, packed game files and
 sidecars too big to read, symbolic links where the game saves, oversized sound files, a driver
-stuck in a loop, and a recording that sets output flags.
+stuck in a loop, and a recording that sets output flags. It also plays songs on both sound
+machines and checks that they write the same card ports, and that a song's fade ends by the frame
+clock.
 
 ### game/tools/test_camera_diff.gd
 

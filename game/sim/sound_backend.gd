@@ -75,6 +75,12 @@ func finish_waits() -> void:
 	pass
 
 
+## While busy(): moves the song fade's timer on by `seconds` of frame time when
+## nothing is pulling the stream (only the audio thread moves it otherwise).
+func advance_timer_if_idle(_seconds: float) -> void:
+	pass
+
+
 ## is_audioloaded
 func song_loaded() -> bool:
 	return false

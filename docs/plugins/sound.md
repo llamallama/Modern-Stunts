@@ -34,8 +34,10 @@ The game saves the pick. It makes a plugin's card after the plugins are loaded, 
 until then. When the plugin is switched off, the game goes back to its own card.
 
 A backend extends `SoundBackend` (`game/sim/sound_backend.gd`). It has `begin_race`, `tick` after
-each tick, `end_race`, `stream()` for the player, and the songs, effects and notes. A backend whose
-`ok` is false gives the AdLib.
+each tick, `end_race`, `stream()` for the player, and the songs, effects and notes. The menus wait
+for a song's fade while `busy()` is true, with no time limit, and call `advance_timer_if_idle(seconds)`
+each frame. A backend whose fade runs on the audio thread overrides it to move the fade on when
+nothing pulls its stream. A backend whose `ok` is false gives the AdLib.
 
 ## Sound events
 

@@ -70,7 +70,15 @@ def sha256(path):
 
 
 MT15_PATH = os.path.join(os.environ.get('STUNTS_DIR') or os.path.expanduser('~/Downloads/stunts'), 'MT15.DRV')
-CODE_SEG = 0xC0DE  # BtoVm.CODE_SEG
+
+
+def gd_const(script, name):
+    # GDScript is the one source of the interpreter's constants
+    text = open(os.path.join(root, 'game', 'sim', script)).read()
+    return int(re.search(r'^const %s := (0x[0-9A-Fa-f]+|\d+)' % name, text, re.M).group(1), 0)
+
+
+CODE_SEG = gd_const('bto_vm.gd', 'CODE_SEG')
 REG16 = ['ax', 'cx', 'dx', 'bx', 'sp', 'bp', 'si', 'di']
 REG8 = ['al', 'cl', 'dl', 'bl', 'ah', 'ch', 'dh', 'bh']
 NAMES = REG16 + REG8 + ['es', 'cs', 'ds', 'ss']

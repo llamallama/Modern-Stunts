@@ -209,15 +209,11 @@ func audio_unload() -> void:
 	if game.sound == null:
 		return
 	game.sound.stop_song()
-	# the fade takes ~1.5 s of the sound's own timer; without audio output to
-	# move it on, the rest passes at once after 3 seconds of frames
-	var waited := 0.0
+	# the fade takes ~1.5 s of the sound's own timer; the frame clock moves it
+	# on when no audio output does
 	while game.sound.busy():
-		if waited > 3.0:
-			game.sound.finish_waits()
-			break
 		await screen.frame()
-		waited += screen.get_process_delta_time()
+		game.sound.advance_timer_if_idle(screen.get_process_delta_time())
 
 
 ## is_audioloaded.

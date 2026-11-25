@@ -20,6 +20,8 @@ func _init() -> void:
 	_sprite_and_number_cases()
 	_driver_memory_cases()
 	_endless_song_cases()
+	_twin_song_cases()
+	_idle_fade_cases()
 	_silenced_chip_cases()
 	_refusal_cases()
 	_sidecar_and_size_cases()
@@ -1311,6 +1313,52 @@ func _endless_song_cases() -> void:
 		for tick in 10:
 			fine.render(500)
 		_check(g, "%s the original song and engine files still play" % kind, fine.ok and not fine._m.stopped())
+
+
+## Given the same songs, both sound machines write the same card ports at the
+## same samples, with an engine start and a song fade-out.
+func _twin_song_cases() -> void:
+	var g := "sound5"
+	if not ClassDB.class_exists("NativeSound"):
+		return
+	var data := OS.get_environment("STUNTS_DIR")
+	for song in [["skidtitl", "TITL"], ["skidslct", "SLCT"], ["skidvict", "VICT"]]:
+		var logs := {}
+		for kind in [Sound.GD, Sound.NATIVE]:
+			var sound := Sound.new(data, kind, true)
+			if not sound.ok:
+				continue
+			_start_engine(sound)
+			sound.play_song(song[0], "skidms", song[1])
+			for tick in 60:
+				sound.render(500)
+			sound.stop_song()
+			for tick in 40:
+				sound.render(500)
+			logs[kind] = sound.port_log()
+		_check(g, "%s plays on both machines" % song[0], logs.size() == 2 and logs[Sound.GD].size() > 0)
+		_check(g, "%s writes the same ports on both machines" % song[0], logs.size() == 2 and logs[Sound.GD] == logs[Sound.NATIVE])
+
+
+## With no audio thread pulling the stream, the frame clock ends a song's fade.
+func _idle_fade_cases() -> void:
+	var g := "sound6"
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var sound := Sound.new(OS.get_environment("STUNTS_DIR"), kind)
+		if not sound.ok:
+			continue
+		sound.play_song("skidtitl", "skidms", "TITL")
+		sound.started(null)  # as a playing stream sets it: the waits take time
+		sound.stop_song()
+		var frames := 0
+		while sound.busy() and frames < 600:
+			sound.advance_timer_if_idle(1.0 / 60.0)
+			frames += 1
+		_check(g, "%s the fade ends by the frame clock (%d frames)" % [kind, frames], frames > 0 and frames < 600)
+		_check(g, "%s the driver still runs" % kind, not sound._m.stopped())
 
 
 ## begin_race's engine setup, without a race.

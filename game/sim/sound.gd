@@ -6,7 +6,7 @@ extends SoundBackend
 const NATIVE := "native"
 const GD := "gd"
 
-var sample_rate := 49716
+var sample_rate := GdSoundMachine.FALLBACK_RATE
 var _m: Object  # NativeSound or GdSoundMachine
 ## audiodriverstring: "ad15" or "mt15".
 var driver := ""
@@ -390,6 +390,15 @@ func finish_waits() -> void:
 		return
 	_m.lock()
 	_m.finish_waits()
+	_m.unlock()
+
+
+func advance_timer_if_idle(seconds: float) -> void:
+	if not ok:
+		return
+	_m.lock()
+	if not _m.is_pulled():
+		_m.advance_timer(seconds)
 	_m.unlock()
 
 
