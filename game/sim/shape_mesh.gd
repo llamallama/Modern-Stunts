@@ -189,9 +189,10 @@ var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
 var _blend_material_cull := ShaderMaterial.new()
 var _car_line_material := ShaderMaterial.new()
-## Every drawing material -> [its vanilla shader code, surface], for set_shading.
+## Every drawing material -> [its vanilla shader code, DrawingShading.Kind].
 var _templates := {}
 var _stage := {}
+var _seat := 0
 
 
 func _init(data: StuntsData) -> void:
@@ -207,23 +208,25 @@ func _init(data: StuntsData) -> void:
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
 	var line := LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
-	_keep(_line_material, line, false)
+	_keep(_line_material, line, DrawingShading.Kind.LINES)
 	# the car's lines are one 320x200 pixel thick
-	_keep(_car_line_material, line, false)
+	_keep(_car_line_material, line, DrawingShading.Kind.LINES)
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
 	_decal_code = DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH]
-	_keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], false)
+	_keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], DrawingShading.Kind.SPHERES)
 
 
 ## `material` draws `code`, through the shading stage when there is one.
-func _keep(material: ShaderMaterial, code: String, surface := true) -> void:
-	_templates[material] = [code, surface]
-	material.shader = _shader(DrawingShading.compose(code, _stage, surface))
+func _keep(material: ShaderMaterial, code: String, kind := DrawingShading.Kind.FACES) -> void:
+	_templates[material] = [code, kind]
+	material.shader = _shader(DrawingShading.compose(code, _stage, _seat, kind))
 
 
-## Gives every drawing material the stage (ViewRegistry.shading), {} for none.
-func set_shading(stage: Dictionary) -> void:
+## Gives every drawing material the stage (ViewRegistry.shading) for the
+## view of `seat`; {} for none.
+func set_shading(stage: Dictionary, seat: int) -> void:
 	_stage = stage
+	_seat = seat
 	for material: ShaderMaterial in _templates:
 		_keep(material, _templates[material][0], _templates[material][1])
 

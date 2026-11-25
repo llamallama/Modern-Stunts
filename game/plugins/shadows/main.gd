@@ -5,14 +5,16 @@ extends StuntsPlugin
 var _stage: GDScript
 var _shadow_map: GDScript
 var _rig_script: GDScript
-## The rig of the race view now, and that view's plugin root.
-var _rig: RefCounted
-var _rig_root: Node
+## Whether this plugin holds the shading stage.
+var _staged := false
+## Per seat: the rig of that race view, and the view's plugin root.
+var _rigs: Array = [null, null]
+var _roots: Array = [null, null]
 ## Read at the first race, when the game folder is known.
 var _palette := PackedColorArray()
 var _table := ImageTexture.new()
-## ShapeMesh.plugin_colors' size when the table was built.
-var _table_extras := -1
+## ShapeMesh.plugin_colors when the table was built; null before.
+var _table_extras: Variant = null
 
 
 func _plugin_loaded() -> void:
@@ -20,29 +22,60 @@ func _plugin_loaded() -> void:
 	_shadow_map = load(path("shadow_map.gd"))
 	_rig_script = load(path("shadow_rig.gd"))
 	_add_globals()
-	set_shading({"code": _stage.code(_rig_script.MAX_CASCADES), "ground": true})
+	_staged = set_shading({"code": _stage.code(_rig_script.MAX_CASCADES), "ground": true})
+	if not _staged:
+		log_warning("another plugin shades the drawings: no shadows")
 
 
 func _plugin_unloading() -> void:
-	if _rig != null:
-		_rig.free_maps()
-		_rig = null
+	for seat in _rigs.size():
+		_drop_rig(seat)
 	remove_shading()
 	for global in _globals():
 		RenderingServer.global_shader_parameter_remove(global[0])
 
 
 func _race_frame(frame: Dictionary) -> void:
-	if frame["root"] != _rig_root or _rig == null:
-		_rig_root = frame["root"]
+	_draw(frame)
+
+
+func _seat_frame(frame: Dictionary) -> void:
+	_draw(frame)
+
+
+func _draw(frame: Dictionary) -> void:
+	if not _staged:
+		return
+	var seat: int = frame["seat"]
+	if not is_instance_valid(_roots[seat]) or frame["root"] != _roots[seat]:
+		_drop_rig(seat)
+		if not _palette_ready():
+			return
+		_roots[seat] = frame["root"]
+		_rigs[seat] = _rig_script.new(_stage, _shadow_map, frame)
+	_rigs[seat].update(frame)
+
+
+func _drop_rig(seat: int) -> void:
+	if _rigs[seat] != null:
+		_rigs[seat].free_maps()
+	_rigs[seat] = null
+	_roots[seat] = null
+
+
+## The shadow colour table for the palette and the plugins' paints now; false,
+## with the stage taken out, when the game files have no palette.
+func _palette_ready() -> bool:
+	if _palette.is_empty():
+		_palette = _read_palette()
 		if _palette.is_empty():
-			_palette = _read_palette()
-			if _palette.is_empty():
-				log_error("SDMAIN.PVS has no palette (chunk !pal): colours darken by %s" % _stage.SHADE)
-		if not _palette.is_empty() and ShapeMesh.plugin_colors.size() != _table_extras:
-			_build_table()
-		_rig = _rig_script.new(_stage, _shadow_map, frame)
-	_rig.update(frame)
+			log_error("SDMAIN.PVS has no palette (chunk !pal): no shadows")
+			remove_shading()
+			_staged = false
+			return false
+	if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
+		_build_table()
+	return true
 
 
 ## 256 colours of 6-bit VGA levels after a 16-byte header.
@@ -74,7 +107,7 @@ func _build_table() -> void:
 		var b := roundi(colour.b * 63.0)
 		image.set_pixel(r + 64 * (b % 8), g + 64 * (b / 8), Color(best.r, best.g, best.b, 1.0))
 	_table.set_image(image)
-	_table_extras = ShapeMesh.plugin_colors.size()
+	_table_extras = ShapeMesh.plugin_colors.duplicate()
 
 
 static func _distance(a: Color, b: Color) -> float:
@@ -84,15 +117,21 @@ static func _distance(a: Color, b: Color) -> float:
 func _add_globals() -> void:
 	var empty := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
 	for global in _globals():
-		var value: Variant = _table if global[0] == _stage.TABLE else (empty if global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D else global[2])
+		var value: Variant = global[2]
+		if global[0] == _stage.TABLE:
+			value = _table
+		elif global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D:
+			value = empty
 		RenderingServer.global_shader_parameter_add(global[0], global[1], value)
 
 
 ## [name, type, value] of every global uniform the stage declares.
 func _globals() -> Array:
 	var out := [[_stage.TABLE, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null]]
-	for map: String in _stage.map_names(_rig_script.MAX_CASCADES):
-		out.append([map, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
-		out.append([map + "_from", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection.IDENTITY])
-		out.append([map + "_texel", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
+	for seat in _stage.SEATS:
+		out.append([_stage.depth_name(seat), RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2(0.0, 1.0)])
+		for map: String in _stage.map_names(seat, _rig_script.MAX_CASCADES):
+			out.append([map, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
+			out.append([map + "_from", RenderingServer.GLOBAL_VAR_TYPE_MAT4, Projection.IDENTITY])
+			out.append([map + "_texel", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
 	return out

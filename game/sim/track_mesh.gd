@@ -113,9 +113,10 @@ var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
 var _sector_materials := {}
-## Every drawing material -> [its vanilla shader code, surface], for set_shading.
+## Every drawing material -> [its vanilla shader code, DrawingShading.Kind].
 var _templates := {}
 var _stage := {}
+var _seat := 0
 var _plain_materials := {}
 
 
@@ -125,7 +126,7 @@ func _init(data: StuntsData) -> void:
 	_keep(_material, SHADER_CODE % ["", str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, ""])
 	_keep(_hatch_material, SHADER_CODE % [HATCH_UNIFORM, str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), stretch, HATCH_CODE])
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
-	_keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], false)
+	_keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
 
 
 ## Shared by every TrackMesh, so a new race does not compile them again.
@@ -138,14 +139,16 @@ static func _shader(code: String) -> Shader:
 
 
 ## `material` draws `code`, through the shading stage when there is one.
-func _keep(material: ShaderMaterial, code: String, surface := true) -> void:
-	_templates[material] = [code, surface]
-	material.shader = _shader(DrawingShading.compose(code, _stage, surface))
+func _keep(material: ShaderMaterial, code: String, kind := DrawingShading.Kind.FACES) -> void:
+	_templates[material] = [code, kind]
+	material.shader = _shader(DrawingShading.compose(code, _stage, _seat, kind))
 
 
-## Gives every drawing material the stage (ViewRegistry.shading), {} for none.
-func set_shading(stage: Dictionary) -> void:
+## Gives every drawing material the stage (ViewRegistry.shading) for the
+## view of `seat`; {} for none.
+func set_shading(stage: Dictionary, seat: int) -> void:
 	_stage = stage
+	_seat = seat
 	for material: ShaderMaterial in _templates:
 		_keep(material, _templates[material][0], _templates[material][1])
 

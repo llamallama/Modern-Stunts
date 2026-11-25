@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -79,7 +79,8 @@ the plugin that registered it. So what such a callable registers belongs to that
   model under `node`. `update_wheels(sim, camera)` runs for each picture.
 - `track_mesh` and `shape_mesh`: the two renderers. They also draw the 3D in the menus: the car menus'
   car, the track menu's preview and the title's shapes. To change one, replace the whole entry with a
-  class of your own. `TrackMesh` and `ShapeMesh` themselves never change.
+  class of your own. To change only the colours, use a shading stage
+  ([Shading the race's drawings](#shading-the-races-drawings)).
 - `dashboard`: `game/plugins/boost/` wraps it. It returns a subclass and copies the made dashboard's
   script variables into it.
 - `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
@@ -256,6 +257,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `cars` | One read-only Dictionary per car, the player first. See below |
 | `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |
 | `steering_wheel` | The cockpit's wheel. See below |
+| `moving` | The crash pieces and the start truck shown now, as Node3D |
 | `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
 
 `time` is never the wall clock. It stands while the race stands, and it goes back when a replay
@@ -349,6 +351,60 @@ after the race's state changes, before the next picture's `race_frame`.
   jump goes back, or forward from a later saved copy past ticks that did not run. Its keys are
   `from`, `to` and `restart` (true when `to` is 0). `to` is the tick that the state was put back to.
   It is not the panel's target. The race runs on to the target in the ticks after the jump.
+
+## Shading the race's drawings
+
+A shading stage is GLSL that the game puts into every drawing shader of the race: the track, the
+cars, the crash pieces and the start truck. It changes the colour each pixel gets, and it decides
+what the drawings write for a depth camera. `game/plugins/shadows/` draws sun shadows with one.
+
+```gdscript
+set_shading({"code": code, "ground": true})   # feature "drawing_shading"
+remove_shading()
+```
+
+One plugin holds the stage at a time. `set_shading` returns false, with a warning, while another
+plugin holds it. The stage leaves when its plugin is switched off, and the drawings get their own
+colours again at once.
+
+`code` must define two functions:
+
+| Function | Returns |
+|---|---|
+| `vec3 stage_shade(vec3 colour, vec3 world, vec3 facing)` | The colour drawn. `colour` is the drawing's palette colour, `world` the point in the scene, and `facing` the face's normal on the camera's side. `facing` is zero for spheres and lines |
+| `vec3 stage_depth(vec3 world)` | The colour a drawing writes for a depth camera |
+
+The code can declare `global uniform`s, which the plugin adds with
+`RenderingServer.global_shader_parameter_add` before `set_shading` and removes after
+`remove_shading`. The game compiles the stage once for each view. It defines `STAGE_SEAT` as the
+view's seat, 0 or 1. Code inside `#if STAGE_SEAT == 1` reads a seat view's own uniforms.
+
+With `ground` true, the sky's ground below the horizon takes `stage_shade` too. Its `world` is the
+point at height 0 that the pixel shows, and its `facing` points up. The ground stays behind every
+drawing, as the original's fill does. The code then also compiles in a canvas_item shader, so it may
+use only what both kinds of shader have. The clouds never take the stage.
+
+### Render layers and depth cameras
+
+Each kind of drawing is on its own render layer. The race's camera sees them all.
+
+| Layer | Drawings |
+|---|---|
+| 1 | Plugin nodes, plugin models and the clouds |
+| `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
+| `ViewRegistry.LAYER_CAR` (3) | Car 0, with its wheels and lines; car 1 is on layer 4 |
+| `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
+| `ViewRegistry.LAYER_DEPTH` (20) | None: it marks a depth camera |
+
+A camera whose `cull_mask` has `LAYER_DEPTH` makes the game's drawings write `stage_depth`, with no
+face culling. Lines write nothing, and dithered faces write their whole surface. Give such a camera
+a SubViewport that shares the view's `World3D`, and a `cull_mask` of the layers it should see.
+Plugin nodes and models draw with their own materials, so keep them out of depth cameras: they
+neither take the stage nor write its depth.
+
+Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit channel,
+codes 1 to 55 come back changed, and 0 and 56 to 255 come back exact. So store depth only in codes 56
+to 255.
 
 ## Race containers and seat views
 

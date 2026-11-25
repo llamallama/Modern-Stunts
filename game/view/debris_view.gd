@@ -16,6 +16,15 @@ func build(parent: Node3D) -> void:
 		_nodes.append(piece)
 
 
+## The pieces flying now.
+func shown() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for node in _nodes:
+		if node.visible:
+			out.append(node)
+	return out
+
+
 ## `owner`: 0 the player, 1 the opponent.
 func load_car_pieces(owner: int, car_dir: String, car_id: String, meshes: ShapeMesh, paint := 0) -> void:
 	for k in 4:

@@ -78,6 +78,8 @@ func holds(points: PackedVector3Array) -> bool:
 	return true
 
 
+## Its viewport may have gone already, with its race view.
 func free_map() -> void:
 	hide()
-	viewport.queue_free()
+	if is_instance_valid(viewport):
+		viewport.queue_free()

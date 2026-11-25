@@ -26,7 +26,6 @@ const GROUND_CODE := """
 uniform mat4 ground_from_screen;
 uniform vec3 ground_eye;
 uniform float ground_stretch = 1.0;
-uniform int ground_seat = 0;
 vec3 ground_colour(vec2 px, vec3 colour) {
 	vec2 ndc = vec2((px.x / view_size.x * 2.0 - 1.0) / ground_stretch, 1.0 - px.y / view_size.y * 2.0);
 	vec4 far = ground_from_screen * vec4(ndc, 1.0, 1.0);
@@ -34,7 +33,7 @@ vec3 ground_colour(vec2 px, vec3 colour) {
 	if (ray.y >= 0.0)
 		return colour;
 	vec3 world = ground_eye + ray * (-ground_eye.y / ray.y);
-	return stage_shade(colour, world, vec3(0.0, 1.0, 0.0), ground_seat);
+	return stage_shade(colour, world, vec3(0.0, 1.0, 0.0));
 }
 """
 const GROUND_SHADED := "vec4(ground_colour(px, grd_col.rgb), 1.0)"
@@ -172,9 +171,8 @@ func set_shading(stage: Dictionary) -> void:
 	if _sky_material == null:
 		return
 	_shaded_ground = stage.get("ground", false)
-	var declare := str(stage["code"]) + GROUND_CODE if _shaded_ground else ""
+	var declare := DrawingShading.declare(stage, _view.seat) + GROUND_CODE if _shaded_ground else ""
 	_sky_material.shader.code = SKY_SHADER % [declare, GROUND_SHADED if _shaded_ground else "grd_col"]
-	_sky_material.set_shader_parameter("ground_seat", _view.seat)
 
 
 func _to_godot(v: Vector3) -> Vector3:

@@ -17,8 +17,6 @@ const LAYER_TRACK := 2
 const LAYER_CAR := 3
 ## Crash pieces and the start truck.
 const LAYER_MOVING := 5
-## A seat view's camera also sees this layer, so shaders can tell its pictures.
-const LAYER_SEAT := 19
 ## A camera that sees this layer makes the drawings write the shading stage's
 ## depth colour (set_shading).
 const LAYER_DEPTH := 20
@@ -333,8 +331,8 @@ func set_race_container(make: Callable, owner := "") -> bool:
 	return true
 
 
-## The race drawings' shading stage (docs/plugins/views.md): `code` GLSL with
-## stage_shade and stage_depth; `ground` true shades the sky canvas's ground too.
+## The race drawings' shading stage (docs/plugins/views.md): `code`, GLSL
+## with stage_shade and stage_depth; `ground` true: the sky's ground too.
 func set_shading(stage: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not shading.is_empty() and shading["owner"] != owner:
@@ -348,6 +346,7 @@ func set_shading(stage: Dictionary, owner := "") -> bool:
 	return true
 
 
+## Takes `owner`'s stage out of the drawings at once.
 func remove_shading(owner: String) -> void:
 	if shading.get("owner", "") == owner:
 		shading = {}
