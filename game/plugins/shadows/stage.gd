@@ -34,6 +34,8 @@ const REFS := "shadows_refs"
 const SIGNS := "shadows_signs"
 const GRID := "shadows_grid"
 const GRID_SIZE := "shadows_grid_size"
+## The paint the animated elements show now (frame animated_paint).
+const POSE := "shadows_pose"
 ## The track's float textures hold their lists in rows of this many texels.
 const ROW := 4096
 
@@ -79,12 +81,13 @@ static func code() -> String:
 		out.append("global uniform sampler2D %s;" % sampler)
 	out.append("global uniform vec4 %s;" % GRID)
 	out.append("global uniform vec2 %s;" % GRID_SIZE)
+	out.append("global uniform float %s;" % POSE)
 	out.append(COMMON.format({
 		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
 		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
 		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "eps": "%.6f" % TRACK_EPS,
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
-		"grid": GRID, "grid_size": GRID_SIZE,
+		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE,
 	}))
 	for seat in SEATS:
 		out.append("#if STAGE_SEAT == %d" % seat)
@@ -160,6 +163,8 @@ bool track_shadow(vec3 world) {
 		vec4 ab = texelFetch({triangles}, texel_at(t), 0);
 		vec4 c = texelFetch({triangles}, texel_at(t + 1), 0);
 		if (texelFetch({signs}, ivec2(int(c.z), 0), 0).r < 0.5)
+			continue;
+		if (c.w > 0.5 && abs(c.w - 1.0 - {pose}) > 0.5)
 			continue;
 		float e0 = cross2(ab.zw - ab.xy, q - ab.xy);
 		float e1 = cross2(c.xy - ab.zw, q - ab.zw);

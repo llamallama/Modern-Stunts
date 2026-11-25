@@ -61,6 +61,8 @@ func _draw(frame: Dictionary) -> void:
 		_rigs[seat] = _rig_script.new(_stage, _shadow_map, frame)
 		if seat == 0:
 			_build_casters(frame)
+	if seat == 0:
+		RenderingServer.global_shader_parameter_set(_stage.POSE, float(frame["animated_paint"]))
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
 		_casters.update_signs()
@@ -156,6 +158,7 @@ func _globals() -> Array:
 		out.append([sampler, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
 	out.append([_stage.GRID, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
 	out.append([_stage.GRID_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
+	out.append([_stage.POSE, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0])
 	for seat in _stage.SEATS:
 		out.append([_stage.depth_name(seat), RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2(0.0, 1.0)])
 		for map: String in _stage.map_names(seat):

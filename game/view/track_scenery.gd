@@ -20,7 +20,8 @@ var _sign_shapes := PackedStringArray()
 var changes := 0
 ## Paint -1 elements (windmill, highway lights, Joe's neon).
 var _animated: Array[Dictionary] = []
-var _shown_paint := 0
+## The paint the animated elements show now (ANIMATED_PAINT).
+var shown_paint := 0
 ## {node, name, rotation, unk, groups: [[line mask, node]], sector}; sector -1
 ## near, -2 none yet.
 var placed: Array[Dictionary] = []
@@ -210,8 +211,6 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		return
 	if obj[3] < 0:
 		_animated.append(placed[-1])
-		# its drawing changes as it turns: drawn as moving, not as the track
-		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_MOVING)
 	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
@@ -245,20 +244,11 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	return node
 
 
-## The animated elements shown now (windmills and the like).
-func animated_shown() -> Array[Node3D]:
-	var out: Array[Node3D] = []
-	for entry in _animated:
-		if (entry.node as Node3D).visible:
-			out.append(entry.node)
-	return out
-
-
 func update_animated(frame: int) -> void:
 	var paint: int = ANIMATED_PAINT[frame & 0xF]
-	if paint == _shown_paint:
+	if paint == shown_paint:
 		return
-	_shown_paint = paint
+	shown_paint = paint
 	for entry in _animated:
 		var mesh: ArrayMesh = _meshes.get_mesh(entry.name, paint)
 		entry.node.visible = mesh != null

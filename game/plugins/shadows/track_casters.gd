@@ -27,17 +27,24 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 	_row = row
 	var data := PackedFloat32Array()
 	var boxes: Array[Rect2] = []
+	var poses := []
+	for paint: int in TrackScenery.ANIMATED_PAINT:
+		if not paint in poses:
+			poses.append(paint)
 	for drawing: Dictionary in drawings:
 		var shape: StuntsShape = drawing["shape"]
-		if drawing["animated"] or shape == null:
+		if shape == null:
 			continue
 		var slot: int = drawing["sign"] + 1
 		if slot > 0:
 			_sign_nodes[slot] = drawing["node"]
 		var at: Transform3D = (drawing["node"] as Node3D).global_transform
-		for prim in shape.prims:
-			if _casts(prim, drawing["paint"]):
-				_add_polygon(shape, prim, at, axes, slot, data, boxes)
+		# an animated element casts each pose, tagged with its paint + 1
+		for paint: int in poses if drawing["animated"] else [drawing["paint"]]:
+			var tag: int = paint + 1 if drawing["animated"] else 0
+			for prim in shape.prims:
+				if _casts(prim, paint):
+					_add_polygon(shape, prim, at, axes, Vector2(slot, tag), data, boxes)
 	_build_grid(boxes)
 	triangles = _texture(data, 4, Image.FORMAT_RGBAF)
 	_build_signs()
@@ -53,9 +60,9 @@ static func _casts(prim: Dictionary, paint: int) -> bool:
 	return not (mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1 and MaterialColors.PATTERN_MASK[mat] == 0)
 
 
-## Each triangle as 3 texels: corners a and b, corner c and the sign slot,
-## and the plane (depth = p.x x + p.y y + p.z) along the rays.
-static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, axes: Basis, slot: int, data: PackedFloat32Array, boxes: Array[Rect2]) -> void:
+## Each triangle as 3 texels: corners a and b, corner c with the sign slot
+## and pose tag, and the plane (depth = p.x x + p.y y + p.z) along the rays.
+static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, axes: Basis, slot_tag: Vector2, data: PackedFloat32Array, boxes: Array[Rect2]) -> void:
 	var poly := PackedVector3Array()
 	for index in prim.indices:
 		var v: Vector3 = shape.verts[index]
@@ -70,7 +77,7 @@ static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, 
 		if absf(n.z) * 0.5 < MIN_AREA:
 			continue
 		var plane := Vector3(-n.x / n.z, -n.y / n.z, a.z + (n.x * a.x + n.y * a.y) / n.z)
-		data.append_array([a.x, a.y, b.x, b.y, c.x, c.y, slot, 0.0, plane.x, plane.y, plane.z, 0.0])
+		data.append_array([a.x, a.y, b.x, b.y, c.x, c.y, slot_tag.x, slot_tag.y, plane.x, plane.y, plane.z, 0.0])
 		var low := Vector2(minf(a.x, minf(b.x, c.x)), minf(a.y, minf(b.y, c.y)))
 		var high := Vector2(maxf(a.x, maxf(b.x, c.x)), maxf(a.y, maxf(b.y, c.y)))
 		boxes.append(Rect2(low, high - low))

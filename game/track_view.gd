@@ -619,11 +619,9 @@ func _setup_car(view: CarView, index: int, shape: StuntsShape, paint: int) -> vo
 	ViewRegistry.put_on_layer(view.node, ViewRegistry.LAYER_CAR + index)
 
 
-## The crash pieces, the start truck and the animated track elements shown
-## now (LAYER_MOVING).
+## The crash pieces and the start truck shown now (LAYER_MOVING).
 func moving_drawings() -> Array[Node3D]:
 	var out: Array[Node3D] = _debris.shown()
-	out.append_array(scenery.animated_shown())
 	if _truck.shown():
 		out.append(_truck.node)
 	return out

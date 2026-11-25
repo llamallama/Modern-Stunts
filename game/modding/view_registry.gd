@@ -15,7 +15,7 @@ const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
 const LAYER_TRACK := 2
 ## Car 0's drawing with its wheels and lines; car 1 is on the next layer.
 const LAYER_CAR := 3
-## Crash pieces, the start truck and animated track elements.
+## Crash pieces and the start truck.
 const LAYER_MOVING := 5
 ## A camera that sees this layer makes the drawings write the shading stage's
 ## depth colour (set_shading).
