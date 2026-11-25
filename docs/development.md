@@ -45,5 +45,15 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.
 
+## Merging into main
+
+A git hook refuses any update of main that brings in code without a security audit stamp on the commit it brings in. Markdown files count as prose, not code. Turn the hook on once in the main checkout:
+
+```sh
+git config core.hooksPath "$PWD/.githooks"
+```
+
+`python3 .claude/scripts/secaudit_stamp.py --passed BRANCH` stamps the branch's last commit, and `/secaudit diff BRANCH` runs it when its audit passes. To skip the hook for one command, run `git -c core.hooksPath=/dev/null COMMAND`.
+
 
 `docs/flags.md` lists every flag, and `docs/tools.md` describes every tool and its environment variables.
