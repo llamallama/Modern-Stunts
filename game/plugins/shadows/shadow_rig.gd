@@ -32,6 +32,8 @@ var _to_sun: Vector3
 var _shadow_map: GDScript
 ## The corners of the box around the track's drawings.
 var _box := PackedVector3Array()
+## The frame's track_changes when the cascades were checked.
+var _track_changes := 0
 
 
 func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary) -> void:
@@ -52,6 +54,11 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary) -> void:
 
 func update(frame: Dictionary) -> void:
 	var camera: Camera3D = frame["camera"]
+	if frame["track_changes"] != _track_changes:
+		_track_changes = frame["track_changes"]
+		# a sign fell or stood up again: every cascade draws the track anew
+		for map in _cascades:
+			map.current = false
 	_update_cascades(camera)
 	var cars: Array = frame["cars"]
 	for i in _stage.CARS:

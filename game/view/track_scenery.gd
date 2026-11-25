@@ -15,6 +15,8 @@ var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _sign_nodes: Array[MeshInstance3D] = []
+## How many times a sign has fallen or stood up again.
+var changes := 0
 ## Paint -1 elements (windmill, highway lights, Joe's neon).
 var _animated: Array[Dictionary] = []
 var _shown_paint := 0
@@ -332,4 +334,6 @@ func build_signs(signs: Array[Dictionary]) -> void:
 
 func update_signs(signs_hit: Array[bool]) -> void:
 	for i in _sign_nodes.size():
-		_sign_nodes[i].visible = not signs_hit[i]
+		if _sign_nodes[i].visible == signs_hit[i]:
+			_sign_nodes[i].visible = not signs_hit[i]
+			changes += 1

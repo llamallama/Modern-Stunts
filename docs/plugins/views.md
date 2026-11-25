@@ -258,6 +258,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `path` | The track's path pieces, read-only. See "The track's path" below. Empty without a track |
 | `steering_wheel` | The cockpit's wheel. See below |
 | `moving` | The crash pieces and the start truck shown now, as Node3D |
+| `track_changes` | How many times a sign has fallen or stood up again. A change means the track's drawings changed |
 | `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
 
 `time` is never the wall clock. It stands while the race stands, and it goes back when a replay

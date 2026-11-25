@@ -13,6 +13,8 @@ var centre := Vector2.ZERO
 var extent := 0.0
 var side := 0
 var texel := 0.0
+## False once what the map draws has changed since it was drawn.
+var current := false
 
 
 func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
@@ -51,6 +53,7 @@ func draw(basis: Basis, at: Vector2, width: float, map_side: int, top: float, bo
 	camera.far = top - bottom
 	camera.global_transform = Transform3D(basis, basis.x * at.x + basis.y * at.y + basis.z * top)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	current = true
 	var rows := Basis(basis.x / width, -basis.y / width, basis.z).transposed()
 	var from := Transform3D(rows, Vector3(0.5 - at.x / width, 0.5 + at.y / width, 0.0))
 	RenderingServer.global_shader_parameter_set(name + "_from", Projection(from))
@@ -67,9 +70,9 @@ func local(point: Vector3) -> Vector3:
 	return Vector3(point.dot(axes.x), point.dot(axes.y), point.dot(axes.z))
 
 
-## Whether `points` (in the drawn map's axes) all lie inside it.
+## Whether the map is current and `points` (in its axes) all lie inside it.
 func holds(points: PackedVector3Array) -> bool:
-	if side == 0:
+	if not current:
 		return false
 	var half := extent * 0.5
 	for p in points:
