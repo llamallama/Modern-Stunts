@@ -1,7 +1,7 @@
 @abstract
 class_name BindingSource
 extends RefCounted
-## One device kind's bindings, paged by ControlsMenu.edit ("controls_menu").
+## Bindings that ControlsMenu.edit pages ("controls_menu"), such as a player's.
 ## A source must implement each @abstract method; the others have defaults.
 
 ## The pages' title.

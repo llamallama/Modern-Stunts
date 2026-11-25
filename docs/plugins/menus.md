@@ -77,7 +77,8 @@ entries of the Extras menu, and the game then adds an **Extras** button.
 
 The game's own buttons are entries too: `controls`, `graphics`, `music`, `sound`, `card`, `replay`,
 `dos` and `done`, then `plugins` and `extras` when the game adds them. You can move them, but leave
-their keys alone. **Plugins** always shows just above **Done**.
+their keys alone. **Plugins**, **Exit to DOS** and **Done** always come last, in that order, wherever
+the table puts them.
 
 ## Extras menu
 

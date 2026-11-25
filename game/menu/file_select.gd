@@ -13,11 +13,9 @@ const NAME_LEN := 8
 
 ## Returns {ok, path (as edited), name (picked, without its extension)}.
 static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
-	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
-	var result := await _run(screen, main_res, path, ext, title)
-	screen.input.menu_groups = groups
-	return result
+	var groups := PackedStringArray(InputRouter.MENU_GROUPS)
+	var run_it := _run.bind(screen, main_res, path, ext, title)
+	return await MenuScreen.with_groups(screen, groups, run_it)
 
 
 static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
@@ -153,11 +151,9 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 ## do_savefile_dialog: the name (spaces become "_"), Enter takes it; Up, Down
 ## or Tab edit the path, then the name again. "ok" is Enter.
 static func save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
-	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
-	var result := await _save(screen, main_res, path, name, title)
-	screen.input.menu_groups = groups
-	return result
+	var groups := PackedStringArray(InputRouter.MENU_GROUPS)
+	var save_it := _save.bind(screen, main_res, path, name, title)
+	return await MenuScreen.with_groups(screen, groups, save_it)
 
 
 static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:

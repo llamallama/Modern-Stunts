@@ -21,13 +21,12 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	var line_h := font.height() + 2  # var_1D6
 	# the box's size: the widest line (at least 32) and the lines' heights
 	var w := 32
-	var h := 0
+	var h := box_height(font, text)
 	var buf := PackedByteArray()  # appended to, never concatenated
 	for c in chars:
 		if c == 0x5D or c == 0x7D:  # ] }
 			w = maxi(w, font.text_width(buf.get_string_from_ascii()))
 			buf.clear()
-			h += line_h if c == 0x5D else 4
 		else:
 			buf.append(c)
 	w = (w + 24) & ~7

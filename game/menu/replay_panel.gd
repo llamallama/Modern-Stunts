@@ -75,11 +75,7 @@ func _init(owner: Menus) -> void:
 
 
 func run(config: Dictionary) -> String:
-	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(GROUPS)
-	var picked := await _run(config)
-	screen.input.menu_groups = groups
-	return picked
+	return await MenuScreen.with_groups(screen, PackedStringArray(GROUPS), _run.bind(config))
 
 
 func _run(config: Dictionary) -> String:

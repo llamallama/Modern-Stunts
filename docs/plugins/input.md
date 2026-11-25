@@ -133,8 +133,7 @@ returns where an action from a source goes.
 
 `set_player_label(player, label, info.id)` names a player. The core reads only player 1's label.
 With it, the first player's Controls page is "<label> controls" in place of "Keys and buttons", and
-clash messages use the name. An action with `mirrors` is not on the first player's page or on the
-keyboard and controller pages. Another player's page edits it.
+clash messages use the name. An action with `mirrors` is not on the first player's page. Another player's page edits it.
 
 A plugin can show its own bindings pages. Add a Controls page entry ([menus.md](menus.md)) whose `run`
 awaits `menu.edit(source)`. The source extends `BindingSource` and must have each of these methods:

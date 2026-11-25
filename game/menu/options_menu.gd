@@ -74,7 +74,7 @@ func run(config: Dictionary) -> Variant:
 					menus.show_waiting()
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
+					if replay != null and not replay.plugin_problem(menus.game.plugins).is_empty():
 						draw_back(misc)  # "Please Wait..." gone first (not in the original)
 						if not await menus.replay_refused(replay):
 							return replay
@@ -111,7 +111,7 @@ func draw_back(misc: ResFile) -> void:
 
 
 ## The dialog's text: mop's up to its first button, then each shown button
-## (appended to `shown`); the original's buttons alone give _with_card's text.
+## (appended to `shown`).
 func _text(mop: String, shown: Array[Dictionary]) -> String:
 	var parts := mop.split("[")
 	var out := parts[0]
@@ -133,7 +133,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 			if k == segments.size() - 1 and i < buttons.size() - 1 and not (segment.ends_with("]") or segment.ends_with("}")):
 				segment += "]"
 		elif button.get("id", "") == "card" and not button.has("label"):
-			segment = "[Sound card: %s]" % _card_label()
+			segment = _card_segment()
 		elif button.get("id", "") == "plugins" and not button.has("label"):
 			segment = "[Plugins]"
 		else:
@@ -144,12 +144,10 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 	return out
 
 
-## The dialog's top: centred, but with non-original buttons the original box's
-## top, so those stay put (centred if the box would not fit).
+## The dialog's top: the top of mop's own box with the card, so the original
+## buttons stay put; -1 (centred) when the box would not fit.
 func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
-	if text == plain:
-		return -1
 	var y := Dialog.trunc_half(200 - Dialog.box_height(screen.font, plain))
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
@@ -181,6 +179,10 @@ func _card_label() -> String:
 	return menus.game.sounds.label(menus.game.sound_card)
 
 
+func _card_segment() -> String:
+	return "[Sound card: %s]" % _card_label()
+
+
 ## mop with the sound card button after its third (Sound effects).
 func _with_card(text: String) -> String:
 	var at := -1
@@ -188,7 +190,7 @@ func _with_card(text: String) -> String:
 		at = text.find("[", at + 1)
 		if at < 0:
 			return text
-	return text.insert(at, "[Sound card: %s]" % _card_label())
+	return text.insert(at, _card_segment())
 
 
 ## locate_shape_alt + copy_string: a resource chunk as text (up to its first 0).

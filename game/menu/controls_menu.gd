@@ -315,12 +315,11 @@ func fit(label: String) -> String:
 	return PluginsPage.fit(screen.font, label)
 
 
-## The keyboard's binding source: every action's keys, through InputRouter.
-class KeyBindings extends BindingSource:
+## PlayerBindings' keyboard half: every action's keys, through InputRouter.
+class KeyBindings extends RefCounted:
 	var router: InputRouter
 
 	func _init(input_router: InputRouter) -> void:
-		title = "Keyboard keys"
 		router = input_router
 
 	## The group's actions but another player's copies (their own pages edit them).
@@ -333,9 +332,6 @@ class KeyBindings extends BindingSource:
 
 	func bound(action: String) -> Array:
 		return Array(router.bindings(action))
-
-	func name(binding: String) -> String:
-		return binding
 
 	func add(action: String, binding: String) -> void:
 		var keys := router.bindings(action)
@@ -357,25 +353,7 @@ class KeyBindings extends BindingSource:
 		for action in actions:
 			router.reset(action)
 
-	## A box asks for a key; returns its name ("" for Esc or none in time).
-	func capture(menu: ControlsMenu, action: String) -> String:
-		var screen := menu.screen
-		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
-		var state := begin_capture(menu)
-		var key := 0
-		var waited := 0.0
-		screen.timer_get_delta()
-		while key == 0 and waited < WAIT_SECONDS:
-			await screen.frame()
-			waited += screen.timer_get_delta() / 100.0
-			key = poll_capture(menu, state)
-			if state.get("held", false):
-				waited = 0.0
-		end_capture(menu)
-		Dialog.restore_saved(screen)
-		return InputRouter.binding_name(key) if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE else ""
-
-	## A capture begun (capture's, PlayerBindings'): earlier keys forgotten.
+	## A capture begun (PlayerBindings.capture's): earlier keys forgotten.
 	static func begin_capture(menu: ControlsMenu) -> Dictionary:
 		while menu.screen.read_key() != 0:
 			pass
