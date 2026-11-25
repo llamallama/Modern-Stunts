@@ -1,8 +1,7 @@
 class_name Gallery
 extends RefCounted
 ## --gallery=DIR (debug): DIR/shapes/NAME/VIEW.png and DIR/cars/ID/VIEW.png from
-## one camera set per bounding sphere, and DIR/ground_sky.txt with the two
-## background colours, for tools/gallery.py; see docs/flags.md.
+## one camera set per bounding sphere, for tools/gallery.py; see docs/flags.md.
 
 const SIZE := Vector2i(1280, 720)
 ## An empty tile in the middle of the map.

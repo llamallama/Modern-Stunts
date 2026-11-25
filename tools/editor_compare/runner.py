@@ -75,8 +75,8 @@ def slot():
             _running -= 1
 
 SCALE = 2            # DOSBox's window: 320x200 at 2x
-# A screen is found when under 1 pixel in SIGNATURE_BAD_ONE_IN of its crop differs. Only
-# for waiting for a screen, never for judging a picture (compare.py is exact).
+# Waiting for a screen: it is found when under 1 pixel in SIGNATURE_BAD_ONE_IN
+# of its crop differs. compare.py, which judges pictures, is exact.
 SIGNATURE_BAD_ONE_IN = 20
 BURST = 4
 BURST_GAP = 0.06     # the editor's cursor blinks every 0.16 s

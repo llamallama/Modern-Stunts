@@ -1,6 +1,5 @@
-# Sourced by every tool that runs jobs in parallel: together they leave HEADROOM
-# threads free (docs/tools.md). Run on its own, it prints LOAD_MAX and SETTLE
-# for the Python tools (runner.py, gallery.py)
+# Sourced by tools that run jobs in parallel to leave HEADROOM threads free
+# (docs/tools.md); run alone, it prints LOAD_MAX and SETTLE for the Python tools
 NPROC=$(nproc)
 HEADROOM=${HEADROOM:-$(( NPROC / 4 > 2 ? NPROC / 4 : 2 ))}
 LOAD_MAX=$(( NPROC - HEADROOM > 1 ? NPROC - HEADROOM : 1 ))
