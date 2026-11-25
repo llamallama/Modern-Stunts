@@ -752,7 +752,8 @@ func _sound_engine() -> void:
 			var w := FileAccess.open(path, FileAccess.WRITE)
 			w.store_buffer(good.slice(0, int(hostile[1])))
 			w.close()
-			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false)
+			# the script VM spends close to 10 s at the step cap; a stall never ends
+			_case("Sound", "%s %s cut to %d bytes" % [kind, hostile[0], hostile[1]], func() -> Variant: return _engine_in(dir, kind), false, 30000)
 			var r := FileAccess.open(path, FileAccess.WRITE)
 			r.store_buffer(good)
 			r.close()
@@ -795,7 +796,7 @@ func _zero_pass_header() -> void:
 		_bad += 1
 
 
-func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:
+func _case(reader: String, what: String, fn: Callable, must_fail: bool, limit_ms := LIMIT_MS) -> void:
 	if _broken.has(reader):
 		return
 	_cases += 1
@@ -812,7 +813,7 @@ func _case(reader: String, what: String, fn: Callable, must_fail: bool) -> void:
 	var failed: bool = result == null or (result is PackedByteArray and (result as PackedByteArray).is_empty())
 	if failed:
 		_failed[reader] = int(_failed.get(reader, 0)) + 1
-	if ms > LIMIT_MS:
+	if ms > limit_ms:
 		print("FAIL %s, %s: %d ms" % [reader, what, ms])
 		_bad += 1
 	elif must_fail and not failed:
@@ -976,6 +977,11 @@ func _zip_folder_case() -> void:
 			out.append_array(FileAccess.get_file_as_bytes("res://plugins/zb/data/SUB.RES/" + f))
 		GameFiles.clear_plugins()
 		return out if n == 2 and out.size() == 8 else null, false)
+	_case("add_folder", "the plugin folder itself", func() -> Variant:
+		var a := GameFiles.add_folder(info, "res://plugins/zb", true)
+		var b := GameFiles.add_folder(info, "res://plugins/zb/.", true)
+		GameFiles.clear_plugins()
+		return a if a == 2 and b == 2 else null, false)
 
 
 ## Readers of plugin paths given a phantom, a folder or an unclean path.
@@ -1141,7 +1147,12 @@ func _text_cases() -> void:
 	for want: String in ["a/", "./a", "a//", "a/./"]:
 		pinfo = _info_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [want, want])
 		_expect("data folder %s loads as a" % want, pinfo.problem == "" and pinfo.data == PackedStringArray(["a"]) and pinfo.data_below == PackedStringArray(["a"]))
-	for bad: String in ["../a", "/a", "res://a", "a\\\\b", "", "./", "a/../b", ".."]:
+	for here: String in [".", "./", "a/..", "./a/..", "a/../"]:
+		pinfo = _info_of("data=[\"%s\"]\ndata_below=[\"%s\"]\n" % [here, here])
+		_expect("data folder %s is the plugin folder" % here, pinfo.problem == "" and pinfo.data == PackedStringArray(["."]) and pinfo.data_below == PackedStringArray(["."]))
+	pinfo = _info_of("data=[\"a/../b\"]\n")
+	_expect("data folder a/../b loads as b", pinfo.problem == "" and pinfo.data == PackedStringArray(["b"]))
+	for bad: String in ["../a", "/", "/a", "res://a", "a\\\\b", "", "a/../..", "..", "../"]:
 		pinfo = _info_of("data=[\"%s\"]\n" % bad)
 		_expect("data folder %s stays refused" % bad.c_escape(), pinfo.problem != "")
 	var one: Variant = SidecarText.parse("[a]\nl=[1, 2,]\n", true)

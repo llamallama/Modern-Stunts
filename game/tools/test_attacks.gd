@@ -816,7 +816,7 @@ func _zip_phantom_cases() -> void:
 	_check(g, "a path that climbs out is no file", not PluginHost.plugin_file_exists("res://../zm/plugin.cfg"))
 	_check(g, "a dotted phantom is no file", not PluginHost.plugin_file_exists("res://plugins/zm/./main.gd"))
 	_check(g, "a folder is no file", not PluginHost.plugin_file_exists(work))
-	var datas := ["x/../data", "", "/abs", "res://x", "a\\b", "../data", "a:b"]
+	var datas := ["x/../../data", "", "/abs", "res://x", "a\\b", "../data", "a:b"]
 	for bad: String in datas:
 		for key in ["data", "data_below"]:
 			var dir := _root.path_join("zdata_" + str((key + bad).hash()))

@@ -282,15 +282,17 @@ static func fit_value(spec: Dictionary, v: Variant) -> Variant:
 	return v if takes_value(spec, v) else spec.get("default")
 
 
-## The folders written plainly (trailing slashes and "./" dropped), or null
-## when one is empty, has a ".." part, a scheme, a backslash or starts at "/".
+## Folders written plainly ("." is the plugin folder), or null when one is
+## empty, climbs above it, has a scheme or backslash, or starts at "/".
 static func _clean_folders(folders: PackedStringArray) -> Variant:
 	var out := PackedStringArray()
 	for f in folders:
-		if f.contains("\\") or f.contains(":") or f.begins_with("/") or ".." in f.split("/"):
+		if f.is_empty() or f.contains("\\") or f.contains(":") or f.begins_with("/"):
 			return null
 		var plain := f.rstrip("/").simplify_path().rstrip("/")
-		if plain.is_empty() or plain == ".":
+		if plain.is_empty():
+			plain = "."
+		if plain.split("/")[0] == "..":
 			return null
 		out.append(plain)
 	return out
