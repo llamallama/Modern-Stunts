@@ -2,7 +2,7 @@
 """Generates game/sim/track_objects.gd (trkObjectList, sceneshapes2) and game/sim/material_colors.gd
 (material_color_list and the pattern lists) from restunts' dseg.asm.
 
-Usage: gen_track_objects.py <restunts>/src/restunts/asm/dseg.asm game/sim/material_colors.gd > game/sim/track_objects.gd
+Usage: gen_track_objects.py <restunts>/src/restunts/asmorig/dseg.asm game/sim/material_colors.gd > game/sim/track_objects.gd
 """
 import re, struct, sys
 

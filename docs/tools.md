@@ -225,12 +225,11 @@ XWayland instead of Wayland.
 
 ### tools/gen_bto.py
 
-`tools/gen_bto.py RESTUNTS/src/restunts/asm` translates the original's routines into
+`tools/gen_bto.py RESTUNTS/src/restunts/asmorig` translates the original's routines into
 `game/sim/bto_data.gd` for the interpreter, `game/sim/bto_vm.gd`. The output holds the whole data
 segment at its real offsets.
 
-- The track building comes from restunts' `asm/`. The car, camera, opponent, maths and sound
-  routines come from the original listing, `asmorig/` beside `asm/`.
+- Every routine and the data segment come from the original listing, restunts' `asmorig/`.
 - The AdLib driver is restunts' `AD15.DRV`. The MT-32 driver is the game folder's `MT15.DRV`, from
   `STUNTS_DIR`. `tools/drv_listing.py` disassembles both. `gen_bto.py` adds one instruction to
   the MT-32 driver's entry 21h, the older driver's reload of `es:bx`, so crash sounds are not muted.
@@ -238,7 +237,7 @@ segment at its real offsets.
 
 ### tools/gen_track_objects.py
 
-`tools/gen_track_objects.py RESTUNTS/src/restunts/asm/dseg.asm game/sim/material_colors.gd >
+`tools/gen_track_objects.py RESTUNTS/src/restunts/asmorig/dseg.asm game/sim/material_colors.gd >
 game/sim/track_objects.gd` generates the track object table and the low-detail shape table in
 `track_objects.gd`. It writes the material colours and patterns to `material_colors.gd`.
 
