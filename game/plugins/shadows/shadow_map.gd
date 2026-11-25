@@ -1,6 +1,17 @@
 extends RefCounted
 ## One shadow map: an orthographic camera looking down the sun's rays draws one
-## render layer of a view's world as depth colours into a square texture.
+## render layer of a view's world as depth colours into a square texture,
+## fitted to what it holds each picture.
+
+## Design choice: a map is drawn again when its texels should be this many
+## times finer or coarser.
+const REFIT := 1.3
+## Design choice: a map's side in texels, at least and at most.
+const MIN_SIDE := 32
+const MAX_SIDE := 2048
+## A map's camera starts and ends this far (world units) past what it draws,
+## so nothing lies on its near or far plane.
+const DEPTH_MARGIN := 1.0
 
 ## The global uniforms' base name (stage.gd's map_names).
 var name: String
@@ -11,7 +22,7 @@ var side := 0
 var texel := 0.0
 ## False once what the map draws has changed since it was drawn.
 var current := false
-## A fitted map's drawings as they were drawn (shadow_rig.gd's _contents).
+## The drawings as they were drawn (_contents).
 var contents := []
 
 
@@ -34,6 +45,41 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 	camera.current = true
 	RenderingServer.global_shader_parameter_set(name, viewport.get_texture())
 	hide()
+
+
+## Fitted to `nodes`' boxes along `axes` (stage.gd sun_axes), one texel per
+## pixel their shadow covers in `seen_by`'s picture; hidden without any.
+func fit(nodes: Array, seen_by: Camera3D, axes: Basis) -> void:
+	var corners := PackedVector3Array()
+	for node: Node3D in nodes:
+		box_corners(node, corners)
+	if corners.is_empty():
+		hide()
+		return
+	var low := Vector2(INF, INF)
+	var high := -low
+	var base := INF
+	for p in corners:
+		low = low.min(Vector2(p.dot(axes.x), p.dot(axes.y)))
+		high = high.max(Vector2(p.dot(axes.x), p.dot(axes.y)))
+		base = minf(base, p.y)
+	var width := maxf(high.x - low.x, high.y - low.y)
+	if width <= 0.0:
+		hide()
+		return
+	var shadow := corners.duplicate()
+	for p in corners:
+		shadow.append(p - axes.z * (p.y - base) / axes.z.y)
+	var map_side := clampi(ceili(_screen_size(seen_by, shadow)), MIN_SIDE, MAX_SIDE)
+	if side > 0 and map_side * REFIT > side and map_side < side * REFIT:
+		map_side = side
+	# nothing moved and the texels still fit: the last drawing stands
+	var now := _contents(nodes)
+	if map_side == side and now == contents and current:
+		return
+	contents = now
+	var depth := sun_span(corners, axes.z)
+	draw(axes, (low + high) * 0.5, width, map_side, depth.y + DEPTH_MARGIN, depth.x - DEPTH_MARGIN)
 
 
 ## Draws the map once, `map_side` texels across `width`, centred on `at` in
@@ -61,8 +107,65 @@ func hide() -> void:
 	current = false
 
 
-## Its viewport may have gone already, with its race view.
+## Its viewport may have gone already, with its view.
 func free_map() -> void:
 	hide()
 	if is_instance_valid(viewport):
 		viewport.queue_free()
+
+
+## `points`' span along `to_sun`: (lowest, highest).
+static func sun_span(points: PackedVector3Array, to_sun: Vector3) -> Vector2:
+	var depth := Vector2(INF, -INF)
+	for p in points:
+		depth = Vector2(minf(depth.x, p.dot(to_sun)), maxf(depth.y, p.dot(to_sun)))
+	return depth
+
+
+## The world corners of `node`'s and its children's drawings' boxes.
+static func box_corners(node: Node3D, out: PackedVector3Array) -> void:
+	if node is VisualInstance3D and node.visible:
+		var box := (node as VisualInstance3D).get_aabb()
+		if box.size != Vector3.ZERO:
+			for i in 8:
+				out.append(node.global_transform * box.get_endpoint(i))
+	for child in node.get_children():
+		if child is Node3D:
+			box_corners(child, out)
+
+
+## The widest extent on screen, in pixels, of the points before the camera.
+static func _screen_size(seen_by: Camera3D, points: PackedVector3Array) -> float:
+	var size := seen_by.get_viewport().get_visible_rect().size
+	var stretch := ShapeMesh.horizontal_stretch(seen_by)
+	var low := Vector2(INF, INF)
+	var high := -low
+	for p in points:
+		if seen_by.is_position_behind(p):
+			continue
+		var s := seen_by.unproject_position(p)
+		s.x = size.x * 0.5 + (s.x - size.x * 0.5) * stretch
+		low = low.min(s)
+		high = high.max(s)
+	if low.x > high.x:
+		return 0.0
+	high = high.min(size)
+	low = low.max(Vector2.ZERO)
+	return maxf(high.x - low.x, high.y - low.y)
+
+
+## What `nodes`' drawings look like now: each one's pose, mesh and box.
+static func _contents(nodes: Array) -> Array:
+	var out := []
+	for node: Node3D in nodes:
+		_add_contents(node, out)
+	return out
+
+
+static func _add_contents(node: Node3D, out: Array) -> void:
+	if node is MeshInstance3D and node.visible:
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		out.append([node.global_transform, mesh, mesh.get_aabb() if mesh != null else AABB()])
+	for child in node.get_children():
+		if child is Node3D:
+			_add_contents(child, out)

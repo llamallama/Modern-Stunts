@@ -6,6 +6,10 @@ var _stage: GDScript
 var _shadow_map: GDScript
 var _rig_script: GDScript
 var _casters_script: GDScript
+var _menu_script: GDScript
+## The car menu's shadows (menu_shadow.gd), and that menu's plugin root.
+var _menu: RefCounted
+var _menu_root: Node
 ## The race's track triangles (track_casters.gd), built for seat 0's view.
 var _casters: RefCounted
 ## The frame's track_changes when the signs were last read.
@@ -25,6 +29,7 @@ func _plugin_loaded() -> void:
 	_shadow_map = load(path("shadow_map.gd"))
 	_rig_script = load(path("shadow_rig.gd"))
 	_casters_script = load(path("track_casters.gd"))
+	_menu_script = load(path("menu_shadow.gd"))
 	_add_globals()
 	_take_stage()
 
@@ -32,6 +37,9 @@ func _plugin_loaded() -> void:
 func _plugin_unloading() -> void:
 	for seat in _rigs.size():
 		_drop_rig(seat)
+	if _menu != null:
+		_menu.free_nodes()
+		_menu = null
 	remove_shading()
 	for global in _globals():
 		RenderingServer.global_shader_parameter_remove(global[0])
@@ -79,6 +87,19 @@ func _build_casters(frame: Dictionary) -> void:
 	}
 	for global: String in values:
 		RenderingServer.global_shader_parameter_set(global, values[global])
+
+
+func _car_menu_frame(frame: Dictionary) -> void:
+	if not _staged:
+		return
+	if not is_instance_valid(_menu_root) or frame["root"] != _menu_root:
+		if _menu != null:
+			_menu.free_nodes()
+		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
+			_build_table(frame["palette"])
+		_menu_root = frame["root"]
+		_menu = _menu_script.new(_stage, _shadow_map, frame, frame["palette"])
+	_menu.update(frame)
 
 
 func _drop_rig(seat: int) -> void:
@@ -136,7 +157,7 @@ func _globals() -> Array:
 	out.append([_stage.GRID, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
 	out.append([_stage.GRID_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
 	out.append([_stage.POSE, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0])
-	for seat in _stage.SEATS:
+	for seat: int in _stage.VIEWS:
 		out.append([_stage.depth_name(seat), RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2(0.0, 1.0)])
 		for map: String in _stage.map_names(seat):
 			out.append([map, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])

@@ -17,6 +17,9 @@ const LAYER_TRACK := 2
 const LAYER_CAR := 3
 ## Crash pieces and the start truck.
 const LAYER_MOVING := 5
+## The view number (STAGE_SEAT) the car menu's car takes the shading stage
+## with; a race's views are 0 and 1 (TrackView.seat).
+const MENU_VIEW := 2
 ## A camera that sees this layer but not layer 1 makes the drawings write
 ## the shading stage's depth colour (set_shading).
 const LAYER_DEPTH := 20

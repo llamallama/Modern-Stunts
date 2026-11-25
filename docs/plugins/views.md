@@ -388,6 +388,21 @@ point at height 0 that the pixel shows, and its `facing` points up. The ground s
 drawing, as the original's fill does. The code then also compiles in a canvas_item shader, so it may
 use only what both kinds of shader have. The clouds never take the stage.
 
+### The car menu
+
+The car menu's turning car takes the stage too, compiled with `STAGE_SEAT` as
+`ViewRegistry.MENU_VIEW` (2). Its drawing is on `LAYER_CAR`. The `car_menu_frame` call hook runs for
+each picture of it, with a read-only Dictionary:
+
+| Key | Value |
+|---|---|
+| `root` | A Node3D in the car's own world, for your nodes, such as a depth camera's SubViewport |
+| `camera` | The car menu's Camera3D |
+| `car` | The turning car's Node3D, with its body, wheels and lines below it |
+| `overlay` | A Control over the car's picture and behind the car, for drawing on the menu's own picture |
+| `seat` | `ViewRegistry.MENU_VIEW` |
+| `palette` | The game's 256 colours |
+
 ### Render layers and depth cameras
 
 Each kind of drawing is on its own render layer. The race's camera sees them all.

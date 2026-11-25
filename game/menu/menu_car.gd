@@ -22,10 +22,21 @@ var _paint := -1
 var _facing := -1
 var _fx := 0
 var _fy := 0
+var _host: PluginHost
+var _palette := PackedColorArray()
+## Plugin nodes in the car's world, and the plugins' Control behind the car;
+## both made the first time a plugin's car_menu_frame runs.
+var _plugin_root: Node3D
+var _overlay: Control
 
 
-func _init(screen: MenuScreen, data: StuntsData) -> void:
+func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> void:
+	_host = host
+	_palette = data.palette
 	_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
+	if ViewRegistry.current != null:
+		ViewRegistry.current.shading_changed.connect(_apply_shading)
+		_apply_shading()
 	_fx = _focal(36, 160)
 	_fy = _focal(17, CENTRE_ROW)
 	viewport = SubViewport.new()
@@ -55,6 +66,7 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 	_root.add_child(_wheels)
 	_lines = MeshInstance3D.new()
 	_root.add_child(_lines)
+	ViewRegistry.put_on_layer(_root, ViewRegistry.LAYER_CAR)
 	screen.add_child(viewport)
 	rect = TextureRect.new()
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -88,6 +100,9 @@ func layout(screen: MenuScreen) -> void:
 	_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
 	rect.position = screen.to_screen(Vector2.ZERO)
 	rect.size = Vector2(320.0 * px.x, CLIP_ROWS * px.y)
+	if _overlay != null:
+		_overlay.position = rect.position
+		_overlay.size = rect.size
 
 
 ## The car to show (a new shape or paint rebuilds the meshes).
@@ -110,8 +125,37 @@ func set_rotation(rotation: int) -> void:
 	if facing != _facing:
 		_facing = facing
 		_meshes.update_wheels(_wheel_mesh, _shape, _paint, facing)
+	if _host != null and _host.joined("car_menu_frame"):
+		_host.call_hook("car_menu_frame", [_frame()])
+
+
+## The car_menu_frame hook's read-only frame.
+func _frame() -> Dictionary:
+	if _plugin_root == null:
+		_plugin_root = Node3D.new()
+		viewport.add_child(_plugin_root)
+		_overlay = Control.new()
+		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay.z_index = rect.z_index
+		_overlay.position = rect.position
+		_overlay.size = rect.size
+		rect.add_sibling(_overlay)
+		# behind the car's picture: same z, earlier in the tree
+		rect.get_parent().move_child(_overlay, rect.get_index())
+	var frame := {"root": _plugin_root, "camera": camera, "car": _root, "overlay": _overlay, "seat": ViewRegistry.MENU_VIEW, "palette": _palette}
+	frame.make_read_only()
+	return frame
+
+
+## The plugins' shading stage on the car (ViewRegistry.shading).
+func _apply_shading() -> void:
+	_meshes.set_shading(ViewRegistry.current.shading, ViewRegistry.MENU_VIEW)
 
 
 func free_nodes() -> void:
+	if ViewRegistry.current != null and ViewRegistry.current.shading_changed.is_connected(_apply_shading):
+		ViewRegistry.current.shading_changed.disconnect(_apply_shading)
+	if _overlay != null:
+		_overlay.queue_free()
 	rect.queue_free()
 	viewport.queue_free()

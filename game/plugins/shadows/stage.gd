@@ -20,8 +20,9 @@ const BIAS_TEXELS := 1.0
 ## A track triangle must be this much nearer the sun (world units) to shade a
 ## point: the build's and the shader's transforms round apart.
 const TRACK_EPS := 1e-3
-## The race's view and a seat view (TrackView.seat), each with its own maps.
-const SEATS := 2
+## The race's view and a seat view (TrackView.seat), each with its own maps,
+## and the car menu's car (ViewRegistry.MENU_VIEW), with one car map.
+const VIEWS := [0, 1, ViewRegistry.MENU_VIEW]
 const CARS := 2
 
 ## Global uniform names. A map's `_from` takes world to its texture's UV, and
@@ -65,8 +66,11 @@ static func moving_name(seat: int) -> String:
 	return "shadows_%d_moving" % seat
 
 
-## A seat's maps: the cars' and the moving drawings'.
+## A view's maps: in a race the cars' and the moving drawings', in the car
+## menu its car's.
 static func map_names(seat: int) -> PackedStringArray:
+	if seat == ViewRegistry.MENU_VIEW:
+		return PackedStringArray([car_name(seat, 0)])
 	var names := PackedStringArray()
 	for i in CARS:
 		names.append(car_name(seat, i))
@@ -89,7 +93,7 @@ static func code() -> String:
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
 		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE,
 	}))
-	for seat in SEATS:
+	for seat: int in VIEWS:
 		out.append("#if STAGE_SEAT == %d" % seat)
 		out.append(_seat_code(seat))
 		out.append("#endif")
@@ -101,7 +105,8 @@ static func _vec(v: Vector3) -> String:
 	return "vec3(%.9f, %.9f, %.9f)" % [v.x, v.y, v.z]
 
 
-## The seat's maps and the functions that read them.
+## The view's maps and the functions that read them; the car menu has no
+## track.
 static func _seat_code(seat: int) -> String:
 	var out := PackedStringArray(["global uniform vec2 %s;" % depth_name(seat)])
 	var tests := PackedStringArray()
@@ -111,7 +116,8 @@ static func _seat_code(seat: int) -> String:
 		out.append("global uniform vec2 %s_texel;" % map)
 		tests.append("\tif (map_test(%s, %s_from, %s_texel, %s, world, facing) == 1) return true;" % [map, map, map, depth_name(seat)])
 	out.append("vec3 stage_depth(vec3 world) {\n\treturn depth_colour(world, %s);\n}" % depth_name(seat))
-	out.append("bool in_shadow(vec3 world, vec3 facing) {\n%s\n\treturn track_shadow(world);\n}" % "\n".join(tests))
+	var last := "false" if seat == ViewRegistry.MENU_VIEW else "track_shadow(world)"
+	out.append("bool in_shadow(vec3 world, vec3 facing) {\n%s\n\treturn %s;\n}" % ["\n".join(tests), last])
 	return "\n".join(out)
 
 
