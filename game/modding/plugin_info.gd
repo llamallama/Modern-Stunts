@@ -65,7 +65,8 @@ const MAX_CHOICES := 256
 const WHOLE_NONE := -(1 << 62)
 ## Largest magnitude a plugin.cfg whole number may have.
 const WHOLE_LIMIT := 1 << 50
-## Most digits WHOLE_LIMIT has, so text longer than that cannot overflow an int.
+## WHOLE_LIMIT's digit count: longer text is out of range, and shorter text
+## cannot overflow to_int.
 const WHOLE_DIGITS := 16
 
 

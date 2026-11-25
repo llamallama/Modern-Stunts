@@ -906,7 +906,17 @@ func _check_input_tables() -> void:
 	_expect(added and router.tick_value("t.c", 3, bits) == 5 and router.tick_value("t.b", 2, bits) == 0
 		and router.plugin_actions.find("t.b#0") == b_slot and router.plugin_actions.find("t.c#0") < b_slot,
 		"input: a removed tick value's bits are reused and each value reads back")
-	_expect(router.tick_value("t.c", 3, bits) == 5, "input: a repeated tick value read comes from the cache")
+	var first := router.plugin_actions.find("t.c#0")
+	var read_before := router.tick_value("t.c", 3, bits)
+	router.remove_tick_value("t.c")
+	router.add_tick_value("t.d", 1)
+	router.add_tick_value("t.c", 3)
+	var moved := 0
+	for i in 3:
+		if (6 >> i) & 1 != 0:
+			moved |= 1 << router.plugin_actions.find("t.c#%d" % i)
+	_expect(read_before == 5 and router.plugin_actions.find("t.c#0") != first and router.tick_value("t.c", 3, moved) == 6,
+		"input: a tick value read after its bits move uses the new bits")
 	_expect(PluginInfo._whole("1000000000000000", -1) == 1000000000000000 and PluginInfo._whole("-1000000000000000", 7) == -1000000000000000
 		and PluginInfo._whole("12345678901234567", 7) == 7, "plugin.cfg: a quoted whole number may have 16 digits")
 	var keys := {}
