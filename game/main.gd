@@ -200,6 +200,11 @@ func data_dir() -> String:
 	return _screen.data_dir if _screen != null else ""
 
 
+## The menu screen's raw 320x200 frame (debug captures); null without a screen.
+func menu_frame() -> Image:
+	return _screen.raw_frame() if _screen != null else null
+
+
 ## SDMAIN.PVS "!pal", a plugin's once its game files are there.
 func palette() -> PackedColorArray:
 	_sync_files()

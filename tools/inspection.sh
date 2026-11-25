@@ -25,6 +25,7 @@ if [ $# -gt 0 ]; then IDS="$*"; else
     [ $FILL -gt 0 ] && IDS=$( { echo "$IDS"; echo "$ALLIDS" | grep -vxF -f <(echo "$IDS") | shuf -n $FILL; } | sort -u)
   fi
 fi
+GALLERY_SIZE=$(sed -n 's/^const SIZE := Vector2i(\([0-9]*\), \([0-9]*\)).*/\1x\2/p' game/gallery.gd)  # the pictures' size
 VIEWS=(front_right_45 front_left_45 rear_right_45 rear_left_45 front_right_28 front_left_28 rear_right_28 rear_left_28)
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
@@ -34,10 +35,10 @@ render() {  # the gallery's eight views of car $1
   rm -rf "$OUT/g_$id"
   GALLERY_VIEWS=$(IFS=,; echo "${VIEWS[*]}") GALLERY_ONLY=$id timeout 120 "$BIN" -- --data-dir="$DATA" ${INSPECTION_FLAGS:-} --gallery="$OUT/g_$id" --track=tracks/gallery_empty.trk > "$OUT/log_$id.txt" 2>&1
 }
-size_ok() {  # every view of car $1 is 1280x720 (gallery.gd SIZE)
+size_ok() {  # every view of car $1 has the gallery's size
   local v
   for v in "${VIEWS[@]}"; do
-    file "$OUT/g_$1/cars/$1/straight_$v.png" 2>/dev/null | grep -q "1280 x 720" || return 1
+    file "$OUT/g_$1/cars/$1/straight_$v.png" 2>/dev/null | grep -q "${GALLERY_SIZE/x/ x }" || return 1
   done
 }
 cap_game_threads

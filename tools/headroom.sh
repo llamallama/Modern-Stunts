@@ -1,5 +1,6 @@
 # Sourced by every tool that runs jobs in parallel: together they leave HEADROOM
-# threads free (docs/tools.md); runner.py mirrors it
+# threads free (docs/tools.md). Run on its own, it prints LOAD_MAX and SETTLE
+# for the Python tools (runner.py, gallery.py)
 NPROC=$(nproc)
 HEADROOM=${HEADROOM:-$(( NPROC / 4 > 2 ? NPROC / 4 : 2 ))}
 LOAD_MAX=$(( NPROC - HEADROOM > 1 ? NPROC - HEADROOM : 1 ))
@@ -24,3 +25,4 @@ wait_slot() {  # until < JOBS run, the last began SETTLE ago and busy < LOAD_MAX
 cap_game_threads() {  # after JOBS is set: each llvmpipe window's share of LOAD_MAX
   export LP_NUM_THREADS=$(( LOAD_MAX / JOBS > 1 ? LOAD_MAX / JOBS : 1 ))
 }
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then echo "$LOAD_MAX $SETTLE"; fi
