@@ -1071,6 +1071,7 @@ func _check_camera_offset_hostile() -> void:
 			var camera := view.camera
 			var t := camera.global_transform
 			var ok := t.origin.is_finite() and t.basis.x.is_finite() and t.basis.y.is_finite() and t.basis.z.is_finite()
+			ok = ok and not is_zero_approx(t.basis.determinant())  # NaN turns leave a zero basis
 			if frustum:
 				ok = ok and is_finite(camera.size) and camera.frustum_offset.is_finite() and camera.size < 1.0e6
 			else:
