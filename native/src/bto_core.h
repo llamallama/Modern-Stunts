@@ -85,9 +85,8 @@ public:
 	std::vector<uint8_t> before;
 	void clear_writes();
 
-	// program: layout.record ints per instruction (op, bits, dst, src);
-	// natives: the names native operands index
-	// false (nothing changed) until a valid layout is set
+	// program: RECORD ints per instruction; natives: names operands index;
+	// false and nothing changed until a valid layout is set
 	bool set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives);
 	void call_proc(int64_t entry, const std::vector<int64_t> &args);
 	void call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args);

@@ -23,9 +23,8 @@ inline godot::PackedByteArray get_memory(const BtoCore &core) {
 	return out;
 }
 
-// BtoVm's constants, by name (NativeProgram.layout)
-// "" when taken, else why not: a key is missing or not an int, or the layout
-// is one BtoVm could never make
+// BtoVm's constants by name (NativeProgram.layout); "" when taken, else why
+// not (a key missing or not an int, or a layout BtoVm never makes)
 inline godot::String set_layout(BtoCore &core, const godot::Dictionary &values) {
 	int64_t fields[8];
 	const char *keys[8] = {"end", "stack_top", "interrupt_gap", "far_target", "code_seg", "driver_seg", "heap_seg", "record"};
