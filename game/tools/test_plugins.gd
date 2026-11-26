@@ -879,6 +879,14 @@ func _check_boost_once() -> void:
 	boost.call("_take_back", back, Vector2i(0, 9))
 	var left := [back.get("meter"), (back.get("entered") as Dictionary).has(Vector2i(0, 5))]
 	_expect(left == [150, false], "boost: a respawn takes back later fills, by driving order: %s" % [left])
+	var opts: Object = state_class.new()
+	opts.set("full", 200)
+	opts.set("payout", 50)
+	boost.call("_fill", opts, car, 150)
+	var halved: int = opts.get("meter")
+	boost.call("_fill", opts, car, 300)
+	var paid := [halved, opts.get("meter")]
+	_expect(paid == [75, 200], "boost: the payout %% and the full meter: %s" % [paid])
 	var plugin: Object = boost.new()
 	var state: Object = state_class.new()
 	car.on_ground = false

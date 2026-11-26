@@ -5,10 +5,14 @@ extends StuntsPlugin
 const ACTION := "boost.use"
 const P2_ACTION := "boost.p2_use"
 ## Meter units are 1/20 s of race (2 a tick at 10 fps).
-const METER_MAX := 600
+## Boost drains DRAIN meter a unit, so a second of boost is SECOND meter.
 const DRAIN := 10
+const SECOND := 200
 const RECT_PARAMS := [&"rect0", &"rect1"]
 const STRENGTH_PARAMS := [&"strength0", &"strength1"]
+## Each Stunt reward level's payout %.
+const REWARDS := {"Low": 50, "Normal": 100, "High": 150, "Huge": 200}
+## Payouts at 100 %.
 const FLIP_FILL := 150
 ## Meter for every 4 units in the air.
 const AIR_FILL := 15
@@ -113,6 +117,9 @@ class BoostState:
 	var fills: Array[Vector2i] = []
 	## The car's last respawn tick seen.
 	var respawned := -1
+	## The full meter and the payout % (sim_reset, from the options).
+	var full := 3 * SECOND
+	var payout := 100
 
 
 ## A Dashboard whose rev needle pegs while `pegged.call(car)` is true.
@@ -189,6 +196,8 @@ func _sim_reset(race: Race) -> void:
 		s.entered = {}
 		s.fills = []
 		s.respawned = -1
+		s.full = int(get_option("seconds")) * SECOND
+		s.payout = int(REWARDS.get(str(get_option("reward")), 100))
 		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
 		_cars[i] = race.cars[i].car if i < race.cars.size() else null
 
@@ -324,7 +333,7 @@ func _held(car: CarSim, action: String) -> bool:
 
 static func _fill(s: BoostState, car: CarSim, amount: int) -> void:
 	var before := s.meter
-	s.meter = mini(METER_MAX, s.meter + amount)
+	s.meter = mini(s.full, s.meter + amount * s.payout / 100)
 	if s.meter > before:
 		s.fills.append(Vector2i(s.step, s.meter - before))
 
@@ -409,7 +418,7 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	rect.size = size
 	back.position = Vector2(line, line)
 	back.size = size - Vector2(line, line) * 2.0
-	fill.size = Vector2(roundf(back.size.x * s.meter / METER_MAX), back.size.y)
+	fill.size = Vector2(roundf(back.size.x * s.meter / s.full), back.size.y)
 	var time := float(frame.get("time", 0.0))
 	var dt := clampf(time - float(_last_time[seat]), 0.0, 0.1) if float(_last_time[seat]) >= 0.0 else 0.0
 	var moving := time != float(_last_time[seat])
