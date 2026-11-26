@@ -54,8 +54,11 @@ static func load_program(native: Object, driver := "ad15") -> void:
 				pairs.append(BtoData.DRIVERS[name][offset])
 			_drivers[name] = pairs
 		_program = pack(BtoData.PROGRAM, _natives)
-	native.set_layout(layout())
-	native.set_program(_program, _natives)
+	var refused: String = native.set_layout(layout())
+	if refused.is_empty():
+		refused = native.set_program(_program, _natives)
+	if not refused.is_empty():
+		push_error("NativeProgram: the native VM refused its program: " + refused)
 	native.set_tables(_tables, _drivers[driver])
 	native.set_helpers(PackedInt32Array(BtoVm.SINTAB), BtoData.SYMBOLS["atantable"], BtoData.SYMBOLS["audio_filetemp"])
 

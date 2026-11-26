@@ -22,6 +22,7 @@ func _init() -> void:
 		_jumps()
 		_native_helpers(shim.native)
 		_track_probe()
+		_expect("native set_program of the shim's runs", shim.refused, "")
 	else:
 		_opcode_numbers()
 		_instructions()
@@ -442,6 +443,7 @@ func _scan() -> void:
 ## back out.
 class NativeShim extends BtoVm:
 	var native: Object = ClassDB.instantiate("NativeSound")
+	var refused := ""  # what set_program refused, over all runs
 
 	func _init() -> void:
 		super()
@@ -449,7 +451,7 @@ class NativeShim extends BtoVm:
 
 	func _run() -> void:
 		var natives := PackedStringArray()
-		native.set_program(NativeProgram.pack(program, natives), natives)
+		refused += native.set_program(NativeProgram.pack(program, natives), natives)
 		native.set_memory(mem)
 		native.set_regs(PackedInt32Array(regs))
 		native.set_flags(int(cf) | (int(zf) << 1) | (int(sf) << 2) | (int(of) << 3))
@@ -496,7 +498,7 @@ func _native_helpers(native: Object) -> void:
 		var prog := [[BtoVm.CALL, 16, [5, name], null], [BtoVm.JMP, 16, [3, BtoVm.END], null]]
 		gd.program = prog
 		var natives := PackedStringArray()
-		native.set_program(NativeProgram.pack(prog, natives), natives)
+		_expect("native set_program of " + name, native.set_program(NativeProgram.pack(prog, natives), natives), "")
 		for w in inputs:
 			for k in 4:
 				gd._w16(sp + k * 2, w[k])
