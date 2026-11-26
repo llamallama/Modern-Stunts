@@ -30,6 +30,7 @@ func _init() -> void:
 	await _zip_data_cases()
 	_settings_cases()
 	_best_row_case()
+	_native_layout_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -1951,3 +1952,37 @@ func _text_cases(font: GameFont) -> void:
 	screen.input.free()
 	screen.free()
 	_check(g, "no engine error was logged", errors_logged() == errors)
+
+
+## A plugin can make the native VM classes: bad layouts and a program set
+## before any layout are refused.
+func _native_layout_cases() -> void:
+	var g := "native"
+	for cls in ["NativeSound", "NativeTrack"]:
+		if not ClassDB.class_exists(cls):
+			continue
+		var program := PackedInt32Array()
+		program.resize(NativeProgram.RECORD)
+		var natives := PackedStringArray()
+		var fresh: Object = ClassDB.instantiate(cls)
+		_check(g, cls + " program before a layout", fresh.set_program(program, natives) != "")
+		for record in [0, 5, -1, NativeProgram.RECORD + 1, 1 << 40]:
+			var bad := NativeProgram.layout()
+			bad["record"] = record
+			_check(g, "%s record %d" % [cls, record], fresh.set_layout(bad) != "")
+		_check(g, cls + " program after a refused layout", fresh.set_program(program, natives) != "")
+		var cases := {
+			"a missing key": func(d: Dictionary) -> void: d.erase("end"),
+			"a string": func(d: Dictionary) -> void: d["stack_top"] = "x",
+			"a negative address": func(d: Dictionary) -> void: d["far_target"] = -4,
+			"a huge segment": func(d: Dictionary) -> void: d["code_seg"] = 1 << 40,
+			"a gap over the stack": func(d: Dictionary) -> void: d["interrupt_gap"] = d["stack_top"] + 1,
+			"a far pointer at the top": func(d: Dictionary) -> void: d["far_target"] = 0xFFFF,
+		}
+		for what in cases:
+			var bad := NativeProgram.layout()
+			cases[what].call(bad)
+			_check(g, "%s layout with %s" % [cls, what], fresh.set_layout(bad) != "")
+		_check(g, cls + " program still refused", fresh.set_program(program, natives) != "")
+		_check(g, cls + " takes BtoVm's layout", fresh.set_layout(NativeProgram.layout()) == "")
+		_check(g, cls + " takes a program after it", fresh.set_program(program, natives) == "")

@@ -21,8 +21,8 @@ public:
 
 	// the BtoVm's memory; forgets the bytes written since the last merge
 	void set_memory(const PackedByteArray &bytes);
-	void set_layout(const Dictionary &values);  // BtoCore::Layout, before set_program
-	void set_program(const PackedInt32Array &program, const PackedStringArray &natives);
+	String set_layout(const Dictionary &values);  // BtoCore::Layout, before set_program
+	String set_program(const PackedInt32Array &program, const PackedStringArray &natives);
 	void set_tables(const Array &tables, const PackedInt32Array &driver_pairs);
 	void set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at);
 	// the values returned: address * 2, + 1 for an unsigned byte, else signed word
