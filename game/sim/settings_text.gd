@@ -558,7 +558,8 @@ func _number_kept(t: String, p: String) -> bool:
 	if is_inf(x):
 		return false
 	if not (p.contains(".") or p.contains("e") or p.contains("E")):
-		return x == p.to_float()
+		var held := p.to_float()  # a whole float32 prints as integer text
+		return x == held or (held != 0.0 and PackedFloat32Array([x])[0] == held)
 	return var_to_str(x) == p or var_to_str(PackedFloat32Array([x])[0]) == p
 
 

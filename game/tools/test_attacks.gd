@@ -1764,6 +1764,14 @@ func _settings_damage_cases(g: String) -> void:
 	for key: String in ["a", "b", "c", "d", "e", "f", "g"]:
 		comp_ok = comp_ok and cr.get("s", {}).has(key) and cr["s"][key] == cb.get_value("s", key)
 	_check(g, "whole-number decimals inside vectors, colors and arrays are kept", comp_ok)
+	var f32_whole := "[s]\na=Vector2(1.0000000000000002, 1)\nb=Vector2(1.0000000000001, 1)\nc=Vector2(5.0000000000001, 1)\n"
+	var f32_back := ConfigFile.new()
+	f32_back.parse(f32_whole)
+	var f32_read: Variant = SettingsText.parse(f32_whole)
+	var f32_ok: bool = f32_read is Dictionary and f32_read.get("s", {}).size() == 3
+	for key: String in ["a", "b", "c"]:
+		f32_ok = f32_ok and f32_read.get("s", {}).has(key) and f32_read["s"][key] == f32_back.get_value("s", key)
+	_check(g, "float32 components that print as whole numbers are kept", f32_ok)
 	var spelled := "[s]\na=PackedInt64Array(1e15)\nb=PackedInt64Array(9.2e18)\nc=Vector2i(-2147483648.0, 0)\n"
 	var spelled_back := ConfigFile.new()
 	spelled_back.parse(spelled)
