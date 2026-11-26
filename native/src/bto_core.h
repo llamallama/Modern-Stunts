@@ -32,10 +32,16 @@ public:
 		int64_t code_seg = 0;
 		int64_t driver_seg = 0;
 		int64_t heap_seg = 0;
-		int record = 0;  // ints per packed instruction
+		int64_t record = 0;  // ints per packed instruction
 	} layout;
+	// the ints in a packed instruction: opcode, bits, dest and source of 5 each
+	static constexpr int RECORD = 12;
+	bool layout_ok = false;
+	// "" when `values` is a layout BtoVm could make, else what is wrong
+	static std::string layout_problem(const Layout &values);
 	void set_layout(const Layout &values) {
 		layout = values;
+		layout_ok = true;
 		cs = layout.code_seg;
 		heap = layout.heap_seg;
 	}
@@ -81,7 +87,8 @@ public:
 
 	// program: layout.record ints per instruction (op, bits, dst, src);
 	// natives: the names native operands index
-	void set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives);
+	// false (nothing changed) until a valid layout is set
+	bool set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives);
 	void call_proc(int64_t entry, const std::vector<int64_t> &args);
 	void call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args);
 	void run();

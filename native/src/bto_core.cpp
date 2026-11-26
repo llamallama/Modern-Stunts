@@ -48,7 +48,29 @@ std::string upper(std::string s) {
 
 }  // namespace
 
-void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives) {
+std::string BtoCore::layout_problem(const Layout &values) {
+	if (values.record != RECORD) {
+		return "record must be " + std::to_string(RECORD);
+	}
+	// pcs, offsets and segments are 16 bits; the far pointer takes 4 bytes
+	for (int64_t v : {values.end, values.stack_top, values.code_seg, values.driver_seg, values.heap_seg}) {
+		if (v < 0 || v > 0xFFFF) {
+			return "an address or segment is outside 0..65535";
+		}
+	}
+	if (values.far_target < 0 || values.far_target + 3 > 0xFFFF) {
+		return "far_target does not fit in a segment";
+	}
+	if (values.interrupt_gap < 0 || values.interrupt_gap > values.stack_top) {
+		return "interrupt_gap must be within 0..stack_top";
+	}
+	return "";
+}
+
+bool BtoCore::set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives) {
+	if (!layout_ok || count < 0) {
+		return false;
+	}
 	native_ids.clear();
 	native_names = natives;
 	for (const std::string &name : natives) {
@@ -60,6 +82,7 @@ void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vecto
 		const int32_t *r = packed + i * layout.record;
 		program[i] = {r[0], r[1], {r[2], r[3], r[4], r[5], r[6]}, {r[7], r[8], r[9], r[10], r[11]}};
 	}
+	return true;
 }
 
 // Mute and key off every OPL voice, then free every MIDI channel's notes,

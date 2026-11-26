@@ -49,8 +49,8 @@ public:
 	// the interpreter's memory, program (native_program.gd) and helpers' tables
 	void set_memory(const PackedByteArray &bytes);
 	PackedByteArray get_memory() const;
-	void set_layout(const Dictionary &values);  // BtoCore::Layout, before set_program
-	void set_program(const PackedInt32Array &program, const PackedStringArray &natives);
+	String set_layout(const Dictionary &values);  // BtoCore::Layout, before set_program
+	String set_program(const PackedInt32Array &program, const PackedStringArray &natives);
 	void set_tables(const Array &tables, const PackedInt32Array &driver_pairs);
 	void set_helpers(const PackedInt32Array &sintab, int atantable_at, int filetemp_at);
 	// (name: String, packed: bool) -> PackedByteArray, the file unpacked if packed

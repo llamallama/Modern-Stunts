@@ -6,6 +6,7 @@
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/string.hpp>
 
 #include "bto_core.h"
 
@@ -23,25 +24,45 @@ inline godot::PackedByteArray get_memory(const BtoCore &core) {
 }
 
 // BtoVm's constants, by name (NativeProgram.layout)
-inline void set_layout(BtoCore &core, const godot::Dictionary &values) {
+// "" when taken, else why not: a key is missing or not an int, or the layout
+// is one BtoVm could never make
+inline godot::String set_layout(BtoCore &core, const godot::Dictionary &values) {
+	int64_t fields[8];
+	const char *keys[8] = {"end", "stack_top", "interrupt_gap", "far_target", "code_seg", "driver_seg", "heap_seg", "record"};
+	for (int i = 0; i < 8; i++) {
+		godot::Variant v = values.get(keys[i], godot::Variant());
+		if (v.get_type() != godot::Variant::INT) {
+			return godot::String(keys[i]) + " must be an int";
+		}
+		fields[i] = v;
+	}
 	BtoCore::Layout layout;
-	layout.end = values["end"];
-	layout.stack_top = values["stack_top"];
-	layout.interrupt_gap = values["interrupt_gap"];
-	layout.far_target = values["far_target"];
-	layout.code_seg = values["code_seg"];
-	layout.driver_seg = values["driver_seg"];
-	layout.heap_seg = values["heap_seg"];
-	layout.record = values["record"];
+	layout.end = fields[0];
+	layout.stack_top = fields[1];
+	layout.interrupt_gap = fields[2];
+	layout.far_target = fields[3];
+	layout.code_seg = fields[4];
+	layout.driver_seg = fields[5];
+	layout.heap_seg = fields[6];
+	layout.record = fields[7];
+	std::string problem = BtoCore::layout_problem(layout);
+	if (!problem.empty()) {
+		return problem.c_str();
+	}
 	core.set_layout(layout);
+	return "";
 }
 
-inline void set_program(BtoCore &core, const godot::PackedInt32Array &program, const godot::PackedStringArray &natives) {
+// "" when taken, else why not (set_layout has not accepted a layout)
+inline godot::String set_program(BtoCore &core, const godot::PackedInt32Array &program, const godot::PackedStringArray &natives) {
 	std::vector<std::string> names;
 	for (int64_t i = 0; i < natives.size(); i++) {
 		names.push_back(natives[i].utf8().get_data());
 	}
-	core.set_program(program.ptr(), program.size() / core.layout.record, names);
+	if (!core.set_program(program.ptr(), program.size() / BtoCore::RECORD, names)) {
+		return "set_layout has not accepted a layout";
+	}
+	return "";
 }
 
 inline void set_tables(BtoCore &core, const godot::Array &tables, const godot::PackedInt32Array &driver_pairs) {

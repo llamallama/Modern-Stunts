@@ -227,12 +227,12 @@ PackedByteArray NativeSound::get_memory() const {
 	return bto_godot::get_memory(core);
 }
 
-void NativeSound::set_layout(const Dictionary &values) {
-	bto_godot::set_layout(core, values);
+String NativeSound::set_layout(const Dictionary &values) {
+	return bto_godot::set_layout(core, values);
 }
 
-void NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
-	bto_godot::set_program(core, program, natives);
+String NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
+	return bto_godot::set_program(core, program, natives);
 }
 
 void NativeSound::set_tables(const Array &tables, const PackedInt32Array &driver_pairs) {
