@@ -1764,6 +1764,14 @@ func _settings_damage_cases(g: String) -> void:
 	for key: String in ["a", "b", "c", "d", "e", "f", "g"]:
 		comp_ok = comp_ok and cr.get("s", {}).has(key) and cr["s"][key] == cb.get_value("s", key)
 	_check(g, "whole-number decimals inside vectors, colors and arrays are kept", comp_ok)
+	var spelled := "[s]\na=PackedInt64Array(1e15)\nb=PackedInt64Array(9.2e18)\nc=Vector2i(-2147483648.0, 0)\n"
+	var spelled_back := ConfigFile.new()
+	spelled_back.parse(spelled)
+	var spelled_read: Variant = SettingsText.parse(spelled)
+	var spelled_ok: bool = spelled_read is Dictionary and spelled_read.get("s", {}).size() == 3
+	for key: String in ["a", "b", "c"]:
+		spelled_ok = spelled_ok and spelled_read.get("s", {}).has(key) and spelled_read["s"][key] == spelled_back.get_value("s", key)
+	_check(g, "decimal spellings of integer components are kept", spelled_ok)
 
 
 ## Refused files report with a warning, never an engine error, and a file

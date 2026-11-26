@@ -539,8 +539,9 @@ func _same(v: Variant, text: String) -> bool:
 
 
 ## One number of the text against the same place in what the engine prints:
-## kept when the engine holds the text's own value, so both print alike.
-## Vector, Color and Packed components print a whole number without ".0".
+## kept when the engine holds the text's own value. A whole number prints
+## without ".0" (Vector, Color and Packed components), so integer text is
+## compared by value; other text must print alike.
 func _number_kept(t: String, p: String) -> bool:
 	if t == p:
 		return true
@@ -558,8 +559,9 @@ func _number_kept(t: String, p: String) -> bool:
 		return false  # the engine reads a nonzero literal this small as 0
 	if is_inf(x):
 		return false
-	var own := var_to_str(x)
-	return own == p or own == p + ".0"
+	if not (p.contains(".") or p.contains("e") or p.contains("E")):
+		return x == p.to_float()
+	return var_to_str(x) == p
 
 
 static func _nonzero(t: String) -> bool:
