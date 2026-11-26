@@ -1755,6 +1755,14 @@ func _settings_damage_cases(g: String) -> void:
 		var key := "v%d" % k
 		full_ok = full_ok and full.get("s", {}).has(key) and full["s"][key] == back.get_value("s", key)
 	_check(g, "full-precision doubles ConfigFile writes are kept", full_ok)
+	var comp := "[s]\na=Vector2(1.0, 2.0)\nb=Color(1.0, 0.5, 0.0, 1.0)\nc=PackedFloat32Array(1.0, 2.5)\nd=Vector2(1e5, 0)\ne=Vector3(0.5, 0.25, 0.0)\nf=PackedFloat64Array(1.0, 2.0)\ng=Rect2(0.0, 0.0, 10.0, 10.0)\n"
+	var cb := ConfigFile.new()
+	cb.parse(comp)
+	var cr: Variant = SettingsText.parse(comp)
+	var comp_ok: bool = cr is Dictionary and cr.get("s", {}).size() == 7
+	for key: String in ["a", "b", "c", "d", "e", "f", "g"]:
+		comp_ok = comp_ok and cr.get("s", {}).has(key) and cr["s"][key] == cb.get_value("s", key)
+	_check(g, "whole-number decimals inside vectors, colors and arrays are kept", comp_ok)
 
 
 ## Refused files report with a warning, never an engine error, and a file
