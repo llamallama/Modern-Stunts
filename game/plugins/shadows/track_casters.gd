@@ -32,12 +32,12 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 		if not paint in poses:
 			poses.append(paint)
 	for drawing: Dictionary in drawings:
-		var shape: StuntsShape = drawing["shape"]
-		if shape == null:
-			continue
 		var slot: int = drawing["sign"] + 1
 		if slot > 0:
 			_sign_nodes[slot] = drawing["node"]
+		var shape: StuntsShape = drawing["shape"]
+		if shape == null:
+			continue
 		var at: Transform3D = (drawing["node"] as Node3D).global_transform
 		# an animated element casts each pose, tagged with its paint + 1
 		for paint: int in poses if drawing["animated"] else [drawing["paint"]]:
@@ -53,11 +53,11 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 ## Polygons cast unless they are z-bias markings, which lie on a face that
 ## casts, or a dither with no pixels (as TrackMesh leaves them out).
 static func _casts(prim: Dictionary, paint: int) -> bool:
-	if prim.type < 3 or prim.type > 10 or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+	if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 		return false
 	var materials: PackedByteArray = prim.materials
 	var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-	return not (mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1 and MaterialColors.PATTERN_MASK[mat] == 0)
+	return not ShapeMesh.is_see_through(mat)
 
 
 ## Each triangle as 3 texels: corners a and b, corner c with the sign slot

@@ -80,11 +80,6 @@ static func covers(path: String) -> bool:
 	return root != "" and (not _above.is_empty() or not _below.is_empty()) and _norm(path.get_base_dir()) == root
 
 
-## Any plugin gave files.
-static func has_plugin_layers() -> bool:
-	return not _above.is_empty() or _below.any(func(l: Layer) -> bool: return l.owner != null)
-
-
 ## The highest whole file; empty for one made of chunks alone (use bytes); a
 ## plain read when no level has it.
 static func read(path: String) -> PackedByteArray:
@@ -333,6 +328,16 @@ static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: Pac
 	_check_sim(layer, [layer.key(file)])
 
 
+## Plugin `owner` has a layer with the whole file `file` or chunks of it.
+static func gives(owner: PluginInfo, file: String) -> bool:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner:
+			var key := layer.key(file.get_file())
+			if layer.files.has(key) or layer.chunks.has(key):
+				return true
+	return false
+
+
 ## Removes all of plugin `owner`'s layers, including its files from code.
 static func remove_plugin(owner: PluginInfo) -> void:
 	var before := _above.size() + _below.size()
@@ -448,7 +453,7 @@ static func _race_data(name: String) -> Array:
 			if o == null:
 				return []
 			var window := o.memory.slice(o.sped_at, o.sped_at + 256) if o.sped_at >= 0 else PackedByteArray()
-			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < 0x3FFE]
+			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < BtoVm.OPPONENT_ROOM]
 	return []
 
 

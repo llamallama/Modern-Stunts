@@ -114,8 +114,7 @@ var replay_play_at_once := false
 ## play_pending plays it.
 var replay_after_race: ReplayFile = null
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 
 
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
@@ -125,8 +124,7 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			await menu.edit(PlayerBindings.new(game.input, game.controllers))
 			return null})
-	for i in BUTTONS_X1.size():
-		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+	main_areas.append_array(default_areas())
 
 
 const MAX_DESCRIPTION := 2048
@@ -211,15 +209,11 @@ func audio_unload() -> void:
 	if game.sound == null:
 		return
 	game.sound.stop_song()
-	# the fade takes ~1.5 s of the sound's own timer; without audio output to
-	# move it on, the rest passes at once after 3 seconds of frames
-	var waited := 0.0
+	# the fade takes ~1.5 s of the sound's own timer; the frame clock moves it
+	# on when no audio output does
 	while game.sound.busy():
-		if waited > 3.0:
-			game.sound.finish_waits()
-			break
 		await screen.frame()
-		waited += screen.get_process_delta_time()
+		game.sound.advance_timer_if_idle(screen.get_process_delta_time())
 
 
 ## is_audioloaded.
@@ -232,13 +226,18 @@ func exit_to_dos() -> void:
 	quitting = true
 
 
+## `entry` into `list` before the entry with id `before`, else at the end.
+static func _insert_before(list: Array, entry: Dictionary, before: String) -> void:
+	for i in list.size():
+		if before != "" and list[i]["id"] == before:
+			list.insert(i, entry)
+			return
+	list.append(entry)
+
+
 ## `entry` into options_buttons before id `before` (else at the end).
 func add_option(entry: Dictionary, before := "") -> void:
-	for i in options_buttons.size():
-		if before != "" and options_buttons[i]["id"] == before:
-			options_buttons.insert(i, entry)
-			return
-	options_buttons.append(entry)
+	_insert_before(options_buttons, entry, before)
 
 
 ## A plugin's button: not mop's, the sound card's, Game's Extras ("core") or
@@ -295,29 +294,26 @@ func extras_entries() -> Array[Dictionary]:
 
 ## `entry` into display_options before id `before` (else at the end).
 func add_display_option(entry: Dictionary, before := "") -> void:
-	for i in display_options.size():
-		if before != "" and display_options[i]["id"] == before:
-			display_options.insert(i, entry)
-			return
-	display_options.append(entry)
+	_insert_before(display_options, entry, before)
 
 
 ## `entry` into extras before id `before` (else at the end).
 func add_extra(entry: Dictionary, before := "") -> void:
-	for i in extras.size():
-		if before != "" and extras[i]["id"] == before:
-			extras.insert(i, entry)
-			return
-	extras.append(entry)
+	_insert_before(extras, entry, before)
 
 
 ## `entry` into controls before id `before` (else at the end).
 func add_control(entry: Dictionary, before := "") -> void:
-	for i in controls.size():
-		if before != "" and controls[i]["id"] == before:
-			controls.insert(i, entry)
-			return
-	controls.append(entry)
+	_insert_before(controls, entry, before)
+
+
+## An entry greyed: with no run Callable when `needs_run`, else as its
+## "greyed" says.
+func entry_greyed(entry: Dictionary, needs_run := true) -> bool:
+	if needs_run and not (entry.get("run") is Callable):
+		return true
+	var greyed: Variant = entry.get("greyed", false)
+	return bool(entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
 
 
 ## Field `key` of a plugin's menu entry called with `args` as its plugin's code
@@ -326,11 +322,7 @@ func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
 	var owner := _entry_owner(entry, key)
 	if owner.is_empty():
 		return (entry[key] as Callable).callv(args)
-	var was := PluginHost.acting
-	PluginHost.acting = owner
-	var out: Variant = (entry[key] as Callable).callv(args)
-	PluginHost.acting = was
-	return out
+	return PluginHost.call_as(owner, entry[key] as Callable, args)
 
 
 ## entry_call's, `key`'s callable awaited (an entry's run).
@@ -456,7 +448,7 @@ func play_replay(replay: ReplayFile) -> void:
 	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
-	if await start_refused(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else ""):
+	if await start_refused(replay.player_car, replay.track, replay.opponent_car_or_none()):
 		return
 	var view := game.run_replay(replay)
 	view.escaped = true
@@ -512,7 +504,7 @@ func start_refused(car_id: String, track: Track, opp_car := "") -> bool:
 	var problem := start_problem(car_id, track, opp_car)
 	if problem.is_empty():
 		return false
-	var line := PluginsPage.fit(screen.font, problem.left(38))
+	var line := PluginsPage.fit(screen.font, problem.left(PROBLEM_LINE_CHARS))
 	await Dialog.show(screen, 1, true, "This race cannot start:]}" + line + "]", -1, -1, Dialog.BORDER_COLOUR)
 	return true
 
@@ -631,7 +623,7 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["transmission"] = replay.player_transmission
 	cfg["opponent"] = replay.opponent
 	cfg["human_opponent"] = replay.human_opponent and replay.opponent != 0
-	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
+	cfg["opp_car"] = replay.opponent_car_or_none()
 	cfg["opp_paint"] = replay.opponent_paint
 	cfg["opp_transmission"] = replay.opponent_transmission
 	cfg["track"] = replay.track_name
@@ -650,7 +642,7 @@ func demo() -> void:
 	var replay := ReplayFile.load_file(path) if path != "" else null
 	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
 		return
-	if not start_problem(replay.player_car, replay.track, replay.opponent_car if replay.opponent != 0 else "").is_empty():
+	if not start_problem(replay.player_car, replay.track, replay.opponent_car_or_none()).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
@@ -690,9 +682,7 @@ func _track_setup_error() -> int:
 		return 0
 	var vm := BtoVm.new()
 	var bytes := track.to_bytes()
-	for i in 0x385:
-		vm.set_far_byte("td14_elem_map_main", i, bytes[i])
-		vm.set_far_byte("td15_terr_map_main", i, bytes[0x385 + i])
+	Track.load_maps(vm, bytes, 0, bytes, Track.MAP_BYTES)
 	return vm.track_setup() & 0xFF
 
 
@@ -821,8 +811,7 @@ func run_menu() -> int:
 			await screen.blit_to_video(wnd, drawn_mode)
 			drawn_mode = -2
 			game.free_race()  # a race left from its replay menu was still shown under the screen
-			_blink_time = 0
-			_blink_colour = 0
+			_blink.reset()
 			idle_counter = 0
 		var delta := _blink_frame(areas[selected])
 		await screen.frame()
@@ -858,20 +847,19 @@ func _menu_areas() -> Array[Dictionary]:
 		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
 	if out.is_empty():
 		push_warning("Menus.main_areas is empty: the original's buttons instead.")
-		for i in BUTTONS_X1.size():
-			out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+		out.append_array(default_areas())
+	return out
+
+
+## The original's main menu buttons.
+static func default_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in BUTTONS_X1.size():
+		out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 	return out
 
 
 ## mouse_timer_sprite_unk: the picked frame in colour A for the second half of
 ## each 60 ticks, B the first, drawn on change; returns the ticks gone by.
 func _blink_frame(area: Dictionary) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]), colour)
-	return delta
+	return _blink.frame(screen, int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]))

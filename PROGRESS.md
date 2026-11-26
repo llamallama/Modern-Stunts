@@ -7,7 +7,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits and horizons, shipped with the game
   - Tracks
   - Original cars, custom cars (3SH, H3D)
-  - Layered game files (GameFiles): plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
+  - Layered game files: plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
 - Track
   - Every element and terrain type, hill roads
   - Border fences, warning signs, animated paints
@@ -20,13 +20,13 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
-  - build_track_object in the C++ interpreter (Linux; the GDScript one without the native library): replay catch-ups about 7 times faster
+  - Track building runs in native code on Linux (the script version without the library): replay catch-ups about 7 times faster
 - Menus
   - Title pictures (prod, titl) with the dissolve, "Exit to Dos" dialog
   - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
   - Credits: the names, the arrow sliding in and curling into the DSI logo
   - Main menu: five buttons, blinking frame, arrows, mouse pointer, Enter/Space
-  - Dialogs (show_dialog), "Please Wait..."
+  - Dialogs, "Please Wait..."
   - Car menu: turning car, acceleration graph, description, Next/Last, Auto/Manual, Color; the race uses the pick
   - Car menu lists every car of the game folder and cars/, and those of the plugins on
   - Opponent menu: drivers 1-6 and the clock, their pictures and texts, the opponent's car menu; the race uses the pick
@@ -42,7 +42,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Calculating Opponent Time: the opponent races on to its finish after the player's
   - Evaluation screen: statistics, the opponent's animation and words, high scores and name entry, View High/Eval, Race/Drive again, View Replay
 - Replays
-  - .RPL files: the replay's track, cars and inputs, played as run_game's replay mode ("Replay" blinking, no timer)
+  - .RPL files: the replay's track, cars and inputs, played back ("Replay" blinking, no timer)
   - .RPL files written (Save REPLAY), loaded from the Replay Menu (its cars, opponent and track kept for the menus)
   - 10 and 20 ticks per second (framespersec per race, the asm's 10-fps branches)
   - Drives recorded (also the opponent's run after the finish) and played back after Esc; copies of the state every 30 s
@@ -58,8 +58,8 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Dashboard and gauges, steering wheel
   - Windscreen cracks, sinking water
 - Opponents
-  - Drivers from OPPn files, their route (load_opponent_data)
-  - Computer driving (opponent_op), car-car collisions, opponent finish
+  - Drivers from OPPn files, with their route
+  - Computer driving, car-car collisions, opponent finish
   - Second car drawn, "Opponent Near" and its arrows, follow-opponent camera (T)
   - Opponent's crash explosion and debris
 - Race
@@ -71,11 +71,10 @@ One short line per feature (at most about 150 characters): what it does, not how
   - AdLib: the original's sound engine and driver (AD15.DRV) in the interpreter, the YM3812 emulated by ymfm (Linux)
   - MT-32 (--sound=mt): the original's MT15.DRV in the interpreter behind an emulated MPU-401, Munt from the user's ROMs (Linux)
   - Backends swappable at runtime; the faithful one runs in a C++ interpreter on the audio thread (under 3% of a core)
-  - Engine and tyre sounds of the cars (audio_carstate, frame_callback)
-  - Crash, wall and landing sounds (update_crash_state, audio_unk3)
+  - Engine and tyre sounds of the cars
+  - Crash, wall and landing sounds
   - Menu songs where the original plays them: title, menu, victory or game over
   - Song stop fades out over the original's timer waits; the menus wait for it
-  - Soundboard (debug, --soundboard): each sound on demand outside the game, on either card
 - Input and settings
   - Finds the original's files in stunts/ beside the game when no folder is given
   - user://settings.cfg: Music, Sound effects, Sound card, the FPS counter and the window kept between launches; --sound and --window override them once
@@ -85,7 +84,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Game controllers: PlayStation, Xbox, Switch, Joy-Con, Steam Deck, Stadia, Luna, Shield; menus, editor, rumble felt as on a PS4, lights in car colour
   - Scripted launches (--input-script, --rpl, --write-movie, --fixed-fps, headless): default settings in memory and no plugins
 - Plugins
-  - Plugin host (PluginHost, API version 1): plugin.cfg manifests, GDScript entry scripts, named features, contract checks warned about at load
+  - Plugin host (API version 1): plugin.cfg manifests, script entry points, named features, contract checks warned about at load
   - Found in the game's pack (default ones), plugins/ beside the executable and user://plugins/ (or --plugins-dir): folders, .pck and .zip
   - Load order by dependencies, after and before; broken, duplicate or incompatible plugins skipped with a warning
   - Hooks (awaited, called and filters), services between plugins, a data folder per plugin, asset loaders, a plugin failing itself taken out
@@ -96,12 +95,12 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and tick values on 63 per-tick bits, recorded in replays; input hooks and filters
   - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
-  - Views: renderers, HUD, dashboard, scenery and lighting replaced or wrapped; per-tile models; race scene and overlay nodes; post-process passes
-  - Plugin cameras after the original's four, each acting as an original mode so none is recorded; the original's modes filtered
+  - Views: renderers, HUD, dashboard or its subclass, scenery, lighting; per-tile models; race scene and overlay nodes; post-process
+  - Plugin cameras after the original's four, none recorded; the original's modes filtered; a turn and widening added to views
   - Opponent driver and race container: a plugin drives the opponent's car and lays out the race's views, with a second view from that car
   - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, the menu song filter
-  - Simulation (SimRegistry): tick hooks, every ported CarSim / CarWheels routine replaceable or wrappable, the car_data and track_point filters
-  - Sim plugin tools: per-car grip, engine power and brakes, road queries, entities and car attachments, sim events, plugin state kept by rewinds and restarts
+  - Simulation plugins: tick hooks, every ported car routine replaceable or wrappable, car data and track point filters
+  - Sim plugin tools: per-car grip, engine power and brakes, road queries, entities, car attachments, sim events, state kept by rewinds
   - Replays with sim or track plugins get an .RPX sidecar (plugins, action bits, pieces, race options); a mismatch offers plugin switches or is refused
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
@@ -112,7 +111,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Wide dashboard plugin (default): fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch or black bars)
   - Minimap plugin (off by default): a corner map in each view with the track's path, both cars and, when off the road, the next path tile to reach
   - Quiet intro plugin (off by default): the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Jukebox plugin (off by default): the player's MP3 and Ogg files in place of the menu songs, and as a radio in races, in order or shuffled, with next and previous keys
+  - Jukebox plugin (off by default): your MP3 and Ogg files replace the menu songs and play as a radio in races, in order or shuffled
   - Path indicator plugin (off by default): after a spin, a crash or a wrong turn, the next road tile glows under a small arrow until reached
   - Shadows plugin (off by default): hard sun shadows on the track, cars and grass, in the palette's own darker colours
   - Respawn plugin (off by default, sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
@@ -122,4 +121,4 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check
   - Input script (--input-script, tools/input.sh): scripted keyboard, mouse and screenshots in the running game
-  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick state dumps, with or without the game's own plugins
+  - Replay corpus check (tools/replay_corpus.sh): 6907 replays against the original's per-tick dumps, vanilla or through plugin code with none on

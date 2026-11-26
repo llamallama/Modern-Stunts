@@ -35,8 +35,8 @@ var _fy := 0
 func _init(screen: MenuScreen, data: StuntsData) -> void:
 	_data = data
 	_meshes = ViewRegistry.renderer("track_mesh", data) as TrackMesh
-	_fx = MenuCar._focal(HALF_ANGLE, 160)
-	_fy = MenuCar._focal(HALF_ANGLE, CENTRE_ROW)
+	_fx = MenuCar.focal(HALF_ANGLE, 160)
+	_fy = MenuCar.focal(HALF_ANGLE, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -64,19 +64,13 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 
 
 ## The SubViewport for the window: 200 rows at its height, its aspect giving
-## projectiondata9 columns once stretched (see MenuCar.layout).
+## projectiondata9 columns once stretched (see MenuCar.fit_view).
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()
-	var h := maxi(1, roundi(ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
-	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
-	if viewport.size != size:
-		viewport.size = size
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - ROWS) / _fy
-	camera.projection = Camera3D.PROJECTION_FRUSTUM
-	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
+	if not MenuCar.fit_view(viewport, camera, px, ROWS, _fx, _fy, CENTRE_ROW):
+		return
 	# the race's line thickness: 1/864 of the window's height both ways
+	var size := viewport.size
 	var shown := Vector2(320.0 * px.x, ROWS * px.y)
 	_meshes.set_line_div(Vector2(864.0 * size.y * shown.x / (size.x * shown.y), 864.0))
 
@@ -88,9 +82,9 @@ func texture() -> Texture2D:
 ## draw_track_preview into `wnd`, clipped to the whole window: the sky,
 ## skyline and ground, then the track's shapes as the 3D layer.
 func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
-	var sky := MaterialColors.PALETTE_INDEX[17]  # skybox_sky_color
-	var ground := MaterialColors.PALETTE_INDEX[16]  # skybox_grd_color
-	var strips := _strips(data_dir, track.skybox)
+	var sky := MaterialColors.PALETTE_INDEX[MaterialColors.SKY]
+	var ground := MaterialColors.PALETTE_INDEX[MaterialColors.GROUND]
+	var strips := Horizon.load_strips(data_dir, track.skybox)
 	var proj := {"fx": _fx, "fy": _fy, "cx": 160, "cy": CENTRE_ROW}
 	var edge := Horizon.to_point(Horizon.level_matrix_apply(Vector3(FAR_EDGE), _pitch, 0), proj)
 	var horizon := maxi(0, int(edge.y))
@@ -106,23 +100,6 @@ func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
 	wnd.set_clip(0, 320, 0, 200)
 	_build(track)
 	wnd.show_layer(0, 0, 320, 200)
-
-
-## load_skybox's strips scen..sce4 of the track's scenery (empty if missing).
-static func _strips(data_dir: String, skybox: int) -> Array[StuntsSprite]:
-	var out: Array[StuntsSprite] = []
-	var index := skybox & 7
-	if index >= Horizon.NAMES.size():
-		return out
-	var res := ResFile.load_file(data_dir.path_join(Horizon.NAMES[index] + ".PVS"))
-	if res == null:
-		return out
-	for id in Horizon.STRIPS:
-		if not res.chunks.has(id):
-			out.clear()
-			return out
-		out.append(StuntsSprite.parse(res.chunks[id]))
-	return out
 
 
 ## The tiles' shapes, as the loops of draw_track_preview pick them.

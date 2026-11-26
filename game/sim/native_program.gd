@@ -14,14 +14,30 @@ static var _tables: Array = []
 static var _drivers := {}  # name -> offset, pc pairs
 
 
-## Gives a NativeSound a sound BtoVm's memory and the program with `driver`
-## (a BtoData.DRIVERS key).
+## Gives a NativeSound a sound BtoVm's memory, its clock, the step cap and
+## the program with `driver` (a BtoData.DRIVERS key).
 static func load_into(native: Object, driver := "ad15") -> void:
 	var vm := BtoVm.new()
 	var mem := vm.mem
 	mem.resize(BtoVm.SOUND_MEMORY)
 	native.set_memory(mem)
+	native.set_clock(GdSoundMachine.TIMER_HZ, GdSoundMachine.MT32_RATE, GdSoundMachine.FALLBACK_RATE)
+	native.set_max_steps(BtoVm.SOUND_STEP_CAPS.get(driver, BtoVm.SOUND_STEP_CAPS["ad15"]))
 	load_program(native, driver)
+
+
+## BtoVm's constants that the C++ interpreter takes from here (set_layout).
+static func layout() -> Dictionary:
+	return {
+		"end": BtoVm.END,
+		"stack_top": BtoVm.STACK_TOP,
+		"interrupt_gap": BtoVm.INTERRUPT_GAP,
+		"far_target": BtoVm.FAR_TARGET,
+		"code_seg": BtoVm.CODE_SEG,
+		"driver_seg": BtoVm.DRIVER_SEG,
+		"heap_seg": BtoVm.HEAP_SEG,
+		"record": RECORD,
+	}
 
 
 ## Gives a NativeSound or NativeTrack (memory already set) the program, jump
@@ -38,7 +54,11 @@ static func load_program(native: Object, driver := "ad15") -> void:
 				pairs.append(BtoData.DRIVERS[name][offset])
 			_drivers[name] = pairs
 		_program = pack(BtoData.PROGRAM, _natives)
-	native.set_program(_program, _natives)
+	var refused: String = native.set_layout(layout())
+	if refused.is_empty():
+		refused = native.set_program(_program, _natives)
+	if not refused.is_empty():
+		push_error("NativeProgram: the native VM refused its program: " + refused)
 	native.set_tables(_tables, _drivers[driver])
 	native.set_helpers(PackedInt32Array(BtoVm.SINTAB), BtoData.SYMBOLS["atantable"], BtoData.SYMBOLS["audio_filetemp"])
 

@@ -38,22 +38,8 @@ func _round(dir: String, ticks: int, opp: int) -> String:
 			return "cannot read opponent %d" % opp
 	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
 	var race := Race.new(map, car, driver, opp_car)
-	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
-	var col := 15
-	var row := 15
-	var angle := 512
-	for rr in Track.SIZE:
-		for c in Track.SIZE:
-			var id := map.item_at(c, rr)
-			if TrackMap.START_ELEMENTS.has(id):
-				col = c
-				row = rr
-				angle = TrackMap.START_ELEMENTS[id]
-	var heading := angle * TAU / 1024.0
-	var fwd := Vector3(sin(heading), 0.0, cos(heading))
-	var left := Vector3(cos(heading), 0.0, -sin(heading))
-	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-	race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+	var pose := TrackMap.start_pose(map.item_at)
+	race.start_waiting(pose[0], pose[1])
 	race.camera.start_game()
 	for t in ticks:
 		race.step(1)

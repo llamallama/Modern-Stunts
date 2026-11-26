@@ -19,12 +19,12 @@ var state45d := 0
 var path_index := 0
 var point := Vector3i.ZERO
 var point_step := 0
+var crossings := 0
+var direction := 0
 ## Not the original's: the path piece and step `point` came from, for
 ## CarSim.guide_target.
 var point_piece := NONE
 var point_index := 0
-var crossings := 0
-var direction := 0
 var field_b6 := 0  # field_B6: sub_18D60's car_vec_unk3+12h; stops the right arrow
 ## Opponent: car_vec_unk4/5 (aimed between when the player is close) and
 ## state.field_3F9 (target speed, mph).
@@ -33,12 +33,12 @@ var right := Vector3i.ZERO
 var target_speed := 0
 ## state.game_penalty, penalty_time, show_penalty_counter.
 var penalty := 0
+var penalty_time := 0
+var show_penalty := 0
 ## With a second player each guide keeps detect_penalty's tile words itself, so
 ## the other car's tile never makes it search the whole path again.
 var own_tile := false
 var tile := PackedInt32Array([0, 0, 0, 0])
-var penalty_time := 0
-var show_penalty := 0
 var _map: TrackMap
 
 
@@ -64,11 +64,10 @@ func reset(map: TrackMap) -> void:
 		_map = null  # track_setup rejected the track: no path
 		return
 	var vm := map.vm
-	vm.set_var("state.game_startcol", vm.get_byte("startcol2"))
-	vm.set_var("state.game_startcol2", vm.get_byte("startcol2"))
-	vm.set_var("state.game_startrow", vm.get_byte("startrow2"))
-	vm.set_var("state.game_startrow2", vm.get_byte("startrow2"))
-	tile = PackedInt32Array([vm.get_byte("startcol2"), vm.get_byte("startcol2"), vm.get_byte("startrow2"), vm.get_byte("startrow2")])
+	var col := vm.get_byte("startcol2")
+	var row := vm.get_byte("startrow2")
+	tile = PackedInt32Array([col, col, row, row])
+	_put_words(tile)
 	var first := vm.guide_point(path_index, point_step)
 	point = first.point
 	point_piece = path_index
@@ -119,10 +118,7 @@ func opponent_advance() -> void:
 ## A respawn point's path state: the pieces now and before, the crossings,
 ## detect_penalty's tile words and the computer driver's place on its route.
 func place() -> Dictionary:
-	var words := tile.duplicate()
-	if not own_tile and _map != null:
-		for i in TILE_VARS.size():
-			words[i] = _map.vm.get_var(TILE_VARS[i])
+	var words := tile.duplicate() if own_tile or _map == null else _words()
 	return {"piece": piece_now, "prev": piece_prev, "crossings": crossings, "tile": words,
 		"route": [path_index, point_step, point, point_piece, point_index, left, right, field_b6, target_speed]}
 
@@ -149,13 +145,25 @@ func back_to(at: Dictionary, route: bool) -> void:
 	if own_tile:
 		tile = words.duplicate()
 	elif _map != null:
-		for i in TILE_VARS.size():
-			_map.vm.set_var(TILE_VARS[i], words[i])
+		_put_words(words)
 	state45b = 0
 	state45c = 0
 	state45d = 0
 	path_index = NONE
 	point_step = 0
+
+
+## detect_penalty's tile words as the VM holds them.
+func _words() -> PackedInt32Array:
+	var words := PackedInt32Array()
+	for name in TILE_VARS:
+		words.append(_map.vm.get_var(name))
+	return words
+
+
+func _put_words(words: PackedInt32Array) -> void:
+	for i in TILE_VARS.size():
+		_map.vm.set_var(TILE_VARS[i], words[i])
 
 
 ## The first thing player_op does.
@@ -183,12 +191,10 @@ func tail(sim: CarSim) -> void:
 	var old45b := state45b
 	var piece := piece_now
 	if own_tile:
-		for i in TILE_VARS.size():
-			vm.set_var(TILE_VARS[i], tile[i])
+		_put_words(tile)
 	var found := vm.detect_penalty(lx, lz, piece)
 	if own_tile:
-		for i in TILE_VARS.size():
-			tile[i] = vm.get_var(TILE_VARS[i])
+		tile = _words()
 	if _map.pieces != null:
 		_map.pieces.guide(found, lx, lz)
 	piece = found.piece
@@ -257,7 +263,7 @@ func tail(sim: CarSim) -> void:
 					penalty_time = counter * fps * 3
 					show_penalty = (fps << 2) & 0xFF
 					penalty += penalty_time
-					if sim.state != null and not sim.is_opponent:  # a driven opponent's stays its own
+					if not sim.is_opponent:  # a driven opponent's stays its own
 						sim.state.penalty = penalty  # state.game_penalty
 				label = 0x173AD
 			0x173AD:

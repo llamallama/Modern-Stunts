@@ -35,7 +35,7 @@ func load_car_pieces(owner: int, car_dir: String, car_id: String, meshes: ShapeM
 
 ## frame.c: pieces at their owner plus offset >> 6, turned by field_35E, _32E,
 ## _2FE. `car_bodies`: car_posWorld1 >> 6 per car (TrackView.car_body_at).
-func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool], track_meshes: TrackMesh, car_bodies: Array[Vector3] = []) -> void:
+func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool], track_meshes: TrackMesh, car_bodies: Array[Vector3]) -> void:
 	var d := race.state.debris
 	for i in _nodes.size():
 		var node := _nodes[i]
@@ -55,10 +55,7 @@ func update(race: Race, car_nodes: Array[MeshInstance3D], cars_found: Array[bool
 				continue
 			node.mesh = meshes[d.shape[i] - 4 * (owner + 1)]
 			# frame.c: (game_longs + car_posWorld1) >> 6, not CarView's lowered node
-			if owner < car_bodies.size():
-				base = car_bodies[owner]
-			else:
-				base = car_nodes[owner].position / ShapeMesh.SCALE * Vector3(1, 1, -1)
+			base = car_bodies[owner]
 		else:
 			node.mesh = track_meshes.get_mesh("exp%d" % d.shape[i], 0)
 			base = Vector3(race.map.signs[owner - 2].pos)

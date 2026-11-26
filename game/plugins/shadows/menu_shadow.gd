@@ -15,7 +15,7 @@ uniform float stretch = 1.0;
 uniform float base;
 #define STAGE_SEAT %d
 %s
-// stage.gd lab, for one colour
+// stage.gd's lab for one colour; a shader cannot call it, so edit both
 vec3 lab(vec3 rgb) {
 	vec3 lin = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, rgb));
 	vec3 xyz = vec3(dot(lin, vec3(0.4124, 0.3576, 0.1805)) / 0.95047,
@@ -57,7 +57,7 @@ var _map: RefCounted
 var _overlay: ColorRect
 
 
-func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: PackedColorArray, palette_lab: Texture2D) -> void:
+func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette_tex: Texture2D, palette_lab: Texture2D) -> void:
 	_stage = stage
 	var seat: int = frame["seat"]
 	var camera: Camera3D = frame["camera"]
@@ -66,10 +66,7 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette: Pa
 	shader.code = OVERLAY % [seat, _stage.code(), str(_stage.SHADE)]
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	var image := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
-	for i in palette.size():
-		image.set_pixel(i, 0, palette[i])
-	material.set_shader_parameter("palette", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("palette", palette_tex)
 	material.set_shader_parameter("palette_lab", palette_lab)
 	_overlay = ColorRect.new()
 	_overlay.material = material
@@ -92,7 +89,7 @@ func update(frame: Dictionary) -> void:
 	var depth: Vector2 = _map.sun_span(corners, _stage.to_sun())
 	depth += Vector2(-_map.DEPTH_MARGIN, _map.DEPTH_MARGIN)
 	RenderingServer.global_shader_parameter_set(_stage.depth_name(frame["seat"]), Vector2(depth.x, depth.y - depth.x))
-	_map.fit([car], camera, _stage.sun_axes())
+	_map.fit([car], corners, camera, _stage.sun_axes())
 	var material: ShaderMaterial = _overlay.material
 	var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
 	material.set_shader_parameter("from_screen", view.inverse())

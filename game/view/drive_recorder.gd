@@ -7,8 +7,10 @@ extends RefCounted
 const MAX_TICKS := 72000
 
 var tick := 0
-var _inputs: Array[int] = []
-var _bits: Array[int] = []
+var _changes := PackedStringArray()
+var _count := 0
+var _last := -1
+var _last_bits := 0
 var _events: Array[String] = []
 var replay_flags := {}
 var replay_inputs := PackedInt32Array()
@@ -25,7 +27,9 @@ func load_replay(path: String) -> void:
 	if text.is_empty():
 		push_warning("Cannot read the recording %s" % path)
 		return
-	var changes: Array[Vector3i] = []
+	var change_ticks := PackedInt64Array()
+	var change_inputs := PackedInt64Array()
+	var change_bits := PackedInt64Array()
 	var end := 0
 	for line in text.split("\n", false):
 		var f := line.split(" ", false)
@@ -37,7 +41,9 @@ func load_replay(path: String) -> void:
 				replay_flags[parts[0]] = parts[1] if parts.size() > 1 else true
 			"i":
 				if f.size() >= 3:
-					changes.append(Vector3i(int(f[1]), int(f[2]), int(f[3]) if f.size() > 3 else 0))
+					change_ticks.append(int(f[1]))
+					change_inputs.append(int(f[2]))
+					change_bits.append(int(f[3]) if f.size() > 3 else 0)
 			"e":
 				if f.size() >= 3:
 					replay_events[int(f[1])] = replay_events.get(int(f[1]), "") + f[2]
@@ -52,9 +58,9 @@ func load_replay(path: String) -> void:
 	var bits := 0
 	var at := 0
 	for t in end:
-		while at < changes.size() and changes[at].x <= t:
-			value = changes[at].y
-			bits = changes[at].z
+		while at < change_ticks.size() and change_ticks[at] <= t:
+			value = change_inputs[at]
+			bits = change_bits[at]
 			at += 1
 		replay_inputs[t] = value
 		replay_bits[t] = bits
@@ -66,8 +72,11 @@ func add_event(code: String) -> void:
 
 
 func add_input(input: int, bits := 0) -> void:
-	_inputs.append(input)
-	_bits.append(bits)
+	if input != _last or bits != _last_bits:
+		_last = input
+		_last_bits = bits
+		_changes.append("i %d %d %d" % [_count, input, bits])
+	_count += 1
 
 
 func save(flags: Dictionary) -> void:
@@ -75,15 +84,9 @@ func save(flags: Dictionary) -> void:
 	for name in flags:
 		if name != "record" and name != "replay":
 			lines.append("flag %s" % name if flags[name] is bool else "flag %s=%s" % [name, flags[name]])
-	var last := -1
-	var last_bits := 0
-	for t in _inputs.size():
-		if _inputs[t] != last or _bits[t] != last_bits:
-			last = _inputs[t]
-			last_bits = _bits[t]
-			lines.append("i %d %d %d" % [t, last, last_bits])
+	lines.append_array(_changes)
 	lines.append_array(_events)
-	lines.append("end %d" % _inputs.size())
+	lines.append("end %d" % _count)
 	var file := FileAccess.open(flags["record"], FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(lines) + "\n")

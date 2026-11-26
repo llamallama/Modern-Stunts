@@ -6,7 +6,7 @@ extends RefCounted
 ## Per class: the original's globals (or the port's own) that are not GAMESTATE.
 const EXCLUDED := {
 	"RaceState": ["fps", "intro_active", "intro_mirrored", "replaying", "follow_opponent", "sound_events", "stats", "race_over", "elapsed_time1", "eval_replay", "continued", "residue_grip", "residue_plane", "residue_opp", "plugins", "plugin_bits"],
-	"CarSim": ["tick_hook", "tick_input", "automatic", "respawns", "is_opponent", "human", "opponent_sped0", "yaw", "plugins"],
+	"CarSim": ["tick_hook", "automatic", "respawns", "is_opponent", "human", "opponent_sped0", "yaw", "plugins"],
 	"TrackGuide": ["penalty_time", "show_penalty", "own_tile"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
@@ -45,14 +45,6 @@ func restore(race: Race) -> void:
 		race.plugins.resync(race)
 
 
-## The game frame the copy was taken at.
-func game_frame() -> int:
-	for entry in _objects:
-		if entry[0] is RaceState:
-			return entry[1]["game_frame"]
-	return 0
-
-
 ## replay_unk2 moving the buffer on: cvxptr[i].game_frame -= 30 s.
 func shift_frame(ticks: int) -> void:
 	for entry in _objects:
@@ -61,7 +53,7 @@ func shift_frame(ticks: int) -> void:
 
 
 static func _objects_of(race: Race) -> Array:
-	var out: Array = [race.state, race.state.debris, race.camera]
+	var out: Array = [race.state, race.state.debris, race.state.debris.kevin, race.camera]
 	for car in race.cars:
 		out.append_array([car, car.wheels, car.guide])
 	if race.plugins != null:

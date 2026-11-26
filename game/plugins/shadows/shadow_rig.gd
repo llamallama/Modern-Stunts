@@ -34,18 +34,23 @@ func update(frame: Dictionary) -> void:
 		var drawn: bool = not car.is_empty() and car["drawn"]
 		holds.append([car["node"]] if drawn else [])
 	holds.append(frame["moving"])
-	_hold_casters(holds)
-	for i in _fitted.size():
-		_fitted[i].fit(holds[i], camera, axes)
-
-
-## Grows the depth span to hold every node in `holds` (an array per map);
-## the maps are drawn again, as their codes meant other depths.
-func _hold_casters(holds: Array) -> void:
-	var corners := PackedVector3Array()
+	var per_map: Array[PackedVector3Array] = []
 	for nodes: Array in holds:
+		var corners := PackedVector3Array()
 		for node: Node3D in nodes:
 			_shadow_map.box_corners(node, corners)
+		per_map.append(corners)
+	_hold_casters(per_map)
+	for i in _fitted.size():
+		_fitted[i].fit(holds[i], per_map[i], camera, axes)
+
+
+## Grows the depth span to hold every map's corners (an array per map); the
+## maps are drawn again, as their codes meant other depths.
+func _hold_casters(per_map: Array[PackedVector3Array]) -> void:
+	var corners := PackedVector3Array()
+	for map_corners in per_map:
+		corners.append_array(map_corners)
 	if corners.is_empty():
 		return
 	var span: Vector2 = _shadow_map.sun_span(corners, _stage.to_sun())

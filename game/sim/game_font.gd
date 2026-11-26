@@ -103,8 +103,25 @@ func draw_text(image: Image, text: String, x: int, y: int, color: int) -> void:
 						var px := pen + b * 8 + bit
 						var py := y + row
 						if px >= 0 and px < image.get_width() and py >= 0 and py < image.get_height():
-							image.set_pixel(px, py, Dashboard._index_color(color))
+							image.set_pixel(px, py, Dashboard.index_color(color))
 		pen += width
+
+
+## `text` in palette colour `colour` over `shadow` one pixel right and down.
+func shadowed_image(text: String, palette: PackedColorArray, colour: int, shadow: int) -> Image:
+	var w := text_width(text) + 2
+	var h := height() + 2
+	var indices := Image.create(w, h, false, Image.FORMAT_LA8)
+	draw_text(indices, text, 1, 1, shadow)
+	draw_text(indices, text, 0, 0, colour)
+	var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for py in h:
+		for px in w:
+			var t := indices.get_pixel(px, py)
+			var index := roundi(t.r * 255.0)
+			if t.a > 0.5 and index < palette.size():
+				out.set_pixel(px, py, palette[index])
+	return out
 
 
 ## font_draw_text (bg -1) or sub_345BC: bg fills whole bytes, which the next
@@ -156,9 +173,9 @@ static func format_time(frames: int, framespersec: int, fraction := false) -> St
 	frames -= minutes * per_minute
 	var seconds := frames / framespersec
 	frames -= seconds * framespersec
-	var text := _pad(minutes, false) + ":" + _pad(seconds, true)
+	var text := pad_int(minutes, 2, false) + ":" + pad_int(seconds, 2, true)
 	if fraction:
-		text += "." + _pad((100 / framespersec) * frames, true)
+		text += "." + pad_int((100 / framespersec) * frames, 2, true)
 	return text
 
 
@@ -168,15 +185,5 @@ static func pad_int(value: int, width: int, zeros: bool) -> String:
 	if s.length() > width:
 		s = s.substr(s.length() - width)
 	while s.length() < width:
-		s = ("0" if zeros else " ") + s
-	return s
-
-
-## print_int_as_string_maybe at width 2.
-static func _pad(value: int, zeros: bool) -> String:
-	var s := str(value)
-	if s.length() > 2:
-		s = s.substr(s.length() - 2)
-	while s.length() < 2:
 		s = ("0" if zeros else " ") + s
 	return s

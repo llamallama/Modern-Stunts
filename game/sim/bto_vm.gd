@@ -7,6 +7,14 @@ const END := 0xFFFF
 const STACK_TOP := 0xFE00
 ## Free space above the data segment for vectors passed to the routines.
 const ARGS := 0xF000
+# Scratch words in the ARGS page for the routine calls below.
+const PENALTY_ARGS := ARGS + 0x40
+const GUIDE_OUT := ARGS + 0x50
+const OPPONENT_OUT := ARGS + 0x60
+const POINTS_OUT := ARGS + 0x80
+const SONG_NAMES := ARGS + 0x80  # the sound VM's own: three file names, 0x10 bytes each
+const POINTS_SPEED := ARGS + 0xA0
+const FAR_TARGET := ARGS + 0xF0  # far calls: the sound VM's callbacks and driver
 const OBJECT_BUFFER := 0xF100
 const MATRIX_SCRATCH := 0xF400
 const FAR_SEGMENT := 0x1000
@@ -33,7 +41,16 @@ const OPPONENT_OFFSET := 0xC000
 const FAR_SIZE := 0x10000
 ## load_opponent's whole resource, from OPPONENT_OFFSET.
 const OPPONENT_MEMORY := 0x800
-const PENALTY_ALIAS := FAR_LINEAR + 0xFFFE
+const PENALTY_ALIAS := FAR_LINEAR + LegacyLayout.ALIAS_OFFSET
+## load_opponent's room from OPPONENT_OFFSET, below the wrapped td01[-1] word.
+const OPPONENT_ROOM := PENALTY_ALIAS - FAR_LINEAR - OPPONENT_OFFSET
+## Chunk offsets from OPPONENT_OFFSET, and the `simd` size.
+const OPP_SPED := 0
+const OPP_PATH := 0x100
+const OPP_NAM := 0x200
+const OPP_SIMD := 0x300
+const OPP_EMPTY := 0x700
+const OPP_SIMD_SIZE := 0x400
 
 # Opcode numbers, same order as BtoData.OPS.
 const MOV := 0
@@ -106,6 +123,8 @@ const DRIVER_SEG := 0x2000
 ## file_load_binary_nofatal's files, each at a segment of its own.
 const HEAP_SEG := 0x2200
 const SOUND_MEMORY := 0x60000
+## Stack words an interrupt leaves free below a waiting routine's stack.
+const INTERRUPT_GAP := 0x40
 
 const SINTAB := [
 	0, 101, 201, 302, 402, 503, 603, 704, 804, 904, 1005, 1105, 1205, 1306, 1406, 1506, 1606, 1706, 1806, 1906, 2006, 2105, 2205, 2305, 2404, 2503, 2603, 2702, 2801, 2900, 2999, 3098, 3196, 3295, 3393, 3492, 3590, 3688, 3786, 3883, 3981, 4078, 4176, 4273, 4370, 4467, 4563, 4660, 4756, 4852, 4948, 5044, 5139, 5235, 5330, 5425, 5520, 5614, 5708, 5803, 5897, 5990, 6084, 6177, 6270, 6363, 6455, 6547, 6639, 6731, 6823, 6914, 7005, 7096, 7186, 7276, 7366, 7456, 7545, 7635, 7723, 7812, 7900, 7988, 8076, 8163, 8250, 8337, 8423, 8509, 8595, 8680, 8765, 8850, 8935, 9019, 9102, 9186, 9269, 9352, 9434, 9516, 9598, 9679, 9760, 9841, 9921, 10001, 10080, 10159, 10238, 10316, 10394, 10471, 10549, 10625, 10702, 10778, 10853, 10928, 11003, 11077, 11151, 11224, 11297, 11370, 11442, 11514, 11585, 11656, 11727, 11797, 11866, 11935, 12004, 12072, 12140, 12207, 12274, 12340, 12406, 12472, 12537, 12601, 12665, 12729, 12792, 12854, 12916, 12978, 13039, 13100, 13160, 13219, 13279, 13337, 13395, 13453, 13510, 13567, 13623, 13678, 13733, 13788, 13842, 13896, 13949, 14001, 14053, 14104, 14155, 14206, 14256, 14305, 14354, 14402, 14449, 14497, 14543, 14589, 14635, 14680, 14724, 14768, 14811, 14854, 14896, 14937, 14978, 15019, 15059, 15098, 15137, 15175, 15213, 15250, 15286, 15322, 15357, 15392, 15426, 15460, 15493, 15525, 15557, 15588, 15619, 15649, 15679, 15707, 15736, 15763, 15791, 15817, 15843, 15868, 15893, 15917, 15941, 15964, 15986, 16008, 16029, 16049, 16069, 16088, 16107, 16125, 16143, 16160, 16176, 16192, 16207, 16221, 16235, 16248, 16261, 16273, 16284, 16295, 16305, 16315, 16324, 16332, 16340, 16347, 16353, 16359, 16364, 16369, 16373, 16376, 16379, 16381, 16383, 16384, 16384
@@ -118,7 +137,7 @@ var sf := false
 var of := false
 var cf := false
 var pc := 0
-var _opp_chunks := {"sped": 0, "path": 0x100, "simd": 0x300}  # from OPPONENT_OFFSET
+var _opp_chunks := {"sped": OPP_SPED, "path": OPP_PATH, "simd": OPP_SIMD}  # from OPPONENT_OFFSET
 var es := 0
 var ds := 0
 var ss := 0
@@ -132,7 +151,7 @@ var timer_callbacks: Array = []
 ## callbacks below its stack, then resumes it. Off, waits pass at once.
 var timer_waits := false
 var waiting := false
-## The sound driver's step cap per routine, as in native_sound.cpp: well above
+## The sound driver's step cap per routine: well above
 ## the longest valid one (AdLib 207 thousand, MT-32 fade-out 6.8 million).
 const SOUND_STEP_CAPS := {"ad15": 1000000, "mt15": 20000000}
 ## The sound driver: a routine at the step cap or a fault stops it for good.
@@ -150,17 +169,12 @@ var file_loader := Callable()
 var _heap := HEAP_SEG
 var _far := {}  # trakdata table name -> linear address
 var _far_size := {}  # each trakdata table's size in TRAKDATA
-var trace: Array[int] = []
 var camera_bp := 0
-var tracing := false
 ## BtoData's, or a few instructions from game/tools/test_vm.gd.
 var program: Array = BtoData.PROGRAM
 ## Jump tables and driver offsets -> pcs (copies after enable_sound).
 var tables: Dictionary = BtoData.TABLES
 var driver: Dictionary = BtoData.DRIVERS["ad15"]
-## Debugging: pc -> local words (bp offsets) or symbols to log when traced.
-var watches := {}
-var watch_log: Array = []
 ## NativeTrack runs build_track_object on a copy of `mem`, refreshed when stale;
 ## sync() brings its writes back before anything reads `mem`.
 var native_track: Object = null
@@ -300,26 +314,26 @@ func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
 	at = _sym("state.playerstate.car_posWorld1.lz")
 	_w16(at, lz & 0xFFFF)
 	_w16(at + 2, (lz >> 16) & 0xFFFF)
-	_w16(ARGS + 0x40, piece)
-	_w16(ARGS + 0x42, 0)
-	_start("detect_penalty", [ARGS + 0x40, ARGS + 0x42])
-	return {"found": regs[0] & 0xFF, "piece": _r16s(ARGS + 0x40), "counter": _r16s(ARGS + 0x42)}
+	_w16(PENALTY_ARGS, piece)
+	_w16(PENALTY_ARGS + 2, 0)
+	_start("detect_penalty", [PENALTY_ARGS, PENALTY_ARGS + 2])
+	return {"found": regs[0] & 0xFF, "piece": _r16s(PENALTY_ARGS), "counter": _r16s(PENALTY_ARGS + 2)}
 
 
 ## sub_18D60 for the player (car_vec_unk3); "word12" is +12h (field_B6). Its
 ## car_vec_unk4/5 are read only for the opponent, so not returned.
 func guide_point(piece: int, step: int) -> Dictionary:
-	_start("sub_18D60", [piece, ARGS + 0x50, step & 0xFF, 0])
-	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(ARGS + 0x50), _r16s(ARGS + 0x52), _r16s(ARGS + 0x54)), "word12": _r16s(ARGS + 0x50 + 0x12)}
+	_start("sub_18D60", [piece, GUIDE_OUT, step & 0xFF, 0])
+	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(GUIDE_OUT), _r16s(GUIDE_OUT + 2), _r16s(GUIDE_OUT + 4)), "word12": _r16s(GUIDE_OUT + 0x12)}
 
 
 ## Every sub_18D60 point of path piece `piece`, in step order; its vector and
 ## speed byte go to scratch words that no routine of the race reads.
 func guide_points(piece: int) -> Array[Vector3i]:
-	var out := ARGS + 0x80
+	var out := POINTS_OUT
 	var points: Array[Vector3i] = []
 	for step in 256:
-		_start("sub_18D60", [piece, out, step, ARGS + 0xA0])
+		_start("sub_18D60", [piece, out, step, POINTS_SPEED])
 		points.append(_vec(out))
 		if regs[0] & 0xFF != 0:
 			break
@@ -603,14 +617,6 @@ func _run() -> void:
 				push_error("original routine did not finish")
 			return
 		var ins: Array = program[pc]
-		if tracing:
-			trace.append(pc)
-			if watches.has(pc):
-				var seen := [pc]
-				for off in watches[pc]:
-					# an int is a local word's bp offset, a String a data segment symbol
-					seen.append(_r16s(_sym(off)) if off is String else _r16s((regs[5] + off) & 0xFFFF))
-				watch_log.append(seen)
 		pc += 1
 		var op: int = ins[0]
 		match op:
@@ -994,13 +1000,13 @@ func _call(target: Array) -> void:
 			regs[0] = OPPONENT_OFFSET
 			regs[2] = FAR_SEGMENT
 		"locate_text_res":
-			regs[0] = OPPONENT_OFFSET + 0x200
+			regs[0] = OPPONENT_OFFSET + OPP_NAM
 			regs[2] = FAR_SEGMENT
 		"locate_shape_alt":
 			# anything else (the car names "gnam", "gsna"): an empty string at +700h
 			var name_at := _r16(regs[4] + 4)
 			var chunk := PackedByteArray([mem[name_at], mem[name_at + 1], mem[name_at + 2], mem[name_at + 3]]).get_string_from_ascii()
-			regs[0] = OPPONENT_OFFSET + _opp_chunks.get(chunk, 0x700)
+			regs[0] = OPPONENT_OFFSET + _opp_chunks.get(chunk, OPP_EMPTY)
 			regs[2] = FAR_SEGMENT
 		"copy_string":
 			var to := _r16(regs[4])
@@ -1141,13 +1147,13 @@ func call_far_proc(offset: int, segment: int, args: Array) -> void:
 	ss = 0
 	cs = CODE_SEG
 	# below a waiting routine's stack, as the interrupt runs on the stack it finds
-	regs[4] = ((_paused[0][4] - 0x40) & 0xFFFF) if waiting else STACK_TOP
+	regs[4] = ((_paused[0][4] - INTERRUPT_GAP) & 0xFFFF) if waiting else STACK_TOP
 	for i in range(args.size() - 1, -1, -1):
 		_push(args[i])
-	_w16(ARGS + 0xF0, offset)
-	_w16(ARGS + 0xF2, segment)
+	_w16(FAR_TARGET, offset)
+	_w16(FAR_TARGET + 2, segment)
 	pc = END
-	_call_far(ARGS + 0xF0)
+	_call_far(FAR_TARGET)
 	_run()
 
 
@@ -1160,7 +1166,7 @@ var crash_flags: Array[int] = []
 ## sub_18D60 for the opponent on trackdata3[index]: "left", "right" are
 ## car_vec_unk4/5, "speed" the oppnentSped it writes to state.field_3F9.
 func opponent_point(index: int, step: int) -> Dictionary:
-	var out := ARGS + 0x60
+	var out := OPPONENT_OUT
 	_start("sub_18D60", [_r16(_far["trackdata3"] + index * 2), out, step & 0xFF, _sym("state.field_3F9")])
 	return {"done": regs[0] & 0xFF, "point": _vec(out), "left": _vec(out + 6), "right": _vec(out + 0xC),
 			"b6": _r16s(out + 0x12), "speed": mem[_sym("state.field_3F9")]}
@@ -1187,10 +1193,10 @@ func run_opponent_op() -> void:
 func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
-	for i in 0x800:
+	for i in OPPONENT_MEMORY:
 		mem[at + i] = 0
-	for i in mini(simd.size(), 0x400):
-		mem[at + 0x300 + i] = simd[i]
+	for i in mini(simd.size(), OPP_SIMD_SIZE):
+		mem[at + OPP_SIMD + i] = simd[i]
 	_start("setup_aero_trackdata", [OPPONENT_OFFSET, FAR_SEGMENT, 1 if opponent else 0])
 	var table: int = _far["td05_aerotable_op" if opponent else "td04_aerotable_pl"]
 	var out := PackedInt32Array()
@@ -1204,20 +1210,20 @@ func aero_table(simd: PackedByteArray, opponent: bool) -> PackedInt32Array:
 func load_opponent(type: int, sped: PackedByteArray, path: PackedByteArray, nam: PackedByteArray, memory := PackedByteArray(), sped_at := -1, path_at := -1) -> void:
 	_touch()
 	var at := FAR_LINEAR + OPPONENT_OFFSET
-	for i in 0x300:
+	for i in OPP_SIMD:
 		mem[at + i] = 0
-	_opp_chunks = {"sped": 0, "path": 0x100, "simd": 0x300}
-	if not memory.is_empty() and sped_at >= 0 and path_at >= 0 and OPPONENT_MEMORY + memory.size() < 0x3FFE:
+	_opp_chunks = {"sped": OPP_SPED, "path": OPP_PATH, "simd": OPP_SIMD}
+	if not memory.is_empty() and sped_at >= 0 and path_at >= 0 and OPPONENT_MEMORY + memory.size() < OPPONENT_ROOM:
 		for i in memory.size():
 			mem[at + OPPONENT_MEMORY + i] = memory[i]
 		_opp_chunks["sped"] = OPPONENT_MEMORY + sped_at
 		_opp_chunks["path"] = OPPONENT_MEMORY + path_at
-	for i in mini(sped.size(), 0x100):
-		mem[at + i] = sped[i]
+	for i in mini(sped.size(), OPP_PATH - OPP_SPED):
+		mem[at + OPP_SPED + i] = sped[i]
 	for i in mini(path.size(), 0x100):
-		mem[at + 0x100 + i] = path[i]
+		mem[at + OPP_PATH + i] = path[i]
 	for i in mini(nam.size(), 0xFF):
-		mem[at + 0x200 + i] = nam[i]
+		mem[at + OPP_NAM + i] = nam[i]
 	mem[_sym("gameconfig.game_opponenttype")] = type
 	_start("load_opponent_data", [])
 

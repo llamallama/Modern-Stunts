@@ -231,7 +231,7 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 	var best_normal := Vector3.ZERO
 	var best_point := Vector3.ZERO
 	for prim in shape.prims:
-		if prim.type < 3 or prim.type > 10 or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+		if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 			continue
 		var base := PackedVector3Array()
 		for idx in prim.indices:
@@ -256,6 +256,14 @@ func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVec
 
 static func _to_godot(v: Vector3) -> Vector3:
 	return Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
+
+
+## The material that `paint` gives a polygon; the brake lights (0x2D) show as
+## the unlit 0x2E.
+static func material_of(prim: Dictionary, paint: int) -> int:
+	var materials: PackedByteArray = prim.materials
+	var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
+	return 0x2E if mat == 0x2D else mat
 
 
 ## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
@@ -348,7 +356,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 	var parent := []
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
-		var polygon: bool = prim.type >= 3 and prim.type <= 10
+		var polygon: bool = StuntsShape.is_polygon(prim.type)
 		var zbias: bool = (prim.flags & StuntsShape.PRIM_FLAG_ZBIAS) != 0
 		var poly := PackedVector3Array()
 		if polygon:
@@ -360,10 +368,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 			parent = [poly[0], side, prim.cull2, prim.cull1] if polygon and poly.size() > 0 else []
 		if not polygon:
 			continue
-		var materials: PackedByteArray = prim.materials
-		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-		if mat == 0x2D:
-			mat = 0x2E
+		var mat := material_of(prim, paint)
 		var color := material_color(mat)
 		var dithered := false
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:

@@ -6,7 +6,7 @@ extends SoundBackend
 const NATIVE := "native"
 const GD := "gd"
 
-var sample_rate := 49716
+var sample_rate := GdSoundMachine.FALLBACK_RATE
 var _m: Object  # NativeSound or GdSoundMachine
 ## audiodriverstring: "ad15" or "mt15".
 var driver := ""
@@ -41,7 +41,7 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound card %s: the AdLib instead." % card)
 		driver = "ad15"
 	var roms := mt32_roms() if driver == "mt15" else PackedStringArray()
-	if driver == "mt15" and _hash(_read_file("MT15.DRV", false)) != BtoData.DRIVER_HASHES["mt15"]:
+	if driver == "mt15" and not _driver_valid("mt15"):
 		push_warning("The game folder's MT15.DRV is not the version translated: the AdLib instead.")
 		driver = "ad15"
 	if driver == "ad15" and not _ad15_valid():
@@ -73,8 +73,12 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the %s driver did not start (%d)." % [driver, _m.reg(0)])
 
 
+func _driver_valid(key: String) -> bool:
+	return _hash(_read_file(key.to_upper() + ".DRV", false)) == BtoData.DRIVER_HASHES[key]
+
+
 func _ad15_valid() -> bool:
-	if _hash(_read_file("AD15.DRV", false)) == BtoData.DRIVER_HASHES["ad15"]:
+	if _driver_valid("ad15"):
 		return true
 	push_warning("The game folder's AD15.DRV is not the version translated: no sound.")
 	return false
@@ -122,8 +126,8 @@ func begin_race(race: Race) -> void:
 	_call("audio_init_engine", [0x21, _sym("unk_3E7FC"), 0, eng1[0], eng1[1], eng[0], eng[1]])
 	_set_var("word_43964", _m.reg(0))
 	_set_byte("byte_459D8", 0)
-	_set_byte("byte_42D26", 0)
-	_set_byte("byte_42D2A", 0)
+	for flag in ENGINE_FLAGS:
+		_set_byte(flag, 0)
 	if race.opponent != null:
 		_call("audio_init_engine", [0x20, _sym("unk_3E82C"), 0, eng1[0], eng1[1], eng[0], eng[1]])
 		_set_var("word_4408C", _m.reg(0))
@@ -306,13 +310,13 @@ func note_off(channel: int, note: int) -> void:
 
 
 func _opl(register: int, value: int) -> void:
-	_m.write_port(0x388, register)
-	_m.write_port(0x389, value)
+	_m.write_port(GdSoundMachine.OPL_PORT, register)
+	_m.write_port(GdSoundMachine.OPL_DATA, value)
 
 
 func _midi(bytes: Array) -> void:
 	for b in bytes:
-		_m.write_port(0x330, int(b))
+		_m.write_port(GdSoundMachine.MPU_PORT, int(b))
 
 
 ## file_load_audiores (seg008); `part`: "TITL", "SLCT", "VICT" or "OVER". The
@@ -325,7 +329,7 @@ func play_song(song: String, voice: String, part: String) -> void:
 		_stop_song()
 	_m.finish_waits()  # a waiting fade ends before the new files load
 	_m.set_heap(_heap_after_race if _racing else _heap_after_driver)
-	var names := BtoVm.ARGS + 0x80  # free data segment words for the three names
+	var names := BtoVm.SONG_NAMES
 	_poke_string(names, voice)
 	_poke_string(names + 0x10, song)
 	_poke_string(names + 0x20, part)
@@ -389,6 +393,15 @@ func finish_waits() -> void:
 	_m.unlock()
 
 
+func advance_timer_if_idle(seconds: float) -> void:
+	if not ok:
+		return
+	_m.lock()
+	if not _m.is_pulled():
+		_m.advance_timer(seconds)
+	_m.unlock()
+
+
 ## audio_toggle_flag2 (audio_disable_flag2 stops the song's notes).
 func toggle_music() -> int:
 	return _toggle("audio_toggle_flag2") if ok else super()
@@ -447,13 +460,9 @@ func started(playback: AudioStreamPlayback) -> void:
 	_m.lock()
 	_m.set_timer_waits(true)  # samples are being made, so the waits take time
 	_m.unlock()
-	if _m.has_method("started"):
-		_m.started(playback)
 
 
 func stopped() -> void:
-	if _m != null and _m.has_method("stopped"):
-		_m.stopped()
 	if ok:
 		_m.lock()
 		_m.set_timer_waits(false)  # nothing moves the timer on now

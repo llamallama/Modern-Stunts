@@ -2,9 +2,6 @@ extends StuntsPlugin
 ## Example of menus and data: an Extras entry, [options] via option_changed,
 ## data/'s MAIN.RES "wai" text, and car XCOU copied from the Countach in code.
 
-## What option_changed told it last: [key, value].
-var last_change := []
-
 
 func _plugin_loaded() -> void:
 	if get_option("copy_car"):
@@ -41,5 +38,4 @@ func _menus_ready(menus: Menus) -> void:
 
 func _option_changed(plugin_id: String, key: String, value: Variant) -> void:
 	if plugin_id == info.id:
-		last_change = [key, value]
 		log_info("%s is now %s (the car copy takes effect at the next start)" % [key, value] if key == "copy_car" else "%s is now %s" % [key, value])

@@ -14,6 +14,18 @@ var plugin_camera := -1
 var _own_dash := {}
 ## The frame's fresh: the plugin camera now shown did not draw the last picture.
 var fresh := true
+## Godot's widest field of view, in degrees.
+const MAX_FOV := 179.0
+## Godot's narrowest field of view, in degrees.
+const MIN_FOV := 1.0
+## The widest widen, which puts the perspective view at MAX_FOV.
+const MAX_WIDEN := MAX_FOV / ShapeMesh.CAMERA_FOV
+## The narrowest widen, which puts the perspective view at MIN_FOV.
+const MIN_WIDEN := MIN_FOV / ShapeMesh.CAMERA_FOV
+## The camera_offset hook's widen of the last picture; 1 is the original's view.
+var _widen := 1.0
+## The last place put the camera somewhere (not when the track was rejected).
+var _placed := false
 
 
 func _init(view: TrackView) -> void:
@@ -187,7 +199,7 @@ func projection_rows() -> int:
 		return _view.dashboard.view_bottom
 	if _view.panel_rows():
 		return 0x97
-	return WindscreenCrack.HEIGHT
+	return ViewRegistry.HEIGHT
 
 
 ## rect_windshield as (top, height) in the 320x200 picture.
@@ -196,7 +208,7 @@ func view_rows() -> Vector2i:
 		return Vector2i(_view.dashboard.roof_height, _view.dashboard.view_bottom - _view.dashboard.roof_height)
 	if _view.panel_rows():
 		return Vector2i(0, 0x97)  # dashbmp_y_copy above the replay panel
-	return Vector2i(0, WindscreenCrack.HEIGHT)
+	return Vector2i(0, ViewRegistry.HEIGHT)
 
 
 ## set_projection's half-angle (arg << 11) / 360 >> 1 about row h / 2, as a
@@ -206,17 +218,17 @@ func apply_view() -> void:
 	if camera == null:
 		return
 	var bottom := projection_rows()
-	if bottom != WindscreenCrack.HEIGHT:
+	if bottom != ViewRegistry.HEIGHT:
 		var angle := ((bottom / 6) << 11) / 360 >> 1
 		var centre := bottom / 2.0
 		var focal := centre / tan(angle * TAU / 1024.0)
 		var top_tan := centre / focal
-		var bottom_tan := (centre - WindscreenCrack.HEIGHT) / focal
+		var bottom_tan := (centre - ViewRegistry.HEIGHT) / focal
 		camera.projection = Camera3D.PROJECTION_FRUSTUM
-		camera.set_frustum((top_tan - bottom_tan) * camera.near, Vector2(0.0, (top_tan + bottom_tan) * 0.5 * camera.near), camera.near, camera.far)
+		camera.set_frustum((top_tan - bottom_tan) * camera.near * _widen, Vector2(0.0, (top_tan + bottom_tan) * 0.5 * camera.near) * _widen, camera.near, camera.far)
 	else:
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		camera.fov = ShapeMesh.CAMERA_FOV
+		camera.fov = ShapeMesh.CAMERA_FOV * _widen
 
 
 ## `alpha` of the way from the last tick to this one. `pos`: the car's
@@ -224,6 +236,7 @@ func apply_view() -> void:
 func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 	var sim := _view.followed()
 	var camera := _view.camera
+	_placed = true
 	if _view.rig.mode == 0:
 		# frame.c mode 0: car_posWorld1.ly >> 6 (the body, not the wheels) plus
 		# (0, car_height - 6, 0) turned with the car
@@ -233,7 +246,8 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 	else:
 		if _cam_cur.is_empty():
 			refresh_pose(true)
-		if not _cam_cur.is_empty():  # empty when track_setup rejected the track
+		_placed = not _cam_cur.is_empty()  # empty when track_setup rejected the track
+		if _placed:
 			var from: Dictionary = _cam_prev
 			var to: Dictionary = _cam_cur
 			var at := Vector3(from.pos).lerp(Vector3(to.pos), alpha)
@@ -247,4 +261,27 @@ func place(alpha: float, pos: Vector3, car_basis: Basis) -> void:
 		var pose: Variant = PluginHost.call_as(cam["owner"], cam["place"], [frame_with_cars_placed])
 		if pose is Transform3D:
 			camera.global_transform = pose
+			_placed = true
 	fresh = false
+
+
+## The camera_offset hook's turn and widen on the camera as place left it, last
+## in a picture's update; the next picture places it again.
+func apply_offset() -> void:
+	var host := _view.plugins
+	var offset := {"turn": Vector3.ZERO, "widen": 1.0}
+	if host != null and host.joined("camera_offset"):
+		var asked: Variant = host.filter_hook("camera_offset", offset, [_view.seat, _view.plugin_views.frame(false)])
+		if asked is Dictionary:
+			offset = asked
+	var turn: Variant = offset.get("turn")
+	if _placed and turn is Vector3 and turn.is_finite() and turn != Vector3.ZERO:
+		var camera := _view.camera
+		camera.global_transform = camera.global_transform * Transform3D(Basis.from_euler(turn), Vector3.ZERO)
+	var widen: Variant = offset.get("widen")
+	var widened := 1.0
+	if (widen is float or widen is int) and is_finite(float(widen)) and float(widen) > 0.0:
+		widened = clampf(float(widen), MIN_WIDEN, MAX_WIDEN)
+	if widened != _widen:
+		_widen = widened
+		apply_view()

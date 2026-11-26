@@ -1,7 +1,7 @@
 class_name StuntsPlugin
 extends RefCounted
-## The base of every plugin's entry script: one plain object per launch, no
-## node of its own (guide: docs/plugins/; hooks in docs/plugins/hooks.md).
+## The base of every plugin's entry script: a plain object made each time the
+## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
 
 ## The plugin host: the other plugins (host.loaded), has_hook, has_feature.
 var host: PluginHost
@@ -46,6 +46,8 @@ func get_option(key: String, default: Variant = null) -> Variant:
 ## Option `key` as [options] declares one (plugin-cfg.md), only while loaded;
 ## false, with a warning, when `spec` is invalid.
 func declare_option(key: String, spec: Dictionary) -> bool:
+	if _switched_off("declare_option"):
+		return false
 	var why := info.add_option(key, spec)
 	if why != "":
 		log_warning("option %s %s; left out" % [key, why])
@@ -140,6 +142,14 @@ func set_race_container(make: Callable) -> bool:
 	if _switched_off("set_race_container") or game == null or game.views == null:
 		return false
 	return game.views.set_race_container(make, info.id)
+
+
+## The dashboard the game builds is `make`() -> a Dashboard of your own
+## subclass, which the game's dashboard entry fills; Callable() lets it go.
+func set_dashboard_base(make: Callable) -> bool:
+	if _switched_off("set_dashboard_base") or game == null or game.views == null:
+		return false
+	return game.views.set_dashboard_base(make, info.id)
 
 
 ## The race drawings' shading stage {code, ground} (docs/plugins/views.md).

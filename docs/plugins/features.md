@@ -18,6 +18,8 @@ What the game offers plugins (`PluginHost.FEATURES`). A plugin lists those it ne
 | `pictures` | ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon |
 | `post_process` | ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms |
 | `cameras` | ViewRegistry.add_camera: plugin cameras after the original's four on the camera key |
+| `camera_offset` | the camera_offset filter: a turn and a widening added to each race view's camera after the game placed it |
+| `dashboard_base` | StuntsPlugin.set_dashboard_base: the game's dashboard built as a subclass of the plugin's, in place of a new Dashboard |
 | `camera_fresh` | the frame's fresh: true in a plugin camera's place when it did not draw the picture before |
 | `camera_stand_ins` | add_camera's replaces, replays and dashboard keys: a camera in an original mode's place on the camera key and its F key, a camera left out of replays, and a camera with its own dashboard switch |
 | `sound_backends` | Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button |

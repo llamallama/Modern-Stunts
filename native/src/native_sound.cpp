@@ -12,13 +12,10 @@
 using namespace godot;
 
 namespace {
-// timer_setup_interrupt: the PIT's 1193182 Hz divided by 11977
-constexpr double PIT_HZ = 1193182.0;
-constexpr double TIMER_HZ = PIT_HZ / 11977.0;
-// the sound driver's step cap per routine (BtoVm.SOUND_STEP_CAPS): the AdLib's
-// longest is 207 thousand steps, the MT-32's 6.8 million (its fade-out)
-constexpr int64_t SOUND_CAP_AD = 1000000;
-constexpr int64_t SOUND_CAP_MT = 20000000;
+int64_t now_ms() {
+	using namespace std::chrono;
+	return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 
 std::vector<int64_t> to_args(const PackedInt32Array &args) {
 	std::vector<int64_t> out;
@@ -37,7 +34,6 @@ NativeSound::NativeSound() {
 		UtilityFunctions::push_error(String("NativeSound: ") + String(text.c_str()));
 	};
 	core.stop_on_cap = true;
-	core.max_steps = SOUND_CAP_AD;
 	core.warn = [](const std::string &text) {
 		UtilityFunctions::push_warning(String(text.c_str()));
 	};
@@ -63,8 +59,13 @@ NativeSound::~NativeSound() {
 	}
 }
 
+void NativeSound::set_clock(double hz, int mt32, int fallback) {
+	timer_hz = hz;
+	mt32_rate = mt32;
+	fallback_rate = fallback;
+}
+
 bool NativeSound::set_card(const String &driver, const PackedStringArray &roms) {
-	core.max_steps = driver == String("mt15") ? SOUND_CAP_MT : SOUND_CAP_AD;
 	if (driver != String("mt15")) {
 		return true;
 	}
@@ -226,8 +227,12 @@ PackedByteArray NativeSound::get_memory() const {
 	return bto_godot::get_memory(core);
 }
 
-void NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
-	bto_godot::set_program(core, program, natives);
+String NativeSound::set_layout(const Dictionary &values) {
+	return bto_godot::set_layout(core, values);
+}
+
+String NativeSound::set_program(const PackedInt32Array &program, const PackedStringArray &natives) {
+	return bto_godot::set_program(core, program, natives);
 }
 
 void NativeSound::set_tables(const Array &tables, const PackedInt32Array &driver_pairs) {
@@ -369,6 +374,22 @@ void NativeSound::finish_waits() {
 	core.finish_waits();
 }
 
+bool NativeSound::is_pulled() const {
+	int64_t last = last_pull_ms.load();
+	return last >= 0 && now_ms() - last <= PULL_GAP_MS;
+}
+
+void NativeSound::note_pull() {
+	last_pull_ms.store(now_ms());
+}
+
+void NativeSound::advance_timer(double seconds) {
+	ticks_owed += seconds * timer_hz;
+	for (; ticks_owed >= 1.0; ticks_owed -= 1.0) {
+		core.timer_tick();
+	}
+}
+
 void NativeSound::flush_midi() {
 	if (synth) {
 		synth->flushMIDIQueue();
@@ -388,6 +409,10 @@ void NativeSound::unlock() {
 }
 
 void NativeSound::produce(float *out, int frames, bool wait) {
+	if (timer_hz <= 0.0) {  // set_clock not called
+		std::fill(out, out + 2 * std::max(frames, 0), 0.0f);
+		return;
+	}
 	const double rate = sample_rate();
 	int done = 0;
 	while (done < frames) {
@@ -401,7 +426,7 @@ void NativeSound::produce(float *out, int frames, bool wait) {
 		}
 		if (owed < 1.0) {
 			core.timer_tick();
-			owed += rate / TIMER_HZ;
+			owed += rate / timer_hz;
 		}
 		int n = std::min(frames - done, int(owed));
 		float *at = out + 2 * done;
@@ -432,13 +457,14 @@ PackedVector2Array NativeSound::render(int frames) {
 }
 
 int NativeSound::sample_rate() const {
-	return synth ? MT32_RATE : opl->sample_rate();
+	return synth ? mt32_rate : opl->sample_rate();
 }
 
 Ref<AudioStream> NativeSound::stream() {
 	Ref<NativeSoundStream> s;
 	s.instantiate();
 	s->sound = Ref<NativeSound>(this);
+	s->fallback_rate = fallback_rate;
 	return s;
 }
 
@@ -455,9 +481,11 @@ PackedInt32Array NativeSound::port_log() const {
 }
 
 void NativeSound::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_clock", "timer_hz", "mt32_rate", "fallback_rate"), &NativeSound::set_clock);
 	ClassDB::bind_method(D_METHOD("set_card", "driver", "roms"), &NativeSound::set_card);
 	ClassDB::bind_method(D_METHOD("set_memory", "bytes"), &NativeSound::set_memory);
 	ClassDB::bind_method(D_METHOD("get_memory"), &NativeSound::get_memory);
+	ClassDB::bind_method(D_METHOD("set_layout", "values"), &NativeSound::set_layout);
 	ClassDB::bind_method(D_METHOD("set_program", "program", "natives"), &NativeSound::set_program);
 	ClassDB::bind_method(D_METHOD("set_tables", "tables", "driver_pairs"), &NativeSound::set_tables);
 	ClassDB::bind_method(D_METHOD("set_helpers", "sintab", "atantable_at", "filetemp_at"), &NativeSound::set_helpers);
@@ -485,6 +513,8 @@ void NativeSound::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_timer_waits", "on"), &NativeSound::set_timer_waits);
 	ClassDB::bind_method(D_METHOD("is_waiting"), &NativeSound::is_waiting);
 	ClassDB::bind_method(D_METHOD("finish_waits"), &NativeSound::finish_waits);
+	ClassDB::bind_method(D_METHOD("is_pulled"), &NativeSound::is_pulled);
+	ClassDB::bind_method(D_METHOD("advance_timer", "seconds"), &NativeSound::advance_timer);
 	ClassDB::bind_method(D_METHOD("flush_midi"), &NativeSound::flush_midi);
 	ClassDB::bind_method(D_METHOD("write_port", "port", "value"), &NativeSound::write_port);
 	ClassDB::bind_method(D_METHOD("lock"), &NativeSound::lock);
@@ -521,6 +551,7 @@ int32_t NativeSoundPlayback::_mix_resampled(AudioFrame *dst, int32_t frames) {
 	if (buffer.size() < size_t(frames) * 2) {
 		buffer.resize(size_t(frames) * 2);
 	}
+	sound->note_pull();
 	sound->produce(buffer.data(), frames, false);
 	for (int32_t i = 0; i < frames; i++) {
 		dst[i] = {buffer[size_t(2 * i)], buffer[size_t(2 * i + 1)]};
@@ -529,12 +560,13 @@ int32_t NativeSoundPlayback::_mix_resampled(AudioFrame *dst, int32_t frames) {
 }
 
 float NativeSoundPlayback::_get_stream_sampling_rate() const {
-	return sound.is_valid() ? float(sound->sample_rate()) : 49716.0f;
+	return sound.is_valid() ? float(sound->sample_rate()) : float(fallback_rate);
 }
 
 Ref<AudioStreamPlayback> NativeSoundStream::_instantiate_playback() const {
 	Ref<NativeSoundPlayback> p;
 	p.instantiate();
 	p->sound = sound;
+	p->fallback_rate = fallback_rate;
 	return p;
 }

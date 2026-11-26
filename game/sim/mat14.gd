@@ -29,8 +29,6 @@ static func rot_z(angle: int) -> PackedInt32Array:
 
 
 static func _term(a: int, b: int) -> int:
-	if a == 0 or b == 0:
-		return 0
 	return (a * b) >> 14
 
 

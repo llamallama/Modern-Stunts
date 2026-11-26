@@ -80,8 +80,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 	c.rev_center = Vector2i(simd.decode_s16(510), simd.decode_s16(512))
 	c.rev_num_points = simd.decode_s16(514)
 	c.rev_points = simd.slice(516, 772)
-	for i in 64:
-		c.aero_table.append((c.aero_resistance * i * i) >> 9)
+	c.rebuild_tables()
 	return c
 
 

@@ -37,8 +37,8 @@ func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> voi
 	if ViewRegistry.current != null:
 		ViewRegistry.current.shading_changed.connect(_apply_shading)
 		_apply_shading()
-	_fx = _focal(36, 160)
-	_fy = _focal(17, CENTRE_ROW)
+	_fx = focal(36, 160)
+	_fy = focal(17, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -80,24 +80,33 @@ func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> voi
 
 
 ## set_projection's focal length, half * cot(a), a = ((deg << 11) / 360) >> 1.
-static func _focal(deg: int, half: int) -> int:
+static func focal(deg: int, half: int) -> int:
 	var a := ((deg << 11) / 360) >> 1
 	return (half * BtoVm.cos_fast(a)) / BtoVm.sin_fast(a)
 
 
-## Viewport size and frustum: rows 0-95 at window height; the aspect undoes
-## the car shaders' x stretch (ShapeMesh.H_STRETCH) for projectiondata9 columns.
-func layout(screen: MenuScreen) -> void:
-	var px := screen.pixel_size()
-	var h := maxi(1, roundi(CLIP_ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
-	viewport.size = Vector2i(maxi(1, roundi(h * aspect)), h)
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - CLIP_ROWS) / _fy
+## Fits `viewport` and `camera` to `rows` of the picture; false if they fit.
+## The aspect undoes the car shaders' x stretch (ShapeMesh.H_STRETCH).
+static func fit_view(viewport: SubViewport, camera: Camera3D, px: Vector2, rows: int, fx: int, fy: int, centre_row: int) -> bool:
+	var h := maxi(1, roundi(rows * px.y))
+	var aspect := ShapeMesh.STRETCH * 160.0 / fx
+	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
+	if viewport.size == size and camera.projection == Camera3D.PROJECTION_FRUSTUM:
+		return false
+	viewport.size = size
+	var top := float(centre_row) / fy
+	var bottom := float(centre_row - rows) / fy
 	camera.projection = Camera3D.PROJECTION_FRUSTUM
 	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
-	# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
-	_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
+	return true
+
+
+## Rows 0-95 at window height, then the car's picture over them.
+func layout(screen: MenuScreen) -> void:
+	var px := screen.pixel_size()
+	if fit_view(viewport, camera, px, CLIP_ROWS, _fx, _fy, CENTRE_ROW):
+		# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
+		_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
 	rect.position = screen.to_screen(Vector2.ZERO)
 	rect.size = Vector2(320.0 * px.x, CLIP_ROWS * px.y)
 	if _overlay != null:
@@ -111,7 +120,7 @@ func set_car(shape: StuntsShape, paint: int) -> void:
 		return
 	_shape = shape
 	_paint = paint
-	_body.mesh = _meshes.build_with_backlight(shape, paint, 0x2D)
+	_body.mesh = _meshes.build_with_backlight(shape, paint, CarMenu.BACKLIGHTS)
 	_lines.mesh = _meshes.build_lines(shape, paint)
 	_facing = -1
 

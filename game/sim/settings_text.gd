@@ -42,10 +42,11 @@ var _n := 0
 var _i := 0
 ## Parts counted in the value being scanned.
 var _count := 0
-## The next backslash at or after the scan position, _n when none.
+## Values dropped so far, reported one by one up to MAX_WARNINGS.
 var _dropped := 0
 ## Work done so far, against MAX_WORK.
 var _work := 0
+## The next backslash at or after _bs_from, _n when none.
 var _bs := -1
 var _bs_from := 0
 ## The next "]" at or after _rb_from, _n when none.
@@ -56,17 +57,25 @@ var _ktags := PackedStringArray()
 var _vtags := PackedStringArray()
 
 
-## {section: {key: value}} in file order, a repeated key's last value winning;
-## null when unreadable. A value that cannot be read drops only its key.
-static func load(path: String) -> Variant:
+## {section: {key: value}} in file order, the last of a repeated key winning;
+## null when unreadable, its cause appended to `why`; a bad value drops its key.
+static func load(path: String, why: Array[String] = []) -> Variant:
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null or f.get_length() > MAX_BYTES:
+	if f == null:
+		why.append("cannot be opened")
+		return null
+	if f.get_length() > MAX_BYTES:
+		why.append("is over %d MB" % (MAX_BYTES >> 20))
 		return null
 	var bytes := f.get_buffer(f.get_length())
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+		why.append("cannot be read")
 		return null
 	var dec: Variant = _decode(bytes)
-	return parse(dec[0], dec[1]) if dec != null else null
+	if dec == null:
+		why.append("cannot be decoded")
+		return null
+	return parse(dec[0], dec[1])
 
 
 ## `bad` is the character that stands for an invalid sequence in `text`.
@@ -151,7 +160,7 @@ static func _decode(b: PackedByteArray) -> Variant:
 		if c < 0x80 and c != 0:
 			i += 1
 			continue
-		var len := _seq_len(b, i, n) if c >= 0x80 else 0
+		var len := TextScan.seq_len(b, i, n) if c >= 0x80 else 0
 		if len > 0:
 			i += len
 			continue
@@ -174,36 +183,6 @@ static func _decode(b: PackedByteArray) -> Variant:
 		if text.count(mark) == cuts.size():
 			return [text, mark]
 	return null
-
-
-## The length of the valid multi-byte sequence at b[i], 0 when invalid.
-static func _seq_len(b: PackedByteArray, i: int, n: int) -> int:
-	var c := b[i]
-	var need := 0
-	var low := 0x80
-	var high := 0xBF
-	if c >= 0xC2 and c <= 0xDF:
-		need = 1
-	elif c >= 0xE0 and c <= 0xEF:
-		need = 2
-		if c == 0xE0:
-			low = 0xA0
-		elif c == 0xED:
-			high = 0x9F
-	elif c >= 0xF0 and c <= 0xF4:
-		need = 3
-		if c == 0xF0:
-			low = 0x90
-		elif c == 0xF4:
-			high = 0x8F
-	else:
-		return 0
-	if i + need >= n or b[i + 1] < low or b[i + 1] > high:
-		return 0
-	for k in range(2, need + 1):
-		if b[i + k] & 0xC0 != 0x80:
-			return 0
-	return need + 1
 
 
 ## The "]" ending the section header at _i, -1 when the line is not one.
@@ -273,7 +252,7 @@ func _number() -> String:
 	_work += _i - start
 	var t := _s.substr(start, _i - start)
 	if t.is_valid_int():
-		return "int" if t.length() < 19 or _fits_int64(t) else ""
+		return "int" if t.length() < 19 or TextScan.fits_int64(t) else ""
 	return "float" if t.is_valid_float() and _in_range(t) else ""
 
 
@@ -469,7 +448,7 @@ func _quoted() -> bool:
 		if e == "u" or e == "U":
 			var want := 4 if e == "u" else 6
 			var hex := _s.substr(p, want)
-			var code := _hex_code(hex, true)
+			var code := TextScan.hex_code(hex, true)
 			if hex.length() != want or code < 0:
 				return false
 			p += want
@@ -483,35 +462,11 @@ func _quoted() -> bool:
 	return false
 
 
-## A valid code point, or a high surrogate when `pair_ok`; else -1.
-func _hex_code(hex: String, pair_ok := false) -> int:
-	for k in hex.length():
-		var c := hex.unicode_at(k)
-		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return -1
-	var v := hex.hex_to_int()
-	if pair_ok and v >= 0xD800 and v <= 0xDBFF:
-		return v
-	if v < 1 or v > 0x10FFFF or (v >= 0xD800 and v <= 0xDFFF):
-		return -1
-	return v
-
-
 ## Length of a \u or \U escape of a low surrogate at `at`, else 0.
 func _low_escape_length(at: int) -> int:
-	var e := _s.substr(at, 2)
-	if e != "\\u" and e != "\\U":
+	if TextScan.low_surrogate_at(_s, at) < 0:
 		return 0
-	var want := 4 if e == "\\u" else 6
-	var low := _s.substr(at + 2, want)
-	if low.length() != want:
-		return 0
-	for k in want:
-		var c := low.unicode_at(k)
-		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)):
-			return 0
-	var v := low.hex_to_int()
-	return want + 2 if v >= 0xDC00 and v <= 0xDFFF else 0
+	return 6 if _s[at + 1] == "u" else 8
 
 
 ## True when the rest of the line after `at` is blank or a ; comment.
@@ -578,13 +533,22 @@ func _same(v: Variant, text: String) -> bool:
 	if want.size() != got.size():
 		return false
 	for k in want.size():
-		if not _number_kept(want[k].get_string(), got[k].get_string()):
+		if not _number_kept(want[k].get_string(), got[k].get_string(), v):
 			return false
 	return true
 
 
-## One number of the text against the same place in what the engine prints.
-func _number_kept(t: String, p: String) -> bool:
+const FLOAT32_TYPES := [TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_RECT2,
+		TYPE_COLOR, TYPE_PLANE, TYPE_QUATERNION, TYPE_AABB, TYPE_BASIS,
+		TYPE_TRANSFORM2D, TYPE_TRANSFORM3D, TYPE_PROJECTION,
+		TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_VECTOR2_ARRAY,
+		TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_VECTOR4_ARRAY,
+		TYPE_PACKED_COLOR_ARRAY]
+
+
+## One number of the text against the engine's print p of it: kept when the
+## engine holds its value; v's type says if float32 rounding applies.
+func _number_kept(t: String, p: String, v: Variant) -> bool:
 	if t == p:
 		return true
 	var words := ["inf", "inf_neg", "nan"]
@@ -597,13 +561,15 @@ func _number_kept(t: String, p: String) -> bool:
 	if t in words or p in words:
 		return t == "nan" and p == "nan"
 	var x := t.to_float()
-	var y := p.to_float()
-	if y == 0.0 and _nonzero(t):
-		# the game writes these two for tiny values; the engine reads them as 0
-		return t in ["1.0000000000000001e-307", "2.2250738585072014e-308"]
-	if is_inf(x) or is_inf(y):
+	if x == 0.0 and _nonzero(t):
+		return false  # the engine reads a nonzero literal this small as 0
+	if is_inf(x):
 		return false
-	return x == y or absf(x - y) <= 1e-12 * maxf(absf(x), absf(y))
+	if not (p.contains(".") or p.contains("e") or p.contains("E")):
+		var held := p.to_float()  # a whole float32 prints as integer text
+		return x == held or (held != 0.0 and typeof(v) in FLOAT32_TYPES
+				and PackedFloat32Array([x])[0] == held)
+	return var_to_str(x) == p or var_to_str(PackedFloat32Array([x])[0]) == p
 
 
 static func _nonzero(t: String) -> bool:
@@ -713,12 +679,3 @@ func _eat(c: int) -> bool:
 		_i += 1
 		return true
 	return false
-
-
-## True when the integer literal `t` is within 64 bits (to_int would log).
-static func _fits_int64(t: String) -> bool:
-	var negative := t.begins_with("-")
-	var digits := t.lstrip("+-").lstrip("0")
-	if digits.length() != 19:
-		return digits.length() < 19
-	return digits <= ("9223372036854775808" if negative else "9223372036854775807")

@@ -5,6 +5,8 @@ extends RefCounted
 
 const FALL := [21, 21, 15, 15]  # word_3BD72, per tick gravity step
 const UNIT := TAU / 1024.0
+## How far the body centre sits above the wheels' average height.
+const BODY_ABOVE_WHEELS := 6.0
 
 var sim: CarSim
 ## Body centre in 1/64 units (pState_lvec1).
@@ -23,7 +25,6 @@ var passes := 0  # wheel passes the last tick took (5: gave up, the "5 passes" c
 ## Set when a stopped car used a wheel's stored angle (var_140someWhlData),
 ## the original stores only while moving: a stack leftover otherwise.
 var stale_angle_used := false
-var debug := false  # test_physics_diff.gd: print the wheel passes of this tick
 
 # Per tick working state.
 var _wp: Array[Vector3] = []  # vecl_1C0, wheel positions in 1/64 units
@@ -63,7 +64,7 @@ func reset(x: float, z: float, heading_units: int, y: float) -> void:
 		whl1[i] = at
 		whl2[i] = at
 		sum += at.y
-	body = Vector3(x, sum / 4.0 + 6.0, z) * 64.0
+	body = Vector3(x, sum / 4.0 + BODY_ABOVE_WHEELS, z) * 64.0
 	_publish()
 
 
@@ -118,11 +119,9 @@ static func _w(v: Vector3) -> Vector3i:
 ## a stopped, crashed player car reads as angles.
 func move(other: CarSim = null) -> void:
 	var s := sim
-	var map := s.track_map
 	var res: RaceState = s.state
-	if res != null:
-		for i in 4:  # contact distances: what update_car_speed and update_grip left
-			_ip[i] = res.residue_grip[i]
+	for i in 4:  # contact distances: what update_car_speed and update_grip left
+		_ip[i] = res.residue_grip[i]
 	stale_angle_used = false
 	_saved_pose = [body, rot_x, rot_z, s.heading_units]
 	_rot_y2 = -s.heading_units
@@ -164,19 +163,18 @@ func move(other: CarSim = null) -> void:
 		var ang := s.wheel_angle36
 		if f40 != 0 and i < 2:
 			ang -= f40
-		if _speed_scaled != 0 or res == null:
+		if _speed_scaled != 0:
 			_wheel_ang[i] = ang
-			if res != null:  # var_140someWhlData is only stored while moving
-				res.residue_plane[i] = CarSim._s16(ang)
-				if s.is_opponent:
-					res.residue_opp[i] = CarSim._s16(ang)
-			if _speed_scaled != 0:
-				if sim.plugins == null:
-					p += _plane_move(-1, _speed_scaled, ang)
-				else:
-					p += sim.plugins.plane_move.call(self, -1, _speed_scaled, ang)
+			# var_140someWhlData is only stored while moving
+			res.residue_plane[i] = CarSim._s16(ang)
+			if s.is_opponent:
+				res.residue_opp[i] = CarSim._s16(ang)
+			if sim.plugins == null:
+				p += _plane_move(-1, _speed_scaled, ang)
+			else:
+				p += sim.plugins.plane_move.call(self, -1, _speed_scaled, ang)
 		_wp.append(p)
-	if _speed_scaled == 0 and res != null:
+	if _speed_scaled == 0:
 		# stopped: the angles are whatever an earlier call left in that stack slot
 		for i in 4:
 			_wheel_ang[i] = res.residue_opp[i] if s.is_opponent else res.residue_plane[i]
@@ -240,7 +238,7 @@ func move(other: CarSim = null) -> void:
 ## The player's wall and plane rotations: their words 4-7 lie where a stopped
 ## opponent reads its wheel angles.
 func _keep_rotation_words(m: PackedInt32Array) -> void:
-	if sim.state != null and not sim.is_opponent:
+	if not sim.is_opponent:
 		for k in 4:
 			sim.state.residue_opp[k] = CarSim._s16(m[4 + k])
 
@@ -312,8 +310,6 @@ func _wheel_pass(i: int) -> bool:
 	var hit := _probe(pos, Vector3i(whl1[i]))
 	s.surface_whl[i] = hit.surface
 	var ip := _height(hit, pos)  # loc_15257
-	if debug:
-		print("  port pass: wheel %d pos %s ip %d plane %d wall %d (%d..%d) surf %d fall %d" % [i, pos, ip, hit.plane, hit.wall, hit.wall_min, hit.wall_height, hit.surface, s.wheel_fall[i]])
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
 		if s.plugins == null:
 			if _wall(hit, i):
@@ -351,8 +347,6 @@ func _wheel_pass(i: int) -> bool:
 		var inverse := Mat14.transpose(p.matrix)
 		var old_rel := _imul(inverse, Vector3(_w(_wprev[i])) - origin)
 		var new_rel := _imul(inverse, Vector3(_w(_wp[i])) - origin)
-		if debug:
-			print("  port below: wheel %d old_rel %s new_rel %s wp %s wprev %s" % [i, old_rel, new_rel, _wp[i], _wprev[i]])
 		if _speed_scaled == 0:
 			stale_angle_used = true
 		var penalty := false
@@ -392,8 +386,6 @@ func _wheel_pass(i: int) -> bool:
 				_push_out(i, hit, penalty)
 			else:
 				s.plugins.push_out.call(self, i, hit, penalty)
-		if debug:
-			print("  port after: wheel %d wp %s" % [i, _wp[i]])
 		if sim.plugins == null:
 			_land(i)
 		else:
@@ -519,8 +511,6 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		slide.x = -slide.x
 	var wall_mat := Mat14.rot_zxy(-rot_z, -rot_x, wall_dir, 0)
 	var push := Mat14.mul_vector(slide, wall_mat)
-	if debug:
-		print("  port wall: wheel %d c %s n %s swapped %s f2 %d f4 %d speed %d slide %s dir %d push %s orient %d start %d,%d" % [i, c, n, swapped, f2, f4, speed, slide, wall_dir, push, hit.wall_orientation, start_x, start_z])
 	var angle := (s.heading_units - wall_dir) & 0x3FF
 	var negative := false
 	if angle > 0x100:

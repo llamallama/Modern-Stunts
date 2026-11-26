@@ -135,6 +135,16 @@ func _run(line: String) -> void:
 				DirAccess.make_dir_recursive_absolute(dir)
 			if img.save_png(file) != OK:
 				_error("cannot save %s" % file)
+		"menu_shot":
+			await NextFrame.of(get_tree())
+			var frame := (get_parent() as Game).menu_frame()
+			var file := LaunchFlags.from_start_dir(rest)
+			if frame == null:
+				_error("no menu screen for %s" % file)
+			else:
+				DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+				if frame.save_png(file) != OK:
+					_error("cannot save %s" % file)
 		"log":
 			_write_log(rest)
 		"quit":
@@ -189,8 +199,8 @@ func _key(k: Key, pressed: bool, unicode := -1) -> void:
 ## The middle of 320x200 pixel `p`, as MenuScreen.to_screen maps it.
 func _from_screen(p: Vector2) -> Vector2:
 	var view := get_viewport().get_visible_rect().size
-	var px := Vector2(view.y / 240.0, view.y / 200.0)
-	return Vector2((view.x - 320.0 * px.x) / 2.0, 0.0) + (p + Vector2(0.5, 0.5)) * px
+	var px := ViewRegistry.original_pixel(view)
+	return ViewRegistry.original_rect(view).position + (p + Vector2(0.5, 0.5)) * px
 
 
 func _move(pos: Vector2) -> void:

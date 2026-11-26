@@ -21,20 +21,19 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	var line_h := font.height() + 2  # var_1D6
 	# the box's size: the widest line (at least 32) and the lines' heights
 	var w := 32
-	var h := 0
+	var h := box_height(font, text)
 	var buf := PackedByteArray()  # appended to, never concatenated
 	for c in chars:
 		if c == 0x5D or c == 0x7D:  # ] }
 			w = maxi(w, font.text_width(buf.get_string_from_ascii()))
 			buf.clear()
-			h += line_h if c == 0x5D else 4
 		else:
 			buf.append(c)
 	w = (w + 24) & ~7
 	if x == -1:
-		x = _trunc_half(320 - w) & ~7
+		x = trunc_half(320 - w) & ~7
 	if y == -1:
-		y = _trunc_half(200 - h)
+		y = trunc_half(200 - h)
 	var left := x
 	var right := x + w
 	var top := y - 8
@@ -227,8 +226,23 @@ static func _lower(c: int) -> int:
 	return c + 0x20 if c >= 0x41 and c <= 0x5A else c
 
 
+## font_op2_alt: the column that centres the text on the screen.
+static func centre_x(font: GameFont, s: String) -> int:
+	return trunc_half(320 - font.text_width(s))
+
+
+## How many pages `count` entries take, `per_page` on each (at least one).
+static func page_count(count: int, per_page: int) -> int:
+	return maxi(1, ceili(count / float(per_page)))
+
+
+## The entries of page `page`.
+static func page_slice(list: Array, page: int, per_page: int) -> Array:
+	return list.slice(page * per_page, (page + 1) * per_page)
+
+
 ## cwd, sub ax, dx, sar ax, 1: half, rounded toward zero.
-static func _trunc_half(v: int) -> int:
+static func trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 

@@ -89,11 +89,10 @@ var _action_count := -1
 ## Not in a replay or the demo; _end_kind is Game.race_end_kind last seen.
 var _driving := false
 var _end_kind := 0
-## The race's game_frame last felt; a landing's strong motor and ticks left;
-## the car's landed_tick last felt, so no landing is missed between frames.
+## The race's game_frame last felt, and the state car_rumble keeps for the
+## player's car between ticks.
 var _car_frame := -1
-var _thump := Vector2.ZERO
-var _landed_seen := -1
+var _car_state := new_car_rumble_state()
 ## Device -> Color shown; _car_lights: "<id>/<paint>/<files version>" -> Color.
 var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
@@ -156,7 +155,7 @@ func race_event(hook: String) -> void:
 			_driving = true
 			_end_kind = game.race_end_kind()
 			var race: Race = game.current_race()
-			_landed_seen = race.cars[0].landed_tick if race != null else -1
+			_car_state["landed_seen"] = race.cars[0].landed_tick if race != null else -1
 		"replay_start":
 			_driving = false
 		"race_end":
@@ -260,28 +259,41 @@ func _watch_car() -> void:
 			rumble(r.x, r.y, CAR_PULSE, d)
 
 
-## This tick's [weak, strong] for `car`: walls, hard landings, sliding tyres
-## and rough ground not in rumble_off, the strongest of each motor.
+## The player's car_rumble.
 func _car_rumble(car: CarSim) -> Vector2:
-	var landed := car.landed_tick >= 0 and car.landed_tick != _landed_seen
-	_landed_seen = car.landed_tick
+	return car_rumble(car, rumble_off.keys(), _car_state)
+
+
+## The state car_rumble keeps for one car between ticks: the landed_tick last
+## felt, so no landing is missed, and a landing's strong motor and ticks left.
+static func new_car_rumble_state() -> Dictionary:
+	return {"landed_seen": -1, "thump": Vector2.ZERO}
+
+
+## This tick's [weak, strong] for `car`, the strongest of each motor, without
+## the RUMBLE_KINDS in `off`; `state` is its new_car_rumble_state.
+static func car_rumble(car: CarSim, off: Array, state: Dictionary) -> Vector2:
+	var landed: bool = car.landed_tick >= 0 and car.landed_tick != state["landed_seen"]
+	state["landed_seen"] = car.landed_tick
 	if car.crash_state != 0:
-		_thump = Vector2.ZERO
+		state["thump"] = Vector2.ZERO
 		return Vector2.ZERO
 	var r := Vector2.ZERO
-	if car.skid & 0x10 != 0 and not rumble_off.has("wall"):
+	if car.skid & 0x10 != 0 and not "wall" in off:
 		r = r.max(WALL_RUMBLE)
-	if landed and not rumble_off.has("landing"):
+	if landed and not "landing" in off:
 		var t := clampf(inverse_lerp(0xFA, 0x5AEB, car.landed_fall), 0.0, 1.0)
-		_thump = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
-	if _thump.y > 0:
-		r = r.max(Vector2(LANDING_WEAK, _thump.x))
-		_thump.y -= 1
+		state["thump"] = Vector2(lerpf(LANDING_STRONG.x, LANDING_STRONG.y, t), LANDING_TICKS)
+	var thump: Vector2 = state["thump"]
+	if thump.y > 0:
+		r = r.max(Vector2(LANDING_WEAK, thump.x))
+		thump.y -= 1
+		state["thump"] = thump
 	var rough := minf(absf(car.mph()) / ROUGH_MPH, 1.0)
 	for surface: int in car.surface_whl:
-		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not rumble_off.has("skid"):
+		if car.skid & 6 != 0 and SKID_RUMBLE.has(surface) and not "skid" in off:
 			r = r.max(SKID_RUMBLE[surface])
-		if ROUGH_RUMBLE.has(surface) and not rumble_off.has("ground"):
+		if ROUGH_RUMBLE.has(surface) and not "ground" in off:
 			r = r.max(ROUGH_RUMBLE[surface] * rough)
 	return r
 
@@ -289,9 +301,19 @@ func _car_rumble(car: CarSim) -> Vector2:
 ## Player 1's controllers, the one used last alone if it is one; never one
 ## routed to another player's actions (InputRouter.route_source).
 func player_devices() -> Array:
-	var own := _devices.keys().filter(func(d: int) -> bool:
-		return input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate")
+	var own := seat_devices(0)
 	return [last_device] if own.has(last_device) else own
+
+
+## The connected controllers of seat 0 (player 1) or seat 1: seat 1's are those
+## whose race_accelerate is routed to another action (InputRouter.route_source).
+func seat_devices(seat: int) -> Array[int]:
+	var out: Array[int] = []
+	for d: int in _devices.keys():
+		var own := input.routed_action("joy%d" % d, "race_accelerate") == "race_accelerate"
+		if own == (seat == 0):
+			out.append(d)
+	return out
 
 
 func _save(key: String, value: Variant) -> void:
@@ -408,7 +430,7 @@ static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArra
 	for prim: Dictionary in shape.prims:
 		var idx: PackedInt32Array = prim["indices"]
 		var type := int(prim["type"])
-		if type < 3 or type >= StuntsShape.PRIM_SPHERE or idx.size() < 3:
+		if not StuntsShape.is_polygon(type) or idx.size() < 3:
 			continue  # particles, lines, spheres and wheels have no face to weigh
 		var materials: PackedByteArray = prim["materials"]
 		var others := -1
@@ -420,9 +442,8 @@ static func shape_light(shape: StuntsShape, paint: int, palette: PackedColorArra
 		if others == 0:
 			continue  # trim, the same in every paint job
 		var material := int(materials[paint % shape.num_paints])
-		if material < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[material] == 1 \
-				and MaterialColors.PATTERN_MASK[material] == 0:
-			continue  # see-through, as ShapeMesh reads it
+		if ShapeMesh.is_see_through(material):
+			continue
 		var area := 0.0
 		for k in range(1, idx.size() - 1):
 			area += (shape.verts[idx[k]] - shape.verts[idx[0]]).cross(shape.verts[idx[k + 1]] - shape.verts[idx[0]]).length() / 2.0
@@ -581,8 +602,6 @@ func _connect(device: int) -> void:
 	var mapping := str(entry.get("mapping", ""))
 	if mapping != "" and not Input.is_joy_known(device):
 		Input.add_joy_mapping("%s,%s,%s" % [guid, entry.get("name", "Controller"), mapping], true)
-		if entry.has("placeholder"):
-			push_warning("[controllers] controller %d (%s): its mapping is a placeholder, see controllers.json" % [device, entry.get("name", "")])
 	print("[controllers] controller %d: %s as %s (GUID %s, USB %04x:%04x)" % [device, Input.get_joy_name(device), entry.get("name", "?"), guid, ids.x, ids.y])
 	_devices[device] = {"entry": entry, "bindings": {}, "by_binding": {}, "state": {}, "timer": {}, "armed": {}}
 	_rebuild_device(device)

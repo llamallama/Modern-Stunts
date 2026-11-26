@@ -8,7 +8,7 @@ const SKIP := ["res://plugins", "res://tools"]
 func _init() -> void:
 	var patterns := _patterns()
 	var hits := 0
-	for path in _scripts("res://"):
+	for path in scripts("res://", SKIP):
 		var lines := FileAccess.get_file_as_string(path).split("\n")
 		for n in lines.size():
 			for plugin in patterns:
@@ -44,21 +44,8 @@ func _actions(dir: String, id: String) -> PackedStringArray:
 	var re := RegEx.new()
 	re.compile('"(%s\\.[A-Za-z0-9_]+)"' % id)
 	var out := PackedStringArray()
-	for path in _scripts("res://plugins/" + dir):
+	for path in scripts("res://plugins/" + dir):
 		for m in re.search_all(FileAccess.get_file_as_string(path)):
 			if not m.get_string(1) in out:
 				out.append(m.get_string(1))
-	return out
-
-
-func _scripts(dir: String) -> PackedStringArray:
-	var out := PackedStringArray()
-	if dir in SKIP:
-		return out
-	for name in DirAccess.get_files_at(dir):
-		if name.ends_with(".gd"):
-			out.append(dir.path_join(name))
-	for name in DirAccess.get_directories_at(dir):
-		if not name.begins_with("."):
-			out.append_array(_scripts(dir.path_join(name)))
 	return out

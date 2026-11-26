@@ -20,7 +20,7 @@ static func load_dir(dir: String) -> StuntsData:
 				data.shapes[id] = StuntsShape.parse(res.chunks[id])
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs != null and pvs.chunks.has("!pal"):
-		data.palette = _parse_palette(pvs.chunks["!pal"])
+		data.palette = parse_palette(pvs.chunks["!pal"])
 	var game2 := ResFile.load_file(dir.path_join("SDGAME2.PVS"))
 	if game2 != null:
 		for id in ["ex01", "ex02", "ex03", "left", "righ"]:
@@ -30,7 +30,7 @@ static func load_dir(dir: String) -> StuntsData:
 
 
 ## 16 header bytes, then a VGA palette: 256 entries of 6-bit RGB.
-static func _parse_palette(bytes: PackedByteArray) -> PackedColorArray:
+static func parse_palette(bytes: PackedByteArray) -> PackedColorArray:
 	const HEADER := 16
 	var pal := PackedColorArray()
 	for i in 256:
@@ -91,6 +91,8 @@ static func car_file(dir: String, stem: String, packed_ext: String, plain_ext: S
 ## the car ships one, else the ST*.P3S one.
 static func load_car_shape(dir: String, id: String) -> StuntsShape:
 	var classic := load_car_chunk(dir, id, "car1")
+	if classic == null or classic.verts.size() < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS:
+		return null
 	var h3d := load_h3d_shape(dir, id, "car1", classic)
 	return h3d if h3d != null else classic
 
@@ -134,5 +136,5 @@ static func load_h3d_shape(dir: String, id: String, name: String, classic: Stunt
 			var length := data.decode_u32(rec + 8)
 			if offset + length > data.size():
 				return null
-			return StuntsShape.parse_h3d(data.slice(offset, offset + length), classic, scale, 0.0 if name == "car0" else -6.0)
+			return StuntsShape.parse_h3d(data.slice(offset, offset + length), classic, scale, StuntsShape.H3D_SHOWROOM_GROUND if name == "car0" else StuntsShape.H3D_RACE_GROUND)
 	return null

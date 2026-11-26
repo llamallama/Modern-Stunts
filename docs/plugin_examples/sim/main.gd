@@ -14,8 +14,6 @@ class RaceVars:
 
 
 var vars := RaceVars.new()
-## Not race state: what the events said (the view side could show them).
-var counts := {}
 var _boost_bit := -1
 var _oil_bit := -1
 
@@ -32,12 +30,6 @@ func _plugin_loaded() -> void:
 	add_entity_kind("sim_example.oil", {"radius": 24, "ttl": 20 * 30, "tick": Callable(), "hit": _oil_hit, "node": _oil_node})
 	add_attachment_kind("sim_example.spike", {"mount": Vector3i(0, 8, 70), "radius": 12, "damage": 1, "node": _spike_node})
 	register_sim_state(vars)
-
-
-## The actions' bits in a launch without game.input (a headless check's).
-func set_bits(boost: int, oil: int) -> void:
-	_boost_bit = boost
-	_oil_bit = oil
 
 
 ## FILTER: the player's car gets an eighth more grip.
@@ -103,7 +95,6 @@ func _oil_hit(_slick: Dictionary, car: CarSim, _race: Race) -> void:
 
 func _sim_event(event: Dictionary) -> void:
 	var kind := str(event["kind"])
-	counts[kind] = int(counts.get(kind, 0)) + 1
 	if kind == "finish":
 		log_info("finished in %d ticks" % int(event["frame"]))
 	elif kind == "damage":

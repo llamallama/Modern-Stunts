@@ -44,7 +44,7 @@ static var current: ViewRegistry
 const ENTRIES := {
 	"sky_view": {"base": "SkyView", "args": "view: TrackView", "doc": "the horizon and clouds (skybox_op)"},
 	"hud": {"base": "Hud", "args": "view: TrackView", "doc": "the race's 2D overlay: dashboard picture, timer, texts, cracks, water, explosion"},
-	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "the cockpit's dashboard picture and the 3D view's rows it leaves (null: none)"},
+	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "the cockpit's dashboard picture and the 3D view's rows it leaves (null: none); set_dashboard_base makes it a subclass"},
 	"track_scenery": {"base": "TrackScenery", "args": "view: TrackView", "doc": "the track's shapes placed in the scene (the whole track drawing)"},
 	"car_view": {"base": "CarView", "args": "view: TrackView, index: int", "doc": "a race car's drawing (0 the player, 1 the opponent), placed at its interpolated pose each frame"},
 	"debris_view": {"base": "DebrisView", "args": "view: TrackView", "doc": "the pieces of a crashed car or a hit sign"},
@@ -75,6 +75,8 @@ var cameras: Array[Dictionary] = []
 var race_container := {}
 ## set_shading's {code, ground, owner}, {} without.
 var shading := {}
+## set_dashboard_base's {make, owner}, {} without.
+var dashboard_base := {}
 ## A race view applies the new stage to its drawings at once.
 signal shading_changed
 ## hash(bytes) -> [[bytes, image, owner, prepared: Image, false or null], ...]
@@ -92,7 +94,7 @@ func _init() -> void:
 	_defaults = {
 		"sky_view": func(view: TrackView) -> SkyView: return SkyView.new(view),
 		"hud": func(view: TrackView) -> Hud: return Hud.new(view),
-		"dashboard": func(car_dir: String, car_id: String, car: CarData) -> Dashboard: return Dashboard.load_for(car_dir, car_id, car),
+		"dashboard": func(car_dir: String, car_id: String, car: CarData) -> Dashboard: return Dashboard.load_for(car_dir, car_id, car, _blank_dashboard()),
 		"track_scenery": func(view: TrackView) -> TrackScenery: return TrackScenery.new(view),
 		"car_view": func(_view: TrackView, _index: int) -> CarView: return CarView.new(),
 		"debris_view": func(_view: TrackView) -> DebrisView: return DebrisView.new(),
@@ -105,11 +107,12 @@ func _init() -> void:
 
 ## `make` gets the entry's arguments, then the Callable it replaces.
 func replace(entry: String, make: Callable, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	if not ENTRIES.has(entry):
-		push_warning("%sno view entry named \"%s\"; not replaced." % [_tag(owner), entry])
+		push_warning("%sno view entry named \"%s\"; not replaced." % [PluginHost.tag(owner), entry])
 		return false
 	var layers: Array = _layers.get(entry, [])
-	layers.append([make, PluginHost.owner_or(owner)])
+	layers.append([make, owner])
 	_layers[entry] = layers
 	_rebuild(entry)
 	return true
@@ -146,6 +149,8 @@ func remove_owner(owner: String) -> void:
 	if race_container.get("owner", "") == owner:
 		race_container = {}
 	remove_shading(owner)
+	if dashboard_base.get("owner", "") == owner:
+		dashboard_base = {}
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
 	if passes.size() != before:
@@ -169,7 +174,7 @@ func make(entry: String, args := []) -> Object:
 	var obj: Variant = (_entries[entry] as Callable).callv(args)
 	if not _owners.has(entry) or _fits(entry, obj):
 		return obj
-	push_warning("%sview entry %s: made %s, not a %s; the game's own used." % [_tag(_owners[entry]), entry, type_string(typeof(obj)) if not (obj is Object) else (obj as Object).get_class(), ENTRIES[entry]["base"]])
+	push_warning("%sview entry %s: made %s, not a %s; the game's own used." % [PluginHost.tag(_owners[entry]), entry, type_string(typeof(obj)) if not (obj is Object) else (obj as Object).get_class(), ENTRIES[entry]["base"]])
 	return (_defaults[entry] as Callable).callv(args)
 
 
@@ -190,9 +195,10 @@ func _fits(entry: String, obj: Variant) -> bool:
 ## Keyed by the original's chunk bytes, so another plugin's replacement keeps
 ## its own look.
 func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
 	var key := hash(original)
 	var list: Array = _pictures.get(key, [])
-	list.append([original, image, PluginHost.owner_or(owner), null])
+	list.append([original, image, owner, null])
 	_pictures[key] = list
 
 
@@ -217,7 +223,7 @@ static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Varia
 	var w := sprite.width * k
 	var h := sprite.height * k
 	if k < 1 or image.get_width() != w or image.get_height() != h:
-		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [_tag(owner), sprite.width, sprite.height])
+		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [PluginHost.tag(owner), sprite.width, sprite.height])
 		return false
 	var out := image.duplicate() as Image
 	if out.is_compressed():
@@ -287,7 +293,7 @@ func _make(entry: Array, info: Dictionary, what: String) -> Node3D:
 	var node: Variant = PluginHost.call_as(entry[1], entry[0], [info])
 	if node is Node3D:
 		return node
-	push_warning("%s%s: made no Node3D; the original's drawing used." % [_tag(entry[1]), what])
+	push_warning("%s%s: made no Node3D; the original's drawing used." % [PluginHost.tag(entry[1]), what])
 	if node is Node:
 		(node as Node).free()
 	return null
@@ -300,20 +306,21 @@ const CAMERA_KEYS := {"id": [TYPE_STRING], "place": [TYPE_CALLABLE], "label": [T
 
 ## False, with a warning, without id or place, or with a taken id.
 func add_camera(camera: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	var id: Variant = camera.get("id")
 	if not (id is String) or str(id).is_empty() or not (camera.get("place") is Callable):
-		push_warning("%sa camera needs an id (String) and place (Callable); not added." % _tag(owner))
+		push_warning("%sa camera needs an id (String) and place (Callable); not added." % PluginHost.tag(owner))
 		return false
 	for other in cameras:
 		if other["id"] == id:
-			push_warning("%scamera %s is already added by %s; not added." % [_tag(owner), id, other["owner"]])
+			push_warning("%scamera %s is already added by %s; not added." % [PluginHost.tag(owner), id, other["owner"]])
 			return false
-	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, PluginHost.owner_or(owner))
+	PluginHost.warn_spec(camera, CAMERA_KEYS, "camera %s" % id, owner)
 	var entry := camera.duplicate()
 	var replaces: Variant = camera.get("replaces", -1)
 	entry["replaces"] = int(replaces) if (replaces is int or replaces is float) else -1
 	if entry["replaces"] >= CameraRig.MODES or entry["replaces"] < -1:
-		push_warning("%scamera %s: replaces is 0 to 3; it replaces none." % [_tag(owner), id])
+		push_warning("%scamera %s: replaces is 0 to 3; it replaces none." % [PluginHost.tag(owner), id])
 		entry["replaces"] = -1
 	var like: Variant = camera.get("like", entry["replaces"] if entry["replaces"] >= 0 else 2)
 	entry["like"] = clampi(int(like) if (like is int or like is float) else 2, 0, CameraRig.MODES - 1)
@@ -321,7 +328,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 	if not (camera.get("dashboard") is bool):
 		entry.erase("dashboard")  # it shares the original modes' switch
 	entry["label"] = str(camera.get("label", id))
-	entry["owner"] = PluginHost.owner_or(owner)
+	entry["owner"] = owner
 	cameras.append(entry)
 	return true
 
@@ -330,7 +337,7 @@ func add_camera(camera: Dictionary, owner := "") -> bool:
 func set_race_container(make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not race_container.is_empty() and race_container["owner"] != owner:
-		push_warning("%sthe race container is %s's already; not taken." % [_tag(owner), race_container["owner"]])
+		push_warning("%sthe race container is %s's already; not taken." % [PluginHost.tag(owner), race_container["owner"]])
 		return false
 	race_container = {} if not make.is_valid() else {"make": make, "owner": owner}
 	return true
@@ -341,10 +348,10 @@ func set_race_container(make: Callable, owner := "") -> bool:
 func set_shading(stage: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not shading.is_empty() and shading["owner"] != owner:
-		push_warning("%sthe shading stage is %s's already; not taken." % [_tag(owner), shading["owner"]])
+		push_warning("%sthe shading stage is %s's already; not taken." % [PluginHost.tag(owner), shading["owner"]])
 		return false
 	if not stage.get("code") is String or not stage.get("ground", false) is bool:
-		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % _tag(owner))
+		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % PluginHost.tag(owner))
 		return false
 	shading = {"code": stage["code"], "ground": stage.get("ground", false), "owner": owner}
 	shading_changed.emit()
@@ -358,6 +365,28 @@ func remove_shading(owner: String) -> void:
 		shading_changed.emit()
 
 
+## `make`() -> a Dashboard subclass the dashboard entry fills; Callable() lets
+## it go. False, with a warning, while another plugin has it.
+func set_dashboard_base(make: Callable, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not dashboard_base.is_empty() and dashboard_base["owner"] != owner:
+		push_warning("%sthe dashboard base is %s's already; not taken." % [PluginHost.tag(owner), dashboard_base["owner"]])
+		return false
+	dashboard_base = {} if not make.is_valid() else {"make": make, "owner": owner}
+	return true
+
+
+## The Dashboard that the game's entry fills: the plugin's base, else null.
+func _blank_dashboard() -> Dashboard:
+	if dashboard_base.is_empty():
+		return null
+	var made: Variant = PluginHost.call_as(dashboard_base["owner"], dashboard_base["make"])
+	if made is Dashboard:
+		return made
+	push_warning("%sthe dashboard base made no Dashboard; the game's own used." % PluginHost.tag(str(dashboard_base["owner"])))
+	return null
+
+
 ## The container's Control for `view`, null to put the view in the window alone.
 func contain_race(view: TrackView) -> Control:
 	if race_container.is_empty():
@@ -365,7 +394,7 @@ func contain_race(view: TrackView) -> Control:
 	var made: Variant = PluginHost.call_as(race_container["owner"], race_container["make"], [view])
 	if made == null or made is Control:
 		return made
-	push_warning("%sthe race container gave no Control; the race alone in the window." % _tag(str(race_container["owner"])))
+	push_warning("%sthe race container gave no Control; the race alone in the window." % PluginHost.tag(str(race_container["owner"])))
 	return null
 
 
@@ -373,7 +402,7 @@ func contain_race(view: TrackView) -> Control:
 ## is SCOPE_BOTH. An id already there is replaced.
 func add_pass(id: String, material: Material, order := 0, owner := "", scope := SCOPE_BOTH) -> void:
 	if not scope in SCOPES:
-		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [_tag(owner), id, scope])
+		push_warning("%spass %s: no scope \"%s\" (race, menus or both); both used." % [PluginHost.tag(owner), id, scope])
 		scope = SCOPE_BOTH
 	remove_pass(id)
 	passes.append({"id": id, "material": material, "order": order, "owner": PluginHost.owner_or(owner), "seq": _seq, "scope": scope})
@@ -409,12 +438,22 @@ func attach_post(parent: Node, race_shown := Callable()) -> void:
 	_build_post()
 
 
+## The size of the original's picture, in its pixels.
+const WIDTH := 320
+const HEIGHT := 200
+
+
+## A 320x200 pixel stretched to 4:3: vh / 240 wide and vh / 200 tall.
+static func original_pixel(size: Vector2) -> Vector2:
+	return Vector2(size.y / 240.0, size.y / 200.0)
+
+
 ## The original's 320x200 picture: the middle 4:3 at full height, vh / 240
 ## across and vh / 200 down, as MenuScreen and the Hud place it.
 static func original_rect(size: Vector2) -> Rect2:
-	var px := Vector2(size.y / 240.0, size.y / 200.0)
-	var w := 320.0 * px.x
-	return Rect2((size.x - w) / 2.0, 0.0, w, 200.0 * px.y)
+	var px := original_pixel(size)
+	var w := WIDTH * px.x
+	return Rect2((size.x - w) / 2.0, 0.0, w, HEIGHT * px.y)
 
 
 func _build_post() -> void:
@@ -469,9 +508,5 @@ class PostLayer extends CanvasLayer:
 			var mat := p["material"] as ShaderMaterial
 			if mat != null and resized:
 				mat.set_shader_parameter("original_size", Vector2(320.0, 200.0))
-				mat.set_shader_parameter("window_scale", Vector2(size.y / 240.0, size.y / 200.0))
+				mat.set_shader_parameter("window_scale", ViewRegistry.original_pixel(size))
 				mat.set_shader_parameter("original_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-
-
-static func _tag(owner: String) -> String:
-	return "[%s] " % owner if owner != "" else ""

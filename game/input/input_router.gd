@@ -26,12 +26,12 @@ const CONTEXTS := {
 	"track editor": ["editor", "window", "plugin"],
 }
 const ACTIONS := {
-	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
-	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": 0x02},
-	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": 0x08},
-	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": 0x04},
-	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": 0x10},
-	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": 0x20},
+	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": CarSim.INPUT_ACCELERATE},
+	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": CarSim.INPUT_BRAKE},
+	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": CarSim.INPUT_STEER_LEFT},
+	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": CarSim.INPUT_STEER_RIGHT},
+	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": CarSim.INPUT_SHIFT_UP},
+	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": CarSim.INPUT_SHIFT_DOWN},
 	"race_escape": {"group": "race", "label": "End the drive", "keys": ["Escape"], "code": 0x1B},
 	"camera_cycle": {"group": "camera", "label": "Next camera", "keys": ["C"], "code": 0x63},
 	"camera_dashboard": {"group": "camera", "label": "Dashboard", "keys": ["D"], "code": 0x64},
@@ -105,7 +105,7 @@ var host: PluginHost
 var menus_on := false
 ## Looked up in order; the editor puts "editor" first, the replay panel
 ## "camera" and "replay".
-var menu_groups := PackedStringArray(["menu"])
+var menu_groups := PackedStringArray(MENU_GROUPS)
 ## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
 ## With its modifiers, for a page that waits for a key to bind.
@@ -121,6 +121,9 @@ var plugin_actions := PackedStringArray()
 ## Name -> {width, value, owner}; _tick_bits: "<name>#<bit>" -> [name, bit].
 var _tick_values := {}
 var _tick_bits := {}
+## Tick value name -> its bits' slots in plugin_actions (-1 for none), cleared
+## whenever a slot is given or freed.
+var _slot_cache := {}
 var _holds := {}
 ## Counts each added or removed action, for what is built from `order`.
 var revision := 0
@@ -173,6 +176,7 @@ func add_action(action: String, spec := {}) -> bool:
 			plugin_actions[free] = action
 		else:
 			plugin_actions.append(action)
+		_slot_cache.clear()
 	return true
 
 
@@ -232,14 +236,6 @@ func unroute_source(source: String) -> void:
 		release_source(source)
 
 
-## Then the Controls pages call the player's own page Player 1 controls.
-func has_mirrors() -> bool:
-	for action: String in order:
-		if is_mirror(action):
-			return true
-	return false
-
-
 ## The action a mirror copies, else itself: its group says where it is read.
 func _context_action(action: String) -> String:
 	var of := str(actions[action].get("mirrors", ""))
@@ -265,6 +261,7 @@ func _free_plugin_bits() -> int:
 func _trim_plugin_actions() -> void:
 	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
 		plugin_actions.remove_at(plugin_actions.size() - 1)
+	_slot_cache.clear()
 
 
 ## `width` 1 to 32 unsigned bits from the free plugin bits, recorded as actions'
@@ -285,6 +282,7 @@ func add_tick_value(value_name: String, width: int, owner := "") -> bool:
 			plugin_actions[free] = bit_name
 		else:
 			plugin_actions.append(bit_name)
+	_slot_cache.clear()
 	return true
 
 
@@ -301,10 +299,6 @@ func remove_tick_value(value_name: String) -> void:
 	_trim_plugin_actions()
 
 
-func has_tick_value(value_name: String) -> bool:
-	return _tick_values.has(value_name)
-
-
 ## Masked to its width; for the ticks from now on.
 func set_tick_value(value_name: String, value: int) -> void:
 	if _tick_values.has(value_name):
@@ -313,12 +307,23 @@ func set_tick_value(value_name: String, value: int) -> void:
 
 ## From a tick's Race.plugin_bits (a replay's mapped to this launch's order).
 func tick_value(value_name: String, width: int, bits: int) -> int:
+	var slots := _value_slots(value_name, width)
 	var v := 0
 	for i in width:
-		var bit := plugin_actions.find("%s#%d" % [value_name, i])
+		var bit := slots[i]
 		if bit >= 0 and bit < PLUGIN_BITS and bits & (1 << bit) != 0:
 			v |= 1 << i
 	return v
+
+
+func _value_slots(value_name: String, width: int) -> PackedInt32Array:
+	var slots: PackedInt32Array = _slot_cache.get(value_name, PackedInt32Array())
+	if slots.size() != width:
+		slots.resize(width)
+		for i in width:
+			slots[i] = plugin_actions.find("%s#%d" % [value_name, i])
+		_slot_cache[value_name] = slots
+	return slots
 
 
 ## None for core actions: their controller bindings are in controllers.json.
@@ -539,9 +544,9 @@ func _race_code_matches(event: InputEventKey, action: String) -> bool:
 ## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
 func race_input() -> int:
 	var input := 0
-	for action in ["race_accelerate", "race_brake", "race_left", "race_right", "race_shift_up", "race_shift_down"]:
-		if held(action):
-			input |= int(actions[action]["bit"])
+	for action: String in ACTIONS:
+		if ACTIONS[action].has("bit") and held(action):
+			input |= int(ACTIONS[action]["bit"])
 	return input
 
 

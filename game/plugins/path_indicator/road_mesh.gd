@@ -56,7 +56,7 @@ static func build(shape: StuntsShape, paint: int) -> ArrayMesh:
 
 ## A polygon without the z-bias flag, which marks the road markings.
 static func _is_surface(prim: Dictionary) -> bool:
-	if prim.type < 3 or prim.type > 10 or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+	if not StuntsShape.is_polygon(prim.type) or prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
 		return false
 	var materials: PackedByteArray = prim.materials
 	return materials.size() > 0
@@ -72,10 +72,7 @@ static func _front(poly: PackedVector3Array) -> Vector3:
 
 ## -1 for a dithered material, which the tint skips.
 static func _palette(prim: Dictionary, paint: int) -> int:
-	var materials: PackedByteArray = prim.materials
-	var mat: int = (materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0)
-	if mat == 0x2D:
-		mat = 0x2E
+	var mat := TrackMesh.material_of(prim, paint)
 	if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
 		return -1
 	return MaterialColors.PALETTE_INDEX[mat] if mat < MaterialColors.PALETTE_INDEX.size() else mat

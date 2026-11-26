@@ -3,6 +3,8 @@ extends RefCounted
 ## A 2D shape (SHAPE2D; format in docs/formats.md).
 
 const TRANSPARENT := 0xFF
+## The most pixels a picture may have.
+const MAX_PIXELS := 1 << 20
 
 var width := 0
 var height := 0
@@ -33,8 +35,6 @@ func hires_at(scale: int) -> Image:
 		_hires_at[scale] = image
 	return _hires_at[scale]
 
-
-const MAX_PIXELS := 1 << 20
 
 
 static func parse(data: PackedByteArray) -> StuntsSprite:
@@ -88,7 +88,7 @@ static func parse_ega(data: PackedByteArray, palmap: PackedByteArray) -> StuntsS
 			at += length
 			flip >>= 1
 	s.pixels.resize(length * 8)
-	if length == 0 or length > 8000:
+	if length == 0:
 		return s
 	s.pixels.fill(data[13] >> 4)
 	var src := 0
@@ -237,7 +237,7 @@ static func from_image(image: Image, palette: PackedColorArray, x := 0, y := 0) 
 				else:
 					var best := 0.0
 					index = 0
-					for i in mini(palette.size(), 255):
+					for i in mini(palette.size(), TRANSPARENT):
 						var p := palette[i]
 						var d := (p.r - c.r) * (p.r - c.r) + (p.g - c.g) * (p.g - c.g) + (p.b - c.b) * (p.b - c.b)
 						if i == 0 or d < best:

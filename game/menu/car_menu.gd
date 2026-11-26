@@ -3,6 +3,8 @@ extends RefCounted
 ## run_car_menu (seg000.asm), for the opponent's car with `opponent`; lists
 ## every car found, sorted (deviation: the original, the first 32 CAR*.RES).
 
+## run_car_menu: the shape's own back lights.
+const BACKLIGHTS := CarPaint.LIGHTS
 ## carmenu_buttons_* (dseg; their names there swap x and y): one column of five.
 const BUTTONS_X1 := [229, 229, 229, 229, 229]
 const BUTTONS_X2 := [316, 316, 316, 316, 316]
@@ -21,8 +23,7 @@ var _misc: ResFile
 var _fontn: GameFont
 var _sdcsel: ResFile
 var _car: MenuCar
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 ## 0 for the player's car, else the opponent (game_opponenttype) it picks for.
 var opponent := 0
 ## The second player's opponent menu entry when it picks its car, {} otherwise.
@@ -66,7 +67,7 @@ func car_ids() -> PackedStringArray:
 
 ## config's car, paint and transmission (or the opponent's) change as picked.
 func run(config: Dictionary) -> void:
-	menus.game.backlights = 0x2D  # run_car_menu: the shape's own back lights
+	menus.game.backlights = BACKLIGHTS
 	var ids := car_ids()
 	if ids.is_empty():
 		return
@@ -96,8 +97,7 @@ func run(config: Dictionary) -> void:
 	var drawn := 0xFF  # var_F2
 	var shown := false  # var_108: the car was drawn once
 	var rotation_delta := 0
-	_blink_time = 0
-	_blink_colour = 0
+	_blink.reset()
 	screen.timer_get_delta()
 	var wnd := Bitmap8.new()
 	var shape: StuntsShape
@@ -141,9 +141,8 @@ func run(config: Dictionary) -> void:
 		_car.set_rotation(rotation)
 		if selected != drawn:
 			if drawn != 0xFF:
-				_copy_rect(wnd, screen.video, 229, 317, 107, 197)
-			_blink_time = 0
-			_blink_colour = 0
+				copy_rect(wnd, screen.video, 229, 317, 107, 197)
+			_blink.reset()
 			drawn = selected
 		rotation_delta = _blink_frame(selected)
 		await screen.frame()
@@ -207,9 +206,9 @@ func _draw_panels(wnd: Bitmap8, config: Dictionary, car: CarData, description: S
 	if car != null:
 		_draw_curve(wnd, car)
 	var y := 0x74
-	for line in Menus.bracket_lines(description):
-		if line != "":
-			wnd.text(_fontn, line, 0x58, y, 0)
+	for text_line in Menus.bracket_lines(description):
+		if text_line != "":
+			wnd.text(_fontn, text_line, 0x58, y, 0)
 		y += _fontn.height()
 
 
@@ -224,14 +223,33 @@ func _draw_curve(wnd: Bitmap8, car: CarData) -> void:
 	var sim := CarSim.new(car)
 	sim.automatic = true
 	for i in 800:
-		sim._update_speed(CarSim.INPUT_ACCELERATE)
+		sim.update_speed(CarSim.INPUT_ACCELERATE)
 		var mph := sim.speed >> 8
 		var y := 0xB5 - (mph << 6) / 150
 		if y < 0x75:
 			break
 		var x := 0x26 * i / 0x320 + 0x1C
 		wnd.fill(x, y, 1, 1, GRAPH_COLOUR)
-	sim.wheels.sim = null  # no Race to break the CarSim <-> CarWheels cycle
+	sim.release()
+
+
+## draw_lines_unk(x, y, w, h, light, inner, dark): two light/dark bevel lines
+## each side (light top and left), then one `inner` all round.
+static func draw_bevel(b: Bitmap8, x: int, y: int, w: int, h: int, light: int, inner: int, dark: int) -> void:
+	var r := x + w
+	var bottom := y + h
+	line(b, x, y, r, y, light)
+	line(b, x + 1, y + 1, r - 1, y + 1, light)
+	line(b, x + 2, y + 2, r - 2, y + 2, inner)
+	line(b, x, y, x, bottom, light)
+	line(b, x + 1, y + 1, x + 1, bottom - 1, light)
+	line(b, x + 2, y + 2, x + 2, bottom - 2, inner)
+	line(b, x, bottom, r, bottom, dark)
+	line(b, x + 1, bottom - 1, r - 1, bottom - 1, dark)
+	line(b, x + 2, bottom - 2, r - 2, bottom - 2, inner)
+	line(b, r, y, r, bottom, dark)
+	line(b, r - 1, y + 1, r - 1, bottom - 1, dark)
+	line(b, r - 2, y + 2, r - 2, bottom - 2, inner)
 
 
 ## draw_button (seg008.asm): a w x h face with 3-pixel bevels, light top/left,
@@ -241,33 +259,29 @@ static func draw_button(b: Bitmap8, font: GameFont, label: String, x: int, y: in
 	var bottom := y + h
 	b.fill(x, y, w, h, face)
 	for k in 3:
-		_line(b, x + k, y + k, r - k, y + k, light)
+		line(b, x + k, y + k, r - k, y + k, light)
 	for k in 3:
-		_line(b, x + k, y + k, x + k, bottom - k, light)
+		line(b, x + k, y + k, x + k, bottom - k, light)
 	for k in 3:
-		_line(b, x + k, bottom - k, r - k, bottom - k, dark)
+		line(b, x + k, bottom - k, r - k, bottom - k, dark)
 	for k in 3:
-		_line(b, r - k, y + k, r - k, bottom - k, dark)
+		line(b, r - k, y + k, r - k, bottom - k, dark)
 	if font == null or label == "":
 		return
 	var lines := label.split("]")
-	var top := _trunc_half(h - lines.size() * 8) + 1
+	var top := Dialog.trunc_half(h - lines.size() * 8) + 1
 	for i in lines.size():
-		var tx := _trunc_half(w - font.text_width(lines[i])) + x
+		var tx := Dialog.trunc_half(w - font.text_width(lines[i])) + x
 		b.text(font, lines[i], tx, i * 8 + y + top, text_colour)
 
 
 ## preRender_line for the button's straight lines, both ends drawn.
-static func _line(b: Bitmap8, x1: int, y1: int, x2: int, y2: int, colour: int) -> void:
+static func line(b: Bitmap8, x1: int, y1: int, x2: int, y2: int, colour: int) -> void:
 	b.fill(mini(x1, x2), mini(y1, y2), absi(x2 - x1) + 1, absi(y2 - y1) + 1, colour)
 
 
-static func _trunc_half(v: int) -> int:
-	return -((-v) >> 1) if v < 0 else v >> 1
-
-
 ## sprite_set_1_size + sprite_putimage: a rectangle of `src` copied to `dst`.
-static func _copy_rect(src: Bitmap8, dst: Bitmap8, left: int, right: int, top: int, bottom: int) -> void:
+static func copy_rect(src: Bitmap8, dst: Bitmap8, left: int, right: int, top: int, bottom: int) -> void:
 	for py in range(top, mini(bottom, dst.height)):
 		for px in range(left, mini(right, dst.width)):
 			dst.pixels[py * dst.width + px] = src.pixels[py * src.width + px]
@@ -275,12 +289,6 @@ static func _copy_rect(src: Bitmap8, dst: Bitmap8, left: int, right: int, top: i
 
 ## mouse_timer_sprite_unk on the car menu's buttons.
 func _blink_frame(selected: int) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
-	return delta
+	return _blink.frame(
+		screen, BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected]
+	)

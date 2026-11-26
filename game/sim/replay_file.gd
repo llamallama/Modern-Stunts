@@ -5,8 +5,10 @@ extends RefCounted
 
 const HEADER_SIZE := 0x1A
 ## The header, the track and the most frames its 16-bit count can state.
-const MAX_FILE_SIZE := 0x1A + 1802 + 0xFFFF
+const MAX_FILE_SIZE := HEADER_SIZE + Track.FILE_SIZE + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
+## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
+const SIDECAR_FORMAT := 2
 
 var player_car := ""
 var player_paint := 0
@@ -29,8 +31,6 @@ var human_opponent := false
 ## Sidecar race option values: plugin id -> {key: value}; the track's pieces'
 ## plugins' values are copied to Track.options too.
 var options := {}
-## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
-const SIDECAR_FORMAT := 2
 
 
 ## file_load_replay; null when the file is shorter than its header and track.
@@ -47,24 +47,17 @@ static func load_file(path: String) -> ReplayFile:
 
 ## RPX beside an RPL (rpx beside rpl), else ".rpx" appended.
 static func sidecar_path(path: String) -> String:
-	var ext := path.get_extension()
-	if ext.to_lower() != "rpl":
-		return path + ".rpx"
-	return path.get_basename() + "." + ("RPX" if ext == ext.to_upper() else "rpx")
+	return SidecarText.path_beside(path, "rpl", "rpx")
 
 
 ## The sidecar beside `path` in either case (DOS names), "" when there is none.
 static func find_sidecar(path: String) -> String:
-	var own := sidecar_path(path)
-	if FileAccess.file_exists(own):
-		return own
-	var dir := path.get_base_dir()
-	var want := own.get_file().to_lower()
-	if DirAccess.dir_exists_absolute(dir):
-		for f in DirAccess.get_files_at(dir):
-			if f.to_lower() == want:
-				return dir.path_join(f)
-	return ""
+	return SidecarText.find_beside(sidecar_path(path))
+
+
+## The opponent's car id, empty when the replay has no opponent.
+func opponent_car_or_none() -> String:
+	return opponent_car if opponent != 0 else ""
 
 
 ## The sidecar beside `path` into plugins, options, action_names and bits.
@@ -85,9 +78,7 @@ func read_sidecar(path: String) -> void:
 	var listed: Dictionary = cfg.get("plugins", {})
 	for id: String in listed:
 		plugins[id] = str(listed[id])
-	for section: String in cfg:
-		if section.begins_with("options.") and section.length() > 8:
-			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
+	options.merge(SidecarText.read_options(cfg), true)
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
 	if not _names_fit(action_names):
@@ -95,9 +86,9 @@ func read_sidecar(path: String) -> void:
 		action_names = PackedStringArray()
 		plugins = {"?": "an unreadable sidecar"}
 		return
-	var opponent: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
-	if opponent is bool:
-		human_opponent = opponent
+	var human: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
+	if human is bool:
+		human_opponent = human
 	else:
 		plugins["?"] = "a malformed race setting"
 	var text := str(SidecarText.value(cfg, "ticks", "bits", ""))
@@ -146,9 +137,7 @@ static func write_sidecar(path: String, versions: Dictionary, names: PackedStrin
 	cfg.set_value("sidecar", "frames", frames)
 	for id: String in versions:
 		cfg.set_value("plugins", id, str(versions[id]))
-	for id: String in option_values:
-		for key: String in option_values[id]:
-			cfg.set_value("options." + id, key, option_values[id][key])
+	SidecarText.write_options(cfg, option_values)
 	cfg.set_value("actions", "names", names)
 	if human:
 		cfg.set_value("race", "human_opponent", true)

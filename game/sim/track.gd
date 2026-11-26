@@ -5,6 +5,10 @@ extends RefCounted
 
 const SIZE := 30
 const FILE_SIZE := 1802
+## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
+const SIDECAR_FORMAT := 2
+## Each map's length in bytes: its 30x30 cells and one more byte.
+const MAP_BYTES := SIZE * SIZE + 1
 
 var items := PackedByteArray()
 var terrain := PackedByteArray()
@@ -18,8 +22,13 @@ var plugins := {}
 var sidecar_problem := ""
 ## Those plugins' race option values: id -> {key: value}.
 var options := {}
-## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
-const SIDECAR_FORMAT := 2
+
+
+## td14 and td15 in the VM from two buffers of MAP_BYTES from the offsets.
+static func load_maps(vm: BtoVm, items_in: PackedByteArray, items_at: int, terrain_in: PackedByteArray, terrain_at: int) -> void:
+	for i in MAP_BYTES:
+		vm.set_far_byte("td14_elem_map_main", i, items_in[items_at + i])
+		vm.set_far_byte("td15_terr_map_main", i, terrain_in[terrain_at + i])
 
 
 static func load_file(path: String) -> Track:
@@ -53,24 +62,12 @@ func to_bytes() -> PackedByteArray:
 
 ## TRX beside a TRK (trx beside trk), else ".trx" appended.
 static func sidecar_path(path: String) -> String:
-	var ext := path.get_extension()
-	if ext.to_lower() != "trk":
-		return path + ".trx"
-	return path.get_basename() + "." + ("TRX" if ext == ext.to_upper() else "trx")
+	return SidecarText.path_beside(path, "trk", "trx")
 
 
 ## The sidecar beside `path` in either case (DOS names), "" when there is none.
 static func find_sidecar(path: String) -> String:
-	var own := sidecar_path(path)
-	if FileAccess.file_exists(own):
-		return own
-	var dir := path.get_base_dir()
-	var want := own.get_file().to_lower()
-	if DirAccess.dir_exists_absolute(dir):
-		for f in DirAccess.get_files_at(dir):
-			if f.to_lower() == want:
-				return dir.path_join(f)
-	return ""
+	return SidecarText.find_beside(sidecar_path(path))
 
 
 ## The sidecar beside `path` into pieces, plugins and options (none: all empty).
@@ -91,9 +88,7 @@ func read_sidecar(path: String) -> void:
 		sidecar_problem = "%s is of format %d" % [file.get_file(), format]
 	else:
 		take_pieces(SidecarText.value(cfg, "plugins", "versions", {}), SidecarText.value(cfg, "pieces", "tiles", []))
-		for section: String in cfg:
-			if section.begins_with("options.") and section.length() > 8:
-				options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
+		options.merge(SidecarText.read_options(cfg), true)
 	if not sidecar_problem.is_empty():
 		push_warning("%s: %s; the track is refused." % [path, sidecar_problem])
 
@@ -141,7 +136,5 @@ func write_sidecar(path: String) -> int:
 	cfg.set_value("trx", "format", SIDECAR_FORMAT if not options.is_empty() else 1)
 	cfg.set_value("plugins", "versions", value[0])
 	cfg.set_value("pieces", "tiles", value[1])
-	for id: String in options:
-		for key: String in options[id]:
-			cfg.set_value("options." + id, key, options[id][key])
+	SidecarText.write_options(cfg, options)
 	return cfg.save(old if not old.is_empty() else sidecar_path(path))

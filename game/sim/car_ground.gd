@@ -8,6 +8,7 @@ const NON_GRASS_HEIGHT_OFFSET := 2
 const GRASS_HEIGHT_HASH_SHIFT := 8
 const GRASS_HEIGHT_VARIATION_MASK := 1
 const ROUNDING_ULPS := 16.0
+const DBL_EPSILON := 2.220446049250313e-16
 
 
 ## shape3d_hires_cache_car_ground_offset: the neutral model's lowest point
@@ -45,14 +46,16 @@ static func offset(shape: StuntsShape) -> int:
 				var center := minf(pts[0].y, pts[3].y)
 				var bottom := center - radius
 				if precise:
-					bottom = floorf(bottom + ROUNDING_ULPS * 2.220446049250313e-16 * (absf(center) + radius + 1.0))
+					bottom = floorf(bottom + ROUNDING_ULPS * DBL_EPSILON * (absf(center) + radius + 1.0))
 				if not found or bottom < lowest:
 					lowest = int(bottom)
 				found = true
 		elif type == StuntsShape.PRIM_SPHERE:
-			var d := ceilf((pts[1] - pts[0]).length())
+			var a := Vector3(int(pts[0].x), floorf(pts[0].y), int(pts[0].z))
+			var b := Vector3(int(pts[1].x), floorf(pts[1].y), int(pts[1].z))
+			var d := ceilf((b - a).length())
 			if d > 0.0:
-				spheres.append([floorf(pts[0].y), d])
+				spheres.append([a.y, d])
 		elif type == StuntsShape.PRIM_PARTICLE or type == StuntsShape.PRIM_LINE or _has_area(pts):
 			for p in pts:
 				var y := int(floorf(p.y)) if precise else int(p.y)

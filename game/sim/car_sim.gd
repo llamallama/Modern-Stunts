@@ -9,16 +9,22 @@ const INPUT_BRAKE := 2
 ## The original's input bits: its key table maps Right to 4 and Left to 8.
 const INPUT_STEER_RIGHT := 4
 const INPUT_STEER_LEFT := 8
+const INPUT_SHIFT_UP := 0x10
+const INPUT_SHIFT_DOWN := 0x20
 
 const TWO_PI_UNITS := 1024.0  # the original measures angles in 1/1024 turns
 ## position.z is the original's Z minus this, so it runs from -30720 to 0.
 const Z_OFFSET := 30720.0
 const GRASS_DECEL_DIV := [255, 256, 192, 128, 64]
 ## Box corner signs, word_3BE04 and word_3BE0C.
-const CORNER_X := [-1.0, 1.0, 1.0, -1.0]
-const CORNER_Z := [1.0, 1.0, -1.0, -1.0]
-## The plugins' scales, each in <name>_scale, <name>_ticks and <name>_back.
-const SCALES := ["grip", "power", "brake"]
+const CORNER_X := [-1, 1, 1, -1]
+const CORNER_Z := [1, 1, -1, -1]
+## The plugins' scales: the names of each one's scale, ticks and back fields.
+const SCALES := {
+	"grip": [&"grip_scale", &"grip_ticks", &"grip_back"],
+	"power": [&"power_scale", &"power_ticks", &"power_back"],
+	"brake": [&"brake_scale", &"brake_ticks", &"brake_back"],
+}
 
 var car: CarData
 var automatic := true
@@ -78,10 +84,9 @@ var slip := 0
 var skid := 0
 ## oppnentSped[0] of the opponent's driver (update_car_speed).
 var opponent_sped0 := 0
-## Test hook (game/tools/test_*_diff.gd): -1 before update_car_speed, 0 and 1
-## around update_player_state, 2 before TrackGuide.tail.
+## Test hook (game/tools/test_*_diff.gd): -1 before update_car_speed (with the
+## tick's input), 0 and 1 around update_player_state, 2 before TrackGuide.tail.
 var tick_hook := Callable()
-var tick_input := 0
 var crash_why := ""  # which check fired, for debugging
 var wheels := CarWheels.new(self)
 ## The path piece, guide point and penalty bookkeeping of player_op.
@@ -198,10 +203,10 @@ func reset(pos: Vector3, heading: float) -> void:
 		attachments.clear()
 	respawn_tick = -1
 	damage = 0
-	for scale: String in SCALES:
-		set(scale + "_scale", 256)
-		set(scale + "_ticks", 0)
-		set(scale + "_back", 256)
+	for names: Array in SCALES.values():
+		set(names[0], 256)
+		set(names[1], 0)
+		set(names[2], 256)
 	if is_opponent and not human:
 		guide.reset_opponent(track_map)
 	else:
@@ -225,7 +230,23 @@ func respawn(point: Dictionary) -> void:
 	crash_why = ""
 	guide.back_to(point["path"], is_opponent and not human)
 	_reset_wheels()
-	position.y = wheels.body.y / 64.0 - 6.0  # the body less 6, as begin_intro does
+	position_from_body()
+
+
+## Breaks the CarSim <-> CarWheels cycle; RefCounted has no cycle collector.
+func release() -> void:
+	if wheels != null:
+		wheels.sim = null
+
+
+## update_car_speed for one tick of `input`.
+func update_speed(input: int) -> void:
+	_update_speed(input)
+
+
+## The drawn height: the body less what CarWheels.reset adds above the wheels.
+func position_from_body() -> void:
+	position.y = wheels.body.y / 64.0 - CarWheels.BODY_ABOVE_WHEELS
 
 
 ## reset's motion, gearbox and crash fields.
@@ -271,7 +292,7 @@ func _stand_still() -> void:
 func stand_at_start(lift := 0) -> void:
 	if track_map == null:
 		return
-	stand_at(TrackMap.PLATEAU_HEIGHT if track_map.vm.get_byte("hillFlag") != 0 else 0, lift)
+	stand_at(track_map.start_height(), lift)
 
 
 ## init_carstate_from_simd's height: wheels at `height` (world units), the body
@@ -317,28 +338,29 @@ func set_brakes(scale: int, ticks := 0) -> void:
 
 func _set_scale(scale_name: String, scale: int, ticks: int) -> void:
 	scale = maxi(0, scale)
-	var now := scale_name + "_scale"
-	var timed := scale_name + "_ticks"
+	var names: Array = SCALES[scale_name]
+	var now: StringName = names[0]
+	var timed: StringName = names[1]
+	var back: StringName = names[2]
 	if ticks > 0:
 		if get(timed) == 0:
-			set(scale_name + "_back", get(now))
+			set(back, get(now))
 		set(timed, ticks)
 		set(now, scale)
 	else:
-		set(scale_name + "_back", scale)
+		set(back, scale)
 		if get(timed) == 0:  # a running timed one keeps its scale until it ends
 			set(now, scale)
 
 
 ## One racing tick off each timed scale; one that ends goes back.
 func count_scales() -> void:
-	for scale_name: String in SCALES:
-		var timed := scale_name + "_ticks"
-		var left: int = get(timed)
+	for names: Array in SCALES.values():
+		var left: int = get(names[1])
 		if left > 0:
-			set(timed, left - 1)
+			set(names[1], left - 1)
 			if left == 1:
-				set(scale_name + "_scale", get(scale_name + "_back"))
+				set(names[0], get(names[2]))
 
 
 ## Plugin `id`'s Dictionary for this car (plugin_data), made on first ask.
@@ -361,17 +383,16 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		# player_op: a crashed car that has come to rest is no longer simulated
 		if speed2 == 0 and speed == 0 and wheel_fall.max() == 0:
 			return
-	tick_input = input
 	if tick_hook.is_valid():
-		tick_hook.call(-1)
+		tick_hook.call(-1, input)
 	if plugins == null:
 		_update_speed(input)
 	else:
 		plugins.update_car_speed.call(self, input)
-	if state != null:  # update_car_speed's words left under the contact distances
-		state.residue_grip[0] = _s16(last_rpm)
-		state.residue_grip[1] = _s16(speed)
-		state.residue_grip[2] = _s16(gear_ratio)
+	# update_car_speed's words left under the contact distances
+	state.residue_grip[0] = _s16(last_rpm)
+	state.residue_grip[1] = _s16(speed)
+	state.residue_grip[2] = _s16(gear_ratio)
 	if plugins == null:
 		_update_steering((input >> 2) & 3)
 	else:
@@ -382,14 +403,13 @@ func player_op(input: int, other: CarSim = null, caller_si := 80) -> void:
 		_update_grip()
 	else:
 		plugins.update_grip.call(self)
-	if state != null:
-		_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
+	_grip_residue(speed_before_grip, speed2_before_grip, caller_si)
 	if tick_hook.is_valid():
 		tick_hook.call(0)
 	_update_player_state(other)
 	if tick_hook.is_valid():
 		tick_hook.call(2)
-	if state != null and not is_opponent:
+	if not is_opponent:
 		state.trav_dist += speed2  # update_gamestate: game_travDist
 	guide.tail(self)
 
@@ -444,7 +464,7 @@ func _update_player_state(other: CarSim) -> void:
 	for surface in surface_whl:
 		if surface != 0:
 			on_ground = true
-	if not is_opponent and not on_ground and was_on_ground and state != null:
+	if not is_opponent and not on_ground and was_on_ground:
 		state.jump_count += 1
 
 
@@ -577,28 +597,38 @@ func _pos64() -> Vector3i:
 ## amount per tick towards the pressed side and back to center.
 func _update_steering(steer_input: int) -> void:
 	var di := steering_angle
-	var base := (speed2 >> 10) & 0xFC
-	var table: Array[int] = SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE
-	var response: int = table[base + steer_input]
-	var si := response
-	if si > 0:
-		if di < -1:
-			si <<= 2
-	elif si < 0:
-		if di > 1:
-			si <<= 2
+	var table := _steer_table()
+	var pull := steer_pull(steer_input)
+	var si := pull
 	if si == 0 and speed2 != 0 and di != 0:
-		si = table[base + 1] << 1
+		si = table[((speed2 >> 10) & 0xFC) + 1] << 1
 		if absi(di) > si:
 			if di > 0:
 				si = -si
 		else:
 			si = -di
-	si = clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
-	di = clampi(di + si, -0xF0, 0xF0)
-	if response == 0 and absi(di) < 8:
+	di = clampi(di + steer_clamp(si), -0xF0, 0xF0)
+	if pull == 0 and absi(di) < 8:
 		di = 0
 	steering_angle = di
+
+
+func _steer_table() -> Array[int]:
+	return SteerTable.TABLE_10 if state.fps == 10 else SteerTable.TABLE
+
+
+## The step towards the pressed side (1 right, 2 left), four times as big while
+## the wheel is on the other side of the centre.
+func steer_pull(steer_input: int) -> int:
+	var si: int = _steer_table()[((speed2 >> 10) & 0xFC) + steer_input]
+	if (si > 0 and steering_angle < -1) or (si < 0 and steering_angle > 1):
+		si <<= 2
+	return si
+
+
+## The most the wheel moves in one tick.
+func steer_clamp(si: int) -> int:
+	return clampi(si, -0xA0, 0xA0) if state.fps == 10 else clampi(si, -0x50, 0x50)
 
 
 ## update_grip (seg001.asm): grass, demanded grip against the tyres', the
@@ -783,6 +813,13 @@ func _hit_objects(other: CarSim = null) -> void:
 	touching = false  # field_C8, cleared with the new pose
 
 
+## The reach test of car_car_coll_detect_maybe: each axis, then polarRadius3D.
+static func within_reach(d: Vector3i, reach: int) -> bool:
+	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
+		return false
+	return BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) <= reach
+
+
 ## car_car_coll_detect_maybe at the new pose against `other`: both collision
 ## boxes, each turned by its car's rotation.
 func _touches(other: CarSim) -> bool:
@@ -792,9 +829,7 @@ func _touches(other: CarSim) -> bool:
 	var box := other.car.collide_box
 	var reach := int(own.w) + int(box.w)
 	var d := Vector3i(_s16(p.x - o.x), _s16(p.y - o.y), _s16(p.z - o.z))
-	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
-		return false
-	if BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) > reach:
+	if not within_reach(d, reach):
 		return false
 	var own_rot := Vector3i(wheels.rot_z, wheels.rot_x, -heading_units)
 	var other_rot := Vector3i(other.wheels.rot_z, other.wheels.rot_x, -other.heading_units)
@@ -810,7 +845,7 @@ static func _corners_in(pa: Vector3i, ra: Vector3i, a: Vector4, pb: Vector3i, rb
 	var by := int(b.y)
 	var bz := int(b.z)
 	for i in 4:
-		var corner := Mat14.mul_vector(Vector3i(int(CORNER_X[i]) * int(a.x), 0, int(CORNER_Z[i]) * int(a.z)), out) + pa
+		var corner := Mat14.mul_vector(Vector3i(CORNER_X[i] * int(a.x), 0, CORNER_Z[i] * int(a.z)), out) + pa
 		var v := Mat14.mul_vector(pb - corner, into)
 		if v.y >= 0 and by >= v.y and v.x >= -bx and v.x <= bx and -bz <= v.z and bz >= v.z:
 			return true
@@ -859,9 +894,7 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var own := car.collide_box
 	var reach := int(own.w) + int(box.w)
 	var d := p - o
-	if absi(d.x) > reach or absi(d.z) > reach or absi(d.y) > reach:
-		return false
-	if BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) > reach:
+	if not within_reach(d, reach):
 		return false
 	var own_x := int(own.x)
 	var own_z := int(own.z)
@@ -870,13 +903,13 @@ func _collides(p: Vector3i, box: Vector4, o: Vector3i) -> bool:
 	var box_y := int(box.y)
 	var car_matrix := Mat14.rot_zxy(-wheels.rot_z, -wheels.rot_x, heading_units, 0)
 	for i in 4:
-		var corner := Mat14.mul_vector(Vector3i(int(CORNER_X[i]) * own_x, 0, int(CORNER_Z[i]) * own_z), car_matrix) + p
+		var corner := Mat14.mul_vector(Vector3i(CORNER_X[i] * own_x, 0, CORNER_Z[i] * own_z), car_matrix) + p
 		var v := o - corner
 		if v.y >= 0 and box_y >= v.y and v.x >= -box_x and v.x <= box_x and -box_z <= v.z and box_z >= v.z:
 			return true
 	var object_corners: Array[Vector3i] = []
 	for i in 4:
-		object_corners.append(o + Vector3i(int(CORNER_X[i]) * box_x, 0, int(CORNER_Z[i]) * box_z))
+		object_corners.append(o + Vector3i(CORNER_X[i] * box_x, 0, CORNER_Z[i] * box_z))
 	var to_car := Mat14.rot_zxy(wheels.rot_z, wheels.rot_x, -heading_units, 1)
 	var own_y := int(own.y)
 	for i in 4:
@@ -906,10 +939,10 @@ func _finish_check() -> void:
 	if guide.crossings == 0:
 		return
 	var vm := track_map.vm
-	var car := CameraRig.car_position(self)
+	var at := CameraRig.car_position(self)
 	var ta := vm.get_var("track_angle")
-	var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(ta), vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - car.z)
-	ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(ta), vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - car.x)
+	var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(ta), vm.table_s16("trackcenterpos", vm.get_byte("startrow2")) - at.z)
+	ahead += BtoVm.multiply_and_scale(BtoVm.sin_fast(ta), vm.table_s16("trackcenterpos2", vm.get_byte("startcol2")) - at.x)
 	if ahead < 0:
 		if plugins == null:
 			crash(3, "start line backwards")
@@ -1116,7 +1149,7 @@ func _update_speed(input: int) -> void:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
 	# loc_17FBF: game_topSpeed, for either car
-	if state != null and speed2 > state.top_speed:
+	if speed2 > state.top_speed:
 		state.top_speed = speed2
 
 

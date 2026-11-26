@@ -3,9 +3,6 @@ extends RefCounted
 ## Track pieces plugins add (feature "track_pieces"), each stored in the .TRK
 ## as an original stand-in piece; docs/plugins/track-pieces.md has the spec.
 
-## The element ids a stand-in may be: an original piece, not a filler.
-const STAND_IN_MAX := 0xE9
-
 ## pboxshape's stride: 6 x 6 cells a category, category 0 the terrain.
 const PBOX_STRIDE := 0x24
 
@@ -14,8 +11,9 @@ const PIECE_KEYS := {"stand_in": [TYPE_INT, TYPE_FLOAT], "label": [TYPE_STRING, 
 	"icon": [TYPE_OBJECT], "model": [TYPE_CALLABLE], "point": [TYPE_CALLABLE], "path": [TYPE_CALLABLE], "solids": [TYPE_CALLABLE]}
 
 var host: PluginHost
-## The elements TEDIT.PRE's pbox offers (_placeable), with -1 once read.
+## The elements TEDIT.PRE's pbox offers (_placeable).
 var _pbox_ids := {}
+var _pbox_read := false
 ## "plugin/name" -> spec plus plugin, name, span; in the order added.
 var pieces := {}
 
@@ -32,12 +30,12 @@ static func key(plugin: String, piece_name: String) -> String:
 ## editor does not place.
 func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
-	var tag := "[%s] " % owner if owner != "" else ""
+	var tag := PluginHost.tag(owner)
 	var stand_in := int(spec.get("stand_in", 0))
 	if piece_name.is_empty() or owner.is_empty() or pieces.has(key(owner, piece_name)):
 		push_warning("%strack piece \"%s\" %s; not added." % [tag, piece_name, "is taken" if pieces.has(key(owner, piece_name)) else "needs a name and its plugin"])
 		return false
-	if stand_in < 1 or stand_in > STAND_IN_MAX or not _placeable(stand_in):
+	if stand_in < 1 or stand_in >= TrackObjects.TABLE.size() or not _placeable(stand_in):
 		push_warning("%strack piece %s: stand_in 0x%02X is not a piece the original's editor places; not added." % [tag, piece_name, stand_in])
 		return false
 	PluginHost.warn_spec(spec, PIECE_KEYS, "track piece %s" % piece_name, owner)
@@ -61,16 +59,16 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 ## Whether TEDIT.PRE's pbox (categories 1-10) offers `e`, as the original's
 ## editor places only those; any piece when TEDIT.PRE is missing.
 func _placeable(e: int) -> bool:
-	if _pbox_ids.is_empty():
+	if not _pbox_read:
+		_pbox_read = true
 		var dir := host.game.data_dir() if host != null and host.game != null else ""
 		var path := dir.path_join("TEDIT.PRE") if dir != "" else ""
 		var res := ResFile.load_file(path) if path != "" and FileAccess.file_exists(path) else null
 		var pbox: PackedByteArray = res.chunks.get("pbox", PackedByteArray()) if res != null else PackedByteArray()
-		_pbox_ids[-1] = true  # read once
 		for i in range(PBOX_STRIDE, mini(pbox.size(), PBOX_STRIDE * 11)):
-			if pbox[i] != 0 and pbox[i] < 0xFD:
+			if pbox[i] != 0 and pbox[i] < TrackScenery.FILLER_MIN:
 				_pbox_ids[pbox[i]] = true
-	return _pbox_ids.size() == 1 or _pbox_ids.has(e)
+	return _pbox_ids.is_empty() or _pbox_ids.has(e)
 
 
 func piece(plugin: String, piece_name: String) -> Dictionary:

@@ -84,7 +84,6 @@ func end() -> void:
 			host.call_hook("seat_frame", [frame()])
 		return
 	if host.joined("camera_changed"):
-		var race := _view.race
 		var now := [_view.rig.mode, _view.drive_camera.plugin_camera_id(), 1 if _view.followed() != _view.sim else 0, _view.drive_camera.dash_visible()]
 		if not _camera.is_empty() and now != _camera:
 			var about := {"mode": now[0], "plugin_camera": now[1], "followed": now[2], "dashboard": now[3],

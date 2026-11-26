@@ -87,8 +87,8 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	shader.code = SKY_SHADER % ["", "grd_col"]
 	_sky_material = ShaderMaterial.new()
 	_sky_material.shader = shader
-	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(17))
-	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(16))
+	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(MaterialColors.SKY))
+	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var sharp := _horizon.sharp != null
 	_sky_material.set_shader_parameter("pano", ImageTexture.create_from_image(_horizon.sharp if sharp else _horizon.panorama))
 	_sky_material.set_shader_parameter("pano_scale", _horizon.sharp_scale if sharp else 1)
@@ -135,8 +135,9 @@ func _update() -> void:
 	var rows := _view.drive_camera.projection_rows()
 	var size := _view.get_viewport().get_visible_rect().size
 	_sky_material.set_shader_parameter("view_size", size)
-	_sky_material.set_shader_parameter("col_px", size.y / 240.0)
-	_sky_material.set_shader_parameter("row_px", size.y / 200.0)
+	var pixel := ViewRegistry.original_pixel(size)
+	_sky_material.set_shader_parameter("col_px", pixel.x)
+	_sky_material.set_shader_parameter("row_px", pixel.y)
 	var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
 	for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
 		_sky_material.set_shader_parameter("t_" + key, t[key])
@@ -149,6 +150,11 @@ func _update() -> void:
 	for node in _cloud_nodes:
 		node.visible = false
 	var clouds := Horizon.clouds(cam_y, heading, pitch, roll, _cloud_random)
+	# turned by the same matrix as its position (the heading cancels)
+	var bx := ShapeMesh.flip_z(Horizon.level_matrix_apply(ShapeMesh.flip_z(Vector3.RIGHT), pitch, roll))
+	var by := ShapeMesh.flip_z(Horizon.level_matrix_apply(ShapeMesh.flip_z(Vector3.UP), pitch, roll))
+	var bz := ShapeMesh.flip_z(Horizon.level_matrix_apply(ShapeMesh.flip_z(Vector3.BACK), pitch, roll))
+	var cloud_basis := Basis(bx, by, bz) * CLOUD_SCALE
 	for i in clouds.size():
 		var node := _cloud_nodes[i]
 		var mesh := _view.track_meshes.get_mesh(clouds[i].shape, 0)
@@ -157,11 +163,7 @@ func _update() -> void:
 			# clouds keep their colours under a shading stage
 			for k in mesh.get_surface_count() if mesh != null else 0:
 				node.set_surface_override_material(k, _view.track_meshes.plain_material(mesh.surface_get_material(k)))
-		# turned by the same matrix as its position (the heading cancels)
-		var bx := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.RIGHT), pitch, roll))
-		var by := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.UP), pitch, roll))
-		var bz := _to_godot(Horizon.level_matrix_apply(_to_godot(Vector3.BACK), pitch, roll))
-		var local := Transform3D(Basis(bx, by, bz) * CLOUD_SCALE, _to_godot(clouds[i].pos) * ShapeMesh.SCALE * CLOUD_SCALE)
+		var local := Transform3D(cloud_basis, ShapeMesh.flip_z(clouds[i].pos) * ShapeMesh.SCALE * CLOUD_SCALE)
 		node.global_transform = camera.global_transform * local
 		node.visible = node.mesh != null
 
@@ -173,7 +175,3 @@ func set_shading(stage: Dictionary) -> void:
 	_shaded_ground = stage.get("ground", false)
 	var declare := DrawingShading.declare(stage, _view.seat) + GROUND_CODE if _shaded_ground else ""
 	_sky_material.shader.code = SKY_SHADER % [declare, GROUND_SHADED if _shaded_ground else "grd_col"]
-
-
-func _to_godot(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.y, -v.z)

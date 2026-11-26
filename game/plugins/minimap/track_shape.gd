@@ -2,7 +2,10 @@ extends RefCounted
 ## The track's path as drawn lines, in tile units with x east and y south
 ## (y = 30 - Z / 1024). Built once per race from the frame's path.
 
+## Design choice: the Bezier handle as a share of the piece's extent.
 const HANDLE := 0.55
+## The track's size in tiles; map_view.gd keeps the same value.
+const TILES := 30
 const SAMPLES := 8
 
 
@@ -11,7 +14,7 @@ static func build(path: Array) -> Dictionary:
 	var rects: Array[Rect2] = []
 	for e in path:
 		var t: Rect2i = e["tiles"]
-		rects.append(Rect2(t.position.x, 30 - t.end.y, t.size.x, t.size.y))
+		rects.append(Rect2(t.position.x, TILES - t.end.y, t.size.x, t.size.y))
 	var preds := []
 	for i in path.size():
 		preds.append([])

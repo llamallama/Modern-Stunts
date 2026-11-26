@@ -46,6 +46,10 @@ func _run() -> void:
 		names.sort()
 		if OS.get_environment("COUNT") != "":
 			names.resize(mini(int(OS.get_environment("COUNT")), names.size()))
+	if names.is_empty():
+		print("no replays to compare (RPLS, NAMES or COUNT)")
+		finish(2)
+		return
 	var shards := maxi(1, int(OS.get_environment("SHARDS")))
 	var shard := int(OS.get_environment("SHARD"))
 	var pre := ResFile.load_file(dir + "GAME.PRE")
@@ -87,7 +91,7 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 			return "skipped: no opponent %d in car %s" % [r.opponent, r.opponent_car]
 	var map := TrackMap.create(r.track, pre.chunks["wall"], pre.chunks["plan"])
 	# the dumps were made with the original's default sound driver, the PC speaker
-	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car if r.opponent != 0 else "", "pc"))
+	map.vm.set_penalty_route_word(LegacyLayout.penalty_route_word(dir, r.player_car, r.opponent_car_or_none(), "pc"))
 	var race := Race.new(map, car, driver, opp_car)
 	if _mode == "path":
 		race.set_plugins(SimPlugins.new(SimRegistry.new()))
@@ -95,22 +99,8 @@ func _check(dir: String, pre: ResFile, rpl_bytes: PackedByteArray, bin: PackedBy
 	race.state.replaying = true
 	race.rpl = r.inputs
 	race.player.automatic = r.player_transmission != 0
-	# as TrackView._reset_car: 210 behind the start tile's centre, 36 to the left
-	var col := 15
-	var row := 15
-	var angle := 512
-	for rr in Track.SIZE:
-		for c in Track.SIZE:
-			var id := map.item_at(c, rr)
-			if TrackMap.START_ELEMENTS.has(id):
-				col = c
-				row = rr
-				angle = TrackMap.START_ELEMENTS[id]
-	var heading := angle * TAU / 1024.0
-	var fwd := Vector3(sin(heading), 0.0, cos(heading))
-	var left := Vector3(cos(heading), 0.0, -sin(heading))
-	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-	race.start_waiting(center - fwd * 210.0 + left * 36.0, heading)
+	var pose := TrackMap.start_pose(map.item_at)
+	race.start_waiting(pose[0], pose[1])
 	race.camera.start_game()
 	var first := -1
 	var first_what := ""

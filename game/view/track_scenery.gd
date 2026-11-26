@@ -27,7 +27,6 @@ var shown_paint := 0
 var placed: Array[Dictionary] = []
 ## Plugin models get no view sectors or animated paint (not in `placed`).
 var models: ViewRegistry
-var plugin_models: Array[Node3D] = []
 ## Null without plugin pieces.
 var pieces: PieceMap
 ## Row * Track.SIZE + col -> [{node, shape_name, paint}] of that tile's element.
@@ -149,7 +148,6 @@ func _plugin_model(terrain: bool, id: int, track_id: int, terrain_id: int, col: 
 	node.position = pos
 	node.rotation.y = -TAU * float(rotation) / 1024.0
 	_parent.add_child(node)
-	plugin_models.append(node)
 	return true
 
 

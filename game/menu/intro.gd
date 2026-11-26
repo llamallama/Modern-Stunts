@@ -40,7 +40,7 @@ const ARROW_FRAMES := ["arw1", "arw2", "arw3", "arw4", "arw5", "arw6", "arw7", "
 ## intro_colorvalue (kept from one intro to the next, as the original's global).
 static var _star_colour := 1
 ## g_kevinrandom_seed for the star field.
-static var _random: Debris
+static var _random: KevinRandom
 
 var menus: Menus
 var screen: MenuScreen
@@ -82,12 +82,12 @@ func run_3d(config: Dictionary) -> bool:
 	if title == null or pre == null or carcoun == null or not (title.chunks.has("logo") and title.chunks.has("log2") and title.chunks.has("brav")) or not (pre.chunks.has("wall") and pre.chunks.has("plan")):
 		return false
 	if _random == null:
-		_random = Debris.new()
+		_random = KevinRandom.new()
 	var stars: Array[Vector3i] = []
 	for i in STARS:
-		var x := _s16((_random.random() << 7) - 0x4000)
-		var y := _s16(-((_random.random() << 7) - 0x1388))
-		var z := _s16((_random.random() << 7) - 0x4000)
+		var x := CarSim._s16((_random.random() << 7) - 0x4000)
+		var y := CarSim._s16(-((_random.random() << 7) - 0x1388))
+		var z := CarSim._s16((_random.random() << 7) - 0x4000)
 		stars.append(Vector3i(x, y, z))
 	var track := Menus.track_or_empty(screen.data_dir, config)
 	var drive := IntroDrive.new(TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]), carcoun)
@@ -129,7 +129,7 @@ func _draw(wnd: Bitmap8, drive: IntroDrive, stars: Array[Vector3i]) -> void:
 	var to_eye := Mat14.rot_zxy(0, v.pitch, v.yaw, 1)  # mat_temp
 	var proj := {"fx": _fx, "fy": _fy, "cx": 160, "cy": CENTRE_ROW}
 	for s in stars:
-		var r := Mat14.mul_vector(Vector3i(_s16(s.x - eye.x), _s16(s.y - eye.y), _s16(s.z - eye.z)), to_eye)
+		var r := Mat14.mul_vector(Vector3i(CarSim._s16(s.x - eye.x), CarSim._s16(s.y - eye.y), CarSim._s16(s.z - eye.z)), to_eye)
 		if r.z <= STAR_NEAR:
 			continue
 		var p := Horizon.to_point(Vector3(r), proj)
@@ -165,8 +165,8 @@ func _build_view(title: ResFile) -> void:
 	_brav = data.shapes["brav"]
 	_shape_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
 	_track_meshes = ViewRegistry.renderer("track_mesh", data) as TrackMesh
-	_fx = MenuCar._focal(HALF_ANGLE, 160)
-	_fy = MenuCar._focal(HALF_ANGLE, CENTRE_ROW)
+	_fx = MenuCar.focal(HALF_ANGLE, 160)
+	_fy = MenuCar.focal(HALF_ANGLE, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -204,16 +204,9 @@ func _build_view(title: ResFile) -> void:
 ## window's height.
 func layout() -> void:
 	var px := screen.pixel_size()
-	var h := maxi(1, roundi(ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
-	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
-	if viewport.size == size:
+	if not MenuCar.fit_view(viewport, camera, px, ROWS, _fx, _fy, CENTRE_ROW):
 		return
-	viewport.size = size
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - ROWS) / _fy
-	camera.projection = Camera3D.PROJECTION_FRUSTUM
-	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
+	var size := viewport.size
 	var shown := Vector2(320.0 * px.x, ROWS * px.y)
 	var div := Vector2(864.0 * size.y * shown.x / (size.x * shown.y), 864.0)
 	_track_meshes.set_line_div(div)
@@ -324,8 +317,3 @@ func free_nodes() -> void:
 	if viewport != null:
 		viewport.queue_free()
 		viewport = null
-
-
-static func _s16(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v

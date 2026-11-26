@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats, halted), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/camera_rig.gd (dashboard_on), game/view/hud.gd (dash_sprite), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -81,8 +81,10 @@ the plugin that registered it. So what such a callable registers belongs to that
   car, the track menu's preview and the title's shapes. To change one, replace the whole entry with a
   class of your own. To change only the colours, use a shading stage
   ([Shading the race's drawings](#shading-the-races-drawings)).
-- `dashboard`: `game/plugins/boost/` wraps it. It returns a subclass and copies the made dashboard's
-  script variables into it.
+- `dashboard`: `set_dashboard_base(make)` (feature `dashboard_base`) makes the game build a subclass
+  of `Dashboard`. `make()` returns a new instance, which the game fills with the car's pictures, as
+  `Dashboard.load_for(..., into)` does. One plugin holds the base at a time, and `game/plugins/boost/`
+  uses it for a rev needle that pegs. To wrap the entry instead, use `replace`.
 - `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
   original stops the timers only when the race is over. `game/plugins/split_screen/` sets it for a
   second player's race.
@@ -161,6 +163,24 @@ default 2). So nothing that the game keeps or records ever holds a plugin camera
 The `camera_mode` filter hook (`func _camera_mode(mode: int, seat: int) -> int`) sees each original
 mode before a view sets it. `seat` is 0 for the race's view and 1 for a seat view. Return the mode or
 another of the four.
+
+The `camera_offset` filter hook (feature `camera_offset`) runs for each picture of a race view, after
+the game placed the camera. It gets `{turn, widen}`, the seat and the picture's frame, and returns them
+changed or as they were:
+
+```gdscript
+func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Dictionary:
+	var out := offset.duplicate()
+	out["turn"] = Vector3(0.0, sin(frame["time"] * 40.0) * 0.004, 0.0)
+	out["widen"] = 1.1
+	return out
+```
+
+`turn` is a Vector3 of Euler angles in radians, turned about the camera's own axes. `widen` is
+1 for the original's view. The field of view, or the size of the dashboard's frustum, is multiplied by
+it. The widen is limited so the field of view stays within Godot's 1 to 179 degrees. The next
+picture places the camera again, so nothing builds up. A plugin that returns nothing changed
+leaves the original's camera. `game/plugins/boost/` shakes and widens the view this way.
 
 The `camera_changed` call hook runs when a picture's mode, plugin camera, followed car or dashboard
 differs from the picture before. It does not run for the first picture.
@@ -324,8 +344,8 @@ are Vector2 in window pixels:
 | `original` | The centre in the 320x200 picture (`Dashboard.wheel_centre`) |
 
 The camera and the cars' nodes are the live ones. You can read them, for example to unproject a
-point. You can also move them for this picture only, because the next picture places them again.
-`game/plugins/boost/` shakes the camera this way.
+point. You can also move them for this picture only, because the next picture places them again. To move
+the camera, use the `camera_offset` hook, which also keeps the field of view right.
 
 ### A tile's drawings
 
@@ -456,7 +476,7 @@ func _contain(view: TrackView) -> Control:
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
-	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, "columns", keys)
+	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, keys)
 	_split = weakref(split)
 	return split
 ```
@@ -488,3 +508,14 @@ opponent's car. It returns null when the race has no opponent. The seat view wor
 
 Set `view.shares_window = true` on a race view that shares the window. The replay panel then lies over
 the pictures and takes no rows of the 3D view. `add_seat_view` sets it on the seat view.
+
+## Other public members of a view
+
+- `view.halted` is true after the race was left for a menu. Nothing runs then, and the last picture
+  stays.
+- `view.drive_camera.apply_view()` sets the camera's projection again after the camera mode changed.
+- `view.drive_camera.plugin_camera_id()` gives the id of the plugin camera that shows, or `""`.
+  `plugin_camera_index(id)` gives the index of an available plugin camera, or -1.
+- `view.rig.dashboard_on` is the dashboard switch that D flips in the original's camera modes.
+- `view.hud.dash_sprite()` gives the dashboard's `TextureRect`, null without a dashboard. A plugin
+  may move or stretch it after the HUD's update.

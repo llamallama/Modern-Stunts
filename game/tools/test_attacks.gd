@@ -12,28 +12,25 @@ func _init() -> void:
 	var temp := DirAccess.create_temp("stunts_attacks")
 	_root = temp.get_current_dir()
 	_manifest_cases()
-
 	_reader_cases()
-
 	_link_cases()
-
 	_sound_cases()
 	_flag_cases()
 	_zip_cases()
-	_reader2_cases()
-
-	_sound2_cases()
-
-	_sound3_cases()
-	_sound4_cases()
+	_sprite_and_number_cases()
+	_driver_memory_cases()
+	_endless_song_cases()
+	_twin_song_cases()
+	_idle_fade_cases()
+	_silenced_chip_cases()
 	_refusal_cases()
-	_replay2_cases()
-	_caps2_cases()
+	_sidecar_and_size_cases()
+	_file_cap_cases()
 	await _name_cases()
 	await _zip_data_cases()
-
 	_settings_cases()
-	_readers3_cases()
+	_best_row_case()
+	_native_layout_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -109,7 +106,6 @@ func _reader_cases() -> void:
 	t = Time.get_ticks_msec()
 	_check("readers", "Pack: a sequence pass over MAX_SIZE", Pack.unpack(over).is_empty())
 	_check("readers", "Pack: that pass took over 1 s", Time.get_ticks_msec() - t <= 1000)
-	_check("readers", "ResFile: 2000 chunks at one offset", ResFile.from_bytes(_shared_offsets()) == null)
 	var many := PackedByteArray()
 	many.resize(100)
 	many.encode_u32(0, 100)
@@ -121,197 +117,42 @@ func _reader_cases() -> void:
 	var wide := _root.path_join("wide.TRX")
 	_write(wide, "[s]\n" + "".join(PackedStringArray(range(150000).map(func(i: int) -> String: return "k%d={}\n" % i))))
 	_check("readers", "SidecarText: 150000 empty entries", SidecarText.load_file(wide) == null)
+	for bad: Array in [[0xC0, 0x80], [0xE0, 0x80, 0x80], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE2, 0x82]]:
+		_check("readers", "UTF-8 %s" % [bad], not SidecarText.utf8_ok(PackedByteArray(bad)))
+	var top := SidecarText.utf8_ok(PackedByteArray([0xF4, 0x8F, 0xBF, 0xBF]))
+	_check("readers", "UTF-8 U+10FFFF is accepted (not refused)", top)
+	_check("readers", "_all_hex: a non-hex digit", not TextScan._all_hex("00G1"))
+	_check("readers", "hex_code: a plain code point", TextScan.hex_code("00e9") == 0xE9)
+	_check("readers", "_all_hex: another non-hex digit", not TextScan._all_hex("DC0G"))
+	_check("readers", "low_surrogate_at: a low surrogate", TextScan.low_surrogate_at("\\uDC00", 0) == 0xDC00)
 
 
-## 127 nested passes, far crack lines, a shared huge glyph, a long .HIG.
-func _readers3_cases() -> void:
-	var deep := _nested_passes(127, 600000)
-	var t := Time.get_ticks_msec()
-	_check("readers3", "Pack: 127 nested passes", Pack.unpack(deep).is_empty())
-	_check("readers3", "PackLayout: 127 nested passes", PackLayout.unpack_with_tail(deep, 0).is_empty())
-	_check("readers3", "the nested passes took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var seq := _seq_chain(40000)
-	t = Time.get_ticks_msec()
-	_check("readers3", "Pack: nested sequence expansions", Pack.unpack(seq).is_empty())
-	_check("readers3", "PackLayout: nested sequence expansions", PackLayout.unpack_with_tail(seq, 0).is_empty())
-	_check("readers3", "the sequence expansions took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var one := _plain_rle(Pack.MAX_SIZE)
-	_check("readers3", "Pack: one plain RLE pass of 640 KB reads", Pack.unpack(one).size() == Pack.MAX_SIZE)
-	_check("readers3", "PackLayout: one plain RLE pass of 640 KB reads", PackLayout.unpack_with_tail(one, 0).size() >= Pack.MAX_SIZE)
-	var two := _wrapped_rle(_plain_rle(Pack.MAX_SIZE - 24))
-	_check("readers3", "Pack: two RLE passes at 640 KB read", Pack.unpack(two).size() == Pack.MAX_SIZE - 24)
-	_check("readers3", "PackLayout: two RLE passes at 640 KB read", PackLayout.unpack_with_tail(two, 0).size() >= Pack.MAX_SIZE - 24)
-	_check("readers3", "Pack: five small passes", Pack.unpack(_nested_passes(5, 1000)).size() == 1000)
-	var crack := WindscreenCrack.new()
-	for i in 1000:
-		crack.lines.append(Vector4i(-30000, -30000, 30000, 29000 + i))
-	crack.stages.append(1000)
-	t = Time.get_ticks_msec()
-	crack.render(1000, 0, 200, Color.WHITE, Color.BLACK)
-	_check("readers3", "WindscreenCrack: 1000 far lines took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	var many := PackedByteArray()
-	many.resize(32767 * 8)
-	for i in 32767:
-		many.encode_s16(i * 8, -32768)
-		many.encode_s16(i * 8 + 2, -32768)
-		many.encode_s16(i * 8 + 4, 32767)
-		many.encode_s16(i * 8 + 6, 32767 - i % 5)
-	var cinf := PackedByteArray([1, 0, 0, 0])
-	cinf.encode_s16(2, 32767)
-	var cracked := WindscreenCrack.parse(many, cinf)
-	t = Time.get_ticks_msec()
-	cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK)
-	_check("readers3", "WindscreenCrack: 32767 lines took over 10 s", Time.get_ticks_msec() - t <= 10000)
-	_check("readers3", "WindscreenCrack: lines are capped", cracked.lines.size() == WindscreenCrack.MAX_LINES)
-	_check("readers3", "WindscreenCrack: a far line is cut to the picture", _line_pixels(-30000, -30000, 30000, 30000) == 200)
-	_check("readers3", "GameFont: 256 glyphs sharing one huge bitmap", not _shared_glyph_font()._valid())
-	_check("readers3", "GameFont: a fixed 100x100 font loads", _screen_font(100, 13, false)._valid())
-	_check("readers3", "GameFont: a proportional 255x33 glyph loads", _screen_font(33, 32, true)._valid())
-	_check("readers3", "GameFont: that glyph is 255 pixels wide", _screen_font(33, 32, true).text_width("A") == 255)
-	_check("readers3", "GameFont: a glyph wider than the screen", not _screen_font(10, 41, false)._valid())
-	_check("readers3", "GameFont: a glyph taller than the screen", not _screen_font(201, 1, false)._valid())
+## The inputs that attacks and bad_files shared run in test_bad_files.gd only;
+## this .HIG case is not one of them.
+func _best_row_case() -> void:
 	var base := _root.path_join("hig3")
 	DirAccess.make_dir_recursive_absolute(base)
-	_check("readers3", "HighScores: a 365 byte .HIG loads", HighScores.new().load(_hig_file(base, 365)))
-	_check("readers3", "HighScores: a 363 byte .HIG", not HighScores.new().load(_hig_file(base, 363)))
+	_check("readers3", "HighScores: a new best time heads the written table", _best_row_reads_back(base))
 
 
-## One RLE pass with the sequence stage on that saves nothing.
-func _plain_rle(size: int) -> PackedByteArray:
-	var raw := PackedByteArray([1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFE, 0xFD]))
-	var body := PackedByteArray()
-	body.resize(size)
-	for i in size:
-		body[i] = i % 200
-	return raw + body
-
-
-## A literal RLE pass (sequence stage on) holding `inner`: two passes.
-func _wrapped_rle(inner: PackedByteArray) -> PackedByteArray:
-	var size := inner.size()
-	var fin := inner[1] | (inner[2] << 8) | (inner[3] << 16)
-	var raw := PackedByteArray([0x82, fin & 255, (fin >> 8) & 255, fin >> 16, 1, size & 255, (size >> 8) & 255, size >> 16])
-	raw.append_array(PackedByteArray([size & 255, (size >> 8) & 255, size >> 16, 0, 2, 0xFC, 0xFB]))
-	return raw + inner
-
-
-## Nested RLE passes whose sequence stream expands about 10 KB into about
-## 590 KB each, while each pass states only about 10 KB of output.
-func _seq_chain(room: int) -> PackedByteArray:
-	const G := 0x47
-	var ds: Array[PackedByteArray] = [PackedByteArray()]
-	ds[0].resize(16)
-	var cs: Array[PackedByteArray] = []
-	var hs: Array[PackedByteArray] = [PackedByteArray()]
-	var es: Array[int] = [-1]
-	var ks: Array[int] = [0]
-	var work := 0
-	var n := 0
-	for j in range(1, 128):
-		var prev: PackedByteArray = ds[j - 1]
-		var used := {1: true, G: true}
-		for x in prev:
-			used[x] = true
-		var e := -1
-		for c in range(2, 256):
-			if not used.has(c):
-				e = c
-				break
-		if e < 0 or work + prev.size() > Pack.MAX_WORK:
-			break
-		var c_prev := prev.duplicate()
-		if j > 1:
-			c_prev = hs[j - 1] + cs[j - 2] + _seq_entries(es[j - 1], G, ks[j - 1])
-		var k := (Pack.MAX_SIZE - room - prev.size()) / 65536
-		var stream := c_prev + _seq_entries(e, G, 256 * k)
-		var l := prev.size()
-		var h := PackedByteArray([1, l & 255, (l >> 8) & 255, l >> 16, stream.size() & 255, (stream.size() >> 8) & 255, stream.size() >> 16, 0, 2, e, e])
-		cs.append(c_prev)
-		hs.append(h)
-		es.append(e)
-		ks.append(k)
-		ds.append(h + stream)
-		work += l
-		n = j
-	return PackedByteArray([0x80 | n, 0x00, 0x00, 0x0A]) + ds[n]
-
-
-## `count` sequences of the one byte `value`; a count byte of 1 writes it once
-## and repeats it 256 more times (the asm wrap).
-func _seq_entries(esc: int, value: int, count: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	for _i in count:
-		out.append_array(PackedByteArray([esc, value, esc, 1]))
-	return out
-
-
-## A 320x200 font: `rows` rows of `row_bytes` bytes in each of 256 glyphs
-## that share one bitmap, fixed or proportional.
-func _screen_font(rows: int, row_bytes: int, proportional: bool) -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 1 + rows * row_bytes)
-	font.bytes[0x0C] = row_bytes
-	font.bytes.encode_u16(0x0E, rows)
-	font.bytes.encode_u16(0x10, row_bytes * 8)
-	font.bytes[0x14] = 1 if proportional else 0
-	font.bytes[0x216] = mini(row_bytes * 8, 255)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## `depth` nested one-escape RLE passes around `size` zero bytes, with the
-## 0x80 header naming `depth` passes and the final size.
-func _nested_passes(depth: int, size: int) -> PackedByteArray:
-	var payload := PackedByteArray()
-	payload.resize(size)
-	for _d in depth:
-		var esc := 0
-		while payload.has(esc):
-			esc += 1
-		var head := PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0x81, esc])
-		head.encode_u16(1, payload.size())
-		head[3] = payload.size() >> 16
-		payload = head + payload
-	return PackedByteArray([0x80 | depth, size & 0xFF, (size >> 8) & 0xFF, size >> 16]) + payload
-
-
-## The pixels one line sets on a blank picture.
-func _line_pixels(x1: int, y1: int, x2: int, y2: int) -> int:
-	var img := Image.create(WindscreenCrack.WIDTH, WindscreenCrack.HEIGHT, false, Image.FORMAT_RGBA8)
-	WindscreenCrack.line(img, x1, y1, x2, y2, Color.WHITE)
-	var n := 0
-	for y in img.get_height():
-		for x in img.get_width():
-			if img.get_pixel(x, y).a > 0:
-				n += 1
-	return n
-
-
-## A font whose 256 glyphs all point at one 2500 x 255 byte bitmap.
-func _shared_glyph_font() -> GameFont:
-	var font := GameFont.new()
-	font.bytes.resize(0x216 + 2500 * 255)
-	font.bytes[0x0C] = 255
-	font.bytes.encode_u16(0x0E, 2500)
-	for c in 256:
-		font.bytes.encode_u16(0x16 + c * 2, 0x216)
-	return font
-
-
-## An empty score table in `dir`, cut or padded with 0x1A to `size` bytes.
-func _hig_file(dir: String, size: int) -> String:
-	var path := dir.path_join("X%d.HIG" % size)
-	HighScores.new().write_empty(path)
-	var bytes := HighScores.read_file(path)
-	bytes.resize(size)
-	for i in range(HighScores.FILE_SIZE, size):
-		bytes[i] = 0x1A
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_buffer(bytes)
-	f.close()
-	return path
+## A new fastest entry is inserted and written; the file's first row reads back.
+func _best_row_reads_back(dir: String) -> bool:
+	var path := dir.path_join("BEST.HIG")
+	var table := HighScores.new()
+	table.write_empty(path)
+	table.load(path)
+	var entry := PackedByteArray()
+	entry.resize(HighScores.ENTRY_SIZE)
+	entry.encode_u8(0x00, "A".unicode_at(0))
+	entry.encode_u8(0x11, "C".unicode_at(0))
+	entry[0x29] = 1
+	entry.encode_u8(0x2A, "O".unicode_at(0))
+	entry.encode_u16(HighScores.TIME, 500)
+	table.insert(500, entry)
+	if table.highlight != 0 or not table.write():
+		return false
+	var read := HighScores.new()
+	return read.load(path) and read.time_of(0) == 500 and read.columns(0) == PackedStringArray(["A", "C", "(O)", GameFont.format_time(500, HighScores.FPS, true)])
 
 
 func _write(path: String, text: String) -> void:
@@ -328,18 +169,6 @@ func _empty_seq_file(size: int) -> PackedByteArray:
 	var raw := PackedByteArray([1, 0xFF, 0xFF, 0x09])
 	raw.append_array(PackedByteArray([body.size() & 0xFF, (body.size() >> 8) & 0xFF, body.size() >> 16, 0, 2, 0xAA, 0xBB]))
 	raw.append_array(body)
-	return raw
-
-
-## An archive of 2000 distinct ids that all start at offset 0 of 200 KB.
-func _shared_offsets() -> PackedByteArray:
-	var count := 2000
-	var raw := PackedByteArray()
-	raw.resize(6 + count * 8 + 200000)
-	raw.encode_u32(0, raw.size())
-	raw.encode_u16(4, count)
-	for i in count:
-		raw.encode_u32(6 + i * 4, 0x30303030 + (i % 10) + ((i / 10) % 10 << 8) + ((i / 100) % 10 << 16) + ((i / 1000) << 24))
 	return raw
 
 
@@ -366,7 +195,7 @@ func _link_cases() -> void:
 	_check("links", "track sidecar removed through a link", Track.new().write_sidecar(trk) == 0 and kept.call() and not SafeWrite.is_link(side))
 	var rtrk := dir.path_join("B.RPL")
 	_put(rtrk, "x")
-	var rside: String = link.call("B.RPX")
+	link.call("B.RPX")
 	err = ReplayFile.write_sidecar(rtrk, {"a": "1"}, PackedStringArray(), PackedInt64Array(), 0)
 	_check("links", "replay sidecar written through a link", err != 0 and kept.call())
 	var vrpl := dir.path_join("V.RPL")
@@ -476,6 +305,20 @@ func _flag_cases() -> void:
 	for name: String in ["sequence", "out", "cams", "drive-shots", "gallery", "plugins-dir", "settings"]:
 		_check(g, "a recording setting --" + name, not flags.has(name))
 	_check(g, "a recording's car and opponent still apply", flags.get("car") == "COUN" and flags.get("opponent") == "2")
+	var saved := _root.path_join("saved.txt")
+	var writer := DriveRecorder.new()
+	for step: Array in [[0, 0], [0, 0], [3, 0], [3, 5], [3, 5], [0, 5]]:
+		writer.add_input(step[0], step[1])
+	writer.add_event("c")
+	writer.save({"record": saved})
+	_check(g, "a recording keeps only the changes", FileAccess.get_file_as_string(saved) == "# stunts recording v1, 20 ticks per second\ni 0 0 0\ni 2 3 0\ni 3 3 5\ni 5 0 5\ne 0 c\nend 6\n")
+	var wide := _root.path_join("wide.txt")
+	var wf := FileAccess.open(wide, FileAccess.WRITE)
+	wf.store_string("i 0 3 %d\ni 2 0 0\nend 4\n" % (1 << 40))
+	wf.close()
+	var wide_rec := DriveRecorder.new()
+	wide_rec.load_replay(wide)
+	_check(g, "a recording keeps a plugin bit past 32", wide_rec.replay_bits.size() == 4 and wide_rec.replay_bits[1] == 1 << 40 and wide_rec.replay_bits[2] == 0)
 	var given := {"out": "x"}
 	LaunchFlags.merge_replay(given, {"out": "y", "car": "A"})
 	_check(g, "the command line's own --out", given["out"] == "x" and given["car"] == "A")
@@ -1019,7 +862,6 @@ func _pck_hostile_cases() -> void:
 		_check(g, what, PluginHost.archive_files(file) == null)
 
 
-
 ## True when `fn` returns true and logs no engine or script error.
 func _quiet(fn: Callable) -> bool:
 	var before := errors_logged()
@@ -1038,7 +880,7 @@ func _replay_of(text: String, name: String) -> ReplayFile:
 
 
 ## Sprites, replay sidecars, archives and numbers that were not checked.
-func _reader2_cases() -> void:
+func _sprite_and_number_cases() -> void:
 	var g := "readers2"
 	var chunk := PackedByteArray()
 	chunk.resize(40)
@@ -1271,7 +1113,7 @@ const _EMPTY_BLOCKS := [0x02, 0x08, 0x20, 0x80, 0x00, 0x02, 0x08, 0x20, 0x80, 0x
 
 ## Songs and voices that make the driver read or write outside its memory: it
 ## stops with a warning, no engine error.
-func _sound2_cases() -> void:
+func _driver_memory_cases() -> void:
 	var g := "sound2"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound2")
@@ -1316,7 +1158,7 @@ func _sound2_cases() -> void:
 
 ## A driver stopped mid-song, even with release rate 0 voices, leaves the chip
 ## silent and sends every MIDI channel pedal off and all-notes-off.
-func _sound4_cases() -> void:
+func _silenced_chip_cases() -> void:
 	var g := "sound4"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound4")
@@ -1376,7 +1218,7 @@ func _sound4_stop(g: String, dir: String, kind: String, voice: String) -> void:
 
 ## Engine files the sound code cannot use, and a song that never ends: the
 ## driver stops with a warning in both machines, within its step cap.
-func _sound3_cases() -> void:
+func _endless_song_cases() -> void:
 	var g := "sound3"
 	var data := OS.get_environment("STUNTS_DIR")
 	var dir := _root.path_join("sound3")
@@ -1420,6 +1262,52 @@ func _sound3_cases() -> void:
 		for tick in 10:
 			fine.render(500)
 		_check(g, "%s the original song and engine files still play" % kind, fine.ok and not fine._m.stopped())
+
+
+## Given the same songs, both sound machines write the same card ports at the
+## same samples, with an engine start and a song fade-out.
+func _twin_song_cases() -> void:
+	var g := "sound5"
+	if not ClassDB.class_exists("NativeSound"):
+		return
+	var data := OS.get_environment("STUNTS_DIR")
+	for song in [["skidtitl", "TITL"], ["skidslct", "SLCT"], ["skidvict", "VICT"]]:
+		var logs := {}
+		for kind in [Sound.GD, Sound.NATIVE]:
+			var sound := Sound.new(data, kind, true)
+			if not sound.ok:
+				continue
+			_start_engine(sound)
+			sound.play_song(song[0], "skidms", song[1])
+			for tick in 60:
+				sound.render(500)
+			sound.stop_song()
+			for tick in 40:
+				sound.render(500)
+			logs[kind] = sound.port_log()
+		_check(g, "%s plays on both machines" % song[0], logs.size() == 2 and logs[Sound.GD].size() > 0)
+		_check(g, "%s writes the same ports on both machines" % song[0], logs.size() == 2 and logs[Sound.GD] == logs[Sound.NATIVE])
+
+
+## With no audio thread pulling the stream, the frame clock ends a song's fade.
+func _idle_fade_cases() -> void:
+	var g := "sound6"
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var sound := Sound.new(OS.get_environment("STUNTS_DIR"), kind)
+		if not sound.ok:
+			continue
+		sound.play_song("skidtitl", "skidms", "TITL")
+		sound.started(null)  # as a playing stream sets it: the waits take time
+		sound.stop_song()
+		var frames := 0
+		while sound.busy() and frames < 600:
+			sound.advance_timer_if_idle(1.0 / 60.0)
+			frames += 1
+		_check(g, "%s the fade ends by the frame clock (%d frames)" % [kind, frames], frames > 0 and frames < 600)
+		_check(g, "%s the driver still runs" % kind, not sound._m.stopped())
 
 
 ## begin_race's engine setup, without a race.
@@ -1522,6 +1410,15 @@ func _settings_cases_run() -> void:
 	bound.set_controller_value("bindings", {"race_accelerate": 5, 3: ["a"], "race_brake": ["b", 1]})
 	var kept := bound.controller_bindings()
 	_check(g, "wrong saved pad bindings", kept.size() == 1 and kept["race_brake"] == ["b"])
+	var many := []
+	for i in GameSettings.MAX_BINDINGS + 6:
+		many.append("k%d" % i)
+	many.insert(3, 7)
+	bound.set_controller_value("bindings", {"race_brake": many})
+	bound.set_input_bindings("race_accelerate", PackedStringArray(many.filter(func(k: Variant) -> bool: return k is String)))
+	var capped := bound.controller_bindings()["race_brake"] as Array
+	_check(g, "pad bindings stop at the cap", capped.size() == GameSettings.MAX_BINDINGS and capped[3] == "k3")
+	_check(g, "key bindings stop at the cap", bound.input_bindings("race_accelerate").size() == GameSettings.MAX_BINDINGS)
 	var router := InputRouter.new(bound)
 	var ctl := Controllers.new(null, router, bound)
 	ctl.user_bindings["race_accelerate"] = 5
@@ -1673,9 +1570,11 @@ func _settings_cases_run() -> void:
 	ok = ok and back.controller_bindings() == {"race_brake": ["A", "B"]} and not back.controller_flag("rumble", true) and back.controller_value("rumble_off") == ["wall"]
 	for key: String in edge:
 		var got: Variant = back.plugin_option("e", key)
-		# the engine's str_to_var underflows 1.0000000000000001e-307 to 0.0
-		var tiny_zero: bool = (key == "tiny" or key == "min") and got == 0.0
-		ok = ok and got is float and (tiny_zero or absf(got / edge[key] - 1.0) < 1e-9)
+		# the engine reads 1e-307's printed text as 0.0, a different value: dropped
+		if key == "tiny":
+			ok = ok and got == null
+		else:
+			ok = ok and got is float and got == edge[key]
 	ok = ok and back.plugin_option("e", "arr") == [1e308]
 	var x := 1e-307
 	var forms := {"f1": [x], "f2": {"a": x}, "f3": {x: 1}, "f4": [[x], {"k": [x]}],
@@ -1686,8 +1585,7 @@ func _settings_cases_run() -> void:
 	back.load_file()
 	for key: String in forms:
 		var fv: Variant = back.plugin_option("e", key)
-		ok = ok and fv != null and typeof(fv) == typeof(forms[key]) and var_to_str(fv) == var_to_str(str_to_var(var_to_str(forms[key])))
-		ok = ok and fv == str_to_var(var_to_str(forms[key]))
+		ok = ok and fv == null
 	_check(g, "a settings file the game wrote still reads back", ok and not FileAccess.file_exists(good + ".bad"))
 
 	# a typed form of the wrong element type, a value the engine would change,
@@ -1841,6 +1739,60 @@ func _settings_damage_cases(g: String) -> void:
 		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < 10000 and _warns.n == before)
 	var fl: Variant = SettingsText.parse("[s]\na=inf\nb=inf_neg\nc=nan\nd=1e+300\ne=-2.5e-05\n")
 	_check(g, "inf, nan and in-range exponents still read", fl is Dictionary and fl["s"].size() == 5 and is_nan(fl["s"]["c"]) and fl["s"]["d"] == 1e300)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var doubles: Array[float] = [-3.9565286636352536e-07]
+	for k in 2000:
+		doubles.append(rng.randf_range(-10.0, 10.0) * pow(10.0, rng.randi_range(-12, 12)))
+	var cf := ConfigFile.new()
+	for k in doubles.size():
+		cf.set_value("s", "v%d" % k, doubles[k])
+	var cf_text := cf.encode_to_text()
+	var back := ConfigFile.new()
+	back.parse(cf_text)
+	var full: Variant = SettingsText.parse(cf_text)
+	var full_ok: bool = full is Dictionary and full.get("s", {}).size() == doubles.size()
+	for k in doubles.size():
+		var key := "v%d" % k
+		full_ok = full_ok and full.get("s", {}).has(key) and full["s"][key] == back.get_value("s", key)
+	_check(g, "full-precision doubles ConfigFile writes are kept", full_ok)
+	var comp := "[s]\na=Vector2(1.0, 2.0)\nb=Color(1.0, 0.5, 0.0, 1.0)\nc=PackedFloat32Array(1.0, 2.5)\nd=Vector2(1e5, 0)\ne=Vector3(0.5, 0.25, 0.0)\nf=PackedFloat64Array(1.0, 2.0)\ng=Rect2(0.0, 0.0, 10.0, 10.0)\n"
+	var cb := ConfigFile.new()
+	cb.parse(comp)
+	var cr: Variant = SettingsText.parse(comp)
+	var comp_ok: bool = cr is Dictionary and cr.get("s", {}).size() == 7
+	for key: String in ["a", "b", "c", "d", "e", "f", "g"]:
+		comp_ok = comp_ok and cr.get("s", {}).has(key) and cr["s"][key] == cb.get_value("s", key)
+	_check(g, "whole-number decimals inside vectors, colors and arrays are kept", comp_ok)
+	var f32_whole := "[s]\na=Vector2(1.0000000000000002, 1)\nb=Vector2(1.0000000000001, 1)\nc=Vector2(5.0000000000001, 1)\n"
+	var f32_back := ConfigFile.new()
+	f32_back.parse(f32_whole)
+	var f32_read: Variant = SettingsText.parse(f32_whole)
+	var f32_ok: bool = f32_read is Dictionary and f32_read.get("s", {}).size() == 3
+	for key: String in ["a", "b", "c"]:
+		f32_ok = f32_ok and f32_read.get("s", {}).has(key) and f32_read["s"][key] == f32_back.get_value("s", key)
+	_check(g, "float32 components that print as whole numbers are kept", f32_ok)
+	var int_frac := "[s]\na=Vector2i(100000000.5, 0)\nb=PackedInt64Array(16777216.9)\nc=PackedInt32Array(3.0000001)\nd=PackedByteArray(3.0000001)\n"
+	var int_read: Variant = SettingsText.parse(int_frac)
+	var int_ok: bool = int_read is Dictionary and int_read.get("s", {}).is_empty()
+	_check(g, "fractions of integer components are refused at any size", int_ok)
+	var spelled := "[s]\na=PackedInt64Array(1e15)\nb=PackedInt64Array(9.2e18)\nc=Vector2i(-2147483648.0, 0)\n"
+	var spelled_back := ConfigFile.new()
+	spelled_back.parse(spelled)
+	var spelled_read: Variant = SettingsText.parse(spelled)
+	var spelled_ok: bool = spelled_read is Dictionary and spelled_read.get("s", {}).size() == 3
+	for key: String in ["a", "b", "c"]:
+		spelled_ok = spelled_ok and spelled_read.get("s", {}).has(key) and spelled_read["s"][key] == spelled_back.get_value("s", key)
+	_check(g, "decimal spellings of integer components are kept", spelled_ok)
+	var wide := "[s]\na=Vector2(0.30000000000000004, 1)\nb=Color(0.30000000000000004,0,0,1)\nc=PackedFloat32Array(0.30000000000000004)\nd=Rect2(0.1000000000000000055, 0, 1, 1)\ne=0.30000000000000004\nf=Quaternion(0.30000000000000004, 0, 0, 1)\n"
+	var wide_back := ConfigFile.new()
+	wide_back.parse(wide)
+	var wide_read: Variant = SettingsText.parse(wide)
+	var wide_ok: bool = wide_read is Dictionary and wide_read.get("s", {}).size() == 6
+	for key: String in ["a", "b", "c", "d", "e", "f"]:
+		wide_ok = wide_ok and wide_read.get("s", {}).has(key) and wide_read["s"][key] == wide_back.get_value("s", key)
+	_check(g, "float32 components with more digits than float32 holds are kept", wide_ok)
+	_check(g, "a scalar double is still read at full precision", wide_read is Dictionary and wide_read.get("s", {}).get("e", 0.0) == 0.30000000000000004)
 
 
 ## Refused files report with a warning, never an engine error, and a file
@@ -1905,7 +1857,7 @@ func _bytes_file(path: String, size: int) -> String:
 
 ## Sidecars with too many or repeated action names, archives whose stated
 ## size disagrees with the real one, and a manifest with a non-bool default_on.
-func _replay2_cases() -> void:
+func _sidecar_and_size_cases() -> void:
 	var g := "replay2"
 	var dir := _root.path_join("replay2")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -1964,7 +1916,7 @@ func _replay2_cases() -> void:
 
 ## Files longer than the reader's cap are never read whole: an editor track,
 ## the track a replay names, and a game folder file no plugin layer covers.
-func _caps2_cases() -> void:
+func _file_cap_cases() -> void:
 	var g := "caps2"
 	var dir := _root.path_join("caps2")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -2054,3 +2006,37 @@ func _text_cases(font: GameFont) -> void:
 	screen.input.free()
 	screen.free()
 	_check(g, "no engine error was logged", errors_logged() == errors)
+
+
+## A plugin can make the native VM classes: bad layouts and a program set
+## before any layout are refused.
+func _native_layout_cases() -> void:
+	var g := "native"
+	for cls in ["NativeSound", "NativeTrack"]:
+		if not ClassDB.class_exists(cls):
+			continue
+		var program := PackedInt32Array()
+		program.resize(NativeProgram.RECORD)
+		var natives := PackedStringArray()
+		var fresh: Object = ClassDB.instantiate(cls)
+		_check(g, cls + " program before a layout", fresh.set_program(program, natives) != "")
+		for record in [0, 5, -1, NativeProgram.RECORD + 1, 1 << 40]:
+			var bad := NativeProgram.layout()
+			bad["record"] = record
+			_check(g, "%s record %d" % [cls, record], fresh.set_layout(bad) != "")
+		_check(g, cls + " program after a refused layout", fresh.set_program(program, natives) != "")
+		var cases := {
+			"a missing key": func(d: Dictionary) -> void: d.erase("end"),
+			"a string": func(d: Dictionary) -> void: d["stack_top"] = "x",
+			"a negative address": func(d: Dictionary) -> void: d["far_target"] = -4,
+			"a huge segment": func(d: Dictionary) -> void: d["code_seg"] = 1 << 40,
+			"a gap over the stack": func(d: Dictionary) -> void: d["interrupt_gap"] = d["stack_top"] + 1,
+			"a far pointer at the top": func(d: Dictionary) -> void: d["far_target"] = 0xFFFF,
+		}
+		for what in cases:
+			var bad := NativeProgram.layout()
+			cases[what].call(bad)
+			_check(g, "%s layout with %s" % [cls, what], fresh.set_layout(bad) != "")
+		_check(g, cls + " program still refused", fresh.set_program(program, natives) != "")
+		_check(g, cls + " takes BtoVm's layout", fresh.set_layout(NativeProgram.layout()) == "")
+		_check(g, cls + " takes a program after it", fresh.set_program(program, natives) == "")

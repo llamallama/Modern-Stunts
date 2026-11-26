@@ -3,6 +3,21 @@ extends RefCounted
 ## Debug captures of the track view: --cams shots and the --sequence fly-around.
 
 
+const SIZE_WAIT_FRAMES := 600
+
+
+## Waits until the viewport has the size asked for. If it never does, the
+## game logs an error and quits with 1.
+static func wait_for_size(view: Node, size: Vector2i) -> void:
+	var tree := view.get_tree()
+	for _frame in SIZE_WAIT_FRAMES:
+		if Vector2i(view.get_viewport().get_visible_rect().size) == size:
+			return
+		await NextFrame.of(tree)
+	push_error("The window never reached %s." % size)
+	tree.quit(1)
+
+
 ## Drawn twice first, so the new camera shows.
 static func picture(view: TrackView) -> Image:
 	await NextFrame.of(view.get_tree())
@@ -11,7 +26,9 @@ static func picture(view: TrackView) -> Image:
 
 
 ## --cams="tile_x,height,tile_row,yaw,pitch[,roll];..." --out=DIR
-static func cams(view: TrackView, spec: String, out: String) -> void:
+static func cams(view: TrackView, spec: String, out: String, size: Vector2i) -> void:
+	if size != Vector2i.ZERO:
+		await wait_for_size(view, size)
 	DirAccess.make_dir_recursive_absolute(out)
 	var list := spec.split(";")
 	for i in list.size():
@@ -25,7 +42,9 @@ static func cams(view: TrackView, spec: String, out: String) -> void:
 
 
 ## --sequence=DIR: 16 frames around the map's hill, plus a contact sheet.
-static func sequence(view: TrackView, dir: String) -> void:
+static func sequence(view: TrackView, dir: String, size: Vector2i) -> void:
+	if size != Vector2i.ZERO:
+		await wait_for_size(view, size)
 	const TILE := TrackView.TILE
 	DirAccess.make_dir_recursive_absolute(dir)
 	var center := Vector3(9.5 * TILE, 4.0, -14.0 * TILE)

@@ -7,6 +7,16 @@ const ORDER := 10
 var _maps: Array = [null, null]
 var _shape_path: Array
 var _shape: Dictionary
+var _options := {}
+
+
+func _plugin_loaded() -> void:
+	_read_options()
+
+
+func _option_changed(plugin_id: String, _key: String, _value: Variant) -> void:
+	if plugin_id == info.id:
+		_read_options()
 
 
 func _plugin_unloading() -> void:
@@ -35,14 +45,16 @@ func _draw(i: int, frame: Dictionary) -> void:
 	if not is_same(frame["path"], _shape_path):
 		_shape_path = frame["path"]
 		_shape = (load(path("track_shape.gd")) as GDScript).build(_shape_path)
-	var options := {}
-	for key in ["corner", "size", "turn", "opponent", "assist"]:
-		options[key] = get_option(key)
 	_maps[i].visible = true
-	_maps[i].show_frame(frame, _shape, options)
+	_maps[i].show_frame(frame, _shape, _options)
 
 
 func _drop(i: int) -> void:
 	if is_instance_valid(_maps[i]):
 		_maps[i].queue_free()
 	_maps[i] = null
+
+
+func _read_options() -> void:
+	for key in ["corner", "size", "turn", "opponent", "assist"]:
+		_options[key] = get_option(key)

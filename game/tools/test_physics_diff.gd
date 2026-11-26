@@ -22,7 +22,6 @@ var _crashes := 0
 var _context := ""
 var _local := 0
 var _from := 0  # RPL mode's FROM
-var _traced := false
 ## Ticks ending in the "5 passes" crash: carState_rc_op then reads var_16 words
 ## left on the stack, so suspension and pose are not the routine's alone.
 var _undefined := 0
@@ -238,7 +237,6 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 			_context = run[0]
 			_local = t
 			_tick += 1
-			_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
 			_race.step(CarSim.INPUT_ACCELERATE)
 		if _bad != before or OS.get_environment("VERBOSE") != "":
 			print("%s: %d ticks differ, end pos %s crash %d %s" % [run[0], _bad - before, str(Vector3i(_sim.wheels.body / 64.0)), _sim.crash_state, _sim.crash_why])
@@ -259,7 +257,7 @@ func _run_elements(pre: ResFile) -> void:
 			items = []
 			for t in OS.get_environment("TERRAIN_ITEMS").split(","):
 				items.append(int(t))
-		for terrain_id in range(1, 19):
+		for terrain_id in range(1, TrackObjects.TERRAIN.size()):
 			if only >= 0 and terrain_id != only:
 				continue
 			for item in items:
@@ -302,7 +300,7 @@ func _run_elements(pre: ResFile) -> void:
 			# plus one lane aimed at every solid point of the element
 			var all_lanes := lanes.duplicate()
 			var probe_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-			var probe_center: Vector2 = probe_map._element_at(14, 14)[1]
+			var probe_center: Vector2 = probe_map.element_at(14, 14)[1]
 			for tile in [Vector2i(14, 14), Vector2i(14, 13), Vector2i(15, 14), Vector2i(15, 13)]:
 				for o in probe_map.objects_near(tile.x, 29 - tile.y):
 					var aimed := float(roundi((Vector2(o.x, o.z) - probe_center).dot(perp)))
@@ -310,7 +308,7 @@ func _run_elements(pre: ResFile) -> void:
 						all_lanes.append(aimed)
 			for lane in all_lanes:
 				var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-				var center: Vector2 = map._element_at(14, 14)[1]
+				var center: Vector2 = map.element_at(14, 14)[1]
 				var start: Vector2 = center - fwd * 1300.0 + perp * lane
 				_begin(map, Vector3(start.x, 0, start.y - CarSim.Z_OFFSET), h)
 				_context = "%d %s terrain %d q%d lane %d" % [id, obj[0], config[1], quarter, int(lane)]
@@ -320,7 +318,6 @@ func _run_elements(pre: ResFile) -> void:
 						_sim.speed = int(mph * 256)
 						_sim.speed2 = _sim.speed
 					_tick += 1
-					_sim.wheels.debug = OS.get_environment("DBGTICK") != "" and int(OS.get_environment("DBGTICK")) == t
 					_race.step(CarSim.INPUT_ACCELERATE)
 		print("%3d %s%s: %d ticks differ, crashes in the original's routine %d" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else "", _bad - before, _crashes - crashes_before])
 
@@ -355,11 +352,6 @@ func _w16(offset: int, value: int) -> void:
 
 func _r16(offset: int) -> int:
 	return _vm._r16s(_state + offset)
-
-
-func _w32(offset: int, value: int) -> void:
-	_vm._w16(_state + offset, value & 0xFFFF)
-	_vm._w16(_state + offset + 2, (value >> 16) & 0xFFFF)
 
 
 func _r32(offset: int) -> int:
@@ -404,7 +396,7 @@ func _opponent_snapshot() -> Dictionary:
 			"speed2": o.speed2, "angle36": o.wheel_angle36, "c8": o.touching, "crash": o.crash_state}
 
 
-func _hook(stage: int) -> void:
+func _hook(stage: int, _input := 0) -> void:
 	if _from > 0 and _local < _from:
 		return  # RPL with FROM: only the port runs before that tick
 	if stage == 2 or stage < 0:
@@ -416,44 +408,19 @@ func _hook(stage: int) -> void:
 	var port := _snapshot()
 	# the original's routine from the same starting state
 	var p := _pre
-	_w32(_f["car_posWorld1"], p.pos.x)
-	_w32(_f["car_posWorld1"] + 4, p.pos.y)
-	_w32(_f["car_posWorld1"] + 8, p.pos.z)
-	for i in 3:
-		_w16(_f["car_rotate"] + i * 2, p.rot[i])
+	CarStateBridge.write_pose(_vm, _state, p.pos, p.rot)
 	_w16(_f["car_speed2"], p.speed2)
 	_w16(_f["car_36MwhlAngle"], p.angle36)
 	_w16(_f["car_40MfrontWhlAngle"], p.angle40)
 	_w16(_f["car_angle_z"], p.angle_z)
-	var front := 0
-	var rear := 0
-	for i in 4:
-		_w16(_f["car_rc1"] + i * 2, p.rc1[i])
-		_w16(_f["car_rc2"] + i * 2, p.rc2[i])
-		_w16(_f["car_rc3"] + i * 2, 0)
-		_w16(_f["car_rc4"] + i * 2, p.rc4[i])
-		_w16(_f["car_rc5"] + i * 2, p.rc5[i])
-		for k in 3:
-			_w16(_f["car_whlWorldCrds1"] + i * 6 + k * 2, int(p.whl1[i][k]))
-			_w16(_f["car_whlWorldCrds2"] + i * 6 + k * 2, int(p.whl2[i][k]))
-		_vm.mem[_state + _f["car_surfaceWhl"] + i] = p.surf[i]
-		if i < 2:
-			front += p.surf[i]
-		else:
-			rear += p.surf[i]
-	_vm.mem[_state + _f["car_sumSurfFrontWheels"]] = front
-	_vm.mem[_state + _f["car_sumSurfRearWheels"]] = rear
-	_vm.mem[_state + _f["car_sumSurfAllWheels"]] = (front + rear) if p.on_ground else 0
+	CarStateBridge.write_wheels(_vm, _state, p)
 	_vm.mem[_state + _f["field_CF"]] = 0
 	_vm.mem[_state + _f["car_crashBmpFlag"]] = p.crash
 	_w16(_f["car_speed"], p.speed)
 	_vm.mem[_state + _f["field_C8"]] = 1 if p.c8 else 0
 	var opp_state: int = BtoData.SYMBOLS["state.opponentstate"]
 	if not p.opp.is_empty():
-		for i in 3:
-			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4, p.opp.pos[i] & 0xFFFF)
-			_vm._w16(opp_state + _f["car_posWorld1"] + i * 4 + 2, (p.opp.pos[i] >> 16) & 0xFFFF)
-			_vm._w16(opp_state + _f["car_rotate"] + i * 2, p.opp.rot[i])
+		CarStateBridge.write_pose(_vm, opp_state, p.opp.pos, p.opp.rot)
 		_vm._w16(opp_state + _f["car_speed"], p.opp.speed)
 		_vm._w16(opp_state + _f["car_speed2"], p.opp.speed2)
 		_vm._w16(opp_state + _f["car_36MwhlAngle"], p.opp.angle36)
@@ -461,21 +428,7 @@ func _hook(stage: int) -> void:
 		_vm.mem[opp_state + _f["car_crashBmpFlag"]] = p.opp.crash
 	_vm.set_var("state.game_inputmode", _sim.state.input_mode)
 	_vm.set_byte("game_replay_mode", 1 if _sim.state.intro_active else 0)
-	_vm.tracing = OS.get_environment("TRACE") != "" and not _traced
-	_vm.trace.clear()
-	_vm.watch_log.clear()
-	if _vm.tracing and _vm.watches.is_empty():
-		# WATCH="label:off,off;...": local words (bp offsets) logged at labels
-		for part in OS.get_environment("WATCH").split(";", false):
-			var label := part.split(":")[0]
-			var offs := []
-			for o in part.split(":")[1].split(","):
-				offs.append(int(o))
-			for pc in BtoData.UPS_LABELS:
-				if BtoData.UPS_LABELS[pc] == label:
-					_vm.watches[pc] = offs
 	_vm.run_player_tick()
-	_vm.tracing = false
 	_hooked += 1
 	var diffs := PackedStringArray()
 	var asm_pos := Vector3i(_r32(_f["car_posWorld1"]), _r32(_f["car_posWorld1"] + 4), _r32(_f["car_posWorld1"] + 8))
@@ -536,17 +489,6 @@ func _hook(stage: int) -> void:
 			_fields_bad[key] = _fields_bad.get(key, 0) + 1
 		if _bad <= _show:
 			print("%s t%d (tick %d): %s" % [_context, _local, _tick, "; ".join(diffs)])
-		if OS.get_environment("TRACE") != "" and not _traced:
-			_traced = true
-			var names := PackedStringArray()
-			for pc in _vm.trace:
-				if BtoData.UPS_LABELS.has(pc):
-					names.append(str(BtoData.UPS_LABELS[pc]).replace("loc_", ""))
-			print("  path: " + " ".join(names))
-			print("  pre: %s" % str(_pre))
-			print("  port ip %s fall %s" % [str(_sim.wheels._ip), str(_sim.wheel_fall)])
-			for w in _vm.watch_log:
-				print("  watch %s: %s" % [BtoData.UPS_LABELS[w[0]], str(w.slice(1))])
 
 
 ## A heading as the 16 bit word the original keeps (0..0x3FF).

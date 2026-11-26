@@ -55,14 +55,14 @@ func _init(track_map: TrackMap, player_car: CarData, opponent_driver: OpponentDa
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		for car in cars:
-			if car != null and car.wheels != null:
-				car.wheels.sim = null
+			if car != null:
+				car.release()
 
 
-func _add_car(data: CarData, opponent: bool) -> CarSim:
+func _add_car(data: CarData, is_opponent_car: bool) -> CarSim:
 	data.num_gears = clampi(data.num_gears, 1, CarData.MAX_GEARS)  # also after a plugin's car_data filter
 	var car := CarSim.new(data, state)
-	car.is_opponent = opponent
+	car.is_opponent = is_opponent_car
 	car.track_map = map
 	cars.append(car)
 	return car
@@ -106,7 +106,7 @@ func begin_intro(pos: Vector3, heading: float) -> void:
 	player.stand_at_start(0x580)
 	# frame.c draws the body (world1); the view draws `position`, the wheels'
 	# average (0 until the first tick), so use the body less its usual 6 units.
-	player.position.y = player.wheels.body.y / 64.0 - 6.0
+	player.position_from_body()
 	state.intro_active = true
 	state.intro_mirrored = starts_swapped()
 	intro_stage = 1
@@ -357,7 +357,6 @@ func respawn(car: CarSim, point: Dictionary) -> bool:
 ## update_gamestate with game_replay_mode 1; ends when the car has stopped or
 ## at Space or Enter (get_kb_or_joy_flags & 0x30).
 func _step_intro(input: int) -> void:
-	state.sound_events.clear()
 	state.game_frame += 1
 	if sound != null:
 		sound.tick(self)  # audio_carstate
@@ -368,12 +367,10 @@ func _step_intro(input: int) -> void:
 			intro_stage = 2
 		if intro_stage == 2:
 			var angle: int = map.vm.get_var("track_angle")
-			var tile := map.gate_tile()
-			var cx := (tile.x << 10) + 0x200
-			var cz := ((29 - tile.y) << 10) + 0x200
+			var centre := map.gate_centre()
 			var lx := floori(player.wheels.body.x) >> 6
 			var lz := floori(player.wheels.body.z) >> 6
-			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), cz - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), cx - lx)
+			var ahead := BtoVm.multiply_and_scale(BtoVm.cos_fast(angle), centre.y - lz) + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle), centre.x - lx)
 			# the start sequence passes that distance in SI to player_op
 			if ahead <= 0xE4:
 				if player.speed != 0:
