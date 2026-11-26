@@ -539,7 +539,8 @@ func _same(v: Variant, text: String) -> bool:
 
 
 ## One number of the text against the same place in what the engine prints:
-## kept when both read as the same double.
+## kept when the engine holds the text's own value, so both print alike.
+## Vector, Color and Packed components print a whole number without ".0".
 func _number_kept(t: String, p: String) -> bool:
 	if t == p:
 		return true
@@ -555,16 +556,15 @@ func _number_kept(t: String, p: String) -> bool:
 	var x := t.to_float()
 	if x == 0.0 and _nonzero(t):
 		return false  # the engine reads a nonzero literal this small as 0
-	return _same_bits(x, p.to_float())
+	if is_inf(x):
+		return false
+	var own := var_to_str(x)
+	return own == p or own == p + ".0"
 
 
 static func _nonzero(t: String) -> bool:
 	var m := t.to_lower().get_slice("e", 0)
 	return m.replace("0", "").replace(".", "").lstrip("+-") != ""
-
-
-static func _same_bits(x: float, y: float) -> bool:
-	return not is_inf(x) and PackedFloat64Array([x]).to_byte_array() == PackedFloat64Array([y]).to_byte_array()
 
 
 static func _int_text(t: String) -> String:

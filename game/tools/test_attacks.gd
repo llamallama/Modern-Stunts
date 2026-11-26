@@ -1739,6 +1739,31 @@ func _settings_damage_cases(g: String) -> void:
 		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < 10000 and _warns.n == before)
 	var fl: Variant = SettingsText.parse("[s]\na=inf\nb=inf_neg\nc=nan\nd=1e+300\ne=-2.5e-05\n")
 	_check(g, "inf, nan and in-range exponents still read", fl is Dictionary and fl["s"].size() == 5 and is_nan(fl["s"]["c"]) and fl["s"]["d"] == 1e300)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var doubles: Array[float] = [-3.9565286636352536e-07]
+	for k in 2000:
+		doubles.append(rng.randf_range(-10.0, 10.0) * pow(10.0, rng.randi_range(-12, 12)))
+	var cf := ConfigFile.new()
+	for k in doubles.size():
+		cf.set_value("s", "v%d" % k, doubles[k])
+	var cf_text := cf.encode_to_text()
+	var back := ConfigFile.new()
+	back.parse(cf_text)
+	var full: Variant = SettingsText.parse(cf_text)
+	var full_ok: bool = full is Dictionary and full.get("s", {}).size() == doubles.size()
+	for k in doubles.size():
+		var key := "v%d" % k
+		full_ok = full_ok and full.get("s", {}).has(key) and full["s"][key] == back.get_value("s", key)
+	_check(g, "full-precision doubles ConfigFile writes are kept", full_ok)
+	var comp := "[s]\na=Vector2(1.0, 2.0)\nb=Color(1.0, 0.5, 0.0, 1.0)\nc=PackedFloat32Array(1.0, 2.5)\nd=Vector2(1e5, 0)\ne=Vector3(0.5, 0.25, 0.0)\nf=PackedFloat64Array(1.0, 2.0)\ng=Rect2(0.0, 0.0, 10.0, 10.0)\n"
+	var cb := ConfigFile.new()
+	cb.parse(comp)
+	var cr: Variant = SettingsText.parse(comp)
+	var comp_ok: bool = cr is Dictionary and cr.get("s", {}).size() == 7
+	for key: String in ["a", "b", "c", "d", "e", "f", "g"]:
+		comp_ok = comp_ok and cr.get("s", {}).has(key) and cr["s"][key] == cb.get_value("s", key)
+	_check(g, "whole-number decimals inside vectors, colors and arrays are kept", comp_ok)
 
 
 ## Refused files report with a warning, never an engine error, and a file
