@@ -1050,11 +1050,16 @@ func _check_camera_offset_hostile() -> void:
 		[Vector3(NAN, 0.0, 0.0), INF],
 		[Vector3(INF, NAN, 0.0), NAN],
 		[Vector3(0.0, 0.0, 0.1), 1.0e30],
+		[Vector3.ZERO, 1.0e-30],
 	]
 	var finite := true
 	for frustum in [false, true]:
 		view.race.state.replaying = frustum
 		view.replay_stopped = frustum
+		cam._widen = DriveCamera.MIN_WIDEN
+		cam.apply_view()
+		var floor_size := view.camera.size
+		var floor_fov := view.camera.fov
 		for pair in bad:
 			cam._widen = 1.0
 			cam.apply_view()
@@ -1074,8 +1079,10 @@ func _check_camera_offset_hostile() -> void:
 			ok = ok and not is_zero_approx(t.basis.determinant())  # NaN turns leave a zero basis
 			if frustum:
 				ok = ok and is_finite(camera.size) and camera.frustum_offset.is_finite() and camera.size < 1.0e6
+				ok = ok and camera.size >= floor_size
 			else:
 				ok = ok and is_finite(camera.fov) and camera.fov <= DriveCamera.MAX_FOV
+				ok = ok and camera.fov >= floor_fov
 			finite = finite and ok
 	_expect(finite, "camera offset hostile: transform, fov and frustum finite")
 	view.camera.free()

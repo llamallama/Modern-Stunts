@@ -16,8 +16,12 @@ var _own_dash := {}
 var fresh := true
 ## Godot's widest field of view, in degrees.
 const MAX_FOV := 179.0
+## Godot's narrowest field of view, in degrees.
+const MIN_FOV := 1.0
 ## The widest widen, which puts the perspective view at MAX_FOV.
 const MAX_WIDEN := MAX_FOV / ShapeMesh.CAMERA_FOV
+## The narrowest widen, which puts the perspective view at MIN_FOV.
+const MIN_WIDEN := MIN_FOV / ShapeMesh.CAMERA_FOV
 ## The camera_offset hook's widen of the last picture; 1 is the original's view.
 var _widen := 1.0
 ## The last place put the camera somewhere (not when the track was rejected).
@@ -277,7 +281,7 @@ func apply_offset() -> void:
 	var widen: Variant = offset.get("widen")
 	var widened := 1.0
 	if (widen is float or widen is int) and is_finite(float(widen)) and float(widen) > 0.0:
-		widened = minf(float(widen), MAX_WIDEN)
+		widened = clampf(float(widen), MIN_WIDEN, MAX_WIDEN)
 	if widened != _widen:
 		_widen = widened
 		apply_view()

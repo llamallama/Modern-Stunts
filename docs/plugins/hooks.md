@@ -116,7 +116,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: filter
 - Arguments: `offset: Dictionary, seat: int, frame: Dictionary`
-- When: each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it)} returned changed or as it was; frame is as race_frame's (PluginViews.frame); view only
+- When: each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it; the widen is limited so the field of view stays within Godot's 1 to 179 degrees)} returned changed or as it was; frame is as race_frame's (PluginViews.frame); view only
 
 ## race_pause
 

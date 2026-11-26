@@ -178,8 +178,8 @@ func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Diction
 
 `turn` is a Vector3 of Euler angles in radians, turned about the camera's own axes. `widen` is
 1 for the original's view. The field of view, or the size of the dashboard's frustum, is multiplied by
-it, up to Godot's 179 degrees. The next picture places the camera again, so nothing builds up. A
-plugin that returns nothing changed leaves the original's camera. `game/plugins/boost/` shakes and
+it. The widen is limited so the field of view stays within Godot's 1 to 179 degrees. The next
+picture places the camera again, so nothing builds up. A plugin that returns nothing changed leaves the original's camera. `game/plugins/boost/` shakes and
 widens the view this way.
 
 The `camera_changed` call hook runs when a picture's mode, plugin camera, followed car or dashboard
