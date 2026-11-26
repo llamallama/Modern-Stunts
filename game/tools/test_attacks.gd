@@ -1772,6 +1772,15 @@ func _settings_damage_cases(g: String) -> void:
 	for key: String in ["a", "b", "c"]:
 		spelled_ok = spelled_ok and spelled_read.get("s", {}).has(key) and spelled_read["s"][key] == spelled_back.get_value("s", key)
 	_check(g, "decimal spellings of integer components are kept", spelled_ok)
+	var wide := "[s]\na=Vector2(0.30000000000000004, 1)\nb=Color(0.30000000000000004,0,0,1)\nc=PackedFloat32Array(0.30000000000000004)\nd=Rect2(0.1000000000000000055, 0, 1, 1)\ne=0.30000000000000004\nf=Quaternion(0.30000000000000004, 0, 0, 1)\n"
+	var wide_back := ConfigFile.new()
+	wide_back.parse(wide)
+	var wide_read: Variant = SettingsText.parse(wide)
+	var wide_ok: bool = wide_read is Dictionary and wide_read.get("s", {}).size() == 6
+	for key: String in ["a", "b", "c", "d", "e", "f"]:
+		wide_ok = wide_ok and wide_read.get("s", {}).has(key) and wide_read["s"][key] == wide_back.get_value("s", key)
+	_check(g, "float32 components with more digits than float32 holds are kept", wide_ok)
+	_check(g, "a scalar double is still read at full precision", wide_read is Dictionary and wide_read.get("s", {}).get("e", 0.0) == 0.30000000000000004)
 
 
 ## Refused files report with a warning, never an engine error, and a file

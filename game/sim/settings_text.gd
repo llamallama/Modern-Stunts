@@ -539,7 +539,7 @@ func _same(v: Variant, text: String) -> bool:
 
 
 ## One number of the text against the engine's print p of it: kept when the
-## engine holds its value, compared by value for an integer p, else by print.
+## engine holds its value; p is a double or float32 print, or an integer.
 func _number_kept(t: String, p: String) -> bool:
 	if t == p:
 		return true
@@ -559,7 +559,7 @@ func _number_kept(t: String, p: String) -> bool:
 		return false
 	if not (p.contains(".") or p.contains("e") or p.contains("E")):
 		return x == p.to_float()
-	return var_to_str(x) == p
+	return var_to_str(x) == p or var_to_str(PackedFloat32Array([x])[0]) == p
 
 
 static func _nonzero(t: String) -> bool:
