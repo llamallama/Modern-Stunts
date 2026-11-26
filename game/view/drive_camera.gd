@@ -16,6 +16,8 @@ var _own_dash := {}
 var fresh := true
 ## Godot's widest field of view, in degrees.
 const MAX_FOV := 179.0
+## The widest widen, which puts the perspective view at MAX_FOV.
+const MAX_WIDEN := MAX_FOV / ShapeMesh.CAMERA_FOV
 ## The camera_offset hook's widen of the last picture; 1 is the original's view.
 var _widen := 1.0
 ## The last place put the camera somewhere (not when the track was rejected).
@@ -222,7 +224,7 @@ func apply_view() -> void:
 		camera.set_frustum((top_tan - bottom_tan) * camera.near * _widen, Vector2(0.0, (top_tan + bottom_tan) * 0.5 * camera.near) * _widen, camera.near, camera.far)
 	else:
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		camera.fov = minf(ShapeMesh.CAMERA_FOV * _widen, MAX_FOV)
+		camera.fov = ShapeMesh.CAMERA_FOV * _widen
 
 
 ## `alpha` of the way from the last tick to this one. `pos`: the car's
@@ -269,11 +271,13 @@ func apply_offset() -> void:
 		if asked is Dictionary:
 			offset = asked
 	var turn: Variant = offset.get("turn")
-	if _placed and turn is Vector3 and turn != Vector3.ZERO:
+	if _placed and turn is Vector3 and turn.is_finite() and turn != Vector3.ZERO:
 		var camera := _view.camera
 		camera.global_transform = camera.global_transform * Transform3D(Basis.from_euler(turn), Vector3.ZERO)
 	var widen: Variant = offset.get("widen")
-	var widened := float(widen) if (widen is float or widen is int) and float(widen) > 0.0 else 1.0
+	var widened := 1.0
+	if (widen is float or widen is int) and is_finite(float(widen)) and float(widen) > 0.0:
+		widened = minf(float(widen), MAX_WIDEN)
 	if widened != _widen:
 		_widen = widened
 		apply_view()

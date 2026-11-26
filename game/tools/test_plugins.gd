@@ -68,6 +68,7 @@ func _run() -> void:
 	_check_steer_step()
 	_check_seat_devices()
 	_check_camera_offset()
+	_check_camera_offset_hostile()
 	_check_dashboard_base()
 	_check_song_files()
 	_check_evaluation_lines()
@@ -1030,6 +1031,52 @@ func _check_camera_offset() -> void:
 	cam.apply_offset()
 	var back := is_equal_approx(view.camera.fov, ShapeMesh.CAMERA_FOV)
 	_expect(turned and widened and back, "camera offset: [turned, widened, back] %s" % [[turned, widened, back]])
+	view.camera.free()
+	view.free()
+
+
+## A camera_offset filter returning NaN or infinite turn and widen leaves the
+## camera's transform, field of view and frustum finite, in both projections.
+func _check_camera_offset_hostile() -> void:
+	var view := TrackView.new()
+	view.race = _default_race()
+	view.views = _game.views
+	view.plugins = _host
+	view.plugin_views = StillViews.new(view, _host, _game.views)
+	view.camera = Camera3D.new()
+	root.add_child(view.camera)
+	var cam := view.drive_camera
+	var bad := [
+		[Vector3(NAN, 0.0, 0.0), INF],
+		[Vector3(INF, NAN, 0.0), NAN],
+		[Vector3(0.0, 0.0, 0.1), 1.0e30],
+	]
+	var finite := true
+	for frustum in [false, true]:
+		view.race.state.replaying = frustum
+		view.replay_stopped = frustum
+		for pair in bad:
+			cam._widen = 1.0
+			cam.apply_view()
+			view.camera.global_transform = Transform3D()
+			cam._placed = true
+			var hostile := func(offset: Dictionary, _seat: int, _frame: Dictionary) -> Dictionary:
+				var out := offset.duplicate()
+				out["turn"] = pair[0]
+				out["widen"] = pair[1]
+				return out
+			_host.add_hook("camera_offset", hostile, 0, "test")
+			cam.apply_offset()
+			_host.remove_hook("camera_offset", hostile)
+			var camera := view.camera
+			var t := camera.global_transform
+			var ok := t.origin.is_finite() and t.basis.x.is_finite() and t.basis.y.is_finite() and t.basis.z.is_finite()
+			if frustum:
+				ok = ok and is_finite(camera.size) and camera.frustum_offset.is_finite() and camera.size < 1.0e6
+			else:
+				ok = ok and is_finite(camera.fov) and camera.fov <= DriveCamera.MAX_FOV
+			finite = finite and ok
+	_expect(finite, "camera offset hostile: transform, fov and frustum finite")
 	view.camera.free()
 	view.free()
 
