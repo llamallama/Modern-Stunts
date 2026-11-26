@@ -538,10 +538,8 @@ func _same(v: Variant, text: String) -> bool:
 	return true
 
 
-## One number of the text against the same place in what the engine prints:
-## kept when the engine holds the text's own value. A whole number prints
-## without ".0" (Vector, Color and Packed components), so integer text is
-## compared by value; other text must print alike.
+## One number of the text against the engine's print p of it: kept when the
+## engine holds its value, compared by value for an integer p, else by print.
 func _number_kept(t: String, p: String) -> bool:
 	if t == p:
 		return true
