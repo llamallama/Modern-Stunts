@@ -533,14 +533,22 @@ func _same(v: Variant, text: String) -> bool:
 	if want.size() != got.size():
 		return false
 	for k in want.size():
-		if not _number_kept(want[k].get_string(), got[k].get_string()):
+		if not _number_kept(want[k].get_string(), got[k].get_string(), v):
 			return false
 	return true
 
 
+const FLOAT32_TYPES := [TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_RECT2,
+		TYPE_COLOR, TYPE_PLANE, TYPE_QUATERNION, TYPE_AABB, TYPE_BASIS,
+		TYPE_TRANSFORM2D, TYPE_TRANSFORM3D, TYPE_PROJECTION,
+		TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_VECTOR2_ARRAY,
+		TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_VECTOR4_ARRAY,
+		TYPE_PACKED_COLOR_ARRAY]
+
+
 ## One number of the text against the engine's print p of it: kept when the
-## engine holds its value; p is a double or float32 print, or an integer.
-func _number_kept(t: String, p: String) -> bool:
+## engine holds its value; v's type says if float32 rounding applies.
+func _number_kept(t: String, p: String, v: Variant) -> bool:
 	if t == p:
 		return true
 	var words := ["inf", "inf_neg", "nan"]
@@ -559,7 +567,8 @@ func _number_kept(t: String, p: String) -> bool:
 		return false
 	if not (p.contains(".") or p.contains("e") or p.contains("E")):
 		var held := p.to_float()  # a whole float32 prints as integer text
-		return x == held or (held != 0.0 and PackedFloat32Array([x])[0] == held)
+		return x == held or (held != 0.0 and typeof(v) in FLOAT32_TYPES
+				and PackedFloat32Array([x])[0] == held)
 	return var_to_str(x) == p or var_to_str(PackedFloat32Array([x])[0]) == p
 
 

@@ -1772,6 +1772,10 @@ func _settings_damage_cases(g: String) -> void:
 	for key: String in ["a", "b", "c"]:
 		f32_ok = f32_ok and f32_read.get("s", {}).has(key) and f32_read["s"][key] == f32_back.get_value("s", key)
 	_check(g, "float32 components that print as whole numbers are kept", f32_ok)
+	var int_frac := "[s]\na=Vector2i(100000000.5, 0)\nb=PackedInt64Array(16777216.9)\nc=PackedInt32Array(3.0000001)\nd=PackedByteArray(3.0000001)\n"
+	var int_read: Variant = SettingsText.parse(int_frac)
+	var int_ok: bool = int_read is Dictionary and int_read.get("s", {}).is_empty()
+	_check(g, "fractions of integer components are refused at any size", int_ok)
 	var spelled := "[s]\na=PackedInt64Array(1e15)\nb=PackedInt64Array(9.2e18)\nc=Vector2i(-2147483648.0, 0)\n"
 	var spelled_back := ConfigFile.new()
 	spelled_back.parse(spelled)
