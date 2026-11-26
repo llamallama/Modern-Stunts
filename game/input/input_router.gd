@@ -26,12 +26,12 @@ const CONTEXTS := {
 	"track editor": ["editor", "window", "plugin"],
 }
 const ACTIONS := {
-	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": 0x01},
-	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": 0x02},
-	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": 0x08},
-	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": 0x04},
-	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": 0x10},
-	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": 0x20},
+	"race_accelerate": {"group": "race", "label": "Accelerate", "keys": ["Up"], "bit": CarSim.INPUT_ACCELERATE},
+	"race_brake": {"group": "race", "label": "Brake", "keys": ["Down"], "bit": CarSim.INPUT_BRAKE},
+	"race_left": {"group": "race", "label": "Steer left", "keys": ["Left"], "bit": CarSim.INPUT_STEER_LEFT},
+	"race_right": {"group": "race", "label": "Steer right", "keys": ["Right"], "bit": CarSim.INPUT_STEER_RIGHT},
+	"race_shift_up": {"group": "race", "label": "Shift up", "keys": ["Space"], "bit": CarSim.INPUT_SHIFT_UP},
+	"race_shift_down": {"group": "race", "label": "Shift down", "keys": ["Enter", "Kp Enter"], "bit": CarSim.INPUT_SHIFT_DOWN},
 	"race_escape": {"group": "race", "label": "End the drive", "keys": ["Escape"], "code": 0x1B},
 	"camera_cycle": {"group": "camera", "label": "Next camera", "keys": ["C"], "code": 0x63},
 	"camera_dashboard": {"group": "camera", "label": "Dashboard", "keys": ["D"], "code": 0x64},
@@ -91,8 +91,6 @@ const PAD_BUTTONS := ["face_bottom", "face_right", "face_left", "face_top", "sho
 	"dpad_left", "dpad_right", "start", "select", "guide", "left_stick_up", "left_stick_down",
 	"left_stick_left", "left_stick_right", "right_stick_up", "right_stick_down", "right_stick_left",
 	"right_stick_right"]
-## [action, the one it excludes], in race_input's order.
-const _RACE_PAIRS := [["race_accelerate", "race_brake"], ["race_left", "race_right"]]
 const _MOUSE_NAMES := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
 
 ## A device's press outside the menus; keyboard keys reach the race as events.
@@ -107,7 +105,7 @@ var host: PluginHost
 var menus_on := false
 ## Looked up in order; the editor puts "editor" first, the replay panel
 ## "camera" and "replay".
-var menu_groups := PackedStringArray(["menu"])
+var menu_groups := PackedStringArray(MENU_GROUPS)
 ## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
 ## With its modifiers, for a page that waits for a key to bind.
@@ -123,7 +121,14 @@ var plugin_actions := PackedStringArray()
 ## Name -> {width, value, owner}; _tick_bits: "<name>#<bit>" -> [name, bit].
 var _tick_values := {}
 var _tick_bits := {}
+## Tick value name -> its bits' slots in plugin_actions (-1 for none), cleared
+## whenever a slot is given or freed.
+var _slot_cache := {}
 var _holds := {}
+## Counts each added or removed action, for what is built from `order`.
+var revision := 0
+## Source -> the plugin acting when it first held something.
+var _hold_owners := {}
 ## Source -> {"map": {action: target, "" none}, "owner"}.
 var _routes := {}
 ## Player -> [label, owner].
@@ -171,6 +176,7 @@ func add_action(action: String, spec := {}) -> bool:
 			plugin_actions[free] = action
 		else:
 			plugin_actions.append(action)
+		_slot_cache.clear()
 	return true
 
 
@@ -184,11 +190,16 @@ func remove_owner(owner: String) -> void:
 			continue
 		actions.erase(action)
 		order.remove_at(order.find(action))
+		revision += 1
 		var bit := plugin_actions.find(action)
 		if bit >= 0:
 			plugin_actions[bit] = ""
 		for table: Dictionary in [_holds, _was, _pressed, _released]:
 			table.erase(action)
+	release_source(owner)
+	for source: String in _hold_owners.keys():
+		if _hold_owners[source] == owner:
+			release_source(source)
 	for value_name: String in _tick_values.keys():
 		if str(_tick_values[value_name]["owner"]) == owner:
 			remove_tick_value(value_name)
@@ -225,14 +236,6 @@ func unroute_source(source: String) -> void:
 		release_source(source)
 
 
-## Then the Controls pages call the player's own page Player 1 controls.
-func has_mirrors() -> bool:
-	for action: String in order:
-		if is_mirror(action):
-			return true
-	return false
-
-
 ## The action a mirror copies, else itself: its group says where it is read.
 func _context_action(action: String) -> String:
 	var of := str(actions[action].get("mirrors", ""))
@@ -258,6 +261,7 @@ func _free_plugin_bits() -> int:
 func _trim_plugin_actions() -> void:
 	while not plugin_actions.is_empty() and plugin_actions[-1] == "":
 		plugin_actions.remove_at(plugin_actions.size() - 1)
+	_slot_cache.clear()
 
 
 ## `width` 1 to 32 unsigned bits from the free plugin bits, recorded as actions'
@@ -278,6 +282,7 @@ func add_tick_value(value_name: String, width: int, owner := "") -> bool:
 			plugin_actions[free] = bit_name
 		else:
 			plugin_actions.append(bit_name)
+	_slot_cache.clear()
 	return true
 
 
@@ -294,10 +299,6 @@ func remove_tick_value(value_name: String) -> void:
 	_trim_plugin_actions()
 
 
-func has_tick_value(value_name: String) -> bool:
-	return _tick_values.has(value_name)
-
-
 ## Masked to its width; for the ticks from now on.
 func set_tick_value(value_name: String, value: int) -> void:
 	if _tick_values.has(value_name):
@@ -306,12 +307,23 @@ func set_tick_value(value_name: String, value: int) -> void:
 
 ## From a tick's Race.plugin_bits (a replay's mapped to this launch's order).
 func tick_value(value_name: String, width: int, bits: int) -> int:
+	var slots := _value_slots(value_name, width)
 	var v := 0
 	for i in width:
-		var bit := plugin_actions.find("%s#%d" % [value_name, i])
+		var bit := slots[i]
 		if bit >= 0 and bit < PLUGIN_BITS and bits & (1 << bit) != 0:
 			v |= 1 << i
 	return v
+
+
+func _value_slots(value_name: String, width: int) -> PackedInt32Array:
+	var slots: PackedInt32Array = _slot_cache.get(value_name, PackedInt32Array())
+	if slots.size() != width:
+		slots.resize(width)
+		for i in width:
+			slots[i] = plugin_actions.find("%s#%d" % [value_name, i])
+		_slot_cache[value_name] = slots
+	return slots
 
 
 ## None for core actions: their controller bindings are in controllers.json.
@@ -408,6 +420,8 @@ func set_held(action: String, source: String, on: bool) -> void:
 	if on:
 		by[source] = true
 		_holds[action] = by
+		if PluginHost.acting != "" and not _hold_owners.has(source):
+			_hold_owners[source] = PluginHost.acting
 	else:
 		by.erase(source)
 
@@ -415,6 +429,7 @@ func set_held(action: String, source: String, on: bool) -> void:
 func release_source(source: String) -> void:
 	for action in _holds:
 		(_holds[action] as Dictionary).erase(source)
+	_hold_owners.erase(source)
 
 
 func press(action: String) -> void:
@@ -503,21 +518,35 @@ func menu_code(event: InputEventKey) -> int:
 
 
 func key_action(event: InputEventKey, groups := RACE_GROUPS) -> String:
-	var found := _lookup(event_binding(event), PackedStringArray(groups))
-	return "" if found == "-" else found
+	var b := event_binding(event)
+	var found := _lookup(b, PackedStringArray(groups))
+	if found == "-":
+		return ""
+	if found != "" and actions[found]["group"] != "plugin" and not b in actions[found]["bound"]:
+		# a rebound key keeps its modifiers' old behaviour
+		if not _hits(b, actions[found]["default"]):
+			return found
+		return found if _race_code_matches(event, found) else ""
+	return found
 
 
-## Accelerate over brake, left over right, then the shift bits.
+## A modified key matches a core race action only by the original's BIOS code
+## (handle_ingame_kb_shortcuts): Esc stays 1Bh, Shift+C is 'C', Ctrl+C is not.
+func _race_code_matches(event: InputEventKey, action: String) -> bool:
+	var code := bios_code(event)
+	if event.keycode != KEY_ESCAPE and (event.ctrl_pressed or event.alt_pressed):
+		code = -1  # a control character or a scan code alone: none in its table
+	var want := int(actions[action]["code"])
+	# its table holds 'C' and 'D' beside 'c' and 'd', but no 'T'
+	return code == want or (action in ["camera_cycle", "camera_dashboard"] and code == want - 0x20)
+
+
+## Every held race action's bit, as get_kb_or_joy_flags ORs every key down.
 func race_input() -> int:
 	var input := 0
-	for pair: Array in _RACE_PAIRS:
-		if held(pair[0]):
-			input |= int(actions[pair[0]]["bit"])
-		elif held(pair[1]):
-			input |= int(actions[pair[1]]["bit"])
-	for action in ["race_shift_up", "race_shift_down"]:
-		if held(action):
-			input |= int(actions[action]["bit"])
+	for action: String in ACTIONS:
+		if ACTIONS[action].has("bit") and held(action):
+			input |= int(ACTIONS[action]["bit"])
 	return input
 
 
@@ -662,6 +691,7 @@ func _add(action: String, spec: Dictionary) -> void:
 	entry["bound"] = bound
 	actions[action] = entry
 	order.append(action)
+	revision += 1
 
 
 ## "-" when a core action had `b` as a default but no longer binds it (the key

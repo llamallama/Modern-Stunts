@@ -80,11 +80,6 @@ static func covers(path: String) -> bool:
 	return root != "" and (not _above.is_empty() or not _below.is_empty()) and _norm(path.get_base_dir()) == root
 
 
-## Any plugin gave files.
-static func has_plugin_layers() -> bool:
-	return not _above.is_empty() or _below.any(func(l: Layer) -> bool: return l.owner != null)
-
-
 ## The highest whole file; empty for one made of chunks alone (use bytes); a
 ## plain read when no level has it.
 static func read(path: String) -> PackedByteArray:
@@ -95,7 +90,24 @@ static func read(path: String) -> PackedByteArray:
 				return _bytes(src)
 		if has_chunks(path):
 			return PackedByteArray()
-	return FileAccess.get_file_as_bytes(path)
+	return ResFile.read_capped(path, Pack.MAX_SIZE)
+
+
+## The byte length `read` would return, without reading the file.
+static func size_of(path: String) -> int:
+	var src: Variant = path
+	if covers(path):
+		src = null
+		for level in _levels():
+			src = _whole(level, path)
+			if src != null:
+				break
+		if src == null:
+			return 0
+	if src is PackedByteArray:
+		return (src as PackedByteArray).size()
+	var f := FileAccess.open(str(src), FileAccess.READ)
+	return f.get_length() if f != null else 0
 
 
 ## Some level has single chunks of the file.
@@ -234,9 +246,7 @@ static func load_res(path: String) -> ResFile:
 			break
 	if not overlay:
 		if res == null and (base < 0 or _bytes(_whole(levels[base], path)).is_empty()):
-			if base < 0:
-				FileAccess.get_file_as_bytes(path)  # the error a plain read gives
-			push_error("Cannot read %s" % path)
+			push_warning("Cannot read %s" % path)
 		return res
 	if res == null:
 		res = ResFile.new()
@@ -258,14 +268,15 @@ static func load_res(path: String) -> ResFile:
 ## Plugin `owner`'s folder `dir` as a layer; a subfolder named after a file
 ## holds its chunks. Returns the number of files and chunks.
 static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
-	if not DirAccess.dir_exists_absolute(dir):
+	dir = dir.simplify_path()
+	if dir.trim_prefix("res://").split("/").has("..") or not DirAccess.dir_exists_absolute(dir):
 		push_warning("[%s] no data folder %s." % [owner.id, dir])
 		return 0
 	var layer := Layer.new()
 	layer.owner = owner
 	layer.dir = dir
 	var count := 0
-	var files := Array(DirAccess.get_files_at(dir))
+	var files := Array(PluginHost.files_at(dir))
 	files.sort()
 	for f: String in files:
 		layer.files[layer.key(f)] = dir.path_join(f)
@@ -275,8 +286,15 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 	folders.sort()
 	for folder: String in folders:
 		var parts := {}
-		for f in DirAccess.get_files_at(dir.path_join(folder)):
-			parts[f.get_slice(".", 0)] = dir.path_join(folder).path_join(f)
+		var chunk_files := Array(PluginHost.files_at(dir.path_join(folder)))
+		chunk_files.sort()
+		for f: String in chunk_files:
+			var stem := f.get_slice(".", 0)
+			if stem.is_empty():
+				continue
+			if parts.has(stem):
+				push_warning("[%s] %s/%s repeats chunk %s." % [owner.id, folder, f, stem])
+			parts[stem] = dir.path_join(folder).path_join(f)
 			count += 1
 		if not parts.is_empty():
 			layer.chunks[layer.key(folder)] = parts
@@ -293,7 +311,7 @@ static func add_folder(owner: PluginInfo, dir: String, above: bool) -> int:
 ## Plugin `owner` gives `file` from code, above every earlier layer.
 static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
-	layer.files[layer.key(file)] = bytes
+	layer.files[layer.key(file)] = bytes.duplicate()
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
 	_check_sim(layer, [layer.key(file)])
@@ -303,11 +321,21 @@ static func add_bytes(owner: PluginInfo, file: String, bytes: PackedByteArray) -
 static func add_chunk(owner: PluginInfo, file: String, chunk: String, bytes: PackedByteArray) -> void:
 	var layer := _memory_layer(owner)
 	var parts: Dictionary = layer.chunks.get(layer.key(file), {})
-	parts[chunk] = bytes
+	parts[chunk] = bytes.duplicate()
 	layer.chunks[layer.key(file)] = parts
 	layer.names[layer.key(file)] = file.to_upper()
 	version += 1
 	_check_sim(layer, [layer.key(file)])
+
+
+## Plugin `owner` has a layer with the whole file `file` or chunks of it.
+static func gives(owner: PluginInfo, file: String) -> bool:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner:
+			var key := layer.key(file.get_file())
+			if layer.files.has(key) or layer.chunks.has(key):
+				return true
+	return false
 
 
 ## Removes all of plugin `owner`'s layers, including its files from code.
@@ -355,7 +383,8 @@ static func _chunks(level: Variant, path: String) -> Dictionary:
 
 
 static func _bytes(src: Variant) -> PackedByteArray:
-	return src if src is PackedByteArray else FileAccess.get_file_as_bytes(str(src))
+	return (src as PackedByteArray).duplicate() if src is PackedByteArray \
+			else ResFile.read_capped(str(src), Pack.MAX_SIZE)
 
 
 static func _memory_layer(owner: PluginInfo) -> Layer:
@@ -385,6 +414,13 @@ static func _check_sim(layer: Layer, keys: Array) -> void:
 			continue
 		layer.owner.sim_reason = "changes the race data of %s" % name.get_basename()
 		return
+
+
+## Marks `owner` again when a layer of its own still changes race data.
+static func recheck_sim(owner: PluginInfo) -> void:
+	for layer: Layer in _above + _below:
+		if layer.owner == owner and owner.sim_reason.is_empty():
+			_check_sim(layer, layer.names.keys())
 
 
 ## "car", "track" or "driver" for a file the race reads, else "".
@@ -417,7 +453,7 @@ static func _race_data(name: String) -> Array:
 			if o == null:
 				return []
 			var window := o.memory.slice(o.sped_at, o.sped_at + 256) if o.sped_at >= 0 else PackedByteArray()
-			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < 0x3FFE]
+			return [o.sped, o.path, window, o.path_at >= 0 and BtoVm.OPPONENT_MEMORY + o.memory.size() < BtoVm.OPPONENT_ROOM]
 	return []
 
 

@@ -14,7 +14,7 @@ const TRAIL := 16
 ## Pieces no respawn stands on, so it goes before them: loops and corkscrews.
 const TWISTS := ["loop", "vcor", "lco0", "rco0"]
 ## Pieces that need speed: a respawn on or before one goes RUN_UP tiles back.
-const STUNTS := ["loop", "vcor", "lco0", "rco0", "ramp", "sram", "brid"]
+const STUNTS := TWISTS + ["ramp", "sram", "brid"]
 ## Tiles of run-up; the slowest car (LM02) reaches 70 mph in 2.3 tiles.
 const RUN_UP := 3
 ## Pieces whose line runs up the wall: a respawn stands on the bottom instead.
@@ -28,8 +28,11 @@ var _bits := [-1, -1]
 
 
 func _plugin_loaded() -> void:
-	game.input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"]})
-	game.input.add_action(P2_ACTION, {"label": "Player 2: respawn", "keys": ["H"], "pad": ["face_top"], "mirrors": ACTION})
+	var added: bool = game.input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"]})
+	added = game.input.add_action(P2_ACTION, {"label": "Player 2: respawn", "keys": ["H"], "pad": ["face_top"], "mirrors": ACTION}) and added
+	if not added:
+		fail("a respawn action name is taken or the plugin bits are used up")
+		return
 	_bits = [game.input.plugin_bit(ACTION), game.input.plugin_bit(P2_ACTION)]
 
 
@@ -43,6 +46,7 @@ func _sim_reset(race: Race) -> void:
 		own["floor"] = 0
 		own["held"] = false
 		own["press"] = -1
+		own["down"] = 0
 
 
 ## The respawn action (on its press) for a driven car, then the crash respawn.
@@ -51,17 +55,19 @@ func _sim_before_player(race: Race) -> void:
 		var own := car.data_of(info.id)
 		var bit: int = _bits[1 if car.is_opponent else 0] if car.human or not car.is_opponent else -1
 		var held := bit >= 0 and (race.state.plugin_bits >> bit) & 1 != 0
-		var now := race.state.game_frame
+		if own["press"] >= 0:
+			own["press"] += 1  # ticks, so a buffer shift's game_frame jump is harmless
 		if held and not own["held"] and car.crash_state != 3:
-			own["press"] = now
+			own["press"] = 0
 		own["held"] = held
 		if own["press"] >= 0:
 			if _respawn(race, car, 0, false):
 				own["press"] = -1
 				continue
-			if now - int(own["press"]) >= PRESS_WAIT * race.state.fps:
+			if own["press"] >= PRESS_WAIT * race.state.fps:
 				own["press"] = -1
-		var waited := now - car.crash_frame
+		own["down"] = own["down"] + 1 if race.waits_respawn(car) else 0
+		var waited: int = own["down"]
 		if race.waits_respawn(car) and waited >= RESPAWN_SECONDS * race.state.fps:
 			_respawn(race, car, BACK_PIECES, true)
 

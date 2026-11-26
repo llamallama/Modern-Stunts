@@ -10,13 +10,22 @@ const PRIM_WHEEL := 12
 const PRIM_FLAG_TWOSIDED := 1
 const PRIM_FLAG_ZBIAS := 2
 
+## Chocolate's shape3d_mesh.c: the H3D ground of car0 and of the race shapes.
+const H3D_SHOWROOM_GROUND := 0.0
+const H3D_RACE_GROUND := -6.0
+
+## Types 3 to 10 are polygons of that many corners.
+static func is_polygon(type: int) -> bool:
+	return type > PRIM_LINE and type < PRIM_SPHERE
+
+
 var verts := PackedVector3Array()
 var num_paints := 0
 ## For an H3D car: its 3SH shape, whose wheel vertices the physics and
 ## steering drive, and the H3D scaling (see `parse_h3d`).
 var classic: StuntsShape = null
 var h3d_scale := 1.0
-var h3d_ground := -6.0
+var h3d_ground := H3D_RACE_GROUND
 ## {type, flags, materials, indices, cull1, cull2 (view sector masks)}
 var prims: Array[Dictionary] = []
 
@@ -59,22 +68,26 @@ static func parse(data: PackedByteArray) -> StuntsShape:
 			return null
 		var indices := PackedInt32Array()
 		for k in count:
+			if data[pos + k] >= num_verts:
+				return null
 			indices.append(data[pos + k])
 		pos += count
 		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4), "cull2": data.decode_u32(cull1_start + num_prims * 4 + i * 4)})
 	return s
 
 
-## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is -6
-## for the racing shapes, 0 for car0.
+## Chocolate Stunts' H3D car mesh (format in docs/formats.md); `ground` is
+## H3D_RACE_GROUND for the racing shapes, H3D_SHOWROOM_GROUND for car0.
 static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float, ground: float) -> StuntsShape:
-	if data.size() < 8 or classic == null or classic.verts.size() < 32:
+	if data.size() < 8 or classic == null or classic.verts.size() < CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS:
 		return null
 	var nv := data.decode_u16(0)
 	var np := data.decode_u16(2)
 	var npaints := data.decode_u16(4)
 	var fraction_bits := data.decode_u16(6)
 	if nv < 32 or np == 0 or npaints == 0 or npaints != classic.num_paints or fraction_bits > 8:
+		return null
+	if 8 + nv * 6 + np * 8 > data.size():
 		return null
 	var s := StuntsShape.new()
 	s.num_paints = npaints
@@ -95,15 +108,22 @@ static func parse_h3d(data: PackedByteArray, classic: StuntsShape, scale: float,
 	pos += np * 8
 	var index_size := 2 if nv > 255 else 1
 	for i in np:
+		if pos + 2 + npaints > data.size():
+			return null
 		var type := data[pos]
 		var flags := data[pos + 1]
 		pos += 2
 		var materials := data.slice(pos, pos + npaints)
 		pos += npaints
 		var count := vertex_count(type)
+		if pos + count * index_size > data.size():
+			return null
 		var indices := PackedInt32Array()
 		for k in count:
-			indices.append(data.decode_u16(pos + k * 2) if index_size == 2 else data[pos + k])
+			var index := data.decode_u16(pos + k * 2) if index_size == 2 else data[pos + k]
+			if index >= nv:
+				return null
+			indices.append(index)
 		pos += count * index_size
 		s.prims.append({"type": type, "flags": flags, "materials": materials, "indices": indices, "cull1": data.decode_u32(cull1_start + i * 4), "cull2": data.decode_u32(cull1_start + np * 4 + i * 4)})
 	return s if pos == data.size() else null
@@ -120,5 +140,5 @@ func scaled(v: Vector3) -> Vector3:
 func sync_wheels_from_classic() -> void:
 	if classic == null:
 		return
-	for i in range(8, 32):
+	for i in range(CarWheelShape.FIRST_VERT, CarWheelShape.FIRST_VERT + CarWheelShape.TOTAL_VERTS):
 		verts[i] = scaled(classic.verts[i])

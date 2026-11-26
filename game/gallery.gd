@@ -51,18 +51,40 @@ func run(track_view: TrackView, dir: String) -> void:
 	window.size = SIZE
 	view._scripted = true
 	view.free_camera.help.visible = false
-	await view.get_tree().process_frame
-	await view.get_tree().process_frame
+	await DebugCaptures.wait_for_size(view, SIZE)
+	_write_background_colours()
 	var only := OS.get_environment("GALLERY_ONLY")
 	var kind := OS.get_environment("GALLERY_KIND")
 	var shard := OS.get_environment("GALLERY_SHARD").split("/")
 	if shard.size() == 2 and shard[1].to_int() > 0:
 		_shard = [shard[0].to_int() - 1, shard[1].to_int()]
+		if _shard[0] < 0 or _shard[0] >= _shard[1]:
+			push_error("GALLERY_SHARD must be I/N with I from 1 to N.")
+			view.get_tree().quit(1)
+			return
 	if kind != "cars":
 		await _shapes(only)
 	if kind != "shapes":
 		await _cars(only)
 	view.get_tree().quit()
+
+
+## The ground's and the sky's colours as hex, for the tool that prunes pictures.
+func _write_background_colours() -> void:
+	var palette := view.data.palette
+	var ground := palette[MaterialColors.PALETTE_INDEX[MaterialColors.GROUND]]
+	var sky := palette[MaterialColors.PALETTE_INDEX[MaterialColors.SKY]]
+	DirAccess.make_dir_recursive_absolute(out)
+	var file := FileAccess.open(out.path_join("ground_sky.txt"), FileAccess.WRITE)
+	file.store_line("%s %s" % [ground.to_html(false), sky.to_html(false)])
+
+
+func _view(view_name: String) -> Array:
+	for v in VIEWS:
+		if v[0] == view_name:
+			return v
+	push_error("No gallery view called %s." % view_name)
+	return VIEWS[0]
 
 
 func _stage() -> Vector3:
@@ -91,8 +113,9 @@ func _aim(center: Vector3, radius: float, v: Array) -> void:
 
 
 func _shot(path: String) -> void:
-	await view.get_tree().process_frame
-	await view.get_tree().process_frame
+	await NextFrame.of(view.get_tree())
+	await NextFrame.of(view.get_tree())  # the new camera is drawn
+	await DebugCaptures.wait_for_size(view, SIZE)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	view.get_viewport().get_texture().get_image().save_png(path)
 
@@ -124,11 +147,11 @@ func _shapes(only: String) -> void:
 			view.scenery.placed[0].sector = -2
 			for group in view.scenery.placed[0].groups:
 				group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
-			_aim(center, b[1], VIEWS[4])
+			_aim(center, b[1], _view("near_3q_high_se"))
 			view.scenery.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
 		node.queue_free()
-		await view.get_tree().process_frame
+		await NextFrame.of(view.get_tree())
 
 
 func _cars(only: String) -> void:
@@ -166,4 +189,4 @@ func _cars(only: String) -> void:
 					view.car_view.update_wheels(view.sim, view.camera)
 					await _shot("%s/cars/%s/%s%s_%s.png" % [out, id, lock[0], "_brake" if brake else "", v[0]])
 		node.queue_free()
-		view.sim.wheels.sim = null  # no Race breaks the CarSim <-> CarWheels cycle
+		view.sim.release()

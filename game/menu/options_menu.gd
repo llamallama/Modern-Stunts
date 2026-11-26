@@ -17,7 +17,7 @@ func _init(owner: Menus) -> void:
 func run(config: Dictionary) -> Variant:
 	var misc := ResFile.load_file(screen.data_dir.path_join("MISC.PRE"))
 	var mop := Menus.text(misc, "mop")
-	_draw_back(misc)
+	draw_back(misc)
 	var initial := -1
 	while true:
 		# the buttons of Menus.options_shown that are there, as show_dialog numbers them
@@ -39,7 +39,7 @@ func run(config: Dictionary) -> Variant:
 			var result: Variant = await menus.entry_run(button, "run", [self, config])
 			if result != null:
 				return result
-			_draw_back(misc)
+			draw_back(misc)
 			initial = pick
 			continue
 		match button.get("id", ""):
@@ -74,11 +74,11 @@ func run(config: Dictionary) -> Variant:
 					menus.show_waiting()
 					await screen.frame()
 					var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
-					if replay != null and not replay.plugin_problem(menus.game.plugins if menus.game != null else null).is_empty():
-						_draw_back(misc)  # "Please Wait..." gone first (not in the original)
+					if replay != null and not replay.plugin_problem(menus.game.plugins).is_empty():
+						draw_back(misc)  # "Please Wait..." gone first (not in the original)
 						if not await menus.replay_refused(replay):
 							return replay
-						_draw_back(misc)
+						draw_back(misc)
 					elif replay != null:
 						return replay
 			"controls", "graphics":
@@ -86,12 +86,12 @@ func run(config: Dictionary) -> Variant:
 					var result: Variant = await menus.open(button["id"], config)
 					if result != null:
 						return result
-				_draw_back(misc)
+				draw_back(misc)
 				initial = pick
 			"plugins":
 				if menus.screens.has("plugins"):
 					await menus.open("plugins", config)
-				_draw_back(misc)
+				draw_back(misc)
 				initial = pick
 			"done", "":
 				return null  # Done, Esc
@@ -101,17 +101,17 @@ func run(config: Dictionary) -> Variant:
 
 
 ## Cleared to BACK_COLOUR, MISC's "gstu" and "gver" shadowed at rows 6 and 16.
-func _draw_back(misc: ResFile) -> void:
+func draw_back(misc: ResFile) -> void:
 	var video := screen.video
 	video.reset_clip()
 	video.clear(BACK_COLOUR)
 	for line in [["gstu", 6], ["gver", 0x10]]:
 		var text := _chunk_text(misc, line[0])
-		Menus.draw_shadowed(video, screen.font, text, Dialog._trunc_half(320 - screen.font.text_width(text)), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
+		Menus.draw_shadowed(video, screen.font, text, Dialog.centre_x(screen.font, text), line[1], Dialog.DIALOG_FNT_COLOUR, 0)
 
 
 ## The dialog's text: mop's up to its first button, then each shown button
-## (appended to `shown`); the original's buttons alone give _with_card's text.
+## (appended to `shown`).
 func _text(mop: String, shown: Array[Dictionary]) -> String:
 	var parts := mop.split("[")
 	var out := parts[0]
@@ -133,7 +133,7 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 			if k == segments.size() - 1 and i < buttons.size() - 1 and not (segment.ends_with("]") or segment.ends_with("}")):
 				segment += "]"
 		elif button.get("id", "") == "card" and not button.has("label"):
-			segment = "[Sound card: %s]" % _card_label()
+			segment = _card_segment()
 		elif button.get("id", "") == "plugins" and not button.has("label"):
 			segment = "[Plugins]"
 		else:
@@ -144,13 +144,11 @@ func _text(mop: String, shown: Array[Dictionary]) -> String:
 	return out
 
 
-## The dialog's top: centred, but with non-original buttons the original box's
-## top, so those stay put (centred if the box would not fit).
+## The dialog's top: the top of mop's own box with the card, so the original
+## buttons stay put; -1 (centred) when the box would not fit.
 func _top(text: String, mop: String) -> int:
 	var plain := _with_card(mop)
-	if text == plain:
-		return -1
-	var y := Dialog._trunc_half(200 - Dialog.box_height(screen.font, plain))
+	var y := Dialog.trunc_half(200 - Dialog.box_height(screen.font, plain))
 	return y if y + Dialog.box_height(screen.font, text) + 8 <= 200 else -1
 
 
@@ -161,15 +159,7 @@ func _greyed(button: Dictionary) -> bool:
 		return not menus.screens.has(button["id"])
 	if button.get("id", "") == "card" and not button.has("greyed"):
 		return menus.game.sounds.next_backend(menus.game.sound_card) == ""
-	if not _core(button) and not (button.get("run") is Callable):
-		return true
-	var greyed: Variant = button.get("greyed", false)
-	return bool(menus.entry_call(button, "greyed")) if greyed is Callable else bool(greyed)
-
-
-## The game's own buttons (mop's, the sound card's, Plugins) need no run.
-static func _core(button: Dictionary) -> bool:
-	return button.has("mop") or button.get("id", "") in ["card", "plugins"]
+	return menus.entry_greyed(button, Menus.plugin_option(button))
 
 
 static func _index(buttons: Array[Dictionary], id: String) -> int:
@@ -184,6 +174,10 @@ func _card_label() -> String:
 	return menus.game.sounds.label(menus.game.sound_card)
 
 
+func _card_segment() -> String:
+	return "[Sound card: %s]" % _card_label()
+
+
 ## mop with the sound card button after its third (Sound effects).
 func _with_card(text: String) -> String:
 	var at := -1
@@ -191,7 +185,7 @@ func _with_card(text: String) -> String:
 		at = text.find("[", at + 1)
 		if at < 0:
 			return text
-	return text.insert(at, "[Sound card: %s]" % _card_label())
+	return text.insert(at, _card_segment())
 
 
 ## locate_shape_alt + copy_string: a resource chunk as text (up to its first 0).

@@ -13,7 +13,7 @@ folder (STUNTS_DIR, default ~/Downloads/stunts; never written: each scenario run
 Output: scratch/editor_compare/out/<run>/<side>/<id>/NN.png (a shot's burst: NN.png, NN_1.png ...) and
 results.json (shots, files noted, errors, the pointer's place per shot); running some scenarios again
 replaces just theirs. DOSBox's pictures are its own raw captures (Ctrl+F5, the exact 320x200 frame);
-ours are the window's, 640x480, sampled back to 320x200.
+ours are the game's own raw 320x200 frame (the input script's menu_shot).
 
 scenarios.txt: "== ID title" starts a scenario; one step per line; "#" starts a comment.
   edit i|t ROW COL VALUE   change DEFAULT.TRK (items / terrain, file order) before the game starts
@@ -32,7 +32,7 @@ scenarios.txt: "== ID title" starts a scenario; one step per line; "#" starts a 
   file NAME                note the game folder's file NAME (size, first bytes)
   keep pointer             compare.py compares the mouse pointer too (otherwise it is blanked)
 """
-import json, os, shutil, struct, subprocess, sys, threading, time
+import json, os, select, shutil, struct, subprocess, sys, threading, time
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
@@ -44,10 +44,11 @@ SIG_DIR = os.path.join(SCRATCH, "signatures")
 TRACKS = os.path.join(SCRATCH, "tracks")
 GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "stunts"))
 
-# tools/headroom.sh's limits in Python (HEADROOM, SETTLE, LOAD_MAX)
-NPROC = len(os.sched_getaffinity(0))
-LOAD_MAX = max(1, NPROC - int(os.environ.get("HEADROOM", max(2, NPROC // 4))))
-SETTLE = float(os.environ.get("SETTLE", 3))
+# the limits come from tools/headroom.sh, the one rule for every tool
+_limits = subprocess.run(["bash", os.path.join(ROOT, "tools", "headroom.sh")], capture_output=True, text=True, check=True).stdout.split()
+LOAD_MAX, SETTLE = int(_limits[0]), float(_limits[1])
+XVFB_TIMEOUT = 10  # seconds until Xvfb serves the display
+DOSBOX_TIMEOUT = 30  # seconds until its window is up
 _running, _last_start, _slots = 0, 0.0, threading.Lock()
 
 
@@ -74,7 +75,9 @@ def slot():
             _running -= 1
 
 SCALE = 2            # DOSBox's window: 320x200 at 2x
-STABLE_DIFF = 1500   # pixels two frames may differ by and count as still (a blinking cursor)
+# Waiting for a screen: it is found when under 1 pixel in SIGNATURE_BAD_ONE_IN
+# of its crop differs. compare.py, which judges pictures, is exact.
+SIGNATURE_BAD_ONE_IN = 20
 BURST = 4
 BURST_GAP = 0.06     # the editor's cursor blinks every 0.16 s
 SHOT_WAIT = 0.5
@@ -128,9 +131,18 @@ def note_files(res, game, steps):
 
 
 def xvfb(num, size):
-    p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp"],
+    # Xvfb writes to -displayfd only once it serves the display, so a stale
+    # server holding :num ends the pipe unwritten and fails the start.
+    r, w = os.pipe()
+    p = subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", f"{size}x24", "-nolisten", "tcp",
+                          "-displayfd", str(w)], pass_fds=[w],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
+    os.close(w)
+    ready = select.select([r], [], [], XVFB_TIMEOUT)[0] and os.read(r, 16)
+    os.close(r)
+    if not ready:
+        p.kill()
+        raise SystemExit(f"Xvfb :{num} did not start (a stale server holds the display?)")
     return p
 
 
@@ -150,7 +162,7 @@ class DosBox:
     def x(self, *args):
         return subprocess.run(["xdotool", *map(str, args)], env=self.env, capture_output=True, text=True).stdout
 
-    def start(self, retry=True):
+    def start(self):
         cap = os.path.join(self.work, "capture")
         shutil.rmtree(cap, ignore_errors=True)
         os.makedirs(cap)
@@ -162,16 +174,13 @@ class DosBox:
             ["flatpak", "run", "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
              "io.github.dosbox-staging", "-conf", self.conf],
             env=self.env, stdout=open(os.path.join(self.work, "dosbox.log"), "w"), stderr=subprocess.STDOUT)
-        for _ in range(100):
+        deadline = time.time() + DOSBOX_TIMEOUT
+        while not self.win and time.time() < deadline:
             self.refresh_win()
-            if self.win:
-                break
             time.sleep(0.1)
         if not self.win:
             self.stop()
-            if retry:  # now and then the Flatpak's DOSBox does not come up
-                return self.start(False)
-            raise RuntimeError("no DOSBox window")
+            raise RuntimeError(f"no DOSBox window after {DOSBOX_TIMEOUT} s (see {self.work}/dosbox.log)")
         time.sleep(0.3)
         self.x("windowfocus", self.win)
         self.pending = []
@@ -235,7 +244,7 @@ class DosBox:
             row = f[y0 + j][x0 * 4:(x0 + w) * 4]
             want = bytes.fromhex(sig["rows"][j])
             bad += sum(1 for i in range(0, len(row), 4) if row[i:i + 4] != want[i:i + 4])
-        return bad < w * h // 20
+        return bad < w * h // SIGNATURE_BAD_ONE_IN
 
     def wait_for(self, name, poke=None, timeout=20):
         end, n = time.time() + timeout, 0
@@ -258,7 +267,7 @@ class DosBox:
             time.sleep(0.08)
             cur = self.frame()
             same = prev is not None and cur is not None and sum(
-                1 for ra, rb in zip(prev, cur) if ra != rb for i in range(0, len(ra), 4) if ra[i:i + 4] != rb[i:i + 4]) < STABLE_DIFF
+                1 for ra, rb in zip(prev, cur) if ra != rb for i in range(0, len(ra), 4) if ra[i:i + 4] != rb[i:i + 4]) == 0
             still = still + 1 if same else 0
             if still >= 2:
                 return
@@ -304,7 +313,12 @@ def run_dosbox(box, sc, outdir):
     sdir = os.path.join(outdir, sc["id"])
     shutil.rmtree(sdir, ignore_errors=True)
     os.makedirs(sdir)
-    game = fresh_game(box.work, sc["steps"])
+    try:
+        game = fresh_game(box.work, sc["steps"])
+    except Exception as e:
+        res["errors"].append(f"setup: {e!r}")
+        res["seconds"] = round(time.time() - t0, 1)
+        return res
     clock, mouse = [0.0], [None]
 
     def at(dt):  # a fixed schedule, as Godot's frame time
@@ -464,9 +478,9 @@ def godot_lines(sc, sdir):
                 base = f"{len(shots):02d}"
                 shots.append(base + ".png")
                 mouse_at[base] = mouse[0]
-                lines.append(f"shot {os.path.join(sdir, 'raw_' + base + '.png')}")
+                lines.append(f"menu_shot {os.path.join(sdir, base + '.png')}")
                 for j in range(1, BURST):
-                    lines += [ms(BURST_GAP), f"shot {os.path.join(sdir, f'raw_{base}_{j}.png')}"]
+                    lines += [ms(BURST_GAP), f"menu_shot {os.path.join(sdir, f'{base}_{j}.png')}"]
                 lines.append(ms(SHOT_GAP))
     lines.append("quit")
     return lines, shots, mouse_at
@@ -480,7 +494,12 @@ def run_godot(num, sc, outdir):
     os.makedirs(sdir)
     work = os.path.join(SCRATCH, "work", f"g{num}")
     os.makedirs(work, exist_ok=True)
-    game = fresh_game(work, sc["steps"])
+    try:
+        game = fresh_game(work, sc["steps"])
+    except Exception as e:
+        res["errors"].append(f"setup: {e!r}")
+        res["seconds"] = round(time.time() - t0, 1)
+        return res
     lines, shots, res["mouse"] = godot_lines(sc, sdir)
     cmds = os.path.join(work, "cmds.txt")
     for f in (cmds + ".ack", cmds + ".log"):
@@ -489,7 +508,7 @@ def run_godot(num, sc, outdir):
     open(cmds, "w").write("\n".join(lines) + "\n")
     env = dict(os.environ, DISPLAY=f":{num}")
     try:
-        p = subprocess.run([GODOT_BUILD, "--rendering-driver", "opengl3", "--fixed-fps", "60", "--disable-vsync", "--",
+        p = subprocess.run([GODOT_BUILD, "--audio-driver", "Dummy", "--rendering-driver", "opengl3", "--fixed-fps", "60", "--disable-vsync", "--",
                             f"--data-dir={game}", "--window=640x480", f"--input-script={cmds}"],
                            env=env, capture_output=True, text=True, timeout=300)
         log = p.stdout + p.stderr
@@ -497,11 +516,6 @@ def run_godot(num, sc, outdir):
         res["errors"] += [l.strip() for l in log.splitlines() if "SCRIPT ERROR" in l]
     except subprocess.TimeoutExpired:
         res["errors"].append("timeout")
-    # 640x480 window: 2 x 2.4 pixels per 320x200 pixel; -sample takes centres
-    for f in sorted(os.listdir(sdir)):
-        if f.startswith("raw_"):
-            subprocess.run(["convert", os.path.join(sdir, f), "-sample", "320x200!", os.path.join(sdir, f[4:])])
-            os.remove(os.path.join(sdir, f))
     for name in shots:
         if os.path.exists(os.path.join(sdir, name)):
             res["shots"].append(name)
@@ -556,7 +570,7 @@ def main():
     scenarios = [s for s in parse_scenarios() if not ids or s["id"] in ids]
     outdir = os.path.join(SCRATCH, "out", run, side)
     os.makedirs(outdir, exist_ok=True)
-    workers = max(1, min(workers, len(scenarios)))
+    workers = max(1, min(workers, len(scenarios), LOAD_MAX))
     os.environ["LP_NUM_THREADS"] = str(max(1, LOAD_MAX // workers))  # each game window's rendering threads
     t0 = time.time()
     shares = [scenarios[k::workers] for k in range(workers)]

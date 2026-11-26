@@ -154,7 +154,8 @@ The Plugins page switches a plugin at once (`PluginHost.switch`) and saves the s
    switched on live comes last in load order, and its hooks run after the others' of the same order.
 3. It runs the plugin's `menus_ready` callable with the menus that are already there.
 4. If the plugin brings the sound card that the settings name, the game switches to that card. If
-   the plugin joined `menu_song`, the menu song starts again through it.
+   the plugin joined `menu_song` or has a game file layer with the playing menu song's `.KMS` file,
+   the menu song starts again.
 
 ### Switching off
 
@@ -202,16 +203,17 @@ func _plugin_loaded() -> void:
 		return
 ```
 
-The host removes the plugin's hooks, services and sim routine layers, and takes the plugin out of
+The host removes the plugin's hooks, services, sim routine layers, menu changes, view, sound, input
+action, controller and paint entries, and takes the plugin out of
 `host.loaded`. The Plugins page shows "failed" and the reason.
 
-The object itself stays, as `info.plugin`, so everything else it registered stays too: its entity
-and attachment kinds, state objects, game files, view and sound entries, input actions and track
-pieces. The game refuses tracks with its pieces, and the editor no longer offers them. A failed sim
+The object itself stays, as `info.plugin`, so what is left stays too: its entity
+and attachment kinds, state objects, game files and track pieces. The game refuses tracks with
+its pieces, and the editor no longer offers them. A failed sim
 plugin still counts as one, so its races get no high scores, and replays record its version with
 " failed" after it.
 
-To fail cleanly, call `fail` in `_plugin_loaded` before you register anything.
+To keep game files and track pieces out, call `fail` in `_plugin_loaded` before you register them.
 
 ## Notifications about races
 

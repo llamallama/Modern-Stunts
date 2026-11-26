@@ -10,7 +10,7 @@ import subprocess
 
 def _objdump(path, start, size):
     out = subprocess.run(['objdump', '-D', '-b', 'binary', '-m', 'i8086', '-M', 'intel',
-                          '--start-address=%d' % start, '--stop-address=%d' % min(size, start + 512), path],
+                          '--start-address=%d' % start, '--stop-address=%d' % size, path],
                          capture_output=True, text=True, check=True).stdout
     for line in out.split('\n'):
         m = re.match(r'^\s*([0-9a-f]+):\t[0-9a-f ]+\t(.*)$', line)

@@ -1,4 +1,4 @@
-Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders)
+Covers: game/modding/stunts_plugin.gd (loaders, add_data, add_file, add_chunk, game_file, game_res, load_sprite, data_dir, provide, service, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/shape.gd (is_polygon, PRIM_FLAG_*), game/sim/stunts_sprite.gd (TRANSPARENT), game/sim/track.gd (SIZE), game/sim/track_map.gd (SIZE, TILE), game/sim/track_guide.gd (NONE), game/sim/track_mesh.gd (the depth and width constants, triangulate, material_of), game/sim/game_font.gd (format_time, pad_int), game/sim/car_sim.gd (INPUT_*, Z_OFFSET), game/track_view.gd (TILE), game/modding/view_registry.gd (layer_bit), game/modding/plugin_host.gd (files_at), game/game_settings.gd (forget), game/input/controllers.gd (car_rumble and its constants), game/menu/controls_menu.gd (rumble_sample), game/menu/eval_screen.gd (outcome_of, time_texts, stat_texts), game/input/player_bindings.gd, game/next_frame.gd
 
 # Data files and services
 
@@ -118,6 +118,32 @@ Other plugins are also visible through the host:
 - `host.running(id, version := "")`: true when the plugin is loaded and has not failed, at that
   version if one is given.
 - `host.info_of(id)`: the plugin's `PluginInfo`, or null.
+
+## Core helpers plugins may call
+
+These core classes are public for plugins. The game keeps their names and signatures.
+
+| Class | What a plugin may use |
+|---|---|
+| `BtoVm` | `polar_angle(z, y)`: the original's angle of a vector, -512 to 512 on a 1024-unit circle; `& 0x3FF` gives 0 to 1023 |
+| `Coplanar` | `analyze(shape)` and `poly_normal(poly)`: a shape's coplanar layers and a polygon's normal |
+| `MaterialColors` | `PATTERN`, `PATTERN_MASK` and `PALETTE_INDEX`: a material's dither flag, its 4x4 pixel mask (0 is invisible) and its palette colour |
+| `StuntsShape` | `is_polygon(type)`: true for the primitive types 3 to 10, the polygons. `PRIM_FLAG_TWOSIDED` and `PRIM_FLAG_ZBIAS`: the bits of a primitive's `flags`. |
+| `StuntsSprite` | `TRANSPARENT`: the palette index that a sprite leaves undrawn |
+| `TrackMesh` | `LAYER_DEPTH_PUSH` and `LAYER_DEPTH_BIAS`: the depth values that a shader matches to the drawn track. `triangulate(poly)`: the triangle indices of a polygon's corners, cut as the original fills the outline. `material_of(prim, paint)`: the material that a paint job gives a polygon, as the track draws it. |
+| `ShapeMesh` | `LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` and `H_STRETCH`: the depth and width values, different from `TrackMesh`'s, that a shader matches to the drawn shapes. `horizontal_stretch(camera)`: `H_STRETCH` for a camera, for the code that places a point on the screen. `plugin_colors`: the colours that plugins gave to materials past the original's list. `is_see_through(material)`: true for a dithered material with an empty mask, which is never drawn. |
+| `Track`, `TrackMap`, `TrackView` | `Track.SIZE` and `TrackMap.SIZE`: the tiles along one side of the track, 30. `TrackMap.TILE`: the world units of one tile, 1024. `TrackView.TILE`: the scene units of one tile, 10.24. |
+| `TrackGuide` | `NONE`: the piece number for no piece, -1 |
+| `CarSim` | `INPUT_ACCELERATE`, `INPUT_BRAKE`, `INPUT_STEER_RIGHT`, `INPUT_STEER_LEFT`, `INPUT_SHIFT_UP` and `INPUT_SHIFT_DOWN`: the bits of the original's input byte. `Z_OFFSET`: what to add to a car's `position.z` for the original's Z. The steering step is in [simulation.md](simulation.md#the-steering-step). |
+| `ViewRegistry` | `layer_bit(layer)`: a render layer (1 to 20) as a cull mask or `layers` bit |
+| `PluginHost` | `files_at(dir)`: the files in a folder, without the names that the engine lists but cannot open |
+| `GameSettings` | `forget(section, key)`: removes and saves one entry that nothing reads any more |
+| `Controllers` | `car_rumble(car, off, state)`, `new_car_rumble_state()`, `CAR_PULSE`, `END_RUMBLE`, `END_KINDS` and `RUMBLE_KINDS`: the game's rumble rules ([input.md](input.md#game-controllers)) |
+| `ControlsMenu` | `rumble_sample(kind)` and `DEFAULT_SAMPLE`: `[weak, strong, seconds]` that a Controls page plays for a rumble kind |
+| `EvalScreen` | `outcome_of(total, field_144)`, `time_texts(t, fps, finish, penalty, suffix)` and `stat_texts(t, end_frame, stats)`: the results screen's outcome and lines ([menus.md](menus.md#the-evaluation-screen)) |
+| `GameFont` | `format_time(frames, fps, fraction)` and `pad_int(value, width, zeros)`: the game's own text for times and numbers |
+| `PlayerBindings` | `new(router, controllers)`: the key and pad bindings of one player, for a Controls page |
+| `NextFrame` | `await NextFrame.of(get_tree())`: waits one frame. Use it for every frame wait. After the window closes, it never returns, so the plugin's loop stops. |
 
 ## Logging
 

@@ -19,8 +19,10 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 | [race_scene](#race_scene) | call |  | `func _race_scene(scene: Dictionary) -> void` |
 | [race_frame](#race_frame) | call |  | `func _race_frame(frame: Dictionary) -> void` |
 | [seat_frame](#seat_frame) | call |  | `func _seat_frame(frame: Dictionary) -> void` |
+| [car_menu_frame](#car_menu_frame) | call |  | `func _car_menu_frame(frame: Dictionary) -> void` |
 | [camera_changed](#camera_changed) | call |  | `func _camera_changed(camera: Dictionary) -> void` |
 | [camera_mode](#camera_mode) | filter |  | `func _camera_mode(mode: int, seat: int) -> int` |
+| [camera_offset](#camera_offset) | filter |  | `func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Dictionary` |
 | [race_pause](#race_pause) | call |  | `func _race_pause(pause: Dictionary) -> void` |
 | [replay_jump](#replay_jump) | call |  | `func _replay_jump(jump: Dictionary) -> void` |
 | [menu_song](#menu_song) | filter |  | `func _menu_song(song: Dictionary) -> Dictionary` |
@@ -84,6 +86,14 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 - Arguments: `frame: Dictionary`
 - When: each picture of a race's seat view (TrackView.add_seat_view, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only
 
+## car_menu_frame
+
+`func _car_menu_frame(frame: Dictionary) -> void`
+
+- Kind: call
+- Arguments: `frame: Dictionary`
+- When: each picture of the car menu's turning car: root (Node3D in its world for plugin nodes), camera, car (the turning Node3D), overlay (a Control over the car's picture, behind the car), seat (ViewRegistry.MENU_VIEW) and palette (MenuCar); view only
+
 ## camera_changed
 
 `func _camera_changed(camera: Dictionary) -> void`
@@ -99,6 +109,14 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 - Kind: filter
 - Arguments: `mode: int, seat: int`
 - When: a race view's camera mode about to be set (DriveCamera.set_mode: 0 cockpit, 1 trackside, 2 chase, 3 track camera; seat 0 the race's view, 1 a seat view's): returned as it was or another of the four; view only
+
+## camera_offset
+
+`func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Dictionary`
+
+- Kind: filter
+- Arguments: `offset: Dictionary, seat: int, frame: Dictionary`
+- When: each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it; the widen is limited so the field of view stays within Godot's 1 to 179 degrees)} returned changed or as it was; frame is as race_frame's (PluginViews.frame); view only
 
 ## race_pause
 

@@ -8,37 +8,35 @@ const SCALE := 0.01
 ## set_projection(35, 33, 320, 200): half-angles 99 and 93 /1024 shown at 4:3,
 ## so x stretches by cot(99) * (4 / 3) / cot(93).
 const CAMERA_FOV := 65.39
-const HORIZONTAL_STRETCH := 1.2316
-## cot(99 units) * 4 / 3 over the projection's [1][1]: 1.2316 at fov 65.39,
-## less for the cockpit's narrower view (`cockpit_frustum`).
-const H_STRETCH := "(1.91878 / abs(PROJECTION_MATRIX[1][1]))"
-
-
-## H_STRETCH for `camera`, which Camera3D.unproject_position does not know.
-static func horizontal_stretch(camera: Camera3D) -> float:
-	return 1.91878 / absf(camera.get_camera_projection()[1][1])
+## cot(99 units) * 4 / 3, which the projection's [1][1] divides.
+const STRETCH := 1.91878
+## STRETCH over the projection's [1][1]: 1.2316 at fov 65.39, less for the
+## cockpit's narrower view (DriveCamera.apply_view).
+const H_STRETCH := "(%s / abs(PROJECTION_MATRIX[1][1]))" % [STRETCH]
 ## preRender_wheel's 14-bit ring point coefficients and hub size.
 const WHEEL_SIDE := 0x393E / 16384.0
 const WHEEL_DIAGONAL := 0x2D41 / 16384.0
 const WHEEL_HUB := 0x2500 / 16384.0
-## HyperVision (docs/hypervision.md) is per-pixel depth, so only decals and
-## wheel parts get ranks, each nearer by RANK_EPSILON (4 FLT_EPSILON) of depth.
+## HyperVision is per-pixel depth, so only decals and wheel parts get ranks,
+## each nearer by RANK_EPSILON (about 17 FLT_EPSILON) of depth.
 const RANK_EPSILON := 2.0e-6
 const DECAL_RANKS := 50.0
 const LAYER_DEPTH_BIAS := RANK_EPSILON
 const LAYER_DEPTH_PUSH := 0.0
-## Terrain under roads and buildings in its plane, 2 * DECAL_RANKS back.
-const BACK_SHAPES := ["high", "lake", "lakc", "goup", "gouo", "goui"]
 
 ## Dither in full resolution pixels as Chocolate's pattern_row, not 320x200;
 ## COLOR.a is the material (a mask in UV lost bits to half precision).
 const HATCH_CODE := "\tint m = hatch_masks[int(round(COLOR.a * 255.0))];\n\tivec2 p = ivec2(floor(FRAGCOORD.xy));\n\tint b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);\n\tif (((b >> (7 - (p.x & 7))) & 1) == 0) discard;\n"
+
+## The most edges of a decal's parent that the clip reads.
+const MAX_PARENT_EDGES := 12
 
 ## HyperVision's family rule for z-bias decals: `project` 1 puts it on its
 ## parent's plane inside its edges, 0 depth tests it 1.0001 nearer.
 const DECAL_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int hatch_masks[129];
 uniform sampler2D parent_tex : filter_nearest;
 uniform float project = 1.0;
@@ -66,12 +64,14 @@ void vertex() {
 	if (!front) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	}
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(v, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	if (project > 0.5) {
 		int row = int(round(parent_row));
 		int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
-		for (int i = 0; i < 12; i++) {
+		for (int i = 0; i < %s; i++) {
 			if (i >= count) {
 				break;
 			}
@@ -82,20 +82,16 @@ void fragment() {
 		}
 	}
 	if (COLOR.a < 0.9) {
-		int m = hatch_masks[int(round(COLOR.a * 255.0))];
-		ivec2 p = ivec2(floor(FRAGCOORD.xy));
-		int b = ((p.y & 1) == 0) ? ((m >> 8) & 255) : (m & 255);
-		if (((b >> (7 - (p.x & 7))) & 1) == 0) {
-			discard;
-		}
-	}
+%s	}
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform int hatch_masks[129];
 void vertex() {
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -103,10 +99,13 @@ void vertex() {
 	v *= 1.0 - UV.x * %s;
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
 	POSITION.x *= %s;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
-%s}
+%s//SHADE_END
+}
 """
 
 ## Lines are quads 1 / line_div of the view high along the minor axis; UV.x is
@@ -114,6 +113,7 @@ void fragment() {
 const LINE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 uniform vec2 line_div = vec2(864.0, 864.0);
 void vertex() {
 	vec3 a = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -137,9 +137,12 @@ void vertex() {
 		? vec2(0.0, sign(dir.x) / line_div.y)
 		: vec2(-sign(dir.y) * (VIEWPORT_SIZE.y / VIEWPORT_SIZE.x) / line_div.x, 0.0);
 	POSITION.xy += offset * UV.y * POSITION.w;
+	//SHADE_VERTEX (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz
 }
 void fragment() {
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
@@ -148,115 +151,93 @@ void fragment() {
 const SPHERE_SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+//SHADE_DECLARE
 void vertex() {
 	vec3 c = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	c.xy += UV * CUSTOM0.x;
 	c *= 1.0 - CUSTOM0.y * %s;
 	POSITION = PROJECTION_MATRIX * vec4(c, 1.0);
 	POSITION.x *= %s;
+	//SHADE_VERTEX (INV_VIEW_MATRIX * vec4(c, 1.0)).xyz
 }
 void fragment() {
 	if (dot(UV, UV) > 1.0) discard;
+//SHADE_DEPTH
 	ALBEDO = COLOR.rgb;
+//SHADE_END
 }
 """
 
 var _data: StuntsData
-var _cache := {}
 ## Plugins' colours of materials past the original's list (CarPaint).
 static var plugin_colors := {}
-static var _shaders := {}
-var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
-var _decal_shader: Shader
+var _decal_code: String
 var _blend_material := ShaderMaterial.new()
 var _sphere_material := ShaderMaterial.new()
 var _material_cull := ShaderMaterial.new()
 var _blend_material_cull := ShaderMaterial.new()
 var _car_line_material := ShaderMaterial.new()
+var _materials := DrawingShading.Materials.new()
+
+
+## DECAL_SHADER_CODE with its slots filled.
+static func decal_shader_code() -> String:
+	return DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH, str(MAX_PARENT_EDGES), HATCH_CODE]
+
+
+## Whether a material is dithered with an empty mask, so it is never drawn.
+static func is_see_through(mat: int) -> bool:
+	return mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1 \
+			and MaterialColors.PATTERN_MASK[mat] == 0
+
+
+## H_STRETCH for `camera`, which Camera3D.unproject_position does not know.
+static func horizontal_stretch(camera: Camera3D) -> float:
+	return STRETCH / absf(camera.get_camera_projection()[1][1])
 
 
 func _init(data: StuntsData) -> void:
 	_data = data
-	var opaque := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""])
-	_material.shader = opaque
-	var blend := _shader(SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE])
-	_blend_material.shader = blend
+	var opaque := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
+	_materials.keep(_material, opaque)
+	var blend := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
+	_materials.keep(_blend_material, blend)
 	# transformed_shape_op skips a polygon facing away unless it is two-sided
-	var opaque_cull := _shader(opaque.code.replace("cull_disabled", "cull_back"))
-	_material_cull.shader = opaque_cull
-	var blend_cull := _shader(blend.code.replace("cull_disabled", "cull_back"))
-	_blend_material_cull.shader = blend_cull
+	_materials.keep(_material_cull, opaque.replace("cull_disabled", "cull_back"))
+	_materials.keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"))
 	var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)
-	var line := _shader(LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH])
-	_line_material.shader = line
+	var line := LINE_SHADER_CODE.replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [H_STRETCH, H_STRETCH, H_STRETCH]
 	# the car's lines are one 320x200 pixel thick
-	_car_line_material.shader = line
+	_materials.keep(_car_line_material, line, DrawingShading.Kind.LINES)
 	_car_line_material.set_shader_parameter("line_div", Vector2(240.0, 200.0))
-	_decal_shader = _shader(DECAL_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
-	var sphere := _shader(SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH])
-	_sphere_material.shader = sphere
+	_decal_code = decal_shader_code()
+	_materials.keep(_sphere_material, SPHERE_SHADER_CODE % [str(LAYER_DEPTH_BIAS), H_STRETCH], DrawingShading.Kind.SPHERES)
 
 
-## Shared by every ShapeMesh, so a new race does not compile them again.
-static func _shader(code: String) -> Shader:
-	if not _shaders.has(code):
-		var shader := Shader.new()
-		shader.code = code
-		_shaders[code] = shader
-	return _shaders[code]
+## Gives every drawing material the stage (ViewRegistry.shading) for the
+## view of `seat`; {} for none.
+func set_shading(stage: Dictionary, seat: int) -> void:
+	_materials.set_shading(stage, seat)
 
 
-## Null without polygons.
-func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
-	var key := "%s/%d" % [shape_name, paint]
-	if _cache.has(key):
-		return _cache[key]
-	var shape: StuntsShape = _data.shapes.get(shape_name)
-	var mesh: ArrayMesh = null
-	if shape != null:
-		mesh = _build(shape, paint, -2.0 * DECAL_RANKS if shape_name in BACK_SHAPES else 0.0)
-	_cache[key] = mesh
-	return mesh
-
-
-## The distinct view sector masks of a shape's lines, one mesh each.
-func line_masks(shape_name: String) -> Array[int]:
-	var masks: Array[int] = []
-	var shape: StuntsShape = _data.shapes.get(shape_name)
-	if shape != null:
-		for prim in shape.prims:
-			if prim.type == StuntsShape.PRIM_LINE and not masks.has(prim.cull1):
-				masks.append(prim.cull1)
-	return masks
-
-
-func line_mesh(shape_name: String, paint: int, mask: int) -> ArrayMesh:
-	var key := "%s/%d/lines/%d" % [shape_name, paint, mask]
-	if _cache.has(key):
-		return _cache[key]
-	var mesh := build_lines(_data.shapes[shape_name], paint, mask)
-	_cache[key] = mesh
-	return mesh
-
-
-## Not cached: with mask -1, a car's lines follow its moving wheel vertices.
-func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
+## Not cached: a car's lines follow its moving wheel vertices.
+func build_lines(shape: StuntsShape, paint: int) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var others := PackedFloat32Array()
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
-		if prim.type != StuntsShape.PRIM_LINE or (mask >= 0 and prim.cull1 != mask):
+		if prim.type != StuntsShape.PRIM_LINE:
 			continue
 		var rank := DECAL_RANKS if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS else 0.0
 		var materials: PackedByteArray = prim.materials
-		var color := material_color(materials[mini(paint, materials.size() - 1)])
-		var a := _to_godot(shape.verts[prim.indices[0]])
-		var b := _to_godot(shape.verts[prim.indices[1]])
+		var color := material_color((materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0))
+		var a := to_scene(shape.verts[prim.indices[0]])
+		var b := to_scene(shape.verts[prim.indices[1]])
 		# the far end's side is negated: its direction is reversed
 		for corner in [[a, b, 1.0], [a, b, -1.0], [b, a, -1.0], [a, b, -1.0], [b, a, 1.0], [b, a, -1.0]]:
 			verts.append(corner[0])
@@ -273,7 +254,7 @@ func build_lines(shape: StuntsShape, paint: int, mask := -1) -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM0] = others
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	mesh.surface_set_material(0, _car_line_material if mask < 0 else _line_material)
+	mesh.surface_set_material(0, _car_line_material)
 	return mesh
 
 
@@ -306,8 +287,14 @@ func _inward_edges(poly: PackedVector3Array) -> Array:
 	return out
 
 
-static func _to_godot(v: Vector3) -> Vector3:
-	return Vector3(v.x, v.y, -v.z) * SCALE
+## The original's left-handed point as the scene draws it, without the scale.
+static func flip_z(v: Vector3) -> Vector3:
+	return Vector3(v.x, v.y, -v.z)
+
+
+## A shape point in scene units.
+static func to_scene(v: Vector3) -> Vector3:
+	return flip_z(v) * SCALE
 
 
 func _poly_normal(poly: PackedVector3Array) -> Vector3:
@@ -324,7 +311,7 @@ func _poly_normal(poly: PackedVector3Array) -> Vector3:
 ## Through material_color_list, or a plugin's colour past its end.
 func material_color(material: int) -> Color:
 	if material >= MaterialColors.PALETTE_INDEX.size() and plugin_colors.has(material):
-		return plugin_colors[material]
+		return Color(plugin_colors[material], 1.0)  # alpha marks dither in decals
 	var index: int = MaterialColors.PALETTE_INDEX[material] if material < MaterialColors.PALETTE_INDEX.size() else material
 	return _data.palette[index & 0xFF]
 
@@ -332,12 +319,12 @@ func material_color(material: int) -> Color:
 ## A car body without its wheels; brake lights (0x2D) as 0x2F braking, else
 ## 0x2E (backlights_paint_override).
 func build(shape: StuntsShape, paint: int, braking := false) -> ArrayMesh:
-	return _build(shape, paint, 0, 0x2F if braking else 0x2E)
+	return _build(shape, paint, 0x2F if braking else 0x2E)
 
 
 ## run_car_menu passes 0x2D, the shape's own material.
 func build_with_backlight(shape: StuntsShape, paint: int, backlight: int) -> ArrayMesh:
-	return _build(shape, paint, 0, backlight)
+	return _build(shape, paint, backlight)
 
 
 ## Car lines are height / div.y and (height / width) / div.x thick; the race
@@ -355,7 +342,7 @@ func wheel_facing(shape: StuntsShape, car: Transform3D, camera: Camera3D) -> int
 			continue
 		var points: Array[Vector2] = []
 		for k in 3:
-			points.append(camera.unproject_position(car * _to_godot(shape.verts[prim.indices[k]])))
+			points.append(camera.unproject_position(car * to_scene(shape.verts[prim.indices[k]])))
 		var d0 := points[0] - points[1]
 		var d1 := points[2] - points[1]
 		if d1.x * d0.y - d0.x * d1.y > 0.0:
@@ -374,7 +361,7 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 		if prim.type != StuntsShape.PRIM_WHEEL:
 			continue
 		var materials: PackedByteArray = prim.materials
-		_add_wheel(shape, prim.indices, materials[mini(paint, materials.size() - 1)], (facing >> wheel) & 1 == 1, verts, colors, uvs, 0.0)
+		_add_wheel(shape, prim.indices, (materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0), (facing >> wheel) & 1 == 1, verts, colors, uvs)
 		wheel += 1
 	mesh.clear_surfaces()
 	if verts.is_empty():
@@ -389,7 +376,7 @@ func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int)
 	mesh.surface_set_material(0, _material)
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E) -> ArrayMesh:
+func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 	var parent_layer := 0.0
 	var decals_of_parent := 0.0
 	var verts := PackedVector3Array()
@@ -411,7 +398,6 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 	var parent := PackedVector3Array()  # the last primitive without z-bias
 	var parent_valid := false
 	var parent_two_sided := 0.0
-	var parent_rows := 0
 	var parent_edges: Array = []  # per parent: inward edge planes
 	var parent_row := -1
 	var d_verts := PackedVector3Array()
@@ -426,38 +412,36 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		var indices: PackedInt32Array = prim.indices
 		var materials: PackedByteArray = prim.materials
 		var mat := materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0
-		if mat == 0x2D:
+		if mat == CarPaint.LIGHTS:
 			mat = backlight
 		var color := material_color(mat)
 		# dithered: the hatch leaves the unpainted pixels out
 		var blended := false
-		var mask := 0
 		var attached: bool = (prim.flags & StuntsShape.PRIM_FLAG_ZBIAS) != 0
+		if is_see_through(mat):
+			if not attached:
+				parent_valid = false
+			continue
 		if mat < MaterialColors.PATTERN.size() and MaterialColors.PATTERN[mat] == 1:
-			mask = MaterialColors.PATTERN_MASK[mat]
-			if mask == 0:
-				if not attached:
-					parent_valid = false
-				continue
 			blended = true
 			color.a = mat / 255.0
-		if not attached and not (prim.type >= 3 and prim.type <= 10):
+		if not attached and not StuntsShape.is_polygon(prim.type):
 			parent_valid = false  # no polygon pixels for a decal
 		if prim.type == StuntsShape.PRIM_SPHERE:
-			var c := _to_godot(shape.verts[indices[0]])
+			var c := to_scene(shape.verts[indices[0]])
 			var rad := (shape.verts[indices[0]] - shape.verts[indices[1]]).length() * SCALE
 			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 				sph_verts.append(c)
 				sph_colors.append(color)
 				sph_uvs.append(corner)
-				sph_radius.append_array([rad, base_layer + (DECAL_RANKS if attached else 0.0), 0.0])
+				sph_radius.append_array([rad, DECAL_RANKS if attached else 0.0, 0.0])
 			continue
-		if prim.type < 3 or prim.type > 10:
+		if not StuntsShape.is_polygon(prim.type):
 			continue
-		var layer := Vector2(base_layer + (0.0 if not attached else parent_layer + 1.0 + decals_of_parent), 0.0)
+		var layer := Vector2(0.0 if not attached else parent_layer + 1.0 + decals_of_parent, 0.0)
 		var poly := PackedVector3Array()
 		for idx in indices:
-			poly.append(_to_godot(shape.verts[idx]))
+			poly.append(to_scene(shape.verts[idx]))
 		if attached and parent_valid:
 			decals_of_parent += 1.0
 			layer.x += 1.0
@@ -476,7 +460,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 			continue
 		if attached:
 			# no drawn parent polygon: the ordinary depth test, 1.0001 nearer
-			layer.x = base_layer + DECAL_RANKS
+			layer.x = DECAL_RANKS
 		else:
 			parent = poly
 			parent_layer = layer.x
@@ -513,11 +497,11 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 	_add_surface(mesh, blend_verts, blend_colors, blend_uvs, _blend_material)
 	_add_surface(mesh, oneblend_verts, oneblend_colors, oneblend_uvs, _blend_material_cull)
 	if not d_verts.is_empty():
-		var tex_image := Image.create(13, maxi(parent_edges.size(), 1), false, Image.FORMAT_RGBAF)
+		var tex_image := Image.create(MAX_PARENT_EDGES + 1, maxi(parent_edges.size(), 1), false, Image.FORMAT_RGBAF)
 		for row in parent_edges.size():
 			var edges: Array = parent_edges[row]
 			tex_image.set_pixel(0, row, Color(edges.size(), 0, 0, 0))
-			for i in mini(edges.size(), 12):
+			for i in mini(edges.size(), MAX_PARENT_EDGES):
 				var e: Vector4 = edges[i]
 				tex_image.set_pixel(i + 1, row, Color(e.x, e.y, e.z, e.w))
 		var tex := ImageTexture.create_from_image(tex_image)
@@ -526,7 +510,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: float, backlight := 0x2E
 		# on the parent's plane (project 1), then on its own geometry (0)
 		for part in 2:
 			var material := ShaderMaterial.new()
-			material.shader = _decal_shader
+			_materials.keep(material, _decal_code, DrawingShading.Kind.DECALS)
 			material.set_shader_parameter("parent_tex", tex)
 			material.set_shader_parameter("hatch_masks", masks)
 			material.set_shader_parameter("project", 1.0 - part)
@@ -566,7 +550,7 @@ func _add_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColo
 
 ## preRender_wheel: tread, then the nearer cap's ring and hub in the next two
 ## colours, each a rank nearer; per-vertex depth. The far cap is not drawn.
-func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_near: bool, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, rank: float) -> void:
+func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_near: bool, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array) -> void:
 	const POINTS := 16
 	var near := 0 if first_near else 3
 	var center := shape.verts[idx[near]]
@@ -578,13 +562,13 @@ func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_
 	var quads := []
 	for i in POINTS:
 		var j := (i + 1) % POINTS
-		quads.append([[outer[i], outer[j], outer[j] + to_far, outer[i] + to_far], material, rank])
-		quads.append([[outer[i], outer[j], inner[j], inner[i]], material + 1, rank + 1.0])
-		quads.append([[center, inner[i], inner[j], inner[j]], material + 2, rank + 2.0])
+		quads.append([[outer[i], outer[j], outer[j] + to_far, outer[i] + to_far], material, 0.0])
+		quads.append([[outer[i], outer[j], inner[j], inner[i]], material + 1, 1.0])
+		quads.append([[center, inner[i], inner[j], inner[j]], material + 2, 2.0])
 	for quad in quads:
 		var color := material_color(quad[1])
 		for n in [0, 1, 2, 0, 2, 3]:
-			verts.append(_to_godot(quad[0][n]))
+			verts.append(to_scene(quad[0][n]))
 			colors.append(color)
 			uvs.append(Vector2(quad[2], 0.0))
 

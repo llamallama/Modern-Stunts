@@ -28,8 +28,7 @@ const CURSOR_XOR := 12
 const GRAPH_COLOUR := 1  # performGraphColor
 ## timer_get_counter_unk(10) in the path walk: 10 ticks of the 100 Hz timer.
 const WALK_STEP_USEC := 100000
-const FILE_BYTES := 0x70A
-const MAP_BYTES := 0x385
+const MAP_BYTES := Track.MAP_BYTES
 
 var screen: MenuScreen
 var menus: Menus
@@ -113,7 +112,8 @@ func run(config: Dictionary) -> void:
 	_td15.append(track.tail)
 	_vm = BtoVm.new()
 	_track_setup()  # run_tracks_menu's, before the editor
-	_load_resources()
+	if not _load_resources():
+		return
 	_load_plugin_pieces()
 	_take_pieces(track)
 	_elem_cache.resize(0x84)
@@ -128,8 +128,8 @@ func run(config: Dictionary) -> void:
 	screen.input.menu_groups = PackedStringArray(["editor", "menu"])
 	var font := screen.font
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "bti"), 0xD9, 3, 0x66, 0x16, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-	EvalScreen.draw_bevel(_wnd, 5, 0, 0xCE, 0xBE, BEVEL_LIGHT, BEVEL_INNER, BEVEL_DARK)
-	EvalScreen.draw_bevel(_wnd, 0xD9, 0x20, 0x66, 0x9E, BEVEL_LIGHT, BEVEL_INNER, BEVEL_DARK)
+	CarMenu.draw_bevel(_wnd, 5, 0, 0xCE, 0xBE, BEVEL_LIGHT, BEVEL_INNER, BEVEL_DARK)
+	CarMenu.draw_bevel(_wnd, 0xD9, 0x20, 0x66, 0x9E, BEVEL_LIGHT, BEVEL_INNER, BEVEL_DARK)
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "bsc"), 0xDD, 0x8C, 0x5E, 0x0E, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "blo"), 0xDD, 0x9C, 0x2E, 0x0E, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 	CarMenu.draw_button(_wnd, font, Menus.text(_tedit, "bsa"), 0xDD, 0xAC, 0x2E, 0x0E, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
@@ -144,9 +144,12 @@ func run(config: Dictionary) -> void:
 
 
 ## SDTEDIT's pictures, TEDIT's tables and the cursor's windows.
-func _load_resources() -> void:
-	var shapes := Intro.load_shape2d(screen.data_dir, "sdtedit")
+func _load_resources() -> bool:
 	_tedit = ResFile.load_file(screen.data_dir.path_join("TEDIT.PRE"))
+	if _tedit == null:
+		push_error("The track editor needs TEDIT.PRE in the data folder.")
+		return false
+	var shapes := Intro.load_shape2d(screen.data_dir, "sdtedit")
 	for i in TERRAIN_ICONS.length() / 4:
 		_terrain_icons.append(shapes.get(TERRAIN_ICONS.substr(i * 4, 4), _blank(16, 16)))
 	for i in 4:
@@ -160,6 +163,7 @@ func _load_resources() -> void:
 	for i in ICON_COUNT:
 		_fill.append(shapes.get(snam.slice(i * 4, i * 4 + 4).get_string_from_ascii(), _blank(16, 16)))
 		_mask.append(shapes.get(mnam.slice(i * 4, i * 4 + 4).get_string_from_ascii(), _blank(16, 16, 0xFF)))
+	return true
 
 
 static func _blank(w: int, h: int, v := 0) -> StuntsSprite:
@@ -241,10 +245,10 @@ func _pass() -> void:
 			var cw := _cursor_wnd[_span]
 			if _cat == 0:
 				cw.put_shape_at(_terrain_icon(_elem), 0, 0)
-				CarMenu._line(cw, 1, 0, 0xF, 0, GRAPH_COLOUR)
-				CarMenu._line(cw, 1, 0xE, 0xF, 0xE, GRAPH_COLOUR)
-				CarMenu._line(cw, 1, 0, 1, 0xE, GRAPH_COLOUR)
-				CarMenu._line(cw, 0xF, 0, 0xF, 0xE, GRAPH_COLOUR)
+				CarMenu.line(cw, 1, 0, 0xF, 0, GRAPH_COLOUR)
+				CarMenu.line(cw, 1, 0xE, 0xF, 0xE, GRAPH_COLOUR)
+				CarMenu.line(cw, 1, 0, 1, 0xE, GRAPH_COLOUR)
+				CarMenu.line(cw, 0xF, 0, 0xF, 0xE, GRAPH_COLOUR)
 			else:
 				cw.put_shape_at(_crs[_span], 0, 0)
 				if _elem != 0:
@@ -380,9 +384,9 @@ func _pass() -> void:
 			await screen.check_input()
 		MenuScreen.KEY_SPACE_CODE, MenuScreen.KEY_INSERT_CODE:
 			_palette ^= 1
-		0x2B:
+		MenuScreen.KEY_PLUS_CODE:
 			_next_category()
-		0x2D:
+		MenuScreen.KEY_MINUS_CODE:
 			_prev_category()
 		MenuScreen.KEY_LEFT_CODE:
 			_left()
@@ -562,10 +566,12 @@ func _enter() -> void:
 			if path != "":
 				side.read_sidecar(path)
 			var refused: bool = await menus.track_refused(side)
-			if picked["ok"] and not refused:
+			if picked["ok"] and not refused and _oversize(path):
+				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
+			elif picked["ok"] and not refused:
 				_config["track"] = picked["name"]
 				_config["track_file"] = path
-				var bytes := FileAccess.get_file_as_bytes(path)
+				var bytes := ResFile.read_capped(path, Track.FILE_SIZE)
 				for i in mini(bytes.size(), MAP_BYTES * 2):
 					if i < MAP_BYTES:
 						_td14[i] = bytes[i]
@@ -657,14 +663,21 @@ func _save() -> void:
 					state = 0
 			else:
 				path = FileSelect.folder(screen.data_dir, str(r["path"])).path_join(str(r["name"]) + ".TRK")
-		if state == 1:
-			var f := FileAccess.open(path, FileAccess.WRITE)
+		if state == 1 and _oversize(path):
+			await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
+			state = 0
+		elif state == 1:
+			var old_bytes := ResFile.read_capped(path, Track.FILE_SIZE)
+			var f := FileAccess.open(path, FileAccess.WRITE) if not SafeWrite.is_link(path) else null
 			if f != null:
 				var bytes := _td14.duplicate()
 				bytes.append_array(_td15)
-				f.store_buffer(bytes.slice(0, FILE_BYTES))
+				f.store_buffer(bytes.slice(0, Track.FILE_SIZE))
+				var failed := f.get_error() != OK
 				f.close()
-				if _with_pieces(Track.new()).write_sidecar(path) != OK:  # the .TRX, or none (not in the original)
+				# the .TRX, or none (not in the original)
+				if failed or _with_pieces(Track.new()).write_sidecar(path) != OK:
+					_restore_file(path, old_bytes)
 					await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 					state = 0
 					continue
@@ -674,6 +687,25 @@ func _save() -> void:
 			else:
 				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 				state = 0
+
+
+# Not in the original: a file longer than a track is never read or replaced.
+static func _oversize(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ) if path != "" else null
+	return f != null and f.get_length() > Track.FILE_SIZE
+
+
+# Puts back what a failed save overwrote; empty bytes mean there was no file.
+static func _restore_file(path: String, old_bytes: PackedByteArray) -> void:
+	if SafeWrite.is_link(path):
+		return
+	if old_bytes.is_empty():
+		DirAccess.remove_absolute(path)
+		return
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(old_bytes)
+		f.close()
 
 
 func _next_category() -> void:
@@ -1025,19 +1057,16 @@ static func _xor_frame(b: Bitmap8, x1: int, y1: int, x2: int, y2: int) -> void:
 		b.xor_fill(x2, y1 + 1, 1, h, CURSOR_XOR)
 
 
-## timer_get_counter_unk(10) between the path's pieces: frames until 0.1 s on,
-## less 1 ms (six 1/60 s frames, in whole microseconds, are 4 us short).
+## timer_get_counter_unk(10) between the path's pieces: frames until 0.1 s on.
 func _walk_wait() -> void:
-	var due := screen.clock_usec() + WALK_STEP_USEC - 1000
+	var due := screen.clock_usec() + WALK_STEP_USEC
 	while screen.clock_usec() < due:
 		await screen.frame()
 
 
 ## track_setup on the buffers (through BtoVm); its result, and what it set read.
 func _track_setup() -> int:
-	for i in MAP_BYTES:
-		_vm.set_far_byte("td14_elem_map_main", i, _td14[i])
-		_vm.set_far_byte("td15_terr_map_main", i, _td15[i])
+	Track.load_maps(_vm, _td14, 0, _td15, 0)
 	var r := _vm.track_setup() & 0xFF
 	_pieces = _vm.get_var("track_pieces_counter")
 	_path_cols.resize(MAP_BYTES)
@@ -1219,7 +1248,7 @@ func _add_icon(spec: Dictionary) -> void:
 	var s := icon as StuntsSprite
 	var mask := _blank(s.width, s.height)
 	var fill := _blank(s.width, s.height)
-	for i in s.pixels.size():
+	for i in mini(s.pixels.size(), s.width * s.height):
 		var v := s.pixels[i]
 		mask.pixels[i] = 0xFF if v == StuntsSprite.TRANSPARENT else 0
 		fill.pixels[i] = 0 if v == StuntsSprite.TRANSPARENT else v

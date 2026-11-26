@@ -7,44 +7,54 @@ BIN=$1
 OUT=$2
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 source tools/headroom.sh  # LOAD_MAX, wait_slot
+source tools/xvfb.sh  # xvfb SIZE
 JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
 cap_game_threads
 W=1920x1440
+GALLERY_SIZE=$(sed -n 's/^const SIZE := Vector2i(\([0-9]*\), \([0-9]*\)).*/\1x\2/p' game/gallery.gd)  # the pictures' size
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # name|expected picture size|game flags (after --data-dir)
 RUNS=()
 GRID="15,330,15,0,-1.5708;15,90,-3,0,-0.7;15,90,33,3.1416,-0.7"
-for t in all_items_1 all_items_2 all_items_3 terrain_all; do
+TRACKS=()
+for f in tracks/all_items_*.trk; do TRACKS+=("$(basename "$f" .trk)"); done
+TRACKS+=(terrain_all)
+for t in "${TRACKS[@]}"; do
   RUNS+=("cams_$t|$W|--track=tracks/$t.trk --cams=$GRID")
 done
 # A close view from the south-west of every cell (gen_test_tracks.py), one run
 # per row; pictures named <hex id>_<shape>.png, or T<id>.png for terrain
 CELL=960x720
-mapfile -t CELLRUNS < <(python3 - "$CELL" <<'PY'
-import math, re, sys
-table = re.findall(r'\["([^"]*)", (-?\d+), (\d+), (-?\d+), (\d+), (\d+)', open('game/sim/track_objects.gd').read().split('const TERRAIN')[0])
+mapfile -t CELLRUNS < <(python3 - "$CELL" "${TRACKS[@]}" <<'PY'
+import itertools, math, sys
+sys.path.insert(0, 'tools')
+from test_cells import SIZE, cells
+from track_table import TABLE as table
 TILE = 10.24
-for t in ['all_items_1', 'all_items_2', 'all_items_3', 'terrain_all']:
+OFFSET_SPAN, OFFSET_TILE = 1.1, 0.8  # framing choice: tiles south-west of the target
+HEIGHT_PER_OFFSET = 9.0  # framing choice: world units of height per tile of offset
+YAW = -math.pi / 4
+for t in sys.argv[2:]:
     data = open('tracks/%s.trk' % t, 'rb').read()
-    for k, n in enumerate(range(25, 0, -3)):
+    for k, (n, row) in enumerate(itertools.groupby(cells(), key=lambda cell: cell[1])):
         cams, names = [], []
-        for c in range(1, 26, 3):
-            r = 29 - n  # item file row of the anchor tile (terrain file row n)
+        for c, _ in row:
+            r = SIZE - 1 - n  # item file row of the anchor tile (terrain file row n)
             if t == 'terrain_all':
-                ident = data[901 + n * 30 + c]
+                ident = data[SIZE * SIZE + 1 + n * SIZE + c]
                 span, name = 0, 'T%d' % ident
             else:
-                ident = data[r * 30 + c]
+                ident = data[r * SIZE + c]
                 span, name = int(table[ident][4]) if ident else 0, '%02x_%s' % (ident, table[ident][0])
             if not ident:
                 continue
             x = c + (1.0 if span & 2 else 0.5)  # 2: also the tile to the east
             z = r + (0.0 if span & 1 else 0.5)  # 1: also the row to the south
-            a = 1.1 if span else 0.8  # camera offset in tiles south and west of the target
-            h = a * 9.0  # height in world units
-            cams.append('%.2f,%.1f,%.2f,%.4f,%.4f' % (x - a, h, z - a, -math.pi / 4, -math.atan2(h, a * math.sqrt(2) * TILE)))
+            a = OFFSET_SPAN if span else OFFSET_TILE
+            h = a * HEIGHT_PER_OFFSET
+            cams.append('%.2f,%.1f,%.2f,%.4f,%.4f' % (x - a, h, z - a, YAW, -math.atan2(h, a * math.sqrt(2) * TILE)))
             names.append(name)
         if cams:
             print('cells_%s_%d|%s|--track=tracks/%s.trk --cams=%s|%s' % (t, k, sys.argv[1], t, ';'.join(cams), ','.join(names)))
@@ -75,7 +85,7 @@ RUNS+=("terr|$W|--input=5 --camera=2 --car=TERR $SHOTS")
 RUNS+=("ramps|$W|--input=1 --camera=1 --track=tracks/ramp_s.trk $SHOTS")
 RUNS+=("replay|960x720|@replay")
 # the review gallery (game/gallery.gd): shapes with lines, paints, animation
-for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|1280x720|@gallery $shape"); done
+for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|$GALLERY_SIZE|@gallery $shape"); done
 
 # The replay: accelerate, steer, brake, every camera key, dashboard, restart.
 REPLAY="$OUT/replay.txt"
@@ -104,37 +114,35 @@ e 330 1
 end 380
 EOF
 
-xvfb() {  # SIZE: starts an Xvfb display of that size; sets DISPLAY and XPID
-  local fifo d
-  fifo=$(mktemp -u); mkfifo "$fifo"
-  Xvfb -displayfd 3 -screen 0 "${1}x24" -nolisten tcp -noreset 3> "$fifo" > /dev/null 2>&1 &
-  XPID=$!
-  read -r d < "$fifo"; rm -f "$fifo"
-  export DISPLAY=":$d"
-  unset WAYLAND_DISPLAY
+game_run() {  # a run that timed out (124) or crashed (a signal) leaves a marker
+  timeout 300 "$@"
+  local s=$?
+  if [ $s -eq 124 ] || [ $s -gt 128 ]; then touch "$dir/.failed"; fi
 }
 run() {  # one entry of RUNS
   local name size flags names dir i XPID
   IFS='|' read -r name size flags names <<< "$1"
   dir="$OUT/$name"
   rm -rf "$dir"; mkdir -p "$dir"
-  xvfb "$size"
+  xvfb "$size" || return 1
   if [ "${flags%% *}" = "@gallery" ]; then
-    GALLERY_ONLY=${flags#* } timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
+    GALLERY_ONLY=${flags#* } game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
   elif [ "$flags" = "@replay" ]; then
     # Movie Maker records at project.godot's size override: an override.cfg
     # beside the build sets this run's; one already there is put back after
     local cfg; cfg="$(dirname "$BIN")/override.cfg"
+    trap 'rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"' EXIT
     [ -e "$cfg" ] && mv "$cfg" "$cfg.keep"
     printf '[display]\n\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' \
       "${size%x*}" "${size#*x}" > "$cfg"
-    timeout 300 "$BIN" --windowed --resolution "$size" --write-movie "$PWD/$dir/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
+    game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --write-movie "$(cd "$dir" && pwd)/f.png" --fixed-fps 20 -- --data-dir="$DATA" --replay="$REPLAY" > "$OUT/log_$name.txt" 2>&1
     rm -f "$cfg"; [ -e "$cfg.keep" ] && mv "$cfg.keep" "$cfg"
+    trap - EXIT
     rm -f "$dir"/*.wav
   else
     flags=${flags//@/$dir}
     # shellcheck disable=SC2086
-    timeout 300 "$BIN" --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
+    game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --window="$size" --cloud-random=5 $flags --out="$dir" > "$OUT/log_$name.txt" 2>&1
   fi
   kill "$XPID"; wait "$XPID" 2>/dev/null
   if [ -n "$names" ]; then  # cam_NN.png -> the name of what it shows
@@ -145,9 +153,11 @@ run() {  # one entry of RUNS
     done
   fi
 }
-size_ok() {  # every picture of an entry has the expected size and there is at least one
-  local name size f n=0
-  IFS='|' read -r name size _ <<< "$1"
+size_ok() {  # the run ended, the named pictures exist, all have the expected size
+  local name size names f n=0
+  IFS='|' read -r name size _ names <<< "$1"
+  [ -e "$OUT/$name/.failed" ] && return 1
+  for f in ${names//,/ }; do [ -f "$OUT/$name/$f.png" ] || return 1; done
   for f in $(find "$OUT/$name" -name '*.png'); do
     [ -f "$f" ] || return 1
     [ "${f##*/}" = sheet.png ] && continue  # the sequence's contact sheet has its own size
@@ -159,18 +169,14 @@ size_ok() {  # every picture of an entry has the expected size and there is at l
 # ONLY=<regex>: just the runs whose names match
 TODO=()
 for r in "${RUNS[@]}"; do [[ "${r%%|*}" =~ ${ONLY:-.} ]] && TODO+=("$r"); done
-for attempt in 1 2 3 4 5 6; do  # each retry with half as many windows at once, the last three one at a time
-  [ $attempt -gt 1 ] && JOBS=$(( JOBS > 2 ? JOBS / 2 : 1 ))
-  [ $attempt -ge 4 ] && JOBS=1
-  cap_game_threads
-  for r in "${TODO[@]}"; do wait_slot; run "$r" & done
-  wait
-  RETRY=()
-  for r in "${TODO[@]}"; do size_ok "$r" || RETRY+=("$r"); done
-  TODO=("${RETRY[@]}")
-  [ ${#TODO[@]} -eq 0 ] && break
-  echo "wrong size or missing, rendering again: $(for r in "${TODO[@]}"; do echo -n "${r%%|*} "; done)"
-done
+cap_game_threads
+for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && continue; wait_slot; run "$r" & done
+wait
+for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && run "$r"; done  # alone: override.cfg
+FAILED=()
+for r in "${TODO[@]}"; do size_ok "$r" || FAILED+=("$r"); done
+TODO=("${FAILED[@]}")
 for r in "${TODO[@]}"; do echo "FAILED ${r%%|*} (see $OUT/log_${r%%|*}.txt)"; done
 grep -l "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null | sed 's/^/script errors in /'
 echo "$(find "$OUT" -name '*.png' | wc -l) pictures in $OUT"
+[ ${#TODO[@]} -eq 0 ] && ! grep -lq "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null

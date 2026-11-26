@@ -7,6 +7,8 @@ const WIDTH := 320
 const HEIGHT := 200
 ## meter_needle_color = dialog_fnt_colour, 15 in dseg.
 const NEEDLE_COLOR := 15
+const WINDOW_CACHE_MAX := 256
+const REQUIRED := ["dash", "ins1", "ins2", "ins3", "inm1", "inm3", "gbox", "gnab", "gnob", "dot ", "dota", "whl1", "whl2", "whl3"]
 
 var car: CarData
 var shapes := {}
@@ -18,14 +20,14 @@ var view_bottom := HEIGHT
 var _images := {}
 var _bases := {}
 var _windows := {}
-const WINDOW_CACHE_MAX := 256
 var _gear_windows := {}
 var _key := ""
 var image: Image
 
 
-static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboard:
-	var d := Dashboard.new()
+## `into` is a Dashboard, or a subclass of it, to fill in place of a new one.
+static func load_for(dir: String, car_id: String, car_data: CarData, into: Dashboard = null) -> Dashboard:
+	var d := into if into != null else Dashboard.new()
 	d.car = car_data
 	for prefix in ["STDA", "STDB"]:
 		var res := ResFile.load_file(StuntsData.car_file(dir, "%s%s" % [prefix, car_id.to_upper()], ".PVS", ".VSH"))
@@ -33,9 +35,17 @@ static func load_for(dir: String, car_id: String, car_data: CarData) -> Dashboar
 			return null
 		for id in res.chunks:
 			if not id.begins_with("!"):
-				d.shapes[id] = StuntsSprite.parse(res.chunks[id])
-	if not d.shapes.has("dash"):
-		return null
+				var sprite := StuntsSprite.parse(res.chunks[id])
+				if sprite == null:
+					return null
+				d.shapes[id] = sprite
+	for id: String in REQUIRED:
+		if not d.shapes.has(id):
+			return null
+	if car_data.spd_center.y == 0:
+		for digit in 10:
+			if not d.shapes.has("dig%d" % digit):
+				return null
 	d.view_bottom = d.shapes["dash"].pos_y
 	d.roof_height = d.shapes["roof"].height if d.shapes.has("roof") else 0
 	return d
@@ -63,9 +73,11 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 		spd = speed / 0x280
 		if car.spd_num_points <= spd:
 			spd = car.spd_num_points - 1
+		spd = clampi(spd, 0, car.spd_points.size() / 2 - 1)
 	var rev := rpm >> 7
 	if car.rev_num_points <= rev:
 		rev = car.rev_num_points - 1
+	rev = clampi(rev, 0, car.rev_points.size() / 2 - 1)
 	# shown while shifting and 1.5 seconds after (car_fpsmul2)
 	var gear_shown := changing_gear or gear_timer != 0
 	var key := "%d/%d/%d/%d/%s" % [wheel, spd, rev, turn, ("%d,%d" % [knob.x, knob.y]) if gear_shown else "-"]
@@ -131,8 +143,8 @@ func _window(wheel: int, mode: int, spd: int, rev: int) -> Image:
 	if mode == 1:
 		_draw_digits(img, spd)
 	elif mode == 0:
-		WindscreenCrack.line(img, car.spd_center.x, car.spd_center.y, car.spd_points[spd * 2], car.spd_points[spd * 2 + 1], _index_color(NEEDLE_COLOR))
-	WindscreenCrack.line(img, car.rev_center.x, car.rev_center.y, car.rev_points[rev * 2], car.rev_points[rev * 2 + 1], _index_color(NEEDLE_COLOR))
+		PreRenderLine.draw(img, car.spd_center.x, car.spd_center.y, car.spd_points[spd * 2], car.spd_points[spd * 2 + 1], index_color(NEEDLE_COLOR))
+	PreRenderLine.draw(img, car.rev_center.x, car.rev_center.y, car.rev_points[rev * 2], car.rev_points[rev * 2 + 1], index_color(NEEDLE_COLOR))
 	if wheel == 0:
 		_and(img, shapes["inm1"], shapes["inm1"].pos_x, shapes["inm1"].pos_y)
 		_or(img, shapes["ins1"], shapes["ins1"].pos_x, shapes["ins1"].pos_y)
@@ -184,13 +196,8 @@ func _gear_window(knob: Vector2i) -> Image:
 
 ## Where _draw_dot puts the mark for `steering` (+-240).
 func mark_at(steering: int) -> Vector2i:
-	var turn := absi(steering) >> 3
-	var dots := car.steering_dots
-	var at := mini(turn, dots.size() / 2 - 1) * 2
-	var x := dots[at]
-	if steering < 0 and turn != 0:
-		x = (x - ((x - dots[0]) * 2 & 0xFF)) & 0xFF
-	return Vector2i(x, dots[at + 1])
+	var turn := mini(absi(steering) >> 3, car.steering_dots.size() / 2 - 1)
+	return _dot_at(-turn if steering < 0 else turn)
 
 
 ## For plugins: the centre of the circle through the straight and full-turn
@@ -212,13 +219,19 @@ func wheel_centre() -> Vector2:
 
 ## steeringdots for |turn|, mirrored about the straight mark for a left turn
 ## in byte arithmetic, as the original.
-func _draw_dot(img: Image, turn: int) -> void:
+func _dot_at(turn: int) -> Vector2i:
 	var dots := car.steering_dots
 	var at := absi(turn) * 2
 	var x := dots[at]
-	var y := dots[at + 1]
 	if turn < 0:
 		x = (x - ((x - dots[0]) * 2 & 0xFF)) & 0xFF
+	return Vector2i(x, dots[at + 1])
+
+
+func _draw_dot(img: Image, turn: int) -> void:
+	var p := _dot_at(turn)
+	var x := p.x
+	var y := p.y
 	var mask: StuntsSprite = shapes["dota"]
 	var dot: StuntsSprite = shapes["dot "]
 	_and(img, mask, x - mask.anchor_x, y - mask.anchor_y)
@@ -267,10 +280,10 @@ func _image_of(s: StuntsSprite) -> Image:
 
 
 ## LA8 set_pixel truncates r * 255, so aim for the middle of the step.
-static func _index_color(index: int) -> Color:
+static func index_color(index: int) -> Color:
 	return Color((index + 0.5) / 255.0, 0.0, 0.0, 1.0)
 
 
 static func _put(img: Image, x: int, y: int, index: int) -> void:
 	if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
-		img.set_pixel(x, y, _index_color(index))
+		img.set_pixel(x, y, index_color(index))

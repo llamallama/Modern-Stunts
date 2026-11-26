@@ -12,11 +12,16 @@ What the game offers plugins (`PluginHost.FEATURES`). A plugin lists those it ne
 | `lighting` | ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials |
 | `race_frame` | the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a seat view's too; each picture's race time, the cars' wheels, rear and front, their last respawn's tick, the dashboard's steering wheel |
 | `tile_drawings` | the frame's tile_drawings: the original's drawings (node, shape, paint) of a tile's element and overlay, per view |
+| `ground` | the frame's ground: the height of the ground or road under a point, from the original's probe |
 | `track_path` | the frame's path (TrackMap.path: track_setup's path pieces, their tiles and links; TrackMap.guide_points: the computer driver's line through a piece) and each car's piece, next_piece, arrow, going_back the guide point it steers for and its lap (CarSim.path_piece, next_path_piece, arrow, going_back, guide_target, lap) |
 | `view_events` | the camera_changed, race_pause and replay_jump notifications (PluginViews) and the camera_mode filter |
 | `pictures` | ViewRegistry.set_picture: a 2D shape of the game files drawn from an image a whole number of times its size, in the menus' pictures and the race's horizon |
 | `post_process` | ViewRegistry.add_pass: full-screen shader passes over the final picture, in the race, the menus or both, with the original screen's size, scale and place as uniforms |
 | `cameras` | ViewRegistry.add_camera: plugin cameras after the original's four on the camera key |
+| `camera_offset` | the camera_offset filter: a turn and a widening added to each race view's camera after the game placed it |
+| `dashboard_base` | StuntsPlugin.set_dashboard_base: the game's dashboard built as a subclass of the plugin's, in place of a new Dashboard |
+| `camera_fresh` | the frame's fresh: true in a plugin camera's place when it did not draw the picture before |
+| `camera_stand_ins` | add_camera's replaces, replays and dashboard keys: a camera in an original mode's place on the camera key and its F key, a camera left out of replays, and a camera with its own dashboard switch |
 | `sound_backends` | Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button |
 | `plugin_sounds` | SoundRegistry: plugin sound event kinds, listeners and emit; streams (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound |
 | `music` | SoundRegistry.play_music, set_volume and set_paused: streams played as music, over the game's sound while the music is on, paused while it is off; a playing sound's volume changed, or the sound held and let go on |
@@ -41,6 +46,8 @@ What the game offers plugins (`PluginHost.FEATURES`). A plugin lists those it ne
 | `sim` | host.sim (SimRegistry): the sim\_\* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions |
 | `race_options` | options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings |
 | `opponent_driver` | StuntsPlugin.drive_opponent: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; InputRouter.route_source for a controller of its own |
+| `car_menu_frame` | the car_menu_frame hook: the car menu's car, camera and world for plugin nodes, an overlay behind the car, and the shading stage on that car |
+| `drawing_shading` | ViewRegistry.set_shading: GLSL spliced into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT), render layers per kind of drawing, the sky canvas's ground, and the frame's moving drawings, track changes, track drawings, the animated paint and the palette |
 | `race_container` | StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view) |
 | `respawn` | Race.respawn: a car put back at rest at a CarSim.respawn_point it gave earlier, its crash and the race end it began undone; CarSim.respawns holds the race's end while a crashed car waits for it |
 | `sim_queries` | CarSim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities |

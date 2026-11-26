@@ -46,7 +46,8 @@ const KEY_HOME_CODE := 0x4700
 const KEY_END_CODE := 0x4F00
 const KEY_INSERT_CODE := 0x5200
 const KEY_DELETE_CODE := 0x5300
-const KEY_F1_CODE := 0x3B00
+const KEY_PLUS_CODE := 0x2B
+const KEY_MINUS_CODE := 0x2D
 const KEY_SHIFT_F1_CODE := 0x5400
 
 var data_dir := ""
@@ -88,6 +89,7 @@ var _layer_texture: ImageTexture
 ## (copies, as an assigned packed array shares later element writes).
 var _shown_pixels := PackedByteArray()
 var _shown_layer := PackedByteArray()
+var _sent_flags := []
 var _hires_texture: ImageTexture
 var _shown_hires_rev := -1
 ## The 3D picture shown where `video`'s layer is set (null: none).
@@ -111,10 +113,7 @@ func setup(dir: String, game_palette: PackedColorArray) -> void:
 		input = InputRouter.new()
 		add_child(input)
 	font = GameFont.load_file(dir.path_join("FONTDEF.FNT"))
-	var main := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
-	if main != null:
-		_mmou = StuntsSprite.parse(main.chunks["mmou"])
-		_smou = StuntsSprite.parse(main.chunks["smou"])
+	_load_pointer()
 	var back := ColorRect.new()
 	back.color = Color.BLACK
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -161,8 +160,11 @@ func refresh() -> void:
 			_texture.update(_index_image)
 	var mat := _rect.material as ShaderMaterial
 	var show := (_scene != null or _see_through or video.hires != null) and not video.layer.is_empty()
-	mat.set_shader_parameter("has_layer", show)
-	mat.set_shader_parameter("has_scene", _scene != null)
+	var flags := [show, _scene != null]
+	if flags != _sent_flags:
+		mat.set_shader_parameter("has_layer", flags[0])
+		mat.set_shader_parameter("has_scene", flags[1])
+		_sent_flags = flags
 	if show and video.hires != null and video.hires_rev != _shown_hires_rev:
 		_shown_hires_rev = video.hires_rev
 		if _hires_texture == null or _hires_texture.get_size() != Vector2(video.hires.get_size()):
@@ -202,8 +204,9 @@ func set_scene(texture: Texture2D) -> void:
 func _layout() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var px := _pixel()
-	_rect.size = Vector2(320.0 * px.x, 200.0 * px.y)
-	_rect.position = Vector2((view.x - _rect.size.x) / 2.0, 0.0)
+	var shown := ViewRegistry.original_rect(view)
+	_rect.position = shown.position
+	_rect.size = shown.size
 	for c in _covers:
 		var region: Rect2i = c.get_meta("region")
 		c.position = _rect.position + Vector2(region.position) * px
@@ -252,14 +255,13 @@ func pixel_size() -> Vector2:
 
 
 func _pixel() -> Vector2:
-	var vh := get_viewport().get_visible_rect().size.y
-	return Vector2(vh / 240.0, vh / 200.0)
+	return ViewRegistry.original_pixel(get_viewport().get_visible_rect().size)
 
 
 ## One pass of a menu loop: the picture shown, then the next frame.
 func frame() -> void:
 	refresh()
-	await get_tree().process_frame
+	await NextFrame.of(get_tree())
 	# process_frame precedes every _process: the router's frame (devices, hooks)
 	if input != null:
 		input.update(get_process_delta_time())
@@ -282,7 +284,7 @@ func clock_usec() -> int:
 
 
 func _process(delta: float) -> void:
-	_clock_usec += int(delta * 1000000.0)
+	_clock_usec += roundi(delta * 1000000.0)
 
 
 func _input(event: InputEvent) -> void:
@@ -442,6 +444,14 @@ func load_pvs(name: String) -> ResFile:
 	return ResFile.load_file(data_dir.path_join(name.to_upper() + ".PVS"))
 
 
+## SDMAIN.PVS's pointer sprites, when the file has them.
+func _load_pointer() -> void:
+	var main := ResFile.load_file(data_dir.path_join("SDMAIN.PVS"))
+	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
+		_mmou = StuntsSprite.parse(main.chunks["mmou"])
+		_smou = StuntsSprite.parse(main.chunks["smou"])
+
+
 ## The game folder's palette, font and pointer read again once the plugins'
 ## layers are there (GameFiles).
 func reload_files(game_palette: PackedColorArray) -> void:
@@ -449,10 +459,7 @@ func reload_files(game_palette: PackedColorArray) -> void:
 	var f := GameFont.load_file(data_dir.path_join("FONTDEF.FNT"))
 	if f != null:
 		font = f
-	var main := ResFile.load_file(data_dir.path_join("SDMAIN.PVS"))
-	if main != null and main.chunks.has("mmou") and main.chunks.has("smou"):
-		_mmou = StuntsSprite.parse(main.chunks["mmou"])
-		_smou = StuntsSprite.parse(main.chunks["smou"])
+	_load_pointer()
 	(_rect.material as ShaderMaterial).set_shader_parameter("palette_tex", _palette_texture())
 	_pointer.texture = _pointer_texture()
 
@@ -465,7 +472,12 @@ func _palette_texture() -> ImageTexture:
 
 
 func _pointer_texture() -> ImageTexture:
-	if _mmou == null:
+	var img := _pointer_image()
+	return ImageTexture.create_from_image(img) if img != null else null
+
+
+func _pointer_image() -> Image:
+	if _mmou == null or _smou == null or _smou.pixels.size() < _mmou.pixels.size():
 		return null
 	var img := Image.create(_mmou.width, _mmou.height, false, Image.FORMAT_RGBA8)
 	for py in _mmou.height:
@@ -473,4 +485,24 @@ func _pointer_texture() -> ImageTexture:
 			var i := py * _mmou.width + px
 			if _mmou.pixels[i] == 0:
 				img.set_pixel(px, py, palette[_smou.pixels[i]])
-	return ImageTexture.create_from_image(img)
+	return img
+
+
+## The screen as the original draws it, 320x200, with the pointer when shown.
+func raw_frame() -> Image:
+	var frame := video.to_image(palette)
+	var pointer := _pointer_image()
+	if pointer != null and kbormouse and not pointer_hidden:
+		frame.convert(Image.FORMAT_RGBA8)
+		frame.blend_rect(pointer, Rect2i(Vector2i.ZERO, pointer.get_size()), Vector2i(mouse_x, mouse_y))
+		frame.convert(Image.FORMAT_RGB8)
+	return frame
+
+
+## Runs `fn` with the menu's key groups set to `groups`, then restores them.
+static func with_groups(screen: MenuScreen, groups: PackedStringArray, fn: Callable) -> Variant:
+	var saved := screen.input.menu_groups
+	screen.input.menu_groups = groups
+	var result: Variant = await fn.call()
+	screen.input.menu_groups = saved
+	return result

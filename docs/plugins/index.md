@@ -71,14 +71,16 @@ The plugins shipped with the game are in `game/plugins/` and use the same API:
 | Plugin | Uses |
 |---|---|
 | `split_screen` | The opponent driver, a race container, seat views, binding pages |
-| `boost` | Sim routines, overlays, a post-process pass, a dashboard wrap, rumble |
+| `boost` | Sim routines, overlays, a post-process pass, the camera offset, a dashboard base, rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, per-car engine and brake scales, the `race_input` filter, `takes_over` |
 | `wide_dash` | Overlays, Display Options entries |
 | `minimap` | Overlays per seat view, the frame's path, options |
-| `quiet_intro` | A game file patched from code, the menu song hook |
+| `quiet_intro` | A game file patched from code, with the menu song played again |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
 | `path_indicator` | The frame's path and progress, a tile's drawings, plugin nodes in the race's scene |
+| `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches, and the frame's ground |
 | `respawner` | Sim hooks, plugin actions in the race, respawning, the path and progress |
+| `shadows` | A shading stage, depth cameras on render layers, global uniforms, both seat views |
 
 ## Where plugins live
 
@@ -105,6 +107,11 @@ archive, and lists it as broken, in these cases:
   archive.
 - The game cannot read or mount it.
 - It has no `plugins/<folder>/plugin.cfg`.
+- It holds an entry outside `plugins/<folder>/`, other than a `README` or `LICENSE` file at its root
+  (no extension, `.txt` or `.md`), a root `__MACOSX/` folder with its contents, or a `.DS_Store`
+  file.
+- It has an odd path (backslash, empty, `.` or `..` part), a name that is both a folder and a file,
+  or two folders that differ only in case.
 
 The game mounts an archive whether its plugins are on or off. The archive stays mounted, because
 Godot cannot unmount it.

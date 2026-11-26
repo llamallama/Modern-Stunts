@@ -2,11 +2,19 @@ extends Control
 ## One view's minimap: the TrackShape in a corner, the cars' arrows, and the
 ## next path piece flashing while the car is lost, with option assist on.
 
+## Design choices: the gap to the view's edge, the inner pad in pixels, and
+## the tiles across a turning map.
 const MARGIN := 0.02
 const PAD := 4.0
-const WINDOW := 14.0  # tiles across a turning map
+const WINDOW := 14.0
+## The track's size in tiles; track_shape.gd keeps the same value.
 const TILES := 30.0
-## Seconds: a crash, or driving off the path, before the next tile shows.
+## Design choice, in pixels: the off-screen arrow's tip, back and half width.
+const CHEVRON_TIP := 4.0
+const CHEVRON_BACK := 5.0
+const CHEVRON_HALF_WIDTH := 5.0
+## Design choice, in seconds: a crash, or driving off the path, before the
+## next tile shows.
 const CRASH_DELAY := 1.5
 const OFF_GRACE := 0.75
 
@@ -21,6 +29,10 @@ var _goal := {}
 var _crash_at := -1.0
 var _off_for := 0.0
 var _last_time := -1.0
+var _respawned: Variant = null
+## Tile -> how many path pieces cover it, for the path it was counted on.
+var _cover := {}
+var _cover_path: Array = []
 var _flying := false
 
 
@@ -33,7 +45,12 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 	_frame = frame
 	_shape = shape
 	_options = options
-	_track_lost(frame["cars"][frame["followed"]], float(frame["time"]))
+	var t := float(frame["time"])
+	if t < _last_time:
+		_reset_lost()
+	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
+	_last_time = t
+	_track_lost(frame["cars"][frame["followed"]], t, dt)
 	var area := (get_parent() as Control).size
 	var side := roundf(float(options["size"]) / 100.0 * minf(area.x, area.y))
 	var gap := roundf(MARGIN * minf(area.x, area.y))
@@ -125,31 +142,45 @@ func _arrow(view: Transform2D, at: Vector2, f: Vector2, length: float, color: Co
 func _chevron(at: Vector2, color: Color) -> void:
 	var centre := size / 2
 	var dir := (at - centre).normalized()
-	var half := size / 2 - Vector2(PAD + 5, PAD + 5)
+	var half := size / 2 - Vector2(PAD + CHEVRON_BACK, PAD + CHEVRON_BACK)
 	var scale := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
 	var tip := centre + dir * scale
-	var side := dir.orthogonal() * 5.0
-	var points := PackedVector2Array([tip + dir * 4.0, tip - dir * 5.0 + side, tip - dir * 5.0 - side])
+	var side := dir.orthogonal() * CHEVRON_HALF_WIDTH
+	var points := PackedVector2Array([tip + dir * CHEVRON_TIP, tip - dir * CHEVRON_BACK + side, tip - dir * CHEVRON_BACK - side])
 	draw_colored_polygon(points, Color(color, 1.0))
 
 
-## The path indicator's rule for being lost, for the followed car `me`.
-func _track_lost(me: Dictionary, t: float) -> void:
-	if t < _last_time:
-		_lost = false
-		_crash_at = -1.0
-		_off_for = 0.0
-	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
-	_last_time = t
+## Back to not lost, as the path indicator's reset.
+func _reset_lost() -> void:
+	_lost = false
+	_from = -1
+	_goal = {}
+	_crash_at = -1.0
+	_off_for = 0.0
+
+
+## The path indicator's rule for being lost, for the followed car `me`, `dt`
+## seconds after the last frame.
+func _track_lost(me: Dictionary, t: float, dt: float) -> void:
 	var path: Array = _frame["path"]
 	var piece: int = me["piece"]
 	if piece < 0 or piece >= path.size() or me["crash"] == 3:
-		_lost = false
+		_reset_lost()
 		return
+	if not is_same(path, _cover_path):
+		_cover_path = path
+		_cover = _count_cover(path)
 	var goal := {}
 	for key in ["next", "fork"]:
-		if int(path[piece][key]) >= 0:
-			goal[int(path[piece][key])] = true
+		var n := int(path[piece][key])
+		if n < 0:
+			continue
+		goal[n] = true
+		if _crossing(path, n) and int(path[n]["next"]) >= 0:
+			goal[int(path[n]["next"])] = true  # the piece past a crossing
+	if me["respawned"] != _respawned:  # a respawn ends being lost
+		_respawned = me["respawned"]
+		_reset_lost()
 	var body: Vector3 = me["body"]
 	var here := Vector2i(floori(body.x) >> 10, floori(body.z) >> 10)
 	var on_path: bool = (path[piece]["tiles"] as Rect2i).has_point(here)
@@ -177,9 +208,29 @@ func _track_lost(me: Dictionary, t: float) -> void:
 		_lost = true
 
 
+## Tile -> the number of path pieces on it: roads cross or meet where it is 2+.
+static func _count_cover(path: Array) -> Dictionary:
+	var cover := {}
+	for e: Dictionary in path:
+		var r: Rect2i = e["tiles"]
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				cover[y * 64 + x] = cover.get(y * 64 + x, 0) + 1
+	return cover
+
+
+func _crossing(path: Array, n: int) -> bool:
+	var r: Rect2i = path[n]["tiles"]
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if _cover.get(y * 64 + x, 0) > 1:
+				return true
+	return false
+
+
 ## Original units (x east, Z north) to tile units (y south).
 static func _tile_pos(body: Vector3) -> Vector2:
-	return Vector2(body.x / 1024.0, 30.0 - body.z / 1024.0)
+	return Vector2(body.x / 1024.0, TILES - body.z / 1024.0)
 
 
 ## The car's facing on the map: heading 0 is north, a quarter turn is east.

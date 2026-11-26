@@ -22,12 +22,23 @@ var _paint := -1
 var _facing := -1
 var _fx := 0
 var _fy := 0
+var _host: PluginHost
+var _palette := PackedColorArray()
+## Plugin nodes in the car's world, and the plugins' Control behind the car;
+## both made the first time a plugin's car_menu_frame runs.
+var _plugin_root: Node3D
+var _overlay: Control
 
 
-func _init(screen: MenuScreen, data: StuntsData) -> void:
+func _init(screen: MenuScreen, data: StuntsData, host: PluginHost = null) -> void:
+	_host = host
+	_palette = data.palette
 	_meshes = ViewRegistry.renderer("shape_mesh", data) as ShapeMesh
-	_fx = _focal(36, 160)
-	_fy = _focal(17, CENTRE_ROW)
+	if ViewRegistry.current != null:
+		ViewRegistry.current.shading_changed.connect(_apply_shading)
+		_apply_shading()
+	_fx = focal(36, 160)
+	_fy = focal(17, CENTRE_ROW)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -55,6 +66,7 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 	_root.add_child(_wheels)
 	_lines = MeshInstance3D.new()
 	_root.add_child(_lines)
+	ViewRegistry.put_on_layer(_root, ViewRegistry.LAYER_CAR)
 	screen.add_child(viewport)
 	rect = TextureRect.new()
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -68,26 +80,38 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 
 
 ## set_projection's focal length, half * cot(a), a = ((deg << 11) / 360) >> 1.
-static func _focal(deg: int, half: int) -> int:
+static func focal(deg: int, half: int) -> int:
 	var a := ((deg << 11) / 360) >> 1
 	return (half * BtoVm.cos_fast(a)) / BtoVm.sin_fast(a)
 
 
-## Viewport size and frustum: rows 0-95 at window height; the aspect undoes
-## the car shaders' x stretch (ShapeMesh.H_STRETCH) for projectiondata9 columns.
-func layout(screen: MenuScreen) -> void:
-	var px := screen.pixel_size()
-	var h := maxi(1, roundi(CLIP_ROWS * px.y))
-	var aspect := 1.91878 * 160.0 / _fx
-	viewport.size = Vector2i(maxi(1, roundi(h * aspect)), h)
-	var top := float(CENTRE_ROW) / _fy
-	var bottom := float(CENTRE_ROW - CLIP_ROWS) / _fy
+## Fits `viewport` and `camera` to `rows` of the picture; false if they fit.
+## The aspect undoes the car shaders' x stretch (ShapeMesh.H_STRETCH).
+static func fit_view(viewport: SubViewport, camera: Camera3D, px: Vector2, rows: int, fx: int, fy: int, centre_row: int) -> bool:
+	var h := maxi(1, roundi(rows * px.y))
+	var aspect := ShapeMesh.STRETCH * 160.0 / fx
+	var size := Vector2i(maxi(1, roundi(h * aspect)), h)
+	if viewport.size == size and camera.projection == Camera3D.PROJECTION_FRUSTUM:
+		return false
+	viewport.size = size
+	var top := float(centre_row) / fy
+	var bottom := float(centre_row - rows) / fy
 	camera.projection = Camera3D.PROJECTION_FRUSTUM
 	camera.set_frustum((top - bottom) * camera.near, Vector2(0.0, (top + bottom) * 0.5 * camera.near), camera.near, camera.far)
-	# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
-	_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
+	return true
+
+
+## Rows 0-95 at window height, then the car's picture over them.
+func layout(screen: MenuScreen) -> void:
+	var px := screen.pixel_size()
+	if fit_view(viewport, camera, px, CLIP_ROWS, _fx, _fy, CENTRE_ROW):
+		# lines one original pixel thick in the stretched 320 x CLIP_ROWS picture
+		_meshes.set_car_line_div(Vector2(320.0 * viewport.size.y / viewport.size.x, CLIP_ROWS))
 	rect.position = screen.to_screen(Vector2.ZERO)
 	rect.size = Vector2(320.0 * px.x, CLIP_ROWS * px.y)
+	if _overlay != null:
+		_overlay.position = rect.position
+		_overlay.size = rect.size
 
 
 ## The car to show (a new shape or paint rebuilds the meshes).
@@ -96,7 +120,7 @@ func set_car(shape: StuntsShape, paint: int) -> void:
 		return
 	_shape = shape
 	_paint = paint
-	_body.mesh = _meshes.build_with_backlight(shape, paint, 0x2D)
+	_body.mesh = _meshes.build_with_backlight(shape, paint, CarMenu.BACKLIGHTS)
 	_lines.mesh = _meshes.build_lines(shape, paint)
 	_facing = -1
 
@@ -110,8 +134,37 @@ func set_rotation(rotation: int) -> void:
 	if facing != _facing:
 		_facing = facing
 		_meshes.update_wheels(_wheel_mesh, _shape, _paint, facing)
+	if _host != null and _host.joined("car_menu_frame"):
+		_host.call_hook("car_menu_frame", [_frame()])
+
+
+## The car_menu_frame hook's read-only frame.
+func _frame() -> Dictionary:
+	if _plugin_root == null:
+		_plugin_root = Node3D.new()
+		viewport.add_child(_plugin_root)
+		_overlay = Control.new()
+		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay.z_index = rect.z_index
+		_overlay.position = rect.position
+		_overlay.size = rect.size
+		rect.add_sibling(_overlay)
+		# behind the car's picture: same z, earlier in the tree
+		rect.get_parent().move_child(_overlay, rect.get_index())
+	var frame := {"root": _plugin_root, "camera": camera, "car": _root, "overlay": _overlay, "seat": ViewRegistry.MENU_VIEW, "palette": _palette}
+	frame.make_read_only()
+	return frame
+
+
+## The plugins' shading stage on the car (ViewRegistry.shading).
+func _apply_shading() -> void:
+	_meshes.set_shading(ViewRegistry.current.shading, ViewRegistry.MENU_VIEW)
 
 
 func free_nodes() -> void:
+	if ViewRegistry.current != null and ViewRegistry.current.shading_changed.is_connected(_apply_shading):
+		ViewRegistry.current.shading_changed.disconnect(_apply_shading)
+	if _overlay != null:
+		_overlay.queue_free()
 	rect.queue_free()
 	viewport.queue_free()

@@ -5,6 +5,8 @@ extends RefCounted
 
 const PATH := "user://settings.cfg"
 const CARDS := ["ad", "mt"]
+const MAX_WINDOW := 16384
+const MAX_BINDINGS := 64
 const WINDOW_MODES := ["maximized", "windowed", "fullscreen"]
 
 var path := PATH
@@ -16,8 +18,19 @@ var _no_save := false
 func load_file() -> void:
 	if path.is_empty():
 		return
-	var err := _cfg.load(path)
-	if err == OK or err == ERR_FILE_NOT_FOUND:
+	if DirAccess.dir_exists_absolute(path):
+		_no_save = true
+		push_warning("%s is a folder, not a settings file: the default settings, not saved." % path)
+		return
+	if not FileAccess.file_exists(path):
+		return
+	# ConfigFile.load would build Objects from the file's values
+	var why: Array[String] = []
+	var parsed: Variant = SettingsText.load(path, why)
+	if parsed is Dictionary:
+		for section: String in parsed:
+			for key: String in parsed[section]:
+				_cfg.set_value(section, key, parsed[section][key])
 		return
 	_cfg = ConfigFile.new()
 	var aside := path + ".bad"
@@ -27,17 +40,25 @@ func load_file() -> void:
 		aside = "%s.bad.%d" % [path, n]
 	var moved := DirAccess.rename_absolute(path, aside)
 	if moved == OK:
-		push_warning("%s could not be read (error %d): kept as %s; the default settings." % [path, err, aside])
+		push_warning("%s %s: kept as %s; the default settings." % [path, why[0], aside])
 	else:
 		_no_save = true
-		push_warning("%s could not be read (error %d) nor renamed (error %d): the default settings, not saved." % [path, err, moved])
+		push_warning("%s %s and cannot be renamed (error %d): the default settings, not saved." % [path, why[0], moved])
 
 
+## Written beside it, then renamed over it: a crash mid-write keeps the old file.
 func save() -> void:
 	if path.is_empty() or _no_save:
 		return
-	var err := _cfg.save(path)
+	var temp := path + ".tmp"
+	if SafeWrite.is_link(temp):
+		push_warning("%s is a symbolic link: not written." % temp)
+		return
+	var err := _cfg.save(temp)
+	if err == OK:
+		err = DirAccess.rename_absolute(temp, path)
 	if err != OK:
+		DirAccess.remove_absolute(temp)
 		push_warning("%s could not be written (error %d)." % [path, err])
 
 
@@ -72,6 +93,16 @@ func set_sound_card(card: String) -> void:
 	_put("sound", "card", card)
 
 
+## [graphics] fps_counter: 1 on, 0 off; off when missing or not a number.
+func fps_counter() -> bool:
+	var v: Variant = _cfg.get_value("graphics", "fps_counter", 0)
+	return (v is int or v is float or v is bool) and int(v) != 0
+
+
+func set_fps_counter(on: bool) -> void:
+	_put("graphics", "fps_counter", 1 if on else 0)
+
+
 func window_mode() -> String:
 	var mode := str(_cfg.get_value("window", "mode", "maximized")).to_lower()
 	return mode if mode in WINDOW_MODES else "maximized"
@@ -80,7 +111,9 @@ func window_mode() -> String:
 ## (0, 0) when none was kept.
 func window_size() -> Vector2i:
 	var size: Variant = _cfg.get_value("window", "size", Vector2i.ZERO)
-	return size if size is Vector2i else Vector2i.ZERO
+	if not size is Vector2i or size.x < 1 or size.y < 1 or size.x > MAX_WINDOW or size.y > MAX_WINDOW:
+		return Vector2i.ZERO
+	return size
 
 
 func set_window(mode: String, size: Vector2i) -> void:
@@ -92,9 +125,22 @@ func set_window(mode: String, size: Vector2i) -> void:
 	save()
 
 
-## A PackedStringArray, null when the action has its defaults.
+## A PackedStringArray, null when the action has its defaults (or a value of
+## another type was saved).
 func input_bindings(action: String) -> Variant:
-	return _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
+	var v: Variant = _cfg.get_value("input", action) if _cfg.has_section_key("input", action) else null
+	if not (v is Array or v is PackedStringArray):
+		return null
+	return PackedStringArray(_strings(v))
+
+
+## The String entries of `list`, up to MAX_BINDINGS.
+static func _strings(list: Variant) -> Array:
+	var out := []
+	for k in list:
+		if k is String and out.size() < MAX_BINDINGS:
+			out.append(k)
+	return out
 
 
 ## null forgets them (the defaults again).
@@ -124,6 +170,26 @@ func has_value(section: String, key: String) -> bool:
 ## [controllers]: bindings, rumble, rumble_off, lights.
 func controller_value(key: String, default: Variant = null) -> Variant:
 	return _cfg.get_value("controllers", key, default)
+
+
+## A bool setting, `default` when another type was saved.
+func controller_flag(key: String, default: bool) -> bool:
+	var v: Variant = _cfg.get_value("controllers", key, default)
+	return v if v is bool else default
+
+
+## The saved bindings: {action: Array of Strings}, what is not that left out.
+func controller_bindings() -> Dictionary:
+	var out := {}
+	var saved: Variant = _cfg.get_value("controllers", "bindings", {})
+	if not saved is Dictionary:
+		return out
+	for action: Variant in saved:
+		var list: Variant = saved[action]
+		if not (action is String and (list is Array or list is PackedStringArray)):
+			continue
+		out[action] = _strings(list)
+	return out
 
 
 func set_controller_value(key: String, value: Variant) -> void:

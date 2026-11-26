@@ -115,6 +115,15 @@ const WALLS_CARS := {
 ## The groups, in the order of the tick.
 const GROUPS := {"speed_steer_grip": SPEED_STEER_GRIP, "crash_finish": CRASH_FINISH, "wheels_planes": WHEELS_PLANES, "walls_cars": WALLS_CARS}
 
+## A number spec key's types.
+const _NUMBER := [TYPE_INT, TYPE_FLOAT]
+## An entity kind's spec keys and types (PluginHost.warn_spec warns otherwise).
+const ENTITY_KEYS := {"radius": _NUMBER, "damage": _NUMBER, "ttl": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
+	"ignore_owner": _NUMBER, "tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
+## An attachment kind's spec keys and types.
+const ATTACHMENT_KEYS := {"mount": [TYPE_VECTOR3I, TYPE_VECTOR3], "radius": _NUMBER, "damage": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
+	"tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
+
 var host: PluginHost
 ## Routine -> [[order, sequence, Callable, owner, replace], ...], sorted.
 var _layers := {}
@@ -165,16 +174,16 @@ func _join(routine_name: String, fn: Callable, order: int, owner: String, is_rep
 	owner = PluginHost.owner_or(owner)
 	var entry := routine(routine_name)
 	if entry.is_empty():
-		push_warning("%sno sim routine named \"%s\"; not joined." % [_tag(owner), routine_name])
+		push_warning("%sno sim routine named \"%s\"; not joined." % [PluginHost.tag(owner), routine_name])
 		return false
 	if not entry["wired"]:
-		push_warning("%ssim routine %s is not wired yet (group %s): it runs the original." % [_tag(owner), routine_name, entry["group"]])
+		push_warning("%ssim routine %s is not wired yet (group %s): it runs the original." % [PluginHost.tag(owner), routine_name, entry["group"]])
 	var layers: Array = _layers.get(routine_name, []).duplicate()
 	layers.append([order, _sequence, fn, owner, is_replace])
 	_sequence += 1
 	layers.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	_layers[routine_name] = layers
-	_mark(owner, "%s the %s routine" % ["replaces" if is_replace else "wraps", routine_name])
+	_mark(owner, "%s the %s routine" % ["replaces" if is_replace else "wraps", routine_name], true)
 	return true
 
 
@@ -232,7 +241,7 @@ func resolve(routine_name: String) -> Callable:
 		var layer: Array = layers[i]
 		if layer[4]:
 			if i > 0:
-				push_warning("%sreplaces sim routine %s over %d layer(s) below it, which no longer run." % [_tag(layer[3]), routine_name, i])
+				push_warning("%sreplaces sim routine %s over %d layer(s) below it, which no longer run." % [PluginHost.tag(layer[3]), routine_name, i])
 			fn = layer[2]
 		else:
 			fn = (layer[2] as Callable).bind(fn)
@@ -257,18 +266,10 @@ func add_attachment_kind(kind: String, spec: Dictionary, owner := "") -> bool:
 	return _add_kind(attachment_kinds, "attachment", kind, spec, owner)
 
 
-## The kinds' spec keys and types (PluginHost.warn_spec warns otherwise).
-const _NUMBER := [TYPE_INT, TYPE_FLOAT]
-const ENTITY_KEYS := {"radius": _NUMBER, "damage": _NUMBER, "ttl": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
-	"ignore_owner": _NUMBER, "tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
-const ATTACHMENT_KEYS := {"mount": [TYPE_VECTOR3I, TYPE_VECTOR3], "radius": _NUMBER, "damage": _NUMBER, "once": [TYPE_BOOL, TYPE_INT],
-	"tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
-
-
 func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, owner: String) -> bool:
 	owner = PluginHost.owner_or(owner)
 	if kind.is_empty() or table.has(kind):
-		push_warning("%s%s kind %s %s; not added." % [_tag(owner), what, kind, "is taken" if not kind.is_empty() else "has no name"])
+		push_warning("%s%s kind %s %s; not added." % [PluginHost.tag(owner), what, kind, "is taken" if not kind.is_empty() else "has no name"])
 		return false
 	PluginHost.warn_spec(spec, ENTITY_KEYS if what == "entity" else ATTACHMENT_KEYS, "%s kind %s" % [what, kind], owner)
 	var entry := spec.duplicate()
@@ -293,7 +294,7 @@ func register_state(object: Object, owner := "") -> void:
 func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not opponent_driver.is_empty() and opponent_driver["owner"] != owner:
-		push_warning("%sthe opponent's car is driven by %s already; not taken." % [_tag(owner), opponent_driver["owner"]])
+		push_warning("%sthe opponent's car is driven by %s already; not taken." % [PluginHost.tag(owner), opponent_driver["owner"]])
 		return false
 	opponent_driver = {"fn": fn, "owner": owner, "entry": entry}
 	_mark(owner, "drives the opponent's car")
@@ -352,7 +353,10 @@ func filter_car(data: CarData, car_id: String, role: String) -> CarData:
 		if out is CarData:
 			data = out
 		elif out != null:
-			push_warning("%scar_data: returned %s, not a CarData; passed over." % [_tag(entry[1]), type_string(typeof(out))])
+			push_warning("%scar_data: returned %s, not a CarData; passed over." % [PluginHost.tag(entry[1]), type_string(typeof(out))])
+		if data.mass == 0:
+			push_warning("%scar_data: mass 0 for car %s; set to 1." % [PluginHost.tag(entry[1]), car_id])
+			data.mass = 1
 		if data.fingerprint() != before:
 			_mark(entry[1], "changes the values of car %s" % car_id)
 	return data
@@ -366,13 +370,9 @@ func clear() -> void:
 	opponent_driver = {}
 
 
-func _mark(owner: String, why: String) -> void:
+func _mark(owner: String, why: String, from_layer := false) -> void:
 	if host != null and owner != "":
-		host.mark_sim(owner, why)
-
-
-static func _tag(owner: String) -> String:
-	return "[%s] " % owner if owner != "" else ""
+		host.mark_sim(owner, why, from_layer)
 
 
 # --- speed_steer_grip defaults ---

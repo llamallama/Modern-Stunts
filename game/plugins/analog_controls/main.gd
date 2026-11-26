@@ -14,15 +14,22 @@ const BRAKE := ["analog_controls.brake", "analog_controls.brake2"]
 const STICK_ZONE := ["stick_dead_zone", "stick_dead_zone2"]
 const TRIGGER_ZONE := ["trigger_dead_zone", "trigger_dead_zone2"]
 
+## Action -> the action that mirrors it, as of InputRouter.revision _mirrors_at.
+var _mirrors := {}
+var _mirrors_at := -1
+
 
 func _plugin_loaded() -> void:
 	wrap_routine("upd_statef20_from_steer_input", _analog_steer)
 	wrap_routine("update_car_speed", _pedals)
 	add_hook("race_input", _race_input)
 	for player in 2:
-		game.input.add_tick_value(STEER[player], STEER_BITS, info.id)
-		game.input.add_tick_value(THROTTLE[player], PEDAL_BITS, info.id)
-		game.input.add_tick_value(BRAKE[player], PEDAL_BITS, info.id)
+		var added := game.input.add_tick_value(STEER[player], STEER_BITS, info.id)
+		added = game.input.add_tick_value(THROTTLE[player], PEDAL_BITS, info.id) and added
+		added = game.input.add_tick_value(BRAKE[player], PEDAL_BITS, info.id) and added
+		if not added:
+			fail("a tick value name is taken or the plugin bits are used up")
+			return
 
 
 ## Each player's dead zones on their Controls page (Menus.controls' "player").
@@ -37,12 +44,17 @@ func _add_zone(menus: Menus, player: int, option: String, what: String, part: St
 		"label": func() -> String: return "%s dead zone: %d%%" % [what, dead_zone(option)],
 		"greyed": func() -> bool: return not get_option(part),
 		"run": func(_menu: ControlsMenu, _config: Dictionary) -> Variant:
-			set_option(option, (dead_zone(option) + 5) % 55)
+			var spec := info.option_spec(option)
+			var low := int(spec.get("min", 0))
+			var step := int(spec.get("step", 5))
+			var span := int(spec.get("max", 50)) - low + step
+			set_option(option, low + (dead_zone(option) - low + step) % span)
 			return null})
 
 
 func dead_zone(option: String) -> int:
-	return clampi(int(get_option(option)), 0, 50)
+	var spec := info.option_spec(option)
+	return clampi(int(get_option(option)), int(spec.get("min", 0)), int(spec.get("max", 50)))
 
 
 ## Tick values: steering 128 + the stick (-127 to 127), each pedal how far down
@@ -81,13 +93,17 @@ func _pedal_value(pads: Controllers, action: String, option: String) -> int:
 
 
 ## Player 1's `action`, or player 2's copy of it; "" for none.
-static func _action(input: InputRouter, action: String, player: int) -> String:
+func _action(input: InputRouter, action: String, player: int) -> String:
 	if player == 0:
 		return action
-	for a: String in input.order:
-		if str(input.actions[a].get("mirrors", "")) == action:
-			return a
-	return ""
+	if input.revision != _mirrors_at:
+		_mirrors.clear()
+		for a: String in input.order:
+			var of := str(input.actions[a].get("mirrors", ""))
+			if of != "" and not _mirrors.has(of):
+				_mirrors[of] = a
+		_mirrors_at = input.revision
+	return _mirrors.get(action, "")
 
 
 ## A pedal pressed too lightly to hold its action still starts a waiting race.
@@ -111,23 +127,21 @@ func _tick_value(names: Array, width: int, car: CarSim) -> int:
 	return game.input.tick_value(names[1 if car.is_opponent else 0], width, car.state.plugin_bits)
 
 
-## Steps the wheel to the target as a held key does (SteerTable, x4 across the
-## centre, same clamps); no stick leaves the tick to the original.
+## Steps the wheel to the target as a held key does (CarSim.steer_pull and
+## steer_clamp); no stick leaves the tick to the original.
 func _analog_steer(car: CarSim, steer: int, original: Callable) -> void:
 	var raw := _tick_value(STEER, STEER_BITS, car) if _human(car) else 0
 	if raw == 0 or raw == 128:
 		original.call(car, steer)
 		return
-	var target := (raw - 128) * 0xF0 / 127
+	_steer_toward(car, (raw - 128) * 0xF0 / 127)
+
+
+static func _steer_toward(car: CarSim, target: int) -> void:
 	var di := car.steering_angle
 	if di == target:
 		return
-	var ten := car.state.fps == 10
-	var table: Array[int] = SteerTable.TABLE_10 if ten else SteerTable.TABLE
-	var si: int = table[((car.speed2 >> 10) & 0xFC) + (1 if target > di else 2)]
-	if (si > 0 and di < -1) or (si < 0 and di > 1):
-		si <<= 2
-	si = clampi(si, -0xA0, 0xA0) if ten else clampi(si, -0x50, 0x50)
+	var si := car.steer_clamp(car.steer_pull(1 if target > di else 2))
 	di = mini(di + si, target) if si > 0 else maxi(di + si, target)
 	car.steering_angle = clampi(di, -0xF0, 0xF0)
 

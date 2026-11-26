@@ -114,8 +114,7 @@ var replay_play_at_once := false
 ## play_pending plays it.
 var replay_after_race: ReplayFile = null
 ## mouse_timer_sprite_unk's state (word_45D1C, word_45D06).
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 
 
 func _init(menu_screen: MenuScreen, owner: Game) -> void:
@@ -125,14 +124,26 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
 			await menu.edit(PlayerBindings.new(game.input, game.controllers))
 			return null})
-	for i in BUTTONS_X1.size():
-		main_areas.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+	main_areas.append_array(default_areas())
+
+
+const MAX_DESCRIPTION := 2048
 
 
 ## locate_text_res: text resource "e" + id of `res`.
 static func text(res: ResFile, id: String) -> String:
+	if res == null:
+		return ""
 	var bytes: PackedByteArray = res.chunks.get("e" + id, PackedByteArray())
 	return bytes.get_string_from_ascii()
+
+
+## The lines of a description: the texts ended by "]" (text after the last
+## "]" is never drawn). The first MAX_DESCRIPTION characters count.
+static func bracket_lines(description: String) -> PackedStringArray:
+	var parts := description.left(MAX_DESCRIPTION).split("]")
+	parts.remove_at(parts.size() - 1)
+	return parts
 
 
 ## ported_stuntsmain_'s loop from _do_intro on. Returns when the player quits.
@@ -198,15 +209,11 @@ func audio_unload() -> void:
 	if game.sound == null:
 		return
 	game.sound.stop_song()
-	# the fade takes ~1.5 s of the sound's own timer; without audio output to
-	# move it on, the rest passes at once after 3 seconds of frames
-	var waited := 0.0
+	# the fade takes ~1.5 s of the sound's own timer; the frame clock moves it
+	# on when no audio output does
 	while game.sound.busy():
-		if waited > 3.0:
-			game.sound.finish_waits()
-			break
 		await screen.frame()
-		waited += screen.get_process_delta_time()
+		game.sound.advance_timer_if_idle(screen.get_process_delta_time())
 
 
 ## is_audioloaded.
@@ -219,13 +226,18 @@ func exit_to_dos() -> void:
 	quitting = true
 
 
+## `entry` into `list` before the entry with id `before`, else at the end.
+static func _insert_before(list: Array, entry: Dictionary, before: String) -> void:
+	for i in list.size():
+		if before != "" and list[i]["id"] == before:
+			list.insert(i, entry)
+			return
+	list.append(entry)
+
+
 ## `entry` into options_buttons before id `before` (else at the end).
 func add_option(entry: Dictionary, before := "") -> void:
-	for i in options_buttons.size():
-		if before != "" and options_buttons[i]["id"] == before:
-			options_buttons.insert(i, entry)
-			return
-	options_buttons.append(entry)
+	_insert_before(options_buttons, entry, before)
 
 
 ## A plugin's button: not mop's, the sound card's, Game's Extras ("core") or
@@ -282,29 +294,26 @@ func extras_entries() -> Array[Dictionary]:
 
 ## `entry` into display_options before id `before` (else at the end).
 func add_display_option(entry: Dictionary, before := "") -> void:
-	for i in display_options.size():
-		if before != "" and display_options[i]["id"] == before:
-			display_options.insert(i, entry)
-			return
-	display_options.append(entry)
+	_insert_before(display_options, entry, before)
 
 
 ## `entry` into extras before id `before` (else at the end).
 func add_extra(entry: Dictionary, before := "") -> void:
-	for i in extras.size():
-		if before != "" and extras[i]["id"] == before:
-			extras.insert(i, entry)
-			return
-	extras.append(entry)
+	_insert_before(extras, entry, before)
 
 
 ## `entry` into controls before id `before` (else at the end).
 func add_control(entry: Dictionary, before := "") -> void:
-	for i in controls.size():
-		if before != "" and controls[i]["id"] == before:
-			controls.insert(i, entry)
-			return
-	controls.append(entry)
+	_insert_before(controls, entry, before)
+
+
+## An entry greyed: with no run Callable when `needs_run`, else as its
+## "greyed" says.
+func entry_greyed(entry: Dictionary, needs_run := true) -> bool:
+	if needs_run and not (entry.get("run") is Callable):
+		return true
+	var greyed: Variant = entry.get("greyed", false)
+	return bool(entry_call(entry, "greyed")) if greyed is Callable else bool(greyed)
 
 
 ## Field `key` of a plugin's menu entry called with `args` as its plugin's code
@@ -313,11 +322,7 @@ func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
 	var owner := _entry_owner(entry, key)
 	if owner.is_empty():
 		return (entry[key] as Callable).callv(args)
-	var was := PluginHost.acting
-	PluginHost.acting = owner
-	var out: Variant = (entry[key] as Callable).callv(args)
-	PluginHost.acting = was
-	return out
+	return PluginHost.call_as(owner, entry[key] as Callable, args)
 
 
 ## entry_call's, `key`'s callable awaited (an entry's run).
@@ -381,6 +386,8 @@ func _drive_with(cfg: Dictionary, first: TrackView = null) -> void:
 			first = null
 		else:
 			await audio_unload()  # _init_replay
+			if await start_refused(str(cfg["car"]), track_of(screen.data_dir, cfg), _opp_car_of(cfg)):
+				return
 			show_waiting()
 			await screen.frame()
 			race_view = await game.run_game(cfg)
@@ -441,6 +448,8 @@ func play_replay(replay: ReplayFile) -> void:
 	await audio_unload()
 	var cfg := config.duplicate()
 	take_replay(cfg, replay)
+	if await start_refused(replay.player_car, replay.track, replay.opponent_car_or_none()):
+		return
 	var view := game.run_replay(replay)
 	view.escaped = true
 	await _drive_with(cfg, view)
@@ -467,6 +476,39 @@ func replay_refused(replay: ReplayFile) -> bool:
 	return true
 
 
+## Why a race with `car_id` (and `opp_car`, "" for none) on `track` cannot
+## start, "" when it can.
+func start_problem(car_id: String, track: Track, opp_car := "") -> String:
+	if track == null:
+		return "The track file is not a track"
+	for id in [car_id, opp_car]:
+		if id != "" and not _car_loads(str(id)):
+			return "Car %s cannot load" % id
+	var pre := ResFile.load_file(screen.data_dir.path_join("GAME.PRE"))
+	if pre == null or not pre.chunks.has("wall") or not pre.chunks.has("plan"):
+		return "GAME.PRE has no wall and plan"
+	return ""
+
+
+func _opp_car_of(cfg: Dictionary) -> String:
+	return str(cfg["opp_car"]) if int(cfg["opponent"]) != 0 else ""
+
+
+func _car_loads(id: String) -> bool:
+	var car_dir := StuntsData.car_dir(screen.data_dir, id)
+	return CarData.load_car(car_dir, id) != null and StuntsData.load_car_shape(car_dir, id) != null
+
+
+## start_problem's dialog until a key; true when the race cannot start.
+func start_refused(car_id: String, track: Track, opp_car := "") -> bool:
+	var problem := start_problem(car_id, track, opp_car)
+	if problem.is_empty():
+		return false
+	var line := PluginsPage.fit(screen.font, problem.left(PROBLEM_LINE_CHARS))
+	await Dialog.show(screen, 1, true, "This race cannot start:]}" + line + "]", -1, -1, Dialog.BORDER_COLOUR)
+	return true
+
+
 ## Makes `switches` ([on, off] PluginInfo lists); what still keeps `replay`
 ## from playing (plugin_problem).
 func _switch_for(replay: ReplayFile, switches: Array) -> String:
@@ -479,21 +521,51 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
-	var lines := PackedStringArray()
-	for line in problem.split("\n"):
-		lines.append(line.left(38))
-	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4)
+	var lines := _problem_lines(problem)
+	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
+
+
+const PROBLEM_LINES := 64
+const PROBLEM_LINE_CHARS := 38
+
+
+## The problem text's first PROBLEM_LINES lines, each cut to what shows; a
+## sidecar can make the text huge, so the rest is never split.
+static func bounded_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var at := 0
+	while lines.size() < PROBLEM_LINES:
+		var end := problem.find("\n", at)
+		var stop := problem.length() if end < 0 else end
+		lines.append(problem.substr(at, mini(stop - at, PROBLEM_LINE_CHARS)))
+		if end < 0:
+			break
+		at = end + 1
+	return lines
+
+
+func _problem_lines(problem: String) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for line in bounded_lines(problem):
+		lines.append(PluginsPage.fit(screen.font, line))
+	return lines
 
 
 ## `lines` as dialog text, each ending in "]": those that fit on screen beside
 ## `fixed` pixels of box, the last then counting the rest.
-func _fit_lines(lines: PackedStringArray, fixed: int) -> String:
+func _fit_lines(lines: PackedStringArray, fixed: int, total := -1) -> String:
 	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
+	return fit_room(lines, room, total)
+
+
+## `lines` cut to `room` rows; `total` (if more than lines) counts the rest.
+static func fit_room(lines: PackedStringArray, room: int, total := -1) -> String:
+	var count := maxi(total, lines.size())
 	var shown := lines
-	if lines.size() > room:
+	if count > room:
 		shown = lines.slice(0, room - 1)
-		shown.append("and %d more" % (lines.size() - room + 1))
+		shown.append("and %d more" % (count - room + 1))
 	return "]".join(shown) + "]"
 
 
@@ -537,9 +609,8 @@ func track_refused(track: Track) -> bool:
 	var problem := TrackRegistry.problem(game.plugins if game != null else null, track)
 	if problem.is_empty():
 		return false
-	var text := "This track needs plugin]pieces that are not here:]}"
-	for line in problem.split("\n"):
-		text += line.left(38) + "]"
+	var lines := _problem_lines(problem)
+	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
@@ -552,7 +623,7 @@ static func take_replay(cfg: Dictionary, replay: ReplayFile) -> void:
 	cfg["transmission"] = replay.player_transmission
 	cfg["opponent"] = replay.opponent
 	cfg["human_opponent"] = replay.human_opponent and replay.opponent != 0
-	cfg["opp_car"] = replay.opponent_car if replay.opponent != 0 else ""
+	cfg["opp_car"] = replay.opponent_car_or_none()
 	cfg["opp_paint"] = replay.opponent_paint
 	cfg["opp_transmission"] = replay.opponent_transmission
 	cfg["track"] = replay.track_name
@@ -570,6 +641,8 @@ func demo() -> void:
 	var path := FileSelect.file_path(screen.data_dir, "", "DEFAULT", ".rpl")
 	var replay := ReplayFile.load_file(path) if path != "" else null
 	if replay == null or not replay.plugin_problem(game.plugins).is_empty():
+		return
+	if not start_problem(replay.player_car, replay.track, replay.opponent_car_or_none()).is_empty():
 		return
 	race_view = await game.run_demo(replay, (game.cameramode + 1) % 4)
 	game.free_race()
@@ -609,9 +682,7 @@ func _track_setup_error() -> int:
 		return 0
 	var vm := BtoVm.new()
 	var bytes := track.to_bytes()
-	for i in 0x385:
-		vm.set_far_byte("td14_elem_map_main", i, bytes[i])
-		vm.set_far_byte("td15_terr_map_main", i, bytes[0x385 + i])
+	Track.load_maps(vm, bytes, 0, bytes, Track.MAP_BYTES)
 	return vm.track_setup() & 0xFF
 
 
@@ -658,6 +729,9 @@ func show_waiting() -> void:
 func run_intro_looped() -> int:
 	file_load_audiores("skidtitl", "skidms", "TITL")
 	var res := screen.load_pvs("sdtitl")
+	if res == null or not res.chunks.has("prod") or not res.chunks.has("titl"):
+		await audio_unload()  # the menu then loads its own song
+		return 1
 	var wnd := Bitmap8.new()
 	var key := await run_intro(res, wnd)
 	if key == 0 and screens.has("intro"):
@@ -684,6 +758,8 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	screen.video.clear(0)
 	wnd.clear(0)
 	var prod := StuntsSprite.parse(res.chunks["prod"])
+	if prod == null:
+		return 1
 	waitflag = 0xA0 if prod.pos_y != 0 else 0xB4
 	wnd.put_shape(prod)
 	var key := await screen.blit_to_video(wnd, -1)
@@ -694,7 +770,9 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 		return key
 	wnd.clear(0)
 	waitflag = 0xB4
-	wnd.put_shape(StuntsSprite.parse(res.chunks["titl"]))
+	var titl := StuntsSprite.parse(res.chunks["titl"])
+	if titl != null:
+		wnd.put_shape(titl)
 	key = await screen.blit_to_video(wnd, -1)
 	if key != 0:
 		return key
@@ -711,7 +789,12 @@ func run_menu() -> int:
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
 	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
-	wnd.put_shape(picture if picture != null else StuntsSprite.parse(screen.load_pvs("sdmsel").chunks["scrn"]))
+	if picture == null:
+		var sel := screen.load_pvs("sdmsel")
+		if sel != null and sel.chunks.has("scrn"):
+			picture = StuntsSprite.parse(sel.chunks["scrn"])
+	if picture != null:
+		wnd.put_shape(picture)
 	var areas := _menu_areas()
 	var x1 := []
 	var x2 := []
@@ -728,8 +811,7 @@ func run_menu() -> int:
 			await screen.blit_to_video(wnd, drawn_mode)
 			drawn_mode = -2
 			game.free_race()  # a race left from its replay menu was still shown under the screen
-			_blink_time = 0
-			_blink_colour = 0
+			_blink.reset()
 			idle_counter = 0
 		var delta := _blink_frame(areas[selected])
 		await screen.frame()
@@ -765,20 +847,19 @@ func _menu_areas() -> Array[Dictionary]:
 		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
 	if out.is_empty():
 		push_warning("Menus.main_areas is empty: the original's buttons instead.")
-		for i in BUTTONS_X1.size():
-			out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
+		out.append_array(default_areas())
+	return out
+
+
+## The original's main menu buttons.
+static func default_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in BUTTONS_X1.size():
+		out.append({"x1": BUTTONS_X1[i], "x2": BUTTONS_X2[i], "y1": BUTTONS_Y1[i], "y2": BUTTONS_Y2[i], "left": BUTTON_LEFT[i], "right": BUTTON_RIGHT[i]})
 	return out
 
 
 ## mouse_timer_sprite_unk: the picked frame in colour A for the second half of
 ## each 60 ticks, B the first, drawn on change; returns the ticks gone by.
 func _blink_frame(area: Dictionary) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := FRAME_COLOUR_A if _blink_time > 30 else FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]), colour)
-	return delta
+	return _blink.frame(screen, int(area["x1"]), int(area["y1"]), int(area["x2"]), int(area["y2"]))

@@ -34,8 +34,10 @@ The game saves the pick. It makes a plugin's card after the plugins are loaded, 
 until then. When the plugin is switched off, the game goes back to its own card.
 
 A backend extends `SoundBackend` (`game/sim/sound_backend.gd`). It has `begin_race`, `tick` after
-each tick, `end_race`, `stream()` for the player, and the songs, effects and notes. A backend whose
-`ok` is false gives the AdLib.
+each tick, `end_race`, `stream()` for the player, and the songs, effects and notes. The menus wait
+for a song's fade while `busy()` is true, with no time limit, and call `advance_timer_if_idle(seconds)`
+each frame. A backend whose fade runs on the audio thread overrides it to move the fade on when
+nothing pulls its stream. A backend whose `ok` is false gives the AdLib.
 
 ## Sound events
 
@@ -101,7 +103,7 @@ when its owner is switched off. It returns null without a stream. `game/plugins/
 ## The menu song
 
 The `menu_song` filter hook gets each menu song as `{song, voice, part, stream, volume_db}`.
-Return other names to play another song of the game files, such as a plugin's own `.KMS`. Or set
+Return other names to play another song of the game files, such as a plugin's own `.KMS`. A song file over 384 KB is refused with a warning. Or set
 `stream` to an AudioStream. It then plays looped in the card's place while the music is on, at
 `volume_db`, which is 0 by default:
 
@@ -116,5 +118,6 @@ func _menu_song(song: Dictionary) -> Dictionary:
 
 A key that the result leaves out keeps its value. `game.sounds.set_song_volume(volume_db)` changes
 the volume of a stream that plays as the menu song. It does nothing to the card's own song. When a plugin with this hook is switched on or off,
-the menu song starts again, so the player hears the change at once. `game/plugins/quiet_intro/` joins
-the hook only for that restart.
+the menu song starts again, so the player hears the change at once. The song also starts again when
+a plugin that loads, unloads or fails has a game file layer with the playing song's `.KMS` file.
+`game/plugins/quiet_intro/` patches `SKIDTITL.KMS` this way and joins no hook.

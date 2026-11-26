@@ -4,7 +4,11 @@ extends RefCounted
 ## update_gamestate passes to player_op (get_kb_or_joy_flags & 0x33).
 
 const HEADER_SIZE := 0x1A
+## The header, the track and the most frames its 16-bit count can state.
+const MAX_FILE_SIZE := HEADER_SIZE + Track.FILE_SIZE + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
+## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
+const SIDECAR_FORMAT := 2
 
 var player_car := ""
 var player_paint := 0
@@ -27,15 +31,13 @@ var human_opponent := false
 ## Sidecar race option values: plugin id -> {key: value}; the track's pieces'
 ## plugins' values are copied to Track.options too.
 var options := {}
-## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
-const SIDECAR_FORMAT := 2
 
 
 ## file_load_replay; null when the file is shorter than its header and track.
 static func load_file(path: String) -> ReplayFile:
-	var bytes := FileAccess.get_file_as_bytes(path)
+	var bytes := ResFile.read_capped(path, MAX_FILE_SIZE)
 	if bytes.size() < HEADER_SIZE + Track.FILE_SIZE:
-		push_error("%s: not a replay (%d bytes)" % [path, bytes.size()])
+		push_warning("%s: not a replay" % path)
 		return null
 	var r := from_bytes(bytes)
 	if r != null:
@@ -45,24 +47,17 @@ static func load_file(path: String) -> ReplayFile:
 
 ## RPX beside an RPL (rpx beside rpl), else ".rpx" appended.
 static func sidecar_path(path: String) -> String:
-	var ext := path.get_extension()
-	if ext.to_lower() != "rpl":
-		return path + ".rpx"
-	return path.get_basename() + "." + ("RPX" if ext == ext.to_upper() else "rpx")
+	return SidecarText.path_beside(path, "rpl", "rpx")
 
 
 ## The sidecar beside `path` in either case (DOS names), "" when there is none.
 static func find_sidecar(path: String) -> String:
-	var own := sidecar_path(path)
-	if FileAccess.file_exists(own):
-		return own
-	var dir := path.get_base_dir()
-	var want := own.get_file().to_lower()
-	if DirAccess.dir_exists_absolute(dir):
-		for f in DirAccess.get_files_at(dir):
-			if f.to_lower() == want:
-				return dir.path_join(f)
-	return ""
+	return SidecarText.find_beside(sidecar_path(path))
+
+
+## The opponent's car id, empty when the replay has no opponent.
+func opponent_car_or_none() -> String:
+	return opponent_car if opponent != 0 else ""
 
 
 ## The sidecar beside `path` into plugins, options, action_names and bits.
@@ -83,16 +78,28 @@ func read_sidecar(path: String) -> void:
 	var listed: Dictionary = cfg.get("plugins", {})
 	for id: String in listed:
 		plugins[id] = str(listed[id])
-	for section: String in cfg:
-		if section.begins_with("options.") and section.length() > 8:
-			options[section.substr(8)] = (cfg[section] as Dictionary).duplicate()
+	options.merge(SidecarText.read_options(cfg), true)
 	var names: Variant = SidecarText.value(cfg, "actions", "names", PackedStringArray())
 	action_names = names if names is PackedStringArray else PackedStringArray()
-	human_opponent = SidecarText.value(cfg, "race", "human_opponent", false) == true
-	var packed := Marshalls.base64_to_raw(str(SidecarText.value(cfg, "ticks", "bits", "")))
+	if not _names_fit(action_names):
+		push_warning("%s: its action names do not fit the plugin bits; refused." % file)
+		action_names = PackedStringArray()
+		plugins = {"?": "an unreadable sidecar"}
+		return
+	var human: Variant = SidecarText.value(cfg, "race", "human_opponent", false)
+	if human is bool:
+		human_opponent = human
+	else:
+		plugins["?"] = "a malformed race setting"
+	var text := str(SidecarText.value(cfg, "ticks", "bits", ""))
+	var packed := Marshalls.base64_to_raw(text) if _is_base64(text) else PackedByteArray()
 	var count := SidecarText.number(SidecarText.value(cfg, "ticks", "count", 0))
 	if count > 0 and count <= 0xFFFF and not packed.is_empty():  # game_recordedframes is 16 bits
-		bits = packed.decompress(count * 8, FileAccess.COMPRESSION_DEFLATE).to_int64_array()
+		var raw := Inflate.run(packed, count * 8)
+		if raw.size() == count * 8:
+			bits = raw.to_int64_array()
+	if (cfg.has("ticks") or not action_names.is_empty()) and bits.size() < frames:
+		plugins["?"] = "unreadable tick bits"
 	if bits.size() < frames:
 		bits.resize(frames)
 	if cfg.has("track") and track != null:
@@ -105,20 +112,32 @@ func read_sidecar(path: String) -> void:
 				track.options[id] = (options[id] as Dictionary).duplicate()
 
 
+static func _is_base64(text: String) -> bool:
+	if text.length() % 4 != 0:
+		return false
+	for i in text.length():
+		var c := text.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) \
+				or c == 43 or c == 47 or (c == 61 and i >= text.length() - 2)
+		if not ok:
+			return false
+	return true
+
+
 ## Writes, or with empty `versions` removes, the replay's sidecar; `versions`
 ## and `option_values` are as the race began. Returns the error, 0 for none.
 static func write_sidecar(path: String, versions: Dictionary, names: PackedStringArray, tick_bits: PackedInt64Array, frames: int, track: Track = null, option_values := {}, human := false) -> int:
 	var old := find_sidecar(path)
 	if versions.is_empty():
 		return DirAccess.remove_absolute(old) if not old.is_empty() else 0
+	if SafeWrite.any_link([old, sidecar_path(path)]):
+		return ERR_FILE_NO_PERMISSION
 	var cfg := ConfigFile.new()
 	cfg.set_value("sidecar", "format", SIDECAR_FORMAT if not option_values.is_empty() else 1)
 	cfg.set_value("sidecar", "frames", frames)
 	for id: String in versions:
 		cfg.set_value("plugins", id, str(versions[id]))
-	for id: String in option_values:
-		for key: String in option_values[id]:
-			cfg.set_value("options." + id, key, option_values[id][key])
+	SidecarText.write_options(cfg, option_values)
 	cfg.set_value("actions", "names", names)
 	if human:
 		cfg.set_value("race", "human_opponent", true)
@@ -179,6 +198,18 @@ func plugin_switches(host: PluginHost) -> Array:
 	return [on, off]
 
 
+## At most the plugin bits, none named twice (a freed bit is an empty name).
+static func _names_fit(names: PackedStringArray) -> bool:
+	if names.size() > InputRouter.PLUGIN_BITS:
+		return false
+	var seen := {}
+	for n in names:
+		if n != "" and seen.has(n):
+			return false
+		seen[n] = true
+	return true
+
+
 ## The sidecar's bits in this launch's order (InputRouter.plugin_bit by name);
 ## actions missing now are dropped.
 func bits_for(router: InputRouter) -> PackedInt64Array:
@@ -192,13 +223,17 @@ func bits_for(router: InputRouter) -> PackedInt64Array:
 		same = same and now == i
 	if same:
 		return bits.duplicate()
+	var used := PackedInt32Array()
+	for i in map.size():
+		if map[i] >= 0:
+			used.append(i)
 	var out := PackedInt64Array()
 	out.resize(bits.size())
 	for t in bits.size():
 		var b := bits[t]
 		var v := 0
-		for i in map.size():
-			if map[i] >= 0 and b & (1 << i):
+		for i in used:
+			if b & (1 << i):
 				v |= 1 << map[i]
 		out[t] = v
 	return out
@@ -265,6 +300,8 @@ static func write_file(path: String, cfg: Dictionary, track: Track, inputs: Pack
 	var buffer := inputs.slice(0, frames)
 	buffer.resize(frames)
 	bytes.append_array(buffer)
+	if SafeWrite.is_link(path):
+		return ERR_FILE_NO_PERMISSION
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return FileAccess.get_open_error()

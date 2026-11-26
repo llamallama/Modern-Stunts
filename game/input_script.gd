@@ -96,9 +96,9 @@ func _run(line: String) -> void:
 				var code := ch.unicode_at(0)
 				var k: Key = (ch.to_upper().unicode_at(0) if code < 128 else KEY_NONE) as Key
 				_key(k, true, code)
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 				_key(k, false, code)
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 		"mouse":
 			if f.size() > 2:
 				_move(_from_screen(Vector2(float(f[1]), float(f[2]))))
@@ -114,7 +114,7 @@ func _run(line: String) -> void:
 			if f.size() > i + 1:
 				_move(_from_screen(Vector2(float(f[i]), float(f[i + 1]))))
 				i += 2
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 			_button(button, true)
 			await _wait_ms(int(f[i]) if f.size() > i else HOLD_MS)
 			_button(button, false)
@@ -125,7 +125,7 @@ func _run(line: String) -> void:
 			await _wait_ms(int(f[1]) if f.size() > 1 else 0)
 		"frames":
 			for n in (int(f[1]) if f.size() > 1 else 1):
-				await get_tree().process_frame
+				await NextFrame.of(get_tree())
 		"shot":
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
@@ -135,9 +135,22 @@ func _run(line: String) -> void:
 				DirAccess.make_dir_recursive_absolute(dir)
 			if img.save_png(file) != OK:
 				_error("cannot save %s" % file)
+		"menu_shot":
+			await NextFrame.of(get_tree())
+			var frame := (get_parent() as Game).menu_frame()
+			var file := LaunchFlags.from_start_dir(rest)
+			if frame == null:
+				_error("no menu screen for %s" % file)
+			else:
+				DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+				if frame.save_png(file) != OK:
+					_error("cannot save %s" % file)
 		"log":
 			_write_log(rest)
 		"quit":
+			get_tree().quit()
+		"close":  # as the window's close button: Game's close request, then quit
+			get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 			get_tree().quit()
 		_:
 			_error("unknown command: %s" % line)
@@ -146,7 +159,7 @@ func _run(line: String) -> void:
 func _wait_ms(ms: int) -> void:
 	var t := 0.0
 	while t * 1000.0 < ms:
-		await get_tree().process_frame
+		await NextFrame.of(get_tree())
 		t += get_process_delta_time()
 
 
@@ -186,8 +199,8 @@ func _key(k: Key, pressed: bool, unicode := -1) -> void:
 ## The middle of 320x200 pixel `p`, as MenuScreen.to_screen maps it.
 func _from_screen(p: Vector2) -> Vector2:
 	var view := get_viewport().get_visible_rect().size
-	var px := Vector2(view.y / 240.0, view.y / 200.0)
-	return Vector2((view.x - 320.0 * px.x) / 2.0, 0.0) + (p + Vector2(0.5, 0.5)) * px
+	var px := ViewRegistry.original_pixel(view)
+	return ViewRegistry.original_rect(view).position + (p + Vector2(0.5, 0.5)) * px
 
 
 func _move(pos: Vector2) -> void:

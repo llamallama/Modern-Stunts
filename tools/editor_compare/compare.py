@@ -5,17 +5,15 @@ side by side and its differing pixels in red, and a text report.
   compare.py [RUN]   (default "latest") -> scratch/editor_compare/out/<RUN>/index.html and report.txt;
                      the page opens in the web browser (xdg-open) unless NO_OPEN is set
 
-A pair of pictures matches when fewer than LIMIT pixels differ beyond a 6% colour tolerance (palette
-rounding). Each shot is a burst of frames and the closest pair is compared, so a blinking cursor is not a
-difference; the mouse pointer's rectangle is blanked on both sides unless the scenario says "keep
-pointer". A scenario passes when both sides have its pictures, every pair matches and the files it
-notes are the same.
+A pair of pictures matches when no pixel differs. Each shot is a burst of frames and the closest pair
+is compared, so a blinking cursor is not a difference; the mouse pointer's rectangle is blanked on both
+sides unless the scenario says "keep pointer". A scenario passes when both sides have its
+pictures, every pair matches and the files it notes are the same.
 """
 import html, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "scratch", "editor_compare", "out")
-LIMIT = 100
 POINTER = (-1, -1, 17, 20)  # the pointer's rectangle around its hot spot (x, y, w, h)
 
 
@@ -30,7 +28,7 @@ def masked(path, mouse, tmp):
 def diff(a, b, out, mouse, tmpdir):
     a = masked(a, mouse, os.path.join(tmpdir, "mask_a.png"))
     b = masked(b, mouse, os.path.join(tmpdir, "mask_b.png"))
-    p = subprocess.run(["compare", "-metric", "AE", "-fuzz", "6%", "-highlight-color", "red", "-lowlight-color", "#202020",
+    p = subprocess.run(["compare", "-metric", "AE", "-highlight-color", "red", "-lowlight-color", "#202020",
                         a, b, out], capture_output=True, text=True)
     try:
         return int(float(p.stderr.split()[0]))
@@ -77,11 +75,15 @@ def main():
                 for x in burst("dosbox", ds):
                     for y in burst("godot", gs):
                         m = diff(x, y, os.path.join(ddir, "tmp.png"), mouse, ddir)
-                        if best is None or 0 <= m < best[0]:
+                        if best is None or (m >= 0 and (best[0] < 0 or m < best[0])):
                             best = (m, x, y)
+                if best is None:
+                    notes.append(f"picture {k + 1}: no file to compare")
+                    pairs.append((ds and f"dosbox/{sid}/{ds}", gs and f"godot/{sid}/{gs}", None, None))
+                    continue
                 n = diff(best[1], best[2], os.path.join(base, dpath), mouse, ddir)
                 ds, gs = os.path.basename(best[1]), os.path.basename(best[2])
-                if n >= LIMIT or n < 0:
+                if n != 0:
                     notes.append(f"picture {k + 1}: {n} pixels differ")
             pairs.append((ds and f"dosbox/{sid}/{ds}", gs and f"godot/{sid}/{gs}", dpath if ds and gs else None, n))
         if d.get("files") != g.get("files"):
@@ -106,7 +108,7 @@ def main():
          'h2{font-size:15px;margin:28px 0 6px}.pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}'
          '.pair img{width:100%;image-rendering:pixelated;border:1px solid #333}.lbl{font-size:12px;color:#aaa}</style>',
          f'<h1>Track editor: the original (DOSBox) and ours (Godot)</h1><p>{summary}. Each picture: the original, '
-         f'ours, and the pixels that differ (red; a pair matches under {LIMIT}).</p><table class="c">']
+         f'ours, and the pixels that differ (red; a pair matches when none differ).</p><table class="c">']
     for sid, title, ok, notes, _ in rows:
         h.append(f'<tr><td class="{"p" if ok else "f"}">{"PASS" if ok else "FAIL"}</td><td><a href="#s{sid}">{sid}. {html.escape(title)}</a>'
                  + "".join(f'<div class="n">{html.escape(x)}</div>' for x in notes) + '</td></tr>')
@@ -114,7 +116,7 @@ def main():
     for sid, title, ok, notes, pairs in rows:
         h.append(f'<h2 id="s{sid}"><span class="{"p" if ok else "f"}">{"PASS" if ok else "FAIL"}</span> {sid}. {html.escape(title)}</h2>')
         for k, (a, b, c, n) in enumerate(pairs):
-            bad = n is not None and (n >= LIMIT or n < 0)
+            bad = n is not None and n != 0
             h.append(f'<div class="lbl">picture {k + 1}' + (f': {n} pixels differ' if n is not None else '')
                      + (' <span class="f">FAIL</span>' if bad else '') + '</div><div class="pair">'
                      + "".join(f'<img src="{x}">' if x else '<div class="n">missing</div>' for x in (a, b, c)) + '</div>')

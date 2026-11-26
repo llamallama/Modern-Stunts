@@ -21,6 +21,9 @@ var _listeners := {}
 var _players: Array = []
 ## Player instance id -> the plugin that played it.
 var _player_owner := {}
+## Owner to its notes, each [backend, channel, note], plus a serial if timed.
+var _notes := {}
+var _timer_serial := 0
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
 var _music: Array = []
 var _song_player: AudioStreamPlayer
@@ -38,18 +41,19 @@ func _init() -> void:
 ## A sound card for the Options menu (keys in docs/plugins/sound.md); false,
 ## with a warning, without id or make or with a taken id.
 func add_backend(backend: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
 	var id: Variant = backend.get("id")
 	if not (id is String) or str(id).is_empty() or not (backend.get("make") is Callable):
-		push_warning("%sa sound backend needs an id (String) and make (Callable); not added." % _tag(owner))
+		push_warning("%sa sound backend needs an id (String) and make (Callable); not added." % PluginHost.tag(owner))
 		return false
 	if not find(id).is_empty():
-		push_warning("%ssound backend %s is already there; not added." % [_tag(owner), id])
+		push_warning("%ssound backend %s is already there; not added." % [PluginHost.tag(owner), id])
 		return false
 	var entry := backend.duplicate()
 	entry["label"] = str(backend.get("label", id))
 	if not (entry.get("available") is Callable):
 		entry["available"] = func() -> bool: return true
-	entry["owner"] = PluginHost.owner_or(owner)
+	entry["owner"] = owner
 	backends.append(entry)
 	return true
 
@@ -90,7 +94,7 @@ func make(id: String, data_dir: String) -> SoundBackend:
 	var made: Variant = (b["make"] as Callable).call(data_dir)
 	if made is SoundBackend:
 		return made
-	push_warning("%ssound backend %s made no SoundBackend." % [_tag(b["owner"]), id])
+	push_warning("%ssound backend %s made no SoundBackend." % [PluginHost.tag(b["owner"]), id])
 	return null
 
 
@@ -116,6 +120,12 @@ func on_event(kind: int, fn: Callable, owner := "") -> void:
 	_listeners[kind].append([fn, PluginHost.owner_or(owner)])
 
 
+## After a card switch: the old card let go of its notes, so they and it go.
+func card_switched() -> void:
+	for k: String in _notes:
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == game.sound)
+
+
 ## Event kinds stay: a name keeps its number all launch. Game puts its own
 ## card back when the owner's was on.
 func remove_owner(owner: String) -> void:
@@ -124,6 +134,10 @@ func remove_owner(owner: String) -> void:
 		_listeners[kind] = _listeners[kind].filter(func(l: Array) -> bool: return l[1] != owner)
 		if _listeners[kind].is_empty():
 			_listeners.erase(kind)
+	for n: Array in _notes.get(owner, []):
+		if game != null and game.sound == n[0]:
+			(n[0] as Object).note_off(n[1], n[2])
+	_notes.erase(owner)
 	for p: Variant in _players + _music:
 		if is_instance_valid(p) and _player_owner.get((p as Object).get_instance_id(), "") == owner:
 			_end(p)
@@ -152,10 +166,7 @@ static func _call_as(listener: Array, event: Array) -> void:
 	var fn: Callable = listener[0]
 	if not fn.is_valid():
 		return
-	var was := PluginHost.acting
-	PluginHost.acting = listener[1]
-	fn.call(event.duplicate())
-	PluginHost.acting = was
+	PluginHost.call_as(listener[1], fn, [event.duplicate()])
 
 
 ## A looping stream plays a copy, so stop_looping never touches the caller's.
@@ -202,10 +213,7 @@ func play_music(stream: AudioStream, volume_db := 0.0, ended := Callable(), owne
 func _music_ended(player: Variant, ended: Callable, owner: String) -> void:
 	_end(player)
 	if ended.is_valid():
-		var was := PluginHost.acting
-		PluginHost.acting = owner
-		ended.call()
-		PluginHost.acting = was
+		PluginHost.call_as(owner, ended)
 
 
 func playing(player: Variant) -> bool:
@@ -325,15 +333,35 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	var backend := game.sound
 	if not backend.note_on(channel, note, velocity, instrument):
 		return false
+	for k: String in _notes:  # a switched card let go of its notes already
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == backend)
+	var who := PluginHost.owner_or("")
+	if not _notes.has(who):
+		_notes[who] = []
+	# a new note on this channel and note takes over from any owner's
+	for k: String in _notes:
+		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note)
+	var entry := [backend, channel, note]
 	if seconds > 0.0:
+		_timer_serial += 1
+		var serial := _timer_serial
+		entry.append(serial)
 		var off := func() -> void:
-			if game.sound == backend:  # a card switched meanwhile let go of it already
-				backend.note_off(channel, note)
+			var list: Array = _notes.get(who, [])
+			for i in list.size():
+				if list[i].size() > 3 and list[i][3] == serial:
+					list.remove_at(i)
+					if game != null and game.sound == backend:
+						backend.note_off(channel, note)
+					return
 		game.get_tree().create_timer(seconds).timeout.connect(off)
+	_notes[who].append(entry)
 	return true
 
 
 func note_off(channel: int, note: int) -> void:
+	for who: String in _notes:
+		_notes[who] = _notes[who].filter(func(n: Array) -> bool: return n[1] != channel or n[2] != note)
 	if game != null and game.sound != null:
 		game.sound.note_off(channel, note)
 
@@ -396,7 +424,3 @@ func set_music(on: int) -> void:
 		_song_player.play()
 	elif on == 0:
 		_song_player.stop()
-
-
-static func _tag(owner: String) -> String:
-	return "[%s] " % owner if owner != "" else ""

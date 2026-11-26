@@ -166,10 +166,7 @@ func _call(hook_name: String, args: Array) -> void:
 	for entry: Array in _hook_entries[hook_name]:
 		var fn: Callable = entry[0]
 		if fn.is_valid():
-			var was := PluginHost.acting
-			PluginHost.acting = entry[1]
-			fn.callv(args)
-			PluginHost.acting = was
+			PluginHost.call_as(entry[1], fn, args)
 
 
 ## Change trackers from the race as it is, so a restore makes no events.
@@ -190,7 +187,7 @@ func track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
 func event(kind: String, car: CarSim, data := {}, tick := -1) -> void:
 	var e := data.duplicate()
 	e["kind"] = kind
-	e["car"] = -1 if car == null else (1 if car.is_opponent else 0)
+	e["car"] = _car_index(car)
 	e["tick"] = car.state.game_frame if car != null else tick
 	e.make_read_only()
 	events.append(e)
@@ -378,7 +375,7 @@ func _contact(race: Race, source: Dictionary, what: String, spec: Dictionary, ca
 			(hit as Callable).call(source, owner, car, race)
 	var about := {"source": what, "source_kind": source["kind"], "source_id": source["id"]}
 	if owner != null:
-		about["owner"] = 1 if owner.is_opponent else 0
+		about["owner"] = _car_index(owner)
 	elif int(source.get("owner", -1)) >= 0:
 		about["owner"] = int(source["owner"])
 	event("contact", car, about)
@@ -393,12 +390,5 @@ func _contact(race: Race, source: Dictionary, what: String, spec: Dictionary, ca
 
 ## polarRadius3D in 16 bit words, as the cars' own checks.
 static func _near(a: Vector3i, b: Vector3i, reach: int) -> bool:
-	var d := Vector3i(_s16(a.x - b.x), _s16(a.y - b.y), _s16(a.z - b.z))
-	if absi(d.x) > reach or absi(d.y) > reach or absi(d.z) > reach:
-		return false
-	return BtoVm.polar_radius(BtoVm.polar_radius(d.x, d.y), d.z) <= reach
-
-
-static func _s16(v: int) -> int:
-	v &= 0xFFFF
-	return v - 0x10000 if v >= 0x8000 else v
+	var d := Vector3i(CarSim._s16(a.x - b.x), CarSim._s16(a.y - b.y), CarSim._s16(a.z - b.z))
+	return CarSim.within_reach(d, reach)

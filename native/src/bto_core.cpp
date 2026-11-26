@@ -48,16 +48,84 @@ std::string upper(std::string s) {
 
 }  // namespace
 
-void BtoCore::set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives) {
+std::string BtoCore::layout_problem(const Layout &values) {
+	if (values.record != RECORD) {
+		return "record must be " + std::to_string(RECORD);
+	}
+	// pcs, offsets and segments are 16 bits; the far pointer takes 4 bytes
+	for (int64_t v : {values.end, values.stack_top, values.code_seg, values.driver_seg, values.heap_seg}) {
+		if (v < 0 || v > 0xFFFF) {
+			return "an address or segment is outside 0..65535";
+		}
+	}
+	if (values.far_target < 0 || values.far_target + 3 > 0xFFFF) {
+		return "far_target does not fit in a segment";
+	}
+	if (values.interrupt_gap < 0 || values.interrupt_gap > values.stack_top) {
+		return "interrupt_gap must be within 0..stack_top";
+	}
+	return "";
+}
+
+bool BtoCore::set_program(const int32_t *packed, int64_t count, const std::vector<std::string> &natives) {
+	if (!layout_ok || count < 0) {
+		return false;
+	}
 	native_ids.clear();
+	native_names = natives;
 	for (const std::string &name : natives) {
 		auto it = NATIVES.find(name);
 		native_ids.push_back(it == NATIVES.end() ? N_UNKNOWN : it->second);
 	}
 	program.resize(size_t(count));
 	for (int64_t i = 0; i < count; i++) {
-		const int32_t *r = packed + i * RECORD;
+		const int32_t *r = packed + i * layout.record;
 		program[i] = {r[0], r[1], {r[2], r[3], r[4], r[5], r[6]}, {r[7], r[8], r[9], r[10], r[11]}};
+	}
+	return true;
+}
+
+// Mute and key off every OPL voice, then free every MIDI channel's notes,
+// pedal included; nothing else runs once the driver is stopped.
+void BtoCore::silence_ports() {
+	if (!port_out) {
+		return;
+	}
+	for (int group = 0; group < 3; group++) {
+		for (int op = 0; op < 6; op++) {
+			int offset = group * 8 + op;
+			port_out(0x388, 0x40 + offset);
+			port_out(0x389, 0x3F);
+			port_out(0x388, 0x80 + offset);
+			port_out(0x389, 0xFF);
+		}
+	}
+	for (int reg = 0xB0; reg <= 0xB8; reg++) {
+		port_out(0x388, reg);
+		port_out(0x389, 0);
+	}
+	port_out(0x388, 0xBD);
+	port_out(0x389, 0);
+	for (int ch = 0; ch < 16; ch++) {
+		for (int controller : {0x40, 0x7B, 0x78}) {
+			port_out(0x330, 0xB0 | ch);
+			port_out(0x330, controller);
+			port_out(0x330, 0);
+		}
+	}
+}
+
+void BtoCore::stop_driver(const std::string &why) {
+	if (stopped) {
+		return;
+	}
+	stopped = true;
+	timer_callbacks.clear();
+	waiting = false;
+	pc = layout.end;
+	silence_ports();
+	if (warn) {
+		warn("The sound driver " + why + " and was stopped: no more sound.");
 	}
 }
 
@@ -67,6 +135,11 @@ void BtoCore::error(const std::string &text) {
 			return;
 		}
 		faulted = true;
+	}
+	if (stop_on_cap) {  // the sound driver: a fault stops it, as the cap does
+		std::string file = last_file.empty() ? "" : " on " + last_file;
+		stop_driver("failed (" + text + ")" + file);
+		return;
 	}
 	if (report) {
 		report(text);
@@ -293,6 +366,9 @@ void BtoCore::shift(int op, const BtoIns &ins) {
 // --- running ---
 
 void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	if (waiting) {
 		finish_waits();  // its stack is where this call's goes
 	}
@@ -300,13 +376,13 @@ void BtoCore::call_proc(int64_t entry, const std::vector<int64_t> &args) {
 		r = 0;
 	}
 	es = ds = ss = 0;
-	cs = CODE_SEG;
-	regs[4] = STACK_TOP;
+	cs = layout.code_seg;
+	regs[4] = layout.stack_top;
 	for (size_t i = args.size(); i-- > 0;) {  // cdecl: last argument pushed first
 		push(args[i]);
 	}
 	push(0);  // cs
-	push(END);
+	push(layout.end);
 	pc = entry;
 	run();
 	pause_if_blocked();
@@ -317,9 +393,14 @@ int64_t BtoCore::r32u(int64_t a) {
 }
 
 void BtoCore::timer_tick() {
-	int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
-	w16(counter_at, count & 0xFFFF);
-	w16(counter_at + 2, count >> 16);
+	if (stopped) {
+		return;
+	}
+	if (counter_at >= 0) {  // unset until set_timer_symbols
+		int64_t count = (r32u(counter_at) + 1) & 0xFFFFFFFF;
+		w16(counter_at, count & 0xFFFF);
+		w16(counter_at + 2, count >> 16);
+	}
 	tick_callbacks.assign(timer_callbacks.begin(), timer_callbacks.end());  // no allocation once grown
 	for (const auto &cb : tick_callbacks) {
 		call_far_proc(cb.first, cb.second, {});
@@ -330,7 +411,7 @@ void BtoCore::timer_tick() {
 }
 
 void BtoCore::resume() {
-	if (!waiting) {
+	if (!waiting || stopped) {
 		return;
 	}
 	for (int i = 0; i < 8; i++) {
@@ -378,20 +459,23 @@ void BtoCore::pause_if_blocked() {
 }
 
 void BtoCore::call_far_proc(int64_t offset, int64_t segment, const std::vector<int64_t> &args) {
+	if (stopped) {
+		return;
+	}
 	for (int64_t &r : regs) {
 		r = 0;
 	}
 	es = ds = ss = 0;
-	cs = CODE_SEG;
+	cs = layout.code_seg;
 	// below a waiting routine's stack, as the interrupt runs on the stack it finds
-	regs[4] = waiting ? ((paused.regs[4] - 0x40) & 0xFFFF) : STACK_TOP;
+	regs[4] = waiting ? ((paused.regs[4] - layout.interrupt_gap) & 0xFFFF) : layout.stack_top;
 	for (size_t i = args.size(); i-- > 0;) {
 		push(args[i]);
 	}
-	w16(ARGS + 0xF0, offset);
-	w16(ARGS + 0xF2, segment);
-	pc = END;
-	call_far(ARGS + 0xF0);
+	w16(layout.far_target, offset);
+	w16(layout.far_target + 2, segment);
+	pc = layout.end;
+	call_far(layout.far_target);
 	run();
 }
 
@@ -403,14 +487,14 @@ void BtoCore::jump(const BtoOperand &target) {
 	// a table, indexed by the register given (bx unless another)
 	if (target.a < 0 || size_t(target.a) >= tables.size()) {
 		error("jump through a table not translated");
-		pc = END;
+		pc = layout.end;
 		return;
 	}
 	const std::vector<int32_t> &table = tables[size_t(target.a)];
 	size_t index = size_t(regs[target.b] >> 1);
 	if (index >= table.size()) {
 		error("jump table index out of range");
-		pc = END;
+		pc = layout.end;
 		return;
 	}
 	pc = table[index];
@@ -421,14 +505,14 @@ void BtoCore::call_far(int64_t addr) {
 	int64_t segment = r16(addr + 2);
 	push(cs);
 	push(pc);
-	if (segment == CODE_SEG) {
+	if (segment == layout.code_seg) {
 		pc = offset;
-	} else if (segment == DRIVER_SEG && driver[size_t(offset)] >= 0) {
-		cs = DRIVER_SEG;
+	} else if (segment == layout.driver_seg && driver[size_t(offset)] >= 0) {
+		cs = layout.driver_seg;
 		pc = driver[size_t(offset)];
 	} else {
 		error("far call to " + std::to_string(segment) + ":" + std::to_string(offset));
-		pc = END;
+		pc = layout.end;
 	}
 }
 
@@ -529,10 +613,11 @@ int64_t BtoCore::load_file(const std::string &name, bool packed) {
 	if (bytes.empty()) {
 		return 0;
 	}
+	last_file = name;
 	int64_t segment = heap;
 	std::string up = upper(name);
 	if (up.size() >= 4 && up.compare(up.size() - 4, 4, ".DRV") == 0) {
-		segment = DRIVER_SEG;  // the sound driver's code is translated for this segment
+		segment = layout.driver_seg;  // the sound driver's code is translated for this segment
 	} else if ((segment << 4) + int64_t(bytes.size()) > int64_t(mem.size())) {
 		error("sound memory full");
 		return 0;
@@ -577,7 +662,9 @@ void BtoCore::call(const BtoOperand &target) {
 			regs[0] = sin_fast(r16(sp) + 0x100) & 0xFFFF;
 			break;
 		case N_POLAR_ANGLE:
-			regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			if (r16(sp) != 0 || r16(sp + 2) != 0) { // (0, 0) leaves AX
+				regs[0] = polar_angle(r16s(sp), r16s(sp + 2)) & 0xFFFF;
+			}
 			break;
 		case N_POLAR_RADIUS:
 			regs[0] = polar_radius(r16s(sp), r16s(sp + 2)) & 0xFFFF;
@@ -637,13 +724,16 @@ void BtoCore::call(const BtoOperand &target) {
 		case N_NOTHING:
 			break;
 		case N_TIMER_COPY: {  // timer_copy_unk = timer_callback_counter + the ticks given
+			if (counter_at < 0 || copy_at < 0) {
+				break;
+			}
 			int64_t until = (r32u(counter_at) + r32u(sp)) & 0xFFFFFFFF;
 			w16(copy_at, until & 0xFFFF);
 			w16(copy_at + 2, until >> 16);
 			break;
 		}
 		case N_TIMER_WAIT:  // until timer_callback_counter reaches timer_copy_unk (unsigned)
-			if (timer_waits && r32u(counter_at) < r32u(copy_at)) {
+			if (timer_waits && counter_at >= 0 && copy_at >= 0 && r32u(counter_at) < r32u(copy_at)) {
 				blocked = true;
 				pc -= 1;  // the call again when it goes on
 			}
@@ -653,7 +743,7 @@ void BtoCore::call(const BtoOperand &target) {
 			break;
 		case N_FATAL:
 			error("original fatal_error: " + string_at(r16(sp)));
-			pc = END;
+			pc = layout.end;
 			break;
 		case N_TOUPPER: {
 			int64_t ch = r16(sp) & 0xFF;
@@ -682,8 +772,9 @@ void BtoCore::call(const BtoOperand &target) {
 			break;
 		}
 		default:
-			error("native not in the C++ interpreter: " + std::to_string(target.a));
-			pc = END;
+			error("native not in the C++ interpreter: " +
+					(target.a >= 0 && size_t(target.a) < native_names.size() ? native_names[size_t(target.a)] : std::to_string(target.a)));
+			pc = layout.end;
 	}
 }
 
@@ -696,9 +787,13 @@ void BtoCore::run() {
 	faulted = false;
 	int64_t guard = 0;
 	const int64_t size = int64_t(program.size());
-	while (pc != END && !blocked && !faulted) {
-		if (++guard > 50000000) {  // the MT-32 song fade-out busy-waits about 12 million
-			error("original routine did not finish");
+	while (pc != layout.end && !blocked && !faulted) {
+		if (++guard > max_steps) {  // the MT-32 song fade-out busy-waits about 6.8 million
+			if (stop_on_cap) {
+				stop_driver("ran too long");
+			} else {
+				error("original routine did not finish");
+			}
 			return;
 		}
 		if (pc < 0 || pc >= size) {
@@ -838,7 +933,7 @@ void BtoCore::run() {
 				int64_t target = driver[size_t(rd(ins.dst, 16) & 0xFFFF)];
 				if (target < 0) {
 					error("driver call to an offset not translated");
-					pc = END;
+					pc = layout.end;
 				} else {
 					pc = target;
 				}

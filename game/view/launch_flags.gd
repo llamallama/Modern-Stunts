@@ -27,7 +27,9 @@ static func app_dir() -> String:
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
 ## else stunts/ beside the game.
 static func data_dir(flags: Dictionary) -> String:
-	var dir := str(flags.get("data-dir", OS.get_environment("STUNTS_DIR")))
+	var dir := str(flags.get("data-dir", ""))
+	if dir.is_empty():
+		dir = OS.get_environment("STUNTS_DIR")
 	return app_dir().path_join("stunts") if dir.is_empty() else dir
 
 
@@ -39,8 +41,14 @@ static func read() -> Dictionary:
 			continue
 		var parts := arg.substr(2).split("=", true, 1)
 		var value: Variant = parts[1] if parts.size() > 1 else true
-		flags[parts[0]] = from_start_dir(value) if value is String and parts[0] in PATH_FLAGS else value
+		flags[parts[0]] = from_start_dir(value) if value is String and value != "" and parts[0] in PATH_FLAGS else value
 	return flags
+
+
+## The flags a recording may set; output, path and plugin flags never come
+## from a file.
+const REPLAY_FLAGS := ["track", "car", "paint", "transmission", "opponent", "opp-car", "opp-paint",
+		"human-opponent", "place", "camera", "dash", "no-intro", "cloud-random"]
 
 
 ## With `--replay=FILE` the recording loads into `recorder`, and its session's
@@ -52,7 +60,19 @@ static func parse(recorder: DriveRecorder) -> Dictionary:
 			flags.erase(name)
 	if Debug.ENABLED and flags.has("replay"):
 		recorder.load_replay(flags["replay"])
-		for name in recorder.replay_flags:
-			if not flags.has(name):
-				flags[name] = recorder.replay_flags[name]
+		merge_replay(flags, recorder.replay_flags)
 	return flags
+
+
+## Fills `flags` with the recording's flags in REPLAY_FLAGS that are not set.
+static func merge_replay(flags: Dictionary, from_file: Dictionary) -> void:
+	for name in from_file:
+		if flags.has(name) or name in ["record", "replay"]:
+			continue
+		if name not in REPLAY_FLAGS:
+			push_warning("The recording's flag --%s is ignored." % str(name).left(40))
+			continue
+		var value: Variant = from_file[name]
+		if value is String and value != "" and name in PATH_FLAGS:
+			value = from_start_dir(value)
+		flags[name] = value

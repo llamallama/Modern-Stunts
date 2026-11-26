@@ -6,13 +6,18 @@ extends RefCounted
 ## timer_setup_interrupt: the PIT's 1193182 Hz / 11977, about 99.6 Hz.
 const TIMER_HZ := 1193182.0 / 11977.0
 const OPL_PORT := 0x388
+const OPL_DATA := 0x389
 const MPU_PORT := 0x330
-const MT32_RATE := 32000  # NativeSound.MT32_RATE
+## Munt's MT-32 output rate (its coarse analog mode).
+const MT32_RATE := 32000
+## The stream's rate when no card is set up.
+const FALLBACK_RATE := 49716
 
 var vm := BtoVm.new()
 var opl: Object  # Opl2
 var _latch := 0
 var _owed := 0.0  # samples to make before the next timer tick
+var _ticks_owed := 0.0  # advance_timer's fraction of a tick
 var _lock := Mutex.new()
 var _produced := 0
 var _logging := false
@@ -45,6 +50,14 @@ func set_card(driver: String, _roms: PackedStringArray) -> bool:
 ## loader(name, packed) -> bytes; this interpreter unpacks files itself.
 func set_file_loader(loader: Callable) -> void:
 	vm.file_loader = func(name: String) -> PackedByteArray: return loader.call(name, false)
+
+
+func set_max_steps(steps: int) -> void:
+	vm.max_steps = steps
+
+
+func stopped() -> bool:
+	return vm.stopped
 
 
 func call_proc(entry: int, args: PackedInt32Array) -> void:
@@ -90,6 +103,19 @@ func remove_timer_callback(offset: int, segment: int) -> void:
 ## BtoVm.timer_waits: on while samples are made.
 func set_timer_waits(on: bool) -> void:
 	vm.timer_waits = on
+
+
+## No stream is pulled: only render() makes samples.
+func is_pulled() -> bool:
+	return false
+
+
+## Moves the timer on by `seconds`, as render() does by the samples it makes.
+func advance_timer(seconds: float) -> void:
+	_ticks_owed += seconds * TIMER_HZ
+	while _ticks_owed >= 1.0:
+		vm.timer_tick()
+		_ticks_owed -= 1.0
 
 
 func is_waiting() -> bool:
@@ -174,7 +200,7 @@ func _port_out(port: int, value: int) -> void:
 	match port:
 		OPL_PORT:
 			_latch = value
-		0x389:
+		OPL_DATA:
 			opl.write(_latch, value)
 		0x331:
 			if value == 0xFF:

@@ -4,7 +4,7 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir", "record"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).
@@ -33,15 +33,27 @@ var sounds := SoundRegistry.new()
 var sound_card := "ad"
 ## --window gave the window, so it is not saved.
 var _window_from_flag := false
+## --record's file (debug): the races driven from the menus write to it.
+var _record_file := ""
 var _mode_before_fullscreen := Window.MODE_MAXIMIZED
 var input: InputRouter
 ## Null in a scripted launch.
 var controllers: Controllers
+## Null on the direct way to a race.
+var fps_counter: FpsCounter
 ## What race_start and the other race hooks are told.
 var _race_about := {}
 var _quit_told := false
 ## GameFiles.version at the screen's last palette, font and pointer read.
 var _files_version := -1
+
+
+## Shows why the game cannot start, in a message box and the log, then quits.
+func _refuse_start(why: String) -> void:
+	push_error(why)
+	if DisplayServer.get_name() != "headless":
+		OS.alert(why, "Stunts Improved")
+	get_tree().quit(1)
 
 
 func _ready() -> void:
@@ -50,6 +62,8 @@ func _ready() -> void:
 	var flags := LaunchFlags.read()
 	if Debug.ENABLED and flags.has("input-script"):
 		add_child(InputScript.new(str(flags["input-script"])))
+	if Debug.ENABLED and flags.get("record") is String:
+		_record_file = flags["record"]
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:
@@ -59,12 +73,11 @@ func _ready() -> void:
 		return
 	var dir := LaunchFlags.data_dir(flags)
 	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		push_error("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
-		get_tree().quit(1)
+		_refuse_start("Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR.")
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
-		scripted = scripted or flags.has(name)
+		scripted = scripted or (Debug.ENABLED and flags.has(name))
 	for arg in OS.get_cmdline_args():
 		scripted = scripted or arg in SCRIPTED_ENGINE_ARGS
 	if flags.get("settings") is String:
@@ -75,7 +88,8 @@ func _ready() -> void:
 	if Debug.ENABLED and flags.has("window"):
 		_window_from_flag = true
 		var size: PackedStringArray = str(flags["window"]).split("x")
-		if size.size() == 2:
+		if size.size() == 2 and size[0].is_valid_int() and size[1].is_valid_int() \
+				and int(size[0]) > 0 and int(size[1]) > 0:
 			get_window().mode = Window.MODE_WINDOWED
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
@@ -84,8 +98,10 @@ func _ready() -> void:
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
 	if pvs == null or not pvs.chunks.has("!pal"):
-		push_error("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
-		get_tree().quit(1)
+		_refuse_start("SDMAIN.PVS with its palette is missing from the Stunts game folder: %s" % dir)
+		return
+	if GameFont.load_file(dir.path_join("FONTDEF.FNT")) == null:
+		_refuse_start("FONTDEF.FNT, the menu font, is missing or damaged in the Stunts game folder: %s" % dir)
 		return
 	input = InputRouter.new(settings)
 	add_child(input)
@@ -95,7 +111,10 @@ func _ready() -> void:
 	_screen = MenuScreen.new()
 	_screen.input = input
 	add_child(_screen)
-	_screen.setup(dir, StuntsData._parse_palette(pvs.chunks["!pal"]))
+	_screen.setup(dir, StuntsData.parse_palette(pvs.chunks["!pal"]))
+	fps_counter = FpsCounter.new(_screen)
+	add_child(fps_counter)
+	fps_counter.show_counter(settings.fps_counter())
 	sound = Sound.new(dir, Sound.NATIVE, false, str(flags.get("sound", settings.sound_card())))
 	sound_card = SoundRegistry.id_of(sound, "ad")
 	sounds.game = self
@@ -147,6 +166,13 @@ func _process(_delta: float) -> void:
 		toggle_fullscreen()
 
 
+## Shown or hidden now and kept in settings.cfg.
+func set_fps_counter(on: bool) -> void:
+	settings.set_fps_counter(on)
+	if fps_counter != null:
+		fps_counter.show_counter(on)
+
+
 func is_fullscreen() -> bool:
 	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 
@@ -178,6 +204,11 @@ func data_dir() -> String:
 	return _screen.data_dir if _screen != null else ""
 
 
+## The menu screen's raw 320x200 frame (debug captures); null without a screen.
+func menu_frame() -> Image:
+	return _screen.raw_frame() if _screen != null else null
+
+
 ## SDMAIN.PVS "!pal", a plugin's once its game files are there.
 func palette() -> PackedColorArray:
 	_sync_files()
@@ -191,7 +222,7 @@ func _sync_files() -> void:
 		return
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(_screen.data_dir.path_join("SDMAIN.PVS"))
-	var pal := StuntsData._parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
+	var pal := StuntsData.parse_palette(pvs.chunks["!pal"]) if pvs != null and pvs.chunks.has("!pal") else _screen.palette
 	_screen.reload_files(pal)
 
 
@@ -234,6 +265,7 @@ func in_race() -> bool:
 
 ## Once. A race still there stops first, so no tick calls a plugin let go.
 func _tell_quit() -> void:
+	NextFrame.quitting = true
 	if controllers != null and not _quit_told:
 		controllers.quit()
 	if plugins != null and not _quit_told:
@@ -313,6 +345,7 @@ func switch_card(card: String, music: int, effects: int) -> void:
 		next = Sound.new(_screen.data_dir)
 		card = "ad"
 	sound = next
+	sounds.card_switched()
 	sound_card = SoundRegistry.id_of(sound, card)
 	if music == 0:
 		sound.toggle_music()
@@ -338,30 +371,43 @@ func _track_file(config: Dictionary) -> String:
 	return path if path != "" else _screen.data_dir.path_join(str(config["track"]) + ".TRK")
 
 
-## run_game: the race stays frozen under the see-through menus, as the
-## original's screen still shows it, until free_race.
-func run_game(config: Dictionary) -> TrackView:
+## A fresh race view, fed by the menus' sound and input.
+func _new_race() -> void:
 	free_race()
 	_race = TRACK_VIEW.instantiate()
-	_race.launch_flags = {
-		"data-dir": _screen.data_dir,
-		"track": _track_file(config),
-		"car": config["car"],
-		"paint": str(config["paint"]),
-		"transmission": str(config["transmission"]),
-	}
-	if int(config["opponent"]) != 0:
-		_race.launch_flags["opponent"] = str(config["opponent"])
-		_race.launch_flags["opp-car"] = config["opp_car"]
-		_race.launch_flags["opp-paint"] = str(config["opp_paint"])
-		if bool(config.get("human_opponent", false)):
-			_race.launch_flags["human-opponent"] = "1"  # the opponent menu's second player
-	if config.get("track_data") is Track:
-		_race.track_data = config["track_data"]
-	_give_tables(_race)
 	_race.from_menu = true
 	_race.sound = sound
 	_race.router = input
+
+
+## The launch flags that pick a race's cars (the opponent's only with one).
+func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: int, opp_car: Variant, opp_paint: Variant, human: bool) -> Dictionary:
+	var flags := {
+		"data-dir": _screen.data_dir,
+		"car": car,
+		"paint": str(paint),
+		"transmission": str(transmission),
+	}
+	if opponent != 0:
+		flags["opponent"] = str(opponent)
+		flags["opp-car"] = opp_car
+		flags["opp-paint"] = str(opp_paint)
+		if human:
+			flags["human-opponent"] = "1"  # the opponent menu's second player
+	return flags
+
+
+## run_game: the race stays frozen under the see-through menus, as the
+## original's screen still shows it, until free_race.
+func run_game(config: Dictionary) -> TrackView:
+	_new_race()
+	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), bool(config.get("human_opponent", false)))
+	_race.launch_flags["track"] = _track_file(config)
+	if _record_file != "":
+		_race.launch_flags["record"] = _record_file
+	if config.get("track_data") is Track:
+		_race.track_data = config["track_data"]
+	_give_tables(_race)
 	var opponent := int(config["opponent"])
 	_race_about = {
 		"track": str(config["track"]), "track_file": "" if config.get("track_data") is Track else _track_file(config),
@@ -400,28 +446,13 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 
 
 func _new_replay_race(replay: ReplayFile) -> void:
-	free_race()
-	_race = TRACK_VIEW.instantiate()
+	_new_race()
 	_race.replay = replay
-	_race.launch_flags = {
-		"data-dir": _screen.data_dir,
-		"car": replay.player_car,
-		"paint": str(replay.player_paint),
-		"transmission": str(replay.player_transmission),
-	}
-	if replay.opponent != 0:
-		_race.launch_flags["opponent"] = str(replay.opponent)
-		_race.launch_flags["opp-car"] = replay.opponent_car
-		_race.launch_flags["opp-paint"] = str(replay.opponent_paint)
-		if replay.human_opponent:
-			_race.launch_flags["human-opponent"] = "1"
+	_race.launch_flags = _race_flags(replay.player_car, replay.player_paint, replay.player_transmission, replay.opponent, replay.opponent_car, replay.opponent_paint, replay.human_opponent)
 	_give_tables(_race)
-	_race.from_menu = true
-	_race.sound = sound
-	_race.router = input
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,
-		"opponent_car": replay.opponent_car if replay.opponent != 0 else "", "replay": true, "demo": false,
+		"opponent_car": replay.opponent_car_or_none(), "replay": true, "demo": false,
 	}
 
 

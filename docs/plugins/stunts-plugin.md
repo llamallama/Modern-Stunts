@@ -110,6 +110,24 @@ The opponent driven by `fn`(race) -> input byte per tick (from plugin_bits) when
 
 The race views put in the window by `make`(view: TrackView) -> a Control holding it, or null for the view alone.
 
+## set_dashboard_base
+
+`func set_dashboard_base(make: Callable) -> bool`
+
+The dashboard the game builds is `make`() -> a Dashboard of your own subclass, which the game's dashboard entry fills; Callable() lets it go.
+
+## set_shading
+
+`func set_shading(stage: Dictionary) -> bool`
+
+The race drawings' shading stage {code, ground} (docs/plugins/views.md).
+
+## remove_shading
+
+`func remove_shading() -> void`
+
+Takes this plugin's shading stage out of the drawings at once.
+
 ## provide
 
 `func provide(id: String, object: Object) -> bool`
@@ -192,7 +210,7 @@ The image in the game's palette (nearest colour, see-through below half alpha), 
 
 `func fail(why: String) -> void`
 
-Takes this plugin out (hooks, services), the Plugins page showing `why`; its object and registry entries stay.
+Takes this plugin out with its registry entries, the Plugins page showing `why`; what stays is in docs/plugins/lifecycle.md.
 
 ## tag
 

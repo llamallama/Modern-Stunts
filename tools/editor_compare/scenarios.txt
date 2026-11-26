@@ -153,20 +153,11 @@ shot
 click 290 135
 shot
 
-== 17 Drive with an unfinished track (Test) opens the editor
+== 17 Let's Drive with a broken track opens the editor
+edit i 10 7 0   # a straight on the path (the tile scenario 9 clears)
 menu
-key Right Return
-settle
 key Return
-settle
-key Down Down Down Down Down Down Return
-settle
-key Right Right Return
-settle
-key Return
-wait 2
-key Return
-settle
+wait 3
 shot
 
 == 18 Insert switches between map and box

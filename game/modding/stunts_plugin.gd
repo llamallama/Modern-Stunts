@@ -1,7 +1,7 @@
 class_name StuntsPlugin
 extends RefCounted
-## The base of every plugin's entry script: one plain object per launch, no
-## node of its own (guide: docs/plugins/; hooks in docs/plugins/hooks.md).
+## The base of every plugin's entry script: a plain object made each time the
+## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
 
 ## The plugin host: the other plugins (host.loaded), has_hook, has_feature.
 var host: PluginHost
@@ -40,12 +40,14 @@ func get_option(key: String, default: Variant = null) -> Variant:
 	var v: Variant = default
 	if game != null and game.settings != null:
 		v = game.settings.plugin_option(info.id, key, default)
-	return PluginInfo.fit_value(spec, v) if not spec.is_empty() and info.affects_race(spec) else v
+	return PluginInfo.fit_value(spec, v) if not spec.is_empty() else v
 
 
 ## Option `key` as [options] declares one (plugin-cfg.md), only while loaded;
 ## false, with a warning, when `spec` is invalid.
 func declare_option(key: String, spec: Dictionary) -> bool:
+	if _switched_off("declare_option"):
+		return false
 	var why := info.add_option(key, spec)
 	if why != "":
 		log_warning("option %s %s; left out" % [key, why])
@@ -140,6 +142,27 @@ func set_race_container(make: Callable) -> bool:
 	if _switched_off("set_race_container") or game == null or game.views == null:
 		return false
 	return game.views.set_race_container(make, info.id)
+
+
+## The dashboard the game builds is `make`() -> a Dashboard of your own
+## subclass, which the game's dashboard entry fills; Callable() lets it go.
+func set_dashboard_base(make: Callable) -> bool:
+	if _switched_off("set_dashboard_base") or game == null or game.views == null:
+		return false
+	return game.views.set_dashboard_base(make, info.id)
+
+
+## The race drawings' shading stage {code, ground} (docs/plugins/views.md).
+func set_shading(stage: Dictionary) -> bool:
+	if _switched_off("set_shading") or game == null or game.views == null:
+		return false
+	return game.views.set_shading(stage, info.id)
+
+
+## Takes this plugin's shading stage out of the drawings at once.
+func remove_shading() -> void:
+	if game != null and game.views != null:
+		game.views.remove_shading(info.id)
 
 
 ## Publishes `object` as service `id` for the other plugins.
@@ -291,8 +314,8 @@ func load_sprite(file: String, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, game.palette(), x, y)
 
 
-## Takes this plugin out (hooks, services), the Plugins page showing `why`; its
-## object and registry entries stay.
+## Takes this plugin out with its registry entries, the Plugins page showing
+## `why`; what stays is in docs/plugins/lifecycle.md.
 func fail(why: String) -> void:
 	if _switched_off("fail (%s)" % why):
 		return
@@ -328,6 +351,9 @@ func log_error(text: String) -> void:
 ## The file's bytes, null when it cannot be read.
 func read_bytes(file: String) -> Variant:
 	var p := _resolve(file)
+	if not PluginHost.plugin_file_exists(p):
+		log_warning("cannot read %s (no such file)" % p)
+		return null
 	var bytes := FileAccess.get_file_as_bytes(p)
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		log_warning("cannot read %s (error %d)" % [p, FileAccess.get_open_error()])
@@ -386,6 +412,9 @@ func load_sound(file: String, loop := false) -> AudioStream:
 ## the caller owns; null when it cannot be read.
 func load_scene(file: String) -> Node:
 	var p := _resolve(file)
+	if not PluginHost.plugin_file_exists(p):
+		log_warning("cannot read the glTF scene %s (no such file)" % p)
+		return null
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var err := doc.append_from_file(p, state)

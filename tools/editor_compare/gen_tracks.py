@@ -9,14 +9,16 @@ Item rows are in file order (row 0 first; "north" is row - 1).
 import os
 import sys
 
-ROAD_NS, ROAD_EW = 0x04, 0x05
-START_NS, START_NS_BACK, START_EW = 0x01, 0xB3, 0xB4
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from trk_file import (FILE_SIZE, FILL_EAST, FILL_NORTH, FILL_NORTH_EAST, ROAD_EW, ROAD_NS,  # noqa: E402
+                      START_EW, START_NS, START_NS_BACK)
+
 T_NE, T_NW, T_SE, T_SW = 0x06, 0x07, 0x08, 0x09
 CROSS = 0x4A
 
 
 def blank():
-    return bytearray(0x70A)
+    return bytearray(FILE_SIZE)
 
 
 def put(b, r, c, v):
@@ -25,7 +27,7 @@ def put(b, r, c, v):
 
 def put2x2(b, r, c, v):
     """A two-by-two piece anchored at (r, c): 0xFF to its right, 0xFE above, 0xFD above right."""
-    put(b, r, c, v); put(b, r, c + 1, 0xFF); put(b, r - 1, c, 0xFE); put(b, r - 1, c + 1, 0xFD)
+    put(b, r, c, v); put(b, r, c + 1, FILL_EAST); put(b, r - 1, c, FILL_NORTH); put(b, r - 1, c + 1, FILL_NORTH_EAST)
 
 
 def rect(b, top, left, bottom, right, start_row):

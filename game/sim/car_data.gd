@@ -44,14 +44,14 @@ const MAX_GEARS := 6
 const SIMD_SIZE := 772
 
 
-## Null when `simd` is too short. num_gears is kept to 1..MAX_GEARS: more would
-## index past the gear tables (the original reads on into the next fields).
+## Null when `simd` is too short or the mass is 0 (update_car_speed divides by
+## it). num_gears is kept to 1..MAX_GEARS: more index past the gear tables.
 static func parse(simd: PackedByteArray) -> CarData:
-	if simd.size() < SIMD_SIZE:
+	if simd.size() < SIMD_SIZE or simd.decode_u16(2) == 0:
 		return null
 	var c := CarData.new()
 	c.num_gears = clampi(simd[0], 1, MAX_GEARS)
-	c.mass = simd.decode_s16(2)
+	c.mass = simd.decode_u16(2)  # the asm divides by it unsigned
 	c.braking_eff = simd.decode_s16(4)
 	c.idle_rpm = simd.decode_u16(6)  # the asm compares the rpm fields unsigned (jb, jbe, jnb)
 	c.downshift_rpm = simd.decode_u16(8)
@@ -80,8 +80,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 	c.rev_center = Vector2i(simd.decode_s16(510), simd.decode_s16(512))
 	c.rev_num_points = simd.decode_s16(514)
 	c.rev_points = simd.slice(516, 772)
-	for i in 64:
-		c.aero_table.append((c.aero_resistance * i * i) >> 9)
+	c.rebuild_tables()
 	return c
 
 

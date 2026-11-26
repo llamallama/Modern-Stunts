@@ -1,18 +1,16 @@
 extends Control
 ## Split screen's race container: the player's view and the human opponent's
-## seat view, each in its own-world SubViewport, as "rows" or "columns".
+## seat view side by side, each in its own-world SubViewport.
 
 var leader: TrackView
 var second: TrackView
-var layout := "rows"
 var keys := {}
-var _box: BoxContainer
+var _box: HBoxContainer
 var _halves: Array[SubViewportContainer] = []
 
 
-func _init(view: TrackView, split_layout: String, seat_keys: Dictionary) -> void:
+func _init(view: TrackView, seat_keys: Dictionary) -> void:
 	leader = view
-	layout = split_layout
 	keys = seat_keys
 	name = "SplitView"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -22,7 +20,7 @@ func _init(view: TrackView, split_layout: String, seat_keys: Dictionary) -> void
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(back)
-	_box = VBoxContainer.new() if layout == "rows" else HBoxContainer.new()
+	_box = HBoxContainer.new()
 	_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_box)
@@ -68,11 +66,15 @@ func _alone() -> void:
 	leader.drive_camera.apply_view()
 
 
-## The replay panel's camera keys: both halves get the leader's camera mode.
+## The replay panel's camera keys: both halves get the leader's camera.
 func same_camera() -> void:
 	if second != null and is_instance_valid(second) and second.rig != null and leader.rig != null:
 		second.rig.dashboard_on = leader.rig.dashboard_on
-		second.drive_camera.set_mode(leader.rig.mode)
+		var plugin_camera := second.drive_camera.plugin_camera_index(leader.drive_camera.plugin_camera_id())
+		if plugin_camera >= 0:
+			second.drive_camera.set_plugin_camera(plugin_camera)
+		else:
+			second.drive_camera.set_mode(leader.rig.mode)
 
 
 ## The line between the halves: at least 2 px, height / 360.

@@ -29,8 +29,6 @@ static func rot_z(angle: int) -> PackedInt32Array:
 
 
 static func _term(a: int, b: int) -> int:
-	if a == 0 or b == 0:
-		return 0
 	return (a * b) >> 14
 
 
@@ -70,6 +68,13 @@ static func rot_zxy(z: int, x: int, y: int, flag := 0) -> PackedInt32Array:
 	if has_x:
 		return mx
 	return my
+
+
+## AX after mat_mul_vector: the last imul word shifted twice, else _33.
+static func mul_vector_ax(v: Vector3i, m: PackedInt32Array) -> int:
+	if m[8] == 0 or v.z == 0:
+		return m[8] & 0xFFFF
+	return (m[8] * v.z << 2) & 0xFFFF
 
 
 ## mat_mul_vector: out.x = _11 x + _12 y + _13 z, each product floored.

@@ -6,12 +6,11 @@ const ORDER := -100
 const SAMPLES := 4
 const DARKER := 0.35
 const MODES := {"Gradient": 0, "Repeat edges": 1, "Black bars": 2, "Full black bars": 3}
+const PARAMS := [&"rect", &"size", &"mode", &"fade"]
 const FADES := {"Darker": 0, "Black": 1, "Opposite edge": 2}
 ## Gradient: each row's edge colour (opaque pixels of its SAMPLES outer columns)
 ## fades to `fade`; a see-through edge pixel leaves its row see-through.
-const SHADER := """
-shader_type canvas_item;
-uniform sampler2D dash : filter_nearest;
+const SHADER_BODY := """uniform sampler2D dash : filter_nearest;
 uniform sampler2D palette : filter_nearest;
 uniform vec4 rect;
 uniform vec2 size;
@@ -53,11 +52,11 @@ void fragment() {
 	int side = left ? 0 : 1;
 	if (!left && !right) {
 		COLOR = vec4(0.0);
-	} else if (mode == 3) {
+	} else if (mode == MODE_FULL_BLACK_BARS) {
 		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
-	} else if (mode == 2) {
+	} else if (mode == MODE_BLACK_BARS) {
 		COLOR = vec4(0.0, 0.0, 0.0, at(left ? 0 : 319, row).a < 0.5 ? 0.0 : 1.0);
-	} else if (mode == 1) {
+	} else if (mode == MODE_REPEAT_EDGES) {
 		vec4 c = at(left ? 0 : 319, row);
 		COLOR = c.a < 0.5 ? vec4(0.0) : vec4(c.rgb, 1.0);
 	} else {
@@ -68,9 +67,9 @@ void fragment() {
 			float width = left ? rect.x : size.x - rect.x - rect.z;
 			float t = clamp((left ? rect.x - p.x : p.x - rect.x - rect.z) / width, 0.0, 1.0);
 			vec3 target = base.rgb * darker;
-			if (fade == 1) {
+			if (fade == FADE_BLACK) {
 				target = vec3(0.0);
-			} else if (fade == 2) {
+			} else if (fade == FADE_OPPOSITE_EDGE) {
 				vec4 other = edge(1 - side, row);
 				if (other.a >= 0.5) {
 					target = other.rgb;
@@ -90,6 +89,8 @@ class Sides:
 	var material: ShaderMaterial
 	var image: Image
 	var texture: ImageTexture
+	## The last rect, size, mode and fade sent to the material.
+	var params := []
 
 
 var _sides: Array[Sides] = [Sides.new(), Sides.new()]
@@ -150,10 +151,12 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 			s.material.set_shader_parameter("dash", s.texture)
 		else:
 			s.texture.update(s.image)
-	s.material.set_shader_parameter("rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
-	s.material.set_shader_parameter("size", size)
-	s.material.set_shader_parameter("mode", MODES[method])
-	s.material.set_shader_parameter("fade", FADES.get(str(get_option("fade")), 0))
+	var params := [Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y), size,
+		MODES[method], FADES.get(str(get_option("fade")), 0)]
+	if params != s.params:
+		for i in PARAMS.size():
+			s.material.set_shader_parameter(PARAMS[i], params[i])
+		s.params = params
 	s.rect.visible = true
 
 
@@ -164,9 +167,19 @@ static func _track_view(node: Node) -> TrackView:
 	return node as TrackView
 
 
+## The shader's names for the numbers in MODES and FADES.
+static func _constants() -> String:
+	var code := ""
+	for table: Dictionary in [MODES, FADES]:
+		var prefix := "MODE_" if table == MODES else "FADE_"
+		for label: String in table:
+			code += "const int %s%s = %d;\n" % [prefix, label.to_upper().replace(" ", "_"), table[label]]
+	return code
+
+
 func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	var shader := Shader.new()
-	shader.code = SHADER
+	shader.code = "\nshader_type canvas_item;\n" + _constants() + SHADER_BODY
 	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
 		palette.set_pixel(i, 0, view.data.palette[i])
@@ -182,6 +195,7 @@ func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	(frame["overlay"] as Callable).call(ORDER).add_child(s.rect)
 	s.image = null
 	s.texture = null
+	s.params = []
 
 
 ## The Hud's dashboard sprite widened to the window; the Hud recentres it each
@@ -200,4 +214,5 @@ static func _drop(s: Sides) -> void:
 	s.material = null
 	s.image = null
 	s.texture = null
+	s.params = []
 	s.view_id = 0

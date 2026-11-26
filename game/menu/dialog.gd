@@ -21,20 +21,19 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	var line_h := font.height() + 2  # var_1D6
 	# the box's size: the widest line (at least 32) and the lines' heights
 	var w := 32
-	var h := 0
-	var buf := ""
+	var h := box_height(font, text)
+	var buf := PackedByteArray()  # appended to, never concatenated
 	for c in chars:
 		if c == 0x5D or c == 0x7D:  # ] }
-			w = maxi(w, font.text_width(buf))
-			buf = ""
-			h += line_h if c == 0x5D else 4
+			w = maxi(w, font.text_width(buf.get_string_from_ascii()))
+			buf.clear()
 		else:
-			buf += char(c)
+			buf.append(c)
 	w = (w + 24) & ~7
 	if x == -1:
-		x = _trunc_half(320 - w) & ~7
+		x = trunc_half(320 - w) & ~7
 	if y == -1:
-		y = _trunc_half(200 - h)
+		y = trunc_half(200 - h)
 	var left := x
 	var right := x + w
 	var top := y - 8
@@ -50,7 +49,7 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	video.frame(x - 4, y - 4, x + w + 4, y + h + 4, border)
 	video.reset_clip()
 	# the text up to the first button
-	buf = ""
+	buf.clear()
 	var line := 1
 	var fields := 0
 	var i := 0
@@ -59,17 +58,17 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 		if c == 0x5B:  # [
 			break
 		if c == 0x5D or c == 0x7D:
-			video.text(font, buf, x, y + line, DIALOG_FNT_COLOUR, BACK_COLOUR)
-			buf = ""
+			video.text(font, buf.get_string_from_ascii(), x, y + line, DIALOG_FNT_COLOUR, BACK_COLOUR)
+			buf.clear()
 			line += line_h if c == 0x5D else 4
 		elif c == 0x40:  # @
 			if kind == 3:
-				extra[fields] = font.text_width(buf) + x
+				extra[fields] = font.text_width(buf.get_string_from_ascii()) + x
 				extra[fields + 1] = y + line
 				fields += 2
-			buf += " "
+			buf.append(0x20)
 		else:
-			buf += char(c)
+			buf.append(c)
 		i += 1
 	# the buttons: where each starts (after "["), its length and rectangle
 	var starts: Array[int] = []
@@ -81,25 +80,25 @@ static func show(screen: MenuScreen, kind: int, save: bool, text: String, x: int
 	while i < chars.size() and chars[i] == 0x5B:
 		i += 1
 		starts.append(i)
-		bx1.append(font.text_width(buf) + x)
+		bx1.append(font.text_width(buf.get_string_from_ascii()) + x)
 		by1.append(y + line)
 		by2.append(y + line + line_h)
 		var count := 0
-		buf += " "
+		buf.append(0x20)
 		var bw := 0
 		while i < chars.size() and chars[i] != 0 and chars[i] != 0x5B:
 			var c := chars[i]
 			if c == 0x5D or c == 0x7D:
-				bw = font.text_width(buf)
-				buf = ""
+				bw = font.text_width(buf.get_string_from_ascii())
+				buf.clear()
 				line += line_h if c == 0x5D else 3
 			else:
-				buf += char(c)
+				buf.append(c)
 				count += 1
 			i += 1
 		lengths.append(count)
 		if bw == 0:
-			bw = font.text_width(buf)
+			bw = font.text_width(buf.get_string_from_ascii())
 		bx2.append(bx1[-1] + bw)
 	var n := starts.size()
 	if n > 2 and bx1[0] == bx1[1] and bx1[1] == bx1[2]:
@@ -227,8 +226,23 @@ static func _lower(c: int) -> int:
 	return c + 0x20 if c >= 0x41 and c <= 0x5A else c
 
 
+## font_op2_alt: the column that centres the text on the screen.
+static func centre_x(font: GameFont, s: String) -> int:
+	return trunc_half(320 - font.text_width(s))
+
+
+## How many pages `count` entries take, `per_page` on each (at least one).
+static func page_count(count: int, per_page: int) -> int:
+	return maxi(1, ceili(count / float(per_page)))
+
+
+## The entries of page `page`.
+static func page_slice(list: Array, page: int, per_page: int) -> Array:
+	return list.slice(page * per_page, (page + 1) * per_page)
+
+
 ## cwd, sub ax, dx, sar ax, 1: half, rounded toward zero.
-static func _trunc_half(v: int) -> int:
+static func trunc_half(v: int) -> int:
 	return -((-v) >> 1) if v < 0 else v >> 1
 
 

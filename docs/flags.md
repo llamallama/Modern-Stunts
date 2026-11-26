@@ -23,7 +23,7 @@ keeps the path as given, and Godot reads it from the executable's folder.
 ## Title or direct race
 
 The game starts at the title when it gets only these flags: `--data-dir`, `--window`, `--sound`,
-`--settings`, `--plugins-dir`, `--rpl`, `--rpl-play` and `--input-script`. Any other flag starts a
+`--settings`, `--plugins-dir`, `--record`, `--rpl`, `--rpl-play` and `--input-script`. Any other flag starts a
 race at once, the direct race. The direct race reads no settings file and loads no plugins.
 
 ## Player flags
@@ -48,7 +48,7 @@ launch only.
 
 A launch is scripted in these cases:
 
-- It has `--input-script`, `--rpl` or `--rpl-play`.
+- It has `--input-script`, `--rpl` or `--rpl-play`, in a debug build.
 - Godot gets `--write-movie` or `--fixed-fps`.
 - It runs headless.
 
@@ -88,8 +88,10 @@ which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Es
 | `mouse_down [left\|right]`, `mouse_up [left\|right]` | Hold or release a button. |
 | `wait MS`, `frames N` | Let time pass. |
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
+| `menu_shot FILE` | Save the menu screen as the original draws it, a 320x200 PNG with the pointer when it shows, after the next frame. Used by `tools/editor_compare`. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
 | `quit` | End the program. |
+| `close` | End the program as the window's close button does. The game frees the race first and stops every loop. |
 
 ## Race flags
 
@@ -119,11 +121,10 @@ All of these flags are *debug*.
 | `--dash=0` | Starts with the dashboard off. |
 | `--no-intro` | Skips the start intro. |
 | `--place=X,ROW,DEG` | Starts racing at once at tile X and item row ROW, heading DEG degrees. 0 is north, and positive turns left. |
-| `--near=N` | The camera's near plane. Default 0.5. |
+| `--near=N` | The near plane of the debug views without a car (`--free`, `--labels`, `--cams`, `--sequence`, and the shape pictures of `--gallery`). Default 0.5. The drive cameras and the gallery's car pictures set their own. |
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
-| `--soundboard` | In place of the race, a board that plays the race's sounds and the menus' songs. |
-| `--record=FILE` | Writes the session's flags, the input changes per tick and the events to FILE. It writes every 20 ticks and when the race closes. |
-| `--replay=FILE` | Plays a `--record` file back. The file's flags apply unless the command line gives them again. |
+| `--record=FILE` | Writes the session's flags, the input changes per tick, the plugin actions' bits and the events to FILE. Given alone, it records each race you drive from the menus, with the plugins on, and a later race overwrites the file. Given with other flags, it records the direct race. It writes every 20 ticks and when the race closes. A replay plays at most 72000 ticks and reports an error for a longer file. |
+| `--replay=FILE` | Plays a `--record` file back. Only the file's race flags apply (track, car, paint, transmission, opponent flags, `--place`, `--camera`, `--dash`, `--no-intro`, `--cloud-random`), unless the command line gives them again. The game ignores its other flags with a warning, so a recording never sets a path or an output. |
 
 ### Picture flags
 
@@ -133,7 +134,7 @@ All of these flags are *debug*.
 | `--drive-shots=T1,T2,... --input=BITS --out=DIR` | Runs the simulation with fixed input and saves `drive_NN.png` at each of those ticks. BITS: 1 accelerate, 2 brake, 4 right, 8 left. Default 1. |
 | `--crash-at=TICK` | With `--drive-shots`: forces a crash at that tick. `--crash-kind=2` makes it a water crash. Default 1. |
 | `--sequence=DIR` | Saves 16 frames, `frame_NN.png`, that orbit the default track's hill, and a contact sheet, `sheet.png`. |
-| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every shape and car from a fixed camera set, in a 1280x720 window, for `tools/gallery.py`. See the environment variables below. |
+| `--gallery=DIR` | With `--track=tracks/gallery_empty.trk`: every car and every shape from a fixed camera set, except the crash pieces, clouds, fragments and flat blocks that `Gallery.SKIP` lists, in a window of `Gallery.SIZE`, for `tools/gallery.py`. It also writes `DIR/ground_sky.txt` with the ground and sky colours. See the environment variables below. |
 
 `--gallery` reads these environment variables:
 

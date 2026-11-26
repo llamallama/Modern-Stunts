@@ -4,6 +4,8 @@ extends RefCounted
 ## keyboard, joystick or mouse); BindingSource: docs/plugins/input.md.
 
 const PER_PAGE := 8
+## [weak, strong, seconds] of the Rumble page's plain test buzz.
+const DEFAULT_SAMPLE := [0.3, 0.6, 0.3]
 const WAIT_SECONDS := 5.0
 const GROUPS := [["race", "Race"], ["camera", "Cameras"], ["replay", "Replay panel"], ["menu", "Menus"], ["editor", "Track editor"], ["window", "Window"], ["plugin", "Plugins' actions"]]
 
@@ -82,7 +84,7 @@ func _rumble_menu(pads: Controllers, title: String) -> void:
 		var kinds := Controllers.RUMBLE_KINDS.keys()
 		if pick < 0 or pick > kinds.size():
 			return
-		var r: Array = [0.3, 0.6, 0.3]
+		var r: Array = DEFAULT_SAMPLE
 		var on: bool
 		if pick == 0:
 			on = not pads.rumble_on
@@ -105,7 +107,7 @@ static func rumble_sample(kind: String) -> Array:
 			return [Controllers.WALL_RUMBLE.x, Controllers.WALL_RUMBLE.y, 0.5]
 		"landing":
 			var strong := lerpf(Controllers.LANDING_STRONG.x, Controllers.LANDING_STRONG.y, 0.5)
-			return [Controllers.LANDING_WEAK, strong, Controllers.LANDING_TICKS * 0.05 + Controllers.CAR_PULSE]
+			return [Controllers.LANDING_WEAK, strong, Controllers.LANDING_TICKS * (1.0 / CarSim.TICKS_PER_SECOND) + Controllers.CAR_PULSE]
 		"skid":
 			var road: Vector2 = Controllers.SKID_RUMBLE[TrackMap.ROAD]
 			return [road.x, road.y, 0.5]
@@ -113,7 +115,7 @@ static func rumble_sample(kind: String) -> Array:
 			var dirt: Vector2 = Controllers.ROUGH_RUMBLE[TrackMap.DIRT]
 			return [dirt.x, dirt.y, 0.5]
 	var end: Variant = Controllers.END_KINDS.find_key(kind)
-	return Controllers.END_RUMBLE[end] if end != null else [0.3, 0.6, 0.3]
+	return Controllers.END_RUMBLE[end] if end != null else DEFAULT_SAMPLE
 
 
 ## `source`'s pages: the groups of actions, then a group's, then an action's.
@@ -126,7 +128,7 @@ func edit(source: BindingSource) -> void:
 		var greyed := []
 		var text := fit(str(source.title)) + "]}"
 		for g: Array in GROUPS:
-			if not _actions_of(source, g[0]).is_empty():
+			if not source.actions_in(g[0]).is_empty():
 				shown.append(g[0])
 				greyed.append(0)
 				text += "[%s]" % g[1]
@@ -157,12 +159,12 @@ func edit(source: BindingSource) -> void:
 
 ## The group's actions, PER_PAGE at a time, each with how many bindings it has.
 func _actions(group: String, source: BindingSource) -> void:
-	var all := _actions_of(source, group)
-	var pages := maxi(1, ceili(all.size() / float(PER_PAGE)))
+	var all := source.actions_in(group)
+	var pages := Dialog.page_count(all.size(), PER_PAGE)
 	var page := 0
 	var initial := 0
 	while true:
-		var list := all.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var list := Dialog.page_slice(all, page, PER_PAGE)
 		var text := ""
 		for action in list:
 			var n: int = (source.bound(action) as Array).size()
@@ -193,9 +195,9 @@ func _action(action: String, source: BindingSource) -> void:
 	var on_add := false
 	while true:
 		var bound: Array = source.bound(action)
-		var pages := maxi(1, ceili(bound.size() / float(PER_PAGE)))
+		var pages := Dialog.page_count(bound.size(), PER_PAGE)
 		page = mini(page, pages - 1)
-		var list := bound.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+		var list := Dialog.page_slice(bound, page, PER_PAGE)
 		var text := fit(input.label(action)) + "]}"
 		if list.is_empty():
 			text += "Nothing bound]"
@@ -240,7 +242,7 @@ func _add(action: String, source: BindingSource) -> void:
 		var others := []
 		for other in input.order:
 			if other != real and input.share_context(real, other) and binding in (base.bound(other) as Array) \
-					and _clash(base, real, other, binding):
+					and base.clashes_on(real, other, binding):
 				others.append(other)
 		if others.is_empty():
 			source.add(action, binding)
@@ -279,11 +281,6 @@ func _clash_name(action: String) -> String:
 	return "%s (%s)" % [label, _group_name(action)]
 
 
-## Whether `a` and `b` on `binding` clash (BindingSource.clashes_on).
-func _clash(source: BindingSource, a: String, b: String, binding: String) -> bool:
-	return source.clashes_on(a, b, binding)
-
-
 ## A Menus.controls entry's label and greying (one without a run is greyed).
 func _entry_label(entry: Dictionary) -> String:
 	var label: Variant = entry.get("label", entry.get("id", ""))
@@ -291,13 +288,7 @@ func _entry_label(entry: Dictionary) -> String:
 
 
 func _entry_greyed(entry: Dictionary) -> bool:
-	var g: Variant = entry.get("greyed", false)
-	return not (entry.get("run") is Callable) or (bool(menus.entry_call(entry, "greyed")) if g is Callable else bool(g))
-
-
-## The group's actions on `source`'s pages.
-func _actions_of(source: BindingSource, group: String) -> PackedStringArray:
-	return source.actions_in(group)
+	return menus.entry_greyed(entry)
 
 
 ## The Controls pages' name of the group of `action`.
@@ -324,12 +315,11 @@ func fit(label: String) -> String:
 	return PluginsPage.fit(screen.font, label)
 
 
-## The keyboard's binding source: every action's keys, through InputRouter.
-class KeyBindings extends BindingSource:
+## PlayerBindings' keyboard half: every action's keys, through InputRouter.
+class KeyBindings extends RefCounted:
 	var router: InputRouter
 
 	func _init(input_router: InputRouter) -> void:
-		title = "Keyboard keys"
 		router = input_router
 
 	## The group's actions but another player's copies (their own pages edit them).
@@ -342,9 +332,6 @@ class KeyBindings extends BindingSource:
 
 	func bound(action: String) -> Array:
 		return Array(router.bindings(action))
-
-	func name(binding: String) -> String:
-		return binding
 
 	func add(action: String, binding: String) -> void:
 		var keys := router.bindings(action)
@@ -366,25 +353,7 @@ class KeyBindings extends BindingSource:
 		for action in actions:
 			router.reset(action)
 
-	## A box asks for a key; returns its name ("" for Esc or none in time).
-	func capture(menu: ControlsMenu, action: String) -> String:
-		var screen := menu.screen
-		await Dialog.show(screen, 0, true, "%s]}Press a key.]Pressed again: taken off.]Esc or 5 seconds: as it was.]" % menu.fit(menu.input.label(action)), -1, -1, Dialog.BORDER_COLOUR)
-		var state := begin_capture(menu)
-		var key := 0
-		var waited := 0.0
-		screen.timer_get_delta()
-		while key == 0 and waited < WAIT_SECONDS:
-			await screen.frame()
-			waited += screen.timer_get_delta() / 100.0
-			key = poll_capture(menu, state)
-			if state.get("held", false):
-				waited = 0.0
-		end_capture(menu)
-		Dialog.restore_saved(screen)
-		return InputRouter.binding_name(key) if key != 0 and (key & KEY_CODE_MASK) != KEY_ESCAPE else ""
-
-	## A capture begun (capture's, PlayerBindings'): earlier keys forgotten.
+	## A capture begun (PlayerBindings.capture's): earlier keys forgotten.
 	static func begin_capture(menu: ControlsMenu) -> Dictionary:
 		while menu.screen.read_key() != 0:
 			pass

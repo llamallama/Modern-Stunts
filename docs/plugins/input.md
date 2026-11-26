@@ -58,7 +58,9 @@ Each action that `add_action` adds gets a per-tick bit, unless it is cosmetic.
 `game.input.plugin_bit(action)` gives the bit's number. All plugins' actions and tick values share 63
 bits (`InputRouter.PLUGIN_BITS`).
 
-Each tick, the race takes the plugin actions held at that time as `race.state.plugin_bits`. The
+Each tick, the race takes the plugin actions held at that time as `race.state.plugin_bits`.
+`game.input.tick_plugin_bits` holds the same bits as the input router last gave them to the race.
+It is for the view side. Sim code reads `race.state.plugin_bits`. The
 `.RPX` sidecar records them beside the `.RPL`, and a replay plays them back. Sim code reads the bit,
 never the key:
 
@@ -133,8 +135,7 @@ returns where an action from a source goes.
 
 `set_player_label(player, label, info.id)` names a player. The core reads only player 1's label.
 With it, the first player's Controls page is "<label> controls" in place of "Keys and buttons", and
-clash messages use the name. An action with `mirrors` is not on the first player's page or on the
-keyboard and controller pages. Another player's page edits it.
+clash messages use the name. An action with `mirrors` is not on the first player's page. Another player's page edits it.
 
 A plugin can show its own bindings pages. Add a Controls page entry ([menus.md](menus.md)) whose `run`
 awaits `menu.edit(source)`. The source extends `BindingSource` and must have each of these methods:
@@ -188,7 +189,13 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   plugin started on the same controller. The game also rumbles the controllers when the player
   crashes, lands in water, or finishes. Nothing rumbles in a replay. The game skips a controller
   routed away to another player. A plugin that adds a second player rumbles that
-  player's controller itself. The same object is the service `"controller.rumble"`, so a plugin
+  player's controller itself, with `Controllers.car_rumble(car, off, state)`, the same rule for any
+  car. `off` lists the `RUMBLE_KINDS` that it leaves out. `state` is a
+  `Controllers.new_car_rumble_state()` that the plugin keeps for that car between ticks. A pulse
+  lasts `Controllers.CAR_PULSE` seconds. At a crash, a splash or the finish, `END_RUMBLE[kind]`
+  (`[weak, strong, seconds]`) plays, with `kind` from `END_KINDS`. `ControlsMenu.rumble_sample(kind)`
+  gives the sample that a Controls page plays for a kind, and `ControlsMenu.DEFAULT_SAMPLE` one for
+  a kind without its own. The same object is the service `"controller.rumble"`, so a plugin
   without the `controllers` feature can use it when it is there:
 
   ```gdscript
@@ -202,8 +209,8 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   colour in a race, which `car_light(car_id, paint)` returns. While `picking` holds
   `[car_id, paint]`, the lights show that car. The car menu sets `picking` for the player's car and
   `picking_opponent` for the opponent's, and clears each with `[]`. A car menu of your own sets them
-  the same way. In the other menus and when the game closes, each light shows the controller's
-  default colour.
+  the same way. In the other menus and when the game closes, each light shows SDL's standard colour
+  for the controller's player slot (Godot cannot read the colour from the pad).
 - `set_device_rumble(device, on, info.id)` switches one controller's rumble on or off over the
   Controls page's **Rumble**. A null `on` gives the controller back to **Rumble**. Switching it off
   stops the rumble that plays. `rumble_on_for(device)` tells whether a controller rumbles. A plugin
@@ -212,6 +219,9 @@ controller. A plugin action's `pad` names are its defaults until the player chan
   **Rumble** under that player's name. **Rumble** opens a page that switches all rumble, and each
   of the game's own kinds in `RUMBLE_KINDS`, on or off. `rumble_off` holds the kinds switched off,
   and `set_rumble_kind(kind, on)` sets one. A plugin's own rumbles follow only the switch for all.
+- `seat_devices(seat)` lists the connected controllers of seat 0 (player 1) or seat 1. Seat 1's are
+  those whose `race_accelerate` is routed to another action (`route_source`). `player_devices()` is
+  built on it. `game/plugins/boost/` rumbles each seat's controllers with it.
 - `devices()` lists the connected controllers, and `last_device` is the one used last. `capturing` is
   true while the Controls pages wait for a button. Leave the input alone then.
 

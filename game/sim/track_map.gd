@@ -3,7 +3,7 @@ extends RefCounted
 ## A track as the original sees it: track_setup and build_track_object in BtoVm.
 ## Original coordinates (+Z north); row is Z >> 10, `terrain` rows reversed.
 
-const SIZE := 30
+const SIZE := Track.SIZE
 const TILE := 1024
 
 # Surface types (the original's numbering).
@@ -95,6 +95,10 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 		for k in 9:
 			p.matrix.append(plane_chunk.decode_s16(o + 16 + k * 2))
 		m.planes.append(p)
+	while m.planes.size() < 536:  # a short chunk: the missing planes stay flat
+		var flat := TrackPlane.new()
+		flat.matrix.resize(9)
+		m.planes.append(flat)
 	m.vm.planes = m.planes
 	m.vm.load_planes(plane_chunk)
 	m.vm.load_track(m.items, m.terrain, m.walls)
@@ -135,7 +139,7 @@ func _read_path() -> void:
 			"next": vm.path_link("td01_track_file_cpy", i),
 			"fork": vm.path_link("td02_penalty_related", i),
 			"tiles": Rect2i(col, row - 1 if span & 1 else row, 2 if span & 2 else 1, 2 if span & 1 else 1),
-			"centre": _element_at(col, row)[1],
+			"centre": element_at(col, row)[1],
 		}
 		piece.make_read_only()
 		path.append(piece)
@@ -217,15 +221,9 @@ func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
 	return hit
 
 
-## The element id on a tile (0 if none) and the centre its coordinates are
-## relative to: [id, Vector2 centre] (_element_at).
+## [element id (0 if none), Vector2 centre]: fillers resolve to their anchor,
+## multi-tile elements centre on the shared corner (span_centre).
 func element_at(col: int, row: int) -> Array:
-	return _element_at(col, row)
-
-
-## Fillers resolve to their anchor; multi-tile elements centre on the shared
-## corner.
-func _element_at(col: int, row: int) -> Array:
 	var id := item_at(col, row)
 	var acol := col
 	var arow := row
@@ -240,14 +238,25 @@ func _element_at(col: int, row: int) -> Array:
 	if id >= 0xFD:
 		id = item_at(acol, arow) if acol >= 0 and arow < SIZE else 0
 	if id == 0 or id >= TrackObjects.TABLE.size():
-		return [0, Vector2((col + 0.5) * TILE, (row + 0.5) * TILE)]
+		return [0, Vector2(span_centre(col, row, 0))]
 	var span: int = TrackObjects.TABLE[id][4]
-	var center := Vector2((acol + 0.5) * TILE, (arow + 0.5) * TILE)
+	return [id, Vector2(span_centre(acol, arow, span))]
+
+
+## The centre of an element anchored at (col, row): span bit 1 moves it to the
+## tile's south edge, bit 2 to its east edge.
+static func span_centre(col: int, row: int, span: int) -> Vector2i:
+	var centre := Vector2i(col * TILE + TILE / 2, row * TILE + TILE / 2)
 	if span & 1:
-		center.y = arow * TILE
+		centre.y = row * TILE
 	if span & 2:
-		center.x = (acol + 1) * TILE
-	return [id, center]
+		centre.x = (col + 1) * TILE
+	return centre
+
+
+## hillHeightConsts[hillFlag]: the start's ground height.
+func start_height() -> int:
+	return PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
 
 
 ## Start/finish elements and the heading of the road through them.
@@ -258,34 +267,59 @@ const START_ELEMENTS := {
 }
 
 
+## Where a car waits at the line: [position, heading], 210 behind the last start
+## tile's centre and 36 to the left. `item_of` is a (col, row) -> item lookup.
+static func start_pose(item_of: Callable) -> Array:
+	var col := 15
+	var row := 15
+	var angle := 512
+	for r in Track.SIZE:
+		for c in Track.SIZE:
+			var id: int = item_of.call(c, r)
+			if START_ELEMENTS.has(id):
+				col = c
+				row = r
+				angle = START_ELEMENTS[id]
+	var heading := angle * TAU / 1024.0
+	var fwd := Vector3(sin(heading), 0.0, cos(heading))
+	var left := Vector3(cos(heading), 0.0, -sin(heading))
+	var center := Vector3((col + 0.5) * 1024.0, 0.0, (row + 0.5) * 1024.0 - CarSim.Z_OFFSET)
+	return [center - fwd * 210.0 + left * 36.0, heading]
+
+
 ## The start line's tile as (col, tile_south).
 func gate_tile() -> Vector2i:
 	return Vector2i(vm.get_byte("startcol2"), vm.get_byte("startrow2"))
 
 
+## The start tile's centre in world units (trackcenterpos2[startcol2],
+## trackcenterpos[startrow2]).
+func gate_centre() -> Vector2i:
+	var tile := gate_tile()
+	return Vector2i((tile.x << 10) + 0x200, ((Track.SIZE - 1 - tile.y) << 10) + 0x200)
+
+
 ## `p` mirrored across the start tile's centre line along track_angle.
 func mirror_at_start(p: Vector3i) -> Vector3i:
-	var tile := gate_tile()
+	var centre := gate_centre()
 	if vm.get_var("track_angle") & 0x100 == 0:
-		p.x = (tile.x << 11) + 0x400 - p.x
+		p.x = (centre.x << 1) - p.x
 	else:
-		p.z = ((29 - tile.y) << 11) + 0x400 - p.z
+		p.z = (centre.y << 1) - p.z
 	return p
 
 
 ## The two posts either side of the start line (update_player_state).
 func gate_posts() -> Array[Vector3i]:
-	var tile := gate_tile()
+	var centre := gate_centre()
 	var angle := vm.get_var("track_angle")
-	var cx := (tile.x << 10) + 0x200
-	var cz := ((29 - tile.y) << 10) + 0x200
-	var y := PLATEAU_HEIGHT if vm.get_byte("hillFlag") != 0 else 0
+	var y := start_height()
 	var posts: Array[Vector3i] = []
 	for side in [0x100, 0x300]:
 		posts.append(Vector3i(
-			cx + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side), 0x7E),
+			centre.x + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side), 0x7E),
 			y,
-			cz + BtoVm.multiply_and_scale(BtoVm.sin_fast(angle + side + 0x100), 0x7E)))
+			centre.y + BtoVm.multiply_and_scale(BtoVm.cos_fast(angle + side), 0x7E)))
 	return posts
 
 

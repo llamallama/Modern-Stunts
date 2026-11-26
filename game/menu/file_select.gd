@@ -13,11 +13,9 @@ const NAME_LEN := 8
 
 ## Returns {ok, path (as edited), name (picked, without its extension)}.
 static func run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
-	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
-	var result := await _run(screen, main_res, path, ext, title)
-	screen.input.menu_groups = groups
-	return result
+	var groups := PackedStringArray(InputRouter.MENU_GROUPS)
+	var run_it := _run.bind(screen, main_res, path, ext, title)
+	return await MenuScreen.with_groups(screen, groups, run_it)
 
 
 static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: String, title: String) -> Dictionary:
@@ -60,9 +58,9 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 			continue
 		if names.size() > ROWS:
 			buf = Menus.text(main_res, "lsu")
-			video.text(font, buf, _centre(font, buf), y1[1], fg, bg)
+			video.text(font, buf, Dialog.centre_x(font, buf), y1[1], fg, bg)
 			buf = Menus.text(main_res, "lsd")
-			video.text(font, buf, _centre(font, buf), y1[9] - 1, fg, bg)
+			video.text(font, buf, Dialog.centre_x(font, buf), y1[9] - 1, fg, bg)
 		var sel := 0  # var_716
 		var top := 0  # var_69A
 		var drawn_sel := 0xFF
@@ -131,7 +129,7 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 			if top < 0:
 				edit = true
 				break
-			while top + 6 < sel:
+			while top + ROWS - 1 < sel:
 				top += 1
 			if done == -1:
 				break
@@ -153,11 +151,9 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 ## do_savefile_dialog: the name (spaces become "_"), Enter takes it; Up, Down
 ## or Tab edit the path, then the name again. "ok" is Enter.
 static func save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
-	var groups := screen.input.menu_groups
-	screen.input.menu_groups = PackedStringArray(InputRouter.MENU_GROUPS)
-	var result := await _save(screen, main_res, path, name, title)
-	screen.input.menu_groups = groups
-	return result
+	var groups := PackedStringArray(InputRouter.MENU_GROUPS)
+	var save_it := _save.bind(screen, main_res, path, name, title)
+	return await MenuScreen.with_groups(screen, groups, save_it)
 
 
 static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: String, title: String) -> Dictionary:
@@ -182,9 +178,11 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 		var key: int = edited[0]
 		if key == MenuScreen.KEY_ESC_CODE:
 			break
-		if key == MenuScreen.KEY_ENTER_CODE:
+		if key == MenuScreen.KEY_ENTER_CODE and name_ok(name):
 			result["ok"] = true
 			break
+		if key == MenuScreen.KEY_ENTER_CODE:
+			continue  # DEVIATION: the original saves "", "../x" or "c:x" as given
 		edited = await ReadLine.run(screen, path, PATH_LEN, fields[2], fields[3], fg, bg)
 		path = edited[1]
 		result["path"] = path
@@ -192,11 +190,6 @@ static func _save(screen: MenuScreen, main_res: ResFile, path: String, name: Str
 			break
 	Dialog.restore_saved(screen)
 	return result
-
-
-## font_op2_alt: the column that centres the text on the screen.
-static func _centre(font: GameFont, s: String) -> int:
-	return Dialog._trunc_half(320 - font.text_width(s))
 
 
 ## g_ascii_props: a letter in lower case, else 0 (keys past ASCII too).
@@ -213,7 +206,7 @@ static func folder(data_dir: String, path: String) -> String:
 	var p := path.replace("\\", "/")
 	if p == "":
 		return data_dir
-	if p.begins_with("/"):
+	if p.is_absolute_path():
 		return p
 	return data_dir.path_join(p)
 
@@ -226,7 +219,7 @@ static func _find(data_dir: String, path: String, ext: String) -> PackedStringAr
 	if dir == null:
 		return out
 	for f in dir.get_files():
-		if f.to_lower().ends_with(ext.to_lower()):
+		if f.to_lower().ends_with(ext.to_lower()) and f.length() > ext.length():
 			out.append(f.substr(0, f.length() - ext.length()).to_upper())
 			if out.size() == MAX_FILES:
 				break
@@ -258,3 +251,9 @@ static func file_path(data_dir: String, path: String, name: String, ext: String)
 		if f.to_lower() == want:
 			return dir_path.path_join(f)
 	return ""
+
+
+## A name that stays a file in the chosen folder: not empty, no leading dot,
+## no folder separators or drive colon.
+static func name_ok(name: String) -> bool:
+	return name != "" and not name.begins_with(".") and not ("/" in name or "\\" in name or ":" in name)

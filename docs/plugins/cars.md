@@ -49,8 +49,8 @@ keys set chunks of the new `CAR<to>.RES`:
 - The car `to` exists already.
 - `from` has no `CAR` file or no `ST` file.
 
-`docs/plugin_examples/menus_data/` copies a car by hand with `game_file`, `add_file` and
-`add_chunk`.
+`docs/plugin_examples/menus_data/` copies a car without `copy_car`, using `game_file`,
+`add_file` and `add_chunk`.
 
 ## Repaint a car
 

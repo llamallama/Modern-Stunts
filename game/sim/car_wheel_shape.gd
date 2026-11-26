@@ -1,6 +1,6 @@
 class_name CarWheelShape
 extends RefCounted
-## The player car's animated wheels (seg004.asm: shape3d_load_car_shapes,
+## A race car's animated wheels (seg004.asm: shape3d_load_car_shapes,
 ## sub_204AE), rewriting the car shape's own wheel vertices as the original.
 
 ## Vertices 8 to 31 of a car shape are its four wheels, six vertices each.
@@ -41,7 +41,7 @@ func update(steering: int, travel: Array[int]) -> bool:
 	var changed := false
 	if _shown[WHEELS] != steering:
 		var s := BtoVm.sin_fast(steering >> 1)
-		var c := BtoVm.sin_fast((steering >> 1) + 0x100)
+		var c := BtoVm.cos_fast(steering >> 1)
 		for i in FRONT_VERTS:
 			var pivot := _pivots[0 if i < VERTS_PER_WHEEL else 1]
 			var b := _base[i]

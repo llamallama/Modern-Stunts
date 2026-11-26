@@ -6,6 +6,10 @@ extends RefCounted
 ## Its files and machine are there.
 var ok := false
 
+## audio_toggle_flag2 (music) and audio_toggle_flag6 (effects): 1 when on.
+var _music := 1
+var _effects := 1
+
 
 func begin_race(_race: Race) -> void:
 	pass
@@ -26,8 +30,8 @@ func play_effect(_effect: int, _car: int) -> bool:
 	return false
 
 
-## For plugins: `channel` is AdLib 0-8 or MIDI 0-15, `velocity` 1-127,
-## `instrument` as in Sound.note_on (null: the channel's); false if it can't.
+## For plugins: `channel` AdLib 0-8 or MIDI 0-15, `velocity` 1-127; false if
+## it can't. A null `instrument` is the MT-32 channel's or AdLib DEFAULT_PATCH.
 func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
 	return false
 
@@ -75,14 +79,15 @@ func finish_waits() -> void:
 	pass
 
 
+## While busy(): moves the song fade's timer on by `seconds` of frame time when
+## nothing is pulling the stream (only the audio thread moves it otherwise).
+func advance_timer_if_idle(_seconds: float) -> void:
+	pass
+
+
 ## is_audioloaded
 func song_loaded() -> bool:
 	return false
-
-
-## audio_toggle_flag2 (music) and audio_toggle_flag6 (effects): 1 when on.
-var _music := 1
-var _effects := 1
 
 
 func toggle_music() -> int:

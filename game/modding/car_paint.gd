@@ -64,13 +64,8 @@ static func repaint(bytes: PackedByteArray, fn: Callable) -> Dictionary:
 	return {"bytes": out, "changed": changed}
 
 
-## {bytes, changed}: materials of `map` (old -> new) changed on `part`'s
-## primitives, in paint job `paint` (-1: every one).
-static func recolor(bytes: PackedByteArray, map: Dictionary, part := "paint", paint := -1) -> Dictionary:
-	return repaint(bytes, recolor_fn(map, part, paint))
-
-
-## recolor's change as a repaint Callable (StuntsPlugin.repaint_car).
+## Materials of `map` (old -> new) changed on `part`'s primitives, in paint job
+## `paint` (-1: every one), as a repaint Callable (StuntsPlugin.recolor_car).
 static func recolor_fn(map: Dictionary, part := "paint", paint := -1) -> Callable:
 	return func(prim: Dictionary) -> PackedByteArray:
 		var mats: PackedByteArray = (prim["materials"] as PackedByteArray).duplicate()
@@ -100,10 +95,15 @@ static func add_colors(colors: Array, owner := "") -> int:
 		if same:
 			_own(start, colors.size(), owner)
 			return start
-	var next := FIRST_NEW
-	for m: int in have:
-		next = maxi(next, m + 1)
-	if next + colors.size() > 256:
+	var next := -1
+	for start in range(FIRST_NEW, 256 - colors.size() + 1):
+		var free := true
+		for k in colors.size():
+			free = free and not have.has(start + k)
+		if free:
+			next = start
+			break
+	if next < 0:
 		push_warning("CarPaint: no room for %d more colours (materials %d-255 taken)." % [colors.size(), FIRST_NEW])
 		return -1
 	for k in colors.size():

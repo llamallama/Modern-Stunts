@@ -19,8 +19,7 @@ const HUMAN := DRIVERS + 1
 
 var screen: MenuScreen
 var menus: Menus
-var _blink_time := 0
-var _blink_colour := 0
+var _blink := FrameBlinker.new()
 
 
 func _init(owner: Menus) -> void:
@@ -36,8 +35,7 @@ func run(config: Dictionary) -> void:
 	var shown_type := 0xFF  # var_1E
 	var first_blit := 0xFF  # var_4
 	var blitted := 0xFF  # var_14
-	_blink_time = 0
-	_blink_colour = 0
+	_blink.reset()
 	var wnd := Bitmap8.new()
 	while true:
 		var entry := menus.human_entry()
@@ -65,23 +63,17 @@ func run(config: Dictionary) -> void:
 			var description := Menus.text(opp_res, "des") if opp_res != null else Menus.text(misc, "rac")
 			if type == HUMAN:
 				description = str(entry["text"])
-			var line := ""
 			var y := 0
-			for c in description:
-				if c == "]":
-					if line != "":
-						wnd.text(fontn, line, 0x0C, y + 0x21, 0)
-					line = ""
-					y += fontn.height()
-				else:
-					line += c
+			for line in Menus.bracket_lines(description):
+				if line != "":
+					wnd.text(fontn, line, 0x0C, y + 0x21, 0)
+				y += fontn.height()
 		if blitted != selected:
 			blitted = selected
 			await screen.blit_to_video(wnd, first_blit)
 			first_blit = -2
 			screen.timer_get_delta()
-			_blink_time = 0
-			_blink_colour = 0
+			_blink.reset()
 		var delta := _blink_frame(selected)
 		await screen.frame()
 		var key := screen.input_checking(delta)
@@ -146,12 +138,6 @@ static func entry_picture(entry: Dictionary, wnd: Bitmap8, sdosel: ResFile, pale
 
 ## mouse_timer_sprite_unk on the opponent menu's buttons.
 func _blink_frame(selected: int) -> int:
-	var delta := screen.timer_get_delta()
-	_blink_time += delta
-	while _blink_time > 60:
-		_blink_time -= 60
-	var colour := Menus.FRAME_COLOUR_A if _blink_time > 30 else Menus.FRAME_COLOUR_B
-	if _blink_colour != colour:
-		_blink_colour = colour
-		screen.video.frame(BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected], colour)
-	return delta
+	return _blink.frame(
+		screen, BUTTONS_X1[selected], BUTTONS_Y1[selected], BUTTONS_X2[selected], BUTTONS_Y2[selected]
+	)

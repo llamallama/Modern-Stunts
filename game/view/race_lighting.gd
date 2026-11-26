@@ -7,7 +7,7 @@ extends RefCounted
 func environment(view: TrackView) -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = view.meshes.material_color(17)
+	env.background_color = view.meshes.material_color(MaterialColors.SKY)
 	return env
 
 

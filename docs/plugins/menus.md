@@ -77,7 +77,8 @@ entries of the Extras menu, and the game then adds an **Extras** button.
 
 The game's own buttons are entries too: `controls`, `graphics`, `music`, `sound`, `card`, `replay`,
 `dos` and `done`, then `plugins` and `extras` when the game adds them. You can move them, but leave
-their keys alone. **Plugins** always shows just above **Done**.
+their keys alone. **Plugins**, **Exit to DOS** and **Done** always come last, in that order, wherever
+the table puts them.
 
 ## Extras menu
 
@@ -210,6 +211,16 @@ A key left out of the result keeps its value.
 `about` is read-only. It has `stats` (`RaceState.stats`), `fps`, `opponent`, `race` (the `Race`)
 and `text`. `text` is a Callable that gives a MISC.PRE text by id, such as `"elt"`, `"top"` or
 `"mph"`. `game/plugins/split_screen/` uses the hook for two players' statistics.
+
+A filter that builds its own lines can use the screen's rules:
+
+- `EvalScreen.outcome_of(total, field_144)` gives `outcome` for the player's finish `total` and the
+  opponent's `field_144`, each 0 for none.
+- `EvalScreen.time_texts(t, fps, finish, penalty, suffix := "")` gives the lines of the time (or its
+  dnf) and the penalty. `t` is the `text` Callable.
+- `EvalScreen.stat_texts(t, end_frame, stats)` gives the lines of average speed, impact, top speed
+  and jumps. `stats` has `trav_dist`, `impact_speed`, `top_speed` and `jump_count`, and `end_frame`
+  is the frame at which the car finished.
 
 ## The opponent menu's own entry
 

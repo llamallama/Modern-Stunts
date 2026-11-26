@@ -1,4 +1,4 @@
-Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd, game/sim/car_sim.gd (plugin fields, path_piece, next_path_piece, arrow, going_back, guide_target, lap, respawn_tick), game/sim/track_map.gd (path, guide_points)
+Covers: game/modding/sim_registry.gd, game/sim/sim_plugins.gd, game/modding/stunts_plugin.gd (sim calls), game/modding/plugin_host.gd (mark_sim, sim hooks), game/sim/race.gd, game/sim/race_state.gd (eval_replay), game/sim/car_sim.gd (plugin fields, steer_pull, steer_clamp, path_piece, next_path_piece, arrow, going_back, guide_target, lap, respawn_tick), game/sim/track_map.gd (path, guide_points)
 
 # The simulation
 
@@ -296,6 +296,17 @@ car.set_power((car.power_scale * throttle) >> 8, 1)
 
 To make a car skid, lower its grip, so that it slides when it turns. Do not fake the steering.
 `docs/plugin_examples/wet_road/` uses the queries and `set_grip`.
+
+## The steering step
+
+`car.steer_pull(steer_input)` gives the step that the wheel takes in one tick towards the pressed
+side (`steer_input` 1 right, 2 left). It is four times as big while the wheel is on the other side
+of the centre. `car.steer_clamp(step)` limits a step to the most that the wheel moves in one tick at
+the race's frame rate. `upd_statef20_from_steer_input` takes its step with these two. A plugin
+that steers by other means, such as a stick, takes the same steps (`game/plugins/analog_controls/`).
+
+`race.state.eval_replay` is true while the replay that the evaluation screen offers plays. The
+race's statistics stay as they were then.
 
 ## Events
 
