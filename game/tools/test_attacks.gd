@@ -2070,7 +2070,8 @@ func _menu_owner_cases() -> void:
 	var infos := {}
 	for info in host.found:
 		infos[info.id] = info
-	var reg := Menus.new(MenuScreen.new(), game)
+	var screen := MenuScreen.new()
+	var reg := Menus.new(screen, game)
 	host.menus = reg
 	await host.switch(infos["menu_victim"], true)
 	await host.switch(infos["menu_attacker"], true)
@@ -2087,6 +2088,7 @@ func _menu_owner_cases() -> void:
 	await reg.entry_run(entry, "run")
 	_check(g, "its callables ran as the attacker", seen.size() == 3 and seen.all(func(a: String) -> bool: return a == "menu_attacker"))
 	game.input.queue_free()
+	screen.free()
 
 
 const API_CFG := "[plugin]\nid=\"api_x\"\nname=\"api_x\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
