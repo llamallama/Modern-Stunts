@@ -10,6 +10,8 @@ const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp
 	"human_opponent", "track"]
 ## The entry keys only the game sets; add_entry drops them from a plugin's spec.
 const CORE_KEYS := ["core", "mop"]
+## The entry ids the game adds itself; add_entry refuses them.
+const CORE_IDS := ["plugins", "extras"]
 ## The characters that Dialog reads as layout, left out of a plugin's text.
 const DIALOG_MARKS := ["[", "]", "}", "@"]
 
@@ -27,6 +29,8 @@ func add_entry(menu: String, entry_id: String, spec: Dictionary, before_id := ""
 		return _refuse("add_entry", "no menu %s" % menu)
 	if entry_id.is_empty():
 		return _refuse("add_entry", "an entry id is empty")
+	if CORE_IDS.has(entry_id):
+		return _refuse("add_entry", "entry %s is the game's own" % entry_id)
 	for table: String in TABLES.values():
 		if (_menus().get(table) as Array).any(func(e: Dictionary) -> bool: return e.get("id", "") == entry_id):
 			return _refuse("add_entry", "entry %s is taken" % entry_id)

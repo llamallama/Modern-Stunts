@@ -70,7 +70,7 @@ menus.add_option({
 The game awaits `run` when the player picks the button. A `run` that returns null shows the Options
 menu again. Any other value is what the Options menu returns to the main menu, which plays a
 `ReplayFile`. An entry without a `run` Callable is greyed. Labels lose the dialog codes and are cut
-to fit. The keys `core` and `mop` are the game's own, and `add_entry` drops them from a plugin's entry.
+to fit. The keys `core` and `mop` are the game's own, and `add_entry` drops them from a plugin's entry. The ids `plugins` and `extras` are the game's own, and `add_entry` refuses them.
 
 The Options menu shows at most `Menus.OPTIONS_CAP` (2) plugin buttons. The rest become the first
 entries of the Extras menu, and the game then adds an **Extras** button.
