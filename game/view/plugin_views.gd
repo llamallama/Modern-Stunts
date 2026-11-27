@@ -203,25 +203,25 @@ func _place_sim_nodes(sp: SimPlugins) -> void:
 	var seen := {}
 	var updates := []
 	for e: Dictionary in race.state.entities:
-		var node := _sim_node(e, sp.registry.entity_kinds.get(e["kind"], {}))
+		var node := _sim_node(e, sp.entity_kinds.get(e["kind"], {}))
 		if node != null:
 			seen[e["id"]] = true
 			var p: Vector3i = e["pos"]
 			node.position = Vector3(p.x, p.y, -p.z) * ShapeMesh.SCALE
-			_pending_update(updates, e, node, sp.registry.entity_kinds.get(e["kind"], {}))
+			_pending_update(updates, e, node, sp.entity_kinds.get(e["kind"], {}))
 	var views: Array[CarView] = [_view.car_view]
 	if _view.opponent_view != null:
 		views.append(_view.opponent_view)
 	for i in mini(views.size(), race.cars.size()):
 		var car_node := views[i].node
 		for a: Dictionary in race.cars[i].attachments:
-			var node := _sim_node(a, sp.registry.attachment_kinds.get(a["kind"], {}))
+			var node := _sim_node(a, sp.attachment_kinds.get(a["kind"], {}))
 			if node != null and car_node != null:
 				seen[a["id"]] = true
 				var m: Vector3i = a["mount"]
 				node.transform = car_node.transform * Transform3D(Basis.IDENTITY, Vector3(m.x, m.y, -m.z) * ShapeMesh.SCALE)
 				node.visible = car_node.visible
-				_pending_update(updates, a, node, sp.registry.attachment_kinds.get(a["kind"], {}))
+				_pending_update(updates, a, node, sp.attachment_kinds.get(a["kind"], {}))
 	for id in _sim_nodes.keys():
 		if not seen.has(id):
 			if is_instance_valid(_sim_nodes[id]):

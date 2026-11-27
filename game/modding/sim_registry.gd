@@ -125,7 +125,7 @@ const ATTACHMENT_KEYS := {"mount": [TYPE_VECTOR3I, TYPE_VECTOR3], "radius": _NUM
 	"tick": [TYPE_CALLABLE], "hit": [TYPE_CALLABLE], "node": [TYPE_CALLABLE], "update": [TYPE_CALLABLE]}
 
 var host: PluginHost
-## Routine -> [[order, sequence, Callable, owner, replace], ...], sorted.
+## Routine -> [[order, sequence, Callable, owner], ...], sorted.
 var _layers := {}
 var _sequence := 0
 ## Entity and attachment kinds: kind -> spec (with "owner").
@@ -159,18 +159,8 @@ static func routine_names() -> PackedStringArray:
 	return out
 
 
-func replace(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
-	return _join(routine_name, fn, order, owner, true)
-
-
-## `fn` gets the routine's args, then the layer below as a Callable.
+## `fn` gets the plugin's SimApi, the routine's args, then the layer below.
 func wrap(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
-	return _join(routine_name, fn, order, owner, false)
-
-
-func _join(routine_name: String, fn: Callable, order: int, owner: String, is_replace: bool) -> bool:
-	if owner.is_empty() and fn.get_object() is StuntsPlugin:
-		owner = (fn.get_object() as StuntsPlugin).own_id()
 	owner = PluginHost.owner_or(owner)
 	var entry := routine(routine_name)
 	if entry.is_empty():
@@ -179,11 +169,11 @@ func _join(routine_name: String, fn: Callable, order: int, owner: String, is_rep
 	if not entry["wired"]:
 		push_warning("%ssim routine %s is not wired yet (group %s): it runs the original." % [PluginHost.tag(owner), routine_name, entry["group"]])
 	var layers: Array = _layers.get(routine_name, []).duplicate()
-	layers.append([order, _sequence, fn, owner, is_replace])
+	layers.append([order, _sequence, fn, owner])
 	_sequence += 1
 	layers.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	_layers[routine_name] = layers
-	_mark(owner, "%s the %s routine" % ["replaces" if is_replace else "wraps", routine_name], true)
+	_mark(owner, "wraps the %s routine" % routine_name)
 	return true
 
 
@@ -200,30 +190,12 @@ func unjoin(routine_name: String, fn: Callable) -> bool:
 	return true
 
 
-func owns(owner: String) -> bool:
-	for routine_name: String in _layers:
-		if _layers[routine_name].any(func(e: Array) -> bool: return e[3] == owner):
-			return true
-	for table: Dictionary in [entity_kinds, attachment_kinds]:
-		for kind: String in table:
-			if table[kind].get("owner", "") == owner:
-				return true
-	if opponent_driver.get("owner", "") == owner:
-		return true
-	return states.any(func(e: Array) -> bool: return e[1] == owner)
-
-
-## Layers only: kinds, states and the opponent driver stay (unload_owner).
+## Everything `owner` registered; a running race keeps its own copy.
 func remove_owner(owner: String) -> void:
 	for routine_name in _layers.keys():
 		_layers[routine_name] = _layers[routine_name].filter(func(e: Array) -> bool: return e[3] != owner)
 		if _layers[routine_name].is_empty():
 			_layers.erase(routine_name)
-
-
-## Everything `owner` registered, when it is switched off.
-func unload_owner(owner: String) -> void:
-	remove_owner(owner)
 	for table: Dictionary in [entity_kinds, attachment_kinds]:
 		for kind in table.keys():
 			if table[kind].get("owner", "") == owner:
@@ -233,19 +205,18 @@ func unload_owner(owner: String) -> void:
 		opponent_driver = {}
 
 
-## The default with the layers over it; a replace drops the layers below it.
-func resolve(routine_name: String) -> Callable:
+## The default with the layers over it; `sim_of`(owner) gives each layer's
+## SimApi.
+func resolve(routine_name: String, sim_of: Callable) -> Callable:
 	var fn := Callable(self, "_default_" + routine_name)
-	var layers: Array = _layers.get(routine_name, [])
-	for i in layers.size():
-		var layer: Array = layers[i]
-		if layer[4]:
-			if i > 0:
-				push_warning("%sreplaces sim routine %s over %d layer(s) below it, which no longer run." % [PluginHost.tag(layer[3]), routine_name, i])
-			fn = layer[2]
-		else:
-			fn = (layer[2] as Callable).bind(fn)
+	for layer: Array in _layers.get(routine_name, []):
+		fn = _layer(layer[2], sim_of.call(layer[3]), fn)
 	return fn
+
+
+## `wrap` called with `sim` first and `below` last.
+static func _layer(wrap: Callable, sim: RefCounted, below: Callable) -> Callable:
+	return func(...args: Array) -> Variant: return wrap.callv([sim] + args + [below])
 
 
 func routines_changed() -> bool:
@@ -279,18 +250,21 @@ func _add_kind(table: Dictionary, what: String, kind: String, spec: Dictionary, 
 	return true
 
 
+func keeps_state(object: Object) -> bool:
+	return states.any(func(e: Array) -> bool: return e[0] == object)
+
+
 ## StateCopy keeps `object`'s script variables, which must be plain values.
 func register_state(object: Object, owner := "") -> void:
 	owner = PluginHost.owner_or(owner)
-	for entry: Array in states:
-		if entry[0] == object:
-			return
+	if keeps_state(object):
+		return
 	states.append([object, owner])
 	_mark(owner, "keeps race state")
 
 
-## `fn(race) -> int` is the input byte each racing tick, built from plugin_bits,
-## never the keys. One plugin at a time.
+## `fn(sim: SimView) -> int` is the input byte each racing tick, built from
+## the plugin bits, never the keys. One plugin at a time.
 func drive_opponent(fn: Callable, owner := "", entry := {}) -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not opponent_driver.is_empty() and opponent_driver["owner"] != owner:
@@ -370,9 +344,9 @@ func clear() -> void:
 	opponent_driver = {}
 
 
-func _mark(owner: String, why: String, from_layer := false) -> void:
+func _mark(owner: String, why: String) -> void:
 	if host != null and owner != "":
-		host.mark_sim(owner, why, from_layer)
+		host.mark_sim(owner, why)
 
 
 # --- speed_steer_grip defaults ---

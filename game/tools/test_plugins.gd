@@ -99,6 +99,12 @@ class Warnings:
 		return out
 
 
+## An object whose variables the state copies keep for race code.
+class KeptState:
+	extends RefCounted
+	var laps := 0
+
+
 ## A card that plays every note and records the ones it ends.
 class NoteCard:
 	extends SoundBackend
@@ -143,8 +149,9 @@ func _run() -> void:
 		await _check_files(info)
 		await _check_game_files(info)
 		_close_game_folder()
+		await _check_race(info, _found(OTHER_ID))
 	else:
-		_expect(false, "the files checks need the game folder in STUNTS_DIR")
+		_expect(false, "the files and race checks need the game folder in STUNTS_DIR")
 	await _check_music(info)
 	await _check_lights(info)
 	await _check_rumble_switch(info)
@@ -257,6 +264,8 @@ func _check_fail(info: PluginInfo) -> void:
 	var plugin := info.plugin
 	var undone := []
 	plugin._record.add(func() -> void: undone.append(true))
+	plugin.race.add_entity_kind("api_test.kind", {})
+	plugin.race.add_piece("piece", {"stand_in": 1})
 	plugin.fail("a test")
 	var left := _holders(info.id, plugin)
 	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
@@ -539,6 +548,84 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	stray.free()
 	not_a_root.free()
 	view.free()
+
+
+## race: its calls and refusals, race code that changes the cars only through
+## sim, the race_input view, and switch-off leaving no race part.
+func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var race_api := plugin.race
+	var other := other_info.plugin.race
+	var seen := {}
+	var kept := KeptState.new()
+	var wrap := func(sim: StuntsPlugin.SimApi, car: CarSim, keys: int, original: Callable) -> void:
+		original.call(car, keys)
+		sim.set_grip(car.number, 128)
+		sim.data_of(car.number)["tick"] = sim.tick()
+	var ball_tick := func(_sim: StuntsPlugin.SimApi, entity: Dictionary) -> void: seen["ball"] = entity["kind"]
+	var flag_tick := func(_sim: StuntsPlugin.SimApi, _flag: Dictionary, car: int) -> void: seen["flag"] = car
+	var driver := func(view: StuntsPlugin.SimView) -> int:
+		seen["driver"] = view.tick()
+		return 1
+	var on_reset := func(sim: StuntsPlugin.SimApi) -> void:
+		seen["spawned"] = sim.spawn("api_test.ball", sim.mount_point(0, Vector3i.ZERO)).get("id", -1)
+		seen["attached"] = sim.attach(0, "api_test.flag").get("id", -1)
+		seen["gearbox"] = [sim.car_state(0).automatic, sim.set_automatic(0, false)]
+	var on_end := func(sim: StuntsPlugin.SimApi) -> void:
+		var car := sim.car_state(0)
+		car.speed = 1
+		seen["end"] = [car.number, car.speed == sim.car_state(0).speed, sim.car_state(2), sim.fps()]
+	_warnings.take()
+	var got := [race_api.wrap_routine("update_car_speed", wrap), race_api.add_entity_kind("api_test.ball", {"tick": ball_tick}),
+		race_api.add_attachment_kind("api_test.flag", {"tick": flag_tick}), race_api.add_state(kept),
+		race_api.set_opponent_driver(driver, {"text": "x"}), race_api.add_piece("ramp", {"stand_in": 1}),
+		plugin.add_hook("sim_reset", on_reset, 0), plugin.add_hook("sim_tick_end", on_end, 0)]
+	_expect(got.all(func(ok: bool) -> bool: return ok) and _warnings.take().is_empty(), "race adds each part %s" % [got])
+	got = [race_api.wrap_routine("no_such_routine", wrap), race_api.unwrap_routine("update_car_speed", on_end),
+		race_api.add_entity_kind("", {}), other.add_entity_kind("api_test.ball", {}),
+		race_api.add_attachment_kind("api_test.flag", {}), race_api.add_state(kept),
+		other.set_opponent_driver(driver), race_api.add_piece("", {"stand_in": 1}),
+		race_api.add_piece("ramp", {"stand_in": 1}), race_api.add_piece("bad", {"stand_in": 0})]
+	_expect(not got.has(true) and _warnings.take().size() == got.size(), "race refusals %s" % [got])
+	_game._race = TrackView.new()
+	got = [race_api.add_state(KeptState.new()), plugin.add_hook("sim_tick_end", wrap, 0)]
+	_game._race.free()
+	_game._race = null
+	_expect(got == [false, false] and _warnings.take().size() == 2, "race calls refused during a race %s" % [got])
+
+	var race := _default_race(true, _host.sim.for_race(), true)
+	for i in 5:
+		race.step(0)
+	var car := race.player
+	got = [car.grip_scale, car.data_of(TEST_ID).get("tick"), seen.get("ball"), seen.get("flag"), seen.get("driver", 0) > 0,
+		seen.get("gearbox"), car.automatic, seen.get("end"), _warnings.take().size()]
+	_expect(got == [128, race.state.game_frame, "api_test.ball", 0, true, [true, true], false, [0, true, null, race.state.fps], 5],
+		"race code changes the cars only through sim %s" % [got])
+	var sim: StuntsPlugin.SimApi = race.plugins._sim_of(TEST_ID)
+	got = [sim.despawn(seen["spawned"]), sim.despawn(seen["spawned"]), sim.detach(seen["attached"]),
+		sim.detach(seen["attached"]), sim.held("api_test.none"), sim.tick_value("api_test.none"), sim.data_of(7),
+		sim.spawn("api_test.none", Vector3i.ZERO), sim.respawn(5, {})]
+	_expect(got == [true, false, true, false, false, 0, {}, {}, false] and _warnings.take().size() == 3,
+		"sim answers and refusals %s" % [got])
+	race.place(Vector3.ZERO, 0.0)
+	_expect(seen["gearbox"] == [true, true] and not car.automatic, "a reset gives back the gearbox before sim_reset")
+
+	plugin.input.add_action("api_test.go")
+	var heard := []
+	var on_input := func(keys: int, view: StuntsPlugin.SimView) -> int:
+		heard.append([view.tick(), view.held("api_test.go"), view is StuntsPlugin.SimApi])
+		return keys | 1
+	plugin.add_hook("race_input", on_input, 0)
+	got = [_game.input.tick_input(0, race), heard]
+	_expect(got == [1, [[race.state.game_frame, false, false]]], "race_input gets keys and a SimView %s" % [got])
+	_host.input_changed = false
+	race = null
+	sim = null
+	await _off(info)
+	await _off(other_info)
+	_expect(_host.sim.for_race() == null and _host.track.pieces.is_empty(), "switch-off removes every race part")
 
 
 ## The menus object that menus_ready passes: entries on each menu, screen

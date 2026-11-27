@@ -29,26 +29,26 @@ const HOOKS := {
 	"race_pause": {"kind": CALL, "args": "pause: Dictionary", "doc": "the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)"},
 	"replay_jump": {"kind": CALL, "args": "jump: Dictionary", "doc": "a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)"},
 	"menu_song": {"kind": FILTER, "args": "song: Dictionary", "doc": "file_load_audiores: {song, voice, part, stream, volume_db}; other names, or stream an AudioStream played instead at volume_db (SoundRegistry)"},
-	"evaluation": {"kind": FILTER, "args": "shown: Dictionary, race: Dictionary", "doc": "the evaluation screen's statistics: shown {lines ([[y, text], ...] in place of the original's), outcome, driver, table} returned changed or as it was, given race {stats, fps, opponent, race, text} (EvalScreen._evaluation)"},
-	"race_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a race from the menus set up, before its first tick"},
-	"race_restart": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
-	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
-	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
-	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
+	"evaluation": {"kind": FILTER, "args": "shown: Dictionary, about: Dictionary", "doc": "the evaluation screen's statistics: shown {lines ([[y, text], ...] in place of the original's), outcome, driver, table} returned changed or as it was, given about {stats, fps, opponent, human_opponent, text} (EvalScreen._evaluation)"},
+	"race_start": {"kind": CALL, "args": "about: Dictionary", "doc": "a race from the menus set up, before its first tick"},
+	"race_restart": {"kind": CALL, "args": "about: Dictionary", "doc": "the replay menu's Re-Start Driving: the race again from the start line"},
+	"race_resume": {"kind": CALL, "args": "about: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
+	"race_end": {"kind": CALL, "args": "about: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
+	"replay_start": {"kind": CALL, "args": "about: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
 	"input_frame": {"kind": CALL, "args": "feed: InputFeedApi, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions through the feed (set_held, press, move_pointer), which works only during this call"},
-	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing"},
-	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame; none while a text box takes typing"},
-	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
+	"action_pressed": {"kind": CALL, "args": "action_id: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing"},
+	"action_released": {"kind": CALL, "args": "action_id: String", "doc": "an action let go this frame; none while a text box takes typing"},
+	"race_input": {"kind": FILTER, "args": "keys: int, sim: SimView", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; sim gives this tick's recorded values; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
 	"setting_changed": {"kind": CALL, "args": "key: String, value: Variant", "doc": "the plugin's own setting changed (its settings screen or settings.set_value), saved already; not again for the same key while its call runs"},
 	# Run in the fixed tick (SimPlugins), deterministic; joining one marked `sim`
 	# makes the plugin a sim plugin.
-	"sim_reset": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here"},
-	"sim_before_player": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the frame is counted, before player_op (race.state.plugin_bits: this tick's recorded plugin actions)"},
-	"sim_after_opponent": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after opponent_op (after player_op without an opponent)"},
-	"sim_after_camera": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the camera's follow step (sub_2298C)"},
-	"sim_tick_end": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "each racing tick after the debris, the entities and the attachments, before audio_carstate"},
+	"sim_reset": {"kind": CALL, "sim": true, "args": "sim: SimApi", "doc": "init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here"},
+	"sim_before_player": {"kind": CALL, "sim": true, "args": "sim: SimApi", "doc": "each racing tick after the frame is counted, before player_op (sim.held and sim.tick_value: this tick's recorded values)"},
+	"sim_after_opponent": {"kind": CALL, "sim": true, "args": "sim: SimApi", "doc": "each racing tick after opponent_op (after player_op without an opponent)"},
+	"sim_after_camera": {"kind": CALL, "sim": true, "args": "sim: SimApi", "doc": "each racing tick after the camera's follow step (sub_2298C)"},
+	"sim_tick_end": {"kind": CALL, "sim": true, "args": "sim: SimApi", "doc": "each racing tick after the debris, the entities and the attachments, before audio_carstate"},
 	"car_data": {"kind": FILTER, "args": "data: CarData, car_id: String, role: String", "doc": "a race's car values (simd) just loaded, role \"player\" or \"opponent\": returned changed or as they were; one that changes them is a sim plugin", "sim_if_changed": true},
-	"track_point": {"kind": CALL, "sim": true, "args": "hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i", "doc": "each build_track_object result (surface, plane, walls) for a point, which the callable may change"},
+	"track_point": {"kind": CALL, "sim": true, "args": "sim: SimApi, hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i", "doc": "each build_track_object result (surface, plane, walls) for a point, which the callable may change"},
 	"sim_event": {"kind": CALL, "args": "event: Dictionary", "doc": "read-only, after each tick: crash, wall, landing, finish, opponent_near, penalty, piece, contact, damage (SimPlugins.EVENTS)"},
 }
 ## Names for `requires` and has_feature; they change without a new API version.
@@ -89,15 +89,15 @@ const FEATURES := {
 	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
 	"controls_menu": "menus.add_entry(\"controls\"): entries of the Controls page, or of a seat's page (\"seat\"); ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "menus.set_main_picture, set_main_areas and add_main_button: the main menu's picture, hit areas and buttons of its own",
-	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
-	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
+	"track_pieces": "race.add_piece: track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
+	"sim": "the race group and the sim object: the sim_* hooks, car_data, track_point and sim_event; routines wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
-	"opponent_driver": "StuntsPlugin.drive_opponent: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; InputRouter.route_source for a controller of its own",
+	"opponent_driver": "race.set_opponent_driver: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; input.set_route for a controller of its own",
 	"car_menu_frame": "the car_menu_frame hook: the car menu's car, camera and world for plugin nodes, an overlay behind the car, and the shading stage on that car",
 	"drawing_shading": "ViewRegistry.set_shading: GLSL spliced into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT), render layers per kind of drawing, the sky canvas's ground, and the frame's moving drawings, track changes, track drawings, the animated paint and the palette",
 	"race_container": "StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view)",
-	"respawn": "Race.respawn: a car put back at rest at a CarSim.respawn_point it gave earlier, its crash and the race end it began undone; CarSim.respawns holds the race's end while a crashed car waits for it",
-	"sim_queries": "CarSim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), SimPlugins.surface_at, on_road and body_height, entity owners and ignore_owner, a kind's update callable and the frame's entities",
+	"respawn": "sim.respawn: a car put back at rest at a sim.respawn_point it gave earlier, its crash and the race end it began undone; CarSim.respawns holds the race's end while a crashed car waits for it",
+	"sim_queries": "sim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), sim.surface_at, body_height and mount_point, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## Underscore methods of a plugin that are not hooks.
 const NOT_HOOKS := ["_plugin_loaded", "_plugin_unloading", "_init", "_notification", "_to_string", "_get", "_set", "_get_property_list", "_validate_property", "_property_can_revert", "_property_get_revert"]
@@ -404,28 +404,10 @@ func info_of(id: String) -> PluginInfo:
 
 
 ## Plugin `owner` is a sim plugin; `why` is its sim_reason unless it has one.
-## from_layer: `why` names a routine layer joined (unmark_sim undoes it).
-func mark_sim(owner: String, why: String, from_layer := false) -> void:
+func mark_sim(owner: String, why: String) -> void:
 	var info := _find(owner)
 	if info != null and info.sim_reason.is_empty():
 		info.sim_reason = why
-		info.sim_reason_is_layer = from_layer
-
-
-## Plugin `owner` is no longer a sim plugin when its sim_reason is a routine
-## layer's and nothing of it is left in the sim registry or a sim hook.
-func unmark_sim(owner: String) -> void:
-	var info := _find(owner)
-	if info == null or not info.sim_reason_is_layer:
-		return
-	if sim.owns(owner):
-		return
-	for hook: String in HOOKS:
-		if HOOKS[hook].get("sim", false) and _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[3] == owner):
-			return
-	info.sim_reason = ""
-	info.sim_reason_is_layer = false
-	GameFiles.recheck_sim(info)
 
 
 ## Hook `hook_name`'s callables in order, each [Callable, owner id].
@@ -617,7 +599,7 @@ func _unload(info: PluginInfo) -> void:
 	_drop_entries(info)
 	if not joined("race_input"):
 		input_changed = false
-	sim.unload_owner(info.id)
+	sim.remove_owner(info.id)
 	track.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)
@@ -769,13 +751,22 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 	return _filter(hook_name, value, args, "")[0]
 
 
+## The race_input filter: each plugin gets `keys` and a SimView of its own
+## with the coming tick's plugin bits.
+func filter_race_input(keys: int, race: Race, router: InputRouter) -> int:
+	var view_of := func(owner: String) -> Array:
+		return [StuntsPlugin.SimView.new(owner, router, race, router.tick_plugin_bits)]
+	return _filter("race_input", keys, [], "", view_of)[0]
+
+
 ## filter_hook's value, and the plugin whose filter last changed the value's
 ## `key`, "" for none.
 func filter_hook_owner(hook_name: String, value: Dictionary, key: String) -> Array:
 	return _filter(hook_name, value, [], key)
 
 
-func _filter(hook_name: String, value: Variant, args: Array, key: String) -> Array:
+## `args_of`(owner), when given, makes each plugin's own arguments.
+func _filter(hook_name: String, value: Variant, args: Array, key: String, args_of := Callable()) -> Array:
 	assert(hook_kind(hook_name) == FILTER, "filter_hook of %s, not a FILTER hook" % hook_name)
 	var changed_by := ""
 	for entry: Array in _hooks.get(hook_name, _NONE):
@@ -784,7 +775,8 @@ func _filter(hook_name: String, value: Variant, args: Array, key: String) -> Arr
 			continue
 		var before: Variant = value
 		var had: Variant = (value as Dictionary).get(key) if key != "" else null
-		var out: Variant = call_as(entry[3], fn, [value] + args)
+		var own_args: Array = args_of.call(entry[3]) if args_of.is_valid() else args
+		var out: Variant = call_as(entry[3], fn, [value] + own_args)
 		var t := typeof(value)
 		var u := typeof(out)
 		if u == t:
@@ -855,6 +847,7 @@ func fail(info: PluginInfo, why: String) -> void:
 	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)
+	track.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)
 	if info.plugin != null:

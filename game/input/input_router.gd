@@ -314,6 +314,11 @@ func tick_value_owner(value_name: String) -> String:
 	return str(_tick_values[value_name]["owner"]) if _tick_values.has(value_name) else ""
 
 
+## Tick value `value_name`'s width in bits; 0 for none.
+func tick_value_width(value_name: String) -> int:
+	return int(_tick_values[value_name]["width"]) if _tick_values.has(value_name) else 0
+
+
 ## Masked to its width; for the ticks from now on.
 func set_tick_value(value_name: String, value: int) -> void:
 	if _tick_values.has(value_name):
@@ -568,10 +573,10 @@ func race_input() -> int:
 
 ## A filter that changes the byte marks the launch as sim-plugged
 ## (input_changed).
-func tick_input(input: int, tick: int) -> int:
+func tick_input(input: int, race: Race) -> int:
 	tick_plugin_bits = plugin_bits()
-	if host != null:
-		var out := int(host.filter_hook("race_input", input, [tick])) & 0xFF
+	if host != null and host.joined("race_input"):
+		var out := host.filter_race_input(input, race, self) & 0xFF
 		if out != input:
 			host.input_changed = true
 		input = out

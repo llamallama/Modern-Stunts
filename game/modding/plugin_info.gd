@@ -27,8 +27,6 @@ var manifest_options: Array[Dictionary] = []
 ## Why its game files make it a sim plugin whatever its layers (GameFiles: race
 ## data of a car, a driver or the pieces); "" when they do not.
 var sim_reason := ""
-## Whether sim_reason names a routine layer the plugin joined.
-var sim_reason_is_layer := false
 ## It added a track piece, so its options are race options by default.
 var has_pieces := false
 ## plugin.cfg's folder (res://plugins/<folder> for default plugins, archives).
@@ -186,7 +184,6 @@ func reset_runtime() -> void:
 	skipped = ""
 	waiting_on_dependency = false
 	sim_reason = ""
-	sim_reason_is_layer = false
 	has_pieces = false
 	options = manifest_options.duplicate(true)
 

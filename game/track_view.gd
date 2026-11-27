@@ -701,7 +701,7 @@ func _process_drive(delta: float) -> void:
 				else:
 					drive_camera.key(code)
 		else:
-			tick_input = router.tick_input(input, race.state.game_frame)
+			tick_input = router.tick_input(input, race)
 			tick_bits = router.tick_plugin_bits
 			if Debug.ENABLED and _flags().has("record"):
 				_recorder.add_input(tick_input, tick_bits)

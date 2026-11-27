@@ -31,8 +31,8 @@ func _found(id: String) -> PluginInfo:
 
 
 ## DEFAULT.TRK's race from its start line, with computer driver 1 as the
-## opponent when `opponent`; null without the files.
-func _default_race(opponent := false) -> Race:
+## opponent when `opponent`, `sim_plugins` its plugins; null without the files.
+func _default_race(opponent := false, sim_plugins: SimPlugins = null, human_opponent := false) -> Race:
 	var dir := OS.get_environment("STUNTS_DIR")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
 	var track := Track.load_file(dir + "DEFAULT.TRK")
@@ -50,6 +50,8 @@ func _default_race(opponent := false) -> Race:
 				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
 	var driver: OpponentData = OpponentData.load_driver(dir, 1) if opponent else null
 	var race := Race.new(map, CarData.load_car(dir, "COUN"), driver, CarData.load_car(dir, "COUN") if opponent else null)
+	race.human_opponent = human_opponent
+	race.set_plugins(sim_plugins)
 	race.place(start, heading)
 	return race
 

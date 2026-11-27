@@ -9,10 +9,14 @@ const GameFilesApi := preload("api/game_files_api.gd")
 const ViewsApi := preload("api/views_api.gd")
 const SoundApi := preload("api/sound_api.gd")
 const InputApi := preload("api/input_api.gd")
+const RaceApi := preload("api/race_api.gd")
 const MenusApi := preload("api/menus_api.gd")
 const InputFeedApi := preload("api/input_feed_api.gd")
+const SimView := preload("api/sim_view.gd")
+const SimApi := preload("api/sim_api.gd")
+const SimCar := preload("api/sim_car.gd")
 
-## The groups, set before _plugin_loaded. Assigning one warns and keeps
+## The seven groups, set before _plugin_loaded. Assigning one warns and keeps
 ## the group.
 var files: FilesApi:
 	get:
@@ -44,6 +48,11 @@ var input: InputApi:
 		return _api_groups.get("input")
 	set(_value):
 		_keep_group("input")
+var race: RaceApi:
+	get:
+		return _api_groups.get("race")
+	set(_value):
+		_keep_group("race")
 
 ## The owner record the host gives at switch-on; release() ends the plugin.
 var _record: PluginRecord
@@ -152,7 +161,7 @@ func _start(record: PluginRecord) -> void:
 	_record = record
 	_api_groups = {"files": FilesApi.new(record), "settings": SettingsApi.new(record),
 		"game_files": GameFilesApi.new(record), "views": ViewsApi.new(record), "sound": SoundApi.new(record),
-		"input": InputApi.new(record)}
+		"input": InputApi.new(record), "race": RaceApi.new(record)}
 
 
 func _keep_group(group_name: String) -> void:
