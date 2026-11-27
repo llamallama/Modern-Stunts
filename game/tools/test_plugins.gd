@@ -504,9 +504,9 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		node.get_parent() == frame["root"],
 		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
 		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
-		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"})]
+		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make)]
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
-		true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+		true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
 		views.add_pass("", material), other.add_pass("api_test.pass", material),
@@ -518,14 +518,15 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
 		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
-		views.set_shading({"code": 5})]
+		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
 	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),
 		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
 		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
-		views.set_race_container(Callable()), reg.race_container, views.set_shading({}), reg.shading]
-	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}],
+		views.set_race_container(Callable()), reg.race_container, views.set_shading({}), reg.shading,
+		views.set_dashboard_place(Callable()), reg.dashboard_place]
+	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}, true, {}],
 		"views let go of each place %s" % [got])
 	views.set_view_entry("hud", wrap)
 	views.set_picture(picture, image)
@@ -533,11 +534,12 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
 	views.set_race_container(make)
 	views.set_shading({"code": "//api_test"})
+	views.set_dashboard_place(make)
 	await _off(info)
 	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
 		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
-		reg.race_container, reg.dashboard_base, reg.shading]
-	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}],
+		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place]
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}],
 		"switch-off removes everything views added %s" % [got])
 	_warnings.take()
 	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),

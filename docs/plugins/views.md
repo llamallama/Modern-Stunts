@@ -85,6 +85,10 @@ the plugin that registered it. So what such a callable registers belongs to that
   of `Dashboard`. `make()` returns a new instance, which the game fills with the car's pictures, as
   `Dashboard.load_for(..., into)` does. One plugin holds the base at a time, and `game/plugins/boost/`
   uses it for a rev needle that pegs. To wrap the entry instead, use `replace`.
+- `views.set_dashboard_place(make)` (feature `dashboard_place`) places the dashboard picture.
+  `make(view_size)` returns its Rect2 in the view for each picture, in place of the original's
+  320x200 centred at 4:3 (`ViewRegistry.original_rect`). One plugin holds it at a time, and
+  `game/plugins/wide_dash/` uses it to stretch the dashboard to the window's width.
 - `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
   original stops the timers only when the race is over. `game/plugins/split_screen/` sets it for a
   second player's race.
@@ -272,6 +276,8 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `camera_mode` | The original mode 0 to 3. For a plugin camera, its `like` |
 | `plugin_camera` | The plugin camera's id, or "" |
 | `dashboard` | True when the dashboard shows |
+| `dashboard_picture` | The dashboard's 320x200 Image, null without a dashboard. Its red channel times 255 is a `palette` index, and alpha 0 is see-through. Read it; don't change it |
+| `gear_box` | True while the gear box is drawn over `dashboard_picture` |
 | `root`, `overlay` | As in `race_scene` |
 | `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile. See below |
 | `fresh` | True in a plugin camera's `place` when that camera did not draw the picture before: it was just switched to, the followed car changed, or the race restarted or jumped. False everywhere else, `race_frame` included. Feature `camera_fresh` |

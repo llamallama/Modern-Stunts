@@ -77,6 +77,8 @@ var race_container := {}
 var shading := {}
 ## set_dashboard_base's {make, owner}, {} without.
 var dashboard_base := {}
+## set_dashboard_place's {make, owner}, {} without.
+var dashboard_place := {}
 ## A race view applies the new stage to its drawings at once.
 signal shading_changed
 ## The plugins' shader globals: id -> owner.
@@ -174,6 +176,8 @@ func remove_owner(owner: String) -> void:
 		race_container = {}
 	if dashboard_base.get("owner", "") == owner:
 		dashboard_base = {}
+	if dashboard_place.get("owner", "") == owner:
+		dashboard_place = {}
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["owner"] != owner)
 	if passes.size() != before:
@@ -422,6 +426,31 @@ func _blank_dashboard() -> Dashboard:
 		return made
 	push_warning("%sthe dashboard base made no Dashboard; the game's own used." % PluginHost.tag(str(dashboard_base["owner"])))
 	return null
+
+
+## `make`(view_size) -> Rect2 places the dashboard picture; Callable() lets
+## it go. False, with a warning, while another plugin has it.
+func set_dashboard_place(make: Callable, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not dashboard_place.is_empty() and dashboard_place["owner"] != owner:
+		push_warning("%sthe dashboard place is %s's already; not taken." % [PluginHost.tag(owner), dashboard_place["owner"]])
+		return false
+	dashboard_place = {} if not make.is_valid() else {"make": make, "owner": owner}
+	return true
+
+
+## The dashboard picture's rectangle in a view of `size`: the plugin's place,
+## else the original's 320x200 centred; a place that is no Rect2 is let go.
+func dashboard_rect(size: Vector2) -> Rect2:
+	if dashboard_place.is_empty():
+		return original_rect(size)
+	var owner: String = dashboard_place["owner"]
+	var made: Variant = PluginHost.call_as(owner, dashboard_place["make"], [size])
+	if made is Rect2:
+		return made
+	push_warning("%sthe dashboard place gave no Rect2; let go." % PluginHost.tag(owner))
+	dashboard_place = {}
+	return original_rect(size)
 
 
 ## The container's Control for `view`, null to put the view in the window alone.

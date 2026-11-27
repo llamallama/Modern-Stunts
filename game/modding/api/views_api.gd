@@ -167,6 +167,14 @@ func set_dashboard_base(make: Callable) -> bool:
 	return _views().set_dashboard_base(make, _id())
 
 
+## The dashboard picture placed by `make`(view_size) -> Rect2; Callable()
+## lets go. False while another plugin has it.
+func set_dashboard_place(make: Callable) -> bool:
+	if _off("set_dashboard_place") or _held_by_other("set_dashboard_place", _views().dashboard_place, "the dashboard place"):
+		return false
+	return _views().set_dashboard_place(make, _id())
+
+
 ## GLSL spliced into the race's drawings (views.md); {} lets go. False for a
 ## bad stage, or while another plugin has it.
 func set_shading(stage: Dictionary) -> bool:
