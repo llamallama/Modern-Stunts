@@ -8,6 +8,10 @@ const TABLES := {"options": "options_buttons", "extras": "extras", "controls": "
 ## The keys of Menus.config that race_setup copies.
 const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp_paint", "opp_transmission",
 	"human_opponent", "track"]
+## The entry keys only the game sets; add_entry drops them from a plugin's spec.
+const CORE_KEYS := ["core", "mop"]
+## The entry ids the game adds itself; add_entry refuses them.
+const CORE_IDS := ["plugins", "extras"]
 ## The characters that Dialog reads as layout, left out of a plugin's text.
 const DIALOG_MARKS := ["[", "]", "}", "@"]
 
@@ -25,10 +29,14 @@ func add_entry(menu: String, entry_id: String, spec: Dictionary, before_id := ""
 		return _refuse("add_entry", "no menu %s" % menu)
 	if entry_id.is_empty():
 		return _refuse("add_entry", "an entry id is empty")
+	if CORE_IDS.has(entry_id):
+		return _refuse("add_entry", "entry %s is the game's own" % entry_id)
 	for table: String in TABLES.values():
 		if (_menus().get(table) as Array).any(func(e: Dictionary) -> bool: return e.get("id", "") == entry_id):
 			return _refuse("add_entry", "entry %s is taken" % entry_id)
 	var entry := spec.duplicate()
+	for key: String in CORE_KEYS:
+		entry.erase(key)
 	entry["id"] = entry_id
 	entry["owner"] = _id()
 	Menus._insert_before(_menus().get(TABLES[menu]), entry, before_id)
