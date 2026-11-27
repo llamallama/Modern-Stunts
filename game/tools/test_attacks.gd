@@ -31,6 +31,7 @@ func _init() -> void:
 	_settings_cases()
 	_best_row_case()
 	_native_layout_cases()
+	await _menu_owner_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -2041,3 +2042,47 @@ func _native_layout_cases() -> void:
 		_check(g, cls + " program still refused", fresh.set_program(program, natives) != "")
 		_check(g, cls + " takes BtoVm's layout", fresh.set_layout(NativeProgram.layout()) == "")
 		_check(g, cls + " takes a program after it", fresh.set_program(program, natives) == "")
+
+
+## An entry spec's "option" key never makes its callables run as another
+## plugin: they run as the plugin that added the entry.
+func _menu_owner_cases() -> void:
+	var g := "menu owner"
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	ViewRegistry.current = game.views
+	var host := PluginHost.new(game, game.settings)
+	game.plugins = host
+	host.use_temp_data()
+	game.input.host = host
+	var dir := _root.path_join("menu_owner")
+	var cfg := "[plugin]\nid=\"%s\"\nname=\"%s\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
+	var main := "extends StuntsPlugin\nvar kept_menus: Object\nfunc _menus_ready(menus: MenusApi) -> void:\n\tkept_menus = menus\n"
+	for id in ["menu_victim", "menu_attacker"]:
+		DirAccess.make_dir_recursive_absolute(dir.path_join(id))
+		_write(dir.path_join(id).path_join("plugin.cfg"), cfg % [id, id])
+		_write(dir.path_join(id).path_join("main.gd"), main)
+	host.discover(PackedStringArray([dir]))
+	var infos := {}
+	for info in host.found:
+		infos[info.id] = info
+	var reg := Menus.new(MenuScreen.new(), game)
+	host.menus = reg
+	await host.switch(infos["menu_victim"], true)
+	await host.switch(infos["menu_attacker"], true)
+	var menus: StuntsPlugin.MenusApi = infos["menu_attacker"].plugin.kept_menus
+	var seen := []
+	var spy := func() -> String:
+		seen.append(PluginHost.acting)
+		return "x"
+	var spec := {"label": spy, "run": spy, "greyed": spy, "option": {"owner": "menu_victim"}}
+	_check(g, "an entry added with an option owner", menus.add_entry("extras", "menu.evil", spec))
+	var entry: Dictionary = reg.extras[-1]
+	reg.entry_call(entry, "label")
+	reg.entry_call(entry, "greyed")
+	await reg.entry_run(entry, "run")
+	_check(g, "its callables ran as the attacker", seen.size() == 3 and seen.all(func(a: String) -> bool: return a == "menu_attacker"))
+	game.input.queue_free()

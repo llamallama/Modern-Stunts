@@ -288,7 +288,7 @@ func options_overflow() -> Array[Dictionary]:
 func extras_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for button in options_overflow():
-		var entry := {"id": button.get("id", ""), "label": button.get("label", ""), "greyed": button.get("greyed", false), "option": button}
+		var entry := {"id": button.get("id", ""), "label": button.get("label", ""), "greyed": button.get("greyed", false), "owner": button.get("owner", "")}
 		if button.get("run") is Callable:
 			var run: Callable = button["run"]
 			entry["run"] = func(_menu: Object) -> Variant: return await run.call(OptionsMenu.new(self))
@@ -343,7 +343,7 @@ func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
 
 
 func _entry_owner(entry: Dictionary, _key: String) -> String:
-	return str((entry.get("option", entry) as Dictionary).get("owner", ""))
+	return str(entry.get("owner", ""))
 
 
 ## The opponent menu's second player (SimRegistry.opponent_entry), {} without.
