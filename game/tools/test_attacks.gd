@@ -2087,6 +2087,13 @@ func _menu_owner_cases() -> void:
 	reg.entry_call(entry, "greyed")
 	await reg.entry_run(entry, "run")
 	_check(g, "its callables ran as the attacker", seen.size() == 3 and seen.all(func(a: String) -> bool: return a == "menu_attacker"))
+	var forged := {"label": "x", "core": true, "mop": 3}
+	menus.add_entry("options", "menu.forged", forged)
+	var kept: Dictionary = reg.options_buttons[reg.options_buttons.find_custom(func(b: Dictionary) -> bool: return b["id"] == "menu.forged")]
+	_check(g, "an entry with core and mop", not kept.has("core") and not kept.has("mop") and Menus.plugin_option(kept))
+	menus.add_entry("options", "extras", {"label": "x", "core": true})
+	var found := reg.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
+	_check(g, "an entry posing as the Extras button", found < 0)
 	game.input.queue_free()
 	screen.free()
 
