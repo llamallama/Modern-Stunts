@@ -1,14 +1,12 @@
 class_name PluginViews
 extends RefCounted
-## A race's drawing place for plugins: root(), overlay(order), the read-only
-## frame and the view hooks, made only when asked for (docs/plugins/views.md).
+## A race's drawing place for plugins: root() with its overlay layers, the
+## read-only frame and the view hooks, made only when asked for (views.md).
 
 var _view: TrackView
 var host: PluginHost
 var registry: ViewRegistry
-var _root: Node3D
-var _layer: CanvasLayer
-var _overlays := {}
+var _root: FrameRoot
 const _NO_PATH: Array[Dictionary] = []
 var _frame := {}
 var _alpha := 1.0
@@ -32,38 +30,24 @@ func _init(view: TrackView, plugin_host: PluginHost, views: ViewRegistry) -> voi
 	registry = views
 
 
-func root() -> Node3D:
+func root() -> FrameRoot:
 	if _root == null:
-		_root = Node3D.new()
-		_root.name = "PluginNodes"
+		var layer := CanvasLayer.new()
+		layer.layer = 0  # the Hud's, after it in the tree; the menus' is 1
+		_view.add_child(layer)
+		var holder := Control.new()
+		holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(holder)
+		_root = FrameRoot.new(holder)
 		_view.add_child(_root)
 	return _root
-
-
-## Lower orders further back; all above the Hud and below the menus.
-func overlay(order := 0) -> Control:
-	if _overlays.has(order):
-		return _overlays[order]
-	if _layer == null:
-		_layer = CanvasLayer.new()
-		_layer.layer = 0  # the Hud's, after it in the tree; the menus' is 1
-		_view.add_child(_layer)
-	var control := Control.new()
-	control.set_anchors_preset(Control.PRESET_FULL_RECT)
-	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_overlays[order] = control
-	_layer.add_child(control)
-	var orders := _overlays.keys()
-	orders.sort()
-	for i in orders.size():
-		_layer.move_child(_overlays[orders[i]], i)
-	return control
 
 
 func scene_ready() -> void:
 	if host == null or _view.seat != 0 or not host.joined("race_scene"):
 		return
-	var about := {"root": root(), "camera": _view.camera, "overlay": overlay, "cars": _view.race.cars.size()}
+	var about := {"root": root(), "camera": _view.camera, "cars": _view.race.cars.size()}
 	about.make_read_only()
 	host.call_hook("race_scene", [about])
 
@@ -196,7 +180,7 @@ func frame(keep := true) -> Dictionary:
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "overlay": overlay, "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
+		"root": root(), "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]

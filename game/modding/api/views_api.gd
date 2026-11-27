@@ -1,0 +1,232 @@
+extends "api_group.gd"
+## The entry object's `views`: view entries, cameras, passes, pictures,
+## models, nodes, shader globals and the race's places; switch-off undoes all.
+
+## The nodes that add_overlay and add_node put in a view.
+## Untyped, because some may be freed already.
+var _nodes := []
+
+
+func _init(record: PluginRecord) -> void:
+	super(record, "views")
+	record.add(_free_nodes)
+
+
+## Entry `entry_name` (view-entries.md) made by `make`(args, below);
+## Callable() takes it out. False for an unknown entry.
+func set_view_entry(entry_name: String, make: Callable) -> bool:
+	if _off("set_view_entry"):
+		return false
+	if not ViewRegistry.ENTRIES.has(entry_name):
+		return _refuse("set_view_entry", "no view entry is named %s" % entry_name)
+	return _views().replace(entry_name, make, _id())
+
+
+## Camera `camera_id` after the original's four (spec keys in
+## view-entries.md); false without place, or for an empty or taken id.
+func add_camera(camera_id: String, spec: Dictionary) -> bool:
+	if _off("add_camera"):
+		return false
+	if camera_id.is_empty():
+		return _refuse("add_camera", "a camera id is empty")
+	if _views().cameras.any(func(c: Dictionary) -> bool: return c["id"] == camera_id):
+		return _refuse("add_camera", "camera %s is taken" % camera_id)
+	if not (spec.get("place") is Callable):
+		return _refuse("add_camera", "camera %s has no place" % camera_id)
+	var camera := spec.duplicate()
+	camera["id"] = camera_id
+	return _views().add_camera(camera, _id())
+
+
+## Full-screen shader pass `pass_id`, lower order first, in scope "race",
+## "menus" or "both"; false for an empty or taken id, or another scope.
+func add_pass(pass_id: String, material: Material, order := 0, scope := "both") -> bool:
+	if _off("add_pass"):
+		return false
+	if pass_id.is_empty():
+		return _refuse("add_pass", "a pass id is empty")
+	if _pass_owner(pass_id) != null:
+		return _refuse("add_pass", "pass %s is taken" % pass_id)
+	if not scope in ViewRegistry.SCOPES:
+		return _refuse("add_pass", "%s is not race, menus or both" % scope)
+	_views().add_pass(pass_id, material, order, _id(), scope)
+	return true
+
+
+## Takes out the plugin's pass `pass_id`; false when it has none.
+func remove_pass(pass_id: String) -> bool:
+	if _off("remove_pass"):
+		return false
+	if _pass_owner(pass_id) != _id():
+		return _refuse("remove_pass", "this plugin has no pass %s" % pass_id)
+	_views().remove_pass(pass_id)
+	return true
+
+
+## The game-file picture `original` drawn from `image`; null takes it out.
+## False for no picture, or an image not a whole multiple of its size.
+func set_picture(original: PackedByteArray, image: Image) -> bool:
+	if _off("set_picture"):
+		return false
+	var sprite := StuntsSprite.parse(original)
+	if sprite == null or sprite.width == 0 or sprite.height == 0:
+		return _refuse("set_picture", "the bytes are not a picture")
+	if image != null and not ViewRegistry.picture_fits(image, sprite):
+		return _refuse("set_picture", "the image is not a whole multiple of %dx%d" % [sprite.width, sprite.height])
+	_views().set_picture(original, image, _id())
+	return true
+
+
+## Track element `element_id` drawn by `make`(info) -> Node3D; Callable()
+## takes it out. False for an unknown element.
+func set_element_model(element_id: int, make: Callable) -> bool:
+	if _off("set_element_model"):
+		return false
+	if element_id < 0 or element_id >= TrackObjects.TABLE.size():
+		return _refuse("set_element_model", "no track element has id %d" % element_id)
+	_views().set_element_model(element_id, make, _id())
+	return true
+
+
+## Terrain `terrain_id` drawn by `make`(info) -> Node3D; Callable() takes it
+## out. False for an unknown terrain.
+func set_terrain_model(terrain_id: int, make: Callable) -> bool:
+	if _off("set_terrain_model"):
+		return false
+	if terrain_id < 0 or terrain_id >= TrackObjects.TERRAIN.size():
+		return _refuse("set_terrain_model", "no terrain has id %d" % terrain_id)
+	_views().set_terrain_model(terrain_id, make, _id())
+	return true
+
+
+## `node` over the view of `frame`, in the layer of `order`; freed with the
+## view. False for another frame, or a node that has a parent.
+func add_overlay(frame: Dictionary, node: Control, order := 0) -> bool:
+	if _off("add_overlay"):
+		return false
+	var root := _frame_root("add_overlay", frame, node)
+	if root == null:
+		return false
+	var layer := root.layer(order)
+	if layer == null:
+		return _refuse("add_overlay", "the frame's view is gone")
+	return _keep(layer, node)
+
+
+## `node` under the root of `frame`'s world; freed with it. False as
+## add_overlay.
+func add_node(frame: Dictionary, node: Node) -> bool:
+	if _off("add_node"):
+		return false
+	var root := _frame_root("add_node", frame, node)
+	return root != null and _keep(root, node)
+
+
+## Shader global `global_id` of `type` set to `value`; false for an empty or
+## taken id.
+func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderParameterType, value: Variant) -> bool:
+	if _off("add_shader_global"):
+		return false
+	if global_id.is_empty():
+		return _refuse("add_shader_global", "a shader global id is empty")
+	if not _views().add_shader_global(global_id, type, value, _id()):
+		return _refuse("add_shader_global", "shader global %s is taken" % global_id)
+	return true
+
+
+## The plugin's shader global `global_id` set to `value`; false when it has
+## none.
+func set_shader_global(global_id: String, value: Variant) -> bool:
+	if _off("set_shader_global") or not _owns_global("set_shader_global", global_id):
+		return false
+	RenderingServer.global_shader_parameter_set(global_id, value)
+	return true
+
+
+## Takes out the plugin's shader global; false when it has none.
+func remove_shader_global(global_id: String) -> bool:
+	if _off("remove_shader_global") or not _owns_global("remove_shader_global", global_id):
+		return false
+	_views().remove_shader_global(global_id)
+	return true
+
+
+## The race views placed by `make`(view) -> a Control holding them, or null to
+## leave them; Callable() lets go. False while another plugin has it.
+func set_race_container(make: Callable) -> bool:
+	if _off("set_race_container") or _held_by_other("set_race_container", _views().race_container, "the race container"):
+		return false
+	return _views().set_race_container(make, _id())
+
+
+## The dashboard built from `make`() -> a Dashboard subclass; Callable() lets
+## go. False while another plugin has it.
+func set_dashboard_base(make: Callable) -> bool:
+	if _off("set_dashboard_base") or _held_by_other("set_dashboard_base", _views().dashboard_base, "the dashboard base"):
+		return false
+	return _views().set_dashboard_base(make, _id())
+
+
+## GLSL spliced into the race's drawings (views.md); {} lets go. False for a
+## bad stage, or while another plugin has it.
+func set_shading(stage: Dictionary) -> bool:
+	if _off("set_shading") or _held_by_other("set_shading", _views().shading, "the shading"):
+		return false
+	if stage.is_empty():
+		_views().remove_shading(_id())
+		return true
+	if not (stage.get("code") is String) or not (stage.get("ground", false) is bool):
+		return _refuse("set_shading", "a stage needs code (a String) and ground (a bool)")
+	return _views().set_shading(stage, _id())
+
+
+func _views() -> ViewRegistry:
+	return _record.host.game.views
+
+
+## The owner of pass `pass_id`, null when there is none.
+func _pass_owner(pass_id: String) -> Variant:
+	for p: Dictionary in _views().passes:
+		if p["id"] == pass_id:
+			return p["owner"]
+	return null
+
+
+func _owns_global(call_name: String, global_id: String) -> bool:
+	if _views().shader_globals.get(global_id) == _id():
+		return true
+	return _refuse(call_name, "this plugin has no shader global %s" % global_id)
+
+
+## True, with a warning, while another plugin holds the place `held`.
+func _held_by_other(call_name: String, held: Dictionary, what: String) -> bool:
+	if held.is_empty() or held["owner"] == _id():
+		return false
+	_refuse(call_name, "%s is %s's" % [what, held["owner"]])
+	return true
+
+
+## The frame's root, null with a warning for another frame or a placed node.
+func _frame_root(call_name: String, frame: Dictionary, node: Node) -> FrameRoot:
+	var root: Variant = frame.get("root")
+	if not is_instance_valid(root) or not (root is FrameRoot):
+		_refuse(call_name, "the frame is not a view's frame")
+		return null
+	if node == null or node.get_parent() != null:
+		_refuse(call_name, "the node is null or has a parent")
+		return null
+	return root
+
+
+func _keep(parent: Node, node: Node) -> bool:
+	_nodes = _nodes.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	parent.add_child(node)
+	_nodes.append(node)
+	return true
+
+
+func _free_nodes() -> void:
+	for node: Variant in _nodes:
+		if is_instance_valid(node):
+			(node as Node).queue_free()
+	_nodes.clear()

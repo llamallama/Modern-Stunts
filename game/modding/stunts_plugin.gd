@@ -6,6 +6,7 @@ extends RefCounted
 const FilesApi := preload("api/files_api.gd")
 const SettingsApi := preload("api/settings_api.gd")
 const GameFilesApi := preload("api/game_files_api.gd")
+const ViewsApi := preload("api/views_api.gd")
 const SoundApi := preload("api/sound_api.gd")
 const InputApi := preload("api/input_api.gd")
 const InputFeedApi := preload("api/input_feed_api.gd")
@@ -27,6 +28,11 @@ var game_files: GameFilesApi:
 		return _api_groups.get("game_files")
 	set(_value):
 		_keep_group("game_files")
+var views: ViewsApi:
+	get:
+		return _api_groups.get("views")
+	set(_value):
+		_keep_group("views")
 var sound: SoundApi:
 	get:
 		return _api_groups.get("sound")
@@ -144,7 +150,7 @@ func remove_hook(hook_name: String, fn: Callable) -> bool:
 func _start(record: PluginRecord) -> void:
 	_record = record
 	_api_groups = {"files": FilesApi.new(record), "settings": SettingsApi.new(record),
-		"game_files": GameFilesApi.new(record), "sound": SoundApi.new(record),
+		"game_files": GameFilesApi.new(record), "views": ViewsApi.new(record), "sound": SoundApi.new(record),
 		"input": InputApi.new(record)}
 
 

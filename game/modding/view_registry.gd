@@ -79,6 +79,8 @@ var shading := {}
 var dashboard_base := {}
 ## A race view applies the new stage to its drawings at once.
 signal shading_changed
+## The plugins' shader globals: id -> owner.
+var shader_globals := {}
 ## hash(bytes) -> [[bytes, image, owner, prepared: Image, false or null], ...]
 var _pictures := {}
 ## The post-process passes, sorted: {id, material, order, owner, seq, scope}.
@@ -105,17 +107,35 @@ func _init() -> void:
 	_entries = _defaults.duplicate()
 
 
-## `make` gets the entry's arguments, then the Callable it replaces.
+## `make` gets the entry's arguments, then the Callable it replaces; an
+## owner's second call replaces its own, and Callable() takes it out.
 func replace(entry: String, make: Callable, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not ENTRIES.has(entry):
 		push_warning("%sno view entry named \"%s\"; not replaced." % [PluginHost.tag(owner), entry])
 		return false
-	var layers: Array = _layers.get(entry, [])
-	layers.append([make, owner])
-	_layers[entry] = layers
+	var own := func(layer: Array) -> bool: return layer[1] == owner
+	_layers[entry] = _set_own(_layers.get(entry, []), [make, owner] if make.is_valid() else [], own)
 	_rebuild(entry)
 	return true
+
+
+## `list` with the first item that `is_own` picks replaced by `item` in
+## place, or taken out for []; `item` goes at the end when none is picked.
+static func _set_own(list: Array, item: Array, is_own: Callable) -> Array:
+	var at := -1
+	for i in list.size():
+		if is_own.call(list[i]):
+			at = i
+			break
+	if item.is_empty():
+		if at >= 0:
+			list.remove_at(at)
+	elif at >= 0:
+		list[at] = item
+	else:
+		list.append(item)
+	return list
 
 
 func _rebuild(entry: String) -> void:
@@ -133,6 +153,10 @@ func _rebuild(entry: String) -> void:
 
 ## Entries are rebuilt from the game's own with the other plugins' wraps.
 func remove_owner(owner: String) -> void:
+	remove_shading(owner)
+	for global_id: String in shader_globals.keys():
+		if shader_globals[global_id] == owner:
+			remove_shader_global(global_id)
 	for entry: String in _layers.keys():
 		_layers[entry] = _layers[entry].filter(func(l: Array) -> bool: return l[1] != owner)
 		_rebuild(entry)
@@ -148,7 +172,6 @@ func remove_owner(owner: String) -> void:
 	cameras = cameras.filter(func(c: Dictionary) -> bool: return c["owner"] != owner)
 	if race_container.get("owner", "") == owner:
 		race_container = {}
-	remove_shading(owner)
 	if dashboard_base.get("owner", "") == owner:
 		dashboard_base = {}
 	var before := passes.size()
@@ -193,13 +216,16 @@ func _fits(entry: String, obj: Variant) -> bool:
 
 
 ## Keyed by the original's chunk bytes, so another plugin's replacement keeps
-## its own look.
+## its own look; an owner's second call replaces its own, null takes it out.
 func set_picture(original: PackedByteArray, image: Image, owner := "") -> void:
 	owner = PluginHost.owner_or(owner)
 	var key := hash(original)
-	var list: Array = _pictures.get(key, [])
-	list.append([original, image, owner, null])
-	_pictures[key] = list
+	var own := func(entry: Array) -> bool: return entry[2] == owner and entry[0] == original
+	var list := _set_own(_pictures.get(key, []), [original, image, owner, null] if image != null else [], own)
+	if list.is_empty():
+		_pictures.erase(key)
+	else:
+		_pictures[key] = list
 
 
 ## RGBA8, alpha 0 where the shape is transparent; null when none is set.
@@ -217,14 +243,20 @@ func picture_for(data: PackedByteArray, sprite: StuntsSprite) -> Image:
 	return null
 
 
+## True when `image` is a whole multiple of the shape's size.
+static func picture_fits(image: Image, sprite: StuntsSprite) -> bool:
+	var k := image.get_width() / sprite.width if image != null and sprite.width > 0 else 0
+	return k >= 1 and image.get_width() == sprite.width * k and image.get_height() == sprite.height * k
+
+
 ## False when `image` is not a whole multiple of the shape's size.
 static func _prepare(image: Image, sprite: StuntsSprite, owner: String) -> Variant:
-	var k := image.get_width() / sprite.width if image != null and sprite.width > 0 else 0
-	var w := sprite.width * k
-	var h := sprite.height * k
-	if k < 1 or image.get_width() != w or image.get_height() != h:
+	if not picture_fits(image, sprite):
 		push_warning("%sa picture for a %dx%d shape must be a whole number of times its size; left out." % [PluginHost.tag(owner), sprite.width, sprite.height])
 		return false
+	var k := image.get_width() / sprite.width
+	var w := sprite.width * k
+	var h := sprite.height * k
 	var out := image.duplicate() as Image
 	if out.is_compressed():
 		out.decompress()
@@ -253,10 +285,15 @@ func set_piece_model(piece_key: String, make: Callable, owner := "") -> void:
 	_push(_piece_models, piece_key, make, owner)
 
 
+## An owner's second model for `key` replaces its own; Callable() takes it out.
 func _push(table: Dictionary, key: Variant, make: Callable, owner: String) -> void:
-	var list: Array = table.get(key, [])
-	list.append([make, PluginHost.owner_or(owner)])
-	table[key] = list
+	owner = PluginHost.owner_or(owner)
+	var own := func(entry: Array) -> bool: return entry[1] == owner
+	var list := _set_own(table.get(key, []), [make, owner] if make.is_valid() else [], own)
+	if list.is_empty():
+		table.erase(key)
+	else:
+		table[key] = list
 
 
 ## The model drawn, [make, owner]; [] for none.
@@ -411,24 +448,30 @@ func add_pass(id: String, material: Material, order := 0, owner := "", scope := 
 	_build_post()
 
 
-## False when there is no such pass or scope.
-func set_pass_scope(id: String, scope: String) -> bool:
-	if not scope in SCOPES:
-		return false
-	for p in passes:
-		if p["id"] == id:
-			p["scope"] = scope
-			if _post_layer != null:
-				(_post_layer as PostLayer).update()
-			return true
-	return false
-
-
 func remove_pass(id: String) -> void:
 	var before := passes.size()
 	passes = passes.filter(func(p: Dictionary) -> bool: return p["id"] != id)
 	if passes.size() != before:
 		_build_post()
+
+
+## False, with no change, for an id that a plugin or the project has.
+func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderParameterType, value: Variant, owner := "") -> bool:
+	if has_shader_global(global_id):
+		return false
+	RenderingServer.global_shader_parameter_add(global_id, type, value)
+	shader_globals[global_id] = PluginHost.owner_or(owner)
+	return true
+
+
+## True when a plugin added `global_id`, or the project declares it.
+func has_shader_global(global_id: String) -> bool:
+	return shader_globals.has(global_id) or ProjectSettings.has_setting("shader_globals/" + global_id)
+
+
+func remove_shader_global(global_id: String) -> void:
+	if shader_globals.erase(global_id):
+		RenderingServer.global_shader_parameter_remove(global_id)
 
 
 ## The layer is rebuilt whenever the passes change; no passes, no layer.

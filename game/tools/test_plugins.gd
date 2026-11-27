@@ -126,6 +126,7 @@ func _run() -> void:
 	await _check_settings(info, _found(OTHER_ID))
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
+	await _check_views(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -449,6 +450,85 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 	pads._devices.clear()
 	pads.quit()
 
+
+
+## views: each kind added once, its refusals, each place let go, and
+## nothing left after switch-off; a frame comes from a view outside the tree.
+func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var views := info.plugin.views
+	var other := other_info.plugin.views
+	var reg := _game.views
+	var view := TrackView.new()
+	var frame := {"root": PluginViews.new(view, _host, reg).root()}
+	var picture := PackedByteArray()
+	picture.resize(18)
+	picture.encode_u16(0, 2)
+	picture.encode_u16(2, 1)
+	var image := Image.create_empty(4, 2, false, Image.FORMAT_RGBA8)
+	var odd_image := Image.create_empty(3, 2, false, Image.FORMAT_RGBA8)
+	var wrap := func(v: TrackView, below: Callable) -> Object: return below.call(v)
+	var model := func(_info: Dictionary) -> Node3D: return Node3D.new()
+	var make := func(_v: Variant = null) -> Object: return null
+	var material := ShaderMaterial.new()
+	var overlay := Control.new()
+	var node := Node3D.new()
+	var stray := Control.new()
+	var not_a_root := Node3D.new()
+	_warnings.take()
+	var got := [views.set_view_entry("hud", wrap), views.set_view_entry("hud", wrap), reg._layers["hud"].size(),
+		views.add_camera("api_test.cam", {"place": model}), views.add_pass("api_test.pass", material, 0, "race"),
+		views.set_picture(picture, image), views.set_picture(picture, image), reg._pictures[hash(picture)].size(),
+		views.set_element_model(1, model), views.set_terrain_model(1, model),
+		views.add_overlay(frame, overlay, 2), overlay.get_parent() is Control, views.add_node(frame, node),
+		node.get_parent() == frame["root"],
+		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
+		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
+		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"})]
+	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
+		true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
+		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
+		views.add_pass("", material), other.add_pass("api_test.pass", material),
+		views.add_pass("api_test.sky", material, 0, "sky"), other.remove_pass("api_test.pass"),
+		views.set_picture(PackedByteArray([1, 2]), image), views.set_picture(picture, odd_image),
+		views.set_element_model(-1, model), views.set_terrain_model(999, model),
+		views.add_overlay({}, stray), views.add_overlay(frame, overlay), views.add_node({"root": not_a_root}, stray),
+		views.add_shader_global("", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
+		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
+		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
+		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
+		views.set_shading({"code": 5})]
+	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
+		"views refusals %s" % [got])
+	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),
+		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
+		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
+		views.set_race_container(Callable()), reg.race_container, views.set_shading({}), reg.shading]
+	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}],
+		"views let go of each place %s" % [got])
+	views.set_view_entry("hud", wrap)
+	views.set_picture(picture, image)
+	views.add_pass("api_test.pass", material)
+	views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
+	views.set_race_container(make)
+	views.set_shading({"code": "//api_test"})
+	await _off(info)
+	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
+		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
+		reg.race_container, reg.dashboard_base, reg.shading]
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}],
+		"switch-off removes everything views added %s" % [got])
+	_warnings.take()
+	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),
+		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass")]
+	_expect(got == [false, false, false, false] and _warnings.take().size() == got.size(),
+		"views after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	stray.free()
+	not_a_root.free()
+	view.free()
 
 
 ## files by name in both folders; each bad name is refused with one warning,
