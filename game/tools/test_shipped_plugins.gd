@@ -1,6 +1,9 @@
 extends "res://tools/plugin_test_base.gd"
 ## Switches each of the game's own plugins off, on and off, then runs the
 ## cases that need one; once off, nothing may name or reach a plugin.
+## ONLY_PLUGINS (ids, comma separated) limits both to those plugins.
+
+var _only := OS.get_environment("ONLY_PLUGINS").split(",", false)
 
 
 func _init() -> void:
@@ -20,6 +23,8 @@ func _run() -> void:
 		finish(2)
 		return
 	for info in _host.found:
+		if not _wanted([info.id]):
+			continue
 		if info.plugin != null:
 			_check_on(info, "loaded at launch")
 			await _off(info)
@@ -33,13 +38,24 @@ func _run() -> void:
 	if has_folder:
 		_close_game_folder()
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
-	await _check_respawner()
-	await _check_lost_rules()
-	_check_boost_once()
-	_check_steer_step()
-	_check_song_files()
-	await _check_stand_ins()
+	if _wanted(["respawner"]):
+		await _check_respawner()
+	if _wanted(["path_indicator"]):
+		await _check_lost_rules()
+	if _wanted(["boost"]):
+		_check_boost_once()
+	if _wanted(["analog_controls"]):
+		_check_steer_step()
+	if _wanted(["quiet_intro"]):
+		_check_song_files()
+	if _wanted(["chase_cam"]):
+		await _check_stand_ins()
 	finish(1 if _bad else 0)
+
+
+## True without ONLY_PLUGINS, else when it names every one of `ids`.
+func _wanted(ids: Array) -> bool:
+	return _only.is_empty() or ids.all(func(id: String) -> bool: return id in _only)
 
 
 ## One tick with a sim plugin's hooks around it, as the race runs them.
