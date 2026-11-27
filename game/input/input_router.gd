@@ -155,7 +155,7 @@ func add_action(action: String, spec := {}) -> bool:
 	if action.is_empty() or actions.has(action):
 		push_warning("InputRouter: action %s %s; not added." % [action, "is already there" if not action.is_empty() else "has no name"])
 		return false
-	if not bool(spec.get("cosmetic", false)) and _free_plugin_bits() < 1:
+	if not bool(spec.get("cosmetic", false)) and free_plugin_bits() < 1:
 		push_warning("InputRouter: action %s: all %d plugin bits are taken; not added." % [action, PLUGIN_BITS])
 		return false
 	var entry := spec.duplicate()
@@ -224,6 +224,11 @@ func player_label(player: int) -> String:
 	return str(_player_labels[player][0]) if _player_labels.has(player) else ""
 
 
+## The plugin that names player `player`'s page; "" for none.
+func label_owner(player: int) -> String:
+	return str(_player_labels[player][1]) if _player_labels.has(player) else ""
+
+
 ## `source` (such as "joy1") gives map's target ("" none) in place of each
 ## action; replaces its route and lets go what it held.
 func route_source(source: String, map: Dictionary, owner := "") -> void:
@@ -234,6 +239,11 @@ func route_source(source: String, map: Dictionary, owner := "") -> void:
 func unroute_source(source: String) -> void:
 	if _routes.erase(source):
 		release_source(source)
+
+
+## The plugin that routes `source`; "" for none.
+func route_owner(source: String) -> String:
+	return str(_routes[source]["owner"]) if _routes.has(source) else ""
 
 
 ## The action a mirror copies, else itself: its group says where it is read.
@@ -254,7 +264,7 @@ func routed_action(source: String, action: String) -> String:
 	return str(map[action]) if map.has(action) else action
 
 
-func _free_plugin_bits() -> int:
+func free_plugin_bits() -> int:
 	return plugin_actions.count("") + PLUGIN_BITS - plugin_actions.size()
 
 
@@ -270,8 +280,8 @@ func add_tick_value(value_name: String, width: int, owner := "") -> bool:
 	if value_name.is_empty() or _tick_values.has(value_name) or width < 1 or width > 32:
 		push_warning("InputRouter: tick value %s (%d bits) not added: %s." % [value_name, width, "a bad width" if value_name != "" and not _tick_values.has(value_name) else "a name taken or empty"])
 		return false
-	if _free_plugin_bits() < width:
-		push_warning("InputRouter: tick value %s (%d bits) not added: only %d of the %d plugin bits are free." % [value_name, width, _free_plugin_bits(), PLUGIN_BITS])
+	if free_plugin_bits() < width:
+		push_warning("InputRouter: tick value %s (%d bits) not added: only %d of the %d plugin bits are free." % [value_name, width, free_plugin_bits(), PLUGIN_BITS])
 		return false
 	_tick_values[value_name] = {"width": width, "value": 0, "owner": PluginHost.owner_or(owner)}
 	for i in width:
@@ -297,6 +307,11 @@ func remove_tick_value(value_name: String) -> void:
 			plugin_actions[bit] = ""
 	_tick_values.erase(value_name)
 	_trim_plugin_actions()
+
+
+## The plugin that added tick value `value_name`; "" for none.
+func tick_value_owner(value_name: String) -> String:
+	return str(_tick_values[value_name]["owner"]) if _tick_values.has(value_name) else ""
 
 
 ## Masked to its width; for the ticks from now on.
@@ -411,8 +426,8 @@ func just_released(action: String) -> bool:
 	return _released.has(action)
 
 
-## A hold, not a press (press_first).
-func set_held(action: String, source: String, on: bool) -> void:
+## A hold, not a press (press_first); `owner` lets go of it at switch-off.
+func set_held(action: String, source: String, on: bool, owner := "") -> void:
 	action = routed_action(source, action)
 	if not actions.has(action):
 		return
@@ -420,8 +435,9 @@ func set_held(action: String, source: String, on: bool) -> void:
 	if on:
 		by[source] = true
 		_holds[action] = by
-		if PluginHost.acting != "" and not _hold_owners.has(source):
-			_hold_owners[source] = PluginHost.acting
+		owner = PluginHost.owner_or(owner)
+		if owner != "" and not _hold_owners.has(source):
+			_hold_owners[source] = owner
 	else:
 		by.erase(source)
 
@@ -592,7 +608,7 @@ func update(delta: float) -> void:
 	if controllers != null:
 		controllers.frame(delta)
 	if host != null:
-		host.call_hook("input_frame", [self, delta])
+		host.input_frame(delta)
 	_pressed.clear()
 	_released.clear()
 	for action in order:

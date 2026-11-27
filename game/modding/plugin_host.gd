@@ -35,7 +35,7 @@ const HOOKS := {
 	"race_resume": {"kind": CALL, "args": "race: Dictionary", "doc": "the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows"},
 	"race_end": {"kind": CALL, "args": "race: Dictionary", "doc": "the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume"},
 	"replay_start": {"kind": CALL, "args": "race: Dictionary", "doc": "a replay set up: Load Replay, View Replay or the idle demo (demo true)"},
-	"input_frame": {"kind": CALL, "args": "input: InputRouter, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)"},
+	"input_frame": {"kind": CALL, "args": "feed: InputFeedApi, delta: float", "doc": "each frame before the menus and the race read input: devices hold and press actions through the feed (set_held, press, move_pointer), which works only during this call"},
 	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing"},
 	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame; none while a text box takes typing"},
 	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
@@ -78,7 +78,7 @@ const FEATURES := {
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "files' reads and loaders: bytes, text, images, sprites, sounds, glTF scenes and scripts, from its folder or data folder, by name",
 	"plugin_data": "files with FilesApi.DATA: a data folder of its own that switch-off keeps, written by name (make_folder, write_bytes, write_text)",
-	"input": "Game.input (InputRouter): named actions with remappable keys, plugin actions (with default controller buttons the game controllers bind), devices holding and pressing actions and moving the pointer, the input_frame, action_pressed, action_released and race_input hooks, per-tick plugin action bits",
+	"input": "input's actions with remappable keys and default controller buttons, tick values, routes, the Controls label, rumble, lights, sticks; the input_frame, action_pressed, action_released and race_input hooks",
 	"game_files": "plugin.cfg's data / data_below folders and game_files' add_file, add_chunk, read_bytes and load_res: whole files or single chunks above or below the original's",
 	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
 	"car_list": "game_files.cars: every car there with its id, names and the plugin that added it",
@@ -766,6 +766,21 @@ func call_hook(hook_name: String, args := []) -> void:
 			var before := _menus_before(hook_name, entry[3])
 			call_as(entry[3], fn, args)
 			_menus_after(before, entry[3])
+
+
+## Runs input_frame, each callable with a feed of its own plugin's that works
+## only during the call.
+func input_frame(delta: float) -> void:
+	for entry: Array in _hooks.get("input_frame", _NONE):
+		var fn: Callable = entry[2]
+		var info := _find(entry[3])
+		if not fn.is_valid() or info == null or info.plugin == null:
+			continue
+		var feed := StuntsPlugin.InputFeedApi.new(info.plugin._record)
+		var before := _menus_before("input_frame", entry[3])
+		call_as(entry[3], fn, [feed, delta])
+		_menus_after(before, entry[3])
+		feed.close()
 
 
 ## Runs CALL hook `hook_name`'s callables that plugin `owner` joined.

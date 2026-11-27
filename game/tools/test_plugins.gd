@@ -33,6 +33,15 @@ func race_started(_about: Dictionary) -> void:
 
 func _setting_changed(key: String, value: Variant) -> void:
 	heard.append([key, value])
+
+var holds := []
+var fed := []
+var kept_feed: Object
+
+func _input_frame(feed: InputFeedApi, _delta: float) -> void:
+	kept_feed = feed
+	for action: String in holds:
+		fed.append(feed.set_held("test", action, true))
 """
 ## A second plugin that records the setting changes it hears.
 const OTHER_ID := "api_other"
@@ -116,6 +125,7 @@ func _run() -> void:
 	await _check_fail(info)
 	await _check_settings(info, _found(OTHER_ID))
 	await _check_sound(info, _found(OTHER_ID))
+	await _check_input(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -365,6 +375,80 @@ func _check_sound(info: PluginInfo, other_info: PluginInfo) -> void:
 		sound.note_off(1, 61)]
 	_expect(got == [-1, false, false, -1, "", false] and _warnings.take().size() == got.size(),
 		"sound after switch-off %s" % [got])
+
+## input: actions held through a feed, tick values, routes and the label that
+## only their plugin changes; switch-off removes them and stops its rumble.
+func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	for device in [5, 6]:
+		pads._devices[device] = {"entry": {}, "bindings": {}, "armed": {}}
+	pads.rumble_on = true
+	_game.controllers = pads
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var input := plugin.input
+	var other := other_info.plugin.input
+	var router := _game.input
+	_warnings.take()
+	var revision := input.revision()
+	var got := [input.add_action("api_test.honk", {"label": "Honk", "keys": ["H"], "cosmetic": true}),
+		input.add_action("api_test.go", {"label": "Go"}), input.revision() > revision,
+		input.spec_of("api_test.honk").keys(), Array(input.actions_in("plugin")),
+		input.actions_in("").has("race_accelerate") and input.actions_in("").has("api_test.go"),
+		input.add_tick_value("api_test.n", 3), input.set_tick_value("api_test.n", 9),
+		router._tick_values["api_test.n"]["value"], input.set_controls_label("Test"), router.player_label(1),
+		input.set_route("joy6", {"race_accelerate": "api_test.go"}), router.route_owner("joy6"),
+		input.controllers(), input.controllers(0), input.controllers(1), input.controllers(2),
+		input.rumble(5, 0.5, 0.5, 10.0), Input.get_joy_vibration_strength(5), input.capturing(),
+		input.car_light("NOPE", 0), input.bindings() is PlayerBindings]
+	var want := [true, true, true, ["label", "keys", "group", "cosmetic", "pad"], ["api_test.honk", "api_test.go"],
+		true, true, true, 1, true, "Test", true, TEST_ID, [5, 6], [5], [6], [], true, Vector2(0.5, 0.5), false,
+		Color.WHITE, true]
+	_expect(got == want and _warnings.take().is_empty(), "input adds, reads and routes %s" % [got])
+	plugin.holds = ["api_test.go", "no_such_action"]
+	router._updated = -1
+	router.update(0.0)
+	plugin.holds = []
+	var kept: Object = plugin.kept_feed
+	got = [plugin.fed, input.held("api_test.go"), other.held("api_test.go"),
+		kept.set_held("test", "api_test.go", false), input.held("api_test.go")]
+	_expect(got == [[true, false], true, true, false, true] and _warnings.take().size() == 2,
+		"the feed holds only during _input_frame %s" % [got])
+	got = [input.add_action("", {}), input.add_action("api_test.go"), other.add_action("api_test.go"),
+		input.add_tick_value("", 2), other.add_tick_value("api_test.n", 2), input.add_tick_value("api_test.w", 0),
+		input.add_tick_value("api_test.w", 33), other.set_tick_value("api_test.n", 1),
+		input.set_tick_value("no_such_value", 1), other.set_controls_label("Other"), other.set_route("joy6", {}),
+		input.set_route("", {"race_accelerate": ""}), input.add_tick_value("api_test.big", 32),
+		input.add_tick_value("api_test.more", 28)]
+	_expect(got == [false, false, false, false, false, false, false, false, false, false, false, false, true, false]
+		and _warnings.take().size() == 13, "input refusals %s" % [got])
+	got = [input.rumble(7, 1.0, 1.0, 1.0), input.stop_rumble(7), input.spec_of("no_such_action"),
+		input.has_stick("api_test.go"), input.stick("api_test.go", 0.1)]
+	_expect(got == [false, false, {}, false, 0.0] and _warnings.take().is_empty(), "input's normal falses %s" % [got])
+	input.set_light(5, Color.MAGENTA)
+	input.set_device_rumble(6, false)
+	got = [pads._light_overrides.has(5), pads.rumble_on_for(6), input.set_route("joy6", {}), router.route_owner("joy6"),
+		input.set_controls_label(""), router.player_label(1)]
+	_expect(got == [true, false, true, "", true, ""], "input's lights, rumble switch, route and label let go %s" % [got])
+	input.set_route("joy6", {"race_accelerate": "api_test.go"})
+	input.set_controls_label("Test")
+	await _off(info)
+	got = [router.has_action("api_test.go"), router.has_action("api_test.honk"), router.tick_value_owner("api_test.n"),
+		router.route_owner("joy6"), router.player_label(1), pads._light_overrides.has(5), pads.rumble_on_for(6),
+		Input.get_joy_vibration_strength(5), other.held("api_test.go")]
+	_expect(got == [false, false, "", "", "", false, true, Vector2.ZERO, false],
+		"switch-off removes input's parts and stops its rumble %s" % [got])
+	_warnings.take()
+	got = [input.add_action("late"), input.held("api_test.go"), input.controllers(), input.rumble(5, 1.0, 1.0, 1.0),
+		input.car_light("NOPE", 0), kept.press("race_accelerate")]
+	_expect(got == [false, false, [], false, Color(), false] and _warnings.take().size() == got.size(),
+		"input after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	_game.controllers = null
+	pads._devices.clear()
+	pads.quit()
+
 
 
 ## files by name in both folders; each bad name is refused with one warning,

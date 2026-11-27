@@ -321,17 +321,19 @@ func _save(key: String, value: Variant) -> void:
 		settings.set_controller_value(key, value)
 
 
-## Also the service "controller.rumble". `device` -1: the one used last;
-## weak is the high-frequency motor, strong the low, 0 to 1, as on a PS4.
-func rumble(weak: float, strong: float, seconds: float, device := -1) -> void:
+## `device` -1: the one used last; weak is the high-frequency motor, strong
+## the low, 0 to 1, as on a PS4. The controllers it reached, rumble on or off.
+func rumble(weak: float, strong: float, seconds: float, device := -1) -> Array:
 	weak = clampf(weak, 0.0, 1.0)
 	strong = clampf(strong, 0.0, 1.0)
-	for d in _targets(device):
+	var targets := _targets(device)
+	for d in targets:
 		if not rumble_on_for(d):
 			continue
 		var feel: Dictionary = _devices[d]["entry"].get("rumble", {})
 		var s := maxf(strong, weak * float(feel.get("blend", 0.0)))
 		Input.start_joy_vibration(d, _shaped(weak, feel.get("weak", [])), _shaped(s, feel.get("strong", [])), seconds)
+	return targets
 
 
 ## One motor through a controller's [dead zone, curve, gain] (controllers.json).
@@ -343,9 +345,12 @@ static func _shaped(v: float, motor: Array) -> float:
 	return clampf(float(motor[2]) * pow(v, float(motor[1])), 0.0, 1.0)
 
 
-func stop_rumble(device := -1) -> void:
-	for d in _targets(device):
+## The controllers it reached.
+func stop_rumble(device := -1) -> Array:
+	var targets := _targets(device)
+	for d in targets:
 		Input.stop_joy_vibration(d)
+	return targets
 
 
 func set_lights(on: bool) -> void:

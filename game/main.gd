@@ -126,8 +126,6 @@ func _ready() -> void:
 	if sound.ok:
 		_sound_player.build(self, sound)
 	plugins = PluginHost.new(self, settings)
-	if controllers != null:
-		plugins.provide("controller.rumble", controllers, "")
 	if scripted:
 		plugins.use_temp_data()
 	if flags.get("plugins-dir") is String:

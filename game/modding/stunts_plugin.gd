@@ -7,6 +7,8 @@ const FilesApi := preload("api/files_api.gd")
 const SettingsApi := preload("api/settings_api.gd")
 const GameFilesApi := preload("api/game_files_api.gd")
 const SoundApi := preload("api/sound_api.gd")
+const InputApi := preload("api/input_api.gd")
+const InputFeedApi := preload("api/input_feed_api.gd")
 
 ## The groups, set before _plugin_loaded. Assigning one warns and keeps
 ## the group.
@@ -30,6 +32,11 @@ var sound: SoundApi:
 		return _api_groups.get("sound")
 	set(_value):
 		_keep_group("sound")
+var input: InputApi:
+	get:
+		return _api_groups.get("input")
+	set(_value):
+		_keep_group("input")
 
 ## The owner record the host gives at switch-on; release() ends the plugin.
 var _record: PluginRecord
@@ -137,7 +144,8 @@ func remove_hook(hook_name: String, fn: Callable) -> bool:
 func _start(record: PluginRecord) -> void:
 	_record = record
 	_api_groups = {"files": FilesApi.new(record), "settings": SettingsApi.new(record),
-		"game_files": GameFilesApi.new(record), "sound": SoundApi.new(record)}
+		"game_files": GameFilesApi.new(record), "sound": SoundApi.new(record),
+		"input": InputApi.new(record)}
 
 
 func _keep_group(group_name: String) -> void:
