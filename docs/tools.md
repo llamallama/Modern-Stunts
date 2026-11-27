@@ -14,20 +14,20 @@ With no preset named, it exports both.
 - Without `RELEASE`, it makes debug exports in `build/linux/` and `build/windows/`. A debug export
   has `Debug.ENABLED`: the free camera, the car reset and the debug flags ([flags.md](flags.md)).
 - `RELEASE=1` makes release exports in `build/release/linux/` and `build/release/windows/`.
-- A Linux export runs `native/build.sh` first.
+- Each export runs `native/build.sh` first, for its own platform.
 - `GODOT_IMAGE`: the container image. Default `docker.io/barichello/godot-ci:4.7.2`.
 
 ### native/build.sh
 
-`native/build.sh` builds `game/bin/libstunts_native.linux.x86_64.so` in a compiler image,
-`localhost/stunts-native`, made from `native/Containerfile`. The library holds the sound machine,
+`native/build.sh [linux|windows]` builds the native library in a compiler image,
+`localhost/stunts-native`, made from `native/Containerfile`. The default is Linux, which makes
+`game/bin/libstunts_native.linux.x86_64.so`. Windows makes
+`game/bin/libstunts_native.windows.x86_64.dll` with MinGW. The library holds the sound machine,
 the AdLib chip, the MT-32 and the native interpreter core.
 
-The first run does these steps:
-
-1. It fetches godot-cpp 4.4, ymfm and Munt (libmt32emu 2.7.3) into `native/third_party/`.
-2. It writes Munt's `config.h`.
-3. It builds the compiler image.
+The first run fetches godot-cpp 4.4, ymfm and Munt (libmt32emu 2.7.3) into
+`native/third_party/` and writes Munt's `config.h`. Every run rebuilds the compiler image when
+`native/Containerfile` has changed.
 
 ## Parallel jobs
 

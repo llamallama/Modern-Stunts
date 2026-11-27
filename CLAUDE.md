@@ -19,7 +19,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Before a feature merges into main, decide whether README.md (what the game adds and how to run it, as a player sees them) or docs/development.md (build, debug flags and tools, as a developer sees them) needs a change, and make it on the feature branch. Both stay tight, brief and human readable, and internals never go there.
 
 ## Commands
-- `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh` builds `game/bin/` (sound, `vm_native`).
+- `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|windows]` builds `game/bin/` (sound, `vm_native`); `./build.sh Windows` exports `build/windows/stunts.exe` with it.
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change, and closing the window must log no script error); `tools/inspection.sh` only when the user says "inspection time".
