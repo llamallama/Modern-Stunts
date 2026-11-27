@@ -455,9 +455,10 @@ func remove_pass(id: String) -> void:
 		_build_post()
 
 
-## False, with no change, for an id that a plugin, the project or the engine has.
+## False, with no change, for an id that a plugin, the project or the
+## engine has.
 func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderParameterType, value: Variant, owner := "") -> bool:
-	# get_list syncs with the render thread; plugins switch on outside races
+	# get_list syncs with the render thread: once per add, never per frame
 	if has_shader_global(global_id) or RenderingServer.global_shader_parameter_get_list().has(StringName(global_id)):
 		return false
 	RenderingServer.global_shader_parameter_add(global_id, type, value)

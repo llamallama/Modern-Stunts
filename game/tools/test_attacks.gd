@@ -2083,9 +2083,10 @@ func _plugin_api_cases() -> void:
 		deep = [deep]
 	_check(g, "a 10000 deep array as a setting", not api.settings.set_value("k", deep))
 	var shallow := []
-	for i in StuntsPlugin.SettingsApi.MAX_DEPTH - 1:
+	for i in StuntsPlugin.SettingsApi.MAX_EQUAL_DEPTH - 1:
 		shallow = [shallow]
 	_check(g, "an array at the depth limit is kept", api.settings.set_value("k", shallow))
+	_check(g, "an array just over the depth limit", not api.settings.set_value("k", [shallow]))
 	var engine_id := "attack_engine_global"
 	var type := RenderingServer.GLOBAL_VAR_TYPE_FLOAT
 	RenderingServer.global_shader_parameter_add(engine_id, type, 1.0)
