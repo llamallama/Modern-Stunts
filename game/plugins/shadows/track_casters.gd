@@ -12,6 +12,8 @@ var triangles: ImageTexture
 var cells: ImageTexture
 var refs: ImageTexture
 var signs: ImageTexture
+## 12 floats a triangle, as the triangles texture holds them (_add_polygon).
+var data := PackedFloat32Array()
 ## (lowest x, lowest y, 1 / CELL, 0) and (columns, rows) across the rays.
 var grid := Vector4.ZERO
 var grid_size := Vector2.ZERO
@@ -25,7 +27,6 @@ var _row := 1
 ## at the sun.
 func _init(drawings: Array, axes: Basis, row: int) -> void:
 	_row = row
-	var data := PackedFloat32Array()
 	var boxes: Array[Rect2] = []
 	var poses := []
 	for paint: int in TrackScenery.ANIMATED_PAINT:
@@ -147,6 +148,11 @@ func _build_signs() -> void:
 ## Called when the frame's track_changes moves: a sign fell or stood up.
 func update_signs() -> void:
 	_build_signs()
+
+
+## Whether sign slot `slot`'s triangles stand now; slot 0 always does.
+func standing(slot: int) -> bool:
+	return slot == 0 or (_sign_nodes[slot] as Node3D).visible
 
 
 ## `values` in rows of `_row` texels of `channels` floats each.

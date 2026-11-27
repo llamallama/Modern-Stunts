@@ -7,6 +7,8 @@ var _shadow_map: GDScript
 var _seat := 0
 ## The cars' maps, then the map of the other moving drawings.
 var _fitted: Array = []
+## Face-off timing only: SHADOWS_NO_CAR_MAPS=1 leaves the cars' maps hidden.
+var _no_car_maps := OS.get_environment("SHADOWS_NO_CAR_MAPS") == "1"
 ## The depths along the sun that the stage's codes span: the track's box,
 ## grown to hold every caster seen since, such as a car high in a jump.
 var _depth := Vector2.ZERO
@@ -42,6 +44,8 @@ func update(frame: Dictionary) -> void:
 		per_map.append(corners)
 	_hold_casters(per_map)
 	for i in _fitted.size():
+		if _no_car_maps and i < _stage.CARS:
+			continue
 		_fitted[i].fit(holds[i], per_map[i], camera, axes)
 
 

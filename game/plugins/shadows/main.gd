@@ -6,12 +6,16 @@ var _stage: GDScript
 var _shadow_map: GDScript
 var _rig_script: GDScript
 var _casters_script: GDScript
+var _track_map_script: GDScript
 var _menu_script: GDScript
 ## The car menu's shadows (menu_shadow.gd), and that menu's plugin root.
 var _menu: RefCounted
 var _menu_root: Node
 ## The race's track triangles (track_casters.gd), built for seat 0's view.
 var _casters: RefCounted
+## Seat 0's map of the standing track (track_map.gd), and the pose it shows.
+var _track_map: RefCounted
+var _map_pose := 0
 ## The frame's track_changes when the signs were last read.
 var _track_changes := 0
 ## Whether this plugin holds the shading stage.
@@ -32,6 +36,7 @@ func _plugin_loaded() -> void:
 	_shadow_map = load(path("shadow_map.gd"))
 	_rig_script = load(path("shadow_rig.gd"))
 	_casters_script = load(path("track_casters.gd"))
+	_track_map_script = load(path("track_map.gd"))
 	_menu_script = load(path("menu_shadow.gd"))
 	_add_globals()
 	_take_stage()
@@ -40,6 +45,9 @@ func _plugin_loaded() -> void:
 func _plugin_unloading() -> void:
 	for seat in _rigs.size():
 		_drop_rig(seat)
+	if _track_map != null:
+		_track_map.free_map()
+		_track_map = null
 	if _menu != null:
 		_menu.free_nodes()
 		_menu = null
@@ -76,6 +84,10 @@ func _draw(frame: Dictionary) -> void:
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
 		_casters.update_signs()
+		_track_map.draw(_casters.standing, _map_pose)
+	if seat == 0 and _track_map.animated and frame["animated_paint"] != _map_pose:
+		_map_pose = frame["animated_paint"]
+		_track_map.draw(_casters.standing, _map_pose)
 	_rigs[seat].update(frame)
 
 
@@ -88,6 +100,14 @@ func _build_casters(frame: Dictionary) -> void:
 		_stage.REFS: _casters.refs, _stage.SIGNS: _casters.signs,
 		_stage.GRID: _casters.grid, _stage.GRID_SIZE: _casters.grid_size,
 	}
+	if _track_map != null:
+		_track_map.free_map()
+	_track_map = _track_map_script.new(_casters, frame["root"], _stage)
+	_map_pose = frame["animated_paint"]
+	_track_map.draw(_casters.standing, _map_pose)
+	values[_stage.TRACK_MAP] = _track_map.texture
+	values[_stage.TRACK_MAP_PLACE] = _track_map.place
+	values[_stage.TRACK_MAP_SIZE] = _track_map.size
 	for global: String in values:
 		RenderingServer.global_shader_parameter_set(global, values[global])
 
@@ -169,8 +189,10 @@ func _add_globals() -> void:
 ## [name, type, value] of every global uniform the stage declares.
 func _globals() -> Array:
 	var out := []
-	for sampler in [_stage.TABLE, _stage.PALETTE, _stage.TRIANGLES, _stage.CELLS, _stage.REFS, _stage.SIGNS]:
+	for sampler in [_stage.TABLE, _stage.PALETTE, _stage.TRIANGLES, _stage.CELLS, _stage.REFS, _stage.SIGNS, _stage.TRACK_MAP]:
 		out.append([sampler, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null])
+	out.append([_stage.TRACK_MAP_PLACE, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
+	out.append([_stage.TRACK_MAP_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
 	out.append([_stage.GRID, RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO])
 	out.append([_stage.GRID_SIZE, RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO])
 	out.append([_stage.POSE, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0])
