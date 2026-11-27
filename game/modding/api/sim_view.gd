@@ -44,7 +44,8 @@ func car_state(car: int) -> SimCar:
 	return SimCar.new(sim_car, _plugin_id) if sim_car != null else null
 
 
-## The track's path pieces, read-only copies of TrackMap.path.
+## The track's path pieces, read-only copies of TrackMap.path, each with
+## `kind`: its element's name in the original, such as "loop".
 func path() -> Array[Dictionary]:
 	var race := _race()
 	var out: Array[Dictionary] = []
@@ -52,6 +53,7 @@ func path() -> Array[Dictionary]:
 		return out
 	for piece: Dictionary in race.map.path:
 		var copy := piece.duplicate(true)
+		copy["kind"] = TrackObjects.TABLE[piece["element"]][0]
 		copy.make_read_only()
 		out.append(copy)
 	return out

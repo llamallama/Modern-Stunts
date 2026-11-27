@@ -611,8 +611,12 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 		sim.spawn("api_test.none", Vector3i.ZERO), sim.respawn(5, {})]
 	_expect(got == [true, false, true, false, false, 0, {}, {}, false] and _warnings.take().size() == 3,
 		"sim answers and refusals %s" % [got])
+	var kinds := sim.path().map(func(piece: Dictionary) -> String: return piece["kind"])
+	got = [sim.set_respawns(0, true), car.respawns, sim.set_respawns(7, true), kinds.has("road")]
+	_expect(got == [true, true, false, true] and _warnings.take().is_empty(), "set_respawns and the pieces' kinds %s" % [got])
 	race.place(Vector3.ZERO, 0.0)
 	_expect(seen["gearbox"] == [true, true] and not car.automatic, "a reset gives back the gearbox before sim_reset")
+	_expect(not car.respawns, "a reset gives back the crash wait")
 
 	plugin.input.add_action("api_test.go")
 	var heard := []

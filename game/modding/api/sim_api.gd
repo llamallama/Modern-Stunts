@@ -86,8 +86,19 @@ func set_automatic(car: int, on: bool) -> bool:
 	var sim_car := _car(car)
 	if sim_car == null or sim_car.plugins == null:
 		return false
-	sim_car.plugins.keep_gearbox(sim_car)
+	sim_car.plugins.keep_until_reset(sim_car, &"automatic")
 	sim_car.automatic = on
+	return true
+
+
+## Car `car` waits after a crash for a respawn, holding the race's end,
+## until the race resets.
+func set_respawns(car: int, on: bool) -> bool:
+	var sim_car := _car(car)
+	if sim_car == null or sim_car.plugins == null:
+		return false
+	sim_car.plugins.keep_until_reset(sim_car, &"respawns")
+	sim_car.respawns = on
 	return true
 
 

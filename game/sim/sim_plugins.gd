@@ -51,8 +51,9 @@ var attachment_kinds := {}
 ## Plugin id -> its SimApi for this race; they hold the race weakly.
 var _sims := {}
 var _race_ref := WeakRef.new()
-## Car number -> its gearbox before set_automatic, given back at a reset.
-var _gearboxes := {}
+## [car number, member] -> the value before a sim call set it, given back
+## at a reset.
+var _kept := {}
 
 # --- speed_steer_grip routines ---
 var update_car_speed: Callable
@@ -139,10 +140,11 @@ func _router() -> InputRouter:
 	return host.game.input if host != null and host.game != null else null
 
 
-## set_automatic's car: its gearbox comes back at the next reset.
-func keep_gearbox(car: CarSim) -> void:
-	if not _gearboxes.has(car.number):
-		_gearboxes[car.number] = car.automatic
+## A sim call is about to set `car`'s `member`: it comes back at the reset.
+func keep_until_reset(car: CarSim, member: StringName) -> void:
+	var key := [car.number, member]
+	if not _kept.has(key):
+		_kept[key] = car.get(member)
 
 
 # --- stages (Race.step) ---
@@ -198,9 +200,9 @@ func flush() -> void:
 func reset(race: Race) -> void:
 	events.clear()
 	resync(race)
-	for number: int in _gearboxes:
-		race.cars[number].automatic = _gearboxes[number]
-	_gearboxes.clear()
+	for key: Array in _kept:
+		race.cars[key[0]].set(key[1], _kept[key])
+	_kept.clear()
 	_call("sim_reset", [])
 
 

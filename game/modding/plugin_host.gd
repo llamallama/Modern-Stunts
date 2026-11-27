@@ -97,7 +97,7 @@ const FEATURES := {
 	"car_menu_frame": "the car_menu_frame hook: the car menu's car, camera and world for plugin nodes, an overlay behind the car, and the shading stage on that car",
 	"drawing_shading": "ViewRegistry.set_shading: GLSL spliced into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT), render layers per kind of drawing, the sky canvas's ground, and the frame's moving drawings, track changes, track drawings, the animated paint and the palette",
 	"race_container": "StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view)",
-	"respawn": "sim.respawn: a car put back at rest at a sim.respawn_point it gave earlier, its crash and the race end it began undone; CarSim.respawns holds the race's end while a crashed car waits for it",
+	"respawn": "sim.respawn: a car put back at rest at a sim.respawn_point it gave earlier, its crash and the race end it began undone; sim.set_respawns holds the race's end while a crashed car waits for it",
 	"sim_queries": "sim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), sim.surface_at, body_height and mount_point, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
 ## Underscore methods of a plugin that are not hooks.

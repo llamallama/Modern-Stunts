@@ -58,12 +58,20 @@ func _wanted(ids: Array) -> bool:
 	return _only.is_empty() or ids.all(func(id: String) -> bool: return id in _only)
 
 
-## One tick with a sim plugin's hooks around it, as the race runs them.
-static func _tick(plugin: Object, race: Race, input: int, bits := 0) -> void:
-	race.state.plugin_bits = bits
-	plugin.call("_sim_before_player", race)
-	race.step(input, bits)
-	plugin.call("_sim_tick_end", race)
+## A race on DEFAULT.TRK with the switched-on plugins' race code.
+func _plugin_race(opponent := false) -> Race:
+	return _default_race(opponent, _host.sim.for_race())
+
+
+## The respawner's SimApi for `race`.
+static func _respawner_sim(race: Race) -> StuntsPlugin.SimApi:
+	return race.plugins._sim_of("respawner")
+
+
+## The respawner's point for trail entry `entry` in `race`.
+static func _point(plugin: Object, race: Race, entry: Dictionary) -> Dictionary:
+	var sim := _respawner_sim(race)
+	return plugin.call("point_of", sim, sim.path(), entry)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
@@ -75,64 +83,61 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 ## a point sends the car to an older one; a blocked press lapses.
 func _check_respawner() -> void:
 	var info := _found("respawner")
-	var race := _default_race()
-	if info == null or race == null:
+	if info == null or _default_race() == null:
 		_expect(false, "respawner: no plugin, or no DEFAULT.TRK in STUNTS_DIR")
 		return
 	await _host.switch(info, true)
 	var plugin := info.plugin
+	var race := _plugin_race()
 	var car := race.player
-	plugin.call("_sim_reset", race)
 	_expect(car.respawns, "respawner: a one-player race respawns after a crash")
 	for t in 240:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+		race.step(CarSim.INPUT_ACCELERATE)
 	var own: Dictionary = car.data_of(info.id)
 	var trail: Array = own["trail"]
 	var n := trail.size()
 	var bad := _respawn_misses(plugin, race)
 	_expect(bad.is_empty(), "respawner: every point a respawn stands on is road (misses: %s)" % [bad])
 	_check_respawn_pipe(plugin)
-	var ahead: int = plugin.call("point_of", race, {"piece": 1, "line": 1, "index": 0, "y": 0.0, "path": {}})["heading"]
+	var ahead: int = _point(plugin, race, {"piece": 1, "line": 1, "index": 0, "y": 0.0, "path": {}})["heading"]
 	_expect(ahead == int(trail[0]["start"]["heading"]), "respawner: the start's next piece faces as the start does (%d)" % ahead)
 	_check_respawn_rule(plugin)
 	_expect(n >= 5, "respawner: %d pieces in the trail after 12 seconds" % n)
-	var want: Vector3 = plugin.call("point_of", race, trail[maxi(n - 4, 0)])["position"]
+	var want: Vector3 = _point(plugin, race, trail[maxi(n - 4, 0)])["position"]
 	var spots := []
 	for crash in 2:
 		car.crash(1)
 		for t in 3 * race.state.fps + 2:
-			_tick(plugin, race, 0)
+			race.step(0)
 		spots.append([car.crash_state, _flat(car.position, want) < 16.0])
 	_expect(spots == [[0, true], [0, true]], "respawner: two crashes in a row land on the same point: %s" % [spots])
 	var bit := _game.input.plugin_bit("respawner.use")
 	for t in 60:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+		race.step(CarSim.INPUT_ACCELERATE)
 	trail = own["trail"]
-	var last: Vector3 = plugin.call("point_of", race, trail[trail.size() - 1])["position"]
-	_tick(plugin, race, 0, 1 << bit)
+	var last: Vector3 = _point(plugin, race, trail[trail.size() - 1])["position"]
+	race.step(0, 1 << bit)
 	_expect(bit >= 0 and _flat(car.position, last) < 16.0 and car.crash_state == 0, "respawner: the button goes to the last piece reached")
-	var two := _default_race(true)
-	plugin.call("_sim_reset", two)
+	var two := _plugin_race(true)
 	for t in 120:
-		_tick(plugin, two, CarSim.INPUT_ACCELERATE)
+		two.step(CarSim.INPUT_ACCELERATE)
 	var points: Array = two.player.data_of(info.id)["trail"]
 	var m := points.size()
 	if m >= 2:
 		two.opponent.crash(1)
-		two.opponent.position = plugin.call("point_of", two, points[m - 1])["position"]
-		_tick(plugin, two, 0, 1 << bit)
-		var older: Vector3 = plugin.call("point_of", two, points[m - 2])["position"]
+		two.opponent.position = _point(plugin, two, points[m - 1])["position"]
+		two.step(0, 1 << bit)
+		var older: Vector3 = _point(plugin, two, points[m - 2])["position"]
 		_expect(_flat(two.player.position, older) < 16.0, "respawner: a wreck on the last point sends the car one point back")
 	else:
 		_expect(false, "respawner: only %d trail pieces with an opponent" % m)
-	var still := _default_race(true)
-	plugin.call("_sim_reset", still)
+	var still := _plugin_race(true)
 	var mine: Dictionary = still.player.data_of(info.id)
-	var spot: Vector3 = plugin.call("point_of", still, mine["trail"][0])["position"]
+	var spot: Vector3 = _point(plugin, still, mine["trail"][0])["position"]
 	var presses := []
 	for t in still.state.fps + 2:
 		still.opponent.position = spot
-		_tick(plugin, still, 0, (1 << bit) if t == 0 else 0)
+		still.step(0, (1 << bit) if t == 0 else 0)
 		if t == 0 or t == still.state.fps - 1 or t == still.state.fps + 1:
 			presses.append(mine["press"] >= 0)
 	_expect(presses == [true, true, false], "respawner: a press on a point kept blocked lapses after 1 second: %s" % [presses])
@@ -143,26 +148,22 @@ func _check_respawner() -> void:
 ## The computer driver keeps a trail, a crash puts it back, and it drives on
 ## from there on its route.
 func _check_respawn_computer(plugin: Object) -> void:
-	var race := _default_race(true)
+	var race := _plugin_race(true)
 	var cpu := race.opponent
-	plugin.call("_sim_reset", race)
 	for t in 240:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+		race.step(CarSim.INPUT_ACCELERATE)
 	var trail: Array = cpu.data_of("respawner")["trail"]
 	var n := trail.size()
 	_expect(n >= 5, "respawner: the computer driver has %d pieces in its trail after 12 seconds" % n)
 	if n < 5:
 		return
 	var entry: Dictionary = trail[n - 4]
-	var want: Vector3 = plugin.call("point_of", race, entry)["position"]
+	var want: Vector3 = _point(plugin, race, entry)["position"]
 	cpu.crash(1)
 	for t in 3 * race.state.fps + 2:
-		race.state.plugin_bits = 0
-		plugin.call("_sim_before_player", race)
+		race.step(CarSim.INPUT_ACCELERATE)
 		if cpu.crash_state == 0:
 			break
-		race.step(CarSim.INPUT_ACCELERATE, 0)
-		plugin.call("_sim_tick_end", race)
 	var back := [cpu.crash_state, _flat(cpu.position, want) < 16.0, race.state.o_end_frame]
 	_expect(back == [0, true, 0], "respawner: a crashed computer driver goes back 3 pieces: %s" % [back])
 	var route: Array = entry["path"]["route"]
@@ -173,7 +174,7 @@ func _check_respawn_computer(plugin: Object) -> void:
 	_expect(kept == [true, true, true, true], "respawner: the computer driver's route comes back, aimed past the respawn point: %s" % [kept])
 	var from := cpu.position
 	for t in 200:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
+		race.step(CarSim.INPUT_ACCELERATE)
 	var on := [cpu.crash_state, trail.size() > n - 3, _flat(cpu.position, from) > 2048.0]
 	_expect(on == [0, true, true], "respawner: the computer driver drives on after a respawn: %s" % [on])
 
@@ -185,7 +186,7 @@ static func _respawn_misses(plugin: Object, race: Race) -> Array:
 	for piece in race.map.path.size():
 		for step in race.map.guide_points(piece).size():
 			var entry := {"piece": piece, "line": piece, "index": step, "y": 0.0, "path": {}}
-			var at: Vector3 = plugin.call("point_of", race, entry)["position"]
+			var at: Vector3 = _point(plugin, race, entry)["position"]
 			if not (_road_at(race, at, 16) or _road_at(race, at, 3000)):
 				misses.append("%d(0x%02x) step %d" % [piece, race.map.path[piece].element, step])
 	return misses
@@ -199,8 +200,8 @@ static func _road_at(race: Race, at: Vector3, y: int) -> bool:
 ## A place counts only upright with every wheel on road: a wheel on grass or
 ## a tunnel's ceiling adds none, a banked road does.
 func _check_respawn_rule(plugin: Object) -> void:
-	var race := _default_race()
-	plugin.call("_sim_reset", race)
+	var race := _plugin_race()
+	var sim := _respawner_sim(race)
 	var car := race.player
 	var trail: Array = car.data_of("respawner")["trail"]
 	var piece := 3
@@ -215,12 +216,12 @@ func _check_respawn_rule(plugin: Object) -> void:
 	for pose in [[[1, 1, 4, 1], 0.0], [[1, 1, 1, 1], PI], [[1, 1, 1, 1], 0.5]]:
 		car.surface_whl.assign(pose[0])
 		car.roll = pose[1]
-		plugin.call("_sim_tick_end", race)
+		plugin.call("_sim_tick_end", sim)
 		sizes.append(trail.size())
 	_expect(sizes == [1, 1, 2], "respawner: grass, upside down, banked make the trail %s long (want [1, 1, 2])" % [sizes])
 	car.roll = 0.0
 	car.position = Vector3(line[1].x, 0, line[1].z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
+	plugin.call("_sim_tick_end", sim)
 	_expect(int(trail[trail.size() - 1]["index"]) == 0, "respawner: a car standing on the point it steers for keeps the point before it (%d)" % trail[trail.size() - 1]["index"])
 	var twist := -1
 	for i in race.map.path.size():
@@ -235,24 +236,25 @@ func _check_respawn_rule(plugin: Object) -> void:
 	car.guide.point_piece = twist
 	car.guide.point = loop[1]
 	car.position = Vector3(at.x, 0, at.z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
+	plugin.call("_sim_tick_end", sim)
 	_expect(twist >= 0 and trail.size() == 2, "respawner: a loop or corkscrew (piece %d) adds nothing, so a respawn goes before it" % twist)
 	var road := []
 	for i in twist:
 		road.append({"piece": i})
-	var before: int = plugin.call("_run_up", race, road, twist - 1)
+	var before: int = plugin.call("_run_up", sim.path(), road, twist - 1)
 	var run := 0
 	for i in range(before + 1, twist):
 		var tiles: Rect2i = race.map.path[i]["tiles"]
 		run += maxi(tiles.size.x, tiles.size.y)
-	var plain: int = plugin.call("_run_up", race, road, 2)
+	var plain: int = plugin.call("_run_up", sim.path(), road, 2)
 	_expect(run >= 3 and run <= 4 and plain == 2, "respawner: before a stunt the respawn goes %d tiles back (at least 3), elsewhere none" % run)
 
 
 ## In DEFAULT.TRK's first pipe: a point stands on the pipe's bottom, and a
 ## spot recorded on its wall keeps the height of the way in.
 func _check_respawn_pipe(plugin: Object) -> void:
-	var race := _default_race()
+	var race := _plugin_race()
+	var sim := _respawner_sim(race)
 	var path := race.map.path
 	var pipe := -1
 	for i in range(1, path.size()):
@@ -263,10 +265,9 @@ func _check_respawn_pipe(plugin: Object) -> void:
 		return
 	var tube := race.map.guide_points(pipe)
 	var along := tube[1] - tube[0]
-	var at: Vector3 = plugin.call("point_of", race, {"piece": pipe, "line": pipe, "index": 0, "y": 0.0, "path": {}})["position"]
+	var at: Vector3 = _point(plugin, race, {"piece": pipe, "line": pipe, "index": 0, "y": 0.0, "path": {}})["position"]
 	var across := floori(at.z + CarSim.Z_OFFSET) if absi(along.x) >= absi(along.z) else floori(at.x)
 	_expect(across & 0x3FF == 512, "respawner: a point in a pipe stands on its bottom (%d from the tile's edge)" % (across & 0x3FF))
-	plugin.call("_sim_reset", race)
 	var car := race.player
 	var trail: Array = car.data_of("respawner")["trail"]
 	trail.append({"piece": pipe - 1, "line": pipe - 1, "index": 0, "y": 2.0, "path": {}})
@@ -276,7 +277,7 @@ func _check_respawn_pipe(plugin: Object) -> void:
 	car.guide.point_index = 1
 	car.guide.point = tube[1]
 	car.position = Vector3(on_wall.x, 121.0, on_wall.z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
+	plugin.call("_sim_tick_end", sim)
 	var kept: Dictionary = trail[trail.size() - 1]
 	_expect(int(kept.get("line", -1)) == pipe and float(kept["y"]) == 2.0, "respawner: a spot on a pipe's wall keeps the height of the way in (%s)" % kept.get("y"))
 
