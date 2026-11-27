@@ -1,10 +1,12 @@
 # The native sound library: scons in native/build.sh's container.
 env = SConscript("third_party/godot-cpp/SConstruct")
+# each platform keeps its own objects, as godot-cpp does for its library
+env["SHOBJSUFFIX"] = env["suffix"] + env["SHOBJSUFFIX"]
 env.Append(CPPPATH=["src", "third_party/ymfm/src", "third_party/munt/mt32emu/src"])
 sources = Glob("src/*.cpp") + [File("third_party/ymfm/src/" + f) for f in ("ymfm_opl.cpp", "ymfm_adpcm.cpp", "ymfm_pcm.cpp")]
 # Munt's synthesizer, without its resampler (the MT-32's own 32000 Hz is played as it is) and version tags
 munt = "third_party/munt/mt32emu/src/"
 sources += [f for f in Glob(munt + "*.cpp") + [File(munt + "sha1/sha1.cpp")]
             if f.name not in ("SampleRateConverter.cpp", "VersionTagging.cpp")]
-library = env.SharedLibrary("../game/bin/libstunts_native.linux.x86_64.so", source=sources)
+library = env.SharedLibrary("../game/bin/libstunts_native.{}.{}{}".format(env["platform"], env["arch"], env["SHLIBSUFFIX"]), source=sources)
 Default(library)

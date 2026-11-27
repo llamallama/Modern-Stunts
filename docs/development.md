@@ -8,11 +8,12 @@ You need podman. You don't need a local Godot install.
 
 ```sh
 ./build.sh Linux            # debug export to build/linux/stunts, with the native library
+./build.sh Windows          # debug export to build/windows/stunts.exe, with the native library
 RELEASE=1 ./build.sh Linux  # release export to build/release/linux/stunts
-native/build.sh             # only the native library, for sound and the C++ interpreter, to game/bin/
+native/build.sh [windows]   # only the native library, for sound and the C++ interpreter, to game/bin/
 ```
 
-Debug exports include the debug flags and keys, and release exports leave them out. Windows exports build too. They lack the native library, so they have no AdLib or MT-32 sound and use a slower interpreter.
+Debug exports include the debug flags and keys, and release exports leave them out. A Windows export puts the native library's DLL beside `stunts.exe`.
 
 ## Debugging in debug builds
 

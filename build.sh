@@ -9,9 +9,8 @@ presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux Windows)
 
 mkdir -p build/linux build/windows build/release/linux build/release/windows
-# the native library (Linux only for now)
-[[ " ${presets[*]} " == *" Linux "* ]] && native/build.sh
 for p in "${presets[@]}"; do
+	native/build.sh "${p,,}"
 	if [ -n "${RELEASE:-}" ]; then
 		[ "$p" = Windows ] && out=../build/release/windows/stunts.exe || out=../build/release/linux/stunts
 		cmd="--export-release '$p' $out"

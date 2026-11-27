@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds game/bin/libstunts_native.linux.x86_64.so in the compiler image; the
-# first run fetches godot-cpp, ymfm and Munt into third_party/ and builds it
+# native/build.sh [linux|windows]: builds game/bin/libstunts_native in the
+# compiler image; the first run fetches godot-cpp, ymfm and Munt into third_party/
 set -euo pipefail
 cd "$(dirname "$0")"
+PLATFORM=${1:-linux}
 IMAGE=localhost/stunts-native
 [ -d third_party/godot-cpp ] || git clone -q --depth 1 --branch godot-4.4-stable https://github.com/godotengine/godot-cpp.git third_party/godot-cpp
 [ -d third_party/ymfm ] || { git clone -q https://github.com/aaronsgiles/ymfm.git third_party/ymfm && git -C third_party/ymfm checkout -q 81aec25; }
@@ -14,5 +15,6 @@ CONFIG=third_party/munt/mt32emu/src/config.h
 [ -f "$CONFIG" ] || sed -e 's/@libmt32emu_VERSION@/2.7.3/; s/@libmt32emu_VERSION_MAJOR@/2/; s/@libmt32emu_VERSION_MINOR@/7/' \
 	-e 's/@libmt32emu_VERSION_PATCH@/3/; s/@libmt32emu_EXPORTS_TYPE@/0/; s/@libmt32emu_SHARED_DEFINITION@//' \
 	-e 's/@libmt32emu_RUNTIME_VERSION_CHECK@/0/' third_party/munt/mt32emu/src/config.h.in > "$CONFIG"
-podman image exists "$IMAGE" || podman build -t "$IMAGE" -f Containerfile .
-podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" scons -j"$(nproc)" platform=linux target=template_release
+# cached layers make this quick, and a changed Containerfile rebuilds the image
+podman build -q -t "$IMAGE" -f Containerfile . >/dev/null
+podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" scons -j"$(nproc)" platform="$PLATFORM" target=template_release
