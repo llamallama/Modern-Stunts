@@ -25,8 +25,38 @@ func race_started(_about: Dictionary) -> void:
 	pass
 """
 
+const HELPER := """extends RefCounted
+
+func answer() -> int:
+	return 42
+"""
+
+
+## The warnings logged since the last take(), to count a call's refusals.
+class Warnings:
+	extends Logger
+	var _lines := PackedStringArray()
+	var _lock := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_WARNING:
+			return
+		_lock.lock()
+		_lines.append(rationale if rationale != "" else code)
+		_lock.unlock()
+
+	func take() -> PackedStringArray:
+		_lock.lock()
+		var out := _lines
+		_lines = PackedStringArray()
+		_lock.unlock()
+		return out
+
+
 ## Holds the test plugin's folder, which goes with it.
 var _temp: DirAccess
+var _warnings := Warnings.new()
 
 
 func _init() -> void:
@@ -35,6 +65,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_make_game()
+	OS.add_logger(_warnings)
 	_host.discover(PackedStringArray([_write_test_plugin()]))
 	var info := _found(TEST_ID)
 	if info == null:
@@ -44,6 +75,14 @@ func _run() -> void:
 	await _check_basics(info)
 	await _check_after_off(info)
 	await _check_fail(info)
+	var game_dir := OS.get_environment("STUNTS_DIR")
+	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
+		_open_game_folder(game_dir)
+		await _check_files(info)
+		await _check_game_files(info)
+		_close_game_folder()
+	else:
+		_expect(false, "the files checks need the game folder in STUNTS_DIR")
 	await _check_music(info)
 	await _check_lights(info)
 	await _check_rumble_switch(info)
@@ -73,10 +112,28 @@ func _write_test_plugin() -> String:
 	_temp = DirAccess.create_temp("stunts_api_plugin")
 	var base := _temp.get_current_dir()
 	DirAccess.make_dir_absolute(base.path_join(TEST_ID))
-	var files := {"plugin.cfg": TEST_CFG, "main.gd": TEST_MAIN}
+	var dir := base.path_join(TEST_ID)
+	DirAccess.make_dir_absolute(dir.path_join("sub"))
+	var files := {"plugin.cfg": TEST_CFG, "main.gd": TEST_MAIN, "helper.gd": HELPER,
+		"a.txt": "text a", "sub/b.txt": "text b"}
 	for file: String in files:
-		var f := FileAccess.open(base.path_join(TEST_ID).path_join(file), FileAccess.WRITE)
+		var f := FileAccess.open(dir.path_join(file), FileAccess.WRITE)
 		f.store_string(files[file])
+	var image := Image.create_empty(2, 3, false, Image.FORMAT_RGBA8)
+	image.fill(Color.RED)
+	image.save_png(dir.path_join("pic.png"))
+	var wav := AudioStreamWAV.new()
+	wav.data = PackedByteArray([0, 0, 0, 0])
+	wav.save_to_wav(dir.path_join("beep.wav"))
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	var scene := Node3D.new()
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	scene.add_child(box)
+	doc.append_from_scene(scene, state)
+	doc.write_to_filesystem(state, dir.path_join("scene.glb"))
+	scene.free()
 	return base
 
 
@@ -138,6 +195,104 @@ func _check_fail(info: PluginInfo) -> void:
 	var left := _holders(info.id, plugin)
 	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
 		"fail: \"%s\", undo ran %s, left in %s" % [info.failed, undone == [true], left])
+	await _host.switch(info, false)
+
+
+## files by name in both folders; each bad name is refused with one warning,
+## and the data folder stays after switch-off.
+func _check_files(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var files := plugin.files
+	var data := StuntsPlugin.FilesApi.DATA
+	_warnings.take()
+	var sprite := files.load_sprite("pic.png", StuntsPlugin.FilesApi.OWN, 3, 4)
+	var scene := files.load_scene("scene.glb")
+	var script := files.load_script("helper.gd")
+	var got := [files.has("a.txt"), files.has("sub/b.txt"), files.has("sub"), files.has("none.txt"),
+		files.read_text("a.txt"), files.read_text("sub/b.txt"), files.read_bytes("a.txt").size(),
+		Array(files.list()).has("pic.png"), Array(files.list("sub")), Array(files.list("none")),
+		files.load_image("pic.png").get_size(), [sprite.width, sprite.height],
+		files.load_sound("beep.wav") is AudioStreamWAV, scene is Node3D, script.new().answer(),
+		files.has("a.txt", data), Array(files.list("", data))]
+	if scene != null:
+		scene.free()
+	var want := [true, true, false, false, "text a", "text b", 6, true, ["b.txt"], [],
+		Vector2i(2, 3), [2, 3], true, true, 42, false, []]
+	_expect(got == want and _warnings.take().is_empty(), "files reads and loads by name %s" % [got])
+	got = [files.write_text("w.txt", "written"), files.make_folder("deep"), files.make_folder("deep"),
+		files.write_bytes("deep/x.bin", PackedByteArray([1, 2])), files.write_text("missing/y.txt", "no"),
+		files.read_text("w.txt", data), files.read_bytes("deep/x.bin", data), files.has("w.txt"),
+		Array(files.list("", data)), files.make_folder("")]
+	want = [true, true, true, true, false, "written", PackedByteArray([1, 2]), false, ["w.txt"], true]
+	_expect(got == want and _warnings.take().size() == 1, "files writes to the data folder %s" % [got])
+	var bad := ["../main.gd", "/etc/passwd", "res://main.gd", "user://x", "C:x", "a\\b", "sub/../a.txt", "./a.txt", ""]
+	var refused := 0
+	var warned := 0
+	for name: String in bad:
+		var answers := [files.has(name), files.read_bytes(name).is_empty(), files.read_text(name),
+			files.load_image(name), files.load_sound(name), files.load_scene(name), files.write_text(name, "x")]
+		if answers == [false, true, "", null, null, null, false]:
+			refused += 1
+		warned += 1 if _warnings.take().size() == answers.size() else 0
+	_expect(refused == bad.size() and warned == bad.size(),
+		"files refuses bad names, one warning each: %d and %d of %d" % [refused, warned, bad.size()])
+	got = [files.read_bytes("none.txt").is_empty(), files.load_image("a.txt"), files.load_script("a.txt"),
+		files.list("..").is_empty()]
+	_expect(got == [true, null, null, true] and _warnings.take().size() == 4,
+		"files refuses a missing file, a non-picture, a non-script and a bad folder %s" % [got])
+	plugin.files = null
+	_expect(plugin.files == files and _warnings.take().size() == 1, "assigning a group warns and keeps it")
+	var data_dir := _host.data_dir(TEST_ID, false)
+	await _off(info)
+	got = [files.has("a.txt"), files.read_text("a.txt"), files.list(), files.load_image("pic.png"),
+		files.write_text("late.txt", "x"), files.make_folder("late")]
+	_expect(got == [false, "", PackedStringArray(), null, false, false] and _warnings.take().size() == got.size(),
+		"files after switch-off %s" % [got])
+	_expect(data_dir != "" and FileAccess.file_exists(data_dir.path_join("w.txt")),
+		"the data folder stays after switch-off")
+
+
+## game_files above the original's: files, chunks, a copied car, a recolor and
+## colors; switch-off and fail take them out.
+func _check_game_files(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var game_files := plugin.game_files
+	var dir := _game.data_dir()
+	_warnings.take()
+	var got := [game_files.add_file("ZZTEST.BIN", PackedByteArray([7])), game_files.read_bytes("zztest.bin"),
+		game_files.add_chunk("ZZRES.RES", "abcd", PackedByteArray([1])),
+		game_files.load_res("ZZRES.RES").chunks.get("abcd"), game_files.read_bytes("NONE.BIN"),
+		game_files.load_res("NONE.RES"), game_files.add_file("EMPTY.BIN", PackedByteArray())]
+	var want := [true, PackedByteArray([7]), true, PackedByteArray([1]), PackedByteArray(), null, true]
+	_expect(got == want and _warnings.take().is_empty(), "game_files adds and reads by name %s" % [got])
+	var copied := game_files.copy_car("zzca", "COUN", {"name": "Test car"})
+	var car: Dictionary = {}
+	for c in game_files.cars():
+		if c["id"] == "ZZCA":
+			car = c
+	var color := game_files.add_colors([Color.RED, Color.BLUE])
+	got = [copied, car.get("name"), car.get("source"), car.get("plugin"), game_files.recolor_car("ZZCA", {1: 2}) >= 0,
+		color >= CarPaint.FIRST_NEW]
+	_expect(got == [true, "Test car", "plugin", TEST_ID, true, true] and _warnings.take().is_empty(),
+		"game_files copies a car, recolors it and adds colors %s" % [got])
+	got = [game_files.add_file("../X.BIN", PackedByteArray()), game_files.add_file("cars/X.BIN", PackedByteArray()),
+		game_files.read_bytes("C:X.BIN"), game_files.load_res("a\\b"), game_files.add_chunk("X.RES", "abc", PackedByteArray()),
+		game_files.add_chunk("X.RES", "abcé", PackedByteArray()), game_files.copy_car("ZZCA", "COUN"),
+		game_files.copy_car("../X", "COUN"), game_files.copy_car("ZZCB", "NONE"), game_files.recolor_car("NONE", {}),
+		game_files.recolor_car("ZZCA", {}, "no_part"), game_files.add_colors([]), game_files.load_res("ZZTEST.BIN")]
+	want = [false, false, PackedByteArray(), null, false, false, false, false, false, -1, -1, -1, null]
+	_expect(got == want and _warnings.take().size() == got.size(), "game_files refusals, one warning each %s" % [got])
+	await _off(info)
+	got = [GameFiles.exists(dir.path_join("ZZTEST.BIN")), GameFiles.exists(dir.path_join("CARZZCA.RES")),
+		ShapeMesh.plugin_colors.has(color), game_files.read_bytes("ZZTEST.BIN"), game_files.cars().is_empty()]
+	_expect(got == [false, false, false, PackedByteArray(), true] and _warnings.take().size() == 2,
+		"game_files after switch-off %s" % [got])
+	await _host.switch(info, true)
+	info.plugin.game_files.add_file("ZZTEST.BIN", PackedByteArray([7]))
+	info.plugin.fail("a test")
+	_expect(not GameFiles.exists(dir.path_join("ZZTEST.BIN")), "fail takes out the game files layers")
 	await _host.switch(info, false)
 
 

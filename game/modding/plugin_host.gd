@@ -76,13 +76,13 @@ const FEATURES := {
 	"evaluation": "the evaluation hook: the evaluation screen's statistics, outcome, driver and table",
 	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
-	"assets": "StuntsPlugin's loaders: images, textures, sounds, text, JSON, glTF scenes and bytes from its folder",
-	"plugin_data": "StuntsPlugin.data_dir: a folder of its own, user://plugin_data/<id>/",
+	"assets": "files' reads and loaders: bytes, text, images, sprites, sounds, glTF scenes and scripts, from its folder or data folder, by name",
+	"plugin_data": "files with FilesApi.DATA: a data folder of its own that switch-off keeps, written by name (make_folder, write_bytes, write_text)",
 	"input": "Game.input (InputRouter): named actions with remappable keys, plugin actions (with default controller buttons the game controllers bind), devices holding and pressing actions and moving the pointer, the input_frame, action_pressed, action_released and race_input hooks, per-tick plugin action bits",
-	"game_files": "GameFiles: plugin.cfg's data / data_below folders, add_data, add_file, add_chunk; whole files or single chunks above or below the original's",
+	"game_files": "plugin.cfg's data / data_below folders and game_files' add_file, add_chunk, read_bytes and load_res: whole files or single chunks above or below the original's",
 	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
-	"car_list": "StuntsPlugin.cars: every car there with its id, names and the plugin that added it",
-	"car_paint": "StuntsPlugin.copy_car and repaint_car, CarPaint: a car copied under a new id, its paint and parts recoloured, new colours for the cars' drawing",
+	"car_list": "game_files.cars: every car there with its id, names and the plugin that added it",
+	"car_paint": "game_files.copy_car, recolor_car and add_colors: a car copied under a new id, its paint and parts recolored, new colors for the cars' drawing",
 	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
@@ -818,9 +818,10 @@ func use_temp_data() -> void:
 	data_root = ""
 
 
-## Plugin `id`'s folder data_root/<id>, made if missing; "" if none.
-func data_dir(id: String) -> String:
-	if _use_temp and _temp_dir == null and not id.is_empty():
+## Plugin `id`'s folder data_root/<id>, made if missing when `make`; "" if
+## none, or when it is missing and not to be made.
+func data_dir(id: String, make: bool) -> String:
+	if make and _use_temp and _temp_dir == null and not id.is_empty():
 		_use_temp = false
 		_temp_dir = DirAccess.create_temp("stunts_plugin_data")
 		data_root = _temp_dir.get_current_dir() if _temp_dir != null else ""
@@ -828,6 +829,8 @@ func data_dir(id: String) -> String:
 		return ""
 	var dir := data_root.path_join(id)
 	if not DirAccess.dir_exists_absolute(dir):
+		if not make:
+			return ""
 		var err := DirAccess.make_dir_recursive_absolute(dir)
 		if err != OK:
 			push_warning("[%s] its data folder %s could not be made (error %d)." % [id, dir, err])
@@ -845,6 +848,7 @@ func fail(info: PluginInfo, why: String) -> void:
 	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)
+	GameFiles.remove_plugin(info)
 	loaded.erase(info)
 	if info.plugin != null:
 		info.plugin._record.release()
@@ -1329,7 +1333,7 @@ func _instantiate(info: PluginInfo) -> void:
 		_skip(info, "its entry script %s does not extend StuntsPlugin" % info.entry_path())
 		return
 	var plugin: StuntsPlugin = object
-	plugin._record = PluginRecord.new(self, info)
+	plugin._start(PluginRecord.new(self, info))
 	info.plugin = plugin
 	loaded.append(info)
 	for folder in info.data:

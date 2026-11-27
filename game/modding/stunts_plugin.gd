@@ -3,8 +3,25 @@ extends RefCounted
 ## The base of every plugin's entry script: a plain object made each time the
 ## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
 
+const FilesApi := preload("api/files_api.gd")
+const GameFilesApi := preload("api/game_files_api.gd")
+
+## The groups, set before _plugin_loaded. Assigning one warns and keeps
+## the group.
+var files: FilesApi:
+	get:
+		return _api_groups.get("files")
+	set(_value):
+		_keep_group("files")
+var game_files: GameFilesApi:
+	get:
+		return _api_groups.get("game_files")
+	set(_value):
+		_keep_group("game_files")
+
 ## The owner record the host gives at switch-on; release() ends the plugin.
 var _record: PluginRecord
+var _api_groups := {}
 
 
 ## Called once the groups are set. Check your files here.
@@ -102,6 +119,16 @@ func remove_hook(hook_name: String, fn: Callable) -> bool:
 		return _refuse("remove_hook", why)
 	host.remove_hook(hook_name, fn)
 	return true
+
+
+## Called by the host at switch-on, before _plugin_loaded.
+func _start(record: PluginRecord) -> void:
+	_record = record
+	_api_groups = {"files": FilesApi.new(record), "game_files": GameFilesApi.new(record)}
+
+
+func _keep_group(group_name: String) -> void:
+	log_warning("%s: a group cannot be replaced" % group_name)
 
 
 ## True, with a warning, when a call comes after switch-off or a failure, from

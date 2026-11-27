@@ -699,11 +699,12 @@ func _zip_data_cases() -> void:
 	GameFiles.setup(_root)
 	var errors := errors_logged()
 	host.discover(PackedStringArray([work]))
-	host.load_enabled()
 	var info: PluginInfo = null
 	for i in host.found:
 		if i.id == "zdf":
 			info = i
+	if info != null:
+		await host.switch(info, true)
 	_check(g, "a zip with folder entries is found", info != null and info.problem == "")
 	_check(g, "it loads", info != null and info.plugin != null and info.failed.is_empty())
 	_check(g, "its data file is a layer file", GameFiles.exists(_root.path_join("ZDF.BIN")))
