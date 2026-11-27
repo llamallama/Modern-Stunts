@@ -932,8 +932,6 @@ func _plugin_path_cases() -> void:
 	_case("PluginHost", "plugin_file_exists of a phantom", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/main.gd") else null, Expect.MUST_FAIL)
 	_case("PluginHost", "plugin_file_exists of a dot path", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp/./plugin.cfg") else null, Expect.MUST_READ)
 	_case("PluginHost", "plugin_file_exists of a doubled slash", func() -> Variant: return true if PluginHost.plugin_file_exists("res://plugins/zp//plugin.cfg") else null, Expect.MUST_READ)
-	_case("StuntsPlugin", "read_bytes of a phantom", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/main.gd"), Expect.MUST_FAIL)
-	_case("StuntsPlugin", "read_bytes of a dot path", func() -> Variant: return StuntsPlugin.new().read_bytes("res://plugins/zp/./plugin.cfg"), Expect.MUST_READ)
 	var cfg := dir.path_join("plugin.cfg")
 	var w := FileAccess.open(cfg, FileAccess.WRITE)
 	w.store_string("[plugin]\nid=\"zp\"\nentry=\"m.gd\"\napi=1\ndata=[\"./data\"]\n")

@@ -170,7 +170,7 @@ func wrap(routine_name: String, fn: Callable, order := 0, owner := "") -> bool:
 
 func _join(routine_name: String, fn: Callable, order: int, owner: String, is_replace: bool) -> bool:
 	if owner.is_empty() and fn.get_object() is StuntsPlugin:
-		owner = (fn.get_object() as StuntsPlugin).info.id
+		owner = (fn.get_object() as StuntsPlugin).own_id()
 	owner = PluginHost.owner_or(owner)
 	var entry := routine(routine_name)
 	if entry.is_empty():

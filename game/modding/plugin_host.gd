@@ -316,7 +316,7 @@ func option_values_of(ids: Dictionary) -> Dictionary:
 			continue
 		var values := {}
 		for spec in info.race_options():
-			values[spec["key"]] = info.plugin.get_option(spec["key"])
+			values[spec["key"]] = option_value(info, spec["key"])
 		if not values.is_empty():
 			out[id] = values
 	return out
@@ -333,6 +333,19 @@ func end_race_options(by: Object) -> void:
 	if by != null and by.get_instance_id() == _race_options_by:
 		_race_options = {}
 		_race_options_by = 0
+
+
+## Plugin `info`'s option `key`: the race's value during a race, else the
+## saved one, else `default`, else the declared default; fitted to its spec.
+func option_value(info: PluginInfo, key: String, default: Variant = null) -> Variant:
+	var spec := info.option_spec(key)
+	if default == null:
+		default = spec.get("default")
+	var recorded := race_option(info.id, key)
+	if not recorded.is_empty():
+		return recorded[0]
+	var v: Variant = settings.plugin_option(info.id, key, default) if settings != null else default
+	return PluginInfo.fit_value(spec, v) if not spec.is_empty() else v
 
 
 ## The race's value for plugin `id`'s option `key`: [value], [] when none.
@@ -358,7 +371,7 @@ func race_option_problem(values: Dictionary, named: Dictionary) -> PackedStringA
 			# value the settings lack
 			var before := lines.size()
 			for key: String in values[id]:
-				if str(info.plugin.get_option(key)) != str(values[id][key]):
+				if str(option_value(info, key)) != str(values[id][key]):
 					var v: Variant = values[id][key]
 					lines.append("Set %s to %s" % [str(info.option_spec(key).get("label", key)), ("On" if v else "Off") if v is bool else str(v)])
 			if lines.size() == before:
@@ -613,7 +626,7 @@ func _unload(info: PluginInfo) -> void:
 	track.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)
-	plugin.host = null
+	plugin._record.release()
 	info.plugin = null
 	info.reset_runtime()
 	_restore_card_and_song(song_changed)
@@ -675,6 +688,26 @@ func hook_kind(hook_name: String) -> String:
 	return str(HOOKS[hook_name]["kind"]) if HOOKS.has(hook_name) else ""
 
 
+## Why plugin code may not join or leave hook `hook_name` now; "" when it may.
+func hook_problem(hook_name: String) -> String:
+	if not HOOKS.has(hook_name):
+		var near := _nearest_hook(hook_name)
+		return "no hook named \"%s\"%s" % [hook_name, " (did you mean %s?)" % near if near != "" else ""]
+	if is_race_hook(hook_name) and game != null and game.in_race():
+		return "%s does not change during a race" % hook_name
+	return ""
+
+
+## Race code's hooks and sim_event, which change only outside a race.
+static func is_race_hook(hook_name: String) -> bool:
+	return hook_name == "sim_event" or HOOKS.get(hook_name, {}).get("sim", false)
+
+
+## `fn` has joined hook `hook_name`.
+func has_joined(hook_name: String, fn: Callable) -> bool:
+	return _hooks.get(hook_name, _NONE).any(func(e: Array) -> bool: return e[2] == fn)
+
+
 ## The game has feature `feature` (FEATURES).
 func has_feature(feature: String) -> bool:
 	return FEATURES.has(feature)
@@ -684,11 +717,10 @@ func has_feature(feature: String) -> bool:
 ## `owner` ("": fn's plugin, else acting); false for an unknown hook.
 func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
 	if owner.is_empty() and fn.get_object() is StuntsPlugin:
-		owner = (fn.get_object() as StuntsPlugin).info.id
+		owner = (fn.get_object() as StuntsPlugin).own_id()
 	owner = owner_or(owner)
 	if not HOOKS.has(hook_name):
-		var near := _nearest_hook(hook_name)
-		push_warning("%sno hook named \"%s\"%s; not joined." % [tag(owner), hook_name, " (did you mean %s?)" % near if near != "" else ""])
+		push_warning("%s%s; not joined." % [tag(owner), hook_problem(hook_name)])
 		return false
 	var entries: Array = _hooks.get(hook_name, []).duplicate()
 	entries.append([order, _sequence, fn, owner, false])
@@ -814,6 +846,8 @@ func fail(info: PluginInfo, why: String) -> void:
 	_drop_entries(info)
 	sim.remove_owner(info.id)
 	loaded.erase(info)
+	if info.plugin != null:
+		info.plugin._record.release()
 	_restore_card_and_song(song_changed)
 
 
@@ -859,7 +893,7 @@ func shutdown() -> void:
 	loaded.clear()
 	for info in found:
 		if info.plugin != null:
-			info.plugin.host = null
+			info.plugin._record.release()
 			info.plugin = null
 	GameFiles.clear_plugins()
 	_temp_dir = null  # DirAccess.create_temp's folder goes with its DirAccess
@@ -1295,9 +1329,7 @@ func _instantiate(info: PluginInfo) -> void:
 		_skip(info, "its entry script %s does not extend StuntsPlugin" % info.entry_path())
 		return
 	var plugin: StuntsPlugin = object
-	plugin.host = self
-	plugin.info = info
-	plugin.game = game
+	plugin._record = PluginRecord.new(self, info)
 	info.plugin = plugin
 	loaded.append(info)
 	for folder in info.data:
@@ -1320,7 +1352,7 @@ func _instantiate(info: PluginInfo) -> void:
 				continue
 			var fn := Callable(plugin, "_" + hook)
 			# joined already with add_hook (another order): not again
-			if not _hooks.get(hook, _NONE).any(func(e: Array) -> bool: return e[2] == fn):
+			if not has_joined(hook, fn):
 				add_hook(hook, fn, 0, info.id)
 	for method in methods:
 		var method_name := str(method["name"])
