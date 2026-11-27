@@ -62,15 +62,21 @@ func spec_of(key: String) -> Dictionary:
 	return _record.info.option_spec(key).duplicate(true)
 
 
+## Container levels a value may nest, the outermost counting as 1: where the
+## engine's own duplicate(true), which main stored values with, gives up.
+const MAX_DEPTH := 101
+
+
 ## True for what settings.cfg keeps: a bool, number or string, or an array or
-## dictionary of those to any depth.
-static func _storable(v: Variant) -> bool:
+## dictionary of those, nested up to MAX_DEPTH.
+static func _storable(v: Variant, depth := 1) -> bool:
+	var inner := func(e: Variant) -> bool: return _storable(e, depth + 1)
 	match typeof(v):
 		TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING:
 			return true
 		TYPE_ARRAY:
-			return (v as Array).all(_storable)
+			return depth <= MAX_DEPTH and (v as Array).all(inner)
 		TYPE_DICTIONARY:
 			var d: Dictionary = v
-			return d.keys().all(_storable) and d.values().all(_storable)
+			return depth <= MAX_DEPTH and d.keys().all(inner) and d.values().all(inner)
 	return false

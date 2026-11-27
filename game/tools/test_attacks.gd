@@ -31,6 +31,7 @@ func _init() -> void:
 	_settings_cases()
 	_best_row_case()
 	_native_layout_cases()
+	await _plugin_api_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -2041,3 +2042,69 @@ func _native_layout_cases() -> void:
 		_check(g, cls + " program still refused", fresh.set_program(program, natives) != "")
 		_check(g, cls + " takes BtoVm's layout", fresh.set_layout(NativeProgram.layout()) == "")
 		_check(g, cls + " takes a program after it", fresh.set_program(program, natives) == "")
+
+
+const API_CFG := "[plugin]\nid=\"api_x\"\nname=\"api_x\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
+
+
+## A plugin's calls into settings, views and files: hostile values and names.
+func _plugin_api_cases() -> void:
+	var g := "pluginapi"
+	var dir := _root.path_join("api_plugins/api_x")
+	DirAccess.make_dir_recursive_absolute(dir.path_join("sub"))
+	_write(dir.path_join("plugin.cfg"), API_CFG)
+	_write(dir.path_join("main.gd"), "extends StuntsPlugin\n")
+	for name in ["ghost.gd", "sub/ghost.gd"]:
+		_write(dir.path_join(name), "extends RefCounted\n")
+	_write(dir.path_join("sub/real.txt"), "r")
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	ViewRegistry.current = game.views
+	var host := PluginHost.new(game, game.settings)
+	host.use_temp_data()
+	host.discover(PackedStringArray([_root.path_join("api_plugins")]))
+	var info: PluginInfo = null
+	for i in host.found:
+		if i.id == "api_x":
+			info = i
+	if info == null:
+		_check(g, "the test plugin is found", false)
+		return
+	await host.switch(info, true)
+	var api: StuntsPlugin = info.plugin
+	var cyclic := []
+	cyclic.append(cyclic)
+	_check(g, "a cyclic array as a setting", not api.settings.set_value("k", cyclic))
+	var deep := []
+	for i in 10000:
+		deep = [deep]
+	_check(g, "a 10000 deep array as a setting", not api.settings.set_value("k", deep))
+	var shallow := []
+	for i in StuntsPlugin.SettingsApi.MAX_DEPTH - 1:
+		shallow = [shallow]
+	_check(g, "an array at the depth limit is kept", api.settings.set_value("k", shallow))
+	var engine_id := "attack_engine_global"
+	var type := RenderingServer.GLOBAL_VAR_TYPE_FLOAT
+	RenderingServer.global_shader_parameter_add(engine_id, type, 1.0)
+	_check(g, "an engine-made shader global", not api.views.add_shader_global(engine_id, type, 2.0))
+	await host.switch(info, false)
+	_check(g, "the engine's global outlives the switch-off", RenderingServer.global_shader_parameter_get_list().has(StringName(engine_id)))
+	RenderingServer.global_shader_parameter_remove(engine_id)
+	await host.switch(info, true)
+	var files: StuntsPlugin.FilesApi = info.plugin.files
+	PluginHost.phantoms[dir.path_join("ghost.gd")] = true
+	PluginHost.phantoms[dir.path_join("sub/ghost.gd")] = true
+	for folder in ["sub", "sub/", "sub//"]:
+		_check(g, "list(%s) hides a phantom" % folder, not files.list(folder).has("ghost.gd") and files.list(folder).has("real.txt"))
+	_check(g, "list() hides a phantom", not files.list("").has("ghost.gd"))
+	for name in ["ghost.gd", "sub/ghost.gd"]:
+		_check(g, "has on phantom " + name, not files.has(name))
+		_check(g, "read_bytes on phantom " + name, files.read_bytes(name).is_empty())
+		_check(g, "read_text on phantom " + name, files.read_text(name) == "")
+		_check(g, "load_script on phantom " + name, files.load_script(name) == null)
+	PluginHost.phantoms.erase(dir.path_join("ghost.gd"))
+	PluginHost.phantoms.erase(dir.path_join("sub/ghost.gd"))
+	await host.switch(info, false)

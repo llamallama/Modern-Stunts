@@ -1026,6 +1026,7 @@ static func plugin_file_exists(path: String) -> bool:
 ## The files in `dir`, less any name that is also a folder or a folder entry's
 ## phantom file, which the engine lists but cannot open.
 static func files_at(dir: String) -> PackedStringArray:
+	dir = dir.simplify_path()
 	var folders := DirAccess.get_directories_at(dir)
 	var out := PackedStringArray()
 	for f in DirAccess.get_files_at(dir):
