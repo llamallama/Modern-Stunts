@@ -39,7 +39,7 @@ const HOOKS := {
 	"action_pressed": {"kind": CALL, "args": "action: String", "doc": "an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing"},
 	"action_released": {"kind": CALL, "args": "action: String", "doc": "an action let go this frame; none while a text box takes typing"},
 	"race_input": {"kind": FILTER, "args": "input: int, tick: int", "doc": "the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)", "sim_if_changed": true},
-	"option_changed": {"kind": CALL, "args": "plugin_id: String, key: String, value: Variant", "doc": "a plugin's option changed (its settings screen or set_option), saved already; not again for the same option while its call runs"},
+	"setting_changed": {"kind": CALL, "args": "key: String, value: Variant", "doc": "the plugin's own setting changed (its settings screen or settings.set_value), saved already; not again for the same key while its call runs"},
 	# Run in the fixed tick (SimPlugins), deterministic; joining one marked `sim`
 	# makes the plugin a sim plugin.
 	"sim_reset": {"kind": CALL, "sim": true, "args": "race: Race", "doc": "init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here"},
@@ -83,7 +83,7 @@ const FEATURES := {
 	"plugin_cars": "cars from GameFiles in the car menus (CAR<id>.RES with its ST and STDA / STDB files) while the plugin is on",
 	"car_list": "game_files.cars: every car there with its id, names and the plugin that added it",
 	"car_paint": "game_files.copy_car, recolor_car and add_colors: a car copied under a new id, its paint and parts recolored, new colors for the cars' drawing",
-	"options": "plugin.cfg's [options] and declare_option: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
+	"options": "plugin.cfg's [options] and settings.add: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
 	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
@@ -141,7 +141,7 @@ var _temp_dir: DirAccess
 var _sequence := 0
 ## res://plugins/ folder -> where it came from (the game's pack or an archive).
 var _folder_source := {}
-## "<id>/<key>" of each option whose option_changed runs now (set_option).
+## "<id>/<key>" of each setting whose setting_changed runs now (set_setting).
 var _notifying := {}
 ## Race option values standing in for the settings', and who set them.
 var _race_options := {}
@@ -307,7 +307,7 @@ func race_option_values() -> Dictionary:
 
 
 ## Race option values of the running plugins in `ids`: id -> {key: value}, as
-## get_option gives them now (fitted; the race's while one runs).
+## settings.value gives them now (fitted; the race's while one runs).
 func option_values_of(ids: Dictionary) -> Dictionary:
 	var out := {}
 	for id: String in ids:
@@ -322,7 +322,7 @@ func option_values_of(ids: Dictionary) -> Dictionary:
 	return out
 
 
-## `values` stand in for the settings' (get_option) until end_race_options with
+## `values` stand in for the settings' (settings.value) until end_race_options with
 ## the same `by` (the race's view); {} for none.
 func use_race_options(values: Dictionary, by: Object) -> void:
 	_race_options = values.duplicate(true)
@@ -477,9 +477,9 @@ static func owned(owner: String, fn: Callable) -> Callable:
 	return func(...args: Array) -> Variant: return call_as(owner, fn, args)
 
 
-## Plugin `id`'s option `key` saved; option_changed runs when the value is
-## another, unless that option's option_changed is running already.
-func set_option(id: String, key: String, value: Variant) -> void:
+## Plugin `id`'s setting `key` saved; its setting_changed runs when the value
+## is another, unless it runs for that key already.
+func set_setting(id: String, key: String, value: Variant) -> void:
 	var info := _find(id)
 	var default: Variant = info.option_spec(key).get("default") if info != null else null
 	var before: Variant = settings.plugin_option(id, key, default)
@@ -488,7 +488,7 @@ func set_option(id: String, key: String, value: Variant) -> void:
 	if (typeof(before) == typeof(value) and before == value) or _notifying.has(running_now):
 		return
 	_notifying[running_now] = true
-	call_hook("option_changed", [id, key, value])
+	_call_hook_of(id, "setting_changed", [key, value])
 	_notifying.erase(running_now)
 
 
@@ -766,6 +766,17 @@ func call_hook(hook_name: String, args := []) -> void:
 			var before := _menus_before(hook_name, entry[3])
 			call_as(entry[3], fn, args)
 			_menus_after(before, entry[3])
+
+
+## Runs CALL hook `hook_name`'s callables that plugin `owner` joined.
+func _call_hook_of(owner: String, hook_name: String, args := []) -> void:
+	assert(hook_kind(hook_name) == CALL, "_call_hook_of %s, not a CALL hook" % hook_name)
+	for entry: Array in _hooks.get(hook_name, _NONE):
+		var fn: Callable = entry[2]
+		if entry[3] == owner and fn.is_valid():
+			var before := _menus_before(hook_name, owner)
+			call_as(owner, fn, args)
+			_menus_after(before, owner)
 
 
 ## `value` through each callable, the last's result. A bool turned false ends

@@ -19,7 +19,7 @@ var data := PackedStringArray()
 var data_below := PackedStringArray()
 ## plugin.cfg's takes_over: old plugin id -> {old key: option or "on"}.
 var takes_over := {}
-## [options] and declare_option's, in order: key, type, label, default (and
+## [options] and settings.add's, in order: key, type, label, default (and
 ## choices, or min, max and step; "race" when given).
 var options: Array[Dictionary] = []
 ## plugin.cfg's [options] alone; `options` goes back to it when switched off.
@@ -249,6 +249,11 @@ func add_option(key: String, spec: Dictionary) -> String:
 			return ""
 	options.append(out)
 	return ""
+
+
+## Takes out option `key`.
+func remove_option(key: String) -> void:
+	options = options.filter(func(spec: Dictionary) -> bool: return spec["key"] != key)
 
 
 ## Option `key`'s declaration, {} when it has none.

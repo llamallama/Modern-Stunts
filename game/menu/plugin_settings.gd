@@ -1,7 +1,7 @@
 class_name PluginSettings
 extends RefCounted
 ## A plugin's settings screen (not in the original): its options, PER_PAGE a
-## page; a pick saves the new value at once and runs the option_changed hook.
+## page; a pick saves the new value at once and runs the setting_changed hook.
 
 const PER_PAGE := 10
 
@@ -48,7 +48,7 @@ func run(_config: Dictionary) -> Variant:
 		var before: Variant = value(spec)
 		var after: Variant = await _change(spec, before)
 		if after != before and menus.game.plugins != null:
-			menus.game.plugins.set_option(plugin.id, str(spec["key"]), after)
+			menus.game.plugins.set_setting(plugin.id, str(spec["key"]), after)
 		elif after != before:
 			settings.set_plugin_option(plugin.id, spec["key"], after)
 	return null

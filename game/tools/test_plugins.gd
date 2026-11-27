@@ -11,8 +11,15 @@ api=1
 entry="main.gd"
 layers=["view"]
 default_on=false
+
+[options]
+loud={"type": "bool", "default": true}
+level={"type": "int", "min": 1, "max": 5, "default": 2}
+laps={"type": "int", "min": 1, "max": 9, "default": 3, "race": true}
 """
 const TEST_MAIN := """extends StuntsPlugin
+
+var heard := []
 
 func _plugin_loaded() -> void:
 	add_hook("race_start", race_started, 5)
@@ -23,6 +30,26 @@ func _game_quit() -> void:
 
 func race_started(_about: Dictionary) -> void:
 	pass
+
+func _setting_changed(key: String, value: Variant) -> void:
+	heard.append([key, value])
+"""
+## A second plugin that records the setting changes it hears.
+const OTHER_ID := "api_other"
+const OTHER_CFG := """[plugin]
+id="api_other"
+name="API other"
+version="1.0"
+api=1
+entry="main.gd"
+default_on=false
+"""
+const OTHER_MAIN := """extends StuntsPlugin
+
+var heard := []
+
+func _setting_changed(key: String, value: Variant) -> void:
+	heard.append([key, value])
 """
 
 const HELPER := """extends RefCounted
@@ -75,6 +102,7 @@ func _run() -> void:
 	await _check_basics(info)
 	await _check_after_off(info)
 	await _check_fail(info)
+	await _check_settings(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -134,6 +162,10 @@ func _write_test_plugin() -> String:
 	doc.append_from_scene(scene, state)
 	doc.write_to_filesystem(state, dir.path_join("scene.glb"))
 	scene.free()
+	var other := base.path_join(OTHER_ID)
+	DirAccess.make_dir_absolute(other)
+	FileAccess.open(other.path_join("plugin.cfg"), FileAccess.WRITE).store_string(OTHER_CFG)
+	FileAccess.open(other.path_join("main.gd"), FileAccess.WRITE).store_string(OTHER_MAIN)
 	return base
 
 
@@ -196,6 +228,54 @@ func _check_fail(info: PluginInfo) -> void:
 	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
 		"fail: \"%s\", undo ran %s, left in %s" % [info.failed, undone == [true], left])
 	await _host.switch(info, false)
+
+
+## settings: options and other settings, refusals with one warning each, the
+## plugin's own changes heard, and switch-off removing only the added options.
+func _check_settings(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var other := other_info.plugin
+	var settings := plugin.settings
+	_warnings.take()
+	var got := [settings.value("loud"), settings.value("level"), settings.value("free"),
+		settings.value("free", 7), settings.value("level", 4), settings.set_value("level", 5),
+		settings.value("level"), settings.set_value("free", [1, "a", {"k": 2.5}]), settings.value("free"),
+		settings.set_value("map", {"x": true}), settings.value("map"), settings.spec_of("level")["max"],
+		settings.spec_of("free")]
+	var want := [true, 2, null, 7, 4, true, 5, true, [1, "a", {"k": 2.5}], true, {"x": true}, 5, {}]
+	_expect(got == want and _warnings.take().is_empty(), "settings reads and sets %s" % [got])
+	var node := Node.new()
+	got = [settings.set_value("loud", 1), settings.set_value("level", 9), settings.set_value("free", node),
+		settings.set_value("free", [func() -> void: pass]), settings.value("level")]
+	node.free()
+	_expect(got == [false, false, false, false, 5] and _warnings.take().size() == 4,
+		"settings refuses values that do not fit %s" % [got])
+	var choice := {"type": "choice", "choices": ["a", "b"], "default": "b"}
+	got = [settings.add("mode", choice), settings.value("mode"), settings.add("", choice),
+		settings.add("mode", choice), settings.add("loud", choice), settings.add("bad", {"type": "x"}),
+		settings.remove("loud"), settings.remove("nope"), settings.remove("mode"), settings.spec_of("mode"),
+		settings.add("mode", choice)]
+	_expect(got == [true, "b", false, false, false, false, false, false, true, {}, true]
+		and _warnings.take().size() == 6, "settings adds and removes options %s" % [got])
+	plugin.heard.clear()
+	got = [settings.set_value("level", 3), settings.set_value("level", 3), settings.set_value("free", "x"),
+		other.settings.set_value("level", 1)]
+	_expect(got == [true, true, true, true] and plugin.heard == [["level", 3], ["free", "x"]]
+		and other.heard == [["level", 1]], "setting_changed: own new values only %s, %s" % [plugin.heard, other.heard])
+	_host.use_race_options({TEST_ID: {"laps": 6}}, plugin)
+	got = [settings.value("laps"), settings.value("level")]
+	_host.end_race_options(plugin)
+	_expect(got == [6, 3] and settings.value("laps") == 3, "settings.value gives a race's recorded value %s" % [got])
+	await _off(info)
+	await _host.switch(other_info, false)
+	got = [settings.value("level"), settings.set_value("level", 4), settings.add("late", choice),
+		settings.remove("mode"), settings.spec_of("level")]
+	_expect(got == [null, false, false, false, {}] and _warnings.take().size() == got.size(),
+		"settings after switch-off %s" % [got])
+	_expect(info.option_spec("mode").is_empty() and _game.settings.plugin_option(TEST_ID, "level") == 3
+		and _game.settings.plugin_option(TEST_ID, "free") == "x", "switch-off removes added options, keeps values")
 
 
 ## files by name in both folders; each bad name is refused with one warning,

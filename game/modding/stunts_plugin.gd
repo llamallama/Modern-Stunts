@@ -4,6 +4,7 @@ extends RefCounted
 ## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
 
 const FilesApi := preload("api/files_api.gd")
+const SettingsApi := preload("api/settings_api.gd")
 const GameFilesApi := preload("api/game_files_api.gd")
 
 ## The groups, set before _plugin_loaded. Assigning one warns and keeps
@@ -13,6 +14,11 @@ var files: FilesApi:
 		return _api_groups.get("files")
 	set(_value):
 		_keep_group("files")
+var settings: SettingsApi:
+	get:
+		return _api_groups.get("settings")
+	set(_value):
+		_keep_group("settings")
 var game_files: GameFilesApi:
 	get:
 		return _api_groups.get("game_files")
@@ -124,7 +130,8 @@ func remove_hook(hook_name: String, fn: Callable) -> bool:
 ## Called by the host at switch-on, before _plugin_loaded.
 func _start(record: PluginRecord) -> void:
 	_record = record
-	_api_groups = {"files": FilesApi.new(record), "game_files": GameFilesApi.new(record)}
+	_api_groups = {"files": FilesApi.new(record), "settings": SettingsApi.new(record),
+		"game_files": GameFilesApi.new(record)}
 
 
 func _keep_group(group_name: String) -> void:
