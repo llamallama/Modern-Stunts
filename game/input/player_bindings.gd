@@ -14,7 +14,7 @@ func _init(router: InputRouter, controllers: Controllers) -> void:
 	keys = ControlsMenu.KeyBindings.new(router)
 	pads = PadBindings.new(controllers) if controllers != null else null
 	title = page_title(router)
-	player = 1
+	seat = 0
 
 
 ## "<name> controls" while a plugin names player 1, else "Keys and buttons".

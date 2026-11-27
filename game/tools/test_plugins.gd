@@ -42,6 +42,11 @@ func _input_frame(feed: InputFeedApi, _delta: float) -> void:
 	kept_feed = feed
 	for action: String in holds:
 		fed.append(feed.set_held("test", action, true))
+
+var kept_menus: Object
+
+func _menus_ready(menus: MenusApi) -> void:
+	kept_menus = menus
 """
 ## A second plugin that records the setting changes it hears.
 const OTHER_ID := "api_other"
@@ -56,6 +61,10 @@ default_on=false
 const OTHER_MAIN := """extends StuntsPlugin
 
 var heard := []
+var kept_menus: Object
+
+func _menus_ready(menus: MenusApi) -> void:
+	kept_menus = menus
 
 func _setting_changed(key: String, value: Variant) -> void:
 	heard.append([key, value])
@@ -127,6 +136,7 @@ func _run() -> void:
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
 	await _check_views(info, _found(OTHER_ID))
+	await _check_menus(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -529,6 +539,69 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	stray.free()
 	not_a_root.free()
 	view.free()
+
+
+## The menus object that menus_ready passes: entries on each menu, screen
+## layers in order, the main menu's places; switch-off takes out its things.
+func _check_menus(info: PluginInfo, other_info: PluginInfo) -> void:
+	var screen := MenuScreen.new()
+	var reg := Menus.new(screen, _game)
+	_host.menus = reg
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var menus: StuntsPlugin.MenusApi = info.plugin.kept_menus
+	var other: StuntsPlugin.MenusApi = other_info.plugin.kept_menus
+	var acting := func() -> String: return PluginHost.acting
+	var screen_of := func() -> Variant: return ["base"]
+	var test_layer := func(below: Callable) -> Variant: return below.call() + ["test"]
+	var other_layer := func(below: Callable) -> Variant: return below.call() + ["other"]
+	var picture := func() -> StuntsSprite: return null
+	var area := {"x1": 0, "x2": 9, "y1": 0, "y2": 9}
+	_warnings.take()
+	var got := [menus.add_entry("options", "api_test.opt", {"label": acting}, "done"),
+		reg.options_buttons[-2]["id"], menus.add_entry("extras", "api_test.extra", {"label": acting}),
+		menus.add_entry("controls", "api_test.ctl", {"label": "x", "seat": 0}),
+		menus.add_entry("display", "api_test.disp", {"label": "x"}), reg.entry_call(reg.extras[0], "label"),
+		menus.add_main_button("api_test.page", screen_of, area), menus.set_screen("api_test.page", test_layer),
+		other.set_screen("api_test.page", other_layer), menus.set_screen("api_test.page", test_layer),
+		reg._screen_maker("api_test.page").call(), reg._screen_owner("api_test.page"),
+		menus.set_screen("track", test_layer), menus.set_main_picture(picture),
+		menus.set_main_areas([area] as Array[Dictionary]), reg._menu_areas().size(),
+		menus.race_setup().keys() == StuntsPlugin.MenusApi.SETUP_KEYS]
+	_expect(got == [true, "api_test.opt", true, true, true, TEST_ID, true, true, true, true,
+		["base", "test", "other"], OTHER_ID, true, true, true, 6, true] and _warnings.take().is_empty(),
+		"menus adds each kind %s" % [got])
+	got = [menus.add_entry("nope", "api_test.x", {}), menus.add_entry("extras", "", {}),
+		other.add_entry("controls", "api_test.extra", {}), other.set_main_picture(picture),
+		other.set_main_areas([] as Array[Dictionary]), menus.add_main_button("", screen_of, area),
+		menus.add_main_button("car", screen_of, area), other.add_main_button("api_test.page", screen_of, area),
+		menus.set_screen("no_such_screen", test_layer), await menus.show_message("hi")]
+	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
+		"menus refusals %s" % [got])
+	got = [await menus.ask("t", PackedStringArray(["a"])), _warnings.take().size(),
+		StuntsPlugin.MenusApi.ask_box("Pick]", PackedStringArray(["A", "", "B[", "C"]), PackedInt32Array([3]), 2),
+		StuntsPlugin.MenusApi.message_text("a\nb@")]
+	_expect(got == [-1, 0, {"text": "Pick]}[A]}[B][C]", "greyed": [0, 0, 1], "initial": 1, "choices": [0, 2, 3]},
+		"a]b]"], "menus ask outside the menus, and the dialog text %s" % [got])
+	got = [menus.set_main_picture(Callable()), reg.main_picture, menus.set_main_areas([] as Array[Dictionary]),
+		reg.main_areas, menus.set_screen("track", Callable()), reg.screen_layers.has("track")]
+	_expect(got == [true, {}, true, {}, true, false], "menus let go of each place %s" % [got])
+	menus.set_main_picture(picture)
+	menus.set_main_areas([area] as Array[Dictionary])
+	menus.set_screen("track", test_layer)
+	await _off(info)
+	var owned := func(e: Dictionary) -> bool: return e.get("owner", "") == TEST_ID
+	got = [reg.options_buttons.any(owned), reg.extras.any(owned), reg.controls.any(owned),
+		reg.display_options.any(owned), reg.main_buttons.size(), reg.screen_layers.has("track"),
+		reg._screen_owner("api_test.page"), reg.main_picture, reg.main_areas]
+	_expect(got == [false, false, false, false, 0, false, OTHER_ID, {}, {}],
+		"switch-off removes everything menus added %s" % [got])
+	_warnings.take()
+	got = [menus.add_entry("extras", "api_test.late", {}), menus.race_setup(), await menus.show_message("late")]
+	_expect(got == [false, {}, false] and _warnings.take().size() == got.size(), "menus after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	_host.menus = null
+	screen.free()
 
 
 ## files by name in both folders; each bad name is refused with one warning,

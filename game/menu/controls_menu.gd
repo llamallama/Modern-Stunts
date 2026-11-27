@@ -25,7 +25,7 @@ func run(config: Dictionary) -> Variant:
 	var initial := -1
 	while true:
 		# [kind, label, greyed, plugin entry]: the controllers', then Menus.controls'
-		# entries except a player's (on that player's page)
+		# entries except a seat's (on that seat's page)
 		var lines := []
 		if pads != null:
 			var names := pads.device_names()
@@ -39,7 +39,7 @@ func run(config: Dictionary) -> Variant:
 			var state := "Off" if not pads.rumble_on else ("On" if pads.rumble_off.is_empty() else "Some")
 			lines.append(["rumble", "%s: %s" % [rumble_label, state], false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
-			if int(entry.get("player", 0)) != 0:
+			if entry.has("seat"):
 				continue
 			lines.append(["plugin", _entry_label(entry), _entry_greyed(entry), entry])
 		var text := "Controls]}"
@@ -61,7 +61,7 @@ func run(config: Dictionary) -> Variant:
 			"lights":
 				pads.set_lights(not pads.lights_on)
 			"plugin":
-				var result: Variant = await menus.entry_run(lines[pick][3], "run", [self, config])
+				var result: Variant = await menus.entry_run(lines[pick][3], "run", [self])
 				if result != null:
 					return result
 	return null
@@ -132,10 +132,10 @@ func edit(source: BindingSource) -> void:
 				shown.append(g[0])
 				greyed.append(0)
 				text += "[%s]" % g[1]
-		# the player's settings (Menus.controls' entries with this player)
+		# the seat's settings (Menus.controls' entries with this seat)
 		var settings: Array[Dictionary] = []
 		for entry: Dictionary in menus.controls.duplicate():
-			if source.player != 0 and int(entry.get("player", 0)) == source.player:
+			if source.seat >= 0 and entry.get("seat") is int and entry["seat"] == source.seat:
 				settings.append(entry)
 		if not settings.is_empty():
 			text += "}"
@@ -152,7 +152,7 @@ func edit(source: BindingSource) -> void:
 		if pick == reset:
 			source.reset_all()
 		elif pick >= shown.size():
-			await menus.entry_run(settings[pick - shown.size()], "run", [self, {}])
+			await menus.entry_run(settings[pick - shown.size()], "run", [self])
 		else:
 			await _actions(shown[pick], source)
 

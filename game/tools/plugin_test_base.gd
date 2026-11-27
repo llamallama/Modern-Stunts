@@ -103,7 +103,7 @@ func _off(info: PluginInfo) -> void:
 func _holders(id: String, plugin: Object) -> PackedStringArray:
 	var out := PackedStringArray()
 	var roots := {"hooks": _host._hooks, "services": _host._services, "sim": _host.sim, "track": _host.track,
-			"menu_changes": _host.menu_changes, "views": _game.views, "sounds": _game.sounds, "input": _game.input,
+			"menus": _host.menus, "views": _game.views, "sounds": _game.sounds, "input": _game.input,
 			"CarPaint.color_owners": CarPaint.color_owners, "GameFiles._above": GameFiles._above,
 			"GameFiles._below": GameFiles._below, "GameFiles._memory": GameFiles._memory,
 			"controllers": _game.controllers}

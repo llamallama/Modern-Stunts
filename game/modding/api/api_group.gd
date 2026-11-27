@@ -47,5 +47,13 @@ func _refuse(call_name: String, why: String) -> bool:
 	return false
 
 
+## True, with a warning, while another plugin holds the place `held`.
+func _held_by_other(call_name: String, held: Dictionary, what: String) -> bool:
+	if held.is_empty() or held["owner"] == _id():
+		return false
+	_refuse(call_name, "%s is %s's" % [what, held["owner"]])
+	return true
+
+
 func _warn(call_name: String, why: String) -> void:
 	push_warning("%s%s.%s: %s" % [PluginHost.tag(_id()), _group_name, call_name, why])

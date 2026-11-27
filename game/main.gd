@@ -250,7 +250,7 @@ func _plugin_buttons(menus: Menus) -> void:
 	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
 	var want := not menus.extras_entries().is_empty() and menus.screens.has("extras")
 	if want and extras < 0:
-		menus.add_option({"id": "extras", "core": true, "label": "Extras", "run": func(_menu: OptionsMenu, cfg: Dictionary) -> Variant: return await menus.open("extras", cfg)}, "plugins")
+		menus.add_option({"id": "extras", "core": true, "label": "Extras", "run": func(_menu: OptionsMenu) -> Variant: return await menus.open("extras", menus.config)}, "plugins")
 	elif not want and extras >= 0:
 		menus.options_buttons.remove_at(extras)
 

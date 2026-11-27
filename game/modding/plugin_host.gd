@@ -17,7 +17,7 @@ const FILTER := "filter"
 ## The hooks the core runs: name -> kind, args (a FILTER's value first), doc.
 ## `race`'s keys and end_kind's codes: docs/plugins/lifecycle.md.
 const HOOKS := {
-	"menus_ready": {"kind": AWAIT, "args": "menus: Menus", "doc": "the menus made, before the title: their registries and config"},
+	"menus_ready": {"kind": AWAIT, "args": "menus: MenusApi", "doc": "the menus made, before the title: entries, screens, the main menu, messages and the race setup (MenusApi)"},
 	"game_quit": {"kind": CALL, "args": "", "doc": "the game about to quit (Exit to DOS or the window closed), once: save here"},
 	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "a race's scene built (drive or replay): root (for views.add_node and add_overlay), camera, cars (PluginViews)"},
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "each picture of a race drawn: the read-only interpolated cars, the camera and root (PluginViews.frame); view only"},
@@ -84,11 +84,11 @@ const FEATURES := {
 	"car_list": "game_files.cars: every car there with its id, names and the plugin that added it",
 	"car_paint": "game_files.copy_car, recolor_car and add_colors: a car copied under a new id, its paint and parts recolored, new colors for the cars' drawing",
 	"options": "plugin.cfg's [options] and settings.add: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
-	"display_options": "Menus.display_options: buttons after the in-race Display Options' own, run over the race",
-	"extras_menu": "Menus.extras: entries of the Extras menu, an Options button shown when any is there",
+	"display_options": "menus.add_entry(\"display\"): buttons after the in-race Display Options' own, run over the race",
+	"extras_menu": "menus.add_entry(\"extras\"): entries of the Extras menu, an Options button shown when any is there",
 	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
-	"controls_menu": "Menus.controls: entries of the Controls page, or of a player's page (\"player\"); ControlsMenu.edit for a binding source (BindingSource)",
-	"main_menu": "Menus.main_picture and Menus.main_areas: the main menu's picture and hit areas",
+	"controls_menu": "menus.add_entry(\"controls\"): entries of the Controls page, or of a seat's page (\"seat\"); ControlsMenu.edit for a binding source (BindingSource)",
+	"main_menu": "menus.set_main_picture, set_main_areas and add_main_button: the main menu's picture, hit areas and buttons of its own",
 	"track_pieces": "host.track (TrackRegistry): track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
 	"sim": "host.sim (SimRegistry): the sim_* hooks, car_data, track_point and sim_event; routines replaced or wrapped, entity and attachment kinds, plugin state kept by the state copies, recorded plugin actions",
 	"race_options": "options that change the race (PluginInfo.affects_race) recorded in a replay's sidecar and played back with it, and a piece plugin's in a track's .TRX for its races, without changing the settings",
@@ -106,9 +106,6 @@ const DEFAULT_DIR := "res://plugins"
 ## A .pck's first four bytes ("GDPC").
 const PCK_MAGIC := 0x43504447
 const _NONE := []
-## Hooks run each frame or tick, and the sim ones, skip the menu snapshot
-## (_menus_before): it would cost the frame.
-const _UNRECORDED := ["race_frame", "seat_frame", "camera_offset", "input_frame", "race_input", "sim_event"]
 ## Id of the plugin whose code the host runs now, "" for none: the owner a
 ## registry records when none is given (owner_or).
 static var acting := ""
@@ -148,8 +145,6 @@ var _race_options := {}
 var _race_options_by := 0
 ## The menus, from menus_ready on; plugins switched on live get them.
 var menus: Menus
-## What each plugin changed in the menus' tables (MenuChanges).
-var menu_changes := MenuChanges.new()
 ## discover's folders and every archive it saw, for discover_new.
 var _dirs := PackedStringArray()
 var _archives := {}
@@ -566,7 +561,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		for info in made:
 			for entry: Array in _hooks.get("menus_ready", _NONE).duplicate():
 				if entry[3] == info.id:
-					await _run_owned(entry, [menus])
+					await _run_menus_ready(entry)
 	if not made.is_empty() and game != null:
 		game.plugins_changed()
 		var card := settings.sound_backend()
@@ -633,42 +628,24 @@ func _unload(info: PluginInfo) -> void:
 	print("Plugin %s switched off." % info.id)
 
 
-## Awaits each menus_ready callable, its menu changes recorded as its plugin's.
+## Awaits each menus_ready callable.
 func menus_ready(the_menus: Menus) -> void:
 	menus = the_menus
 	for entry: Array in _hooks.get("menus_ready", _NONE):
-		await _run_owned(entry, [menus])
+		await _run_menus_ready(entry)
 
 
-## Awaits a hook entry's callable with `args` as its plugin's code (acting),
-## its menu changes recorded.
-func _run_owned(entry: Array, args: Array) -> void:
+## Awaits a menus_ready callable as its plugin's code (acting), with a menus
+## object of that plugin's.
+func _run_menus_ready(entry: Array) -> void:
 	var fn: Callable = entry[2]
-	if not fn.is_valid():
+	var info := _find(entry[3])
+	if not fn.is_valid() or info == null or info.plugin == null:
 		return
-	var before := MenuChanges.snapshot(menus) if menus != null else {}
 	var was := acting
 	acting = entry[3]
-	await fn.callv(args)
+	await fn.call(StuntsPlugin.MenusApi.new(info.plugin._record))
 	acting = was
-	_menus_after(before, entry[3])
-
-
-## The menus' tables before a callable of `hook_name` runs, for _menus_after;
-## {} before the menus, without an owner, and for per-frame and sim hooks.
-func _menus_before(hook_name: String, owner: String) -> Dictionary:
-	if menus == null or owner.is_empty() or hook_name in _UNRECORDED or HOOKS[hook_name].get("sim", false):
-		return {}
-	return MenuChanges.snapshot(menus)
-
-
-## Records what changed in the menus' tables since `before` as `owner`'s.
-func _menus_after(before: Dictionary, owner: String) -> void:
-	if menus != null and not before.is_empty():
-		menu_changes.record(menus, before, owner)
-		var info := info_of(owner)
-		if info != null and not info.failed.is_empty():
-			menu_changes.undo(menus, owner)  # it failed inside this hook
 
 
 func is_enabled(id: String) -> bool:
@@ -749,12 +726,10 @@ func run_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
-			var before := _menus_before(hook_name, entry[3])
 			var was := acting
 			acting = entry[3]
 			await fn.callv(args)
 			acting = was
-			_menus_after(before, entry[3])
 
 
 ## Runs CALL hook `hook_name`'s callables with `args`, none awaited.
@@ -763,9 +738,7 @@ func call_hook(hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if fn.is_valid():
-			var before := _menus_before(hook_name, entry[3])
 			call_as(entry[3], fn, args)
-			_menus_after(before, entry[3])
 
 
 ## Runs input_frame, each callable with a feed of its own plugin's that works
@@ -777,9 +750,7 @@ func input_frame(delta: float) -> void:
 		if not fn.is_valid() or info == null or info.plugin == null:
 			continue
 		var feed := StuntsPlugin.InputFeedApi.new(info.plugin._record)
-		var before := _menus_before("input_frame", entry[3])
 		call_as(entry[3], fn, [feed, delta])
-		_menus_after(before, entry[3])
 		feed.close()
 
 
@@ -789,9 +760,7 @@ func _call_hook_of(owner: String, hook_name: String, args := []) -> void:
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if entry[3] == owner and fn.is_valid():
-			var before := _menus_before(hook_name, owner)
 			call_as(owner, fn, args)
-			_menus_after(before, owner)
 
 
 ## `value` through each callable, the last's result. A bool turned false ends
@@ -815,9 +784,7 @@ func _filter(hook_name: String, value: Variant, args: Array, key: String) -> Arr
 			continue
 		var before: Variant = value
 		var had: Variant = (value as Dictionary).get(key) if key != "" else null
-		var tables := _menus_before(hook_name, entry[3])
 		var out: Variant = call_as(entry[3], fn, [value] + args)
-		_menus_after(tables, entry[3])
 		var t := typeof(value)
 		var u := typeof(out)
 		if u == t:
@@ -904,7 +871,7 @@ func _drop_entries(info: PluginInfo) -> void:
 		if _services[id][1] == info.id:
 			_services.erase(id)
 	if menus != null:
-		menu_changes.undo(menus, info.id)
+		menus.remove_owner(info.id)
 	if game != null:
 		game.views.remove_owner(info.id)
 		game.sounds.remove_owner(info.id)
@@ -932,7 +899,6 @@ func shutdown() -> void:
 	sim.clear()
 	track.clear()
 	_services = {}
-	menu_changes.clear()
 	menus = null
 	loaded.clear()
 	for info in found:
@@ -1380,13 +1346,8 @@ func _instantiate(info: PluginInfo) -> void:
 		GameFiles.add_folder(info, info.dir.path_join(folder), true)
 	for folder in info.data_below:
 		GameFiles.add_folder(info, info.dir.path_join(folder), false)
-	var before := MenuChanges.snapshot(menus) if menus != null else {}
 	call_as(info.id, plugin._plugin_loaded)
-	if menus != null:
-		menu_changes.record(menus, before, info.id)
 	if not info.failed.is_empty():
-		if menus != null:
-			menu_changes.undo(menus, info.id)  # it failed in _plugin_loaded
 		return
 	var methods := script.get_script_method_list()
 	for hook in HOOKS:

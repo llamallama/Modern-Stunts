@@ -198,13 +198,6 @@ func _owns_global(call_name: String, global_id: String) -> bool:
 	return _refuse(call_name, "this plugin has no shader global %s" % global_id)
 
 
-## True, with a warning, while another plugin holds the place `held`.
-func _held_by_other(call_name: String, held: Dictionary, what: String) -> bool:
-	if held.is_empty() or held["owner"] == _id():
-		return false
-	_refuse(call_name, "%s is %s's" % [what, held["owner"]])
-	return true
-
 
 ## The frame's root, null with a warning for another frame or a placed node.
 func _frame_root(call_name: String, frame: Dictionary, node: Node) -> FrameRoot:

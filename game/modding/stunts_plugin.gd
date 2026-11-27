@@ -9,6 +9,7 @@ const GameFilesApi := preload("api/game_files_api.gd")
 const ViewsApi := preload("api/views_api.gd")
 const SoundApi := preload("api/sound_api.gd")
 const InputApi := preload("api/input_api.gd")
+const MenusApi := preload("api/menus_api.gd")
 const InputFeedApi := preload("api/input_feed_api.gd")
 
 ## The groups, set before _plugin_loaded. Assigning one warns and keeps
