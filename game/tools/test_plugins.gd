@@ -81,6 +81,18 @@ class Warnings:
 		return out
 
 
+## A card that plays every note and records the ones it ends.
+class NoteCard:
+	extends SoundBackend
+	var ended := []
+
+	func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
+		return true
+
+	func note_off(channel: int, note: int) -> void:
+		ended.append([channel, note])
+
+
 ## Holds the test plugin's folder, which goes with it.
 var _temp: DirAccess
 var _warnings := Warnings.new()
@@ -103,6 +115,7 @@ func _run() -> void:
 	await _check_after_off(info)
 	await _check_fail(info)
 	await _check_settings(info, _found(OTHER_ID))
+	await _check_sound(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -276,6 +289,82 @@ func _check_settings(info: PluginInfo, other_info: PluginInfo) -> void:
 		"settings after switch-off %s" % [got])
 	_expect(info.option_spec("mode").is_empty() and _game.settings.plugin_option(TEST_ID, "level") == 3
 		and _game.settings.plugin_option(TEST_ID, "free") == "x", "switch-off removes added options, keeps values")
+
+
+## sound: handles that only their plugin can use, each refusal with one
+## warning, events, notes, the menu song's owner, and switch-off stopping it.
+func _check_sound(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var sound := plugin.sound
+	var other := other_info.plugin.sound
+	# Godot plays nothing outside the scene tree, where the test's game is, so
+	# the sounds are music that waits for the music switch.
+	_game.settings.set_effects(1)
+	_game.settings.set_music(0)
+	var tone := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(800)
+	tone.data = silence
+	tone.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	tone.loop_end = silence.size()
+	_warnings.take()
+	var h := sound.play_music(tone)
+	var m := sound.play_music(tone)
+	var got := [h, m, sound.playing(h), sound.playing(m), sound.set_volume(h, -6.0),
+		sound.set_paused(h, true), sound.playing(h), sound.set_paused(h, false), sound.playing(h),
+		sound.stop_looping(m), sound.playing(-1), sound.stop(-1), sound.card()]
+	_expect(got == [0, 1, true, true, true, true, false, true, true, true, false, true, "ad"]
+		and _warnings.take().is_empty(), "sound plays by handle %s" % [got])
+	got = [other.stop(h), other.playing(h), sound.playing(h)]
+	_expect(got == [false, false, true] and _warnings.take().size() == 2,
+		"another plugin cannot use the handle %s" % [got])
+	var card_made := SoundBackend.new()
+	var make := func() -> SoundBackend: return card_made
+	got = [sound.play(null), sound.play_music(null), sound.stop(h, -1.0), sound.fade_out(h, 0.0),
+		sound.fade_out(h, 1.0, -1.0), sound.stop(99), sound.event_number(""),
+		sound.add_listener(0x7fff, func(_e: Array) -> void: pass), sound.emit([5]), sound.emit([]),
+		sound.add_card("", {"make": make}), sound.add_card("ad", {"make": make}), sound.add_card("x", {}),
+		sound.play_effect(0, 1), sound.note_on(0, 60), sound.note_off(0, 60)]
+	_expect(got == [-1, -1, false, false, false, false, -1, false, false, false, false, false, false,
+		false, false, false] and _warnings.take().size() == got.size(), "sound refusals %s" % [got])
+	_game.settings.set_effects(0)
+	got = [sound.play(tone), sound.note_on(0, 60), sound.set_song_volume(-3.0)]
+	_game.settings.set_effects(1)
+	_expect(got == [-1, false, false] and _warnings.take().is_empty(), "sound's normal falses %s" % [got])
+	var heard := []
+	var n := sound.event_number("api_test.beep")
+	got = [n == sound.event_number("api_test.beep"), n >= RaceState.SOUND_PLUGIN,
+		sound.add_listener(n, func(e: Array) -> void: heard.append(e)),
+		sound.add_listener(RaceState.SOUND_HIT, func(_e: Array) -> void: pass), sound.emit([n, 7]), heard,
+		sound.add_card("api_test.card", {"label": "Test", "make": make}),
+		_game.sounds.make("api_test.card", "") == card_made]
+	_expect(got == [true, true, true, true, true, [[n, 7]], true, true], "sound events and cards %s" % [got])
+	var note_card := NoteCard.new()
+	_game.sound = note_card
+	got = [sound.note_on(0, 60), other.note_on(0, 60), sound.note_off(0, 60), note_card.ended.duplicate(),
+		other.note_off(0, 60), note_card.ended.duplicate(), sound.note_on(1, 61)]
+	_expect(got == [true, true, true, [], true, [[0, 60]], true], "sound notes by owner %s" % [got])
+	var song := func(wanted: Dictionary) -> Dictionary:
+		wanted["stream"] = tone
+		return wanted
+	plugin.add_hook("menu_song", song, 0)
+	_game.sounds.play_song(PackedStringArray(["a", "b", "c"]))
+	got = [sound.set_song_volume(-3.0), other.set_song_volume(-3.0)]
+	_game.sounds.stop_song()
+	plugin.remove_hook("menu_song", song)
+	_expect(got == [true, false] and _warnings.take().is_empty(), "set_song_volume: its own song only %s" % [got])
+	var players: Array = [sound._players[h], sound._players[m]]
+	await _off(info)
+	await _host.switch(other_info, false)
+	_game.sound = null
+	got = [players.any(_game.sounds.alive), _game.sounds.find("api_test.card").is_empty(), note_card.ended]
+	_expect(got == [false, true, [[0, 60], [1, 61]]], "switch-off stops sounds, card, notes %s" % [got])
+	got = [sound.play(tone), sound.playing(h), sound.stop(h), sound.event_number("x"), sound.card(),
+		sound.note_off(1, 61)]
+	_expect(got == [-1, false, false, -1, "", false] and _warnings.take().size() == got.size(),
+		"sound after switch-off %s" % [got])
 
 
 ## files by name in both folders; each bad name is refused with one warning,

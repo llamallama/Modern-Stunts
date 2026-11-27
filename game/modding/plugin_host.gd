@@ -69,10 +69,10 @@ const FEATURES := {
 	"dashboard_base": "StuntsPlugin.set_dashboard_base: the game's dashboard built as a subclass of the plugin's, in place of a new Dashboard",
 	"camera_fresh": "the frame's fresh: true in a plugin camera's place when it did not draw the picture before",
 	"camera_stand_ins": "add_camera's replaces, replays and dashboard keys: a camera in an original mode's place on the camera key and its F key, a camera left out of replays, and a camera with its own dashboard switch",
-	"sound_backends": "Game.sounds (SoundRegistry).add_backend: sound cards on the Options menu's Sound card button",
-	"plugin_sounds": "SoundRegistry: plugin sound event kinds, listeners and emit; streams (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound",
-	"music": "SoundRegistry.play_music, set_volume and set_paused: streams played as music, over the game's sound while the music is on, paused while it is off; a playing sound's volume changed, or the sound held and let go on",
-	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream at a volume of its own, changed while it plays (SoundRegistry.set_song_volume)",
+	"sound_backends": "sound.add_card: sound cards on the Options menu's Sound card button",
+	"plugin_sounds": "sound: event numbers, listeners and emit; streams played by handle (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound",
+	"music": "sound.play_music, set_volume and set_paused: streams played as music, over the game's sound while the music is on, paused while it is off; a playing sound's volume changed, or the sound held and let go on",
+	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream at a volume of its own, changed while it plays (sound.set_song_volume)",
 	"evaluation": "the evaluation hook: the evaluation screen's statistics, outcome, driver and table",
 	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
@@ -782,12 +782,24 @@ func _call_hook_of(owner: String, hook_name: String, args := []) -> void:
 ## `value` through each callable, the last's result. A bool turned false ends
 ## it (a veto); a wrong type is passed over, a number keeps its type.
 func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
+	return _filter(hook_name, value, args, "")[0]
+
+
+## filter_hook's value, and the plugin whose filter last changed the value's
+## `key`, "" for none.
+func filter_hook_owner(hook_name: String, value: Dictionary, key: String) -> Array:
+	return _filter(hook_name, value, [], key)
+
+
+func _filter(hook_name: String, value: Variant, args: Array, key: String) -> Array:
 	assert(hook_kind(hook_name) == FILTER, "filter_hook of %s, not a FILTER hook" % hook_name)
+	var changed_by := ""
 	for entry: Array in _hooks.get(hook_name, _NONE):
 		var fn: Callable = entry[2]
 		if not fn.is_valid():
 			continue
 		var before: Variant = value
+		var had: Variant = (value as Dictionary).get(key) if key != "" else null
 		var tables := _menus_before(hook_name, entry[3])
 		var out: Variant = call_as(entry[3], fn, [value] + args)
 		_menus_after(tables, entry[3])
@@ -800,9 +812,11 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 		elif not entry[4]:
 			entry[4] = true
 			push_warning("%sfilter hook %s: returned %s for a %s; passed over." % [tag(entry[3]), hook_name, type_string(u), type_string(t)])
+		if key != "" and not is_same((value as Dictionary).get(key), had):
+			changed_by = entry[3]
 		if t == TYPE_BOOL and before and not value:
-			return false
-	return value
+			return [false, changed_by]
+	return [value, changed_by]
 
 
 ## Publishes `object` as service `id` for `owner` ("": acting); the first to
