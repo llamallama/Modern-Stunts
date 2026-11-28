@@ -1,6 +1,6 @@
 extends "api_group.gd"
 ## The entry object's `sound`: sound cards, sound events, streams by handle,
-## the card's effects and notes; switch-off stops and removes them all.
+## the card's effects and notes. Switch-off stops and removes them all.
 
 ## Handle -> player, for the sounds not yet seen ended.
 var _players := {}
@@ -14,7 +14,7 @@ func _init(record: PluginRecord) -> void:
 	super(record, "sound")
 
 
-## Sound card `card_id` on the Options menu (spec keys in sound.md); false
+## Sound card `card_id` on the Options menu (spec keys in sound.md). False
 ## without make, or for an empty or taken id.
 func add_card(card_id: String, spec: Dictionary) -> bool:
 	if _off("add_card"):
@@ -33,7 +33,7 @@ func add_card(card_id: String, spec: Dictionary) -> bool:
 	return _sounds().add_backend(card, owner)
 
 
-## The number of sound event `event_id`, the same all launch; -1 for an empty
+## The number of sound event `event_id`, the same all launch. -1 for an empty
 ## id.
 func event_number(event_id: String) -> int:
 	if _off("event_number"):
@@ -44,7 +44,7 @@ func event_number(event_id: String) -> int:
 	return _sounds().event_kind(event_id)
 
 
-## `fn`(event) for each sound event of `number` (sound.md); false for a number
+## `fn`(event) for each sound event of `number` (sound.md). False for a number
 ## that no event has.
 func add_listener(number: int, fn: Callable) -> bool:
 	if _off("add_listener"):
@@ -55,7 +55,7 @@ func add_listener(number: int, fn: Callable) -> bool:
 	return true
 
 
-## Sends a sound event, whose first item is its number; false for a number
+## Sends a sound event, whose first item is its number. False for a number
 ## that event_number did not give.
 func emit(event: Array) -> bool:
 	if _off("emit"):
@@ -67,8 +67,8 @@ func emit(event: Array) -> bool:
 	return true
 
 
-## Plays `stream` as a sound effect; its handle, -1 for a null stream, and -1
-## while the sound effects are off (no warning).
+## Plays `stream` as a sound effect and returns its handle. -1 for a null
+## stream, and -1 with no warning while the sound effects are off.
 func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> int:
 	if _off("play"):
 		return -1
@@ -78,7 +78,7 @@ func play(stream: AudioStream, volume_db := 0.0, pitch := 1.0) -> int:
 	return _handle_of(_sounds().play(stream, volume_db, pitch, _id()))
 
 
-## Plays `stream` as music, which follows the music switch; `ended` runs at
+## Plays `stream` as music, which follows the music switch. `ended` runs at
 ## its end. Its handle, -1 for a null stream.
 func play_music(stream: AudioStream, volume_db := 0.0, ended := Callable()) -> int:
 	if _off("play_music"):
@@ -97,7 +97,7 @@ func playing(handle: int) -> bool:
 	return player != null and not (player as Node).get_meta(SoundRegistry.HELD, false)
 
 
-## Stops sound `handle` after `delay` seconds; false for a delay below 0.
+## Stops sound `handle` after `delay` seconds. False for a delay below 0.
 func stop(handle: int, delay := 0.0) -> bool:
 	if _off("stop") or _not_mine("stop", handle):
 		return false
@@ -107,7 +107,7 @@ func stop(handle: int, delay := 0.0) -> bool:
 	return true
 
 
-## Fades sound `handle` out over `seconds` after `delay`; false for `seconds`
+## Fades sound `handle` out over `seconds` after `delay`. False for `seconds`
 ## not above 0 or a delay below 0.
 func fade_out(handle: int, seconds: float, delay := 0.0) -> bool:
 	if _off("fade_out") or _not_mine("fade_out", handle):
@@ -128,7 +128,7 @@ func set_paused(handle: int, on: bool) -> bool:
 	return true
 
 
-## Sound `handle`'s volume; a fade under way goes on from it.
+## Sound `handle`'s volume. A fade under way goes on from it.
 func set_volume(handle: int, volume_db: float) -> bool:
 	if _off("set_volume") or _not_mine("set_volume", handle):
 		return false
@@ -144,8 +144,8 @@ func stop_looping(handle: int) -> bool:
 	return true
 
 
-## Sound card effect `effect` for car `car`; false outside a race, and in a
-## replay, for no car, or with effects off (no warning).
+## Plays sound card effect `effect` for car `car`. False outside a race, in a
+## replay, or for no such car. False with no warning while effects are off.
 func play_effect(car: int, effect: int) -> bool:
 	if _off("play_effect"):
 		return false
@@ -161,8 +161,8 @@ func play_effect(car: int, effect: int) -> bool:
 	return _sounds().play_effect(effect, car)
 
 
-## A note (sound.md), ended after `seconds` if above 0; false for one the card
-## cannot play, and with effects off (no warning).
+## A note (sound.md), ended after `seconds` if above 0. False for one the card
+## cannot play. False with no warning while effects are off.
 func note_on(channel: int, note: int, velocity := 100, instrument: Variant = null, seconds := 0.0) -> bool:
 	if _off("note_on"):
 		return false
@@ -174,7 +174,7 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 	return true
 
 
-## Ends the plugin's note; false when the plugin never started it.
+## Ends the plugin's note. False when the plugin never started it.
 func note_off(channel: int, note: int) -> bool:
 	if _off("note_off"):
 		return false
@@ -184,7 +184,7 @@ func note_off(channel: int, note: int) -> bool:
 	return true
 
 
-## The volume of the menu song that the plugin's menu_song filter gave; false
+## The volume of the menu song that the plugin's menu_song filter gave. False
 ## while none of its songs plays (no warning).
 func set_song_volume(volume_db: float) -> bool:
 	if _off("set_song_volume"):

@@ -1,6 +1,6 @@
 extends "api_group.gd"
-## The entry object's `settings`: the plugin's saved settings, and its options,
-## which its settings screen shows; switch-off removes the options add added.
+## The entry object's `settings`: the plugin's saved settings and options.
+## Its settings screen shows them. Switch-off removes the options `add` added.
 
 ## Levels a value may nest, the outermost 1: set_setting compares with ==,
 ## which Godot stops at MAX_RECURSION 100 (core/typedefs.h), 2 per level.
@@ -15,7 +15,7 @@ func _init(record: PluginRecord) -> void:
 	_host = record.host
 
 
-## Setting `key`, fitted to its option's spec; when unset, `default` if given,
+## Setting `key`, fitted to its option's spec. When unset, `default` if given,
 ## else the option's default.
 func value(key: String, default: Variant = null) -> Variant:
 	# a failed race plugin's race code reads the race's values until it ends
@@ -27,7 +27,7 @@ func value(key: String, default: Variant = null) -> Variant:
 	return _host.option_value(_record.info, key, default)
 
 
-## Sets and saves setting `key`; false for a value that it cannot hold.
+## Sets and saves setting `key`. False for a value that it cannot hold.
 ## _setting_changed runs when the value is new.
 func set_value(key: String, new_value: Variant) -> bool:
 	if _off("set_value"):
@@ -41,7 +41,7 @@ func set_value(key: String, new_value: Variant) -> bool:
 	return true
 
 
-## Adds option `key` (spec keys in plugin-cfg.md); false for an empty or taken
+## Adds option `key` (spec keys in plugin-cfg.md). False for an empty or taken
 ## key, or an invalid spec.
 func add(key: String, spec: Dictionary) -> bool:
 	if _off("add"):
@@ -54,7 +54,7 @@ func add(key: String, spec: Dictionary) -> bool:
 	return true
 
 
-## Takes out option `key` that add added; false when add did not add it.
+## Takes out option `key` that add added. False when add did not add it.
 func remove(key: String) -> bool:
 	if _off("remove"):
 		return false
@@ -66,7 +66,7 @@ func remove(key: String) -> bool:
 	return true
 
 
-## Option `key`'s spec; empty when it is not an option (no warning).
+## Option `key`'s spec. Empty when it is not an option (no warning).
 func spec_of(key: String) -> Dictionary:
 	if _off("spec_of"):
 		return {}

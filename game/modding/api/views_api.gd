@@ -1,6 +1,6 @@
 extends "api_group.gd"
 ## The entry object's `views`: view entries, cameras, passes, pictures,
-## models, nodes, shader globals and the race's places; switch-off undoes all.
+## models, nodes, shader globals, and the race's places. Switch-off undoes all.
 
 const RaceViewApi := preload("race_view_api.gd")
 
@@ -14,7 +14,7 @@ func _init(record: PluginRecord) -> void:
 	record.add(_free_nodes)
 
 
-## Entry `entry_name` (view-entries.md) made by `make`(args, below);
+## Entry `entry_name` (view-entries.md) made by `make`(args, below).
 ## Callable() takes it out. False for an unknown entry.
 func set_view_entry(entry_name: String, make: Callable) -> bool:
 	if _off("set_view_entry"):
@@ -28,7 +28,7 @@ func set_view_entry(entry_name: String, make: Callable) -> bool:
 
 
 ## Camera `camera_id` after the original's four (spec keys in
-## view-entries.md); false without place, or for an empty or taken id.
+## view-entries.md). False without place, or for an empty or taken id.
 func add_camera(camera_id: String, spec: Dictionary) -> bool:
 	if _off("add_camera"):
 		return false
@@ -44,7 +44,7 @@ func add_camera(camera_id: String, spec: Dictionary) -> bool:
 
 
 ## Full-screen shader pass `pass_id`, lower order first, in scope "race",
-## "menus" or "both"; false for an empty or taken id, or another scope.
+## "menus" or "both". False for an empty or taken id, or another scope.
 func add_pass(pass_id: String, material: Material, order := 0, scope := "both") -> bool:
 	if _off("add_pass"):
 		return false
@@ -58,7 +58,7 @@ func add_pass(pass_id: String, material: Material, order := 0, scope := "both") 
 	return true
 
 
-## Takes out the plugin's pass `pass_id`; false when it has none.
+## Takes out the plugin's pass `pass_id`. False when it has none.
 func remove_pass(pass_id: String) -> bool:
 	if _off("remove_pass"):
 		return false
@@ -68,7 +68,7 @@ func remove_pass(pass_id: String) -> bool:
 	return true
 
 
-## The game-file picture `original` drawn from `image`; null takes it out.
+## The game-file picture `original` drawn from `image`. Null takes it out.
 ## False for no picture, or an image not a whole multiple of its size.
 func set_picture(original: PackedByteArray, image: Image) -> bool:
 	if _off("set_picture"):
@@ -82,7 +82,7 @@ func set_picture(original: PackedByteArray, image: Image) -> bool:
 	return true
 
 
-## Track element `element_id` drawn by `make`(info) -> Node3D; Callable()
+## Track element `element_id` drawn by `make`(info) -> Node3D. Callable()
 ## takes it out. False for an unknown element.
 func set_element_model(element_id: int, make: Callable) -> bool:
 	if _off("set_element_model"):
@@ -93,7 +93,7 @@ func set_element_model(element_id: int, make: Callable) -> bool:
 	return true
 
 
-## Terrain `terrain_id` drawn by `make`(info) -> Node3D; Callable() takes it
+## Terrain `terrain_id` drawn by `make`(info) -> Node3D. Callable() takes it
 ## out. False for an unknown terrain.
 func set_terrain_model(terrain_id: int, make: Callable) -> bool:
 	if _off("set_terrain_model"):
@@ -104,7 +104,7 @@ func set_terrain_model(terrain_id: int, make: Callable) -> bool:
 	return true
 
 
-## `node` over the view of `frame`, in the layer of `order`; freed with the
+## `node` over the view of `frame`, in the layer of `order`. Freed with the
 ## view. False for another frame, or a node that has a parent.
 func add_overlay(frame: Dictionary, node: Control, order := 0) -> bool:
 	if _off("add_overlay"):
@@ -118,7 +118,7 @@ func add_overlay(frame: Dictionary, node: Control, order := 0) -> bool:
 	return _keep(layer, node)
 
 
-## `node` under the root of `frame`'s world; freed with it. False as
+## `node` under the root of `frame`'s world. Freed with it. False as
 ## add_overlay.
 func add_node(frame: Dictionary, node: Node) -> bool:
 	if _off("add_node"):
@@ -127,7 +127,7 @@ func add_node(frame: Dictionary, node: Node) -> bool:
 	return root != null and _keep(root, node)
 
 
-## Shader global `global_id` of `type` set to `value`; false for an empty or
+## Shader global `global_id` of `type` set to `value`. False for an empty or
 ## taken id.
 func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderParameterType, value: Variant) -> bool:
 	if _off("add_shader_global"):
@@ -139,7 +139,7 @@ func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderPara
 	return true
 
 
-## The plugin's shader global `global_id` set to `value`; false when it has
+## The plugin's shader global `global_id` set to `value`. False when it has
 ## none.
 func set_shader_global(global_id: String, value: Variant) -> bool:
 	if _off("set_shader_global") or not _owns_global("set_shader_global", global_id):
@@ -148,7 +148,7 @@ func set_shader_global(global_id: String, value: Variant) -> bool:
 	return true
 
 
-## Takes out the plugin's shader global; false when it has none.
+## Takes out the plugin's shader global. False when it has none.
 func remove_shader_global(global_id: String) -> bool:
 	if _off("remove_shader_global") or not _owns_global("remove_shader_global", global_id):
 		return false
@@ -156,8 +156,8 @@ func remove_shader_global(global_id: String) -> bool:
 	return true
 
 
-## The race views placed by `make`(view: RaceViewApi) -> a Control holding
-## them, or null to leave them; Callable() lets go. False while another plugin has it.
+## `make`(view: RaceViewApi) returns a Control that holds the race views, or
+## null to leave them. Callable() lets go. False while another plugin has it.
 func set_race_container(make: Callable) -> bool:
 	if _off("set_race_container") or _held_by_other("set_race_container", _views().race_container, "the race container"):
 		return false
@@ -167,7 +167,7 @@ func set_race_container(make: Callable) -> bool:
 		return make.call(RaceViewApi.new(_record, view)), _id())
 
 
-## The dashboard built from `make`() -> a Dashboard subclass; Callable() lets
+## The dashboard built from `make`() -> a Dashboard subclass. Callable() lets
 ## go. False while another plugin has it.
 func set_dashboard_base(make: Callable) -> bool:
 	if _off("set_dashboard_base") or _held_by_other("set_dashboard_base", _views().dashboard_base, "the dashboard base"):
@@ -175,7 +175,7 @@ func set_dashboard_base(make: Callable) -> bool:
 	return _views().set_dashboard_base(make, _id())
 
 
-## The dashboard picture placed by `make`(view_size) -> Rect2; Callable()
+## The dashboard picture placed by `make`(view_size) -> Rect2. Callable()
 ## lets go. False while another plugin has it.
 func set_dashboard_place(make: Callable) -> bool:
 	if _off("set_dashboard_place") or _held_by_other("set_dashboard_place", _views().dashboard_place, "the dashboard place"):
@@ -183,7 +183,7 @@ func set_dashboard_place(make: Callable) -> bool:
 	return _views().set_dashboard_place(make, _id())
 
 
-## GLSL spliced into the race's drawings (views.md); {} lets go. False for a
+## GLSL spliced into the race's drawings (views.md). {} lets go. False for a
 ## bad stage, or while another plugin has it.
 func set_shading(stage: Dictionary) -> bool:
 	if _off("set_shading") or _held_by_other("set_shading", _views().shading, "the shading"):
@@ -210,7 +210,7 @@ func _over_race_view(make: Callable, with_index: bool) -> Callable:
 		return make.call(RaceViewApi.new(_record, view), base)
 
 
-## The TrackView behind `given`, null once it is gone; plugins never get it,
+## The TrackView behind `given`, null once it is gone. Plugins never get it,
 ## so RaceViewApi keeps it private.
 static func _track_view(given: RaceViewApi) -> TrackView:
 	return given._view() if given != null else null

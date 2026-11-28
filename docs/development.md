@@ -1,41 +1,66 @@
 # Development
 
-This page covers building the game, its debug tools and the checks that compare it with the original. `README.md` covers what the game adds and how to run it.
+This page covers building the game, its debug tools, and the checks that compare it with the original. [README.md](../README.md) covers what the game adds and how to run it. [tools.md](tools.md) describes every tool and its environment variables. [flags.md](flags.md) lists every flag.
 
 ## Build
 
 You need podman. You don't need a local Godot install.
 
-```sh
-./build.sh Linux            # debug export to build/linux/stunts, with the native library
-./build.sh Windows          # debug export to build/windows/stunts.exe, with the native library
-RELEASE=1 ./build.sh Linux  # release export to build/release/linux/stunts
-native/build.sh [windows]   # only the native library, for sound and the C++ interpreter, to game/bin/
-```
+| Command | What it makes |
+|---|---|
+| `./build.sh Linux` | A debug export, `build/linux/stunts`, with the native library |
+| `./build.sh Windows` | A debug export, `build/windows/stunts.exe`, with the native library |
+| `./build.sh` | Both debug exports |
+| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts` |
+| `native/build.sh [linux\|windows]` | Only the native library, in `game/bin/`. Linux is the default. |
 
-Debug exports include the debug flags and keys, and release exports leave them out. A Windows export puts the native library's DLL beside `stunts.exe`.
+The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
+
+A debug export has the debug keys and flags. A release export leaves them out.
 
 ## Debugging in debug builds
 
-- F switches to a free camera, and Backspace resets the car.
-- `--place=x,row,deg` puts the car on a tile with a heading, `--camera=N` picks the camera, and `--opponent=N` picks the opponent.
-- `--labels` writes each element's id over the track.
-- `--cams="x,h,row,yaw,pitch;..." --out=DIR` saves pictures from fixed views. `--drive-shots=T1,T2 --input=BITS --out=DIR` saves frames at those ticks of a scripted drive.
-- `--record=FILE` saves a session's keys per tick, and `--replay=FILE` plays them back.
-- `tools/input.sh start|send|stop` drives a running game by keyboard and mouse and takes screenshots. `docs/flags.md` lists its commands.
+### Keys
+
+| Key | What it does |
+|---|---|
+| F | Switches to a free camera |
+| Backspace | Resets the car |
+
+### Flags
+
+| Flag | What it does |
+|---|---|
+| `--place=x,row,deg` | Puts the car on a tile, with a heading |
+| `--camera=N` | Picks the starting camera, 0 to 3 |
+| `--opponent=N` | Picks the opponent |
+| `--labels` | Writes each element's id and shape name over the track, with no car |
+| `--window=WxH` | Opens a window of that size |
+| `--cams="x,h,row,yaw,pitch;..." --out=DIR` | Saves pictures from fixed views |
+| `--drive-shots=T1,T2 --input=BITS --out=DIR` | Saves frames at those ticks of a scripted drive |
+| `--record=FILE` | Saves a session's keys per tick |
+| `--replay=FILE` | Plays a `--record` file back |
+
+### Driving a running game
+
+`tools/input.sh start|send|stop` drives a running game with the keyboard and mouse. It also takes screenshots. [flags.md](flags.md) lists its commands.
 
 ## Tests and regression checks
 
-All checks run headless in the Godot container against the original's game folder, `STUNTS_DIR`, which defaults to `~/Downloads/stunts`. Checks that run jobs in parallel leave `HEADROOM` threads free between them, by default a quarter of the machine's threads.
+All checks run headless in the Godot container. They read the original's game folder from `STUNTS_DIR`, which defaults to `~/Downloads/stunts`.
+
+Checks that run jobs in parallel leave `HEADROOM` threads free between them. The default is a quarter of the machine's threads, at least 2.
 
 | Command | What it checks |
 |---|---|
-| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter and tracks against the original's code, plus the plugin checks and the hostile file checks, `test_bad_files` and `test_attacks`. The default run takes minutes, and `full` takes hours. |
-| `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`, `PLUGINS=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps, with no plugins, or through the plugin code with none registered. The script downloads the dumps on first use. All replays must match. |
-| `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures. `tools/compare_pictures.sh A B` compares two builds. |
-| `tools/screen_check.sh BUILD` | Checks that the real window keeps changing through the title, intro and menus, and that closing the window logs no script error. |
-| `tools/editor_compare/runner.py` and `compare.py` | Runs the track editor's scenarios in the original under DOSBox and in ours, then shows them side by side. |
-| `tools/inspection.sh` | Draws eight views of each of 20 random cars for checking by eye. |
+| `ONLY=<regex> tools/run_tests.sh [full]` | Physics, camera, opponents, interpreter, and tracks against the original's code. It also runs the plugin checks and the hostile file checks, `test_bad_files` and `test_attacks`. The default run takes minutes. `full` adds every element, every terrain, and random drives. It takes hours. |
+| `tools/replay_corpus.sh` (`COUNT=`, `NAMES=`, `PLUGINS=`) | 6907 Chocolate Stunts replays against the original's per-tick state dumps. They run with no plugins, or through the plugin code with none registered. The script downloads the dumps on first use. All replays must match. |
+| `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures with one build. `tools/compare_pictures.sh A B` compares two such folders pixel by pixel. |
+| `tools/screen_check.sh BUILD` | Checks that the real window keeps changing through the title, intro, and menus. Closing the window must log no script error. |
+| `tools/editor_compare/runner.py` and `compare.py` | Runs the track editor's scenarios in the original under DOSBox Staging and in a debug build. `compare.py` then sets the pictures side by side. |
+| `tools/inspection.sh` | Draws eight views of each of 20 random cars, to check by eye. |
+
+### One headless script
 
 This command runs a single headless script:
 
@@ -48,13 +73,16 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 
 ## Merging into main
 
-A git hook refuses any update of main that brings in code without a security audit stamp on the commit it brings in. Markdown files count as prose, not code. Turn the hook on once in the main checkout:
+A git hook refuses any update of main that brings in code without a security audit stamp. The stamp goes on the commit that the update brings in. Markdown files count as prose, not code.
+
+Turn the hook on once in the main checkout:
 
 ```sh
 git config core.hooksPath "$PWD/.githooks"
 ```
 
-`python3 .claude/scripts/secaudit_stamp.py --passed BRANCH` stamps the branch's last commit, and `/secaudit diff BRANCH` runs it when its audit passes. To skip the hook for one command, run `git -c core.hooksPath=/dev/null COMMAND`.
-
-
-`docs/flags.md` lists every flag, and `docs/tools.md` describes every tool and its environment variables.
+| Command | What it does |
+|---|---|
+| `/secaudit diff BRANCH` | Audits the branch, and stamps its last commit when the audit passes |
+| `python3 .claude/scripts/secaudit_stamp.py --passed BRANCH` | Stamps the branch's last commit |
+| `git -c core.hooksPath=/dev/null COMMAND` | Runs one command without the hook |

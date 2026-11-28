@@ -10,7 +10,7 @@ func _init(record: PluginRecord) -> void:
 	super(record, "files")
 
 
-## True when file `name` exists; false for a bad name, and when it does not
+## True when file `name` exists. False for a bad name, and when it does not
 ## exist (no warning).
 func has(name: String, where := OWN) -> bool:
 	if _off("has"):
@@ -19,7 +19,7 @@ func has(name: String, where := OWN) -> bool:
 	return file != "" and PluginHost.plugin_file_exists(file)
 
 
-## The file names in `folder`, less bad names; empty for a bad name, and when
+## The file names in `folder`, less bad names. Empty for a bad name, and when
 ## the folder does not exist (no warning).
 func list(folder := "", where := OWN) -> PackedStringArray:
 	var out := PackedStringArray()
@@ -34,7 +34,7 @@ func list(folder := "", where := OWN) -> PackedStringArray:
 	return out
 
 
-## The file's bytes; empty when it cannot be read.
+## The file's bytes. Empty when it cannot be read.
 func read_bytes(name: String, where := OWN) -> PackedByteArray:
 	if _off("read_bytes"):
 		return PackedByteArray()
@@ -42,7 +42,7 @@ func read_bytes(name: String, where := OWN) -> PackedByteArray:
 	return bytes if bytes != null else PackedByteArray()
 
 
-## The file as UTF-8 text; "" when it cannot be read.
+## The file as UTF-8 text. "" when it cannot be read.
 func read_text(name: String, where := OWN) -> String:
 	if _off("read_text"):
 		return ""
@@ -50,14 +50,14 @@ func read_text(name: String, where := OWN) -> String:
 	return (bytes as PackedByteArray).get_string_from_utf8() if bytes != null else ""
 
 
-## An image (png, jpg, webp, bmp, tga, svg, ktx); null when unreadable.
+## An image (png, jpg, webp, bmp, tga, svg, ktx). Null when unreadable.
 func load_image(name: String, where := OWN) -> Image:
 	if _off("load_image"):
 		return null
 	return _image("load_image", name, where)
 
 
-## The image in the game's palette as a sprite at (x, y); null when unreadable.
+## The image in the game's palette as a sprite at (x, y). Null when unreadable.
 func load_sprite(name: String, where := OWN, x := 0, y := 0) -> StuntsSprite:
 	if _off("load_sprite"):
 		return null
@@ -67,7 +67,7 @@ func load_sprite(name: String, where := OWN, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, _record.host.game.palette(), x, y)
 
 
-## A sound (wav, ogg, mp3), looping when `loop`; null when unreadable.
+## A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable.
 func load_sound(name: String, where := OWN, loop := false) -> AudioStream:
 	if _off("load_sound"):
 		return null
@@ -80,7 +80,7 @@ func load_sound(name: String, where := OWN, loop := false) -> AudioStream:
 	return stream
 
 
-## A glTF scene as a new node tree, for views.add_node; null when unreadable.
+## A glTF scene as a new node tree, for views.add_node. Null when unreadable.
 func load_scene(name: String, where := OWN) -> Node:
 	if _off("load_scene"):
 		return null
@@ -96,7 +96,7 @@ func load_scene(name: String, where := OWN) -> Node:
 	return doc.generate_scene(state)
 
 
-## One of the plugin's scripts, picked at run time; null when it cannot load.
+## One of the plugin's scripts, picked at run time. Null when it cannot load.
 func load_script(name: String) -> GDScript:
 	if _off("load_script"):
 		return null
@@ -113,7 +113,7 @@ func load_script(name: String) -> GDScript:
 	return script
 
 
-## Makes `folder` in the data folder; true when it exists already. False for
+## Makes `folder` in the data folder. True when it exists already. False for
 ## a bad name or a failure.
 func make_folder(folder: String) -> bool:
 	if _off("make_folder"):
@@ -127,7 +127,7 @@ func make_folder(folder: String) -> bool:
 	return true
 
 
-## Writes `bytes` to `name` in the data folder; false for a bad name or a
+## Writes `bytes` to `name` in the data folder. False for a bad name or a
 ## failure.
 func write_bytes(name: String, bytes: PackedByteArray) -> bool:
 	if _off("write_bytes"):
@@ -135,7 +135,7 @@ func write_bytes(name: String, bytes: PackedByteArray) -> bool:
 	return _write("write_bytes", name, bytes)
 
 
-## Writes `text` as UTF-8 to `name` in the data folder; false as write_bytes.
+## Writes `text` as UTF-8 to `name` in the data folder. False as write_bytes.
 func write_text(name: String, text: String) -> bool:
 	if _off("write_text"):
 		return false

@@ -1,6 +1,6 @@
 extends "api_group.gd"
 ## The entry object's `race`: routine wraps, entity and attachment kinds, kept
-## state, the opponent driver and track pieces; each refused during a race.
+## state, the opponent driver, and track pieces, each refused during a race.
 
 
 func _init(record: PluginRecord) -> void:
@@ -8,7 +8,7 @@ func _init(record: PluginRecord) -> void:
 
 
 ## Routine `routine_name` wrapped by `fn`(sim, its arguments, original),
-## where original takes its arguments only; false for an unknown routine.
+## where original takes its arguments only. False for an unknown routine.
 func wrap_routine(routine_name: String, fn: Callable, order := 0) -> bool:
 	if _off("wrap_routine") or _in_race("wrap_routine"):
 		return false
@@ -17,7 +17,7 @@ func wrap_routine(routine_name: String, fn: Callable, order := 0) -> bool:
 	return _sim().wrap(routine_name, fn, order, _id())
 
 
-## Takes `fn` off `routine_name`; false when it was not on.
+## Takes `fn` off `routine_name`. False when it was not on.
 func unwrap_routine(routine_name: String, fn: Callable) -> bool:
 	if _off("unwrap_routine") or _in_race("unwrap_routine"):
 		return false
@@ -42,7 +42,7 @@ func add_attachment_kind(kind_id: String, spec: Dictionary) -> bool:
 	return _sim().add_attachment_kind(kind_id, spec, _id())
 
 
-## `object`'s variables kept through rewinds and restarts; false when they
+## `object`'s variables kept through rewinds and restarts. False when they
 ## are kept already.
 func add_state(object: Object) -> bool:
 	if _off("add_state") or _in_race("add_state"):
@@ -54,7 +54,7 @@ func add_state(object: Object) -> bool:
 
 
 ## The opponent driven by `fn`(sim: SimView) -> input byte, as the opponent
-## menu entry `entry_spec`; Callable() lets go. False if another plugin has it.
+## menu entry `entry_spec`. Callable() lets go. False if another plugin has it.
 func set_opponent_driver(fn: Callable, entry_spec := {}) -> bool:
 	if _off("set_opponent_driver") or _in_race("set_opponent_driver"):
 		return false
@@ -66,7 +66,7 @@ func set_opponent_driver(fn: Callable, entry_spec := {}) -> bool:
 	return _sim().drive_opponent(fn, _id(), entry_spec)
 
 
-## Track piece `piece_id` (spec keys in track-pieces.md); false for an empty
+## Track piece `piece_id` (spec keys in track-pieces.md). False for an empty
 ## or taken id, or a stand-in that the original's editor does not place.
 func add_piece(piece_id: String, spec: Dictionary) -> bool:
 	if _off("add_piece") or _in_race("add_piece"):

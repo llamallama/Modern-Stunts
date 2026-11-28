@@ -2,147 +2,192 @@ Covers: game/modding/api/race_api.gd, game/modding/api/sim_view.gd, game/modding
 
 # The simulation
 
-The race is the original's simulation, ported routine by routine. It steps at a fixed rate, with no
-scene tree. A race plugin changes what happens in the race. It sets up its race parts with the entry
-object's `race` group, outside a race. In the race, its race code gets a `sim` object and changes
-the race only through it. This page says how to do that and keep replays working.
+The race is the original's simulation, ported routine by routine. It steps at a fixed rate and uses
+no scene tree. A race plugin changes what happens in the race.
 
-`docs/plugin_examples/race/` is a small race plugin: hold N for more engine power, five seconds a
+A race plugin sets up its race parts outside a race, with the entry object's `race` group. During a
+race, its race code gets a `sim` object and changes the race only through it. This page says how to
+do that and keep replays working.
+
+`docs/plugin_examples/race/` is a small race plugin. Hold N for more engine power, five seconds a
 race.
 
 ## Race plugins
 
-A plugin becomes a race plugin when it does any of these things. The host records the first reason
-in `PluginInfo.sim_reason`.
+### What makes a race plugin
 
-- It calls `race.wrap_routine`.
-- It calls `race.add_entity_kind`, `race.add_attachment_kind` or `race.add_state`.
-- It calls `race.set_opponent_driver`.
-- It joins a race hook: `sim_reset`, `sim_before_player`, `sim_after_opponent`, `sim_after_camera`,
-  `sim_tick_end` or `track_point`.
-- Its `car_data` filter changes a car's values.
-- Its game files change race data that the game folder has: a car's `simd`, GAME.PRE's `wall` or
-  `plan`, or a driver's OPP files. A new car or a new driver does not count.
+The host records the first reason in `PluginInfo.sim_reason`.
 
-The layer `sim` in `plugin.cfg` makes a plugin a race plugin from the start. A `race_input` filter
-that changes a tick's input byte keeps the launch's races out of the high scores, but it does not
-make a race plugin. A plugin that only joins `sim_event` is not a race plugin, because that hook
-only listens. `race.add_piece` makes a track plugin, not a race plugin
-([track-pieces.md](track-pieces.md)).
+| What the plugin does | Race plugin |
+|---|---|
+| Lists `sim` in `plugin.cfg`'s `layers` | Yes, from the start |
+| Calls `race.wrap_routine` | Yes |
+| Calls `race.add_entity_kind`, `race.add_attachment_kind`, or `race.add_state` | Yes |
+| Calls `race.set_opponent_driver` | Yes |
+| Joins `sim_reset`, `sim_before_player`, `sim_after_opponent`, `sim_after_camera`, `sim_tick_end`, or `track_point` | Yes |
+| Has a `car_data` filter that changes a car's values | Yes |
+| Has a `car_data` filter that only reads | No |
+| Has game files that change race data from the game folder: a car's `simd`, GAME.PRE's `wall` or `plan`, or a driver's OPP files | Yes |
+| Has game files that add a new car or a new driver | No |
+| Has a `race_input` filter that changes a tick's input byte | No. The launch's races still stay out of the high scores |
+| Joins only `sim_event` | No. That hook only listens |
+| Calls `race.add_piece` | No. It makes a track plugin ([track-pieces.md](track-pieces.md)) |
 
-A race plugin has these rules:
+### What changes for a race plugin
 
-- Its races never enter the high score tables.
-- A replay made with it gets a `.RPX` sidecar. The sidecar names the plugin and its version, and
-  records its plugin action bits and its race options. The game refuses the replay without the
-  plugin, with another version, or with changed settings ([options.md](options.md)).
-- Its options are race options unless an option has `"race": false`.
-- It switches off only outside a race. No plugin switches on during a race.
+| Rule | Detail |
+|---|---|
+| High scores | Its races never enter the high score tables. |
+| Replays | A replay made with it gets a `.RPX` sidecar. The sidecar names the plugin and its version, and records its plugin action bits and race options. The game refuses the replay when the plugin is missing, runs another version, or cannot take a recorded option value ([options.md](options.md)). |
+| Options | Its options are race options, except an option with `"race": false`. |
+| Switching | It switches off only outside a race. No plugin switches on during a race. |
+
+### Features to require
+
+List the features that your plugin uses in `requires` ([plugin-cfg.md](plugin-cfg.md)).
+[features.md](features.md) describes each one.
+
+| Feature | What it gives |
+|---|---|
+| `sim` | The `race` group, the `sim` object, the race hooks, `car_data`, `track_point`, and `sim_event` |
+| `sim_queries` | `sim.set_grip`, `set_power`, `set_brakes`, `surface_at`, `body_height`, and `mount_point`. Entity owners, `ignore_owner`, and a kind's `update` |
+| `track_path` | `sim.path`, `guide_points`, and `element_at`. `SimCar`'s `path_piece`, `lap`, and `guide_target` |
+| `respawn` | `sim.respawn` and `sim.set_respawns` |
+| `opponent_driver` | `race.set_opponent_driver` |
+| `evaluation` | `sim.evaluation_replay` |
+| `race_options` | Race options recorded in replays and played back |
+| `input` | Plugin actions and tick values, which race code reads with `sim.held` and `sim.tick_value` |
 
 ## Vanilla stays vanilla
 
-A race without race plugins calls every routine directly and makes no plugin objects. The only one
-it can make is the `SimView` that a `race_input` filter gets. So it runs the original's code bit for
-bit.
+With no race plugin and no `sim_event` listener, a race makes no plugin objects. It calls every
+routine directly and runs the original's code bit for bit. The only plugin object it can make is
+the `SimView` that a `race_input` filter gets.
+
+A `sim_event` listener alone makes the race create its plugin objects. The routines then run
+through those objects without wraps, with the same results.
 
 ## The rules
 
 The simulation runs at the race's fixed tick rate, `sim.fps()`. That is 20 ticks a second, or 10 in
-some of the original's replays. The view draws between ticks by interpolation, at the frame rate
-that the machine gives.
+some of the original's replays. The view draws between ticks by interpolation, at the frame rate of
+the machine.
 
 A replay is the input of each tick plus the plugin bits. Playing it runs the same ticks again, and
-they must give the same race. So everything that runs in a tick must follow these rules. That
-includes race code (the race hooks, routine wraps, and a kind's `tick` and `hit`), the opponent
-driver, and a track piece's `point`, `path` and `solids`.
+they must give the same race. This code runs in a tick:
 
-- Use integers as the original does. Some of its values are 16-bit words. Never use floats whose
-  rounding could differ.
-- Read no clock and no frame rate, and use no unseeded random numbers.
-- Read no keys or devices. Read the race through `sim`: `sim.held` and `sim.tick_value` give the
-  recorded plugin bits, and `settings.value` gives a race option's recorded value.
-- Change the race only through `sim`. A routine wrap may also change its routine's own arguments.
-- Do not touch the scene tree: no nodes, no timers and no `get_tree()`. The view does the drawing.
-- Keep the values that you need between ticks in race state ([below](#race-state)), not in plain
-  variables. Then rewinds, replay jumps and Restart put them back.
+- Race code: the race hooks, routine wraps, and a kind's `tick` and `hit`.
+- The opponent driver.
+- A track piece's `point`, `path`, and `solids`.
 
-`sim` gives no clock, no controller and no node, so the simplest code follows these rules. Where
-your numbers are per tick, check `sim.fps()`. For example, `game/plugins/boost/` adds 2 units a tick
-at 10 fps, where it adds 1 at 20 fps.
+All of it must follow these rules.
+
+| Rule | Detail |
+|---|---|
+| Integers only | Use integers as the original does. Some of its values are 16-bit words. Never use floats whose rounding could differ. |
+| No clock | Read no clock and no frame rate. Use no unseeded random numbers. |
+| No devices | Read no keys or devices. `sim.held` and `sim.tick_value` give the recorded plugin bits. `settings.value` gives a race option's recorded value. |
+| Changes through `sim` | Change the race only through `sim`. A routine wrap may also change its routine's own arguments. |
+| No scene tree | Use no nodes, no timers, and no `get_tree()`. The view does the drawing. |
+| Race state | Keep the values that you need between ticks in race state ([below](#race-state)), not in plain variables. Then rewinds, replay jumps, and Restart put them back. |
+
+`sim` gives no clock, no controller, and no node, so the simplest code follows these rules. Where
+your numbers are per tick, check `sim.fps()`. For example, `game/plugins/boost/` adds 2 meter units
+a tick at 10 fps and 1 at 20 fps.
 
 ## The tick
 
-`Race.step` runs one racing tick in this order. The start sequence and the wait at the start line run
-none of it.
+### Stages
+
+`Race.step` runs one racing tick in this order.
 
 | Stage or routine | Car | When |
 |---|---|---|
 | `sim_before_player` hook | | Each racing tick, after the frame is counted |
-| `update_car_speed`, `upd_statef20_from_steer_input`, `update_grip` | Player | `player_op` |
-| `wheel_pass` for each wheel, with `plane_move`, `cross_plane`, `push_out`, `land` and `wall` inside it. Then `suspension` | Player | `update_player_state` |
-| `hit_objects` (`touches`, `car_car_speed_adjust`, `collides`, `crash`) | Player | After the wheels |
+| `update_car_speed`, `upd_statef20_from_steer_input`, and `update_grip` | Player | `player_op` |
+| `wheel_pass` for each wheel, with `plane_move`, `cross_plane`, `push_out`, `land`, and `wall` inside it. Then `suspension` | Player | `update_player_state` |
+| `hit_objects`, with `touches`, `car_car_speed_adjust`, `collides`, and `crash` | Player | After the wheels |
 | `finish_check` | Player | After `update_player_state` |
-| `update_car_speed`, `update_grip`, the wheels, `hit_objects`, `finish_check` | Opponent | `opponent_op` |
+| `update_car_speed`, `update_grip`, the wheels, `hit_objects`, and `finish_check` | Opponent | `opponent_op`, which steers without `upd_statef20_from_steer_input` |
 | `sim_after_opponent` hook | | After `opponent_op`, or after `player_op` without an opponent |
 | `sim_after_camera` hook | | After the camera's follow step |
-| Grip countdowns, entities, attachments, `sim_tick_end` hook | | After the debris |
+| Scale countdowns, entities, attachments, and the `sim_tick_end` hook | | After the debris |
 | `sim_event` hook, then the race's sound | | The tick's events |
 
-Some details inside these stages:
+The start sequence runs only the player's `player_op`, as the car drives off the truck. So the
+player's routine wraps run there, but no race hook does. The wait at the start line runs nothing.
 
-- For a crashed player at rest, `player_op` returns before it does anything.
-- `update_grip` runs every tick. Off the ground it only clears `front_wheel_angle` and `sliding`.
-- When a wheel returns true, the wheel pass starts again from wheel 0.
-- `hit_objects` does not run in the intro's drive.
-- `crash` runs wherever a check fires, and also when the player leaves a race.
+### Details inside the stages
+
+| Stage | Detail |
+|---|---|
+| `player_op` | For a crashed car at rest, it returns before its routines. |
+| `update_grip` | It runs every tick. Off the ground, it clears only `front_wheel_angle` and `sliding`. |
+| `wheel_pass` | When a wheel returns true, the pass starts again from wheel 0. |
+| `crash` | It runs wherever a check fires, and also when the player leaves a race. |
+
+### Race hooks
 
 `sim_reset` runs at `init_game_state`, after each car's own reset. That happens for a new race, for
-Restart and for a replay from tick 0. Put attachments on, spawn entities and reset your state there.
+Restart, and for a replay from tick 0. Put attachments on, spawn entities, and reset your state there.
 
 Each race hook gets the plugin's `SimApi` first, as in `func _sim_before_player(sim: SimApi)`. Cars
 are numbers: 0 is the player and 1 the opponent. `sim.car_state(1)` is null when the player races
 alone.
 
-The game takes the hooks and the routine wraps when it makes a race. During a race, every `race`
-call is refused, and so are `add_hook` and `remove_hook` for a race hook. A race plugin that fails
-during a race keeps its race code until the race ends.
+The game collects the hooks and the routine wraps when it makes a race. During a race, it refuses every
+`race` call. It also refuses `add_hook` and `remove_hook` for a race hook or `sim_event`. A race
+plugin that fails during a race keeps its race code until the race ends.
 
-## Skid and sliding
+## Car fields for sounds and slides
 
-These are fields of the `CarSim` that a routine wrap gets. The sound reads a car's `skid` (the
-original's field_CF) and `sliding` after each tick:
+These are fields of the `CarSim` that a routine wrap gets.
 
-| `skid` bit | Set by | Sound |
+### skid
+
+The sound reads a car's `skid` (the original's field_CF) after each tick.
+
+| Bit | Set by | Sound |
 |---|---|---|
-| 1 | `player_op` or `opponent_op`, each tick while the engine runs. 0 for a crashed car that stopped | The engine on or off when the bit changes |
-| 2 | `update_grip` while sliding, not crashed, with some wheel on ROAD | The road skid |
+| 1 | `player_op` or `opponent_op`, each tick while the engine runs. 0 for a crashed car that stopped | The engine starts or stops when the bit changes |
+| 2 | `update_grip` while sliding and not crashed, with some wheel on ROAD | The road skid |
 | 4 | The same, with no wheel on ROAD | The off-road skid. With neither 2 nor 4, the skid sound stops |
 | 0x10 | `wall` | The wall hit |
 | 0x20 | `land`, for a fall above 0xFA | The landing bump |
 
 At the end of `update_player_state`, bits 0x10 and 0x20 go out as a `RaceState.SOUND_HIT` event.
 
-`landed_tick` holds the `game_frame` of the car's last hard landing, -1 before the first.
-`landed_fall` holds that landing's largest `wheel_fall`. `land` sets both when it sets bit 0x20,
-and nothing clears them. The original has no such fields. The game controllers' rumble reads them,
-so it feels a landing even when two ticks run between two pictures.
+### landed_tick and landed_fall
 
-`update_grip` sets `sliding` when the grip that the car demands is more than the grip that the tyres
-give. `sliding` causes the slide's speed loss and skid bits 2 and 4. While it is set, the opponent
-never moves its guide point on at a sharp angle. The opponent's `sliding` stays false unless
-`sim.set_grip` changed its grip scale. That is not the original's behaviour.
+The original has no such fields. `land` sets both when it sets skid bit 0x20, and nothing clears
+them.
 
-Three more fields describe a slide:
+| Field | Value |
+|---|---|
+| `landed_tick` | The `game_frame` of the car's last hard landing, -1 before the first |
+| `landed_fall` | That landing's largest `wheel_fall` |
 
-- `slip` is the slide's cut of the wheel angle. `update_grip` uses it up in the same call.
-- `wheel_angle36` is the direction of travel relative to the body. Each grounded tick eases it back
-  by 15/16.
-- `angle_z` is the body's turn in a large slide.
+The game controllers' rumble reads them, so a controller rumbles for a landing even when two ticks
+run between two pictures.
+
+### Slide fields
+
+`update_grip` sets `sliding` when the car demands more grip than the tyres give.
+
+| Field | Value |
+|---|---|
+| `sliding` | Causes the slide's speed loss and skid bits 2 and 4. While it is set, the opponent never moves its guide point on at a sharp angle. |
+| `slip` | The slide's cut of the wheel angle. `update_grip` uses it up in the same call. |
+| `wheel_angle36` | The direction of travel relative to the body. While `angle_z` is 0, each grounded tick eases it back by 15/16. |
+| `angle_z` | The body's turn in a large slide. |
+
+The opponent's `sliding` stays false unless `sim.set_grip` changed its grip scale. That is not the
+original's behaviour.
 
 ## Wrapping routines
 
-[sim-routines.md](sim-routines.md) lists the routines that a plugin can wrap, with their arguments
-and what each one reads and writes.
+[sim-routines.md](sim-routines.md) lists the routines that a plugin can wrap. It gives their
+arguments and what each one reads and writes.
 
 ```gdscript
 # docs/plugin_examples/race/main.gd
@@ -155,21 +200,19 @@ func _speed(sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
 	original.call(car, keys)
 ```
 
-- `race.wrap_routine(routine_name, fn, order)`: `fn` gets `sim`, the routine's arguments, and then
-  `original`. `original` takes the routine's arguments only: it is the layer below, which is the
-  original or an earlier wrap. `fn` returns the result.
-- A wrap that never calls `original` replaces the routine. It must write everything in the
-  routine's "writes" list, so that the rest of the tick reads what it expects.
-- The layers are sorted by `order`, then by the order in which they joined. The first is closest to
-  the original, and each later one wraps it. Several plugins can wrap the same routine.
-- A routine runs for both cars. `car.number` tells them apart, and `car.human` is true for a second
-  player's car. A wheels routine gets the `CarWheels`; its `sim` field is the `CarSim`.
-- `race.unwrap_routine(routine_name, fn)` takes a wrap off again, outside a race
-  ([options.md](options.md)).
+| Call or rule | Detail |
+|---|---|
+| `race.wrap_routine(routine_name, fn, order := 0)` | `fn` gets `sim`, the routine's arguments, and then `original`. `fn` returns the routine's result. The call returns false for an unknown routine. |
+| `original` | The layer below: the original or an earlier wrap. It takes only the routine's arguments. |
+| Replacing | A wrap that never calls `original` replaces the routine. It must write everything in the routine's "writes" list, so that the rest of the tick reads what it expects. |
+| Order | The layers are sorted by `order`, then by the order in which they joined. The first is closest to the original, and each later one wraps it. Several plugins can wrap the same routine. |
+| Both cars | A routine runs for both cars. `car.number` tells them apart, and `car.human` is true for a second player's car. |
+| Wheel routines | They get the `CarWheels`. Its `sim` field is the `CarSim`. |
+| `race.unwrap_routine(routine_name, fn)` | Takes a wrap off again, outside a race ([options.md](options.md)). |
 
 ## Race state
 
-A race keeps copies of its state. Replay jumps, rewinds and Restart put them back. Your variables
+A race keeps copies of its state. Replay jumps, rewinds, and Restart put them back. The variables
 that the race depends on must go into those copies too:
 
 ```gdscript
@@ -185,7 +228,7 @@ func _plugin_loaded() -> void:
 ```
 
 `race.add_state(object)` keeps the object's script variables beside the race's own. They must be
-plain values: numbers, vectors, and arrays and dictionaries of them. Add the object in
+plain values: numbers, vectors, and arrays or dictionaries of them. Add the object in
 `_plugin_loaded`, and reset its values in `sim_reset`.
 
 For values per car, `sim.data_of(car)` returns a Dictionary of your plugin's own for that car. The
@@ -210,8 +253,10 @@ func _sim_before_player(sim: SimApi) -> void:
 		sim.spawn("spikes.oil", sim.mount_point(0, Vector3i(0, 0, -80)), Vector3i.ZERO, {}, 0)
 ```
 
-A kind's id is taken for every plugin, so start it with your plugin's id. An entity kind's spec has
-these keys:
+All plugins share one set of kind ids, so start each id with your plugin's id. The kind calls return
+false for an empty or taken id. Unknown spec keys and wrong types log a warning.
+
+### Entity kinds
 
 | Key | Value |
 |---|---|
@@ -225,7 +270,7 @@ these keys:
 | `node(entity) -> Node3D` | Makes its node for the view |
 | `update(entity, node, frame)` | Each picture |
 
-An attachment kind's spec has these keys:
+### Attachment kinds
 
 | Key | Value |
 |---|---|
@@ -235,29 +280,40 @@ An attachment kind's spec has these keys:
 | `hit(sim, attachment, car, owner_car)` | On each tick of a contact |
 | `node`, `update` | As for an entity. The node is drawn at the mount on its car |
 
-In a `hit`, `car` is the car hit and `owner_car` the car that the thing belongs to, -1 for none.
-Unknown keys and wrong types log a warning.
+In a `hit`, `car` is the car hit. `owner_car` is the car that the thing belongs to, -1 for none.
 
-These `sim` calls make and find them:
+### Making and finding them
 
-- `sim.spawn(kind_id, pos, vel := Vector3i.ZERO, extra := {}, owner_car := -1)` returns the new
-  entity. Its keys are `id`, `kind`, `pos`, `vel`, `radius`, `damage`, `ttl`, `once`, `owner` (a
-  car number, -1 for none), `ignore_owner` and `data`. `extra` overrides the kind's defaults or adds
-  keys.
-- `sim.entities()` returns read-only copies of the entities on the track. `sim.despawn(entity_id)`
-  takes one off.
-- `sim.attach(car, kind_id, extra := {})` returns the new attachment, which stays until the race
-  resets. `sim.detach(attachment_id)` takes it off.
-- `sim.mount_point(car, offset)` returns `offset` from the car's middle in world units, turned as
-  the car stands. With `Vector3i.ZERO` it gives the car's place.
+| Call | Does |
+|---|---|
+| `sim.spawn(kind_id, pos, vel := Vector3i.ZERO, extra := {}, owner_car := -1)` | Returns the new entity. `extra` overrides the kind's defaults or adds keys. |
+| `sim.entities()` | Returns read-only copies of the entities on the track. |
+| `sim.despawn(entity_id)` | Takes an entity off. |
+| `sim.attach(car, kind_id, extra := {})` | Returns the new attachment. It stays until the race resets. |
+| `sim.detach(attachment_id)` | Takes an attachment off. |
+| `sim.mount_point(car, offset)` | Returns `offset` from the car's middle in world units, turned as the car stands. With `Vector3i.ZERO`, it gives the car's place. |
+
+An entity has these keys: `id`, `kind`, `pos`, `vel`, `radius`, `damage`, `ttl`, `once`, `owner`
+(a car number, -1 for none), `ignore_owner`, and `data`. An attachment has `id`, `kind`, `mount`,
+`radius`, `damage`, `once`, and `data`.
 
 Positions are in world units, in the original's left-handed axes. The view draws them at
 `(x, y, -z)`.
 
-An entity touches a car when it is within its radius plus the car's bounding radius of the car's
-body. An attachment touches another car when its mount is within that distance of that car. For each
-contact, the kind's `hit` runs, then a `contact` event goes out. Then, if the kind does damage, the
-damage is added to the car and a `damage` event with the total goes out. Last, a `once` thing goes.
+### Contacts
+
+An entity touches a car when the car's body is within the entity's radius plus the car's own
+radius. An attachment touches another car when its mount is within that distance of that car.
+
+For each contact, these steps run in order:
+
+1. The kind's `hit` runs.
+2. A `contact` event goes out.
+3. If the thing does damage, the damage is added to the car, and a `damage` event with the total
+   goes out.
+4. A `once` thing goes.
+
+### Their nodes
 
 A kind's `node` and `update` are view callables, so they may use floats and the scene tree. The game
 makes the node under the race's plugin root the first time the thing is seen. It places the node
@@ -266,35 +322,68 @@ thing. It frees the node when the thing is gone.
 
 ## Reading the race
 
-These `sim` calls read the race and change nothing:
+These `sim` calls read the race and change nothing.
 
-- `sim.tick()`, `sim.fps()`, `sim.replaying()`, and `sim.evaluation_replay()`, which is true while
-  the results screen's View Replay plays. The race's statistics stay as they were then.
-- `sim.car_state(car)` returns a read-only `SimCar` ([below](#simcar)), or null when the car does
-  not exist.
-- `sim.surface_at(pos)` returns the road under a point: `surface` (`TrackMap.ROAD`, `DIRT`, `ICE`,
-  `GRASS` or `WATER`), `height`, `above`, `plane` and `wall`. To put a thing on the road, add your
-  lift to `height`. In race code it also runs the pieces' `point` callables and `track_point`, as
-  the wheels' probes do. A `SimView` runs neither.
-- `sim.body_height(car)` returns the height of the car's body above its wheels' contacts.
-- `sim.path()` returns the track's path pieces. Each has `kind`, its element's name in the
-  original, such as `"loop"`.
-- `sim.guide_points(piece)` returns the computer driver's line through a path piece: its points in
-  order, in the units `surface_at` takes. A point's `y` is -1 where the line gives no height.
-- `sim.element_at(pos)` returns the track element under a point: `kind`, as in `path()`, and
-  `centre`, the x and z of its middle.
+| Call | Returns |
+|---|---|
+| `sim.tick()` | The race tick now |
+| `sim.fps()` | The race's ticks per second |
+| `sim.replaying()` | True while a replay plays |
+| `sim.evaluation_replay()` | True while the results screen's View Replay plays. The race's statistics then stay as they were |
+| `sim.car_state(car)` | A read-only `SimCar` ([below](#simcar)), or null when the car does not exist |
+| `sim.surface_at(pos)` | The road under a point ([below](#the-road-under-a-point)) |
+| `sim.body_height(car)` | The height of the car's body above its wheels' contacts |
+| `sim.path()` | The track's path pieces ([below](#path-pieces)) |
+| `sim.guide_points(piece)` | The computer driver's line through a path piece: its points in order, in the units that `surface_at` takes. A point's `y` is -1 where the line gives no height |
+| `sim.element_at(pos)` | The track element under a point: `kind`, as in `path()`, and `centre`, the x and z of its middle. Empty on open ground |
+
+### The road under a point
+
+`sim.surface_at(pos)` returns these keys. To put a thing on the road, add your lift to `height`.
+
+| Key | Value |
+|---|---|
+| `surface` | `TrackMap.ROAD`, `DIRT`, `ICE`, `GRASS`, or `WATER` |
+| `height` | The height of the ground or road under the point |
+| `above` | The point's height above the road's plane |
+| `plane` | The plane's index |
+| `wall` | The wall's index, `TrackMap.NO_WALL` for none |
+
+In race code, `surface_at` also runs the pieces' `point` callables and `track_point`, as the
+wheels' probes do. A `SimView` runs neither.
+
+### Path pieces
+
+`sim.path()` returns read-only Dictionaries in path order, with these keys.
+
+| Key | Value |
+|---|---|
+| `kind` | Its element's name in the original, such as `"loop"` |
+| `col`, `row` | Its anchor tile, rows counted from the south |
+| `element` | Its element id |
+| `next` | The next path piece, -1 for none |
+| `fork` | The other next path piece at a fork, -1 for none |
+| `tiles` | The tiles it covers, as a `Rect2i` |
+| `centre` | The x and z of its middle |
 
 ## Per-car scales
 
-`sim.set_grip(car, scale, ticks := 0)` scales the grip that the tyres give. 256 is the original's
-grip and 0 is none. With `ticks` above 0, the scale lasts that many racing ticks and then goes back.
-With `ticks` 0, it lasts from now on. The state copies keep it, and a reset puts it back to 256.
+These calls scale a car's grip, engine power, or brakes. 256 is the original's value and 0 is none.
 
-`sim.set_power(car, scale, ticks := 0)` scales the engine's power, also while the rear wheels are
-off the ground. `sim.set_brakes(car, scale, ticks := 0)` scales the brakes. Their scales and timings
-work as the grip's do. A routine wrap's car holds the current scales in `power_scale` and
-`brake_scale`. To scale them for one tick on top of another plugin's scale, wrap `update_car_speed`
-and multiply:
+| Call | Scales |
+|---|---|
+| `sim.set_grip(car, scale, ticks := 0)` | The grip that the tyres give |
+| `sim.set_power(car, scale, ticks := 0)` | The engine's power, also while the rear wheels are off the ground |
+| `sim.set_brakes(car, scale, ticks := 0)` | The brakes |
+
+| `ticks` | The scale lasts |
+|---|---|
+| Above 0 | That many racing ticks. Then the lasting scale comes back |
+| 0 | From now on. While a timed scale runs, the new lasting scale waits until the timed one ends |
+
+The state copies keep the scales, and a reset puts them back to 256. A routine wrap's car holds the
+current scales in `grip_scale`, `power_scale`, and `brake_scale`. To scale one for one tick on top of
+another plugin's scale, wrap `update_car_speed` and multiply:
 
 ```gdscript
 # game/plugins/analog_controls/main.gd
@@ -305,34 +394,40 @@ To make a car skid, lower its grip, so that it slides when it turns. Do not fake
 race example sets every car's grip from its Grip option.
 
 `sim.set_automatic(car, on)`, called in `sim_reset`, makes the car's gearbox automatic or manual
-until the race resets. Outside `sim_reset` it refuses, because a rewind would not undo it.
+until the race resets. Outside `sim_reset`, the call refuses, because a rewind would not undo the change.
 
 ## SimCar
 
 `sim.car_state(car)` gives a new read-only view of the car each call. Its members have the names of
 the `CarSim` members that they read, such as `speed`, `currpm`, `current_gear`, `on_ground`,
-`crash_state` and `penalty` ([stunts-plugin.md](stunts-plugin.md) lists them all). A write warns and
-changes nothing. `position` is the drawn place, with z less `CarSim.Z_OFFSET`, and `body` is in
-1/64 units. `path_piece()` gives the last path piece reached, and `lap()` the start line crossings
-so far, 0 on the first lap. `guide_target()` gives the guide point that the car steers for:
-`piece`, `step` (its place in `guide_points(piece)`) and `point`. `waits_respawn()` is true while
-the car waits after a crash for a respawn, which `sim.set_respawns` turns on.
+`crash_state`, and `penalty`. [stunts-plugin.md](stunts-plugin.md) lists them all. A write warns and
+changes nothing.
+
+| Member | Value |
+|---|---|
+| `position` | The drawn place, with z less `CarSim.Z_OFFSET` |
+| `body` | The body's place in 1/64 units |
+| `path_piece()` | The last path piece reached. `TrackGuide.NONE` for the computer driver |
+| `lap()` | The start line crossings so far, 0 on the first lap |
+| `guide_target()` | The guide point that the car steers for: `piece`, `step` (its place in `guide_points(piece)`), and `point`. Empty before the first |
+| `waits_respawn()` | True while the car waits after a crash for a respawn, which `sim.set_respawns` turns on |
 
 ## The steering step
 
-`car.steer_pull(steer_input)` gives the step that the wheel takes in one tick towards the pressed
-side (`steer_input` 1 right, 2 left). It is four times as big while the wheel is on the other side
-of the centre. `car.steer_clamp(step)` limits a step to the most that the wheel moves in one tick at
-the race's frame rate. `upd_statef20_from_steer_input` takes its step with these two. A plugin that
-steers by other means, such as a stick, wraps that routine and takes the same steps
-(`game/plugins/analog_controls/`).
+| Call | Returns |
+|---|---|
+| `car.steer_pull(steer_input)` | The step that the wheel takes in one tick towards the pressed side. `steer_input` is 1 for right and 2 for left. The step is four times as big while the wheel is on the other side of the centre |
+| `car.steer_clamp(step)` | The step, limited to the most that the wheel moves in one tick at the race's tick rate |
+
+`upd_statef20_from_steer_input` takes its step with these two. A plugin that steers by other means,
+such as a stick, wraps that routine and takes the same steps (`game/plugins/analog_controls/`).
 
 ## Events
 
 After each tick, the `sim_event` hook gets each of the tick's events as a read-only Dictionary. It
-gets no `sim`. Each event has `kind`, `car` (0 the player, 1 the opponent, -1 none) and `tick`,
-plus the keys of its kind. The kinds are `crash`, `finish`, `wall`, `landing`, `opponent_near`,
-`penalty`, `piece`, `contact` and `damage` ([hooks.md](hooks.md#sim-events)).
+gets no `sim`. Each event has `kind`, `car` (0 the player, 1 the opponent, -1 none), and `tick`, plus
+the keys of its kind. The kinds are `crash`, `finish`, `wall`, `landing`, `opponent_near`,
+`penalty`, `piece`, `contact`, and `damage` ([hooks.md](hooks.md#sim-events)).
 
 Events only notify. The race is the same with or without listeners, so a plugin that only joins
 `sim_event` is not a race plugin.
@@ -342,7 +437,7 @@ Events only notify. The race is the same with or without listeners, so a plugin 
 A plugin action that changes the race must reach it through the recorded bits, never through the
 keys. Then a replay plays it back. Each tick, the race records the plugin actions held at that time.
 `sim.held(action_id)` tells whether one of your actions was held in this tick. While a replay plays,
-it gives the replay's recorded bits.
+`sim.held` reads the replay's recorded bits.
 
 ```gdscript
 # docs/plugin_examples/race/main.gd
@@ -374,44 +469,59 @@ func _opponent_input(sim: SimView) -> int:
 ```
 
 The opponent menu then has an entry after the six drivers ([menus.md](menus.md)). When the player
-picks it, the race's opponent car is `human`. In place of `opponent_op`, that car runs `player_op`
-with the player's rules: its own guide, penalties, finish check, grip and brakes.
+picks it, the race's opponent car is `human`. That car runs `player_op` in place of `opponent_op`,
+with the player's rules: its own guide, penalties, finish check, grip, and brakes.
 
-Its input is the byte that `fn(sim)` returns each racing tick: 1 accelerate, 2 brake, 4 right,
-8 left, 0x10 shift up and 0x20 shift down. `fn` gets a `SimView`, which reads the race and changes
-nothing. Build the byte from `sim.held`, as the game builds the player's input from keys.
+One plugin drives the opponent at a time. The call returns false while another plugin has it.
+`Callable()` lets go. A driver that the player picks from the six is the computer, as in the original.
 
-The entry has these keys:
+The race is over when both cars have ended. While the second player's car still drives, the
+sound keeps playing after the player's car ends.
+
+### Its input byte
+
+Each racing tick, `fn(sim)` returns the car's input byte. `fn` gets a `SimView`, which reads the
+race and changes nothing. Build the byte from `sim.held`, as the game builds the player's input from
+keys.
+
+| Bit | Input |
+|---|---|
+| 1 | Accelerate |
+| 2 | Brake |
+| 4 | Right |
+| 8 | Left |
+| 0x10 | Shift up |
+| 0x20 | Shift down |
+
+### Its menu entry
 
 | Key | Value |
 |---|---|
-| `text` | Its description, with `]` between lines |
+| `text` | Its description, with `]` at the end of each line |
 | `stand_in` | The driver 1 to 6 that a `.RPL` names in its place. Default 1 |
 | `starts_race` | Its input starts a waiting race, as the player's does. Default false |
 | `heard_as_player` | Its car is heard from the player's position. Default false |
 | `starts_swapped` | Its car and the player's car swap start places. The start truck moves to the player's side. Default false |
 | `picture` | Draws the entry's picture in place of the stand-in's ([menus.md](menus.md)) |
 
-One plugin drives the opponent at a time. The call returns false while another plugin has it, and
-`Callable()` lets go. A driver picked from the six races as the computer, as in the original. The
-race is over when both cars have ended. The sound keeps playing after the player's car ends while
-the second player's car still drives.
-
 ## Respawning a car
 
-`sim.respawn_point(car)` returns where the car is now: its position, heading and path progress. Keep
-these points while the car drives. `sim.respawn(car, point)` later puts the car back at one of
-them, standing still. The call undoes the car's crash and the race end that the crash started. The
-penalty, damage, plugin data and scales stay. The call returns false when the race is over or the
-car has finished.
+| Call | Does |
+|---|---|
+| `sim.respawn_point(car)` | Returns where the car is now: its position, heading, and path progress |
+| `sim.respawn(car, point)` | Puts the car back at a point, standing still. It undoes the car's crash and the race end that the crash started. The call returns false when the race is over or the car has finished |
+| `sim.set_respawns(car, true)` | Makes the car wait after a crash for a respawn, until the race resets. The call refuses outside `sim_reset` |
 
-A player's crash ends the race after 4 seconds. To keep the race going, call
-`sim.set_respawns(car, true)` in `sim_reset`; it refuses anywhere else. The car then waits after a crash for a respawn,
-holding the race's end, until the race resets. The race waits for the player's car and a second
-player's car while they are crashed or in water. It never waits for the computer driver's car. A
-car waits while its `respawns` is set and its `crash_state` is 1 or 2, as `waits_respawn()` tells.
-Then call `sim.respawn` from
-a race hook:
+Keep respawn points while the car drives. Keep them in `sim.data_of(car)`, so that the state copies
+keep them. Take a point only while the car is on the ground and not crashed. A respawn keeps the
+car's penalty, damage, plugin data, and scales.
+
+A player's crash ends the race after 4 seconds. A car with `set_respawns` instead holds the race's
+end while it waits. It waits while its `crash_state` is 1 (crashed) or 2 (in water), as
+`waits_respawn()` tells. The race waits for the player's car and for a second player's car. It never
+waits for the computer driver's car. Put back every car that waits, or the race does not end.
+
+Call `sim.respawn` from a race hook:
 
 ```gdscript
 func _sim_before_player(sim: SimApi) -> void:
@@ -420,28 +530,30 @@ func _sim_before_player(sim: SimApi) -> void:
 		if car == null:  # the player races alone
 			continue
 		var own := sim.data_of(number)
-		var waits := car.respawns and car.crash_state in [1, 2]
-		own["down"] = int(own.get("down", 0)) + 1 if waits else 0
+		own["down"] = int(own.get("down", 0)) + 1 if car.waits_respawn() else 0
 		if own.has("point") and own["down"] >= 3 * sim.fps():
 			sim.respawn(number, own["point"])
 ```
 
-Keep the points in `sim.data_of(car)`, so that the state copies keep them. Take a point only while
-the car is on the ground and not crashed. `game/plugins/respawner/` builds its own points from the
-guide point that the car last passed on each path piece, read with `car.guide_target()` and
-`sim.guide_points`. It respawns a crashed car 3 pieces back. The computer driver's car respawns the
-same way. Put back every car that waits. Declare the `respawn` feature in `requires`.
+`game/plugins/respawner/` builds its points from the guide point that the car last passed on each
+path piece. It reads them with `car.guide_target()` and `sim.guide_points`. After 3 seconds, it
+respawns a crashed car 3 pieces back. That includes the computer driver's car.
 
-## car_data and track_point
+## The car_data filter
 
-`car_data` (filter, `func _car_data(data: CarData, car_id: String, role: String) -> CarData`) gets a
-race's car values as loaded, before any tick and with no `sim`. `role` is "player" or "opponent". A
-filter that changes the values makes its plugin a race plugin. Joining the hook alone does not, so
-it is not marked **sim** in [hooks.md](hooks.md). A filter that only reads the values keeps the
-race's high scores.
+`car_data` is a filter: `func _car_data(data: CarData, car_id: String, role: String) -> CarData`. It
+gets a race's car values as loaded, before any tick and with no `sim`. `role` is "player" or
+"opponent".
 
-`track_point` (call, race hook) gets each `build_track_object` result for a probed point. The result
-is a `TrackMap.Hit` with the surface, the plane and the walls, and the hook can change it in place:
+A filter that changes the values makes its plugin a race plugin. Joining the hook alone does not, so
+[hooks.md](hooks.md) does not mark it **sim**. A filter that only reads the values keeps the race's
+high scores.
+
+## The track_point hook
+
+`track_point` is a race hook. It gets each `build_track_object` result for a probed point. The
+result is a `TrackMap.Hit` with the surface, the plane, and the walls. The hook can change it in
+place:
 
 ```gdscript
 func _track_point(_sim: SimApi, hit: TrackMap.Hit, _pos: Vector3i, _prev: Vector3i) -> void:
@@ -453,6 +565,6 @@ To change the track only on some tiles, add a track piece instead ([track-pieces
 
 ## Sound from the race
 
-Race code makes no sound. Send a plugin's sound events with `sound.emit` from a view hook or from a
+Race code makes no sound. Send a plugin's sound events with `sound.emit` from view code or from a
 `sim_event` listener ([sound.md](sound.md)). The original's sound events of each tick reach plugin
 listeners after the tick.

@@ -1,23 +1,320 @@
-# File formats (verified)
+# File formats
 
-- Packed files (`.P3S`, `.PVS`, `.PRE`): first byte bit 7 set means multi-pass (low bits = pass count, 4-byte header, then passes); each pass starts with type 1 (RLE) or 2 (variable-length codes) plus a 3-byte size; a size over 640 KB (0xA0000), more than the original could allocate, is refused, and so is a file whose passes together state over 1.25 MB, the size of two full passes. A file is also refused when its sequence stages read and write over 2.5 MB in all, so a file with three or more passes, or a `PackLayout` file over 640 KB, can be refused. `PackLayout` applies the same limits. `Pack.unpack` in `game/sim/pack.gd`. Some `.RES` files are not packed; `ResFile.load_file` falls back to raw.
-- Resource archive: u32 size, u16 count, count 4-char ids, count u32 offsets, data after `6 + count*8`. Text resources are looked up as `textresprefix` 'e' + the 3-letter id (`epre`, `ewww`, `epen` in GAME.PRE).
-- Shape chunk: 4-byte header (verts, prims, paints, reserved), s16 vertices, two culling tables of 4 bytes per primitive, then primitives (type, flags, per-paint material bytes, vertex indices).
-- Shape material bytes are NOT palette indices: they go through `material_color_list` (129 words in `dseg.asm`, generated into `game/sim/material_colors.gd`; `ShapeMesh.material_color`). E.g. road paints 19/25/28 -> palette 28/200/112 = dark gray / brown dirt / pale ice. Materials 16 and 17 are the ground and sky colors (palette 108 and 116). `material_pattern_list` marks dithered materials (1) with a 4x4 pixel mask in `material_pattern2_list`.
-- Car `.H3D` (Chocolate Stunts' high resolution car shapes, beside `ST<id>.P3S`): "H3D\0", version u16 (2 or 3), count u16, in version 3 a scale numerator and denominator u16, then count entries of name[4] (`car0`-`car2`), offset u32, length u32 (`StuntsData.load_h3d_shape`).
-- H3D entry (one shape of the `.H3D` above, `StuntsShape.parse_h3d`): u16 verts, prims, paints and fraction bits; s16 vertex triples, the first 32 whole numbers (vertices 8-31 are replaced by the 3SH shape's wheels), the rest divided by 2^fraction bits; the two culling tables; primitives as in a shape chunk, their indices u16 when there are more than 255 vertices. Every vertex is scaled about the ground plane (x and z about 0, y about -6 for racing shapes, 0 for car0).
-- Windscreen cracks (GAME.PRE, `WindscreenCrack`): `crak` holds 8-byte records (s16 x1, y1, x2, y2 in the 320x200 picture); `cinf` a s16 count, then per stage how many records show. Only the first 1024 records are read.
-- EGA 2D shapes (`.PES`, `StuntsSprite.parse_ega`): the SHAPE2D header with the width in bytes, then up to four bit planes of width x height bytes, eight pixels to a byte, most significant first. With byte 15's high nibble clear, the planes whose bit is set in byte 14's high nibble are stored column by column. Each pixel starts at byte 13's high nibble and is OR-ed with the low nibble of bytes 12-15 (one per plane, the first 0 ends them) where its plane's bit is set, then mapped through the screen's palette map.
-- Fonts `.FNT` (FONTDEF, FONTN, FONTLED; `GameFont`): raw bytes. Header words: 0 foreground colour, 2 background colour (unused when drawing), 8 x, 0xA y, 0xC bytes per glyph row, 0xE glyph height, 0x10 character width, 0x14 non-zero for proportional (each glyph then starts with its width byte). At 0x16: 256 word offsets of the glyphs (0 for none). A glyph row is bytes-per-row bytes of bits, most significant first. A font with over 200 rows, or a glyph row over 40 bytes, is refused.
-- Palette: chunk `!pal` in `SDMAIN.PVS`, 16 header bytes then 256 x 6-bit RGB (the game loads exactly this for play).
-- 2D sprites (SHAPE2D): 16 header bytes, then palette indices; 0xFF is transparent. If byte 15's high nibble is 0, byte 14's high nibble 1 stores the pixels column by column, 2 as two interlaced halves of columns, and 3 as row pairs (`file_unflip_shape2d`). A sprite shorter than its header says is padded with zero bytes; one under 16 bytes, or over 1048576 pixels, is refused. SDGAME2 holds ex01-ex03 (explosion), left, righ (turn arrows).
-- Track `.TRK` (1802 bytes): 900 item bytes, 1 skybox byte, 900 terrain bytes, then 1 last byte kept as it is. The original's world is left-handed: +X east, +Y up, +Z north. Item file row i is at Z = i * 1024 + 512 and terrain file row j at Z = (29 - j) * 1024 + 512, so the two grids run in opposite directions (the original's `tile_south` counts from the north). Multi-tile items cover the tile to the east and the next lower row (fillers 0xFD/FE/FF point back to the anchor) and are centered on the shared corner. In the view code a tile's row is Z >> 10, the item file row.
-- Item byte indexes `TrackObjects.TABLE` (shape name, rotation where 1024 = full turn, overlay element, paint job, tile span, physical model). One tile is 1024 shape units. Overlay indexes at or past 215 address `TrackObjects.TERRAIN[index - 215]`; e.g. `elsp` elements carry a `goup` slope overlay.
-- Terrain: byte indexes `TrackObjects.TERRAIN` (0 flat, 1 lake, 2-5 coast, 6 elevated plateau, 7-10 slopes, 11-14 outer corners, 15-18 inner corners). Plateau height is 450 units; elements on terrain 6 sit on `high` blocks, one per tile. Every element on slope terrain 7-10 is drawn as what the original's `subst_hillroad_track` (run in `BtoVm`) makes of it (a road its hill road, a ramp or elevated road the slope's version), with no terrain under it (update_frame, `TrackScenery._build_items`).
-- Godot is right-handed, so everything drawn is converted: position and shape vertices (x, y, -z), element rotation `-TAU * rot / 1024` about Y, car `Y(-heading) X(pitch) Z(-roll)`. The simulation stays in the original's coordinates (`position.z` = Z - 30720). Skipping this conversion mirrors the whole game. Tile (col, row) sits at Godot z = -(row + 0.5) * tile.
+This page lists the byte layout of each file the game reads. The original's layouts are checked against its code. Offsets are in bytes from the start of the file or record. Numbers are little-endian. A `u16` is an unsigned 16-bit number, and an `s16` is a signed one.
 
-- Replay `.RPL`: the 26-byte GAMEINFO (car id, paint, gearbox, opponent, its car, paint and gearbox, track name, framespersec, game_recordedframes), the track's 1802 bytes, then one input byte per tick (`ReplayFile`). framespersec is read as the original does, its low byte sign-extended; a replay with one below 2 is refused.
-- Replay sidecar `.RPX` (not in the original): beside an `.RPL` made with sim or track plugins on, the same name (`rpx` for a lower-case `rpl`); none for a vanilla replay. Written as a Godot ConfigFile: Read by `SidecarText`, never ConfigFile (whose parser builds objects): only ConfigFile.save's text for null, bools, numbers, strings, PackedStringArray of strings, and arrays or string-keyed dictionaries of those, at most two deep; a comment or any other constructor makes the file unreadable. A comma before the closing `]` or `}` of an array or dictionary, or before the `)` of a PackedStringArray, is read, as ConfigFile reads it. A NUL byte makes the file unreadable, with a clear message. An escaped surrogate pair (as Python writes a character past U+FFFF) is read; a lone one is refused. A file over 8 MB, not valid UTF-8, an integer over 64 bits or over 100000 sections, keys and values is unreadable too. So is a sidecar naming more than 63 actions or one twice. `[sidecar]` format (2 with option sections, else 1; both read), frames; `[plugins]` id = "version" (" failed" after it, for one that had failed) for each sim or track plugin the race ran with (`TrackView.race_plugins`); `[actions]` names (the recorded plugin actions, by bit: `InputRouter.plugin_actions`, cosmetic ones left out; a tick value's bits as `<name>#<bit>`, low bit first, `InputRouter.add_tick_value`); `[ticks]` count and bits (base64 of the zlib-compressed little-endian int64 per tick, read by `Inflate`, which allows one block per 4096 bytes of output, plus four; a stream that is damaged or not exactly `count` ticks makes the replay refused); `[options.<id>]` key = value for each option of those plugins (the track's pieces' included) that changes the race (`PluginInfo.affects_race`; `PluginHost.option_values_of`), which stand in for the settings while the replay plays; `[track]` versions and tiles as a `.TRX`'s, for a track with plugin pieces (its options are the `[options.<id>]` of those plugins); `[race]` human_opponent = true (any other type refuses the replay) when the opponent menu's second player drove the opponent's car (`Race.human_opponent`; the `.RPL` names its stand-in driver). A replay is refused (`ReplayFile.plugin_problem`) when it names a plugin that is not running in that version and state, when a sim or track plugin is running that it does not name (so a vanilla replay with one on), when its `[track]` places a piece its plugin does not have or a recorded option value is not one the option takes, names no race option, is for a plugin that changes no race now (a setting turned off since: "Set <label> to <value>" for each recorded value the settings lack), or is missing for a race option of a plugin it names (`PluginHost.race_option_problem`; all such lines together), or when its sidecar cannot be read or has another format.
-- Track sidecar `.TRX` (not in the original): beside a `.TRK` with plugin pieces, the same name (`trx` for a lower-case `trk`); none for a vanilla track, and a `.TRK` without one is read exactly as the original. Written as a Godot ConfigFile, read as the `.RPX` is (trailing commas and the NUL refusal included): `[trx]` format (2 with option sections, else 1; both read); `[plugins]` versions (a Dictionary, plugin id -> version); `[pieces]` tiles (an Array of {plugin, piece, col, row}: the piece's anchor tile, file order, row 0 the southmost); `[options.<id>]` key = value for each option of those plugins that changes the race, as the `.RPX` has them (the settings' values when the editor saved the track), which stand in for the settings in a race on it. The `.TRK` holds each piece's stand-in (`TrackRegistry`); a piece whose anchor no longer holds its stand-in is left out. A track is refused (`TrackRegistry.problem`) when its sidecar names a plugin not running at that version, a piece it does not have or a race option value the `.RPX`'s rules refuse (`PluginHost.race_option_problem`), or cannot be read or has another format.
-- High scores `.HIG` (beside the track): 7 entries of 0x34 bytes: name at 0, car at 0x11, a byte at 0x29 (1: the opponent won, shown in brackets), the opponent at 0x2A, the time in 20ths of a second (u16) at 0x32, 0xFFFF for none. Written in the order shown (`HighScores`, `highscore_write_a`/`_b`).
-- Settings `user://settings.cfg` (not in the original, which keeps nothing; `GameSettings`): a Godot ConfigFile, written on every change and read at launch without building Objects (`SettingsText`), so a value of another type or out of range gives its default. String escapes (`\n`, `\u0041`, `\U01F600`, a surrogate pair written with `\u` or `\U` halves) and trailing commas before `]` or `}`, and before the `)` of a PackedStringArray only, are kept. `[sound]` music, effects (1 on, 0 off: audioflag2, audioflag6), card (`ad`, `mt` or a plugin's sound card id); `[window]` mode (`maximized`, the default, `windowed` with size, or `fullscreen`), size (Vector2i); `[graphics]` fps_counter (1 on, 0 off, the default); `[input]` action = the keys bound to it (an action not listed has its defaults); `[controllers]` bindings, rumble, rumble_off (the rumble kinds switched off), lights; `[plugins]` plugin id = true or false (a plugin not listed is off, unless it is one of the game's own or in the `--plugins-dir` folder: then it takes its `default_on`); `[warnings]` outside_plugins = true once the player took the warning before switching on a plugin from outside the game; `[plugin.<id>]` that plugin's own options. Plugin options may hold any built-in type (vectors, colours, packed arrays, StringName and the like, and Arrays and Dictionaries of them, with their type kept), nested up to 64 deep. A NodePath with an empty name between colons is dropped alone. A value is kept only when building it and writing it back gives its own text (spacing apart); one that is an Object, Resource, Callable or unreadable, a typed Array or Dictionary with an element of another type, nested deeper, followed by other text on its line, or that the engine would change, is dropped alone, with a warning, and the next key still reads (quoted keys included). The same goes for a value that never closes (a string or bracket), and for any line that is neither a section header nor a key and `=`: reading resumes at the next line that opens a section or holds a key and `=`, and a value counts only when its closing text ends its line. A value of over 500000 elements and numbers is dropped alone; a file over 8 MB is unreadable, and one that takes more work than about a second (millions of lines or parts) keeps the keys read before that point. Bytes that are not valid UTF-8 read as a stand-in character (a U+FFFD in valid text is kept), and only an entry whose key or value holds one is dropped (a section name holding one drops its keys); a file with over 100000 such sequences, or one that holds an invalid sequence and all six of U+10FFFF, U+10FFFE and U+FDD0 to U+FDD3 as valid text, is unreadable. A missing file gives the defaults; an unreadable file (over 8 MB, too much invalid UTF-8, or the six characters above beside an invalid sequence) is renamed to `settings.cfg.bad` (`.bad.1`, ... when taken) and never written over, and nothing is saved that launch when it cannot be renamed.
+This page does not list the limits that make the game refuse a file. Each parser keeps them as named constants, and the section for each format names its parser.
+
+## Coordinates
+
+The simulation uses the original's left-handed world. +X is east, +Y is up, and +Z is north. One tile is 1024 units. The simulation's `position.z` is Z minus 30720.
+
+Godot is right-handed, so the game converts everything it draws:
+
+| Value | Conversion |
+| --- | --- |
+| Position and shape vertices | (x, y, -z) |
+| Element rotation | `-TAU * rot / 1024` about Y |
+| Car | `Y(-heading) X(pitch) Z(-roll)` |
+| Tile (col, row) | Godot z = -(row + 0.5) * tile |
+
+Without this conversion, the whole game is drawn mirrored.
+
+## Original files
+
+### Packed files
+
+The `.P3S`, `.PVS`, `.PES`, and `.PRE` files are packed. `Pack.unpack` in `game/sim/pack.gd` reads them.
+
+When bit 7 of byte 0 is set, the file has several passes. The low bits of byte 0 give the pass count. A 4-byte header comes first, then the passes. When bit 7 is clear, the file is one pass.
+
+Each pass starts with this header:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | Type: 1 is RLE, 2 is variable-length codes |
+| 1 | 3 | Unpacked size |
+
+The `.RES` files are not packed. `ResFile` reads a file as it is when its first four bytes give its own size.
+
+### Resource archive
+
+`ResFile` reads it.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | Size of the whole archive |
+| 4 | 2 | Resource count |
+| 6 | 4 per resource | Ids, four characters each |
+| 6 + count * 4 | 4 per resource | Offsets, u32 |
+| 6 + count * 8 | | Resource data |
+
+Each offset counts from the start of the resource data. A resource ends where the next higher offset starts.
+
+A text resource's id is `textresprefix`, which is 'e', followed by a three-letter id. For example, GAME.PRE holds `epre`, `ewww`, and `epen`, three texts that the race shows.
+
+### Palette
+
+The palette is the chunk `!pal` in `SDMAIN.PVS`. It has 16 header bytes, then 256 colors. Each color is three 6-bit values: red, green, and blue. The menus and the race both use this palette.
+
+### Shape chunk
+
+`StuntsShape.parse` reads one.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | Vertex count |
+| 1 | 1 | Primitive count |
+| 2 | 1 | Paint count |
+| 3 | 1 | Reserved |
+| 4 | 6 per vertex | Vertices, three s16 each |
+| next | 4 per primitive | First culling table |
+| next | 4 per primitive | Second culling table |
+| next | | Primitives |
+
+Each primitive has a type byte and a flags byte. Then it has one material byte per paint, and then its vertex indices.
+
+A material byte is not a palette index. It indexes `material_color_list`, a list of 129 words in `dseg.asm` that gives the palette index. `game/sim/material_colors.gd` holds the list, and `ShapeMesh.material_color` reads it. For example, the road's paints 19, 25, and 28 give palette entries 28, 200, and 112: gray asphalt, brown dirt, and pale ice. Material 16 is the ground color, palette 108. Material 17 is the sky color, palette 116.
+
+`material_pattern_list` marks each dithered material with a 1. Its 4x4 pixel mask is in `material_pattern2_list`.
+
+### 2D shape (SHAPE2D)
+
+`StuntsSprite.parse` reads one.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 2 | Width |
+| 2 | 2 | Height |
+| 4 | 2 | Anchor x, s16 |
+| 6 | 2 | Anchor y, s16 |
+| 8 | 2 | Position x |
+| 10 | 2 | Position y |
+| 12 | 4 | Flags |
+| 16 | | Pixels, one palette index each |
+
+Palette index 0xFF is transparent. When the high nibble of byte 15 is 0, the high nibble of byte 14 gives the pixel order. The original's `file_unflip_shape2d` puts the pixels back in rows:
+
+| Byte 14 high nibble | Pixel order |
+| --- | --- |
+| 1 | Column by column |
+| 2 | Column by column, each column's even rows first and then its odd rows |
+| 3 | Row pairs |
+
+A shape shorter than its header states is padded with zero bytes. SDGAME2 holds `ex01` to `ex03`, the explosion, and `left` and `righ`, the turn arrows.
+
+### EGA 2D shape (`.PES`)
+
+`StuntsSprite.parse_ega` reads one. It has the SHAPE2D header, but the width is in bytes. Up to four bit planes of width times height bytes follow. Each byte holds eight pixels, the most significant bit first.
+
+When the high nibble of byte 15 is clear, the planes whose bit is set in the high nibble of byte 14 are stored column by column.
+
+Each pixel's value starts as the high nibble of byte 13. Bytes 12 to 15 belong to one plane each. The first of these bytes whose low nibble is 0 ends the list. When the pixel's bit in a plane is set, its value is ORed with the low nibble of that plane's byte. The screen's palette map then turns the value into a color.
+
+### Font (`.FNT`)
+
+FONTDEF, FONTN, and FONTLED are fonts. `GameFont` reads them as raw bytes. The original keeps the font's header in memory and uses some of its fields as working values while it draws.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 2 | Foreground color |
+| 2 | 2 | Background color. The original's `sub_345BC` fills each clear bit with it. |
+| 4 | 2 | x where a new line starts |
+| 8 | 2 | x position. The drawing routines set it and move it along. |
+| 0xA | 2 | y position. The drawing routines set it. |
+| 0xC | 1 | Bytes per glyph row |
+| 0xE | 2 | Glyph height |
+| 0x10 | 2 | Character width |
+| 0x12 | 2 | Line spacing, added to y at a new line |
+| 0x14 | 1 | Not zero for a proportional font |
+| 0x16 | 2 per glyph | 256 glyph offsets, 0 for no glyph |
+
+The original's `font_set_unk` writes both colors in memory. A carriage return or a line feed starts a new line.
+
+A glyph row holds one bit per pixel, the most significant bit first. In a fixed-width font, the byte at 0xC gives each row's length in bytes. In a proportional font, each glyph starts with a byte that holds its width in pixels. Each of its rows is that width divided by 8, rounded up, in bytes.
+
+### Windscreen cracks
+
+GAME.PRE holds the cracks that `WindscreenCrack` draws.
+
+| Resource | Contents |
+| --- | --- |
+| `crak` | 8-byte records. Each record is four s16 values, x1, y1, x2, and y2, in the 320x200 picture. |
+| `cinf` | An s16 stage count. Then one s16 per stage: the stage shows that many records from the start of `crak`. |
+
+### Track (`.TRK`)
+
+A track is 1802 bytes. `Track` reads it.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 900 | Items, 30 rows of 30 |
+| 900 | 1 | Skybox |
+| 901 | 900 | Terrain, 30 rows of 30 |
+| 1801 | 1 | Last byte, kept as it is |
+
+The two grids run in opposite directions. Item row i is at Z = i * 1024 + 512. Terrain row j is at Z = (29 - j) * 1024 + 512, because the original's `tile_south` counts from the north. In the view code, a tile's row is Z >> 10, which is the item row.
+
+#### Items
+
+An item byte indexes `TrackObjects.TABLE`. Each entry holds the shape name, the rotation, the overlay element, the paint job, the tile span, and the physical model. A rotation of 1024 is a full turn. An overlay index of 215 or more addresses `TrackObjects.TERRAIN[index - 215]`. For example, some `elsp` elements carry a `goup` slope overlay.
+
+The tile span says whether an item also covers the tile to the east, the tile to the south, or both. The item is centered on the corner its tiles share. The other tiles hold filler bytes that point back to the anchor tile:
+
+| Filler byte | Anchor tile |
+| --- | --- |
+| 0xFD | West and north |
+| 0xFE | North |
+| 0xFF | West |
+
+#### Terrain
+
+A terrain byte indexes `TrackObjects.TERRAIN`:
+
+| Value | Terrain |
+| --- | --- |
+| 0 | Flat |
+| 1 | Lake |
+| 2 to 5 | Coast |
+| 6 | Plateau |
+| 7 to 10 | Slopes |
+| 11 to 14 | Outer corners |
+| 15 to 18 | Inner corners |
+
+The plateau is 450 units high. Each element on terrain 6 sits on a `high` block, one per tile.
+
+On slope terrain 7 to 10, each element is drawn as the original's `subst_hillroad_track` changes it. A road becomes its hill road, `rdup`. A ramp, a bridge, or a solid ramp becomes `elsp`, the slope's version. Any other element becomes element 0. The game draws no terrain under an element on a slope. `BtoVm` runs `subst_hillroad_track`, and `TrackScenery._build_items` draws the result.
+
+### High scores (`.HIG`)
+
+The high score file is beside the track. It holds 7 entries of 0x34 bytes, in the order the game shows them. `HighScores` reads and writes it, as the original's `highscore_write_a` and `highscore_write_b` do.
+
+| Offset | Field |
+| --- | --- |
+| 0 | Name |
+| 0x11 | Car |
+| 0x29 | 1 when the opponent won, which the list shows in brackets |
+| 0x2A | Opponent |
+| 0x32 | Time in 20ths of a second, u16. 0xFFFF is no time. |
+
+### Replay (`.RPL`)
+
+`ReplayFile` reads it.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | Car id |
+| 4 | 1 | Paint |
+| 5 | 1 | Gearbox |
+| 6 | 1 | Opponent |
+| 7 | 4 | Opponent's car id |
+| 11 | 1 | Opponent's paint |
+| 12 | 1 | Opponent's gearbox |
+| 13 | 9 | Track name |
+| 0x16 | 2 | `framespersec` |
+| 0x18 | 2 | `game_recordedframes`, the tick count |
+| 0x1A | 1802 | The track, as in a `.TRK` |
+| 0x724 | 1 per tick | Input |
+
+These first 26 bytes are the original's GAMEINFO. The game reads `framespersec` as the original does. It takes the low byte and sign-extends it.
+
+### Car mesh (`.H3D`)
+
+Chocolate Stunts' high-resolution car shapes are in an `.H3D` file beside `ST<id>.P3S`. `StuntsData.load_h3d_shape` reads it.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | "H3D" and a zero byte |
+| 4 | 2 | Version, 2 or 3 |
+| 6 | 2 | Entry count |
+| 8 | 4 | Version 3 only: scale numerator and denominator, u16 each |
+| 8 or 12 | 12 per entry | Entries |
+
+Each entry has a four-character name, `car0` to `car2`, then a u32 offset and a u32 length.
+
+`StuntsShape.parse_h3d` reads one entry:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 2 | Vertex count |
+| 2 | 2 | Primitive count |
+| 4 | 2 | Paint count |
+| 6 | 2 | Fraction bits |
+| 8 | 6 per vertex | Vertices, three s16 each |
+| next | | Two culling tables and primitives, as in a shape chunk |
+
+The first 32 vertices are whole numbers. The wheels of the classic shape in `ST<id>.P3S` replace vertices 8 to 31. The other vertices are divided by 2 to the power of the fraction bits. A primitive's vertex indices are u16 when there are more than 255 vertices.
+
+In version 3, every vertex is scaled by the numerator over the denominator. X and z are scaled about 0. Y is scaled about -6 for the racing shapes and about 0 for `car0`.
+
+## Files the game adds
+
+### Shared sidecar rules
+
+The `.TRX` and `.RPX` sidecars are text in the format that Godot's `ConfigFile.save` writes. `SidecarText` reads them without `ConfigFile`, so it reads only the values the game writes:
+
+- null, bools, numbers, and strings
+- a PackedStringArray of strings
+- arrays and string-keyed dictionaries of these, at most two levels deep
+
+A comma before a closing `]`, `}`, or the `)` of a PackedStringArray is read, as `ConfigFile` reads it. A comment or any other constructor makes the file unreadable.
+
+Each sidecar has the name of its track or replay. Its extension is upper case when the original file's extension is upper case, and lower case otherwise.
+
+### Track sidecar (`.TRX`)
+
+A track with plugin pieces has a `.TRX`. A vanilla track has none, and the game reads a `.TRK` without one exactly as the original does.
+
+The `.TRK` holds each piece's original stand-in. `Track` reads the sidecar. `PieceMap` leaves out a piece whose anchor tile no longer holds its stand-in. `TrackRegistry.problem` says when a track is refused.
+
+| Section | Key | Value |
+| --- | --- | --- |
+| `[trx]` | format | 2 with option sections, else 1. The game reads both. |
+| `[plugins]` | versions | A Dictionary of plugin id to version |
+| `[pieces]` | tiles | An Array of {plugin, piece, col, row}. The tile is the piece's anchor. Rows are in file order, and row 0 is the southmost. |
+| `[options.<id>]` | each option | The value of each option of that plugin that changes the race |
+
+The option values are the settings when the editor saved the track. In a race on that track, they replace the player's settings for those plugins.
+
+### Replay sidecar (`.RPX`)
+
+A replay made with sim or track plugins on has an `.RPX` beside its `.RPL`. A vanilla replay has none. `ReplayFile.plugin_problem` says when a replay is refused.
+
+| Section | Key | Value |
+| --- | --- | --- |
+| `[sidecar]` | format | 2 with option sections, else 1. The game reads both. |
+| `[sidecar]` | frames | The tick count |
+| `[plugins]` | plugin id | "version" for each sim or track plugin the race ran with. " failed" follows the version of a plugin that had failed. |
+| `[actions]` | names | The recorded plugin actions, by bit. Cosmetic actions are left out. A tick value's bits are named `<name>#<bit>`, the low bit first. |
+| `[ticks]` | count | The tick count |
+| `[ticks]` | bits | One little-endian int64 per tick, compressed with zlib, then base64 |
+| `[options.<id>]` | each option | The value of each option of that plugin that changes the race, the track's pieces included |
+| `[track]` | versions, tiles | As in a `.TRX`, for a track with plugin pieces |
+| `[race]` | human_opponent | true when the opponent menu's second player drove the opponent's car |
+
+While the replay plays, its option values replace the player's settings. When `human_opponent` is true, the `.RPL` still names the stand-in driver.
+
+### Settings (`user://settings.cfg`)
+
+The original keeps no settings. `GameSettings` writes this file in Godot's `ConfigFile` format on every change. It reads the file at launch through `SettingsText`. A missing file gives the defaults.
+
+| Section | Key | Value |
+| --- | --- | --- |
+| `[sound]` | music, effects | 1 on, the default, or 0 off. The original's flags are `audioflag2` and `audioflag6`. |
+| `[sound]` | card | `ad`, `mt`, or a plugin's sound card id |
+| `[window]` | mode | `maximized`, the default, `windowed`, or `fullscreen` |
+| `[window]` | size | A Vector2i, for `windowed` |
+| `[graphics]` | fps_counter | 1 on, or 0 off, the default |
+| `[input]` | each action | The keys bound to it. An action not listed has its defaults. |
+| `[controllers]` | bindings | A Dictionary of action to its controller inputs |
+| `[controllers]` | rumble | true, the default, or false |
+| `[controllers]` | rumble_off | The rumble kinds switched off |
+| `[controllers]` | lights | true, the default, or false. When true, a controller's light shows the car's color in a race and on the car menu. |
+| `[plugins]` | plugin id | true or false |
+| `[warnings]` | outside_plugins | true once the player accepted the warning about plugins from outside the game |
+| `[plugin.<id>]` | each option | That plugin's own options |
+
+A plugin missing from `[plugins]` is off. The exceptions are the game's own plugins and those in the `--plugins-dir` folder, which take their `default_on`.
+
+A plugin option may hold any built-in type, with Arrays and Dictionaries of them nested up to 64 levels. The game keeps each value's type.
+
+`SettingsText` drops a value that it cannot read, and keeps the rest of the file. `GameSettings` uses the default for a value of the wrong type or out of range. It renames an unreadable file to `settings.cfg.bad`, or to `settings.cfg.bad.1` and so on when that name is taken, so it never writes over an earlier one.
