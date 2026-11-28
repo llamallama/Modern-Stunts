@@ -53,15 +53,16 @@ void fragment() {
 """
 
 var _stage: GDScript
+var _views: StuntsPlugin.ViewsApi
 var _map: RefCounted
 var _overlay: ColorRect
 
 
-func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette_tex: Texture2D, palette_lab: Texture2D) -> void:
+func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, frame: Dictionary, palette_tex: Texture2D, palette_lab: Texture2D) -> void:
 	_stage = stage
+	_views = views
 	var seat: int = frame["seat"]
-	var camera: Camera3D = frame["camera"]
-	_map = shadow_map.new(_stage.car_name(seat, 0), frame["root"], camera.get_world_3d(), ViewRegistry.LAYER_CAR)
+	_map = shadow_map.new(_stage.car_name(seat, 0), views, frame, ViewRegistry.LAYER_CAR)
 	var shader := Shader.new()
 	shader.code = OVERLAY % [seat, _stage.code(), str(_stage.SHADE)]
 	var material := ShaderMaterial.new()
@@ -72,7 +73,7 @@ func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary, palette_tex
 	_overlay.material = material
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	(frame["overlay"] as Control).add_child(_overlay)
+	views.add_overlay(frame, _overlay)
 
 
 func update(frame: Dictionary) -> void:
@@ -88,7 +89,7 @@ func update(frame: Dictionary) -> void:
 		base = minf(base, p.y)
 	var depth: Vector2 = _map.sun_span(corners, _stage.to_sun())
 	depth += Vector2(-_map.DEPTH_MARGIN, _map.DEPTH_MARGIN)
-	RenderingServer.global_shader_parameter_set(_stage.depth_name(frame["seat"]), Vector2(depth.x, depth.y - depth.x))
+	_views.set_shader_global(_stage.depth_name(frame["seat"]), Vector2(depth.x, depth.y - depth.x))
 	_map.fit([car], corners, camera, _stage.sun_axes())
 	var material: ShaderMaterial = _overlay.material
 	var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
