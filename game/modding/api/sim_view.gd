@@ -68,6 +68,22 @@ func guide_points(piece: int) -> Array[Vector3i]:
 	return race.map.guide_points(piece)
 
 
+## The track element under `pos`: {kind (as path()'s), centre (Vector2i: its
+## middle's x and z)}; empty on open ground and off the map (no warning).
+func element_at(pos: Vector3i) -> Dictionary:
+	var race := _race()
+	if race == null or race.map == null or pos.x < 0 or pos.z < 0:
+		return {}
+	var col := pos.x / TrackMap.TILE
+	var row := pos.z / TrackMap.TILE
+	if col >= TrackMap.SIZE or row >= TrackMap.SIZE:
+		return {}
+	var found := race.map.element_at(col, row)
+	if found[0] == 0:
+		return {}
+	return {"kind": TrackObjects.TABLE[found[0]][0], "centre": Vector2i(found[1])}
+
+
 ## The entities on the track now, read-only.
 func entities() -> Array[Dictionary]:
 	var race := _race()

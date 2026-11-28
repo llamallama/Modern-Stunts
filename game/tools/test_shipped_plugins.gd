@@ -380,23 +380,25 @@ func _check_boost_once() -> void:
 	var state_class: GDScript = boost.get_script_constant_map()["BoostState"]
 	var race := _default_race()
 	var car := race.player
+	var seen := StuntsPlugin.SimCar.new(car, "boost")
+	var sim := StuntsPlugin.SimApi.new("boost", null, race)
 	var s: Object = state_class.new()
 	var hop := func(st: Object, ticks: int, climb: int) -> void:
 		for t in ticks:
 			car.on_ground = false
 			car.wheels.body.y = (climb * mini(t, ticks - t)) * 64
-			boost.call("_jump_tick", st, car, 1)
+			boost.call("_jump_tick", st, seen, 1)
 		car.on_ground = true
-		boost.call("_jump_tick", st, car, 1)
+		boost.call("_jump_tick", st, seen, 1)
 	hop.call(s, 20, 4)
 	hop.call(s, 20, 4)
 	for t in 15:
-		boost.call("_jump_tick", s, car, 1)
+		boost.call("_jump_tick", s, seen, 1)
 	_expect(s.get("meter") == 40 * 15 / 4 + 75, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
 	var fall: Object = state_class.new()
 	hop.call(fall, 30, -4)
 	for t in 15:
-		boost.call("_jump_tick", fall, car, 1)
+		boost.call("_jump_tick", fall, seen, 1)
 	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
 	var back: Object = state_class.new()
 	back.set("meter", 350)
@@ -408,20 +410,20 @@ func _check_boost_once() -> void:
 	var opts: Object = state_class.new()
 	opts.set("full", 200)
 	opts.set("payout", 50)
-	boost.call("_fill", opts, car, 150)
+	boost.call("_fill", opts, 150)
 	var halved: int = opts.get("meter")
-	boost.call("_fill", opts, car, 300)
+	boost.call("_fill", opts, 300)
 	var paid := [halved, opts.get("meter")]
 	_expect(paid == [75, 200], "boost: the payout %% and the full meter: %s" % [paid])
 	var plugin: Object = boost.new()
 	var state: Object = state_class.new()
 	car.on_ground = false
 	for t in 30:
-		plugin.call("_car_tick", race, car, state)
+		plugin.call("_car_tick", sim, seen, state)
 	car.respawn(car.respawn_point())
 	car.on_ground = true
 	for t in 30:
-		plugin.call("_car_tick", race, car, state)
+		plugin.call("_car_tick", sim, seen, state)
 	_expect(state.get("meter") == 0, "boost: a respawn in the air is no landing (meter %d)" % state.get("meter"))
 	if plugin is Node:
 		(plugin as Node).free()
