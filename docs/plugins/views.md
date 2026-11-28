@@ -62,11 +62,11 @@ code of the plugin that set it. So what such a callable makes belongs to that pl
 
 ### Notes per entry
 
-- `lighting` (`RaceLighting`): override `environment(view)` to return your own Environment. Make
-  `own_sky()` return true to leave out the original's horizon. Override `finish(view, world_env)` to
-  add lights after the scene is built. The game's drawings are unshaded, so your lights reach only
-  your own materials. To light the game's drawings, give them materials with
-  `RaceLighting.each_mesh(root, fn)`. The meshes change while the race runs, so only
+- `lighting` (`RaceLighting`): override `environment(sky)` to return your own Environment. `sky` is
+  the sky colour. Make `own_sky()` return true to leave out the original's horizon. Override
+  `finish(root, world_env)` to add lights after the race's scene under `root` is built. The game's
+  drawings are unshaded, so your lights reach only your own materials. To light the game's
+  drawings, give them materials with `RaceLighting.each_mesh(root, fn)`. The meshes change while the race runs, so only
   `material_overlay` and `material_override` last. Both lose `TrackMesh`'s shader culling of sectors,
   one-sided faces and z-bias children.
 - `car_view` (`CarView`): your class calls `super.setup(...)`. That call sets `shape` and `node`, the

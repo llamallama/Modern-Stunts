@@ -173,7 +173,7 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	_world_env = env
 	_lighting = views.make("lighting", [self]) as RaceLighting
-	env.environment = _lighting.environment(self)
+	env.environment = _lighting.environment(meshes.material_color(MaterialColors.SKY))
 	add_child(env)
 
 	scenery.build()
