@@ -21,9 +21,9 @@ func set_view_entry(entry_name: String, make: Callable) -> bool:
 		return false
 	if not ViewRegistry.ENTRIES.has(entry_name):
 		return _refuse("set_view_entry", "no view entry is named %s" % entry_name)
-	var args: String = ViewRegistry.ENTRIES[entry_name]["args"]
-	if make.is_valid() and args.begins_with("view: RaceViewApi"):
-		make = _over_race_view(make, args.contains("index"))
+	var entry: Dictionary = ViewRegistry.ENTRIES[entry_name]
+	if make.is_valid() and entry.get("race_view", false):
+		make = _over_race_view(make, entry.get("indexed", false))
 	return _views().replace(entry_name, make, _id())
 
 

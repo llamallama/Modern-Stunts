@@ -49,17 +49,18 @@ func _draw(frame: Dictionary) -> void:
 	var seat: int = frame["seat"]
 	if not is_instance_valid(_roots[seat]) or frame["root"] != _roots[seat]:
 		_drop_rig(seat)
+		_roots[seat] = frame["root"]
 		# another plugin may have let the stage go since
 		if not _staged:
 			_take_stage()
-		if not _staged:
-			return
-		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
-			_build_table(frame["palette"])
-		_roots[seat] = frame["root"]
-		_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
-		if seat == 0:
-			_build_casters(frame)
+		if _staged:
+			if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
+				_build_table(frame["palette"])
+			_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
+			if seat == 0:
+				_build_casters(frame)
+	if _rigs[seat] == null:
+		return
 	if seat == 0:
 		views.set_shader_global(_stage.POSE, float(frame["animated_paint"]))
 	if seat == 0 and frame["track_changes"] != _track_changes:

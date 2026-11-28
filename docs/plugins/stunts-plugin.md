@@ -934,13 +934,13 @@ Car `car`'s grip, engine power, or brakes times `scale` / 256 for `ticks` racing
 
 `func set_automatic(car: int, on: bool) -> bool`
 
-Car `car`'s gearbox automatic or manual, until the race resets.
+Car `car`'s gearbox automatic or manual, until the race resets; false outside sim_reset.
 
 ### set_respawns
 
 `func set_respawns(car: int, on: bool) -> bool`
 
-Car `car` waits after a crash for a respawn, held where it crashed and holding the race's end, until the race resets.
+Car `car` waits after a crash for a respawn, holding the race's end, until the race resets; false outside sim_reset.
 
 ## SimCar
 

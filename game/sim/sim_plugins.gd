@@ -54,6 +54,8 @@ var _race_ref := WeakRef.new()
 ## [car number, member] -> the value before a sim call set it, given back
 ## at a reset.
 var _kept := {}
+## True while the sim_reset hooks run.
+var resetting := false
 
 # --- speed_steer_grip routines ---
 var update_car_speed: Callable
@@ -203,7 +205,9 @@ func reset(race: Race) -> void:
 	for key: Array in _kept:
 		race.cars[key[0]].set(key[1], _kept[key])
 	_kept.clear()
+	resetting = true
 	_call("sim_reset", [])
+	resetting = false
 
 
 ## Calls the race's entries of race hook `hook_name` with their plugin's

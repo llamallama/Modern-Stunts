@@ -634,10 +634,12 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 		seen["spawned"] = sim.spawn("api_test.ball", sim.mount_point(0, Vector3i.ZERO)).get("id", -1)
 		seen["attached"] = sim.attach(0, "api_test.flag").get("id", -1)
 		seen["gearbox"] = [sim.car_state(0).automatic, sim.set_automatic(0, false)]
+		seen["respawns"] = [sim.car_state(0).respawns, sim.set_respawns(0, true)]
 	var on_end := func(sim: StuntsPlugin.SimApi) -> void:
 		var car := sim.car_state(0)
-		car.speed = 1
-		seen["end"] = [car.number, car.speed == sim.car_state(0).speed, sim.car_state(2), sim.fps()]
+		var speed := car.speed
+		car.speed = speed + 1
+		seen["end"] = [car.number, sim.car_state(0).speed == speed, sim.car_state(2), sim.fps()]
 	_warnings.take()
 	var got := [race_api.wrap_routine("update_car_speed", wrap), race_api.add_entity_kind("api_test.ball", {"tick": ball_tick}),
 		race_api.add_attachment_kind("api_test.flag", {"tick": flag_tick}), race_api.add_state(kept),
@@ -671,16 +673,17 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 	_expect(got == [true, false, true, false, false, 0, {}, {}, false] and _warnings.take().size() == 3,
 		"sim answers and refusals %s" % [got])
 	var kinds := sim.path().map(func(piece: Dictionary) -> String: return piece["kind"])
-	got = [sim.set_respawns(0, true), car.respawns, sim.set_respawns(7, true), kinds.has("road"),
-		sim.evaluation_replay()]
+	got = [seen.get("respawns"), car.respawns, sim.set_respawns(0, false), sim.set_automatic(0, true),
+		car.respawns, kinds.has("road"), sim.evaluation_replay()]
 	race.state.eval_replay = true
 	got.append(sim.evaluation_replay())
 	race.state.eval_replay = false
-	_expect(got == [true, true, false, true, false, true] and _warnings.take().is_empty(),
-		"set_respawns, the pieces' kinds and the evaluation replay %s" % [got])
+	_expect(got == [[false, true], true, false, false, true, true, false, true] and _warnings.take().size() == 2,
+		"set_respawns in sim_reset only, the pieces' kinds and the evaluation replay %s" % [got])
 	race.place(Vector3.ZERO, 0.0)
-	_expect(seen["gearbox"] == [true, true] and not car.automatic, "a reset gives back the gearbox before sim_reset")
-	_expect(not car.respawns, "a reset gives back the crash wait")
+	got = [seen["gearbox"], car.automatic, seen["respawns"], car.respawns]
+	_expect(got == [[true, true], false, [false, true], true],
+		"a reset gives back the gearbox and the crash wait before sim_reset %s" % [got])
 
 	plugin.input.add_action("api_test.go")
 	var heard := []
@@ -949,8 +952,6 @@ func _check_state_copy() -> void:
 	_expect(ends[0] == ends[1] and ends[0][0] == 160 and ends[0][2] > 0, "state copy: a restored race repeats its ticks: %s" % [ends])
 
 
-## Race.record on a full buffer: the first call asks, the next shifts the
-## buffer back by 30 seconds and moves the frame count with it.
 ## A plugin from outside the game starts off and asks first, whatever its
 ## default_on; one in the --plugins-dir folder follows default_on.
 func _check_outside_start() -> void:
@@ -978,6 +979,8 @@ func _check_outside_start() -> void:
 	_expect(not plain.asks_first(outside), "once the player agrees, no outside plugin asks again")
 
 
+## Race.record on a full buffer: the first call asks, the next shifts the
+## buffer back by 30 seconds and moves the frame count with it.
 func _check_record_shift() -> void:
 	var race := _default_race()
 	if race == null:

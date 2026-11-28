@@ -304,7 +304,8 @@ sim.set_power(car.number, (car.power_scale * throttle) >> 8, 1)
 To make a car skid, lower its grip, so that it slides when it turns. Do not fake the steering. The
 race example sets every car's grip from its Grip option.
 
-`sim.set_automatic(car, on)` makes the car's gearbox automatic or manual until the race resets.
+`sim.set_automatic(car, on)`, called in `sim_reset`, makes the car's gearbox automatic or manual
+until the race resets. Outside `sim_reset` it refuses, because a rewind would not undo it.
 
 ## SimCar
 
@@ -404,7 +405,7 @@ penalty, damage, plugin data and scales stay. The call returns false when the ra
 car has finished.
 
 A player's crash ends the race after 4 seconds. To keep the race going, call
-`sim.set_respawns(car, true)` in `sim_reset`. The car then waits after a crash for a respawn,
+`sim.set_respawns(car, true)` in `sim_reset`; it refuses anywhere else. The car then waits after a crash for a respawn,
 holding the race's end, until the race resets. The race waits for the player's car and a second
 player's car while they are crashed or in water. It never waits for the computer driver's car. A
 car waits while its `respawns` is set and its `crash_state` is 1 or 2. Then call `sim.respawn` from

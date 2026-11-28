@@ -81,8 +81,11 @@ func set_brakes(car: int, scale: int, ticks := 0) -> bool:
 	return sim_car != null
 
 
-## Car `car`'s gearbox automatic or manual, until the race resets.
+## Car `car`'s gearbox automatic or manual, until the race resets; false
+## outside sim_reset.
 func set_automatic(car: int, on: bool) -> bool:
+	if not _in_reset("set_automatic"):
+		return false
 	var sim_car := _car(car)
 	if sim_car == null or sim_car.plugins == null:
 		return false
@@ -92,8 +95,10 @@ func set_automatic(car: int, on: bool) -> bool:
 
 
 ## Car `car` waits after a crash for a respawn, holding the race's end,
-## until the race resets.
+## until the race resets; false outside sim_reset.
 func set_respawns(car: int, on: bool) -> bool:
+	if not _in_reset("set_respawns"):
+		return false
 	var sim_car := _car(car)
 	if sim_car == null or sim_car.plugins == null:
 		return false
@@ -104,3 +109,12 @@ func set_respawns(car: int, on: bool) -> bool:
 
 func _runs_track_code() -> bool:
 	return true
+
+
+## True in a sim_reset hook; else false, with a warning, since a rewind does
+## not restore what these calls set.
+func _in_reset(call_name: String) -> bool:
+	var race := _race()
+	if race != null and race.plugins != null and race.plugins.resetting:
+		return true
+	return _refuse(call_name, "called outside sim_reset")

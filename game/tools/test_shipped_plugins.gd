@@ -40,7 +40,7 @@ func _run() -> void:
 	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
 	if _wanted(["respawner"]):
 		await _check_respawner()
-	if _wanted(["path_indicator"]):
+	if _wanted(["path_indicator", "minimap"]):
 		await _check_lost_rules()
 	if _wanted(["boost"]):
 		_check_boost_once()
