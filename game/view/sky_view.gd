@@ -222,7 +222,9 @@ func set_shading(stage: Dictionary) -> void:
 	if _ground_quad == null:
 		_build_ground_quad()
 	var code := HORIZON_CODE + DrawingShading.declare(stage, _view.seat) + GROUND_CODE
-	_ground_material.shader.code = GROUND_QUAD_SHADER % code
+	var shader := Shader.new()
+	shader.code = GROUND_QUAD_SHADER % code
+	_ground_material.shader = shader
 	_ground_quad.visible = true
 
 
@@ -230,7 +232,6 @@ func set_shading(stage: Dictionary) -> void:
 ## see-through drawings, and never culled.
 func _build_ground_quad() -> void:
 	_ground_material = ShaderMaterial.new()
-	_ground_material.shader = Shader.new()
 	_ground_material.render_priority = Material.RENDER_PRIORITY_MIN
 	_ground_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var quad := QuadMesh.new()

@@ -3,7 +3,7 @@ extends RefCounted
 ## each texel holds the nearest triangle at its centre, or EDGE where any
 ## triangle's edge crosses it (stage.gd's track_shadow reads it).
 
-## Design choice: the map's longer side in texels.
+## Design choice: the map's longer side in texels, its margins included.
 const MAX_SIDE := 4096
 ## Godot has no conservative rasterization, so a band reaches a texel's
 ## half-diagonal plus this many texels past its line and marks every texel.
@@ -51,9 +51,12 @@ func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary,
 			var p: Vector3 = casters.corner(t, k)
 			low = low.min(p)
 			high = high.max(p)
-	var texel := maxf(high.x - low.x, high.y - low.y) / MAX_SIDE
-	var columns := ceili((high.x - low.x) / texel) + 2
-	var rows := ceili((high.y - low.y) / texel) + 2
+	var longest := maxf(high.x - low.x, high.y - low.y)
+	var inner := MAX_SIDE - 2
+	var texel := longest / inner
+	# the longer side's share is exactly 1, so it gets exactly inner texels
+	var columns := ceili((high.x - low.x) / longest * inner) + 2
+	var rows := ceili((high.y - low.y) / longest * inner) + 2
 	var left := low.x - texel
 	var top := high.y + texel
 	place = Vector4(left, top, 1.0 / texel, 0.0)

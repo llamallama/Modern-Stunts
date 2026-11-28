@@ -447,10 +447,9 @@ The game compiles the stage once for each view, with `STAGE_SEAT` defined as the
 
 Put the code for one view inside `#if STAGE_SEAT == N` to give it uniforms of its own.
 
-When `ground` is true, the sky's ground below the horizon also takes `stage_shade`. For the ground,
-`world` is the point at height 0 that the pixel shows, and `facing` points up. The ground stays
-behind every drawing, as the original's fill does. The game then also compiles `code` in a
-canvas_item shader, so `code` can use only the built-ins that both kinds of shader have. The clouds
+When `ground` is true, the sky's ground below the horizon also takes `stage_shade` wherever no
+drawing covers it. For the ground, `world` is the point at height 0 that the pixel shows, and
+`facing` points up. The ground stays behind every drawing, as the original's fill does. The clouds
 never take the stage.
 
 ### Shader globals
