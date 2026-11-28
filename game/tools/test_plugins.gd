@@ -736,8 +736,8 @@ func _check_menus(info: PluginInfo, other_info: PluginInfo) -> void:
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"menus refusals %s" % [got])
 	got = [await menus.ask("t", PackedStringArray(["a"])), _warnings.take().size(),
-		StuntsPlugin.MenusApi.ask_box("Pick]", PackedStringArray(["A", "", "B[", "C"]), PackedInt32Array([3]), 2),
-		StuntsPlugin.MenusApi.message_text("a\nb@")]
+		StuntsPlugin.MenusApi._ask_box("Pick]", PackedStringArray(["A", "", "B[", "C"]), PackedInt32Array([3]), 2),
+		StuntsPlugin.MenusApi._message_text("a\nb@")]
 	_expect(got == [-1, 0, {"text": "Pick]}[A]}[B][C]", "greyed": [0, 0, 1], "initial": 1, "choices": [0, 2, 3]},
 		"a]b]"], "menus ask outside the menus, and the dialog text %s" % [got])
 	got = [menus.set_main_picture(Callable()), reg.main_picture, menus.set_main_areas([] as Array[Dictionary]),

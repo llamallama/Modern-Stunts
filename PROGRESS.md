@@ -89,6 +89,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Load order by dependencies, after and before; broken, duplicate or incompatible plugins skipped with a warning
   - Hooks (awaited, called and filters), services between plugins, a data folder per plugin, asset loaders, a plugin failing itself taken out
   - Plugins page from the Options menu: each plugin switched on or off live and saved; one with settings asks Switch, Settings or Back
+  - Plugins from outside the game start off; the Plugins page warns once, the first time the player switches one on
   - Live switching: everything a plugin registered or changed taken back when it goes off; sim and track plugins switch only outside a race
   - Plugin settings screen: bool, choice and integer range options in settings.cfg; race options recorded in replays and .TRX sidecars
   - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas, the evaluation's statistics
@@ -116,7 +117,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Shadows plugin (off by default): hard sun shadows on the track, cars and grass, in the palette's own darker colours
   - Respawn plugin (off by default, sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin (off by default): near and medium trailing cameras replace the tracking and chase cameras in drives
-  - Plugin guide (docs/plugins/, its reference pages generated from the code), a sample plugin and examples outside the search paths
+  - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
 - Debug
   - Debug exports only (`./build.sh`; `RELEASE=1` leaves them out): free camera (F), car reset (Backspace), debug flags
   - Free camera, recorder and replay, picture captures, headless checks (any engine error fails a tool), the screen check

@@ -1,8 +1,9 @@
-Covers: game/modding/track_registry.gd, game/modding/stunts_plugin.gd (add_piece), docs/formats.md (.TRX)
+Covers: game/modding/api/race_api.gd (add_piece), game/modding/track_registry.gd, game/sim/piece_map.gd, docs/formats.md (.TRX)
 
 # Track pieces
 
-A plugin can add track pieces to the editor (feature `track_pieces`). The original's track file has
+A plugin can add track pieces to the editor with `race.add_piece` (feature `track_pieces`). A plugin that
+adds one is a track plugin. The original's track file has
 no room for new element ids. So each plugin piece stands on an original piece with the same
 footprint, its stand-in:
 
@@ -23,25 +24,24 @@ stand-in whose exits match the piece's road.
 
 ## Add a piece
 
-Call `add_piece` in `_plugin_loaded`:
+Call `race.add_piece` in `_plugin_loaded`, outside a race:
 
 ```gdscript
-# docs/plugin_examples/track_pieces/main.gd
-var icon := _icon()
-add_piece("ice_road", {"stand_in": 0x04, "label": "Ice Road", "icon": icon, "model": _model, "point": _icy})
-add_piece("ice_road_ew", {"stand_in": 0x05, "label": "Ice Road", "icon": _turned(icon), "model": _model, "point": _icy})
-add_piece("icy_turn", {"stand_in": 0x0A, "label": "Icy Large Turn", "point": _icy, "path": _forgiving})
+var icon := files.load_sprite("ice_road.png")
+race.add_piece("ice_road", {"stand_in": 0x04, "label": "Ice Road", "icon": icon, "model": _model, "point": _icy})
+race.add_piece("icy_turn", {"stand_in": 0x0A, "label": "Icy Large Turn", "point": _icy, "path": _forgiving})
 ```
 
-`add_piece(name, spec)` returns false, with a warning, for an empty name, a name the plugin used
-already, or a stand-in that the original's editor does not offer. The spec has these keys:
+`race.add_piece(piece_id, spec)` returns false, with a warning, for an empty id, an id that the
+plugin used already, a stand-in that the original's editor does not place, or a call during a race.
+The id is the plugin's own, so two plugins can use the same one. The spec has these keys:
 
 | Key | Meaning |
 |---|---|
 | `stand_in` | Required. The original element that the `.TRK` holds. It must be one of the pieces the original's editor offers (TEDIT.PRE's `pbox`). |
-| `label` | The editor's name for the piece. Default: the name. |
+| `label` | The editor's name for the piece. Default: the id. |
 | `category` | 1 to 10: the editor category whose plugin page lists the piece. Default: the stand-in's category. |
-| `icon` | A `StuntsSprite` (from `load_sprite`) or an `Image`: the editor's picture, drawn over the tile's terrain. It has 16 pixels a tile and is transparent where the terrain shows. Default: the stand-in's icon. |
+| `icon` | A `StuntsSprite` (from `files.load_sprite`) or an `Image`: the editor's picture, drawn over the tile's terrain. It has 16 pixels a tile and is transparent where the terrain shows. Default: the stand-in's icon. |
 | `model` | `Callable(info) -> Node3D`: the race's drawing in place of the stand-in's ([views.md](views.md)). |
 | `point` | `Callable(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i, tile: Dictionary)`: changes in place each probe result on the piece's tiles. A probe result has the surface, plane, terrain height and walls. |
 | `path` | `Callable(found: Dictionary, tile: Dictionary)`: changes in place detect_penalty's result on the piece's tiles, for the player's car or a second player's. `found` has `found`, `piece` and `counter`. A counter above 3 is a penalty of counter * 3 seconds. |
@@ -50,12 +50,13 @@ already, or a stand-in that the original's editor does not offer. The spec has t
 `tile` is read-only and has these keys: `plugin`, `piece`, `stand_in`, `col`, `row`, `span` and
 `center`. `col` and `row` are the anchor tile, with row 0 the southmost. `point`, `path` and
 `solids` run in the race's fixed tick and follow the simulation's rules
-([simulation.md](simulation.md)): integers only, and no clock.
+([simulation.md](simulation.md#the-rules)): integers only, and no clock. They are not race code: each
+is a function of its own arguments and gets no `sim`.
 
 ```gdscript
 func _icy(hit: TrackMap.Hit, _pos: Vector3i, _prev: Vector3i, _tile: Dictionary) -> void:
 	if hit.surface == TrackMap.ROAD:
-		hit.surface = TrackMap.DIRT if str(get_option("surface")) == "Dirt" else TrackMap.ICE
+		hit.surface = TrackMap.DIRT if str(settings.value("surface")) == "Dirt" else TrackMap.ICE
 
 func _forgiving(found: Dictionary, _tile: Dictionary) -> void:
 	if int(found["counter"]) > 3:
@@ -84,5 +85,5 @@ The game refuses a track, and shows the reasons in a dialog, in these cases:
 - The `.TRX` names a piece that the plugin does not have.
 - A race option value cannot be applied.
 
-A failed plugin's pieces stay registered. But the game refuses the plugin's tracks, and its pieces
-leave the editor.
+A failed plugin's pieces leave the editor, and the game refuses its tracks. A race under way keeps
+the pieces until it ends.

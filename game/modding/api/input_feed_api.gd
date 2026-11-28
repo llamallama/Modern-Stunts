@@ -38,7 +38,7 @@ func move_pointer(by: Vector2) -> void:
 
 
 ## Called by the host when the _input_frame call returns.
-func close() -> void:
+func _close() -> void:
 	_open = false
 
 

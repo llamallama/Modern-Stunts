@@ -1,4 +1,4 @@
-Covers: game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/track_view.gd (add_seat_view, seats, halted), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/sim/dashboard.gd (wheel_centre), game/sim/camera_rig.gd (dashboard_on), game/view/hud.gd (dash_sprite), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras and the HUD
 
@@ -6,25 +6,24 @@ Nothing on this page can change a race or a replay. The picture is drawn outside
 plugin with only the `view` layer keeps its races in the high score tables and writes no replay
 sidecar.
 
-The API has two parts:
+The `views` group has two kinds of calls:
 
-- `game.views` (`ViewRegistry`) holds tables that you fill in `_plugin_loaded` or `_menus_ready`,
-  before the first race. Each race reads them when it is made. They say which classes draw the sky,
-  the HUD, the cars and the track. They also hold the models per track element, the plugin cameras,
-  the post-process passes, the sharper pictures and the race container.
-- `PluginViews` exists once per race view. It holds your 3D nodes and 2D overlays, and it makes each
-  picture's read-only `frame` for the `race_frame` hook and for plugin cameras.
+- Table calls, made in `_plugin_loaded` or `_menus_ready`, before the first race. Each race reads
+  the tables when it is made. They say which classes draw the sky, the HUD, the cars and the track.
+  They also hold the models per track element, the plugin cameras, the post-process passes, the
+  sharper pictures, the shader globals, the race container, the dashboard and the shading.
+- Node calls, `add_overlay` and `add_node`, made with a frame that a view hook passed. They put your
+  nodes in that view, which frees them when it goes.
 
-Pass `info.id` as the owner to every `game.views` call ([lifecycle.md](lifecycle.md)).
-`docs/plugin_examples/views_and_sound/` uses most of this page. Its snippets below use
-`var views := game.views`.
+Switching the plugin off undoes all of it. A plugin's second call for the same place replaces its
+own. [`docs/plugin_examples/views/`](../plugin_examples/views/) adds a camera and a pass.
 
 ## Layers of the picture
 
 From back to front, the picture has these layers:
 
 1. The sky, on CanvasLayer -1, behind the 3D scene.
-2. The 3D scene: the track, the cars and the plugin nodes under `root`, sorted by depth.
+2. The 3D scene: the track, the cars and the plugin nodes, sorted by depth.
 3. The race's HUD, on CanvasLayer 0.
 4. The plugin overlays, above the HUD, sorted by order.
 5. The menus and the replay panel, on CanvasLayer 1.
@@ -36,34 +35,30 @@ Entries make the race's picture: `sky_view`, `hud`, `dashboard`, `track_scenery`
 `debris_view`, `track_mesh`, `shape_mesh` and `lighting`. [view-entries.md](view-entries.md) lists
 each entry's base class and arguments.
 
-`game.views.replace(entry, make, info.id)` puts `make` in the entry's place. `make` gets the entry's
-arguments and then the Callable that it replaces. It can return an object of its own, or call the
-Callable and change the result. The result must be the entry's base class or a subclass of it.
-Anything else logs a warning, and the race uses the game's own object. Only `dashboard` may return
-null, for no dashboard.
+`views.set_view_entry(entry_name, make)` puts `make` in the entry's place. `make` gets the entry's
+arguments and then `below`, the Callable that it replaces, which takes the same arguments. It can
+return an object of its own, or call `below` and change the result. The result must be the entry's
+base class or a subclass of it. Anything else logs a warning, and the race uses the game's own
+object. Only `dashboard` may return null, for no dashboard. `Callable()` takes the plugin's entry
+out. An unknown entry name returns false with a warning.
 
-This wrap is from `game/plugins/split_screen/main.gd`:
+An entry whose first argument is the race's view gets a `RaceViewApi`
+([Race containers and seat views](#race-containers-and-seat-views)). This wrap is from
+`game/plugins/split_screen/main.gd`:
 
 ```gdscript
-game.views.replace("hud", func(view: TrackView, base: Callable) -> Hud:
+views.set_view_entry("hud", func(view: RaceViewApi, base: Callable) -> Hud:
 	var hud: Hud = base.call(view)
 	hud.finish_at_once = view.human_opponent()
-	return hud, info.id)
+	return hud)
 ```
 
-These replacements are from the views example:
-
-```gdscript
-views.replace("lighting", func(_view: TrackView, _previous: Callable) -> RaceLighting: return Lighting.new(), info.id)
-views.replace("car_view", func(_view: TrackView, _index: int, _previous: Callable) -> CarView: return BoxCar.new(self, glb), info.id)
-```
-
-Several plugins can replace the same entry. In load order, each one wraps the one before it. When a
+Several plugins can set the same entry. In load order, each one wraps the one before it. When a
 plugin is switched off, the entry is built again from the game's own, with the other plugins' wraps.
 
-The game runs each `make`, model `make`, camera `place` and race container `make` as the code of
-the plugin that registered it. So what such a callable registers belongs to that plugin
-([lifecycle.md](lifecycle.md#ownership)).
+The game runs each entry's `make`, model `make`, camera `place` and race container `make` as the
+code of the plugin that set it. So what such a callable makes belongs to that plugin
+([lifecycle.md](lifecycle.md)).
 
 ### Notes per entry
 
@@ -81,28 +76,49 @@ the plugin that registered it. So what such a callable registers belongs to that
   car, the track menu's preview and the title's shapes. To change one, replace the whole entry with a
   class of your own. To change only the colours, use a shading stage
   ([Shading the race's drawings](#shading-the-races-drawings)).
-- `dashboard`: `set_dashboard_base(make)` (feature `dashboard_base`) makes the game build a subclass
-  of `Dashboard`. `make()` returns a new instance, which the game fills with the car's pictures, as
-  `Dashboard.load_for(..., into)` does. One plugin holds the base at a time, and `game/plugins/boost/`
-  uses it for a rev needle that pegs. To wrap the entry instead, use `replace`.
-- `views.set_dashboard_place(make)` (feature `dashboard_place`) places the dashboard picture.
-  `make(view_size)` returns its Rect2 in the view for each picture, in place of the original's
-  320x200 centred at 4:3 (`ViewRegistry.original_rect`). One plugin holds it at a time, and
-  `game/plugins/wide_dash/` uses it to stretch the dashboard to the window's width.
 - `hud` (`Hud`): set `finish_at_once` to true to stop each car's timer at its own finish. The
   original stops the timers only when the race is over. `game/plugins/split_screen/` sets it for a
   second player's race.
+- `dashboard`: see the next section.
+
+### The dashboard
+
+`views.set_dashboard_base(make)` (feature `dashboard_base`) makes the game build a subclass of
+`Dashboard`. `make()` returns a new instance, which the game fills with the car's pictures. The
+subclass may override `update(steering, speed, rpm, knob, changing_gear, gear_timer) -> bool`, which
+composes the picture each frame and returns true when it changed. Its `car` is the car's `CarData`.
+`game/plugins/boost/` pegs the rev needle this way:
+
+```gdscript
+class BoostDash:
+	extends Dashboard
+	var pegged: Callable
+
+	func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: bool, gear_timer: int) -> bool:
+		if pegged.is_valid() and bool(pegged.call(car)):
+			rpm = 0xFFFF
+		return super.update(steering, speed, rpm, knob, changing_gear, gear_timer)
+```
+
+`views.set_dashboard_place(make)` (feature `dashboard_place`) places the dashboard picture.
+`make(view_size)` returns its Rect2 in the view for each picture, in place of the original's
+320x200 centred at 4:3 (`ViewRegistry.original_rect`). `game/plugins/wide_dash/` uses it to
+stretch the dashboard to the window's width.
+
+One plugin holds each of the two at a time. While another plugin holds one, the call returns false
+with a warning. `Callable()` lets go. To wrap the `dashboard` entry instead, use `set_view_entry`.
 
 ## Models per track element or terrain
 
 ```gdscript
-views.set_element_model(0x97, _palm, info.id)   # every palm tree
-views.set_terrain_model(1, _lake, info.id)      # every lake tile
+views.set_element_model(0x97, _palm)   # every palm tree
+views.set_terrain_model(1, _lake)      # every lake tile
 ```
 
 `make(info) -> Node3D` draws those tiles in place of the original's drawing. Every other id keeps the
 original's drawing. If `make` returns something that is not a Node3D, the game logs a warning and
-draws the original.
+draws the original. An id with no element or terrain returns false with a warning, and `Callable()`
+takes the plugin's model out.
 
 The node is placed and turned as the original's shape. The scale is `ShapeMesh.SCALE`, 0.01 per
 original unit, so a tile is 10.24 wide.
@@ -120,23 +136,27 @@ original unit, so a tile is 10.24 wide.
 | `span` | The element's tile span flag (`TrackObjects.TABLE`) |
 | `plugin`, `piece`, `stand_in` | Only on a plugin piece's tiles |
 
-A plugin piece's own model is `set_piece_model("<plugin>/<piece>", make)`. `add_piece`'s `model` key
-sets it. To wrap it in a renderer, get the current Callable with `piece_model_of(key)`.
+A plugin piece's own model is the `model` key of `race.add_piece`'s spec
+([track-pieces.md](track-pieces.md)).
 
 The last model set for an id is drawn. When its plugin is switched off, the one set before it comes
 back.
 
 ## Plugin cameras
 
-```gdscript
-views.add_camera({"id": "views_and_sound.helicopter", "label": "Helicopter", "like": 2, "place": _helicopter}, info.id)
+From the views example:
 
-func _helicopter(frame: Dictionary) -> Transform3D:
+```gdscript
+views.add_camera("helicopter.camera", {"label": "Helicopter", "like": 2, "place": _place})
+
+func _place(frame: Dictionary) -> Transform3D:
 	var car: Transform3D = frame["cars"][frame["followed"]]["transform"]
-	var at := car.origin
-	var eye := at + car.basis.z * 6.0 + Vector3(0, 14, 0)
-	return Transform3D(Basis.looking_at(at - eye, Vector3.UP), eye)
+	var eye := car.origin + car.basis.z * BEHIND + Vector3(0, ABOVE, 0)
+	return Transform3D(Basis.looking_at(car.origin - eye, Vector3.UP), eye)
 ```
+
+`views.add_camera(camera_id, spec)` returns false, with a warning, for an empty or taken id or a spec
+without `place`. [view-entries.md](view-entries.md) lists the spec keys.
 
 The camera key (C) and the replay panel's camera button go through the cameras in this order: the
 original's modes 0, 1, 2 and 3, then the plugin cameras in the order added, then mode 0 again.
@@ -156,13 +176,15 @@ shows in replays and whether it has its own dashboard switch:
 Its TV camera returns null from `place`, so it shows the original track camera:
 
 ```gdscript
-views.add_camera({"id": "chase_cam.near", "label": "Near", "replaces": 1, "replays": false, "dashboard": false, "place": _near}, info.id)
+views.add_camera("chase_cam.tv", {"label": "TV", "replaces": 3, "replays": false,
+	"dashboard": false, "place": _keep_original_pose})
 ```
 
 `place(frame)` returns the camera's pose for each picture. Its `frame` is made fresh, with the cars
-already placed. A `place` that returns null keeps the pose of the mode `like`. The game reads the mode in many places: the sound, the replay panel, the cockpit's
-car hiding and the idle demo. In all of them a plugin camera acts as the original mode `like` (0 to 3,
-default 2). So nothing that the game keeps or records ever holds a plugin camera.
+already placed. A `place` that returns null keeps the pose of the mode `like`. The game reads the
+mode in many places: the sound, the replay panel, the cockpit's car hiding and the idle demo. In all
+of them a plugin camera acts as the original mode `like` (0 to 3, default 2). So nothing that the
+game keeps or records ever holds a plugin camera.
 
 The `camera_mode` filter hook (`func _camera_mode(mode: int, seat: int) -> int`) sees each original
 mode before a view sets it. `seat` is 0 for the race's view and 1 for a seat view. Return the mode or
@@ -193,25 +215,25 @@ differs from the picture before. It does not run for the first picture.
 
 ```gdscript
 var material := ShaderMaterial.new()
-material.shader = shader               # a canvas_item shader reading hint_screen_texture
-views.add_pass("views_and_sound.vignette", material, 0, info.id)
-game.views.add_pass(BLUR_PASS, _blur, 0, info.id, ViewRegistry.SCOPE_RACE)   # boost: races only
+material.shader = shader   # a canvas_item shader reading hint_screen_texture
+views.add_pass("helicopter.corners", material, 0, "race")
 ```
 
-Each pass is a full-screen ColorRect with your material. It draws over the final picture: the race,
-the overlays and the menus. The lowest order draws first, and equal orders draw in the order added.
-An id that you add again replaces its pass. `remove_pass(id)` takes a pass out. With no pass, the
-game makes no layer at all.
+`views.add_pass(pass_id, material, order := 0, scope := "both")` adds a full-screen ColorRect with
+your material. It draws over the final picture: the race, the overlays and the menus. The lowest
+order draws first, and equal orders draw in the order added. The call returns false, with a warning,
+for an empty or taken id or another scope. `views.remove_pass(pass_id)` takes out one of the
+plugin's passes. With no pass, the game makes no layer at all.
 
 `scope` says when the pass shows:
 
 | Scope | Shows |
 |---|---|
-| `SCOPE_BOTH` (default) | Always |
-| `SCOPE_RACE` | While a race's picture is on screen: a drive, the replay panel or the demo |
-| `SCOPE_MENUS` | At all other times |
+| `"both"` (default) | Always |
+| `"race"` | While a race's picture is on screen: a drive, the replay panel or the demo |
+| `"menus"` | At all other times |
 
-`set_pass_scope(id, scope)` changes it. An unknown scope logs a warning and acts as `SCOPE_BOTH`.
+To change a pass's scope, remove it and add it again. It then comes after the others of its order.
 
 The game sets these uniforms when the window's size changes. Declare the ones that you read.
 
@@ -223,45 +245,48 @@ The game sets these uniforms when the window's size changes. Declare the ones th
 
 ## Sharper pictures
 
-`views.set_picture(original_bytes, image, info.id)` draws a 2D shape of the game files from `image`
-instead. Examples are a menu picture or a horizon strip. The game finds the shape by its chunk's
-bytes, so pass the original's bytes.
+`views.set_picture(original, image)` draws a 2D shape of the game files from `image` instead.
+Examples are a menu picture or a horizon strip. The game finds the shape by its chunk's bytes, so
+pass the original's bytes, read with `game_files.load_res` ([data-and-services.md](data-and-services.md)).
+A null `image` takes the plugin's picture out.
 
-The image must be the shape scaled by a whole number, the same across and down. Any other size logs a
-warning and is not used. The image keeps its own colours. Where the shape is transparent, the image
-is transparent too.
+The image must be the shape scaled by a whole number, the same across and down. The call returns
+false, with a warning, for any other size and for bytes that are not a picture. The image keeps its
+own colours. Where the shape is transparent, the image is transparent too.
 
-## The race's scene, frames and overlays
+## The race's scene, frames and nodes
 
-`race_scene` (call) runs once, after a race's scene is built. It gets a read-only Dictionary:
+`race_scene` (call) runs once, after a race's scene is built. It gets a read-only Dictionary with
+`root` (the Node3D that holds plugin nodes), `camera` (the race's Camera3D) and `cars` (how many cars
+race).
 
-| Key | Value |
-|---|---|
-| `root` | A Node3D for your 3D nodes |
-| `camera` | The race's Camera3D |
-| `overlay` | `Callable(order) -> Control`: a full-screen Control |
-| `cars` | How many cars race |
-
-`race_frame` (call) runs after each picture of the race is drawn. It gets the `frame`:
+`race_frame` (call) runs after each picture of the race is drawn. It gets the `frame`. Both
+dictionaries are frames for the node calls:
 
 ```gdscript
+var _label: Label
+
 func _race_scene(scene: Dictionary) -> void:
-	_speed_label = Label.new()
-	(scene["overlay"] as Callable).call(5).add_child(_speed_label)
+	_label = Label.new()
+	views.add_overlay(scene, _label, 5)
 
 func _race_frame(frame: Dictionary) -> void:
 	var car: Dictionary = frame["cars"][frame["followed"]]
-	_speed_label.text = "%d mph  gear %d" % [int(car["mph"]), car["gear"]]
+	_label.text = "%d mph  gear %d" % [int(car["mph"]), car["gear"]]
 ```
 
-`overlay(order)` gives one Control per order. Each lies above the HUD and below the menus, and a
-lower order lies further back. The game makes the Control the first time you ask for it. `root()` is
-made the first time you ask for it too, so a race whose plugins ask for neither has no plugin nodes.
-Both belong to the race view and go when it goes.
+- `views.add_overlay(frame, node, order := 0)` puts a Control in the frame's view, in the layer of
+  `order`. Each layer is a Control over the view's whole rectangle, above the HUD and below the
+  menus, and a lower order lies further back.
+- `views.add_node(frame, node)` puts a node under the frame's `root`, in the view's 3D world.
+
+Both return false, with a warning, for a dictionary that is not a view's frame and for a node that
+is null or has a parent. The view frees the nodes when it goes, and switch-off frees them too. A
+plugin may free them sooner itself.
 
 ### The frame
 
-The frame is read-only (`PluginViews.frame`). It has these keys:
+The frame is read-only. It has these keys:
 
 | Key | Value |
 |---|---|
@@ -272,13 +297,13 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `replaying`, `demo` | True while a replay or the idle demo plays |
 | `seat` | 0 for the race's view, 1 for a seat view |
 | `followed` | The car that the cameras follow: 0 the player, 1 the opponent |
+| `root` | The Node3D that holds plugin nodes; add to it with `add_node` |
 | `camera` | The live Camera3D, placed after the cameras ran |
 | `camera_mode` | The original mode 0 to 3. For a plugin camera, its `like` |
 | `plugin_camera` | The plugin camera's id, or "" |
 | `dashboard` | True when the dashboard shows |
 | `dashboard_picture` | The dashboard's 320x200 Image, null without a dashboard. Its red channel times 255 is a `palette` index, and alpha 0 is see-through. Read it; don't change it |
 | `gear_box` | True while the gear box is drawn over `dashboard_picture` |
-| `root`, `overlay` | As in `race_scene` |
 | `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile. See below |
 | `fresh` | True in a plugin camera's `place` when that camera did not draw the picture before: it was just switched to, the followed car changed, or the race restarted or jumped. False everywhere else, `race_frame` included. Feature `camera_fresh` |
 | `ground` | `Callable(at: Vector3) -> float`: the height of the ground or road under the point `at`, both in the frame's units. It runs the original's probe without plugin code. Feature `ground` |
@@ -290,7 +315,7 @@ The frame is read-only (`PluginViews.frame`). It has these keys:
 | `track_drawings` | Every drawing of the track: terrain, fences, elements and signs. Each read-only Dictionary has `node`, `shape_name`, `shape`, `paint`, `animated` (true when its drawing changes as it turns) and `sign` (the sign's index, or -1) |
 | `animated_paint` | The paint that the animated elements show now, one of `TrackScenery.ANIMATED_PAINT` |
 | `palette` | The game's 256 colours (`SDMAIN.PVS`, chunk `!pal`) that the drawings use |
-| `entities`, `attachments` | Read-only copies of the sim's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md#entities-and-attachments)). Empty without sim plugins |
+| `entities`, `attachments` | Read-only copies of the race's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md)). Empty without race plugins |
 
 `time` is never the wall clock. It stands while the race stands, and it goes back when a replay
 jumps. When a stopped race moves again, `time` holds its value until the race passes it. The last
@@ -312,7 +337,7 @@ Each car's Dictionary has these keys:
 | `wheel_angle` | The front wheels' turn, in radians |
 | `crash` | 0 running, 1 crashed, 2 in water, 3 finished |
 | `braking`, `on_ground` | Booleans |
-| `respawned` | The tick of the car's last respawn (`CarSim.respawn`), -1 for none |
+| `respawned` | The tick of the car's last respawn (`sim.respawn`), -1 for none |
 | `drawn` | False while hidden. The cockpit camera hides the car that it sits in |
 | `wheels` | The four drawn wheel centres in the scene, the front two first, with steering and suspension |
 | `wheel_contacts` | Where each wheel touches the ground: its centre minus its radius along the car's down |
@@ -350,8 +375,8 @@ are Vector2 in window pixels:
 | `original` | The centre in the 320x200 picture (`Dashboard.wheel_centre`) |
 
 The camera and the cars' nodes are the live ones. You can read them, for example to unproject a
-point. You can also move them for this picture only, because the next picture places them again. To move
-the camera, use the `camera_offset` hook, which also keeps the field of view right.
+point. You can also move them for this picture only, because the next picture places them again. To
+move the camera, use the `camera_offset` hook, which also keeps the field of view right.
 
 ### A tile's drawings
 
@@ -366,9 +391,12 @@ Each entry is a read-only Dictionary:
 | `paint` | The paint the drawing uses (0 for an animated one) |
 | `shape` | The `StuntsShape`, to build a mesh from its polygons |
 
+A `StuntsShape` gives `verts`, its vertices, and `prims`, its primitives. Each primitive is a
+Dictionary with `type`, `flags`, `materials` (one per paint job) and `indices` (into `verts`).
+
 A multi-tile element answers on each tile it covers. The array is empty for a tile without an element
-and for an element that a plugin's model replaces. To draw over a road, build a mesh and put it under
-`frame["root"]` with `node.transform` of the drawing. `game/plugins/path_indicator/` does this.
+and for an element that a plugin's model replaces. To draw over a road, build a mesh and add it with
+`views.add_node`, with the drawing's `node.transform`. `game/plugins/path_indicator/` does this.
 
 ### Pause and jump notifications
 
@@ -392,13 +420,14 @@ what the drawings write for a depth camera. `game/plugins/shadows/` uses a stage
 shadows.
 
 ```gdscript
-set_shading({"code": code, "ground": true})   # feature "drawing_shading"
-remove_shading()
+views.set_shading({"code": code, "ground": true})   # feature "drawing_shading"
+views.set_shading({})                                # lets go
 ```
 
 One plugin holds the stage at a time. While another plugin holds it, `set_shading` logs a warning
-and returns false. When the plugin is switched off, the game removes its stage, and the drawings
-get their own colours back at once.
+and returns false. A stage without `code` as a String, or with a `ground` that is not a bool, is
+refused the same way. When the plugin lets go or is switched off, the drawings get their own colours
+back at once.
 
 `code` must define two functions:
 
@@ -406,9 +435,6 @@ get their own colours back at once.
 |---|---|
 | `vec3 stage_shade(vec3 colour, vec3 world, vec3 facing)` | The colour to draw. `colour` is the drawing's palette colour, `world` is the point in the scene, and `facing` is the face's normal on the camera's side. `facing` is zero for spheres and lines |
 | `vec3 stage_depth(vec3 world)` | The colour that a drawing writes for a depth camera |
-
-`code` can declare `global uniform`s. Add them with `RenderingServer.global_shader_parameter_add`
-before you call `set_shading`, and remove them after you call `remove_shading`.
 
 The game compiles the stage once for each view, with `STAGE_SEAT` defined as the view's number:
 
@@ -426,20 +452,38 @@ behind every drawing, as the original's fill does. The game then also compiles `
 canvas_item shader, so `code` can use only the built-ins that both kinds of shader have. The clouds
 never take the stage.
 
+### Shader globals
+
+`code` can declare `global uniform`s. Add each one before you call `set_shading`:
+
+```gdscript
+views.add_shader_global("example_sun", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.UP)
+views.set_shader_global("example_sun", sun)
+```
+
+- `views.add_shader_global(global_id, type, value)` returns false, with a warning, for an empty id
+  or one that another plugin or the game's project has.
+- `views.set_shader_global(global_id, value)` and `views.remove_shader_global(global_id)` return
+  false, with a warning, for a global the plugin did not add.
+
+Switch-off takes out the stage first, then the plugin's globals.
+
 ### The car menu
 
 The car menu's turning car takes the stage as view 2. Its drawing is on `LAYER_CAR`. The
-`car_menu_frame` call hook runs for each picture of the car. It gets a read-only Dictionary with
-these keys:
+`car_menu_frame` call hook runs for each picture of the car. It gets a read-only frame with these
+keys:
 
 | Key | Value |
 |---|---|
-| `root` | A Node3D in the car's own world for your nodes, such as a depth camera's SubViewport |
+| `root` | The Node3D in the car's own world for plugin nodes, such as a depth camera's SubViewport |
 | `camera` | The car menu's Camera3D |
 | `car` | The turning car's Node3D, with its body, wheels and lines below it |
-| `overlay` | A Control over the car's picture and behind the car, to draw on the menu's picture |
 | `seat` | `ViewRegistry.MENU_VIEW` |
 | `palette` | The game's 256 colours |
+
+`add_node` and `add_overlay` take this frame too. Its overlay layers lie over the car's picture and
+behind the car.
 
 ### Render layers and depth cameras
 
@@ -458,9 +502,10 @@ drawings write `stage_depth` and skip face culling. Lines write nothing, and a d
 its whole surface. A camera that draws the picture always sees layer 1, as Godot's default
 `cull_mask` does.
 
-To make a depth camera, put it in a SubViewport that shares the view's `World3D`. Set its
-`cull_mask` to `LAYER_DEPTH` and the layers it draws. Plugin nodes and models use their own
-materials. They neither take the stage nor write its depth, so leave layer 1 out.
+To make a depth camera, put it in a SubViewport that shares the view's `World3D`, and add the
+SubViewport with `add_node`. Set the camera's `cull_mask` to `LAYER_DEPTH` and the layers it draws.
+Plugin nodes and models use their own materials. They neither take the stage nor write its depth,
+so leave layer 1 out.
 
 Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit
 channel, codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Store depth
@@ -468,60 +513,58 @@ only in codes 56 to 255.
 
 ## Race containers and seat views
 
-A plugin can put the race's view into a Control of its own. It can also add a second view of the
-same race, from the opponent's car. `game/plugins/split_screen/` does both, in `main.gd` and
+A plugin can put the race's picture into a Control of its own. It can also add a second picture of
+the same race, from the opponent's car. `game/plugins/split_screen/` does both, in `main.gd` and
 `split_view.gd`:
 
 ```gdscript
-set_race_container(_contain)            # feature "race_container"
+views.set_race_container(_contain)   # feature "race_container"
 
-func _contain(view: TrackView) -> Control:
-	_split = null
+func _contain(view: RaceViewApi) -> Control:
 	if not view.human_opponent():
 		return null
-	var keys := {}
-	for action: String in CAMERA:
-		keys[action] = CAMERA[action]["code"]
-	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, keys)
-	_split = weakref(split)
-	return split
+	return files.load_script("split_view.gd").new(view, _seat_keys())
 ```
 
-The game calls `make(view)` as each race's view goes into the window. Return a Control to put in the
-view's place. The Control must hold the view, for example in a SubViewport with its own world. Return
-null to put the view in the window alone. One plugin holds the container at a time.
+The game calls `make(view)` as each race's picture goes into the window. Return a Control to put in
+the picture's place, or null to put the picture in the window alone. One plugin holds the container
+at a time; while another holds it, the call returns false with a warning. `Callable()` lets go.
 
-The race is not made yet when `make(view)` runs. `view.human_opponent()` says whether a second
-player drives the opponent's car, which is the opponent menu's own entry. Once the race is made,
-`view.race.human_opponent` says the same.
+The Control must hold the picture. Call `view.put_in(parent)`, for example with a SubViewport that
+has its own world. Then, once the Control is in the tree, `view.add_seat_view(parent, keys)` draws
+the race from the opponent's car in `parent` and returns that picture's `RaceViewApi`:
 
-Inside the container, after the view is in the tree and its race is made, call
-`view.add_seat_view(1, keys, parent)`. It makes a second `TrackView` of the same race, from the
-opponent's car. It returns null when the race has no opponent. The seat view works like this:
+```gdscript
+leader.put_in(_port(0))
+# later, in _ready
+second = leader.add_seat_view(_port(1), keys)
+```
 
-- It has its own scene, HUD, dashboard and camera settings (`rig`). It reads the race's trackside and
-  track cameras.
-- It has no sound. Its only input is its camera actions: `keys` maps plugin actions to
-  `DriveCamera.key` codes (`"c"`, `"d"`, `"t"` and `"1"` to `"4"`).
-- The race's view (the seat view's `leader`) steps the race. The seat view (`seat` 1) only draws.
+The seat view works like this:
+
+- It has its own scene, HUD, dashboard and camera settings. It reads the race's trackside and track
+  cameras.
+- It has no sound. Its only input is its camera actions: `keys` maps the plugin's own actions to
+  camera keys (`"c"` next, `"d"` dashboard, `"t"` follow, and `"1"` to `"4"` the original modes).
+- The race's picture steps the race. The seat view only draws.
 - Its pictures go to the `seat_frame` hook in place of `race_frame`. The frame has the same keys,
-  with the seat view's own camera, root and overlay. Of the other view hooks, only `camera_mode` sees
-  the seat view, with `seat` 1. A plugin that draws in each view, such as a meter or the wide
-  dashboard's sides, joins both `race_frame` and `seat_frame`.
+  with the seat view's own camera and root. Of the other view hooks, only `camera_mode` sees the seat
+  view, with `seat` 1. A plugin that draws in each view, such as a meter or the wide dashboard's
+  sides, joins both `race_frame` and `seat_frame`.
 - It offers the plugin cameras on its camera keys. A camera's `place` then gets the seat view's
   frame, with `seat` 1.
-- For what a view shows, view code reads `followed()`, `following_other()` and `rig` on the view.
 
-Set `view.shares_window = true` on a race view that shares the window. The replay panel then lies over
-the pictures and takes no rows of the 3D view. `add_seat_view` sets it on the seat view.
+### `RaceViewApi`
 
-## Other public members of a view
+A `RaceViewApi` is one race picture. Every call gives its failure value, with no warning, once the
+picture is gone.
 
-- `view.halted` is true after the race was left for a menu. Nothing runs then, and the last picture
-  stays.
-- `view.drive_camera.apply_view()` sets the camera's projection again after the camera mode changed.
-- `view.drive_camera.plugin_camera_id()` gives the id of the plugin camera that shows, or `""`.
-  `plugin_camera_index(id)` gives the index of an available plugin camera, or -1.
-- `view.rig.dashboard_on` is the dashboard switch that D flips in the original's camera modes.
-- `view.hud.dash_sprite()` gives the dashboard's `TextureRect`, null without a dashboard. A plugin
-  may move or stretch it after the HUD's update.
+| Call | Does |
+|---|---|
+| `human_opponent() -> bool` | True when a second player drives the opponent's car, the opponent menu's own entry. It answers before the race is made too |
+| `put_in(parent) -> bool` | Puts the picture in `parent`, sharing the window. False, with a warning, for no parent or a picture that has a place already |
+| `add_seat_view(parent, keys) -> RaceViewApi` | The seat view described above. Null, with a warning, for a key that is not a camera key or an action that is not the plugin's. Null with no warning on a seat view, or without an opponent |
+| `set_shares_window(on) -> bool` | While a picture shares the window, the replay panel lies over the picture and takes no rows of the 3D view. `put_in` and `add_seat_view` set it |
+| `camera() -> Dictionary` | `{mode, plugin_camera, dashboard}`: the original mode 0 to 3, the plugin camera's id or "", and the dashboard switch. Empty before the race is made |
+| `set_camera(camera) -> bool` | Sets the camera from `camera()`'s keys. A plugin camera that is missing gives way to `mode`. False, with a warning, for a mode outside 0 to 3 |
+| `panel_moves_camera() -> bool` | True while the race stands still or a replay plays: then the replay panel's camera keys move the camera |

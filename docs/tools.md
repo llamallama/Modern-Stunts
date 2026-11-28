@@ -326,7 +326,8 @@ in `seg004.asm` writes to `wallindex`.
 ### game/tools/plugin_docs.gd
 
 Writes the generated pages of `docs/plugins/` from the code's tables: hooks, features, sim
-routines, view entries, input actions and `StuntsPlugin`. Exits 1 when it cannot write a page.
+routines, view entries, input actions, and the plugin API from the `##` comments of `StuntsPlugin`
+and its group objects. Exits 1 when it cannot write a page.
 
 - `OUT`: the folder to write to, default the project's `docs/plugins`.
 
@@ -467,11 +468,19 @@ below choose other drives.
 
 ### game/tools/test_plugins.gd
 
-Loads the game's own plugins from `res://plugins/`, the examples in `docs/plugin_examples/` and
-the sample in `docs/plugin_sample/`, as a launch does. When `STUNTS_DIR` has a game folder, it is
-open for all of them. Then it switches each plugin off, on and off again. Once a plugin is off,
-nothing in the host, the registries or the game may
-still hold its id or its object. Exits 2 when a plugin does not load. No environment variables.
+Tests the plugin API through a test plugin: each call, its refusals, and switch-off. Once the
+plugin is off, nothing in the host, the registries or the game may still hold its id or its object.
+It also switches each example in `docs/plugin_examples/` on and off. When `STUNTS_DIR` has a game
+folder, it is open for all of them. No other environment variables.
+
+### game/tools/test_shipped_plugins.gd
+
+Switches each of the game's own plugins off, on and off again, then runs the cases that need one.
+Exits 2 when no plugin is found. When `STUNTS_DIR` has a game folder, it is open for all of them.
+
+- `ONLY_PLUGINS=minimap,path_indicator`: only these plugins, and only the cases whose plugins are
+  all named.
+  `run_tests.sh` does not pass it into its container, so run the tool with the headless command.
 
 ### game/tools/test_vm.gd
 

@@ -109,7 +109,7 @@ func show_message(text: String) -> bool:
 		return false
 	if not _in_menus():
 		return _refuse("show_message", "called outside the menus")
-	await Dialog.show(_menus().screen, 1, true, message_text(text), -1, -1, Dialog.BORDER_COLOUR)
+	await Dialog.show(_menus().screen, 1, true, _message_text(text), -1, -1, Dialog.BORDER_COLOUR)
 	return true
 
 
@@ -118,7 +118,7 @@ func show_message(text: String) -> bool:
 func ask(title: String, choices: PackedStringArray, greyed := PackedInt32Array(), initial := 0) -> int:
 	if _off("ask") or not _in_menus():
 		return -1
-	var box := ask_box(title, choices, greyed, initial)
+	var box := _ask_box(title, choices, greyed, initial)
 	var picks: Array = box["choices"]
 	if picks.is_empty():
 		return -1
@@ -149,7 +149,7 @@ func shown_car(car: int) -> Dictionary:
 
 
 ## `text` as a Dialog message: a line per "\n", without Dialog's marks.
-static func message_text(text: String) -> String:
+static func _message_text(text: String) -> String:
 	var out := ""
 	for line in _plain(text).split("\n"):
 		out += line + "]"
@@ -158,8 +158,8 @@ static func message_text(text: String) -> String:
 
 ## ask's Dialog: its text, greyed buttons and first button, and the index into
 ## `choices` of each button in order.
-static func ask_box(title: String, choices: PackedStringArray, greyed: PackedInt32Array, initial: int) -> Dictionary:
-	var text := message_text(title) + "}" if title != "" else ""
+static func _ask_box(title: String, choices: PackedStringArray, greyed: PackedInt32Array, initial: int) -> Dictionary:
+	var text := _message_text(title) + "}" if title != "" else ""
 	var picks := []
 	var off := []
 	for i in choices.size():

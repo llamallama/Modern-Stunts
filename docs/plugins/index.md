@@ -1,15 +1,17 @@
-Covers: game/modding/plugin_host.gd (discovery, API_VERSION, has_feature), game/main.gd (plugin launch flags), game/modding/stunts_plugin.gd (overview)
+Covers: game/modding/plugin_host.gd (discovery, outside plugins, API_VERSION), game/modding/plugin_info.gd (agreed), game/menu/plugins_page.gd (agree_outside), game/main.gd (plugin launch flags), game/modding/stunts_plugin.gd (overview), docs/plugin_examples/
 
 # Writing plugins for Stunts Improved
 
 A plugin is a folder with a `plugin.cfg` manifest and a GDScript entry script that extends
-`StuntsPlugin`. When the plugin is on, the game makes one object of its entry script at launch. The
-plugin then adds to the game's tables, such as menus, views, sounds, input actions, track pieces and
-simulation routines. It also joins named hooks, which the game runs at fixed points.
+`StuntsPlugin`. Each time the player switches the plugin on, the game makes one object of its entry
+script, the entry object. The entry object is the plugin's whole view of the game. Its seven groups
+are `files`, `settings`, `game_files`, `views`, `sound`, `input` and `race`. The plugin also joins
+named hooks, which the game runs at fixed points. The `_menus_ready` hook passes a menus object, and
+the race hooks pass a `sim` object.
 
-A plugin never edits the game's own scripts or the original's files. The game records everything a
-plugin adds as that plugin's, so the Plugins page on the Options menu can switch the plugin off and
-on while the game runs.
+No call takes the plugin's id, and no call takes or returns a file path. The entry object records
+everything the plugin makes through it. So the Plugins page on the Options menu can switch the
+plugin off while the game runs, and nothing of it is left but its data folder and saved settings.
 
 With no plugin on, the game is the original. No hook runs, the race has no plugin code, and replays
 and high scores are the original's.
@@ -20,67 +22,70 @@ Start here:
 
 - [getting-started.md](getting-started.md): a tutorial that builds a small plugin step by step.
 - [plugin-cfg.md](plugin-cfg.md): every key of `plugin.cfg`.
-- [lifecycle.md](lifecycle.md): load order, `_plugin_loaded`, hooks, ownership, live switching and
-  failing.
-- [options.md](options.md): settings, the settings screen, and race options recorded in `.RPX` and
-  `.TRX` sidecars.
+- [lifecycle.md](lifecycle.md): load order, `_plugin_loaded`, hooks, live switching and failing.
+- [options.md](options.md): the `settings` group, the settings screen, and race options recorded in
+  `.RPX` and `.TRX` sidecars.
 
 Topics:
 
-- [menus.md](menus.md): the menus' tables, dialog boxes, Options and Extras buttons, screens, the
-  evaluation screen and the opponent menu's entry.
-- [views.md](views.md): the race's picture, models, cameras, post-process passes, the HUD and
+- [menus.md](menus.md): the menus object: menu entries, screens, the main menu, messages and the
+  race setup.
+- [views.md](views.md): the `views` group: the race's picture, models, cameras, post-process passes,
   overlays, race containers and seat views.
-- [simulation.md](simulation.md): sim plugins, the tick, routines, entities, plugin race state,
-  events, the opponent driver and determinism.
-- [input.md](input.md): actions, per-tick plugin bits, tick values, routing, binding pages and game
+- [simulation.md](simulation.md): the `race` group and the `sim` object: routines, entities, plugin
+  race state, events, the opponent driver and determinism.
+- [input.md](input.md): the `input` group: actions, tick values, routing, binding pages and game
   controllers.
-- [sound.md](sound.md): sound cards, sound events, streams and notes, and the menu song.
-- [cars.md](cars.md): the car list, copying and repainting cars, and new colours.
+- [sound.md](sound.md): the `sound` group: sound cards, sound events, streams and notes, and the menu
+  song.
+- [cars.md](cars.md): cars in the `game_files` group: the car list, copying and recolouring cars,
+  and new colours.
 - [track-pieces.md](track-pieces.md): track pieces on original stand-ins and the `.TRX` sidecar.
-- [data-and-services.md](data-and-services.md): asset loaders, game file layers, the plugin's data
-  folder, services between plugins and logging.
+- [data-and-services.md](data-and-services.md): the `files` and `game_files` groups, the data
+  folder, services between plugins, logging, and the core helpers a plugin may call.
 
 Generated reference, which `game/tools/plugin_docs.gd` writes from the code's own tables:
 
-- [stunts-plugin.md](stunts-plugin.md): every public call of `StuntsPlugin`.
+- [stunts-plugin.md](stunts-plugin.md): every call of the entry object and of each group and object
+  it passes, with the comment from the source.
 - [hooks.md](hooks.md): every hook with its kind, arguments and plugin method, and the sim events.
 - [features.md](features.md): the feature names that `requires` and `has_feature` take.
-- [sim-routines.md](sim-routines.md): the routines a sim plugin can replace or wrap, with what each
-  reads and writes.
+- [sim-routines.md](sim-routines.md): the routines a race plugin can wrap, with what each reads and
+  writes.
 - [view-entries.md](view-entries.md): the entries of the race's picture.
 - [input-actions.md](input-actions.md): the core's actions and the controller button names.
 
 ## Examples
 
-The worked examples are outside every search folder. Copy one to a plugin folder, or launch with
-`--plugins-dir=docs/plugin_examples` to load them all.
+Each example is one small plugin for one group, outside every search folder. Copy one to a plugin
+folder, or launch with `--plugins-dir=docs/plugin_examples` to load them all.
 
-| Example | Shows |
-|---|---|
-| [docs/plugin_sample/](../plugin_sample/) | The empty layout: manifest keys, `_plugin_loaded`, `_menus_ready`, notifications |
-| [docs/plugin_examples/horn/](../plugin_examples/horn/) | A plugin action, `action_pressed`, the `race_input` filter, the rumble service |
-| [docs/plugin_examples/menus_data/](../plugin_examples/menus_data/) | An Extras entry, `[options]`, a data folder that replaces one text chunk, a car copied from code |
-| [docs/plugin_examples/sim/](../plugin_examples/sim/) | Every sim hook, a wrapped routine, entity and attachment kinds, plugin race state |
-| [docs/plugin_examples/wet_road/](../plugin_examples/wet_road/) | Race options, per-car grip, road queries, entity owners, fading that only the view sees |
-| [docs/plugin_examples/track_pieces/](../plugin_examples/track_pieces/) | Three track pieces with models, icons, and surface and penalty callables |
-| [docs/plugin_examples/views_and_sound/](../plugin_examples/views_and_sound/) | Lighting, models, a car renderer, a camera, a post-process pass, an overlay, a sound card, sound events, the menu song |
+| Example | Group | What the player sees |
+|---|---|---|
+| [files/](../plugin_examples/files/) | `files` | A driving tip from `tips.txt` at each race's start; the data folder keeps which comes next |
+| [settings/](../plugin_examples/settings/) | `settings` | A race count over each race, with options from `plugin.cfg` and from code |
+| [game_files/](../plugin_examples/game_files/) | `game_files` | A gold Countach in the car menus, copied and recoloured from the player's files |
+| [views/](../plugin_examples/views/) | `views` | A helicopter camera on the camera key, and a pass that darkens the picture's corners |
+| [sound/](../plugin_examples/sound/) | `sound` | A falling bell on each crash, from a sound listener |
+| [input/](../plugin_examples/input/) | `input` | A horn on a key the Controls pages can rebind, with controller rumble |
+| [race/](../plugin_examples/race/) | `race` | Nitro on a key, through a routine wrap, plugin race state and a race option |
+| [menus/](../plugin_examples/menus/) | menus object | An Extras entry that asks a question and shows a message |
 
 The plugins shipped with the game are in `game/plugins/` and use the same API:
 
 | Plugin | Uses |
 |---|---|
-| `split_screen` | The opponent driver, a race container, seat views, binding pages |
-| `boost` | Sim routines, overlays, a post-process pass, the camera offset, a dashboard base, rumble |
-| `analog_controls` | Tick values, controller sticks and triggers, per-car engine and brake scales, the `race_input` filter, `takes_over` |
-| `wide_dash` | Overlays, Display Options entries |
-| `minimap` | Overlays per seat view, the frame's path, options |
-| `quiet_intro` | A game file patched from code, with the menu song played again |
+| `split_screen` | The opponent driver, a race container, seat views, binding pages, car rumble |
+| `boost` | Routine wraps, overlays, a post-process pass, a dashboard base, rumble |
+| `analog_controls` | Tick values, controller sticks and triggers, per-car engine and brake scales, the `race_input` filter |
+| `wide_dash` | Overlays, the dashboard place, Display Options entries |
+| `minimap` | Overlays per seat view, the track's path, options |
+| `quiet_intro` | A game file layer made from code, with the menu song played again |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, the data folder |
-| `path_indicator` | The frame's path and progress, a tile's drawings, plugin nodes in the race's scene |
-| `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches, and the frame's ground |
-| `respawner` | Sim hooks, plugin actions in the race, respawning, the path and progress |
-| `shadows` | A shading stage, depth cameras on render layers, global uniforms, both seat views |
+| `path_indicator` | The track's path and progress, a tile's drawings, plugin nodes in the race's scene |
+| `chase_cam` | Cameras in place of original modes, left out of replays and with their own dashboard switches |
+| `respawner` | Race hooks, plugin actions in the race, respawning, the path and progress |
+| `shadows` | A shading stage, depth cameras on render layers, shader globals, both seat views |
 
 ## Where plugins live
 
@@ -116,9 +121,15 @@ archive, and lists it as broken, in these cases:
 The game mounts an archive whether its plugins are on or off. The archive stays mounted, because
 Godot cannot unmount it.
 
+Only the game's own plugins and those in the folder that `--plugins-dir` names follow their
+`default_on`. Every other plugin starts switched off. The first time the player switches on such a
+plugin, the Plugins page warns that a plugin from outside the game can do anything the game can. It
+lists each plugin's layers and requires, and whether it changes races. The warning never shows again
+once the player agrees.
+
 The first plugin found with an id keeps it. A later plugin with the same id is listed with a problem
 and never loads. When the player opens the Plugins page, the game finds plugins put into the search
-folders since launch and loads those that are on (`PluginHost.discover_new`).
+folders since launch and loads those that are on.
 
 ## API version and features
 
@@ -127,5 +138,5 @@ plugins from `PluginHost.API_OLDEST` to `PluginHost.API_VERSION`, which are both
 
 Smaller capabilities are named features ([features.md](features.md)), which change without a new
 API version. List the features a plugin needs in `requires`. The game skips a plugin that needs a
-feature it lacks, and the Plugins page shows the reason. At run time, a plugin can check with
-`host.has_feature("name")` and `host.has_hook("name")`.
+feature it lacks, and the Plugins page shows the reason. At run time, a plugin can check one with
+`has_feature("name")`.
