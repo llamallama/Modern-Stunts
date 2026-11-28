@@ -35,6 +35,9 @@ var dir := ""
 var source := ""
 ## Shipped in the game's own pack: it can be switched off but not removed.
 var is_default := false
+## Its default_on counts: one of the game's own, or found in the folder
+## that --plugins-dir names. Every other plugin starts switched off.
+var agreed := false
 ## Why it can never load (bad manifest, API version, taken id, unmounted
 ## archive); "" when it can.
 var problem := ""

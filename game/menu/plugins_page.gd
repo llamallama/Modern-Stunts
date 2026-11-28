@@ -56,17 +56,55 @@ func run(config: Dictionary) -> Variant:
 		elif greyed[pick] == 0:
 			var info: PluginInfo = infos[pick]
 			if info.options.is_empty() or not menus.screens.has("plugin_settings"):
-				await host.switch(info, not host.is_enabled(info.id))
+				await _switch(info)
 				continue
 			# a plugin with settings: switched, or its settings screen
 			var r := await Dialog.show(screen, 2, true, "%s]}[Switch %s][Settings][Back]" % [fit(screen.font, _label(host, info)), "Off" if host.is_enabled(info.id) else "On"], -1, -1, Dialog.BORDER_COLOUR, [], 1)
 			if r == 0:
-				await host.switch(info, not host.is_enabled(info.id))
+				await _switch(info)
 			elif r == 1:
 				await menus.with_screen("plugin_settings", func(settings: Object) -> Variant:
 					settings.set("plugin", info)
 					return await settings.run(config))
 	return null
+
+
+## Switches `info` the other way; switching on may warn first.
+func _switch(info: PluginInfo) -> void:
+	var host: PluginHost = menus.game.plugins
+	var on := not host.is_enabled(info.id)
+	if on and not await agree_outside(menus, [info]):
+		return
+	await host.switch(info, on)
+
+
+## The warning before the first plugin from outside the game switches on,
+## with what each of `infos` declares; true when none needs it or Switch On.
+static func agree_outside(menus: Menus, infos: Array) -> bool:
+	var host: PluginHost = menus.game.plugins
+	var asking := infos.filter(func(info: PluginInfo) -> bool: return host.asks_first(info))
+	if asking.is_empty():
+		return true
+	var font := menus.screen.font
+	var lines := PackedStringArray()
+	for info: PluginInfo in asking:
+		var races := "sim" in info.layers or "track" in info.layers
+		lines.append(fit(font, info.title()))
+		lines.append(fit(font, "Layers: " + _listed(info.layers)))
+		lines.append(fit(font, "Requires: " + _listed(info.requires)))
+		lines.append("Changes races: " + ("yes" if races else "no"))
+	var text := "A plugin from outside the game]can do anything the game can.]Switch on only plugins you trust.]}"
+	var line_h := font.height() + 2
+	text += menus.fit_lines(lines, 6 * line_h + 12) + "}[Switch On][Back]"
+	var r := await Dialog.show(menus.screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 1)
+	if r != 0:
+		return false
+	host.agree_to_outside()
+	return true
+
+
+static func _listed(names: PackedStringArray) -> String:
+	return "none" if names.is_empty() else ", ".join(names)
 
 
 static func _label(host: PluginHost, info: PluginInfo) -> String:

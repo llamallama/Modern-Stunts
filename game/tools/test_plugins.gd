@@ -174,6 +174,7 @@ func _run() -> void:
 	_check_replay_round_trip()
 	_check_state_copy()
 	_check_record_shift()
+	_check_outside_start()
 	finish(1 if _bad else 0)
 
 
@@ -930,6 +931,33 @@ func _check_state_copy() -> void:
 
 ## Race.record on a full buffer: the first call asks, the next shifts the
 ## buffer back by 30 seconds and moves the frame count with it.
+## A plugin from outside the game starts off and asks first, whatever its
+## default_on; one in the --plugins-dir folder follows default_on.
+func _check_outside_start() -> void:
+	var temp := DirAccess.create_temp("stunts_outside_plugin")
+	var base := temp.get_current_dir()
+	DirAccess.make_dir_absolute(base.path_join("api_outside"))
+	var cfg := FileAccess.open(base.path_join("api_outside/plugin.cfg"), FileAccess.WRITE)
+	cfg.store_string("[plugin]\nid=\"api_outside\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=true\n")
+	cfg = null
+	var settings := GameSettings.new()
+	settings.path = ""
+	var plain := PluginHost.new(_game, settings)
+	plain.discover(PackedStringArray([base]))
+	var outside := plain.info_of("api_outside")
+	var own := plain.found.filter(func(i: PluginInfo) -> bool: return i.is_default)
+	var seen := [plain.is_enabled("api_outside"), plain.asks_first(outside),
+		own.all(func(i: PluginInfo) -> bool: return i.agreed and not plain.asks_first(i))]
+	_expect(seen == [false, true, true], "an outside plugin starts off and asks first; the game's own do not: %s" % [seen])
+	var flagged := PluginHost.new(_game, GameSettings.new())
+	flagged.settings.path = ""
+	flagged.discover(PackedStringArray([base]), true)
+	seen = [flagged.is_enabled("api_outside"), flagged.asks_first(flagged.info_of("api_outside"))]
+	_expect(seen == [true, false], "a --plugins-dir plugin follows default_on and does not ask: %s" % [seen])
+	plain.agree_to_outside()
+	_expect(not plain.asks_first(outside), "once the player agrees, no outside plugin asks again")
+
+
 func _check_record_shift() -> void:
 	var race := _default_race()
 	if race == null:

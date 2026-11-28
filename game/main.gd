@@ -129,7 +129,7 @@ func _ready() -> void:
 	if scripted:
 		plugins.use_temp_data()
 	if flags.get("plugins-dir") is String:
-		plugins.discover(PackedStringArray([str(flags["plugins-dir"])]))
+		plugins.discover(PackedStringArray([str(flags["plugins-dir"])]), true)
 	elif not scripted:
 		plugins.discover(PluginHost.search_dirs())
 	plugins.load_enabled()

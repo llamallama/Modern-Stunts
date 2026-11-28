@@ -148,6 +148,8 @@ var _race_options_by := 0
 var menus: Menus
 ## discover's folders and every archive it saw, for discover_new.
 var _dirs := PackedStringArray()
+## The plugins in discover's folders count as agreed to (PluginInfo.agreed).
+var _dirs_agreed := false
 var _archives := {}
 
 
@@ -161,9 +163,11 @@ static func search_dirs() -> PackedStringArray:
 	return PackedStringArray([OS.get_executable_path().get_base_dir().path_join("plugins"), "user://plugins"])
 
 
-## Finds the game's own plugins, then those in `dirs` (folders, then archives).
-func discover(dirs: PackedStringArray) -> void:
+## Finds the game's own plugins, then those in `dirs` (folders, then archives);
+## `agreed` for the folder that --plugins-dir names.
+func discover(dirs: PackedStringArray, agreed := false) -> void:
 	_dirs = dirs
+	_dirs_agreed = agreed
 	for folder in _folders(DEFAULT_DIR):
 		_folder_source[folder] = "the game's own files"
 		if FileAccess.file_exists(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg")):
@@ -208,7 +212,23 @@ func discover_new() -> Array[PluginInfo]:
 
 ## Whether `info` loads now: no problem, and its setting is on.
 func _enabled_now(info: PluginInfo) -> bool:
-	return info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on)
+	return info.problem.is_empty() and settings.plugin_enabled(info.id, _starts_on(info))
+
+
+## Whether `info` is on before the player first switches it.
+static func _starts_on(info: PluginInfo) -> bool:
+	return info.agreed and info.default_on
+
+
+## Switching `info` on shows the outside-plugin warning first: it is not
+## agreed to, and the player has not taken the warning yet.
+func asks_first(info: PluginInfo) -> bool:
+	return not info.agreed and not settings.outside_plugins_agreed()
+
+
+## The player took the outside-plugin warning; it never shows again.
+func agree_to_outside() -> void:
+	settings.set_outside_plugins_agreed()
 
 
 ## takes_over (PluginInfo): an older plugin's settings become `info`'s, once.
@@ -241,7 +261,7 @@ func load_enabled() -> void:
 	for info in found:
 		info.was_on = _enabled_now(info)
 		if not info.problem.is_empty():
-			if info.id.is_empty() or settings.plugin_enabled(info.id, info.default_on):
+			if info.id.is_empty() or settings.plugin_enabled(info.id, _starts_on(info)):
 				_skip(info, info.problem)
 			else:
 				info.skipped = info.problem
@@ -521,7 +541,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, info.default_on) and (info in wanted or info.waiting_on_dependency):
+			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, _starts_on(info)) and (info in wanted or info.waiting_on_dependency):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]
@@ -634,7 +654,7 @@ func _run_menus_ready(entry: Array) -> void:
 func is_enabled(id: String) -> bool:
 	for info in found:
 		if info.id == id:
-			return settings.plugin_enabled(id, info.default_on)
+			return settings.plugin_enabled(id, _starts_on(info))
 	return settings.plugin_enabled(id)
 
 
@@ -909,6 +929,7 @@ func _add(cfg_path: String, from: String, default: bool) -> void:
 	var info := PluginInfo.read(cfg_path, from, default)
 	if info == null:
 		return
+	info.agreed = default or _dirs_agreed
 	var other := _find(info.id)
 	if other != null and info.problem.is_empty():
 		info.problem = "the id %s is taken by %s" % [info.id, other.source]
