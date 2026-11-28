@@ -202,3 +202,5 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 ## Credits
 
 The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
+
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine and libraries the game includes. Release builds ship it beside the executable.

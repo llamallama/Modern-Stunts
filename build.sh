@@ -19,4 +19,7 @@ for p in "${presets[@]}"; do
 	fi
 	podman run --rm -v "$PWD":/work:Z -w /work/game "$IMAGE" \
 		sh -c "godot --headless --import >/dev/null 2>&1; godot --headless $cmd"
+	if [ -n "${RELEASE:-}" ]; then
+		cp THIRD-PARTY-NOTICES.txt "build/release/${p,,}/"
+	fi
 done
