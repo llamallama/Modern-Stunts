@@ -142,6 +142,7 @@ func _run() -> void:
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
 	await _check_views(info, _found(OTHER_ID))
+	await _check_race_view(info)
 	await _check_menus(info, _found(OTHER_ID))
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
@@ -451,13 +452,18 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 	got = [pads._light_overrides.has(5), pads.rumble_on_for(6), input.set_route("joy6", {}), router.route_owner("joy6"),
 		input.set_controls_label(""), router.player_label(1)]
 	_expect(got == [true, false, true, "", true, ""], "input's lights, rumble switch, route and label let go %s" % [got])
+	got = [input.set_car_rumble(5, 1, PackedStringArray(["skid"])), pads.car_rumble_owner(5),
+		other.set_car_rumble(5, 0), input.set_car_rumble(5, 2), input.set_car_rumble(5, -1), pads.car_rumble_owner(5)]
+	_expect(got == [true, TEST_ID, false, false, true, ""] and _warnings.take().size() == 2,
+		"input rumbles a controller for a car %s" % [got])
+	input.set_car_rumble(5, 1)
 	input.set_route("joy6", {"race_accelerate": "api_test.go"})
 	input.set_controls_label("Test")
 	await _off(info)
 	got = [router.has_action("api_test.go"), router.has_action("api_test.honk"), router.tick_value_owner("api_test.n"),
 		router.route_owner("joy6"), router.player_label(1), pads._light_overrides.has(5), pads.rumble_on_for(6),
-		Input.get_joy_vibration_strength(5), other.held("api_test.go")]
-	_expect(got == [false, false, "", "", "", false, true, Vector2.ZERO, false],
+		Input.get_joy_vibration_strength(5), other.held("api_test.go"), pads.car_rumble_owner(5)]
+	_expect(got == [false, false, "", "", "", false, true, Vector2.ZERO, false, ""],
 		"switch-off removes input's parts and stops its rumble %s" % [got])
 	_warnings.take()
 	got = [input.add_action("late"), input.held("api_test.go"), input.controllers(), input.rumble(5, 1.0, 1.0, 1.0),
@@ -487,7 +493,7 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	picture.encode_u16(2, 1)
 	var image := Image.create_empty(4, 2, false, Image.FORMAT_RGBA8)
 	var odd_image := Image.create_empty(3, 2, false, Image.FORMAT_RGBA8)
-	var wrap := func(v: TrackView, below: Callable) -> Object: return below.call(v)
+	var wrap := func(v: StuntsPlugin.RaceViewApi, below: Callable) -> Object: return below.call(v)
 	var model := func(_info: Dictionary) -> Node3D: return Node3D.new()
 	var make := func(_v: Variant = null) -> Object: return null
 	var material := ShaderMaterial.new()
@@ -552,6 +558,38 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	view.free()
 
 
+## The race container's RaceViewApi on a view outside the tree, before its
+## race is made: its place, refusals and normal empty answers.
+func _check_race_view(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var reg := _game.views
+	var view := TrackView.new()
+	var parent := Node.new()
+	var given := []
+	plugin.views.set_race_container(func(v: StuntsPlugin.RaceViewApi) -> Control:
+		given.append(v)
+		return null)
+	plugin.input.add_action("api_test.cam", {"cosmetic": true})
+	_warnings.take()
+	var got := [reg.contain_race(view), given.size()]
+	var handle: StuntsPlugin.RaceViewApi = given[0]
+	got.append_array([handle.human_opponent(), handle.put_in(parent), view.get_parent() == parent, view.shares_window,
+		handle.add_seat_view(parent, {"api_test.cam": "c"}), handle.camera(), handle.set_camera({}),
+		handle.panel_moves_camera(), handle.set_shares_window(false), view.shares_window])
+	_expect(got == [null, 1, false, true, true, true, null, {}, false, false, true, false]
+		and _warnings.take().is_empty(), "a race view's place and normal answers %s" % [got])
+	got = [handle.put_in(parent), handle.add_seat_view(parent, {"race_accelerate": "c"}),
+		handle.add_seat_view(parent, {"api_test.cam": "x"}), handle.add_seat_view(null, {})]
+	_expect(got == [false, null, null, null] and _warnings.take().size() == got.size(),
+		"race view refusals %s" % [got])
+	await _off(info)
+	_warnings.take()
+	got = [handle.human_opponent(), handle.camera()]
+	_expect(got == [false, {}] and _warnings.take().size() == got.size(), "a race view after switch-off %s" % [got])
+	parent.free()
+
+
 ## race: its calls and refusals, race code that changes the cars only through
 ## sim, the race_input view, and switch-off leaving no race part.
 func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
@@ -612,8 +650,13 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 	_expect(got == [true, false, true, false, false, 0, {}, {}, false] and _warnings.take().size() == 3,
 		"sim answers and refusals %s" % [got])
 	var kinds := sim.path().map(func(piece: Dictionary) -> String: return piece["kind"])
-	got = [sim.set_respawns(0, true), car.respawns, sim.set_respawns(7, true), kinds.has("road")]
-	_expect(got == [true, true, false, true] and _warnings.take().is_empty(), "set_respawns and the pieces' kinds %s" % [got])
+	got = [sim.set_respawns(0, true), car.respawns, sim.set_respawns(7, true), kinds.has("road"),
+		sim.evaluation_replay()]
+	race.state.eval_replay = true
+	got.append(sim.evaluation_replay())
+	race.state.eval_replay = false
+	_expect(got == [true, true, false, true, false, true] and _warnings.take().is_empty(),
+		"set_respawns, the pieces' kinds and the evaluation replay %s" % [got])
 	race.place(Vector3.ZERO, 0.0)
 	_expect(seen["gearbox"] == [true, true] and not car.automatic, "a reset gives back the gearbox before sim_reset")
 	_expect(not car.respawns, "a reset gives back the crash wait")
@@ -660,9 +703,9 @@ func _check_menus(info: PluginInfo, other_info: PluginInfo) -> void:
 		reg._screen_maker("api_test.page").call(), reg._screen_owner("api_test.page"),
 		menus.set_screen("track", test_layer), menus.set_main_picture(picture),
 		menus.set_main_areas([area] as Array[Dictionary]), reg._menu_areas().size(),
-		menus.race_setup().keys() == StuntsPlugin.MenusApi.SETUP_KEYS]
+		menus.race_setup().keys() == StuntsPlugin.MenusApi.SETUP_KEYS, menus.shown_car(1)]
 	_expect(got == [true, "api_test.opt", true, true, true, TEST_ID, true, true, true, true,
-		["base", "test", "other"], OTHER_ID, true, true, true, 6, true] and _warnings.take().is_empty(),
+		["base", "test", "other"], OTHER_ID, true, true, true, 6, true, {}] and _warnings.take().is_empty(),
 		"menus adds each kind %s" % [got])
 	got = [menus.add_entry("nope", "api_test.x", {}), menus.add_entry("extras", "", {}),
 		other.add_entry("controls", "api_test.extra", {}), other.set_main_picture(picture),

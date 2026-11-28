@@ -2,6 +2,8 @@ extends "api_group.gd"
 ## The entry object's `views`: view entries, cameras, passes, pictures,
 ## models, nodes, shader globals and the race's places; switch-off undoes all.
 
+const RaceViewApi := preload("race_view_api.gd")
+
 ## The nodes that add_overlay and add_node put in a view.
 ## Untyped, because some may be freed already.
 var _nodes := []
@@ -19,6 +21,9 @@ func set_view_entry(entry_name: String, make: Callable) -> bool:
 		return false
 	if not ViewRegistry.ENTRIES.has(entry_name):
 		return _refuse("set_view_entry", "no view entry is named %s" % entry_name)
+	var args: String = ViewRegistry.ENTRIES[entry_name]["args"]
+	if make.is_valid() and args.begins_with("view: RaceViewApi"):
+		make = _over_race_view(make, args.contains("index"))
 	return _views().replace(entry_name, make, _id())
 
 
@@ -151,12 +156,15 @@ func remove_shader_global(global_id: String) -> bool:
 	return true
 
 
-## The race views placed by `make`(view) -> a Control holding them, or null to
-## leave them; Callable() lets go. False while another plugin has it.
+## The race views placed by `make`(view: RaceViewApi) -> a Control holding
+## them, or null to leave them; Callable() lets go. False while another plugin has it.
 func set_race_container(make: Callable) -> bool:
 	if _off("set_race_container") or _held_by_other("set_race_container", _views().race_container, "the race container"):
 		return false
-	return _views().set_race_container(make, _id())
+	if not make.is_valid():
+		return _views().set_race_container(make, _id())
+	return _views().set_race_container(func(view: TrackView) -> Variant:
+		return make.call(RaceViewApi.new(_record, view)), _id())
 
 
 ## The dashboard built from `make`() -> a Dashboard subclass; Callable() lets
@@ -186,6 +194,18 @@ func set_shading(stage: Dictionary) -> bool:
 	if not (stage.get("code") is String) or not (stage.get("ground", false) is bool):
 		return _refuse("set_shading", "a stage needs code (a String) and ground (a bool)")
 	return _views().set_shading(stage, _id())
+
+
+## `make` for an entry whose first argument is the view: it gets a
+## RaceViewApi, and its `below` makes the game's object for the same view.
+func _over_race_view(make: Callable, with_index: bool) -> Callable:
+	if with_index:
+		return func(view: TrackView, index: int, below: Callable) -> Variant:
+			var base := func(_view: RaceViewApi, i: int) -> Variant: return below.call(view, i)
+			return make.call(RaceViewApi.new(_record, view), index, base)
+	return func(view: TrackView, below: Callable) -> Variant:
+		var base := func(_view: RaceViewApi) -> Variant: return below.call(view)
+		return make.call(RaceViewApi.new(_record, view), base)
 
 
 func _views() -> ViewRegistry:

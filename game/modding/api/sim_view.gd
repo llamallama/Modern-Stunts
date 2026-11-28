@@ -38,6 +38,13 @@ func replaying() -> bool:
 	return race != null and race.state.replaying
 
 
+## True while the results screen's View Replay plays; the race's
+## statistics then stay as they were.
+func evaluation_replay() -> bool:
+	var race := _race()
+	return race != null and race.state.eval_replay
+
+
 ## Car `car`, read-only, a new SimCar each call; null when there is none.
 func car_state(car: int) -> SimCar:
 	var sim_car := _car(car)

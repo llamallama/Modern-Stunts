@@ -15,6 +15,7 @@ const InputFeedApi := preload("api/input_feed_api.gd")
 const SimView := preload("api/sim_view.gd")
 const SimApi := preload("api/sim_api.gd")
 const SimCar := preload("api/sim_car.gd")
+const RaceViewApi := preload("api/race_view_api.gd")
 
 ## The seven groups, set before _plugin_loaded. Assigning one warns and keeps
 ## the group.

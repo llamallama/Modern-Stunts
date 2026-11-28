@@ -193,6 +193,23 @@ func set_device_rumble(device: int, on: Variant) -> void:
 	_pads().set_device_rumble(device, on, _id())
 
 
+## Controller `device` rumbles for car `car` while a player drives it, as
+## seat 0's do for car 0, less the RUMBLE_KINDS in `off`; car -1 lets go.
+## False for another car number, or while another plugin has the device.
+func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool:
+	if _off("set_car_rumble"):
+		return false
+	if car < -1 or car > 1:
+		return _refuse("set_car_rumble", "no car %d" % car)
+	if _pads() == null:
+		return true
+	var owner := _pads().car_rumble_owner(device)
+	if owner != "" and owner != _id():
+		return _refuse("set_car_rumble", "plugin %s rumbles controller %d for a car" % [owner, device])
+	_pads().set_car_rumble(device, car, Array(off), _id())
+	return true
+
+
 ## Car `car_id`'s light color in paint job `paint`; white when the car cannot
 ## be read (no warning).
 func car_light(car_id: String, paint: int) -> Color:

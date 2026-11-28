@@ -138,6 +138,16 @@ func race_setup() -> Dictionary:
 	return setup
 
 
+## The car that the car menu shows for car `car` (0 the player's, 1 the
+## opponent's): {car_id, paint}; empty while none shows (no warning).
+func shown_car(car: int) -> Dictionary:
+	var game := _record.host.game if not _off("shown_car") else null
+	if game == null or game.controllers == null or car < 0 or car > 1:
+		return {}
+	var shown: Array = game.controllers.picking if car == 0 else game.controllers.picking_opponent
+	return {"car_id": str(shown[0]), "paint": int(shown[1])} if shown.size() == 2 else {}
+
+
 ## `text` as a Dialog message: a line per "\n", without Dialog's marks.
 static func message_text(text: String) -> String:
 	var out := ""

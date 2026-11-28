@@ -2,14 +2,14 @@ extends Control
 ## Split screen's race container: the player's view and the human opponent's
 ## seat view side by side, each in its own-world SubViewport.
 
-var leader: TrackView
-var second: TrackView
+var leader: StuntsPlugin.RaceViewApi
+var second: StuntsPlugin.RaceViewApi
 var keys := {}
 var _box: HBoxContainer
 var _halves: Array[SubViewportContainer] = []
 
 
-func _init(view: TrackView, seat_keys: Dictionary) -> void:
+func _init(view: StuntsPlugin.RaceViewApi, seat_keys: Dictionary) -> void:
 	leader = view
 	keys = seat_keys
 	name = "SplitView"
@@ -35,8 +35,7 @@ func _init(view: TrackView, seat_keys: Dictionary) -> void:
 		half.add_child(port)
 		_box.add_child(half)
 		_halves.append(half)
-	leader.shares_window = true
-	_port(0).add_child(leader)
+	leader.put_in(_port(0))
 
 
 func _port(i: int) -> SubViewport:
@@ -51,30 +50,22 @@ func _ready() -> void:
 		_port(i).canvas_item_default_texture_filter = root.canvas_item_default_texture_filter
 	resized.connect(_fit)
 	_fit()
-	var race := leader.race
-	if race == null or race.opponent == null or not race.opponent.human:
-		_alone()
-		return
-	second = leader.add_seat_view(1, keys, _port(1))
+	if leader.human_opponent():
+		second = leader.add_seat_view(_port(1), keys)
 	if second == null:
 		_alone()
 
 
 func _alone() -> void:
 	_halves[1].visible = false
-	leader.shares_window = false
-	leader.drive_camera.apply_view()
+	leader.set_shares_window(false)
 
 
 ## The replay panel's camera keys: both halves get the leader's camera.
 func same_camera() -> void:
-	if second != null and is_instance_valid(second) and second.rig != null and leader.rig != null:
-		second.rig.dashboard_on = leader.rig.dashboard_on
-		var plugin_camera := second.drive_camera.plugin_camera_index(leader.drive_camera.plugin_camera_id())
-		if plugin_camera >= 0:
-			second.drive_camera.set_plugin_camera(plugin_camera)
-		else:
-			second.drive_camera.set_mode(leader.rig.mode)
+	var camera := leader.camera()
+	if second != null and not camera.is_empty():
+		second.set_camera(camera)
 
 
 ## The line between the halves: at least 2 px, height / 360.

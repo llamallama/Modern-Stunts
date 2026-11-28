@@ -93,6 +93,9 @@ var _end_kind := 0
 ## player's car between ticks.
 var _car_frame := -1
 var _car_state := new_car_rumble_state()
+## Device -> {car, off, owner, frame, end, state}: plugins' car rumbles, each
+## kept as the player's car's is.
+var _car_rumbles := {}
 ## Device -> Color shown; _car_lights: "<id>/<paint>/<files version>" -> Color.
 var _lights := {}
 ## Device -> [[colour, owner], ...]: plugins' colours, the last one shown.
@@ -156,16 +159,20 @@ func race_event(hook: String) -> void:
 			_end_kind = game.race_end_kind()
 			var race: Race = game.current_race()
 			_car_state["landed_seen"] = race.cars[0].landed_tick if race != null else -1
+			for feel: Dictionary in _car_rumbles.values():
+				_settle_car_rumble(feel, race)
 		"replay_start":
 			_driving = false
 		"race_end":
 			_watch_end()
+			_watch_plugin_cars()
 			_driving = false
 
 
 func frame(delta: float) -> void:
 	_watch_end()
 	_watch_car()
+	_watch_plugin_cars()
 	_update_lights()
 	if input.revision != _action_count:
 		_rebuild()
@@ -257,6 +264,62 @@ func _watch_car() -> void:
 	if r != Vector2.ZERO:
 		for d in player_devices():
 			rumble(r.x, r.y, CAR_PULSE, d)
+
+
+## Each plugin car rumble's car as _watch_car and _watch_end feel the
+## player's, while a player drives that car.
+func _watch_plugin_cars() -> void:
+	var race: Race = game.current_race() if _driving and game != null else null
+	if race == null or race.state.replaying:
+		return
+	for device: int in _car_rumbles:
+		var feel: Dictionary = _car_rumbles[device]
+		var index: int = feel["car"]
+		if index >= race.cars.size() or (index != 0 and not race.cars[index].human):
+			continue
+		var car: CarSim = race.cars[index]
+		if race.state.game_frame != feel["frame"]:
+			feel["frame"] = race.state.game_frame
+			var r := car_rumble(car, feel["off"], feel["state"])
+			if r != Vector2.ZERO:
+				rumble(r.x, r.y, CAR_PULSE, device)
+		if car.crash_state == feel["end"]:
+			continue
+		feel["end"] = car.crash_state
+		if END_RUMBLE.has(car.crash_state) and not END_KINDS[car.crash_state] in feel["off"]:
+			var e: Array = END_RUMBLE[car.crash_state]
+			rumble(e[0], e[1], e[2], device)
+
+
+## `device` rumbles for race car `car` (0 or 1) as player 1's do for car 0,
+## less the RUMBLE_KINDS in `off`; car -1 withdraws `owner`'s.
+func set_car_rumble(device: int, car: int, off: Array, owner := "") -> void:
+	owner = PluginHost.owner_or(owner)
+	var had: Dictionary = _car_rumbles.get(device, {})
+	if car < 0:
+		if had.get("owner", "") == owner:
+			_car_rumbles.erase(device)
+		return
+	if had.get("owner", "") == owner and had["car"] == car:
+		had["off"] = off.duplicate()
+		return
+	var feel := {"car": car, "off": off.duplicate(), "owner": owner}
+	_settle_car_rumble(feel, game.current_race() if game != null else null)
+	_car_rumbles[device] = feel
+
+
+## The plugin that rumbles `device` for a car, "" for none.
+func car_rumble_owner(device: int) -> String:
+	return str(_car_rumbles.get(device, {}).get("owner", ""))
+
+
+## `feel` starts from its car as it is now, so nothing past is felt.
+func _settle_car_rumble(feel: Dictionary, race: Race) -> void:
+	var car: CarSim = race.cars[feel["car"]] if race != null and feel["car"] < race.cars.size() else null
+	feel["frame"] = -1
+	feel["end"] = car.crash_state if car != null else 0
+	feel["state"] = new_car_rumble_state()
+	feel["state"]["landed_seen"] = car.landed_tick if car != null else -1
 
 
 ## The player's car_rumble.
@@ -410,6 +473,8 @@ func remove_owner(owner: String) -> void:
 		set_light(device, null, owner)
 	for device: int in _rumble_switches.keys():
 		set_device_rumble(device, null, owner)
+	for device: int in _car_rumbles.keys():
+		set_car_rumble(device, -1, [], owner)
 
 
 ## car0's light colour; white for a car that cannot be read, or before the

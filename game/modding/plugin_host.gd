@@ -54,7 +54,7 @@ const HOOKS := {
 ## Names for `requires` and has_feature; they change without a new API version.
 const FEATURES := {
 	"hooks": "the AWAIT, CALL and FILTER hooks of HOOKS",
-	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped",
+	"views": "Game.views (ViewRegistry): sky_view, hud, dashboard, track_scenery, car_view, debris_view replaced or wrapped, each view entry given a RaceViewApi",
 	"renderers": "ViewRegistry's track_mesh and shape_mesh entries, and track models per element and terrain id",
 	"lighting": "ViewRegistry's lighting entry: the race's environment, lights and the default drawings' materials",
 	"race_frame": "the race_scene, race_frame and seat_frame hooks: plugin nodes in the race's 3D scene and 2D overlays (PluginViews), a seat view's too; each picture's race time, the cars' wheels, rear and front, their last respawn's tick, the dashboard's steering wheel, its picture and whether the gear box covers it",
@@ -74,7 +74,7 @@ const FEATURES := {
 	"plugin_sounds": "sound: event numbers, listeners and emit; streams played by handle (stopped, faded out or let out of their loop), the card's effects and notes on its voices mixed over the game's sound",
 	"music": "sound.play_music, set_volume and set_paused: streams played as music, over the game's sound while the music is on, paused while it is off; a playing sound's volume changed, or the sound held and let go on",
 	"menu_song": "the menu_song hook: menu songs renamed or replaced by a stream at a volume of its own, changed while it plays (sound.set_song_volume)",
-	"evaluation": "the evaluation hook: the evaluation screen's statistics, outcome, driver and table",
+	"evaluation": "the evaluation hook: the evaluation screen's statistics, outcome, driver and table; sim.evaluation_replay",
 	"lifecycle": "the game_quit, race_start, race_restart, race_resume, race_end and replay_start notifications",
 	"services": "provide and service: objects plugins publish for each other",
 	"assets": "files' reads and loaders: bytes, text, images, sprites, sounds, glTF scenes and scripts, from its folder or data folder, by name",
@@ -87,7 +87,7 @@ const FEATURES := {
 	"options": "plugin.cfg's [options] and settings.add: bool, choice and int settings on the plugin's settings screen (keys are actions', bound on the Controls pages)",
 	"display_options": "menus.add_entry(\"display\"): buttons after the in-race Display Options' own, run over the race",
 	"extras_menu": "menus.add_entry(\"extras\"): entries of the Extras menu, an Options button shown when any is there",
-	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, sticks (stick) and the Controls pages' capture; null in a scripted launch",
+	"controllers": "Game.controllers (Controllers): the game controllers' devices, rumble, a car's rumble on a controller (input.set_car_rumble), sticks (stick), the Controls pages' capture and the car a car menu shows (menus.shown_car); null in a scripted launch",
 	"controls_menu": "menus.add_entry(\"controls\"): entries of the Controls page, or of a seat's page (\"seat\"); ControlsMenu.edit for a binding source (BindingSource)",
 	"main_menu": "menus.set_main_picture, set_main_areas and add_main_button: the main menu's picture, hit areas and buttons of its own",
 	"track_pieces": "race.add_piece: track pieces with an original stand-in in the .TRK and a .TRX sidecar; their physics, path, model and editor icon",
@@ -96,7 +96,7 @@ const FEATURES := {
 	"opponent_driver": "race.set_opponent_driver: the opponent's car driven by the plugin's input on the player's rules (CarSim.human), an entry of its own on the opponent menu; input.set_route for a controller of its own",
 	"car_menu_frame": "the car_menu_frame hook: the car menu's car, camera and world for plugin nodes, an overlay behind the car, and the shading stage on that car",
 	"drawing_shading": "ViewRegistry.set_shading: GLSL spliced into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT), render layers per kind of drawing, the sky canvas's ground, and the frame's moving drawings, track changes, track drawings, the animated paint and the palette",
-	"race_container": "StuntsPlugin.set_race_container: the race's view put in the window in a Control of the plugin's, with seat views of the same race from the opponent's car (TrackView.add_seat_view)",
+	"race_container": "views.set_race_container: the race's picture put in the window in a Control of the plugin's (RaceViewApi.put_in), with a seat view of the same race from the opponent's car (add_seat_view) and its camera (camera, set_camera)",
 	"respawn": "sim.respawn: a car put back at rest at a sim.respawn_point it gave earlier, its crash and the race end it began undone; sim.set_respawns holds the race's end while a crashed car waits for it",
 	"sim_queries": "sim.set_grip, set_power and set_brakes (per-car grip, engine and brake scales kept by the state copies), sim.surface_at, body_height and mount_point, entity owners and ignore_owner, a kind's update callable and the frame's entities",
 }
