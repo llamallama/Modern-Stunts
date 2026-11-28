@@ -231,33 +231,9 @@ func agree_to_outside() -> void:
 	settings.set_outside_plugins_agreed()
 
 
-## takes_over (PluginInfo): an older plugin's settings become `info`'s, once.
-func _take_over(info: PluginInfo) -> void:
-	if settings == null or not info.problem.is_empty():
-		return
-	for old: Variant in info.takes_over:
-		var keys: Variant = info.takes_over[old]
-		if not keys is Dictionary:
-			continue
-		for key: Variant in keys:
-			var section := "plugin.%s" % old
-			if not settings.has_value(section, str(key)):
-				continue
-			var to := str(keys[key])
-			var value: Variant = settings.plugin_option(str(old), str(key))
-			if to == "on":
-				if value is bool and value and not settings.has_plugin_switch(info.id):
-					settings.set_plugin_enabled(info.id, true)
-			elif not settings.has_value("plugin.%s" % info.id, to):
-				settings.set_plugin_option(info.id, to, value)
-			settings.forget(section, str(key))
-
-
 ## Loads the plugins that are on, in order.
 func load_enabled() -> void:
 	var pool := {}
-	for info in found:
-		_take_over(info)
 	for info in found:
 		info.was_on = _enabled_now(info)
 		if not info.problem.is_empty():

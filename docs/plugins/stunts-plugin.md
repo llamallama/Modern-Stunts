@@ -756,7 +756,7 @@ Puts the picture in `parent`, sharing the window; false for no parent, or a pict
 
 `func add_seat_view(parent: Node, keys: Dictionary) -> RefCounted`
 
-The race from the opponent's car, drawn in `parent`; `keys` maps the plugin's actions to camera keys ("c" next, "d" dashboard, "t" follow). Null for a bad key; null on a seat view, or without an opponent (no warning). The result is a RaceViewApi.
+A RaceViewApi from the opponent's car in `parent`; `keys`: actions to c, d, t, 1-4. Null for a bad key; on a seat view or with no opponent (no warning).
 
 ### set_shares_window
 
@@ -940,7 +940,7 @@ Car `car`'s gearbox automatic or manual, until the race resets.
 
 `func set_respawns(car: int, on: bool) -> bool`
 
-Car `car` waits after a crash for a respawn, holding the race's end, until the race resets.
+Car `car` waits after a crash for a respawn, held where it crashed and holding the race's end, until the race resets.
 
 ## SimCar
 

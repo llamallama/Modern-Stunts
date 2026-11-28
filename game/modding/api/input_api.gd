@@ -3,7 +3,7 @@ extends "api_group.gd"
 ## label and the controllers; switch-off removes them and stops its rumble.
 
 ## The keys of an action's spec that input.md lists.
-const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors"]
+const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]
 
 ## The controllers this plugin rumbled, as device -> true.
 var _rumbled := {}

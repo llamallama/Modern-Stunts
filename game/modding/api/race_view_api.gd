@@ -33,10 +33,8 @@ func put_in(parent: Node) -> bool:
 	return true
 
 
-## The race from the opponent's car, drawn in `parent`; `keys` maps the
-## plugin's actions to camera keys ("c" next, "d" dashboard, "t" follow).
-## Null for a bad key; null on a seat view, or without an opponent (no
-## warning). The result is a RaceViewApi.
+## A RaceViewApi from the opponent's car in `parent`; `keys`: actions to c, d,
+## t, 1-4. Null for a bad key; on a seat view or with no opponent (no warning).
 func add_seat_view(parent: Node, keys: Dictionary) -> RefCounted:
 	var view := _view()
 	if _off("add_seat_view") or view == null:

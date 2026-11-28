@@ -17,8 +17,6 @@ var description := ""
 var default_on := true
 var data := PackedStringArray()
 var data_below := PackedStringArray()
-## plugin.cfg's takes_over: old plugin id -> {old key: option or "on"}.
-var takes_over := {}
 ## [options] and settings.add's, in order: key, type, label, default (and
 ## choices, or min, max and step; "race" when given).
 var options: Array[Dictionary] = []
@@ -135,8 +133,6 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.requires = _list(_plain(cfg, "requires", []))
 	info.data = _list(_plain(cfg, "data", []))
 	info.data_below = _list(_plain(cfg, "data_below", []))
-	var over: Variant = _plain(cfg, "takes_over", {})
-	info.takes_over = over if over is Dictionary else {}
 	var opts: Variant = (cfg as Dictionary).get("options")
 	if opts is Dictionary:
 		for key: String in opts:
@@ -165,7 +161,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 
 
 ## The fields read() sets from plugin.cfg, which refresh() copies.
-const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]
+const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]
 
 
 ## plugin.cfg read again before switching on, only while not loaded; a changed

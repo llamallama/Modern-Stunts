@@ -130,8 +130,7 @@ func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> voi
 		_connect(device)
 
 
-## Takes over the old controller plugin's [plugin.controller] settings once;
-## its other settings are for plugin.cfg's takes_over.
+## Takes over the old controller plugin's [plugin.controller] settings once.
 static func migrate(game_settings: GameSettings) -> void:
 	if game_settings == null:
 		return
