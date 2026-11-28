@@ -70,6 +70,10 @@ func _setting_changed(key: String, value: Variant) -> void:
 	heard.append([key, value])
 """
 
+## The plugins in docs/plugin_examples, one for each group and the menus.
+const EXAMPLE_IDS := ["race_tips", "race_counter", "gold_car", "helicopter", "crash_bell", "horn",
+	"nitro", "greeting"]
+
 const HELPER := """extends RefCounted
 
 func answer() -> int:
@@ -129,7 +133,8 @@ func _init() -> void:
 func _run() -> void:
 	_make_game()
 	OS.add_logger(_warnings)
-	_host.discover(PackedStringArray([_write_test_plugin()]))
+	var examples := ProjectSettings.globalize_path("res://../docs/plugin_examples")
+	_host.discover(PackedStringArray([_write_test_plugin(), examples]))
 	var info := _found(TEST_ID)
 	if info == null:
 		print("FAIL the test plugin was not found")
@@ -149,6 +154,7 @@ func _run() -> void:
 		_open_game_folder(game_dir)
 		await _check_files(info)
 		await _check_game_files(info)
+		await _check_examples()
 		_close_game_folder()
 		await _check_race(info, _found(OTHER_ID))
 	else:
@@ -210,6 +216,20 @@ func _write_test_plugin() -> String:
 	FileAccess.open(other.path_join("plugin.cfg"), FileAccess.WRITE).store_string(OTHER_CFG)
 	FileAccess.open(other.path_join("main.gd"), FileAccess.WRITE).store_string(OTHER_MAIN)
 	return base
+
+
+## Each example loads, is found while on, and leaves nothing once off.
+func _check_examples() -> void:
+	var ids := EXAMPLE_IDS.filter(func(id: String) -> bool: return _found(id) != null)
+	_expect(ids == EXAMPLE_IDS, "the examples are found: %s" % [ids])
+	for id: String in ids:
+		var info := _found(id)
+		await _host.switch(info, true)
+		if info.plugin == null or not info.failed.is_empty():
+			_expect(false, "%s loads (%s)" % [id, info.failed if info.failed != "" else info.skipped])
+			continue
+		_check_on(info, "switched on")
+		await _off(info)
 
 
 ## The basic calls while on: hooks, services and features; a race hook stays
