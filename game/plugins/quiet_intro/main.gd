@@ -7,7 +7,7 @@ const EVENT := [0xDF, 0x7B, 0x79]
 
 
 func _plugin_loaded() -> void:
-	var song := game_file(SONG)
+	var song := game_files.read_bytes(SONG)
 	var at := -1
 	var count := 0
 	for i in song.size() - 2:
@@ -18,4 +18,4 @@ func _plugin_loaded() -> void:
 		log_warning("%s has %d of the whine's event (DF 7B 79), not one: left as it is." % [SONG, count])
 		return
 	song[at + 2] = 0
-	add_file(SONG, song)
+	game_files.add_file(SONG, song)

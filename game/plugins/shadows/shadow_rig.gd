@@ -4,6 +4,7 @@ extends RefCounted
 
 var _stage: GDScript
 var _shadow_map: GDScript
+var _views: StuntsPlugin.ViewsApi
 var _seat := 0
 ## The cars' maps, then the map of the other moving drawings.
 var _fitted: Array = []
@@ -12,17 +13,21 @@ var _no_car_maps := OS.get_environment("SHADOWS_NO_CAR_MAPS") == "1"
 ## The depths along the sun that the stage's codes span: the track's box,
 ## grown to hold every caster seen since, such as a car high in a jump.
 var _depth := Vector2.ZERO
+## False when the view refused one of the maps.
+var placed := false
 
 
-func _init(stage: GDScript, shadow_map: GDScript, frame: Dictionary) -> void:
+func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, frame: Dictionary) -> void:
 	_stage = stage
 	_shadow_map = shadow_map
+	_views = views
 	_seat = frame["seat"]
-	var parent: Node = frame["root"]
-	var world := (frame["camera"] as Camera3D).get_world_3d()
 	for i in _stage.CARS:
-		_fitted.append(shadow_map.new(_stage.car_name(_seat, i), parent, world, ViewRegistry.LAYER_CAR + i))
-	_fitted.append(shadow_map.new(_stage.moving_name(_seat), parent, world, ViewRegistry.LAYER_MOVING))
+		_fitted.append(shadow_map.new(_stage.car_name(_seat, i), views, frame, ViewRegistry.LAYER_CAR + i))
+	_fitted.append(shadow_map.new(_stage.moving_name(_seat), views, frame, ViewRegistry.LAYER_MOVING))
+	placed = _fitted.all(func(map: RefCounted) -> bool: return map.placed)
+	if not placed:
+		return
 	_set_depth(shadow_map.sun_span(_track_box(shadow_map, frame["track_drawings"]), _stage.to_sun()))
 
 
@@ -67,7 +72,7 @@ func _hold_casters(per_map: Array[PackedVector3Array]) -> void:
 
 func _set_depth(depth: Vector2) -> void:
 	_depth = depth
-	RenderingServer.global_shader_parameter_set(_stage.depth_name(_seat), Vector2(depth.x, depth.y - depth.x))
+	_views.set_shader_global(_stage.depth_name(_seat), Vector2(depth.x, depth.y - depth.x))
 
 
 func free_maps() -> void:

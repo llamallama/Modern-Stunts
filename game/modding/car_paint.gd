@@ -104,7 +104,6 @@ static func add_colors(colors: Array, owner := "") -> int:
 			next = start
 			break
 	if next < 0:
-		push_warning("CarPaint: no room for %d more colours (materials %d-255 taken)." % [colors.size(), FIRST_NEW])
 		return -1
 	for k in colors.size():
 		have[next + k] = colors[k]

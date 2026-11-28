@@ -15,6 +15,7 @@ const DEPTH_MARGIN := 1.0
 
 ## The global uniforms' base name (stage.gd's map_names).
 var name: String
+var _views: StuntsPlugin.ViewsApi
 var viewport: SubViewport
 var camera: Camera3D
 ## The last drawing's texture side and texel size; side 0 before the first.
@@ -22,6 +23,8 @@ var side := 0
 var texel := 0.0
 ## False once what the map draws has changed since it was drawn.
 var current := false
+## False when the view refused the map's viewport; the map then draws nothing.
+var placed := false
 ## The drawings as they were drawn (_contents).
 var contents := []
 ## The circle's radius the map spans, kept while the drawings turn inside it,
@@ -29,10 +32,12 @@ var contents := []
 var radius := 0.0
 
 
-func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
+## Drawn in the world of `frame`'s view, from `layer` and the depth layer.
+func _init(map_name: String, views: StuntsPlugin.ViewsApi, frame: Dictionary, layer: int) -> void:
 	name = map_name
+	_views = views
 	viewport = SubViewport.new()
-	viewport.world_3d = world
+	viewport.world_3d = (frame["camera"] as Camera3D).get_world_3d()
 	viewport.positional_shadow_atlas_size = 0
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	camera = Camera3D.new()
@@ -44,9 +49,12 @@ func _init(map_name: String, parent: Node, world: World3D, layer: int) -> void:
 	env.background_color = Color.BLACK
 	camera.environment = env
 	viewport.add_child(camera)
-	parent.add_child(viewport)
+	placed = views.add_node(frame, viewport)
+	if not placed:
+		viewport.free()
+		return
 	camera.current = true
-	RenderingServer.global_shader_parameter_set(name, viewport.get_texture())
+	views.set_shader_global(name, viewport.get_texture())
 	hide()
 
 
@@ -104,13 +112,13 @@ func draw(basis: Basis, at: Vector2, width: float, map_side: int, top: float, bo
 	current = true
 	var rows := Basis(basis.x / width, -basis.y / width, basis.z).transposed()
 	var from := Transform3D(rows, Vector3(0.5 - at.x / width, 0.5 + at.y / width, 0.0))
-	RenderingServer.global_shader_parameter_set(name + "_from", Projection(from))
-	RenderingServer.global_shader_parameter_set(name + "_texel", Vector2(texel, 1.0))
+	_views.set_shader_global(name + "_from", Projection(from))
+	_views.set_shader_global(name + "_texel", Vector2(texel, 1.0))
 
 
 ## The shaders stop reading the map.
 func hide() -> void:
-	RenderingServer.global_shader_parameter_set(name + "_texel", Vector2.ZERO)
+	_views.set_shader_global(name + "_texel", Vector2.ZERO)
 	current = false
 
 

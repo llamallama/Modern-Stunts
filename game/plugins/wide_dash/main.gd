@@ -84,7 +84,8 @@ void fragment() {
 ## One view's sides (seat 0, or 1 a split screen's second player's).
 class Sides:
 	extends RefCounted
-	var view_id := 0
+	## The frame root the sides were made for; a new root is a new view.
+	var root: Node
 	var rect: ColorRect
 	var material: ShaderMaterial
 	var image: Image
@@ -94,21 +95,39 @@ class Sides:
 
 
 var _sides: Array[Sides] = [Sides.new(), Sides.new()]
+## True while this plugin places the dashboard picture.
+var _holds_place := false
 
 
-func _menus_ready(menus: Menus) -> void:
-	menus.add_display_option({"id": "wide_dash.method", "label": func() -> String: return "Sides: %s" % get_option("method"),
-		"stay": true, "run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("method")})
-	menus.add_display_option({"id": "wide_dash.fade", "label": func() -> String: return "Fade: %s" % get_option("fade"),
-		"greyed": func() -> bool: return str(get_option("method")) != "Gradient",
-		"stay": true, "run": func(_panel: ReplayPanel, _config: Dictionary) -> void: _cycle("fade")})
+func _menus_ready(menus: MenusApi) -> void:
+	menus.add_entry("display", "wide_dash.method", {"label": func() -> String: return "Sides: %s" % settings.value("method"),
+		"stay": true, "run": func(_menu: Object) -> void: _cycle("method")})
+	menus.add_entry("display", "wide_dash.fade", {"label": func() -> String: return "Fade: %s" % settings.value("fade"),
+		"greyed": func() -> bool: return str(settings.value("method")) != "Gradient",
+		"stay": true, "run": func(_menu: Object) -> void: _cycle("fade")})
 
 
 func _cycle(key: String) -> void:
-	var choices: Array = info.option_spec(key).get("choices", [])
+	var choices: Array = settings.spec_of(key).get("choices", [])
 	if choices.is_empty():
 		return
-	set_option(key, choices[(choices.find(str(get_option(key))) + 1) % choices.size()])
+	settings.set_value(key, choices[(choices.find(str(settings.value(key))) + 1) % choices.size()])
+
+
+func _plugin_loaded() -> void:
+	_place_dashboard()
+
+
+func _setting_changed(key: String, _value: Variant) -> void:
+	if key == "method":
+		_place_dashboard()
+
+
+func _place_dashboard() -> void:
+	if settings.value("method") == "Stretch":
+		_holds_place = views.set_dashboard_place(_stretched)
+	elif _holds_place:
+		_holds_place = not views.set_dashboard_place(Callable())
 
 
 func _plugin_unloading() -> void:
@@ -125,46 +144,36 @@ func _seat_frame(frame: Dictionary) -> void:
 
 
 func _draw(s: Sides, frame: Dictionary) -> void:
-	var view := _track_view(frame["root"])
-	var id := view.get_instance_id() if view != null else 0
-	if id != s.view_id:
+	var root: Node = frame["root"]
+	if root != s.root:
 		_drop(s)
-		s.view_id = id
-	var method := str(get_option("method"))
-	var shown: bool = frame["dashboard"] and view != null and view.dashboard != null and view.dashboard.image != null
-	var size := view.get_viewport().get_visible_rect().size if view != null else Vector2.ZERO
+		s.root = root
+	var method := str(settings.value("method"))
+	var picture: Image = frame["dashboard_picture"]
+	var shown: bool = frame["dashboard"] and picture != null
+	var size := root.get_viewport().get_visible_rect().size
 	var rect := ViewRegistry.original_rect(size)
 	if not shown or rect.position.x < 0.5 or not MODES.has(method):
 		if is_instance_valid(s.rect):
 			s.rect.visible = false
-		if shown and method == "Stretch":
-			_stretch(view, size, rect)
 		return
 	if not is_instance_valid(s.rect):
-		_build(s, frame, view)
+		_build(s, frame)
 	# The gear box covers edge columns: keep the last picture while it shows.
-	var gear_shown := view.sim != null and (view.sim.changing_gear or view.sim.gear_timer != 0)
-	if s.image != view.dashboard.image and (s.texture == null or not gear_shown):
-		s.image = view.dashboard.image
+	if s.image != picture and (s.texture == null or not frame["gear_box"]):
+		s.image = picture
 		if s.texture == null:
 			s.texture = ImageTexture.create_from_image(s.image)
 			s.material.set_shader_parameter("dash", s.texture)
 		else:
 			s.texture.update(s.image)
 	var params := [Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y), size,
-		MODES[method], FADES.get(str(get_option("fade")), 0)]
+		MODES[method], FADES.get(str(settings.value("fade")), 0)]
 	if params != s.params:
 		for i in PARAMS.size():
 			s.material.set_shader_parameter(PARAMS[i], params[i])
 		s.params = params
 	s.rect.visible = true
-
-
-## The TrackView above frame.root (PluginViews.root).
-static func _track_view(node: Node) -> TrackView:
-	while node != null and not (node is TrackView):
-		node = node.get_parent()
-	return node as TrackView
 
 
 ## The shader's names for the numbers in MODES and FADES.
@@ -177,12 +186,12 @@ static func _constants() -> String:
 	return code
 
 
-func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
+func _build(s: Sides, frame: Dictionary) -> void:
 	var shader := Shader.new()
 	shader.code = "\nshader_type canvas_item;\n" + _constants() + SHADER_BODY
 	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
 	for i in 256:
-		palette.set_pixel(i, 0, view.data.palette[i])
+		palette.set_pixel(i, 0, frame["palette"][i])
 	s.material = ShaderMaterial.new()
 	s.material.shader = shader
 	s.material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
@@ -192,19 +201,15 @@ func _build(s: Sides, frame: Dictionary, view: TrackView) -> void:
 	s.rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	s.rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.rect.material = s.material
-	(frame["overlay"] as Callable).call(ORDER).add_child(s.rect)
+	views.add_overlay(frame, s.rect, ORDER)
 	s.image = null
 	s.texture = null
 	s.params = []
 
 
-## The Hud's dashboard sprite widened to the window; the Hud recentres it each
-## update, before this runs again.
-func _stretch(view: TrackView, size: Vector2, rect: Rect2) -> void:
-	var sprite: TextureRect = view.hud.dash_sprite() if view.hud != null else null
-	if sprite != null:
-		sprite.position = Vector2.ZERO
-		sprite.size = Vector2(size.x, rect.size.y)
+## The dashboard picture widened to the view, at the original's height.
+func _stretched(size: Vector2) -> Rect2:
+	return Rect2(0.0, 0.0, size.x, ViewRegistry.original_rect(size).size.y)
 
 
 static func _drop(s: Sides) -> void:
@@ -215,4 +220,4 @@ static func _drop(s: Sides) -> void:
 	s.image = null
 	s.texture = null
 	s.params = []
-	s.view_id = 0
+	s.root = null

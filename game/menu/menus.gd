@@ -33,7 +33,7 @@ var _main_res_version := -1
 ## opp_car "" is game_opponentcarid 0xFF, track_dir "" the game folder.
 var config := {"car": "COUN", "paint": 0, "transmission": 1, "opponent": 0, "human_opponent": false, "opp_car": "", "opp_paint": 0, "opp_transmission": 0, "track": "DEFAULT", "track_dir": "", "track_file": "", "music": 1, "sound_effects": 1, "replay_dir": "", "replay_name": ""}
 ## Screens by id, each a Callable making an object with coroutine run(config);
-## plugins replace or wrap them (docs/plugins/menus.md lists the returns).
+## plugins wrap them through screen_layers (docs/plugins/menus.md).
 var screens := {
 	"car": func() -> Object: return CarMenu.new(self),
 	"opponent": func() -> Object: return OpponentMenu.new(self),
@@ -61,6 +61,9 @@ var screens := {
 	# a plugin's settings; the object's `plugin` (PluginInfo) is set before run
 	"plugin_settings": func() -> Object: return PluginSettings.new(self),
 }
+## Plugins' layers over a screen, by id: {owner, make}, the latest last;
+## make(below) gives the screen, where below() makes the one under it.
+var screen_layers := {}
 ## The Extras menu's plugin entries (docs/plugins/menus.md).
 var extras: Array[Dictionary] = []
 ## The Controls page's plugin entries; the game's own "player_1" starts it
@@ -68,14 +71,17 @@ var extras: Array[Dictionary] = []
 var controls: Array[Dictionary] = []
 ## The in-race Display Options' plugin entries (docs/plugins/menus.md).
 var display_options: Array[Dictionary] = []
-## null for run_menu's SDMSEL "scrn", else a plugin's Callable() ->
+## {} for run_menu's SDMSEL "scrn", else a plugin's {owner, make}, make() ->
 ## StuntsSprite drawing its own picture, buttons and all.
-var main_picture: Variant = null
-## run_menu's hit areas per menu_buttons entry: x1, x2, y1, y2 (inclusive),
-## left, right; a left or right outside the list stays put, empty: original.
-var main_areas: Array[Dictionary] = []
+var main_picture := {}
+## {} for the original's areas of menu_buttons, else a plugin's {owner, areas}:
+## five {x1, x2, y1, y2 (inclusive), left, right}.
+var main_areas := {}
 ## Screen ids of the main menu's buttons in run_menu's order ("": Drive).
-var menu_buttons := ["", "car", "opponent", "track", "options"]
+const MENU_BUTTONS := ["", "car", "opponent", "track", "options"]
+## Plugins' main menu buttons after MENU_BUTTONS: {id, area (as main_areas'),
+## make (a screen's maker), owner}.
+var main_buttons: Array[Dictionary] = []
 ## The Options menu's buttons in order: "mop" indexes MISC "mop"'s buttons;
 ## card, plugins and plugin buttons are deviations (docs/plugins/menus.md).
 var options_buttons: Array[Dictionary] = [
@@ -121,10 +127,9 @@ func _init(menu_screen: MenuScreen, owner: Game) -> void:
 	screen = menu_screen
 	game = owner
 	controls.append({"id": "player_1", "label": func() -> String: return PlayerBindings.page_title(game.input),
-		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+		"run": func(menu: ControlsMenu) -> Variant:
 			await menu.edit(PlayerBindings.new(game.input, game.controllers))
 			return null})
-	main_areas.append_array(default_areas())
 
 
 const MAX_DESCRIPTION := 2048
@@ -183,8 +188,8 @@ func run() -> void:
 							await play_pending()
 					_:
 						await screen.check_input()
-						var id: String = menu_buttons[pick] if pick < menu_buttons.size() else ""
-						if screens.has(id):
+						var id := _button_screen(pick)
+						if has_screen(id):
 							show_waiting()
 							await screen.frame()
 							var result: Variant = await open(id, config)
@@ -227,7 +232,7 @@ func exit_to_dos() -> void:
 
 
 ## `entry` into `list` before the entry with id `before`, else at the end.
-static func _insert_before(list: Array, entry: Dictionary, before: String) -> void:
+static func insert_before(list: Array, entry: Dictionary, before: String) -> void:
 	for i in list.size():
 		if before != "" and list[i]["id"] == before:
 			list.insert(i, entry)
@@ -237,7 +242,7 @@ static func _insert_before(list: Array, entry: Dictionary, before: String) -> vo
 
 ## `entry` into options_buttons before id `before` (else at the end).
 func add_option(entry: Dictionary, before := "") -> void:
-	_insert_before(options_buttons, entry, before)
+	insert_before(options_buttons, entry, before)
 
 
 ## A plugin's button: not mop's, the sound card's, Game's Extras ("core") or
@@ -283,10 +288,10 @@ func options_overflow() -> Array[Dictionary]:
 func extras_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for button in options_overflow():
-		var entry := {"id": button.get("id", ""), "label": button.get("label", ""), "greyed": button.get("greyed", false), "option": button}
+		var entry := {"id": button.get("id", ""), "label": button.get("label", ""), "greyed": button.get("greyed", false), "owner": button.get("owner", "")}
 		if button.get("run") is Callable:
 			var run: Callable = button["run"]
-			entry["run"] = func(_menu: Object, cfg: Dictionary) -> Variant: return await run.call(OptionsMenu.new(self), cfg)
+			entry["run"] = func(_menu: Object) -> Variant: return await run.call(OptionsMenu.new(self))
 		out.append(entry)
 	out.append_array(extras)
 	return out
@@ -294,17 +299,17 @@ func extras_entries() -> Array[Dictionary]:
 
 ## `entry` into display_options before id `before` (else at the end).
 func add_display_option(entry: Dictionary, before := "") -> void:
-	_insert_before(display_options, entry, before)
+	insert_before(display_options, entry, before)
 
 
 ## `entry` into extras before id `before` (else at the end).
 func add_extra(entry: Dictionary, before := "") -> void:
-	_insert_before(extras, entry, before)
+	insert_before(extras, entry, before)
 
 
 ## `entry` into controls before id `before` (else at the end).
 func add_control(entry: Dictionary, before := "") -> void:
-	_insert_before(controls, entry, before)
+	insert_before(controls, entry, before)
 
 
 ## An entry greyed: with no run Callable when `needs_run`, else as its
@@ -319,7 +324,7 @@ func entry_greyed(entry: Dictionary, needs_run := true) -> bool:
 ## Field `key` of a plugin's menu entry called with `args` as its plugin's code
 ## (PluginHost.acting), so what it registers is that plugin's.
 func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
-	var owner := _entry_owner(entry, key)
+	var owner := _entry_owner(entry)
 	if owner.is_empty():
 		return (entry[key] as Callable).callv(args)
 	return PluginHost.call_as(owner, entry[key] as Callable, args)
@@ -327,7 +332,7 @@ func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
 
 ## entry_call's, `key`'s callable awaited (an entry's run).
 func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
-	var owner := _entry_owner(entry, key)
+	var owner := _entry_owner(entry)
 	if owner.is_empty():
 		return await (entry[key] as Callable).callv(args)
 	var was := PluginHost.acting
@@ -337,11 +342,8 @@ func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
 	return out
 
 
-func _entry_owner(entry: Dictionary, key: String) -> String:
-	var host: PluginHost = game.plugins if game != null else null
-	if host == null:
-		return ""
-	return host.menu_changes.owner_of(entry.get("option", entry), key)
+func _entry_owner(entry: Dictionary) -> String:
+	return str(entry.get("owner", ""))
 
 
 ## The opponent menu's second player (SimRegistry.opponent_entry), {} without.
@@ -356,19 +358,67 @@ func open(id: String, cfg: Dictionary) -> Variant:
 	return await with_screen(id, func(made: Object) -> Variant: return await made.run(cfg))
 
 
-## Screen `id` made and given to `use`(screen), awaited, both as the code of
-## the plugin that put it there (PluginHost.acting); returns use's result.
+## Screen `id` made, each layer as its own plugin's code, and given to
+## `use`(screen) as the top layer's (PluginHost.acting); returns use's result.
 func with_screen(id: String, use: Callable) -> Variant:
+	var made: Object = _screen_maker(id).call()
 	var was := PluginHost.acting
 	PluginHost.acting = _screen_owner(id)
-	var out: Variant = await use.call(screens[id].call())
+	var out: Variant = await use.call(made)
 	PluginHost.acting = was
 	return out
 
 
+## A core screen or a plugin's main menu button's.
+func has_screen(id: String) -> bool:
+	return screens.has(id) or _main_button(id) != {}
+
+
+## The maker of screen `id`: the core's, or a main button's, under its layers.
+func _screen_maker(id: String) -> Callable:
+	var button := _main_button(id)
+	var maker: Callable = PluginHost.owned(button["owner"], button["make"]) if button != {} else screens[id]
+	for layer: Dictionary in screen_layers.get(id, []):
+		maker = PluginHost.owned(layer["owner"], (layer["make"] as Callable).bind(maker))
+	return maker
+
+
 func _screen_owner(id: String) -> String:
-	var host: PluginHost = game.plugins if game != null else null
-	return host.menu_changes.screen_owner(self, id) if host != null else ""
+	var layers: Array = screen_layers.get(id, [])
+	if not layers.is_empty():
+		return layers[-1]["owner"]
+	return _main_button(id).get("owner", "")
+
+
+func _main_button(id: String) -> Dictionary:
+	for button in main_buttons:
+		if button["id"] == id:
+			return button
+	return {}
+
+
+## The screen id of the main menu's button `pick`, "" for Drive.
+func _button_screen(pick: int) -> String:
+	if pick < MENU_BUTTONS.size():
+		return MENU_BUTTONS[pick]
+	return main_buttons[pick - MENU_BUTTONS.size()]["id"]
+
+
+## Everything plugin `owner` put in the menus taken out (PluginHost._unload).
+func remove_owner(owner: String) -> void:
+	var owned := func(item: Dictionary) -> bool: return item.get("owner", "") == owner
+	for table: Array in [options_buttons, extras, controls, display_options, main_buttons]:
+		for i in range(table.size() - 1, -1, -1):
+			if owned.call(table[i]):
+				table.remove_at(i)
+	for id: String in screen_layers.keys():
+		screen_layers[id] = (screen_layers[id] as Array).filter(func(l: Dictionary) -> bool: return not owned.call(l))
+		if screen_layers[id].is_empty():
+			screen_layers.erase(id)
+	if owned.call(main_picture):
+		main_picture = {}
+	if owned.call(main_areas):
+		main_areas = {}
 
 
 ## stuntsmain from _do_game1: the race, OpponentTime, then the evaluation until
@@ -466,6 +516,8 @@ func replay_refused(replay: ReplayFile) -> bool:
 	if not switches.is_empty():
 		if not await _take_switches(switches):
 			return true
+		if not await PluginsPage.agree_outside(self, switches[0]):
+			return true
 		if game.in_race():
 			replay_after_race = replay  # race plugins switch only outside a race
 			return true
@@ -522,7 +574,7 @@ func _switch_for(replay: ReplayFile, switches: Array) -> String:
 ## Says why a replay does not play until a key, one `problem` line each.
 func _refuse(problem: String) -> void:
 	var lines := _problem_lines(problem)
-	var text := "This replay does not match]the plugins running:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
+	var text := "This replay does not match]the plugins running:]}" + fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)
 
 
@@ -554,7 +606,7 @@ func _problem_lines(problem: String) -> PackedStringArray:
 
 ## `lines` as dialog text, each ending in "]": those that fit on screen beside
 ## `fixed` pixels of box, the last then counting the rest.
-func _fit_lines(lines: PackedStringArray, fixed: int, total := -1) -> String:
+func fit_lines(lines: PackedStringArray, fixed: int, total := -1) -> String:
 	var room := maxi(1, (200 - 16 - fixed) / (screen.font.height() + 2))  # 16: the box's frame
 	return fit_room(lines, room, total)
 
@@ -577,7 +629,7 @@ func _take_switches(switches: Array) -> bool:
 	for info: PluginInfo in switches[1]:
 		lines.append(PluginsPage.fit(screen.font, info.name + ": Off"))
 	var line_h := screen.font.height() + 2
-	var text := "This replay needs these]plugins switched:]}" + _fit_lines(lines, 4 * line_h + 8)
+	var text := "This replay needs these]plugins switched:]}" + fit_lines(lines, 4 * line_h + 8)
 	text += "}[Switch and load][Cancel]"
 	var r := await Dialog.show(screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 0)
 	await screen.check_input()
@@ -610,7 +662,7 @@ func track_refused(track: Track) -> bool:
 	if problem.is_empty():
 		return false
 	var lines := _problem_lines(problem)
-	var text := "This track needs plugin]pieces that are not here:]}" + _fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
+	var text := "This track needs plugin]pieces that are not here:]}" + fit_lines(lines, 2 * (screen.font.height() + 2) + 4, problem.count("\n") + 1)
 	await Dialog.show(screen, 1, true, text, -1, -1, Dialog.BORDER_COLOUR)  # each line ends with "]": Dialog draws a line only then
 	return true
 
@@ -779,8 +831,8 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	return await screen.input_repeat_check(400)
 
 
-## run_menu: SDMSEL's "scrn" (or main_picture), the picked area's frame
-## blinking; Enter or Space returns the button, Esc -1.
+## run_menu: SDMSEL's "scrn" (or a plugin's main_picture), the picked area's
+## frame blinking; Enter or Space returns the button, Esc -1.
 func run_menu() -> int:
 	var drawn_mode := -1
 	var selected := 0
@@ -788,7 +840,7 @@ func run_menu() -> int:
 	show_waiting()
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
-	var picture: StuntsSprite = (main_picture as Callable).call() if main_picture is Callable else null
+	var picture: StuntsSprite = _plugin_picture()
 	if picture == null:
 		var sel := screen.load_pvs("sdmsel")
 		if sel != null and sel.chunks.has("scrn"):
@@ -838,16 +890,24 @@ func run_menu() -> int:
 	return -1
 
 
-## main_areas with every key (missing: 0, left/right staying put); the
-## original's when a plugin left it empty.
+## The main menu's picture that a plugin draws, null for the original's.
+func _plugin_picture() -> StuntsSprite:
+	if main_picture.is_empty():
+		return null
+	var picture: Variant = PluginHost.call_as(main_picture["owner"], main_picture["make"])
+	return picture if picture is StuntsSprite else null
+
+
+## The five buttons' areas, then each main button's, with every key (missing:
+## 0, left/right staying put).
 func _menu_areas() -> Array[Dictionary]:
+	var given: Array = (main_areas["areas"] as Array).duplicate() if not main_areas.is_empty() else default_areas()
+	for button in main_buttons:
+		given.append(button["area"])
 	var out: Array[Dictionary] = []
-	for i in main_areas.size():
-		var a: Dictionary = main_areas[i]
+	for i in given.size():
+		var a: Dictionary = given[i]
 		out.append({"x1": int(a.get("x1", 0)), "x2": int(a.get("x2", 0)), "y1": int(a.get("y1", 0)), "y2": int(a.get("y2", 0)), "left": int(a.get("left", i)), "right": int(a.get("right", i))})
-	if out.is_empty():
-		push_warning("Menus.main_areas is empty: the original's buttons instead.")
-		out.append_array(default_areas())
 	return out
 
 

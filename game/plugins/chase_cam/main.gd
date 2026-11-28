@@ -26,10 +26,10 @@ var _trails := {}
 
 func _plugin_loaded() -> void:
 	for c: Array in CAMERAS:
-		game.views.add_camera({"id": c[0], "label": c[1], "replaces": c[2], "replays": false,
-			"dashboard": false, "place": _trail.bind(c[3])}, info.id)
-	game.views.add_camera({"id": "chase_cam.tv", "label": "TV", "replaces": 3, "replays": false,
-		"dashboard": false, "place": _keep_original_pose}, info.id)
+		views.add_camera(c[0], {"label": c[1], "replaces": c[2], "replays": false,
+			"dashboard": false, "place": _trail.bind(c[3])})
+	views.add_camera("chase_cam.tv", {"label": "TV", "replaces": 3, "replays": false,
+		"dashboard": false, "place": _keep_original_pose})
 
 
 func _keep_original_pose(_frame: Dictionary) -> Variant:

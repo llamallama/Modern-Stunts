@@ -1,4 +1,4 @@
-Covers: game/modding/stunts_plugin.gd (cars, copy_car, repaint_car, recolor_car), game/modding/car_paint.gd
+Covers: game/modding/api/game_files_api.gd (cars, copy_car, recolor_car, add_colors), game/modding/car_paint.gd
 
 # Cars and paint
 
@@ -8,19 +8,23 @@ A car is a set of game files:
 - `ST<id>.P3S`, or the unpacked `ST<id>.3SH`: the shape.
 - `STDA<id>` and `STDB<id>` (`.PVS`, or the unpacked `.VSH`): the cockpit pictures.
 
-To add a car, give these files through the plugin's game file layer
-([data-and-services.md](data-and-services.md#game-file-layers)). The car menus list the car while
-the plugin is on (feature `plugin_cars`). A new car does not make the plugin a sim plugin. A change
-to the `simd` of an existing car does.
+To add a car, give these files with `game_files.add_file` and `game_files.add_chunk`
+([data-and-services.md](data-and-services.md)). The car menus list the car while the plugin is on
+(feature `plugin_cars`). A new car does not make the plugin a race plugin. A change to the `simd` of
+an existing car does.
+
+[`docs/plugin_examples/game_files/`](../plugin_examples/game_files/) adds a gold Countach with the
+calls on this page.
 
 ## List the cars
 
-`cars()` returns every car the game has now, sorted by id. The list holds the game folder's cars,
-the `cars/` folders' cars and the cars of the plugins loaded so far. Each entry has these keys:
+`game_files.cars()` returns every car the game has now, sorted by id. The list holds the game
+folder's cars, the `cars/` folders' cars and the cars of the plugins loaded so far. Each entry has
+these keys:
 
 | Key | Value |
 |---|---|
-| `id` | The four-letter id |
+| `id` | The four-character id |
 | `name` | The `gnam` text |
 | `short_name` | The `gsna` text |
 | `source` | `"game"`, `"cars"` or `"plugin"` |
@@ -28,16 +32,14 @@ the `cars/` folders' cars and the cars of the plugins loaded so far. Each entry 
 
 ## Copy a car
 
-No shipped plugin or example calls `copy_car`. The plugin test (`game/tools/test_plugins.gd`) runs
-it, and the repaint calls below:
-
 ```gdscript
-copy_car("COUN", "XCOU", {"name": "Countach XS", "short_name": "XCOU", "text": "From a plugin]A copy.]"})
+game_files.copy_car("GOLD", "COUN", {"name": "Gold Countach", "short_name": "Gold"})
 ```
 
-`copy_car(from, to, texts := {})` gives the game files a new car `to` with every file that `from`
-has: `CAR`, `ST`, `STDA`, `STDB`, and the `.H3D` model when there is one. The optional `texts`
-keys set chunks of the new `CAR<to>.RES`:
+`copy_car(car_id, from_car_id, texts := {})` gives the game files a new car `car_id` with every file
+that `from_car_id` has: `CAR`, `ST`, `STDA`, `STDB`, and the `.H3D` model when there is one. Both
+ids are four letters or digits, and lower case letters count as upper case. The optional `texts`
+keys set chunks of the new `CAR<car_id>.RES`:
 
 - `name` sets `gnam`.
 - `short_name` sets `gsna`.
@@ -45,17 +47,15 @@ keys set chunks of the new `CAR<to>.RES`:
 
 `copy_car` returns false, with a warning, in these cases:
 
-- `from` or `to` is not four letters long.
-- The car `to` exists already.
-- `from` has no `CAR` file or no `ST` file.
+- An id is not four letters or digits.
+- The car `car_id` exists already.
+- `from_car_id` has no `CAR` file or no `ST` file.
 
-`docs/plugin_examples/menus_data/` copies a car without `copy_car`, using `game_file`,
-`add_file` and `add_chunk`.
-
-## Repaint a car
+## Recolour a car
 
 Each primitive of a car shape has one material byte per paint job. A material is an index into the
-original's list of 129 colours, so materials 0 to 128 are the original's. `CarPaint` puts each
+original's list of 129 colours, so materials 0 to 128 are the original's, below `CarPaint.FIRST_NEW`.
+The game puts each
 primitive in one part. It checks the rules in this order:
 
 | Part | Primitives |
@@ -67,44 +67,42 @@ primitive in one part. It checks the rules in this order:
 | `trim` | Every other polygon: glass, grille, bumpers and underside |
 | `all` | Every primitive |
 
-`CarPaint.primitives(bytes)` lists the primitives of a shape chunk with their materials and parts.
-Which material numbers a car uses depends on its shape. This snippet shows the calls:
+Which material numbers a car uses depends on its shape. This snippet turns the body gold in paint
+job 0, whatever its materials:
 
 ```gdscript
-var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), info.id)
-recolor_car("XCOU", {16: gold}, "paint", 0)  # material 16 becomes gold, on the body, in paint job 0
+var colors: Array[Color] = [Color(0.85, 0.65, 0.1)]
+var gold := game_files.add_colors(colors)
+var to_gold := {}
+for material in CarPaint.FIRST_NEW:
+	to_gold[material] = gold
+game_files.recolor_car("GOLD", to_gold, "paint", 0)
 ```
 
-- `recolor_car(id, map, part := "paint", paint := -1)` changes the materials in `map` (old to new)
-  on the primitives of `part`, in paint job `paint`. A `paint` of -1 changes every paint job.
-- `repaint_car(id, fn, chunks := PackedStringArray())` calls `fn(prim) -> PackedByteArray` for each
-  primitive. The result is the primitive's new materials, one per paint job. A result of another
-  size or type leaves the primitive unchanged. `prim` is read-only and has `index`, `type`,
-  `flags`, `materials` and `part`. With no `chunks`, the call changes every chunk whose name starts
-  with `car`: the menu's shape, the race's shape and the far shape. It does not change the crash
-  pieces.
+`recolor_car(car_id, map, part := "paint", paint := -1)` changes the materials in `map` (old to new)
+on the primitives of `part`, in paint job `paint`. A `paint` of -1 changes every paint job. It
+changes every chunk whose name starts with `car`: the menu's shape, the race's shape and the far
+shape. It does not change the crash pieces.
 
-Both calls return the number of primitives they changed, or -1 when the car has no shape. They give
-the changed chunks as this plugin's game files, above the original's. They do not change the `.H3D`
-model of a `cars/` car.
+The call returns the number of primitives it changed. It returns -1, with a warning, for an unknown
+part or a car without a shape. It gives the changed chunks as this plugin's game files, above the
+original's. It does not change the `.H3D` model of a `cars/` car.
 
-## Add a colour
+## Add colours
 
 The game's 256 palette entries are all in use by its pictures, so a plugin cannot add a palette
-colour. Instead, `CarPaint.add_color(color, owner := "")` gives a new material its own colour.
-New materials are 129 to 255, after the original's list. `CarPaint.add_colors(colors, owner := "")`
-gives several materials in a row, for example a wheel's tyre, rim and hub, and returns the first.
-The default `owner` is the plugin whose code runs now.
+colour. Instead, `game_files.add_colors(colors)` gives new materials their own colours, one per
+colour in a row, for example a wheel's tyre, rim and hub. It returns the first new material. New
+materials are 129 to 255, after the original's list.
 
 - The same colours added again return the same materials.
-- All plugins together can add at most 127 colours. A call that does not fit returns -1 with a
-  warning.
-- A new colour shows only in the cars' 3D drawing (`ShapeMesh`): in the race, the car menus and the
-  title. It does not show on the track, in the 2D pictures, or in a plugin's own renderer that
-  reads the palette.
+- All plugins together can add at most 127 colours. A call that does not fit, or an empty array,
+  returns -1 with a warning.
+- A new colour shows only in the cars' 3D drawing: in the race, the car menus and the title. It does
+  not show on the track, in the 2D pictures, or in a plugin's own renderer that reads the palette.
 - A colour goes when the last plugin that added it is switched off.
 
 ## Change car values for one race
 
 To change how a car drives in a race without a change to its files, use the `car_data` filter
-([simulation.md](simulation.md)). The filter also makes the plugin a sim plugin.
+([simulation.md](simulation.md)). The filter also makes the plugin a race plugin.

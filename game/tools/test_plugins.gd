@@ -1,13 +1,129 @@
-extends HeadlessTool
-## Switches each plugin, example and the sample off, on and off, then tries
-## the car and option calls; once off, nothing may name or reach a plugin.
+extends "res://tools/plugin_test_base.gd"
+## The plugin API through a test plugin: its calls, refusals and switch-off,
+## after which nothing may name or reach it; then the core's plugin plumbing.
 
-## Not searched: they name plugins by id by design, or lead back to the roots.
-var _skip: Array = [GameSettings, PluginInfo, PluginHost, Game]
+const TEST_ID := "api_test"
+const TEST_CFG := """[plugin]
+id="api_test"
+name="API test"
+version="1.0"
+api=1
+entry="main.gd"
+layers=["view"]
+default_on=false
 
-var _game: Game
-var _host: PluginHost
-var _bad := 0
+[options]
+loud={"type": "bool", "default": true}
+level={"type": "int", "min": 1, "max": 5, "default": 2}
+laps={"type": "int", "min": 1, "max": 9, "default": 3, "race": true}
+"""
+const TEST_MAIN := """extends StuntsPlugin
+
+var heard := []
+
+func _plugin_loaded() -> void:
+	add_hook("race_start", race_started, 5)
+	provide("api_test.service", self)
+
+func _game_quit() -> void:
+	pass
+
+func race_started(_about: Dictionary) -> void:
+	pass
+
+func _setting_changed(key: String, value: Variant) -> void:
+	heard.append([key, value])
+
+var holds := []
+var fed := []
+var kept_feed: Object
+
+func _input_frame(feed: InputFeedApi, _delta: float) -> void:
+	kept_feed = feed
+	for action: String in holds:
+		fed.append(feed.set_held("test", action, true))
+
+var kept_menus: Object
+
+func _menus_ready(menus: MenusApi) -> void:
+	kept_menus = menus
+"""
+## A second plugin that records the setting changes it hears.
+const OTHER_ID := "api_other"
+const OTHER_CFG := """[plugin]
+id="api_other"
+name="API other"
+version="1.0"
+api=1
+entry="main.gd"
+default_on=false
+"""
+const OTHER_MAIN := """extends StuntsPlugin
+
+var heard := []
+var kept_menus: Object
+
+func _menus_ready(menus: MenusApi) -> void:
+	kept_menus = menus
+
+func _setting_changed(key: String, value: Variant) -> void:
+	heard.append([key, value])
+"""
+
+## The plugins in docs/plugin_examples, one for each group and the menus.
+const EXAMPLE_IDS := ["race_tips", "race_counter", "gold_car", "helicopter", "crash_bell", "horn",
+	"nitro", "greeting"]
+
+const HELPER := """extends RefCounted
+
+func answer() -> int:
+	return 42
+"""
+
+
+## The warnings logged since the last take(), to count a call's refusals.
+class Warnings:
+	extends Logger
+	var _lines := PackedStringArray()
+	var _lock := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type != ERROR_TYPE_WARNING:
+			return
+		_lock.lock()
+		_lines.append(rationale if rationale != "" else code)
+		_lock.unlock()
+
+	func take() -> PackedStringArray:
+		_lock.lock()
+		var out := _lines
+		_lines = PackedStringArray()
+		_lock.unlock()
+		return out
+
+
+## An object whose variables the state copies keep for race code.
+class KeptState:
+	extends RefCounted
+	var laps := 0
+
+
+## A card that plays every note and records the ones it ends.
+class NoteCard:
+	extends SoundBackend
+	var ended := []
+
+	func note_on(_channel: int, _note: int, _velocity: int, _instrument: Variant) -> bool:
+		return true
+
+	func note_off(channel: int, note: int) -> void:
+		ended.append([channel, note])
+
+
+## Holds the test plugin's folder, which goes with it.
+var _temp: DirAccess
+var _warnings := Warnings.new()
 
 
 func _init() -> void:
@@ -15,70 +131,735 @@ func _init() -> void:
 
 
 func _run() -> void:
-	_game = Game.new()
-	_game.settings.path = ""
-	_game.input = InputRouter.new(_game.settings)
-	root.add_child(_game.input)
-	_game.sounds.game = _game
-	ViewRegistry.current = _game.views
-	_host = PluginHost.new(_game, _game.settings)
-	_game.plugins = _host
-	_host.use_temp_data()
-	var game_dir := OS.get_environment("STUNTS_DIR")
-	var has_folder := FileAccess.file_exists(game_dir.path_join("GAME1.P3S"))
-	if has_folder:
-		_open_game_folder(game_dir)
-	var docs := ProjectSettings.globalize_path("res://../docs")
-	_host.discover(PackedStringArray([docs.path_join("plugin_examples"), docs]))
-	_host.load_enabled()
-	_game.input.host = _host
-	if _host.found.is_empty():
-		print("no plugins found")
+	_make_game()
+	OS.add_logger(_warnings)
+	var examples := ProjectSettings.globalize_path("res://../docs/plugin_examples")
+	_host.discover(PackedStringArray([_write_test_plugin(), examples]))
+	var info := _found(TEST_ID)
+	if info == null:
+		print("FAIL the test plugin was not found")
 		finish(2)
 		return
-	for info in _host.found:
-		if info.plugin != null:
-			_check_on(info, "loaded at launch")
-			await _off(info)
-		await _host.switch(info, true)
-		if info.plugin == null or not info.failed.is_empty():
-			print("%s: does not load (%s)" % [info.id, info.failed if info.failed != "" else info.skipped])
-			finish(2)
-			return
-		_check_on(info, "switched on")
-		await _off(info)
-	if has_folder:
+	await _check_basics(info)
+	await _check_after_off(info)
+	await _check_fail(info)
+	await _check_settings(info, _found(OTHER_ID))
+	await _check_sound(info, _found(OTHER_ID))
+	await _check_input(info, _found(OTHER_ID))
+	await _check_views(info, _found(OTHER_ID))
+	await _check_race_view(info)
+	await _check_menus(info, _found(OTHER_ID))
+	var game_dir := OS.get_environment("STUNTS_DIR")
+	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
+		_open_game_folder(game_dir)
+		await _check_files(info)
+		await _check_game_files(info)
+		await _check_examples()
 		_close_game_folder()
-	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
-	await _check_calls(_host.found[0])
-	await _check_music(_host.found[0])
-	await _check_lights(_host.found[0])
-	await _check_rumble_switch(_host.found[0])
+		await _check_race(info, _found(OTHER_ID))
+	else:
+		_expect(false, "the files and race checks need the game folder in STUNTS_DIR")
+	await _check_music(info)
+	await _check_lights(info)
+	await _check_rumble_switch(info)
 	_check_scales()
 	_check_car_rumble()
 	_check_rumble_feel()
 	_check_drawings()
 	_check_respawn()
 	_check_path()
-	await _check_respawner()
-	await _check_lost_rules()
-	_check_boost_once()
-	_check_circle()
 	_check_input_tables()
-	_check_steer_step()
 	_check_seat_devices()
 	_check_camera_offset()
 	_check_camera_offset_hostile()
 	_check_dashboard_base()
-	_check_song_files()
 	_check_evaluation_lines()
-	await _check_stand_ins()
+	_check_circle()
 	_check_shading_markers()
 	_check_option_problem()
 	_check_replay_round_trip()
 	_check_state_copy()
 	_check_record_shift()
+	_check_outside_start()
 	finish(1 if _bad else 0)
+
+
+## The test plugin's folder in a temporary folder; returns its parent.
+func _write_test_plugin() -> String:
+	_temp = DirAccess.create_temp("stunts_api_plugin")
+	var base := _temp.get_current_dir()
+	DirAccess.make_dir_absolute(base.path_join(TEST_ID))
+	var dir := base.path_join(TEST_ID)
+	DirAccess.make_dir_absolute(dir.path_join("sub"))
+	var files := {"plugin.cfg": TEST_CFG, "main.gd": TEST_MAIN, "helper.gd": HELPER,
+		"a.txt": "text a", "sub/b.txt": "text b"}
+	for file: String in files:
+		var f := FileAccess.open(dir.path_join(file), FileAccess.WRITE)
+		f.store_string(files[file])
+	var image := Image.create_empty(2, 3, false, Image.FORMAT_RGBA8)
+	image.fill(Color.RED)
+	image.save_png(dir.path_join("pic.png"))
+	var wav := AudioStreamWAV.new()
+	wav.data = PackedByteArray([0, 0, 0, 0])
+	wav.save_to_wav(dir.path_join("beep.wav"))
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	var scene := Node3D.new()
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	scene.add_child(box)
+	doc.append_from_scene(scene, state)
+	doc.write_to_filesystem(state, dir.path_join("scene.glb"))
+	scene.free()
+	var other := base.path_join(OTHER_ID)
+	DirAccess.make_dir_absolute(other)
+	FileAccess.open(other.path_join("plugin.cfg"), FileAccess.WRITE).store_string(OTHER_CFG)
+	FileAccess.open(other.path_join("main.gd"), FileAccess.WRITE).store_string(OTHER_MAIN)
+	return base
+
+
+## Each example loads, is found while on, and leaves nothing once off.
+func _check_examples() -> void:
+	var ids := EXAMPLE_IDS.filter(func(id: String) -> bool: return _found(id) != null)
+	_expect(ids == EXAMPLE_IDS, "the examples are found: %s" % [ids])
+	for id: String in ids:
+		var info := _found(id)
+		await _host.switch(info, true)
+		if info.plugin == null or not info.failed.is_empty():
+			_expect(false, "%s loads (%s)" % [id, info.failed if info.failed != "" else info.skipped])
+			continue
+		_check_on(info, "switched on")
+		await _off(info)
+
+
+## The basic calls while on: hooks, services and features; a race hook stays
+## put in a race. Switching off leaves nothing and runs the record's undo.
+func _check_basics(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	if plugin == null:
+		_expect(false, "the test plugin loads (%s)" % [info.failed if info.failed != "" else info.skipped])
+		return
+	_check_on(info, "switched on")
+	var undone := []
+	plugin._record.add(func() -> void: undone.append(true))
+	var quit := Callable(plugin, "_game_quit")
+	var started := Callable(plugin, "race_started")
+	var got := [plugin.add_hook("no_such_hook", started, 0), plugin.add_hook("race_start", started, 0),
+		plugin.add_hook("game_quit", quit, 3), _host._hooks["game_quit"].map(func(e: Array) -> int: return e[0]),
+		plugin.remove_hook("race_end", started), plugin.remove_hook("race_start", started),
+		plugin.add_hook("race_start", started, 5)]
+	_expect(got == [false, false, true, [3], false, true, true],
+		"add_hook and remove_hook: unknown, repeat, moved, not joined, left, again %s" % [got])
+	var tick_end := func(_sim: Object) -> void: pass
+	_set_racing(true)
+	var in_race := [plugin.add_hook("sim_tick_end", tick_end, 0), plugin.add_hook("race_end", started, 0)]
+	_set_racing(false)
+	_expect(in_race == [false, true], "in a race: no race hook, other hooks %s" % [in_race])
+	plugin.remove_hook("race_end", started)
+	got = [plugin.own_id(), plugin.has_feature("hooks"), plugin.has_feature("no_such_feature"),
+		plugin.has_plugin(TEST_ID), plugin.has_plugin(TEST_ID, "9.9"), plugin.service("api_test.service") == plugin,
+		plugin.service("no_such_service") == null, plugin.provide("api_test.service", plugin)]
+	_expect(got == [TEST_ID, true, false, true, false, true, true, false], "the basic calls %s" % [got])
+	await _off(info)
+	_expect(undone == [true], "switch-off ran the record's undo")
+
+
+## After switch-off own_id still answers; every other call does nothing.
+func _check_after_off(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	await _off(info)
+	var started := Callable(plugin, "race_started")
+	var got := [plugin.own_id(), plugin.has_feature("hooks"), plugin.has_plugin(TEST_ID),
+		plugin.provide("late", plugin), plugin.service("api_test.service"),
+		plugin.add_hook("race_end", started, 0), plugin.remove_hook("race_start", started)]
+	plugin.fail("late")
+	_expect(got == [TEST_ID, false, false, false, null, false, false] and info.failed == "",
+		"calls after switch-off: %s, failed \"%s\"" % [got, info.failed])
+
+
+## fail takes the plugin's entries out and runs the record's undo.
+func _check_fail(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var undone := []
+	plugin._record.add(func() -> void: undone.append(true))
+	plugin.race.add_entity_kind("api_test.kind", {})
+	plugin.race.add_piece("piece", {"stand_in": 1})
+	plugin.fail("a test")
+	var left := _holders(info.id, plugin)
+	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
+		"fail: \"%s\", undo ran %s, left in %s" % [info.failed, undone == [true], left])
+	await _host.switch(info, false)
+
+
+## settings: options and other settings, refusals with one warning each, the
+## plugin's own changes heard, and switch-off removing only the added options.
+func _check_settings(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var other := other_info.plugin
+	var settings := plugin.settings
+	_warnings.take()
+	var got := [settings.value("loud"), settings.value("level"), settings.value("free"),
+		settings.value("free", 7), settings.value("level", 4), settings.set_value("level", 5),
+		settings.value("level"), settings.set_value("free", [1, "a", {"k": 2.5}]), settings.value("free"),
+		settings.set_value("map", {"x": true}), settings.value("map"), settings.spec_of("level")["max"],
+		settings.spec_of("free")]
+	var want := [true, 2, null, 7, 4, true, 5, true, [1, "a", {"k": 2.5}], true, {"x": true}, 5, {}]
+	_expect(got == want and _warnings.take().is_empty(), "settings reads and sets %s" % [got])
+	var node := Node.new()
+	got = [settings.set_value("loud", 1), settings.set_value("level", 9), settings.set_value("free", node),
+		settings.set_value("free", [func() -> void: pass]), settings.value("level")]
+	node.free()
+	_expect(got == [false, false, false, false, 5] and _warnings.take().size() == 4,
+		"settings refuses values that do not fit %s" % [got])
+	var choice := {"type": "choice", "choices": ["a", "b"], "default": "b"}
+	got = [settings.add("mode", choice), settings.value("mode"), settings.add("", choice),
+		settings.add("mode", choice), settings.add("loud", choice), settings.add("bad", {"type": "x"}),
+		settings.remove("loud"), settings.remove("nope"), settings.remove("mode"), settings.spec_of("mode"),
+		settings.add("mode", choice)]
+	_expect(got == [true, "b", false, false, false, false, false, false, true, {}, true]
+		and _warnings.take().size() == 6, "settings adds and removes options %s" % [got])
+	plugin.heard.clear()
+	got = [settings.set_value("level", 3), settings.set_value("level", 3), settings.set_value("free", "x"),
+		other.settings.set_value("level", 1)]
+	_expect(got == [true, true, true, true] and plugin.heard == [["level", 3], ["free", "x"]]
+		and other.heard == [["level", 1]], "setting_changed: own new values only %s, %s" % [plugin.heard, other.heard])
+	_host.use_race_options({TEST_ID: {"laps": 6}}, plugin)
+	got = [settings.value("laps"), settings.value("level")]
+	_host.end_race_options(plugin)
+	_expect(got == [6, 3] and settings.value("laps") == 3, "settings.value gives a race's recorded value %s" % [got])
+	await _off(info)
+	await _host.switch(other_info, false)
+	got = [settings.value("level"), settings.set_value("level", 4), settings.add("late", choice),
+		settings.remove("mode"), settings.spec_of("level")]
+	_expect(got == [null, false, false, false, {}] and _warnings.take().size() == got.size(),
+		"settings after switch-off %s" % [got])
+	_expect(info.option_spec("mode").is_empty() and _game.settings.plugin_option(TEST_ID, "level") == 3
+		and _game.settings.plugin_option(TEST_ID, "free") == "x", "switch-off removes added options, keeps values")
+
+
+## sound: handles that only their plugin can use, each refusal with one
+## warning, events, notes, the menu song's owner, and switch-off stopping it.
+func _check_sound(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var sound := plugin.sound
+	var other := other_info.plugin.sound
+	# Godot plays nothing outside the scene tree, where the test's game is, so
+	# the sounds are music that waits for the music switch.
+	_game.settings.set_effects(1)
+	_game.settings.set_music(0)
+	var tone := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(800)
+	tone.data = silence
+	tone.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	tone.loop_end = silence.size()
+	_warnings.take()
+	var h := sound.play_music(tone)
+	var m := sound.play_music(tone)
+	var got := [h, m, sound.playing(h), sound.playing(m), sound.set_volume(h, -6.0),
+		sound.set_paused(h, true), sound.playing(h), sound.set_paused(h, false), sound.playing(h),
+		sound.stop_looping(m), sound.playing(-1), sound.stop(-1), sound.card()]
+	_expect(got == [0, 1, true, true, true, true, false, true, true, true, false, true, "ad"]
+		and _warnings.take().is_empty(), "sound plays by handle %s" % [got])
+	got = [other.stop(h), other.playing(h), sound.playing(h)]
+	_expect(got == [false, false, true] and _warnings.take().size() == 2,
+		"another plugin cannot use the handle %s" % [got])
+	var card_made := SoundBackend.new()
+	var make := func() -> SoundBackend: return card_made
+	got = [sound.play(null), sound.play_music(null), sound.stop(h, -1.0), sound.fade_out(h, 0.0),
+		sound.fade_out(h, 1.0, -1.0), sound.stop(99), sound.event_number(""),
+		sound.add_listener(0x7fff, func(_e: Array) -> void: pass), sound.emit([5]), sound.emit([]),
+		sound.add_card("", {"make": make}), sound.add_card("ad", {"make": make}), sound.add_card("x", {}),
+		sound.play_effect(0, 1), sound.note_on(0, 60), sound.note_off(0, 60)]
+	_expect(got == [-1, -1, false, false, false, false, -1, false, false, false, false, false, false,
+		false, false, false] and _warnings.take().size() == got.size(), "sound refusals %s" % [got])
+	_game.settings.set_effects(0)
+	got = [sound.play(tone), sound.note_on(0, 60), sound.set_song_volume(-3.0)]
+	_game.settings.set_effects(1)
+	_expect(got == [-1, false, false] and _warnings.take().is_empty(), "sound's normal falses %s" % [got])
+	var heard := []
+	var n := sound.event_number("api_test.beep")
+	got = [n == sound.event_number("api_test.beep"), n >= RaceState.SOUND_PLUGIN,
+		sound.add_listener(n, func(e: Array) -> void: heard.append(e)),
+		sound.add_listener(RaceState.SOUND_HIT, func(_e: Array) -> void: pass), sound.emit([n, 7]), heard,
+		sound.add_card("api_test.card", {"label": "Test", "make": make}),
+		_game.sounds.make("api_test.card", "") == card_made]
+	_expect(got == [true, true, true, true, true, [[n, 7]], true, true], "sound events and cards %s" % [got])
+	var note_card := NoteCard.new()
+	_game.sound = note_card
+	got = [sound.note_on(0, 60), other.note_on(0, 60), sound.note_off(0, 60), note_card.ended.duplicate(),
+		other.note_off(0, 60), note_card.ended.duplicate(), sound.note_on(1, 61)]
+	_expect(got == [true, true, true, [], true, [[0, 60]], true], "sound notes by owner %s" % [got])
+	var song := func(wanted: Dictionary) -> Dictionary:
+		wanted["stream"] = tone
+		return wanted
+	plugin.add_hook("menu_song", song, 0)
+	_game.sounds.play_song(PackedStringArray(["a", "b", "c"]))
+	got = [sound.set_song_volume(-3.0), other.set_song_volume(-3.0)]
+	_game.sounds.stop_song()
+	plugin.remove_hook("menu_song", song)
+	_expect(got == [true, false] and _warnings.take().is_empty(), "set_song_volume: its own song only %s" % [got])
+	var players: Array = [sound._players[h], sound._players[m]]
+	await _off(info)
+	await _host.switch(other_info, false)
+	_game.sound = null
+	got = [players.any(_game.sounds.alive), _game.sounds.find("api_test.card").is_empty(), note_card.ended]
+	_expect(got == [false, true, [[0, 60], [1, 61]]], "switch-off stops sounds, card, notes %s" % [got])
+	got = [sound.play(tone), sound.playing(h), sound.stop(h), sound.event_number("x"), sound.card(),
+		sound.note_off(1, 61)]
+	_expect(got == [-1, false, false, -1, "", false] and _warnings.take().size() == got.size(),
+		"sound after switch-off %s" % [got])
+
+
+## input: actions held through a feed, tick values, routes and the label that
+## only their plugin changes; switch-off removes them and stops its rumble.
+func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
+	var pads := Controllers.new(_game, _game.input, _game.settings)
+	for device in [5, 6]:
+		pads._devices[device] = {"entry": {}, "bindings": {}, "armed": {}}
+	pads.rumble_on = true
+	_game.controllers = pads
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var input := plugin.input
+	var other := other_info.plugin.input
+	var router := _game.input
+	_warnings.take()
+	var revision := input.revision()
+	var got := [input.add_action("api_test.honk", {"label": "Honk", "keys": ["H"], "cosmetic": true}),
+		input.add_action("api_test.go", {"label": "Go"}), input.revision() > revision,
+		input.spec_of("api_test.honk").keys(), Array(input.actions_in("plugin")),
+		input.actions_in("").has("race_accelerate") and input.actions_in("").has("api_test.go"),
+		input.add_tick_value("api_test.n", 3), input.set_tick_value("api_test.n", 9),
+		router._tick_values["api_test.n"]["value"], input.set_controls_label("Test"), router.player_label(1),
+		input.set_route("joy6", {"race_accelerate": "api_test.go"}), router.route_owner("joy6"),
+		input.controllers(), input.controllers(0), input.controllers(1), input.controllers(2),
+		input.rumble(5, 0.5, 0.5, 10.0), Input.get_joy_vibration_strength(5), input.capturing(),
+		input.car_light("NOPE", 0), input.bindings() is PlayerBindings]
+	var want := [true, true, true, ["label", "keys", "group", "cosmetic", "pad"], ["api_test.honk", "api_test.go"],
+		true, true, true, 1, true, "Test", true, TEST_ID, [5, 6], [5], [6], [], true, Vector2(0.5, 0.5), false,
+		Color.WHITE, true]
+	_expect(got == want and _warnings.take().is_empty(), "input adds, reads and routes %s" % [got])
+	plugin.holds = ["api_test.go", "no_such_action"]
+	_host.input_frame(0.0)
+	plugin.holds = []
+	var kept: Object = plugin.kept_feed
+	got = [plugin.fed, input.held("api_test.go"), other.held("api_test.go"),
+		kept.set_held("test", "api_test.go", false), input.held("api_test.go")]
+	_expect(got == [[true, false], true, true, false, true] and _warnings.take().size() == 2,
+		"the feed holds only during _input_frame %s" % [got])
+	got = [input.add_action("", {}), input.add_action("api_test.go"), other.add_action("api_test.go"),
+		input.add_tick_value("", 2), other.add_tick_value("api_test.n", 2), input.add_tick_value("api_test.w", 0),
+		input.add_tick_value("api_test.w", 33), other.set_tick_value("api_test.n", 1),
+		input.set_tick_value("no_such_value", 1), other.set_controls_label("Other"), other.set_route("joy6", {}),
+		input.set_route("", {"race_accelerate": ""}), input.add_tick_value("api_test.big", 32),
+		input.add_tick_value("api_test.more", 28)]
+	_expect(got == [false, false, false, false, false, false, false, false, false, false, false, false, true, false]
+		and _warnings.take().size() == 13, "input refusals %s" % [got])
+	got = [input.rumble(7, 1.0, 1.0, 1.0), input.stop_rumble(7), input.spec_of("no_such_action"),
+		input.has_stick("api_test.go"), input.stick("api_test.go", 0.1)]
+	_expect(got == [false, false, {}, false, 0.0] and _warnings.take().is_empty(), "input's normal falses %s" % [got])
+	input.set_light(5, Color.MAGENTA)
+	input.set_device_rumble(6, false)
+	got = [pads._light_overrides.has(5), pads.rumble_on_for(6), input.set_route("joy6", {}), router.route_owner("joy6"),
+		input.set_controls_label(""), router.player_label(1)]
+	_expect(got == [true, false, true, "", true, ""], "input's lights, rumble switch, route and label let go %s" % [got])
+	got = [input.set_car_rumble(5, 1, PackedStringArray(["skid"])), pads.car_rumble_owner(5),
+		other.set_car_rumble(5, 0), input.set_car_rumble(5, 2), input.set_car_rumble(5, -1), pads.car_rumble_owner(5)]
+	_expect(got == [true, TEST_ID, false, false, true, ""] and _warnings.take().size() == 2,
+		"input rumbles a controller for a car %s" % [got])
+	input.set_car_rumble(5, 1)
+	input.set_route("joy6", {"race_accelerate": "api_test.go"})
+	input.set_controls_label("Test")
+	await _off(info)
+	got = [router.has_action("api_test.go"), router.has_action("api_test.honk"), router.tick_value_owner("api_test.n"),
+		router.route_owner("joy6"), router.player_label(1), pads._light_overrides.has(5), pads.rumble_on_for(6),
+		Input.get_joy_vibration_strength(5), other.held("api_test.go"), pads.car_rumble_owner(5)]
+	_expect(got == [false, false, "", "", "", false, true, Vector2.ZERO, false, ""],
+		"switch-off removes input's parts and stops its rumble %s" % [got])
+	_warnings.take()
+	got = [input.add_action("late"), input.held("api_test.go"), input.controllers(), input.rumble(5, 1.0, 1.0, 1.0),
+		input.car_light("NOPE", 0), kept.press("race_accelerate")]
+	_expect(got == [false, false, [], false, Color.WHITE, false] and _warnings.take().size() == got.size(),
+		"input after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	_game.controllers = null
+	pads._devices.clear()
+	pads.quit()
+
+
+## views: each kind added once, its refusals, each place let go, and
+## nothing left after switch-off; a frame comes from a view outside the tree.
+func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var views := info.plugin.views
+	var other := other_info.plugin.views
+	var reg := _game.views
+	var view := TrackView.new()
+	var frame := {"root": PluginViews.new(view, _host, reg).root()}
+	var picture := PackedByteArray()
+	picture.resize(18)
+	picture.encode_u16(0, 2)
+	picture.encode_u16(2, 1)
+	var image := Image.create_empty(4, 2, false, Image.FORMAT_RGBA8)
+	var odd_image := Image.create_empty(3, 2, false, Image.FORMAT_RGBA8)
+	var wrap := func(v: StuntsPlugin.RaceViewApi, below: Callable) -> Object: return below.call(v)
+	var model := func(_info: Dictionary) -> Node3D: return Node3D.new()
+	var make := func(_v: Variant = null) -> Object: return null
+	var material := ShaderMaterial.new()
+	var overlay := Control.new()
+	var node := Node3D.new()
+	var stray := Control.new()
+	var not_a_root := Node3D.new()
+	_warnings.take()
+	var got := [views.set_view_entry("hud", wrap), views.set_view_entry("hud", wrap), reg._layers["hud"].size(),
+		views.add_camera("api_test.cam", {"place": model}), views.add_pass("api_test.pass", material, 0, "race"),
+		views.set_picture(picture, image), views.set_picture(picture, image), reg._pictures[hash(picture)].size(),
+		views.set_element_model(1, model), views.set_terrain_model(1, model),
+		views.add_overlay(frame, overlay, 2), overlay.get_parent() is Control, views.add_node(frame, node),
+		node.get_parent() == frame["root"],
+		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
+		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
+		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make)]
+	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
+		true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
+		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
+		views.add_pass("", material), other.add_pass("api_test.pass", material),
+		views.add_pass("api_test.sky", material, 0, "sky"), other.remove_pass("api_test.pass"),
+		views.set_picture(PackedByteArray([1, 2]), image), views.set_picture(picture, odd_image),
+		views.set_element_model(-1, model), views.set_terrain_model(999, model),
+		views.add_overlay({}, stray), views.add_overlay(frame, overlay), views.add_node({"root": not_a_root}, stray),
+		views.add_shader_global("", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
+		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
+		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
+		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
+		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
+	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
+		"views refusals %s" % [got])
+	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),
+		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
+		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
+		views.set_race_container(Callable()), reg.race_container, views.set_shading({}), reg.shading,
+		views.set_dashboard_place(Callable()), reg.dashboard_place]
+	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}, true, {}],
+		"views let go of each place %s" % [got])
+	views.set_view_entry("hud", wrap)
+	views.set_picture(picture, image)
+	views.add_pass("api_test.pass", material)
+	views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
+	views.set_race_container(make)
+	views.set_shading({"code": "//api_test"})
+	views.set_dashboard_place(make)
+	await _off(info)
+	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
+		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
+		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place]
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}],
+		"switch-off removes everything views added %s" % [got])
+	_warnings.take()
+	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),
+		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass")]
+	_expect(got == [false, false, false, false] and _warnings.take().size() == got.size(),
+		"views after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	stray.free()
+	not_a_root.free()
+	view.free()
+
+
+## The race container's RaceViewApi on a view outside the tree, before its
+## race is made: its place, refusals and normal empty answers.
+func _check_race_view(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var reg := _game.views
+	var view := TrackView.new()
+	var parent := Node.new()
+	var given := []
+	plugin.views.set_race_container(func(v: StuntsPlugin.RaceViewApi) -> Control:
+		given.append(v)
+		return null)
+	plugin.input.add_action("api_test.cam", {"cosmetic": true})
+	_warnings.take()
+	var got := [reg.contain_race(view), given.size()]
+	if given.size() != 1:
+		_expect(false, "the race container gets one RaceViewApi %s" % [got])
+		parent.free()
+		return
+	var handle: StuntsPlugin.RaceViewApi = given[0]
+	got.append_array([handle.human_opponent(), handle.put_in(parent), view.get_parent() == parent, view.shares_window,
+		handle.add_seat_view(parent, {"api_test.cam": "c"}), handle.camera(), handle.set_camera({}),
+		handle.panel_moves_camera(), handle.set_shares_window(false), view.shares_window])
+	_expect(got == [null, 1, false, true, true, true, null, {}, false, false, true, false]
+		and _warnings.take().is_empty(), "a race view's place and normal answers %s" % [got])
+	got = [handle.put_in(parent), handle.add_seat_view(parent, {"race_accelerate": "c"}),
+		handle.add_seat_view(parent, {"api_test.cam": "x"}), handle.add_seat_view(null, {})]
+	_expect(got == [false, null, null, null] and _warnings.take().size() == got.size(),
+		"race view refusals %s" % [got])
+	await _off(info)
+	_warnings.take()
+	got = [handle.human_opponent(), handle.camera()]
+	_expect(got == [false, {}] and _warnings.take().size() == got.size(), "a race view after switch-off %s" % [got])
+	parent.free()
+
+
+## race: its calls and refusals, race code that changes the cars only through
+## sim, the race_input view, and switch-off leaving no race part.
+func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var plugin := info.plugin
+	var race_api := plugin.race
+	var other := other_info.plugin.race
+	var seen := {}
+	var kept := KeptState.new()
+	var wrap := func(sim: StuntsPlugin.SimApi, car: CarSim, keys: int, original: Callable) -> void:
+		original.call(car, keys)
+		sim.set_grip(car.number, 128)
+		sim.data_of(car.number)["tick"] = sim.tick()
+	var ball_tick := func(_sim: StuntsPlugin.SimApi, entity: Dictionary) -> void: seen["ball"] = entity["kind"]
+	var flag_tick := func(_sim: StuntsPlugin.SimApi, _flag: Dictionary, car: int) -> void: seen["flag"] = car
+	var driver := func(view: StuntsPlugin.SimView) -> int:
+		seen["driver"] = view.tick()
+		return 1
+	var on_reset := func(sim: StuntsPlugin.SimApi) -> void:
+		seen["spawned"] = sim.spawn("api_test.ball", sim.mount_point(0, Vector3i.ZERO)).get("id", -1)
+		seen["attached"] = sim.attach(0, "api_test.flag").get("id", -1)
+		seen["gearbox"] = [sim.car_state(0).automatic, sim.set_automatic(0, false)]
+		seen["respawns"] = [sim.car_state(0).respawns, sim.set_respawns(0, true)]
+	var on_end := func(sim: StuntsPlugin.SimApi) -> void:
+		var car := sim.car_state(0)
+		var speed := car.speed
+		car.speed = speed + 1
+		seen["end"] = [car.number, sim.car_state(0).speed == speed, sim.car_state(2), sim.fps()]
+	_warnings.take()
+	var got := [race_api.wrap_routine("update_car_speed", wrap), race_api.add_entity_kind("api_test.ball", {"tick": ball_tick}),
+		race_api.add_attachment_kind("api_test.flag", {"tick": flag_tick}), race_api.add_state(kept),
+		race_api.set_opponent_driver(driver, {"text": "x"}), race_api.add_piece("ramp", {"stand_in": 1}),
+		plugin.add_hook("sim_reset", on_reset, 0), plugin.add_hook("sim_tick_end", on_end, 0)]
+	_expect(got.all(func(ok: bool) -> bool: return ok) and _warnings.take().is_empty(), "race adds each part %s" % [got])
+	got = [race_api.wrap_routine("no_such_routine", wrap), race_api.unwrap_routine("update_car_speed", on_end),
+		race_api.add_entity_kind("", {}), other.add_entity_kind("api_test.ball", {}),
+		race_api.add_attachment_kind("api_test.flag", {}), race_api.add_state(kept),
+		other.set_opponent_driver(driver), race_api.add_piece("", {"stand_in": 1}),
+		race_api.add_piece("ramp", {"stand_in": 1}), race_api.add_piece("bad", {"stand_in": 0})]
+	_expect(not got.has(true) and _warnings.take().size() == got.size(), "race refusals %s" % [got])
+	_set_racing(true)
+	got = [race_api.add_state(KeptState.new()), plugin.add_hook("sim_tick_end", wrap, 0)]
+	_set_racing(false)
+	_expect(got == [false, false] and _warnings.take().size() == 2, "race calls refused during a race %s" % [got])
+
+	var race := _default_race(true, _host.sim.for_race(), true)
+	for i in 5:
+		race.step(0)
+	var car := race.player
+	got = [car.grip_scale, car.data_of(TEST_ID).get("tick"), seen.get("ball"), seen.get("flag"), seen.get("driver", 0) > 0,
+		seen.get("gearbox"), car.automatic, seen.get("end"), _warnings.take().size()]
+	_expect(got == [128, race.state.game_frame, "api_test.ball", 0, true, [true, true], false, [0, true, null, race.state.fps], 5],
+		"race code changes the cars only through sim %s" % [got])
+	var sim: StuntsPlugin.SimApi = race.plugins._sim_of(TEST_ID)
+	got = [sim.despawn(seen["spawned"]), sim.despawn(seen["spawned"]), sim.detach(seen["attached"]),
+		sim.detach(seen["attached"]), sim.held("api_test.none"), sim.tick_value("api_test.none"), sim.data_of(7),
+		sim.spawn("api_test.none", Vector3i.ZERO), sim.respawn(5, {})]
+	_expect(got == [true, false, true, false, false, 0, {}, {}, false] and _warnings.take().size() == 3,
+		"sim answers and refusals %s" % [got])
+	var kinds := sim.path().map(func(piece: Dictionary) -> String: return piece["kind"])
+	got = [seen.get("respawns"), car.respawns, sim.set_respawns(0, false), sim.set_automatic(0, true),
+		car.respawns, kinds.has("road"), sim.evaluation_replay()]
+	race.state.eval_replay = true
+	got.append(sim.evaluation_replay())
+	race.state.eval_replay = false
+	_expect(got == [[false, true], true, false, false, true, true, false, true] and _warnings.take().size() == 2,
+		"set_respawns in sim_reset only, the pieces' kinds and the evaluation replay %s" % [got])
+	race.place(Vector3.ZERO, 0.0)
+	got = [seen["gearbox"], car.automatic, seen["respawns"], car.respawns]
+	_expect(got == [[true, true], false, [false, true], true],
+		"a reset gives back the gearbox and the crash wait before sim_reset %s" % [got])
+
+	plugin.input.add_action("api_test.go")
+	var heard := []
+	var on_input := func(keys: int, view: StuntsPlugin.SimView) -> int:
+		heard.append([view.tick(), view.held("api_test.go"), view is StuntsPlugin.SimApi])
+		return keys | 1
+	plugin.add_hook("race_input", on_input, 0)
+	got = [_game.input.tick_input(0, race), heard]
+	_expect(got == [1, [[race.state.game_frame, false, false]]], "race_input gets keys and a SimView %s" % [got])
+	race = null
+	sim = null
+	await _off(info)
+	await _off(other_info)
+	_expect(_host.sim.for_race() == null and _host.track.pieces.is_empty(), "switch-off removes every race part")
+
+
+## The menus object that menus_ready passes: entries on each menu, screen
+## layers in order, the main menu's places; switch-off takes out its things.
+func _check_menus(info: PluginInfo, other_info: PluginInfo) -> void:
+	var screen := MenuScreen.new()
+	var reg := Menus.new(screen, _game)
+	_host.menus = reg
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var menus: StuntsPlugin.MenusApi = info.plugin.kept_menus
+	var other: StuntsPlugin.MenusApi = other_info.plugin.kept_menus
+	var acting := func() -> String: return PluginHost.acting
+	var screen_of := func() -> Variant: return ["base"]
+	var test_layer := func(below: Callable) -> Variant: return below.call() + ["test"]
+	var other_layer := func(below: Callable) -> Variant: return below.call() + ["other"]
+	var picture := func() -> StuntsSprite: return null
+	var area := {"x1": 0, "x2": 9, "y1": 0, "y2": 9}
+	_warnings.take()
+	var got := [menus.add_entry("options", "api_test.opt", {"label": acting}, "done"),
+		reg.options_buttons[-2]["id"], menus.add_entry("extras", "api_test.extra", {"label": acting}),
+		menus.add_entry("controls", "api_test.ctl", {"label": "x", "seat": 0}),
+		menus.add_entry("display", "api_test.disp", {"label": "x"}), reg.entry_call(reg.extras[0], "label"),
+		menus.add_main_button("api_test.page", screen_of, area), menus.set_screen("api_test.page", test_layer),
+		other.set_screen("api_test.page", other_layer), menus.set_screen("api_test.page", test_layer),
+		reg._screen_maker("api_test.page").call(), reg._screen_owner("api_test.page"),
+		menus.set_screen("track", test_layer), menus.set_main_picture(picture),
+		menus.set_main_areas([area] as Array[Dictionary]), reg._menu_areas().size(),
+		menus.race_setup().keys() == StuntsPlugin.MenusApi.SETUP_KEYS, menus.shown_car(1)]
+	_expect(got == [true, "api_test.opt", true, true, true, TEST_ID, true, true, true, true,
+		["base", "test", "other"], OTHER_ID, true, true, true, 6, true, {}] and _warnings.take().is_empty(),
+		"menus adds each kind %s" % [got])
+	got = [menus.add_entry("nope", "api_test.x", {}), menus.add_entry("extras", "", {}),
+		other.add_entry("controls", "api_test.extra", {}), other.set_main_picture(picture),
+		other.set_main_areas([] as Array[Dictionary]), menus.add_main_button("", screen_of, area),
+		menus.add_main_button("car", screen_of, area), other.add_main_button("api_test.page", screen_of, area),
+		menus.set_screen("no_such_screen", test_layer), await menus.show_message("hi")]
+	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
+		"menus refusals %s" % [got])
+	got = [await menus.ask("t", PackedStringArray(["a"])), _warnings.take().size(),
+		StuntsPlugin.MenusApi._ask_box("Pick]", PackedStringArray(["A", "", "B[", "C"]), PackedInt32Array([3]), 2),
+		StuntsPlugin.MenusApi._message_text("a\nb@")]
+	_expect(got == [-1, 0, {"text": "Pick]}[A]}[B][C]", "greyed": [0, 0, 1], "initial": 1, "choices": [0, 2, 3]},
+		"a]b]"], "menus ask outside the menus, and the dialog text %s" % [got])
+	got = [menus.set_main_picture(Callable()), reg.main_picture, menus.set_main_areas([] as Array[Dictionary]),
+		reg.main_areas, menus.set_screen("track", Callable()), reg.screen_layers.has("track")]
+	_expect(got == [true, {}, true, {}, true, false], "menus let go of each place %s" % [got])
+	menus.set_main_picture(picture)
+	menus.set_main_areas([area] as Array[Dictionary])
+	menus.set_screen("track", test_layer)
+	await _off(info)
+	var owned := func(e: Dictionary) -> bool: return e.get("owner", "") == TEST_ID
+	got = [reg.options_buttons.any(owned), reg.extras.any(owned), reg.controls.any(owned),
+		reg.display_options.any(owned), reg.main_buttons.size(), reg.screen_layers.has("track"),
+		reg._screen_owner("api_test.page"), reg.main_picture, reg.main_areas]
+	_expect(got == [false, false, false, false, 0, false, OTHER_ID, {}, {}],
+		"switch-off removes everything menus added %s" % [got])
+	_warnings.take()
+	got = [menus.add_entry("extras", "api_test.late", {}), menus.race_setup(), await menus.show_message("late")]
+	_expect(got == [false, {}, false] and _warnings.take().size() == got.size(), "menus after switch-off %s" % [got])
+	await _host.switch(other_info, false)
+	_host.menus = null
+	screen.free()
+
+
+## files by name in both folders; each bad name is refused with one warning,
+## and the data folder stays after switch-off.
+func _check_files(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var files := plugin.files
+	var data := StuntsPlugin.FilesApi.DATA
+	_warnings.take()
+	var sprite := files.load_sprite("pic.png", StuntsPlugin.FilesApi.OWN, 3, 4)
+	var scene := files.load_scene("scene.glb")
+	var script := files.load_script("helper.gd")
+	var got := [files.has("a.txt"), files.has("sub/b.txt"), files.has("sub"), files.has("none.txt"),
+		files.read_text("a.txt"), files.read_text("sub/b.txt"), files.read_bytes("a.txt").size(),
+		Array(files.list()).has("pic.png"), Array(files.list("sub")), Array(files.list("none")),
+		files.load_image("pic.png").get_size(), [sprite.width, sprite.height],
+		files.load_sound("beep.wav") is AudioStreamWAV, scene is Node3D, script.new().answer(),
+		files.has("a.txt", data), Array(files.list("", data))]
+	if scene != null:
+		scene.free()
+	var want := [true, true, false, false, "text a", "text b", 6, true, ["b.txt"], [],
+		Vector2i(2, 3), [2, 3], true, true, 42, false, []]
+	_expect(got == want and _warnings.take().is_empty(), "files reads and loads by name %s" % [got])
+	got = [files.write_text("w.txt", "written"), files.make_folder("deep"), files.make_folder("deep"),
+		files.write_bytes("deep/x.bin", PackedByteArray([1, 2])), files.write_text("missing/y.txt", "no"),
+		files.read_text("w.txt", data), files.read_bytes("deep/x.bin", data), files.has("w.txt"),
+		Array(files.list("", data)), files.make_folder("")]
+	want = [true, true, true, true, false, "written", PackedByteArray([1, 2]), false, ["w.txt"], true]
+	_expect(got == want and _warnings.take().size() == 1, "files writes to the data folder %s" % [got])
+	var bad := ["../main.gd", "/etc/passwd", "res://main.gd", "user://x", "C:x", "a\\b", "sub/../a.txt", "./a.txt", ""]
+	var refused := 0
+	var warned := 0
+	for name: String in bad:
+		var answers := [files.has(name), files.read_bytes(name).is_empty(), files.read_text(name),
+			files.load_image(name), files.load_sound(name), files.load_scene(name), files.write_text(name, "x")]
+		if answers == [false, true, "", null, null, null, false]:
+			refused += 1
+		warned += 1 if _warnings.take().size() == answers.size() else 0
+	_expect(refused == bad.size() and warned == bad.size(),
+		"files refuses bad names, one warning each: %d and %d of %d" % [refused, warned, bad.size()])
+	got = [files.read_bytes("none.txt").is_empty(), files.load_image("a.txt"), files.load_script("a.txt"),
+		files.list("..").is_empty()]
+	_expect(got == [true, null, null, true] and _warnings.take().size() == 4,
+		"files refuses a missing file, a non-picture, a non-script and a bad folder %s" % [got])
+	plugin.files = null
+	_expect(plugin.files == files and _warnings.take().size() == 1, "assigning a group warns and keeps it")
+	var data_dir := _host.data_dir(TEST_ID, false)
+	await _off(info)
+	got = [files.has("a.txt"), files.read_text("a.txt"), files.list(), files.load_image("pic.png"),
+		files.write_text("late.txt", "x"), files.make_folder("late")]
+	_expect(got == [false, "", PackedStringArray(), null, false, false] and _warnings.take().size() == got.size(),
+		"files after switch-off %s" % [got])
+	_expect(data_dir != "" and FileAccess.file_exists(data_dir.path_join("w.txt")),
+		"the data folder stays after switch-off")
+
+
+## game_files above the original's: files, chunks, a copied car, a recolor and
+## colors; switch-off and fail take them out.
+func _check_game_files(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var game_files := plugin.game_files
+	var dir := _game.data_dir()
+	_warnings.take()
+	var got := [game_files.add_file("ZZTEST.BIN", PackedByteArray([7])), game_files.read_bytes("zztest.bin"),
+		game_files.add_chunk("ZZRES.RES", "abcd", PackedByteArray([1])),
+		game_files.load_res("ZZRES.RES").chunks.get("abcd"), game_files.read_bytes("NONE.BIN"),
+		game_files.load_res("NONE.RES"), game_files.add_file("EMPTY.BIN", PackedByteArray())]
+	var want := [true, PackedByteArray([7]), true, PackedByteArray([1]), PackedByteArray(), null, true]
+	_expect(got == want and _warnings.take().is_empty(), "game_files adds and reads by name %s" % [got])
+	var copied := game_files.copy_car("zzca", "COUN", {"name": "Test car"})
+	var car: Dictionary = {}
+	for c in game_files.cars():
+		if c["id"] == "ZZCA":
+			car = c
+	var color := game_files.add_colors([Color.RED, Color.BLUE])
+	got = [copied, car.get("name"), car.get("source"), car.get("plugin"), game_files.recolor_car("ZZCA", {1: 2}) >= 0,
+		color >= CarPaint.FIRST_NEW]
+	_expect(got == [true, "Test car", "plugin", TEST_ID, true, true] and _warnings.take().is_empty(),
+		"game_files copies a car, recolors it and adds colors %s" % [got])
+	got = [game_files.add_file("../X.BIN", PackedByteArray()), game_files.add_file("cars/X.BIN", PackedByteArray()),
+		game_files.read_bytes("C:X.BIN"), game_files.load_res("a\\b"), game_files.add_chunk("X.RES", "abc", PackedByteArray()),
+		game_files.add_chunk("X.RES", "abcé", PackedByteArray()), game_files.copy_car("ZZCA", "COUN"),
+		game_files.copy_car("../X", "COUN"), game_files.copy_car("ZZCB", "NONE"), game_files.recolor_car("NONE", {}),
+		game_files.recolor_car("ZZCA", {}, "no_part"), game_files.add_colors([]), game_files.load_res("ZZTEST.BIN")]
+	want = [false, false, PackedByteArray(), null, false, false, false, false, false, -1, -1, -1, null]
+	_expect(got == want and _warnings.take().size() == got.size(), "game_files refusals, one warning each %s" % [got])
+	await _off(info)
+	got = [GameFiles.exists(dir.path_join("ZZTEST.BIN")), GameFiles.exists(dir.path_join("CARZZCA.RES")),
+		ShapeMesh.plugin_colors.has(color), game_files.read_bytes("ZZTEST.BIN"), game_files.cars().is_empty()]
+	_expect(got == [false, false, false, PackedByteArray(), true] and _warnings.take().size() == 2,
+		"game_files after switch-off %s" % [got])
+	await _host.switch(info, true)
+	info.plugin.game_files.add_file("ZZTEST.BIN", PackedByteArray([7]))
+	info.plugin.fail("a test")
+	_expect(not GameFiles.exists(dir.path_join("ZZTEST.BIN")), "fail takes out the game files layers")
+	await _host.switch(info, false)
 
 
 ## DrawingShading.compose through every drawing template: with no stage the
@@ -171,6 +952,33 @@ func _check_state_copy() -> void:
 	_expect(ends[0] == ends[1] and ends[0][0] == 160 and ends[0][2] > 0, "state copy: a restored race repeats its ticks: %s" % [ends])
 
 
+## A plugin from outside the game starts off and asks first, whatever its
+## default_on; one in the --plugins-dir folder follows default_on.
+func _check_outside_start() -> void:
+	var temp := DirAccess.create_temp("stunts_outside_plugin")
+	var base := temp.get_current_dir()
+	DirAccess.make_dir_absolute(base.path_join("api_outside"))
+	var cfg := FileAccess.open(base.path_join("api_outside/plugin.cfg"), FileAccess.WRITE)
+	cfg.store_string("[plugin]\nid=\"api_outside\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=true\n")
+	cfg.close()
+	var settings := GameSettings.new()
+	settings.path = ""
+	var plain := PluginHost.new(_game, settings)
+	plain.discover(PackedStringArray([base]))
+	var outside := plain.info_of("api_outside")
+	var own := plain.found.filter(func(i: PluginInfo) -> bool: return i.is_default)
+	var seen := [plain.is_enabled("api_outside"), plain.asks_first(outside),
+		own.all(func(i: PluginInfo) -> bool: return i.agreed and not plain.asks_first(i))]
+	_expect(seen == [false, true, true], "an outside plugin starts off and asks first; the game's own do not: %s" % [seen])
+	var flagged := PluginHost.new(_game, GameSettings.new())
+	flagged.settings.path = ""
+	flagged.discover(PackedStringArray([base]), true)
+	seen = [flagged.is_enabled("api_outside"), flagged.asks_first(flagged.info_of("api_outside"))]
+	_expect(seen == [true, false], "a --plugins-dir plugin follows default_on and does not ask: %s" % [seen])
+	plain.agree_to_outside()
+	_expect(not plain.asks_first(outside), "once the player agrees, no outside plugin asks again")
+
+
 ## Race.record on a full buffer: the first call asks, the next shifts the
 ## buffer back by 30 seconds and moves the frame count with it.
 func _check_record_shift() -> void:
@@ -186,34 +994,6 @@ func _check_record_shift() -> void:
 	var shifted := race.record(2)
 	var got := [asked, shifted, race.rpl.size(), race.rpl[0], race.rpl[race.rpl.size() - 1], race.state.elapsed_time1, race.state.game_frame]
 	_expect(got == [1, 0, ReplayFile.BUFFER_SIZE - shift + 1, 7, 2, shift, ReplayFile.BUFFER_SIZE - shift], "record shift: %s" % [got])
-
-
-## The car paint and option calls while on; once off, each does nothing.
-func _check_calls(info: PluginInfo) -> void:
-	await _host.switch(info, true)
-	var plugin := info.plugin
-	var dir := OS.get_environment("STUNTS_DIR")
-	if FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		_check_cars(plugin, dir)
-	else:
-		print("cars: skipped (no STUNTS_DIR game folder)")
-	var told := []
-	var listen := func(id: String, key: String, value: Variant) -> void:
-		told.append([id, key, value])
-		plugin.set_option(key, "again")
-	_host.add_hook("option_changed", listen, 0, info.id)
-	plugin.set_option("test.key", 1)
-	plugin.set_option("test.key", "again")
-	_expect(told == [[info.id, "test.key", 1]] and plugin.get_option("test.key") == "again",
-		"set_option: option_changed once, not re-entered: %s" % [told])
-	await _off(info)
-	var options_before := info.options.duplicate(true)
-	var got := [plugin.drive_opponent(func(_race: Race) -> int: return 0), plugin.add_data(),
-		plugin.game_file("CARCOUN.RES").size(), plugin.cars().size(), plugin.copy_car("COUN", "XOFF"),
-		plugin.repaint_car("COUN", func(p: Dictionary) -> PackedByteArray: return p["materials"]),
-		plugin.declare_option("late", {"type": "bool", "default": false})]
-	_expect(got == [false, 0, 0, 0, false, -1, false], "calls after switch-off: %s" % [got])
-	_expect(info.options == options_before, "declare_option after switch-off left an option")
 
 
 ## Music held by set_paused stays held when the music comes on, and is freed
@@ -491,7 +1271,7 @@ func _check_respawn() -> void:
 	car.crash(1)
 	for t in 5 * race.state.fps:
 		race.step(0)
-	var waited := [race.waits_respawn(car), race.state.race_over]
+	var waited := [Race.waits_respawn(car), race.state.race_over]
 	var done := race.respawn(car, point)
 	var at: Vector3 = point["position"]
 	var back := [car.crash_state, race.state.end_kind, car.heading_units == point["heading"],
@@ -500,405 +1280,6 @@ func _check_respawn() -> void:
 		race.step(CarSim.INPUT_ACCELERATE)
 	var got := [piece > 0, waited, done, back, car.crash_state, car.speed > 0]
 	_expect(got == [true, [true, false], true, [0, 0, true, true, true], 0, true], "respawn: %s" % [got])
-
-
-## DEFAULT.TRK's race from its start line, with computer driver 1 as the
-## opponent when `opponent`; null without the files.
-func _default_race(opponent := false) -> Race:
-	var dir := OS.get_environment("STUNTS_DIR")
-	var pre := ResFile.load_file(dir + "GAME.PRE")
-	var track := Track.load_file(dir + "DEFAULT.TRK")
-	if pre == null or track == null:
-		return null
-	var map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-	map.vm.set_var("framespersec", CarSim.TICKS_PER_SECOND)
-	var start := Vector3.ZERO
-	var heading := 0.0
-	for r in Track.SIZE:
-		for c in Track.SIZE:
-			var item := map.item_at(c, r)
-			if TrackMap.START_ELEMENTS.has(item):
-				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
-				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
-	var driver: OpponentData = OpponentData.load_driver(dir, 1) if opponent else null
-	var race := Race.new(map, CarData.load_car(dir, "COUN"), driver, CarData.load_car(dir, "COUN") if opponent else null)
-	race.place(start, heading)
-	return race
-
-
-func _found(id: String) -> PluginInfo:
-	for info in _host.found:
-		if info.id == id:
-			return info
-	return null
-
-
-## One tick with a sim plugin's hooks around it, as the race runs them.
-static func _tick(plugin: Object, race: Race, input: int, bits := 0) -> void:
-	race.state.plugin_bits = bits
-	plugin.call("_sim_before_player", race)
-	race.step(input, bits)
-	plugin.call("_sim_tick_end", race)
-
-
-static func _flat(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
-
-
-## The respawner plugin on DEFAULT.TRK: one player keeps the original's crash
-## by default; respawns face along the road and never add up; another car on
-## a point sends the car to an older one; a blocked press lapses.
-func _check_respawner() -> void:
-	var info := _found("respawner")
-	var race := _default_race()
-	if info == null or race == null:
-		_expect(false, "respawner: no plugin, or no DEFAULT.TRK in STUNTS_DIR")
-		return
-	await _host.switch(info, true)
-	var plugin := info.plugin
-	var car := race.player
-	plugin.call("_sim_reset", race)
-	_expect(car.respawns, "respawner: a one-player race respawns after a crash")
-	for t in 240:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
-	var own: Dictionary = car.data_of(info.id)
-	var trail: Array = own["trail"]
-	var n := trail.size()
-	var bad := _respawn_misses(plugin, race)
-	_expect(bad.is_empty(), "respawner: every point a respawn stands on is road (misses: %s)" % [bad])
-	_check_respawn_pipe(plugin)
-	var ahead: int = plugin.call("point_of", race, {"piece": 1, "line": 1, "index": 0, "y": 0.0, "path": {}})["heading"]
-	_expect(ahead == int(trail[0]["start"]["heading"]), "respawner: the start's next piece faces as the start does (%d)" % ahead)
-	_check_respawn_rule(plugin)
-	_expect(n >= 5, "respawner: %d pieces in the trail after 12 seconds" % n)
-	var want: Vector3 = plugin.call("point_of", race, trail[maxi(n - 4, 0)])["position"]
-	var spots := []
-	for crash in 2:
-		car.crash(1)
-		for t in 3 * race.state.fps + 2:
-			_tick(plugin, race, 0)
-		spots.append([car.crash_state, _flat(car.position, want) < 16.0])
-	_expect(spots == [[0, true], [0, true]], "respawner: two crashes in a row land on the same point: %s" % [spots])
-	var bit := _game.input.plugin_bit("respawner.use")
-	for t in 60:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
-	trail = own["trail"]
-	var last: Vector3 = plugin.call("point_of", race, trail[trail.size() - 1])["position"]
-	_tick(plugin, race, 0, 1 << bit)
-	_expect(bit >= 0 and _flat(car.position, last) < 16.0 and car.crash_state == 0, "respawner: the button goes to the last piece reached")
-	var two := _default_race(true)
-	plugin.call("_sim_reset", two)
-	for t in 120:
-		_tick(plugin, two, CarSim.INPUT_ACCELERATE)
-	var points: Array = two.player.data_of(info.id)["trail"]
-	var m := points.size()
-	if m >= 2:
-		two.opponent.crash(1)
-		two.opponent.position = plugin.call("point_of", two, points[m - 1])["position"]
-		_tick(plugin, two, 0, 1 << bit)
-		var older: Vector3 = plugin.call("point_of", two, points[m - 2])["position"]
-		_expect(_flat(two.player.position, older) < 16.0, "respawner: a wreck on the last point sends the car one point back")
-	else:
-		_expect(false, "respawner: only %d trail pieces with an opponent" % m)
-	var still := _default_race(true)
-	plugin.call("_sim_reset", still)
-	var mine: Dictionary = still.player.data_of(info.id)
-	var spot: Vector3 = plugin.call("point_of", still, mine["trail"][0])["position"]
-	var presses := []
-	for t in still.state.fps + 2:
-		still.opponent.position = spot
-		_tick(plugin, still, 0, (1 << bit) if t == 0 else 0)
-		if t == 0 or t == still.state.fps - 1 or t == still.state.fps + 1:
-			presses.append(mine["press"] >= 0)
-	_expect(presses == [true, true, false], "respawner: a press on a point kept blocked lapses after 1 second: %s" % [presses])
-	_check_respawn_computer(plugin)
-	await _host.switch(info, false)
-
-
-## The computer driver keeps a trail, a crash puts it back, and it drives on
-## from there on its route.
-func _check_respawn_computer(plugin: Object) -> void:
-	var race := _default_race(true)
-	var cpu := race.opponent
-	plugin.call("_sim_reset", race)
-	for t in 240:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
-	var trail: Array = cpu.data_of("respawner")["trail"]
-	var n := trail.size()
-	_expect(n >= 5, "respawner: the computer driver has %d pieces in its trail after 12 seconds" % n)
-	if n < 5:
-		return
-	var entry: Dictionary = trail[n - 4]
-	var want: Vector3 = plugin.call("point_of", race, entry)["position"]
-	cpu.crash(1)
-	for t in 3 * race.state.fps + 2:
-		race.state.plugin_bits = 0
-		plugin.call("_sim_before_player", race)
-		if cpu.crash_state == 0:
-			break
-		race.step(CarSim.INPUT_ACCELERATE, 0)
-		plugin.call("_sim_tick_end", race)
-	var back := [cpu.crash_state, _flat(cpu.position, want) < 16.0, race.state.o_end_frame]
-	_expect(back == [0, true, 0], "respawner: a crashed computer driver goes back 3 pieces: %s" % [back])
-	var route: Array = entry["path"]["route"]
-	var aim := cpu.guide_target()
-	var last: bool = entry["index"] == race.map.guide_points(entry["line"]).size() - 1
-	var ahead := [aim.get("piece"), aim.get("step")] == ([route[3], 0] if last else [entry["line"], entry["index"] + 1])
-	var kept := [cpu.guide.path_index == route[0], aim.get("piece") == route[3], aim.get("step") == route[4], ahead]
-	_expect(kept == [true, true, true, true], "respawner: the computer driver's route comes back, aimed past the respawn point: %s" % [kept])
-	var from := cpu.position
-	for t in 200:
-		_tick(plugin, race, CarSim.INPUT_ACCELERATE)
-	var on := [cpu.crash_state, trail.size() > n - 3, _flat(cpu.position, from) > 2048.0]
-	_expect(on == [0, true, true], "respawner: the computer driver drives on after a respawn: %s" % [on])
-
-
-## The guide points of `race` a respawn can stand on that are off the road,
-## looked for at ground height, else under the sky.
-static func _respawn_misses(plugin: Object, race: Race) -> Array:
-	var misses := []
-	for piece in race.map.path.size():
-		for step in race.map.guide_points(piece).size():
-			var entry := {"piece": piece, "line": piece, "index": step, "y": 0.0, "path": {}}
-			var at: Vector3 = plugin.call("point_of", race, entry)["position"]
-			if not (_road_at(race, at, 16) or _road_at(race, at, 3000)):
-				misses.append("%d(0x%02x) step %d" % [piece, race.map.path[piece].element, step])
-	return misses
-
-
-static func _road_at(race: Race, at: Vector3, y: int) -> bool:
-	var under: int = SimPlugins.surface_at(race, Vector3i(int(at.x), y, int(at.z + CarSim.Z_OFFSET)))["surface"]
-	return under >= TrackMap.ROAD and under <= TrackMap.ICE
-
-
-## A place counts only upright with every wheel on road: a wheel on grass or
-## a tunnel's ceiling adds none, a banked road does.
-func _check_respawn_rule(plugin: Object) -> void:
-	var race := _default_race()
-	plugin.call("_sim_reset", race)
-	var car := race.player
-	var trail: Array = car.data_of("respawner")["trail"]
-	var piece := 3
-	var line := race.map.guide_points(piece)
-	var first := Vector3(line[0] + line[1]) / 2.0
-	car.guide.piece_now = piece
-	car.guide.point_piece = piece
-	car.guide.point_index = 1
-	car.guide.point = line[1]
-	car.position = Vector3(first.x, 0, first.z - CarSim.Z_OFFSET)
-	var sizes := []
-	for pose in [[[1, 1, 4, 1], 0.0], [[1, 1, 1, 1], PI], [[1, 1, 1, 1], 0.5]]:
-		car.surface_whl.assign(pose[0])
-		car.roll = pose[1]
-		plugin.call("_sim_tick_end", race)
-		sizes.append(trail.size())
-	_expect(sizes == [1, 1, 2], "respawner: grass, upside down, banked make the trail %s long (want [1, 1, 2])" % [sizes])
-	car.roll = 0.0
-	car.position = Vector3(line[1].x, 0, line[1].z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
-	_expect(int(trail[trail.size() - 1]["index"]) == 0, "respawner: a car standing on the point it steers for keeps the point before it (%d)" % trail[trail.size() - 1]["index"])
-	var twist := -1
-	for i in race.map.path.size():
-		if twist < 0 and TrackObjects.TABLE[race.map.path[i].element][0] in ["loop", "vcor"]:
-			twist = i
-	if twist < 0:
-		_expect(false, "respawner: the track has no loop or corkscrew")
-		return
-	var loop := race.map.guide_points(twist)
-	var at := Vector3(loop[0] + loop[1]) / 2.0
-	car.guide.piece_now = twist
-	car.guide.point_piece = twist
-	car.guide.point = loop[1]
-	car.position = Vector3(at.x, 0, at.z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
-	_expect(twist >= 0 and trail.size() == 2, "respawner: a loop or corkscrew (piece %d) adds nothing, so a respawn goes before it" % twist)
-	var road := []
-	for i in twist:
-		road.append({"piece": i})
-	var before: int = plugin.call("_run_up", race, road, twist - 1)
-	var run := 0
-	for i in range(before + 1, twist):
-		var tiles: Rect2i = race.map.path[i]["tiles"]
-		run += maxi(tiles.size.x, tiles.size.y)
-	var plain: int = plugin.call("_run_up", race, road, 2)
-	_expect(run >= 3 and run <= 4 and plain == 2, "respawner: before a stunt the respawn goes %d tiles back (at least 3), elsewhere none" % run)
-
-
-## In DEFAULT.TRK's first pipe: a point stands on the pipe's bottom, and a
-## spot recorded on its wall keeps the height of the way in.
-func _check_respawn_pipe(plugin: Object) -> void:
-	var race := _default_race()
-	var path := race.map.path
-	var pipe := -1
-	for i in range(1, path.size()):
-		if pipe < 0 and TrackObjects.TABLE[path[i].element][0] == "pipe":
-			pipe = i
-	if pipe < 0:
-		_expect(false, "respawner: no pipe on DEFAULT.TRK")
-		return
-	var tube := race.map.guide_points(pipe)
-	var along := tube[1] - tube[0]
-	var at: Vector3 = plugin.call("point_of", race, {"piece": pipe, "line": pipe, "index": 0, "y": 0.0, "path": {}})["position"]
-	var across := floori(at.z + CarSim.Z_OFFSET) if absi(along.x) >= absi(along.z) else floori(at.x)
-	_expect(across & 0x3FF == 512, "respawner: a point in a pipe stands on its bottom (%d from the tile's edge)" % (across & 0x3FF))
-	plugin.call("_sim_reset", race)
-	var car := race.player
-	var trail: Array = car.data_of("respawner")["trail"]
-	trail.append({"piece": pipe - 1, "line": pipe - 1, "index": 0, "y": 2.0, "path": {}})
-	var on_wall := Vector3(tube[0] + tube[1]) / 2.0
-	car.guide.piece_now = pipe
-	car.guide.point_piece = pipe
-	car.guide.point_index = 1
-	car.guide.point = tube[1]
-	car.position = Vector3(on_wall.x, 121.0, on_wall.z - CarSim.Z_OFFSET)
-	plugin.call("_sim_tick_end", race)
-	var kept: Dictionary = trail[trail.size() - 1]
-	_expect(int(kept.get("line", -1)) == pipe and float(kept["y"]) == 2.0, "respawner: a spot on a pipe's wall keeps the height of the way in (%s)" % kept.get("y"))
-
-
-## The minimap's and the path indicator's lost rules: a crash shows the next
-## tile after 1.5 seconds, a finish never does.
-func _check_lost_rules() -> void:
-	var race := _default_race()
-	var info := _found("path_indicator")
-	if race == null or info == null:
-		_expect(false, "lost rules: no DEFAULT.TRK in STUNTS_DIR, or no path indicator")
-		return
-	var path: Array = race.map.path
-	var piece := 1
-	var e: Dictionary = path[piece]
-	var body := Vector3((e.col + 0.5) * 1024.0, 0.0, (e.row + 0.5) * 1024.0)
-	var map_view: Object = load("res://plugins/minimap/map_view.gd").new()
-	await _host.switch(info, true)
-	var seat_class: GDScript = info.plugin.get_script().get_script_constant_map()["Seat"]
-	var got := []
-	for crash in [1, 2, 3]:
-		var me := {"piece": piece, "crash": crash, "body": body, "on_ground": true, "going_back": false, "arrow": 0, "respawned": -1}
-		map_view.set("_frame", {"path": path})
-		map_view.set("_lost", false)
-		map_view.set("_crash_at", -1.0)
-		var seat: Object = seat_class.new()
-		seat.set("path", path)
-		seat.set("cover", info.plugin.call("_cover", path))
-		var targets := {}
-		for i in 41:
-			var t := i * 0.05
-			map_view.call("_track_lost", me, t, 0.05)
-			targets = info.plugin.call("_targets", seat, me, piece, t, 0.05)
-		got.append([crash, map_view.get("_lost"), not targets.is_empty()])
-	_expect(got == [[1, true, true], [2, true, true], [3, false, false]], "lost rules: [crash state, minimap, path indicator] %s" % [got])
-	var lost: Object = seat_class.new()
-	lost.set("path", path)
-	lost.set("cover", info.plugin.call("_cover", path))
-	var crashed := {"piece": piece, "crash": 1, "body": body, "on_ground": true, "going_back": false, "arrow": 0, "respawned": -1}
-	for i in 41:
-		info.plugin.call("_targets", lost, crashed, piece, i * 0.05, 0.05)
-	var back := crashed.duplicate()
-	back["crash"] = 0
-	back["respawned"] = 40
-	var after: Dictionary = info.plugin.call("_targets", lost, back, piece, 2.05, 0.05)
-	_expect(lost.get("lost") == false and after.is_empty(), "path indicator: a respawn ends being lost")
-	map_view.set("_lost", false)
-	map_view.set("_crash_at", -1.0)
-	for i in 41:
-		map_view.call("_track_lost", crashed, i * 0.05, 0.05)
-	var was_lost: bool = map_view.get("_lost")
-	map_view.call("_track_lost", back, 2.05, 0.05)
-	_expect(was_lost and map_view.get("_lost") == false, "minimap: a respawn ends being lost")
-	var next: int = path[piece]["next"]
-	var on_next := Vector3((path[next].col + 0.5) * 1024.0, 0.0, (path[next].row + 0.5) * 1024.0)
-	var off_path := Vector3(-5000.0, 0.0, -5000.0)
-	var drive := {"piece": piece, "crash": 0, "body": body, "on_ground": true, "going_back": false, "arrow": 0, "respawned": -1}
-	var scripts := {
-		"off the path": [[30, {"body": off_path}]],
-		"flying off the path": [[30, {"body": off_path, "on_ground": false}]],
-		"going back": [[5, {"going_back": true}], [5, {}]],
-		"arrow 3": [[5, {"arrow": 3}], [5, {}]],
-		"back on the next piece": [[5, {"going_back": true}], [5, {"piece": next, "body": on_next}]],
-		"a piece off the goals": [[5, {"arrow": 3}], [5, {"piece": mini(next + 1, path.size() - 1), "body": on_next}]],
-	}
-	for name: String in scripts:
-		map_view.set("_lost", false)
-		map_view.set("_crash_at", -1.0)
-		map_view.set("_off_for", 0.0)
-		var twin: Object = seat_class.new()
-		twin.set("path", path)
-		twin.set("cover", info.plugin.call("_cover", path))
-		var apart := []
-		var tick := 0
-		for step: Array in scripts[name]:
-			var frame := drive.duplicate()
-			frame.merge(step[1], true)
-			for i in int(step[0]):
-				var t := tick * 0.05
-				map_view.call("_track_lost", frame, t, 0.05)
-				info.plugin.call("_targets", twin, frame, int(frame["piece"]), t, 0.05)
-				if map_view.get("_lost") != twin.get("lost"):
-					apart.append(tick)
-				tick += 1
-		_expect(apart.is_empty(), "lost rules: the minimap and the path indicator agree, %s (apart at ticks %s)" % [name, apart])
-	var gone := MeshInstance3D.new()
-	gone.free()
-	var kept := MeshInstance3D.new()
-	info.plugin.call("_free", {"nodes": [gone, kept], "arrow": null})
-	_expect(kept.is_queued_for_deletion(), "path indicator: freeing skips a node the race freed first")
-	kept.free()
-	map_view.free()
-	await _host.switch(info, false)
-
-
-## Boost pays a bounce as one jump once it settles, and a fall pays nothing.
-## A respawn takes back the fills after its point.
-func _check_boost_once() -> void:
-	var boost: GDScript = load("res://plugins/boost/main.gd")
-	var state_class: GDScript = boost.get_script_constant_map()["BoostState"]
-	var race := _default_race()
-	var car := race.player
-	var s: Object = state_class.new()
-	var hop := func(st: Object, ticks: int, climb: int) -> void:
-		for t in ticks:
-			car.on_ground = false
-			car.wheels.body.y = (climb * mini(t, ticks - t)) * 64
-			boost.call("_jump_tick", st, car, 1)
-		car.on_ground = true
-		boost.call("_jump_tick", st, car, 1)
-	hop.call(s, 20, 4)
-	hop.call(s, 20, 4)
-	for t in 15:
-		boost.call("_jump_tick", s, car, 1)
-	_expect(s.get("meter") == 40 * 15 / 4 + 75, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
-	var fall: Object = state_class.new()
-	hop.call(fall, 30, -4)
-	for t in 15:
-		boost.call("_jump_tick", fall, car, 1)
-	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
-	var back: Object = state_class.new()
-	back.set("meter", 350)
-	back.set("entered", {Vector2i(0, 3): 1, Vector2i(0, 9): 2, Vector2i(0, 5): 3})
-	back.set("fills", [Vector2i(1, 100), Vector2i(2, 50), Vector2i(3, 200)] as Array[Vector2i])
-	boost.call("_take_back", back, Vector2i(0, 9))
-	var left := [back.get("meter"), (back.get("entered") as Dictionary).has(Vector2i(0, 5))]
-	_expect(left == [150, false], "boost: a respawn takes back later fills, by driving order: %s" % [left])
-	var opts: Object = state_class.new()
-	opts.set("full", 200)
-	opts.set("payout", 50)
-	boost.call("_fill", opts, car, 150)
-	var halved: int = opts.get("meter")
-	boost.call("_fill", opts, car, 300)
-	var paid := [halved, opts.get("meter")]
-	_expect(paid == [75, 200], "boost: the payout %% and the full meter: %s" % [paid])
-	var plugin: Object = boost.new()
-	var state: Object = state_class.new()
-	car.on_ground = false
-	for t in 30:
-		plugin.call("_car_tick", race, car, state)
-	car.respawn(car.respawn_point())
-	car.on_ground = true
-	for t in 30:
-		plugin.call("_car_tick", race, car, state)
-	_expect(state.get("meter") == 0, "boost: a respawn in the air is no landing (meter %d)" % state.get("meter"))
-	if plugin is Node:
-		(plugin as Node).free()
 
 
 ## The pad name lists agree, plugin bits are reused, and modified keys keep the
@@ -947,36 +1328,6 @@ func _check_input_tables() -> void:
 	var got := keys.values()
 	_expect(got == ["race_escape", "camera_cycle", "camera_cycle", ""], "input: Esc, c and Shift+C act, Ctrl+C does not: %s" % [got])
 	router.free()
-
-
-## The analog plugin's stick at full lock steps the wheel as a held key does,
-## tick by tick, from several speeds and angles at both frame rates.
-func _check_steer_step() -> void:
-	var analog: GDScript = load("res://plugins/analog_controls/main.gd")
-	var race := _default_race(true)
-	var key_car := race.player
-	var stick_car := race.opponent
-	var fps := race.state.fps
-	var same := true
-	var compared := 0
-	for rate in [20, 10]:
-		race.state.fps = rate
-		for speed in [0, 0x4000, 0x8000, 0xF000]:
-			for angle in [-200, -5, 0, 100]:
-				for side in [1, 2]:
-					key_car.speed2 = speed
-					key_car.steering_angle = angle
-					stick_car.speed2 = speed
-					stick_car.steering_angle = angle
-					for tick in 30:
-						if key_car.steer_pull(side) == 0:
-							break  # the key centres the wheel here, the stick has no step
-						key_car._update_steering(side)
-						analog.call("_steer_toward", stick_car, 0xF0 if side == 1 else -0xF0)
-						compared += 1
-						same = same and key_car.steering_angle == stick_car.steering_angle
-	race.state.fps = fps
-	_expect(same and compared > 0, "steering: the stick's step matches the held key's (%d ticks)" % compared)
 
 
 ## The results screen's outcome and lines, which split screen's panel reuses.
@@ -1113,17 +1464,6 @@ func _check_dashboard_base() -> void:
 	_expect(first and not second and made is SubDashboard and gone, "dashboard base: [first, second, made, gone] %s" % [[first, second, made, gone]])
 
 
-## GameFiles.gives: a plugin's layer holds a file in any case; no one else's.
-func _check_song_files() -> void:
-	var info := _found("quiet_intro")
-	var other := _found("boost")
-	GameFiles.add_bytes(info, "SKIDTITL.KMS", PackedByteArray([1]))
-	var got := [GameFiles.gives(info, "skidtitl.kms"), GameFiles.gives(other, "SKIDTITL.KMS"), GameFiles.gives(info, "SKIDSLCT.KMS")]
-	GameFiles.remove_plugin(info)
-	got.append(GameFiles.gives(info, "SKIDTITL.KMS"))
-	_expect(got == [true, false, false, false], "song files: [own, other's, other file, removed] %s" % [got])
-
-
 ## Circle (pad b) by default: Next camera in a race, Back on the replay panel,
 ## and the Controls pages see no clash between the two.
 func _check_circle() -> void:
@@ -1137,235 +1477,3 @@ func _check_circle() -> void:
 	var got := [pads.get("camera_cycle", []), "b" in pads.get("menu_back", []), first,
 		input.share_context("camera_cycle", "menu_back"), input.share_context("camera_cycle", "race_accelerate")]
 	_expect(got == [["b"], true, "menu", false, true], "circle: [camera pads, back on b, replay panel's first group, clash, race] %s" % [got])
-
-
-## C, F2/F3 and D with cameras in modes 1 and 2's places: in a drive, then
-## in a replay, where they are out and the original's four come back.
-func _check_stand_ins() -> void:
-	var info := _found("chase_cam")
-	await _host.switch(info, true)
-	var view := TrackView.new()
-	view.race = _default_race()
-	view.views = _game.views
-	view.camera = Camera3D.new()
-	var cam := view.drive_camera
-	var seen := func(keys: String) -> Array:
-		var out := []
-		for k in keys:
-			cam.key(k)
-			out.append(cam.plugin_camera_id().get_slice(".", 1) if cam.plugin_camera >= 0 else str(view.rig.mode))
-		return out
-	cam.set_mode(0)
-	var drive: Array = seen.call("ccccc23")
-	var want := ["near", "medium", "tv", "0", "near", "near", "medium"]
-	_expect(drive == want, "stand-ins: a drive's C, C, ... F2, F3 %s" % [drive])
-	view.dashboard = Dashboard.new()
-	view.dashboard.view_bottom = 150  # a dashboard narrows the projection
-	var dash := func(keys: String) -> Array:
-		var out := []
-		for k in keys:
-			cam.key(k)
-			out.append(cam.dash_visible())
-		return out
-	cam.set_mode(0)
-	var shown: Array = dash.call("cdcc1dc1")
-	var shown_want := [false, true, false, false, true, false, true, false]
-	_expect(shown == shown_want, "stand-ins: own dashboard switches, cockpit's kept %s" % [shown])
-	cam.set_mode(0)
-	cam.key("c")
-	cam.key("c")  # Medium, whose dashboard is still off
-	var whole := view.camera.projection == Camera3D.PROJECTION_PERSPECTIVE
-	_expect(whole, "stand-ins: no dashboard, so the whole picture's projection")
-	view.dashboard = null
-	cam.set_mode(0)
-	cam.key("c")
-	var on_switch := cam.fresh
-	cam.fresh = false
-	cam.key("c")
-	_expect(on_switch and cam.fresh, "stand-ins: fresh on each switch")
-	cam.set_mode(0)
-	cam.key("c")
-	view.race.state.replaying = true
-	cam.replay_started()
-	var gave_way := [cam.plugin_camera, view.rig.mode]
-	_expect(gave_way == [-1, 1], "stand-ins: a replay's start gives Near's place back %s" % [gave_way])
-	cam.set_mode(0)
-	var replay: Array = seen.call("cccc23")
-	_expect(replay == ["1", "2", "3", "0", "1", "2"], "stand-ins: a replay's C and F keys %s" % [replay])
-	_expect(cam.plugin_camera_index("chase_cam.near") == -1, "stand-ins: a replay carries none in")
-	_check_ground(view)
-	_check_seat_cameras()
-	view.camera.free()
-	view.free()
-	await _off(info)
-
-
-## Player 2's seat view, in a race with two cars, cycles C to Near too.
-func _check_seat_cameras() -> void:
-	var leader := TrackView.new()
-	leader.race = _default_race(true)
-	var seat := TrackView.new()
-	seat.leader = leader
-	leader.follower = seat
-	seat.seat = 1
-	seat.race = leader.race
-	seat._own_rig = CameraRig.new()
-	seat._own_rig.source = leader.race.camera
-	seat.views = _game.views
-	seat.camera = Camera3D.new()
-	seat.drive_camera.set_mode(0)
-	seat.drive_camera.key("c")
-	var shown := seat.drive_camera.plugin_camera_id()
-	_expect(shown == "chase_cam.near", "seat view: C reaches Near (%s)" % shown)
-	seat.camera.free()
-	seat.free()
-	leader.free()
-
-
-## The frame's ground on the first raised tile centre: the probe's height,
-## converted.
-func _check_ground(view: TrackView) -> void:
-	var views := PluginViews.new(view, null, _game.views)
-	var at := Vector3i.ZERO
-	var want := 0
-	for i in Track.SIZE * Track.SIZE:
-		at = Vector3i(roundi((i % Track.SIZE + 0.5) * 1024.0), 2000, roundi((i / Track.SIZE + 0.5) * 1024.0))
-		want = int(SimPlugins.surface_at(view.race, at, false)["height"])
-		if want > 0:
-			break
-	var got := views.ground(Vector3(at.x, at.y, -at.z) * ShapeMesh.SCALE)
-	var ok := want > 0 and is_equal_approx(got, want * ShapeMesh.SCALE)
-	_expect(ok, "ground: %s at %s, the probe's %s" % [got, at, want])
-
-
-func _check_cars(plugin: StuntsPlugin, dir: String) -> void:
-	_open_game_folder(dir)
-	var id := plugin.info.id
-	_expect(plugin.copy_car("COUN", "XTST", {"name": "Test car"}), "copy_car COUN to XTST")
-	var listed := plugin.cars().filter(func(c: Dictionary) -> bool: return c["id"] == "XTST")
-	_expect(listed.size() == 1 and listed[0]["name"] == "Test car" and listed[0]["plugin"] == id,
-		"cars() lists XTST as the plugin's: %s" % [listed])
-	_expect(not plugin.copy_car("COUN", "XTST"), "copy_car refuses a taken id")
-	var gold := CarPaint.add_color(Color(0.85, 0.65, 0.1), id)
-	_expect(gold >= CarPaint.FIRST_NEW and CarPaint.add_color(Color(0.85, 0.65, 0.1), id) == gold,
-		"add_color gives one new material (%d)" % gold)
-	var body := _body_material(plugin, "XTST")
-	var changed := plugin.recolor_car("XTST", {body: gold}, "paint", 0)
-	_expect(changed > 0 and gold in _body_materials(plugin, "XTST", 0),
-		"recolor_car: %d primitives, material %d to %d" % [changed, body, gold])
-	var same := plugin.repaint_car("XTST", func(p: Dictionary) -> PackedByteArray: return p["materials"])
-	_expect(same == 0, "repaint_car with the same materials changes none (%d)" % same)
-	_expect(plugin.repaint_car("NONE", func(p: Dictionary) -> PackedByteArray: return p["materials"]) == -1,
-		"repaint_car of a car without a shape: -1")
-	_close_game_folder()
-
-
-## Game.data_dir comes from its screen; one with the game's palette also
-## rereads its files when a switch changes the layers.
-func _open_game_folder(dir: String) -> void:
-	GameFiles.setup(dir)
-	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
-	_game._screen = MenuScreen.new()
-	_game._screen.input = _game.input
-	root.add_child(_game._screen)
-	_game._screen.setup(dir, StuntsData.parse_palette(pvs.chunks["!pal"]))
-
-
-func _close_game_folder() -> void:
-	_game._screen.free()
-	_game._screen = null
-
-
-## The first paint material of car `car`'s body (car0) in paint job 0.
-func _body_material(plugin: StuntsPlugin, car: String) -> int:
-	var mats := _body_materials(plugin, car, 0)
-	return mats[0] if not mats.is_empty() else -1
-
-
-func _body_materials(plugin: StuntsPlugin, car: String, paint: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	var res := plugin.game_res("ST%s.P3S" % car)
-	if res == null or not res.chunks.has("car0"):
-		return out
-	for prim: Dictionary in CarPaint.primitives(res.chunks["car0"]):
-		if prim["part"] == "paint":
-			out.append(prim["materials"][paint])
-	return out
-
-
-func _expect(ok: bool, what: String) -> void:
-	print("%s %s" % ["ok" if ok else "FAIL", what])
-	if not ok:
-		_bad += 1
-
-
-func _check_on(info: PluginInfo, when: String) -> void:
-	var places := _holders(info.id, info.plugin)
-	print("%s %s: in %d places" % [info.id, when, places.size()])
-	# a data plugin patches files only with a game folder
-	var data_only: bool = Array(info.layers).all(func(l: String) -> bool: return l == "data" or l == "sound")
-	if places.is_empty() and not (data_only and GameFiles.root == ""):
-		print("FAIL %s: found nowhere while on, so the search cannot see it" % info.id)
-		_bad += 1
-
-
-func _off(info: PluginInfo) -> void:
-	var plugin := info.plugin
-	await _host.switch(info, false)
-	var places := _holders(info.id, plugin)
-	if info in _host.loaded:
-		places.append("PluginHost.loaded")
-	if info.plugin != null:
-		places.append("PluginInfo.plugin")
-	print("%s switched off: %s" % [info.id, "clean" if places.is_empty() else "still in " + ", ".join(places)])
-	if not places.is_empty():
-		_bad += 1
-
-
-## Where plugin `id` (or its `plugin` object) is still held.
-func _holders(id: String, plugin: Object) -> PackedStringArray:
-	var out := PackedStringArray()
-	var roots := {"hooks": _host._hooks, "services": _host._services, "sim": _host.sim, "track": _host.track,
-			"menu_changes": _host.menu_changes, "views": _game.views, "sounds": _game.sounds, "input": _game.input,
-			"CarPaint.color_owners": CarPaint.color_owners, "GameFiles._above": GameFiles._above,
-			"GameFiles._below": GameFiles._below, "GameFiles._memory": GameFiles._memory,
-			"controllers": _game.controllers}
-	var seen := {}
-	for name: String in roots:
-		_find(roots[name], id, plugin, name, seen, out, 0)
-	return out
-
-
-func _find(v: Variant, id: String, plugin: Object, path: String, seen: Dictionary, out: PackedStringArray, depth: int) -> void:
-	if depth > 8 or out.size() >= 20:
-		return
-	match typeof(v):
-		TYPE_STRING, TYPE_STRING_NAME:
-			if str(v) == id:
-				out.append(path)
-		TYPE_CALLABLE:
-			var c: Callable = v
-			if c.is_valid() and c.get_object() == plugin:
-				out.append(path + " (callable)")
-		TYPE_ARRAY:
-			var a: Array = v
-			for i in a.size():
-				_find(a[i], id, plugin, "%s[%d]" % [path, i], seen, out, depth + 1)
-		TYPE_DICTIONARY:
-			var d: Dictionary = v
-			for k: Variant in d:
-				_find(k, id, plugin, "%s key %s" % [path, str(k)], seen, out, depth + 1)
-				_find(d[k], id, plugin, "%s[%s]" % [path, str(k)], seen, out, depth + 1)
-		TYPE_OBJECT:
-			var o: Object = v
-			if o == null or not is_instance_valid(o):
-				return
-			if o == plugin:
-				out.append(path + " (the plugin)")
-				return
-			if seen.has(o.get_instance_id()) or _skip.any(func(c: Variant) -> bool: return is_instance_of(o, c)):
-				return
-			seen[o.get_instance_id()] = true
-			for p: Dictionary in o.get_property_list():
-				if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
-					_find(o.get(p["name"]), id, plugin, "%s.%s" % [path, p["name"]], seen, out, depth + 1)

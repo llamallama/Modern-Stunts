@@ -1,4 +1,4 @@
-Covers: game/modding/plugin_info.gd, game/modding/plugin_host.gd (LAYERS, API_VERSION, _take_over, _ordered)
+Covers: game/modding/plugin_info.gd, game/modding/plugin_host.gd (LAYERS, API_VERSION, _starts_on, _ordered)
 
 # plugin.cfg
 
@@ -7,7 +7,7 @@ The game reads it with `SidecarText`, which never builds objects: a value is nul
 string, a `PackedStringArray`, or an array or dictionary of those at most two deep. `;` or `#` starts a comment.
 Any other value makes the manifest unreadable. The file must be UTF-8: any other encoding is refused as "plugin.cfg is not UTF-8", and one with a NUL byte as "plugin.cfg holds a NUL byte". A trailing comma before `]`, `}` or the `)` of a `PackedStringArray` is allowed. Its `[plugin]` section
 describes the plugin, and its optional `[options]` section declares the plugin's settings.
-`PluginInfo.read` parses it, and the plugin object keeps the result as `info`.
+`PluginInfo.read` parses it.
 
 A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, b"`.
 
@@ -20,14 +20,13 @@ A list can be a ConfigFile array, `["a", "b"]`, or one string with commas, `"a, 
 | `version` | | `""` | Any text of at most 32 characters (more are cut). Replays and `.TRX` tracks made with a sim or track plugin record it. The game refuses them when another version runs. |
 | `api` | Yes | | The plugin API version the plugin was written for, as a whole number or a string of one, such as `"1"` (any other value, or one over 2^50, counts as 0, so the plugin does not load). The game loads plugins from `PluginHost.API_OLDEST` to `API_VERSION`, both 1. |
 | `entry` | Yes | | The entry script, a `.gd` file relative to the folder of `plugin.cfg`. It must extend `StuntsPlugin`. |
-| `layers` | | `[]` | What the plugin touches, from `input`, `menu`, `data`, `view`, `sound`, `sim` and `track`. Only `sim` and `track` change what the game does. A plugin with either counts for replays: replays record its id and version, its options are race options by default, and it switches only outside a race. A race with a `sim` plugin on never enters the high score tables. A plugin also counts as a sim plugin, whatever its layers, once it registers something that changes the race ([simulation.md](simulation.md)). The other layers are labels. A warning at load names a plugin that changes the race or adds track pieces while it loads but names neither `sim` nor `track`, and an unknown layer. |
+| `layers` | | `[]` | What the plugin touches, from `input`, `menu`, `data`, `view`, `sound`, `sim` and `track`. Only `sim` and `track` change what the game does. A plugin with `sim` is a race plugin, and one with `track` a track plugin. Replays record its id and version, its options are race options by default, and it switches only outside a race. A race plugin's races never enter the high score tables. A plugin also becomes a race plugin, whatever its layers, once a `race` call or a race hook makes it one ([lifecycle.md](lifecycle.md#plugins-that-change-races)). The other layers are labels. A warning at load names a plugin that changes the race or adds track pieces while it loads but names neither `sim` nor `track`, and an unknown layer. |
 | `requires` | | `[]` | Features the plugin needs ([features.md](features.md)). A game without one of them does not load it, whatever its `api`. |
 | `depends` | | `[]` | Ids of plugins it needs. It loads after them, and not at all without them. Switching one of them off switches this plugin off first. |
 | `after` | | `[]` | Ids it loads after when they are on. This sets the order only. |
 | `before` | | `[]` | Ids it loads before when they are on. This sets the order only. |
 | `description` | | `""` | One line about the plugin, at most 2048 characters (more are cut). |
-| `default_on` | | `true` | With `false`, a plugin found stays off until the player switches it on on the Plugins page. Every shipped plugin but `wide_dash` sets it. |
-| `takes_over` | | `{}` | Settings of an older plugin to take over once. See [takes_over](#takes_over). |
+| `default_on` | | `true` | Whether the plugin starts on before the player first switches it. It counts only for the game's own plugins and for plugins in the folder that `--plugins-dir` names. Every other plugin starts off, whatever it says, and the Plugins page warns once before the player switches one on ([index.md](index.md#where-plugins-live)). With `false`, the plugin stays off until the player switches it on. |
 | `data` | | `[]` | Folders of game files put above the original's, relative to the folder of `plugin.cfg` ([data-and-services.md](data-and-services.md)). |
 | `data_below` | | `[]` | Folders of game files put below the original's. They give only what the game folder lacks. A `data` or `data_below` entry is read as a relative path (`a/` and `./a` mean `a`, and `.` or `a/..` mean the plugin folder); an empty one, one that climbs above the plugin folder with `..`, a scheme, a backslash or a leading slash refuses the plugin. |
 
@@ -72,21 +71,6 @@ skipped plugin loads anyway, with a warning. A plugin that depends on a skipped 
 
 The order is the same at every launch with the same files. Hooks of the same `order` run in it.
 
-### takes_over
-
-`takes_over` lets a plugin that replaces an older one, under a new id, keep that plugin's settings:
-
-```ini
-takes_over={"controller": {"steering": "on", "dead_zone": "stick_dead_zone"}}
-```
-
-Each key is an old plugin id. Its value maps each old key to one of this plugin's options, or to
-`"on"`. At launch, whether this plugin is on or off, the game copies each value from the old
-plugin's `[plugin.<old id>]` section, unless this plugin already has a value. An old key mapped to
-`"on"` switches this plugin on when the old value was `true` and this plugin was never switched on
-or off. The game then removes the old keys, so the copy happens once.
-`game/plugins/analog_controls/plugin.cfg` uses it.
-
 ## [options]
 
 Each key is an option: a Dictionary with `type`, `label` and `default`. `label` defaults to the
@@ -107,14 +91,14 @@ look={"type": "choice", "label": "Puddles", "choices": ["Dark", "Light"], "defau
 | `"int"` | `min` and `max`: whole numbers (or their text) up to 2^50, min <= max. `step`: a whole number, default 1. `default`: in the range. | `min`. A default out of range is clamped. |
 
 The optional `race` key, true or false, says whether the option changes the race. Without it, every
-option of a plugin that counts for replays changes the race. Such a plugin has the `sim` or `track`
-layer, a sim reason, or track pieces. The game records a race option's value in replays and in
+option of a race plugin or a track plugin changes the race
+([lifecycle.md](lifecycle.md#plugins-that-change-races)). The game records a race option's value in replays and in
 `.TRX` tracks, and that value stands in for the setting while such a race runs
 ([options.md](options.md)).
 
 The game leaves out an option it cannot read, with a warning. Examples are an option without a
 type, a choice without choices, an int without `min` and `max` or with a `step` that is no whole number, a choice over 64 characters, and a bool or `race` that is not
-true or false. A plugin can also declare options from code with `declare_option`.
+true or false. A plugin can also add options from code with `settings.add` ([options.md](options.md)).
 
 Keys and controller buttons are not options. A plugin adds an action ([input.md](input.md)), and the
 player binds it on the Controls pages.

@@ -27,6 +27,8 @@ var _timer_serial := 0
 ## Playing or waiting plugin music (play_music), oldest first; untyped as above.
 var _music: Array = []
 var _song_player: AudioStreamPlayer
+## The plugin whose menu_song filter gave _song_player's stream.
+var _song_owner := ""
 
 
 func _init() -> void:
@@ -114,6 +116,11 @@ func event_kind(event_name: String) -> int:
 	return _kinds[event_name]
 
 
+## True for a number that event_kind gave.
+func is_plugin_kind(kind: int) -> bool:
+	return _kinds.values().has(kind)
+
+
 func on_event(kind: int, fn: Callable, owner := "") -> void:
 	if not _listeners.has(kind):
 		_listeners[kind] = []
@@ -138,6 +145,8 @@ func remove_owner(owner: String) -> void:
 		if game != null and game.sound == n[0]:
 			(n[0] as Object).note_off(n[1], n[2])
 	_notes.erase(owner)
+	if _song_owner == owner:
+		_song_owner = ""
 	for p: Variant in _players + _music:
 		if is_instance_valid(p) and _player_owner.get((p as Object).get_instance_id(), "") == owner:
 			_end(p)
@@ -217,11 +226,11 @@ func _music_ended(player: Variant, ended: Callable, owner: String) -> void:
 
 
 func playing(player: Variant) -> bool:
-	return _ours(player) and (player as AudioStreamPlayer).playing
+	return alive(player) and (player as AudioStreamPlayer).playing
 
 
 func stop(player: Variant, delay := 0.0) -> void:
-	if not _ours(player):
+	if not alive(player):
 		return
 	if delay > 0.0:
 		_fade(player, delay, 0.0)
@@ -232,7 +241,7 @@ func stop(player: Variant, delay := 0.0) -> void:
 ## A sound or music held where it is, or let go on; the music switch leaves
 ## a held one held.
 func set_paused(player: Variant, on: bool) -> void:
-	if _ours(player):
+	if alive(player):
 		(player as Node).set_meta(HELD, on)
 		_run_or_hold(player)
 
@@ -251,19 +260,19 @@ func _run_or_hold(player: AudioStreamPlayer) -> void:
 
 ## A sound's or music's volume; a fade under way goes on from it.
 func set_volume(player: Variant, volume_db: float) -> void:
-	if _ours(player):
+	if alive(player):
 		(player as AudioStreamPlayer).volume_db = volume_db
 
 
 ## A later fade_out or delayed stop of the same player replaces this one.
 func fade_out(player: Variant, seconds := 0.1, delay := 0.0) -> void:
-	if _ours(player):
+	if alive(player):
 		_fade(player, delay, maxf(seconds, 0.0))
 
 
 ## The sound plays on to the stream's end (a WAV's part after its loop end).
 func stop_looping(player: Variant) -> void:
-	if not _ours(player) or not _loops((player as AudioStreamPlayer).stream):
+	if not alive(player) or not _loops((player as AudioStreamPlayer).stream):
 		return
 	var s := (player as AudioStreamPlayer).stream
 	if s is AudioStreamWAV:
@@ -283,7 +292,8 @@ func stop_all() -> void:
 	_player_owner.clear()
 
 
-func _ours(player: Variant) -> bool:
+## True while `player` is a plugin sound or music that has not ended.
+func alive(player: Variant) -> bool:
 	return player != null and is_instance_valid(player) and (player in _players or player in _music) and not (player as AudioStreamPlayer).is_queued_for_deletion()
 
 
@@ -327,7 +337,7 @@ func play_effect(effect: int, car := 0) -> bool:
 
 ## AdLib: channel 0-8, instrument an 11-byte operator patch; MT-32: MIDI
 ## channel 0-15, instrument a program. Ends after `seconds` when above 0.
-func note_on(channel: int, note: int, velocity := 100, instrument: Variant = null, seconds := 0.0) -> bool:
+func note_on(channel: int, note: int, velocity := 100, instrument: Variant = null, seconds := 0.0, owner := "") -> bool:
 	if game == null or game.sound == null or game.settings.effects() == 0:
 		return false
 	var backend := game.sound
@@ -335,7 +345,7 @@ func note_on(channel: int, note: int, velocity := 100, instrument: Variant = nul
 		return false
 	for k: String in _notes:  # a switched card let go of its notes already
 		_notes[k] = _notes[k].filter(func(n: Array) -> bool: return n[0] == backend)
-	var who := PluginHost.owner_or("")
+	var who := PluginHost.owner_or(owner)
 	if not _notes.has(who):
 		_notes[who] = []
 	# a new note on this channel and note takes over from any owner's
@@ -366,21 +376,36 @@ func note_off(channel: int, note: int) -> void:
 		game.sound.note_off(channel, note)
 
 
+## Ends `owner`'s note; a note that another owner took over plays on.
+func note_off_owned(owner: String, channel: int, note: int) -> void:
+	var list: Array = _notes.get(owner, [])
+	var same := func(n: Array) -> bool: return n[1] == channel and n[2] == note
+	var held := list.filter(same)
+	if held.is_empty():
+		return
+	_notes[owner] = list.filter(func(n: Array) -> bool: return not same.call(n))
+	if game != null and game.sound == held[0][0]:
+		game.sound.note_off(channel, note)
+
+
 ## file_load_audiores through the menu_song hook: the card's song or a stream.
 func play_song(names: PackedStringArray) -> void:
 	stop_song()
 	var wanted := {"song": names[0], "voice": names[1], "part": names[2], "stream": null, "volume_db": 0.0}
 	var host := game.plugins if game != null else null
+	var giver := ""
 	if host != null and host.joined("menu_song"):
-		var out: Variant = host.filter_hook("menu_song", wanted.duplicate())
-		if out is Dictionary:
-			wanted.merge(out, true)  # a key it leaves out keeps its value
+		var filtered := host.filter_hook_owner("menu_song", wanted.duplicate(), "stream")
+		if filtered[0] is Dictionary:
+			wanted.merge(filtered[0], true)  # a key it leaves out keeps its value
+		giver = filtered[1]
 	if wanted.get("stream") is AudioStream:
 		_stop_card_song()  # a plugin switched on live replaces the card's song
 		_song_player = AudioStreamPlayer.new()
 		_song_player.stream = wanted["stream"]
 		_song_player.volume_db = float(wanted["volume_db"])
 		_song_player.finished.connect(_song_player.play)  # looped
+		_song_owner = giver
 		game.add_child(_song_player)
 		if game.settings.music() != 0:
 			_song_player.play()
@@ -401,6 +426,12 @@ func stop_song() -> void:
 	if _song_player != null:
 		_song_player.queue_free()
 		_song_player = null
+	_song_owner = ""
+
+
+## The plugin whose menu_song filter gave the playing song; "" for none.
+func song_owner() -> String:
+	return _song_owner
 
 
 ## The volume of a plugin's menu song stream while it plays.

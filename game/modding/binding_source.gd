@@ -6,9 +6,9 @@ extends RefCounted
 
 ## The pages' title.
 var title := ""
-## The pages' player (1 or 2; 0 none): Menus.controls' entries with that
-## "player" are shown after the groups.
-var player := 0
+## The pages' seat (0 or 1; -1 none): Menus.controls' entries with that
+## "seat" are shown after the groups.
+var seat := -1
 ## The router whose groups actions_in lists; ControlsMenu.edit sets it if null.
 var input: InputRouter
 ## The source keeping real()'s bindings, for the clash checks; null for self.

@@ -10,11 +10,11 @@ Kinds:
 - **call**: each callable is called and never awaited (`PluginHost.call_hook`); it must return at once.
 - **filter**: a value goes through each callable in turn (`PluginHost.filter_hook`); each gets it first and returns it, changed or as it was. A callable that returns another type is passed over with a warning (an int or float comes back as the type it went in as); in a bool filter, turning true to false ends the chain (a veto).
 
-A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes the plugin a sim plugin (no high scores, replays need it). A hook marked **if changed** is not a sim hook: joining it changes nothing, but a filter that returns another value makes the plugin, or the launch, count as a sim plugin's.
+A hook marked **sim** is a race hook: it runs in the race's fixed 20 Hz tick, and joining it makes the plugin a race plugin (no high scores, replays need it). A hook marked **if changed** is not a race hook: joining it changes nothing, but a filter that returns another value makes the plugin, or the launch, count as a race plugin's.
 
 | Hook | Kind | Sim | Plugin method |
 |---|---|---|---|
-| [menus_ready](#menus_ready) | await |  | `func _menus_ready(menus: Menus) -> void` |
+| [menus_ready](#menus_ready) | await |  | `func _menus_ready(menus: MenusApi) -> void` |
 | [game_quit](#game_quit) | call |  | `func _game_quit() -> void` |
 | [race_scene](#race_scene) | call |  | `func _race_scene(scene: Dictionary) -> void` |
 | [race_frame](#race_frame) | call |  | `func _race_frame(frame: Dictionary) -> void` |
@@ -26,33 +26,33 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 | [race_pause](#race_pause) | call |  | `func _race_pause(pause: Dictionary) -> void` |
 | [replay_jump](#replay_jump) | call |  | `func _replay_jump(jump: Dictionary) -> void` |
 | [menu_song](#menu_song) | filter |  | `func _menu_song(song: Dictionary) -> Dictionary` |
-| [evaluation](#evaluation) | filter |  | `func _evaluation(shown: Dictionary, race: Dictionary) -> Dictionary` |
-| [race_start](#race_start) | call |  | `func _race_start(race: Dictionary) -> void` |
-| [race_restart](#race_restart) | call |  | `func _race_restart(race: Dictionary) -> void` |
-| [race_resume](#race_resume) | call |  | `func _race_resume(race: Dictionary) -> void` |
-| [race_end](#race_end) | call |  | `func _race_end(race: Dictionary) -> void` |
-| [replay_start](#replay_start) | call |  | `func _replay_start(race: Dictionary) -> void` |
-| [input_frame](#input_frame) | call |  | `func _input_frame(input: InputRouter, delta: float) -> void` |
-| [action_pressed](#action_pressed) | call |  | `func _action_pressed(action: String) -> void` |
-| [action_released](#action_released) | call |  | `func _action_released(action: String) -> void` |
-| [race_input](#race_input) | filter | if changed | `func _race_input(input: int, tick: int) -> int` |
-| [option_changed](#option_changed) | call |  | `func _option_changed(plugin_id: String, key: String, value: Variant) -> void` |
-| [sim_reset](#sim_reset) | call | sim | `func _sim_reset(race: Race) -> void` |
-| [sim_before_player](#sim_before_player) | call | sim | `func _sim_before_player(race: Race) -> void` |
-| [sim_after_opponent](#sim_after_opponent) | call | sim | `func _sim_after_opponent(race: Race) -> void` |
-| [sim_after_camera](#sim_after_camera) | call | sim | `func _sim_after_camera(race: Race) -> void` |
-| [sim_tick_end](#sim_tick_end) | call | sim | `func _sim_tick_end(race: Race) -> void` |
+| [evaluation](#evaluation) | filter |  | `func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary` |
+| [race_start](#race_start) | call |  | `func _race_start(about: Dictionary) -> void` |
+| [race_restart](#race_restart) | call |  | `func _race_restart(about: Dictionary) -> void` |
+| [race_resume](#race_resume) | call |  | `func _race_resume(about: Dictionary) -> void` |
+| [race_end](#race_end) | call |  | `func _race_end(about: Dictionary) -> void` |
+| [replay_start](#replay_start) | call |  | `func _replay_start(about: Dictionary) -> void` |
+| [input_frame](#input_frame) | call |  | `func _input_frame(feed: InputFeedApi, delta: float) -> void` |
+| [action_pressed](#action_pressed) | call |  | `func _action_pressed(action_id: String) -> void` |
+| [action_released](#action_released) | call |  | `func _action_released(action_id: String) -> void` |
+| [race_input](#race_input) | filter | if changed | `func _race_input(keys: int, sim: SimView) -> int` |
+| [setting_changed](#setting_changed) | call |  | `func _setting_changed(key: String, value: Variant) -> void` |
+| [sim_reset](#sim_reset) | call | sim | `func _sim_reset(sim: SimApi) -> void` |
+| [sim_before_player](#sim_before_player) | call | sim | `func _sim_before_player(sim: SimApi) -> void` |
+| [sim_after_opponent](#sim_after_opponent) | call | sim | `func _sim_after_opponent(sim: SimApi) -> void` |
+| [sim_after_camera](#sim_after_camera) | call | sim | `func _sim_after_camera(sim: SimApi) -> void` |
+| [sim_tick_end](#sim_tick_end) | call | sim | `func _sim_tick_end(sim: SimApi) -> void` |
 | [car_data](#car_data) | filter | if changed | `func _car_data(data: CarData, car_id: String, role: String) -> CarData` |
-| [track_point](#track_point) | call | sim | `func _track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void` |
+| [track_point](#track_point) | call | sim | `func _track_point(sim: SimApi, hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void` |
 | [sim_event](#sim_event) | call |  | `func _sim_event(event: Dictionary) -> void` |
 
 ## menus_ready
 
-`func _menus_ready(menus: Menus) -> void`
+`func _menus_ready(menus: MenusApi) -> void`
 
 - Kind: await
-- Arguments: `menus: Menus`
-- When: the menus made, before the title: their registries and config
+- Arguments: `menus: MenusApi`
+- When: the menus made, before the title: entries, screens, the main menu, messages and the race setup (MenusApi)
 
 ## game_quit
 
@@ -68,7 +68,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `scene: Dictionary`
-- When: a race's scene built (drive or replay): root (Node3D for its 3D nodes), camera, overlay (Callable(order) -> Control), cars (PluginViews)
+- When: a race's scene built (drive or replay): root (for views.add_node and add_overlay), camera, cars
 
 ## race_frame
 
@@ -76,7 +76,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `frame: Dictionary`
-- When: each picture of a race drawn: the read-only interpolated cars, the camera, root and overlay (PluginViews.frame); view only
+- When: each picture of a race drawn: the read-only interpolated cars, the camera and root; view only
 
 ## seat_frame
 
@@ -84,7 +84,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `frame: Dictionary`
-- When: each picture of a race's seat view (TrackView.add_seat_view, seat 1) drawn: its frame as race_frame's, with that view's camera, overlay and root (PluginViews.frame); view only
+- When: each picture of a race's seat view (RaceViewApi.add_seat_view) drawn: its frame as race_frame's, with that view's camera and root; view only
 
 ## car_menu_frame
 
@@ -92,7 +92,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `frame: Dictionary`
-- When: each picture of the car menu's turning car: root (Node3D in its world for plugin nodes), camera, car (the turning Node3D), overlay (a Control over the car's picture, behind the car), seat (ViewRegistry.MENU_VIEW) and palette (MenuCar); view only
+- When: each picture of the car menu's turning car: root (for views.add_node, and add_overlay's layers over the car's picture, behind the car), camera, car (the turning Node3D), seat (ViewRegistry.MENU_VIEW) and palette (MenuCar); view only
 
 ## camera_changed
 
@@ -100,7 +100,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `camera: Dictionary`
-- When: a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from\_\* (PluginViews)
+- When: a race's picture with another camera mode, plugin camera, followed car or dashboard than the one before: mode, plugin_camera, followed, dashboard and from\_\*
 
 ## camera_mode
 
@@ -116,7 +116,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: filter
 - Arguments: `offset: Dictionary, seat: int, frame: Dictionary`
-- When: each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it; the widen is limited so the field of view stays within Godot's 1 to 179 degrees)} returned changed or as it was; frame is as race_frame's (PluginViews.frame); view only
+- When: each picture of a race view, after the game placed its camera: {turn: Vector3 (Euler angles in radians, turned about the camera's own axes), widen: float (1 the original's view; the field of view, or a frustum's size, times it; the widen is limited so the field of view stays within Godot's 1 to 179 degrees)} returned changed or as it was; frame is as race_frame's; view only
 
 ## race_pause
 
@@ -124,7 +124,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `pause: Dictionary`
-- When: the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying (PluginViews)
+- When: the race stands still (the drive left, a full replay buffer asking, a replay stopped) or moves again: paused, tick, replaying
 
 ## replay_jump
 
@@ -132,7 +132,7 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `jump: Dictionary`
-- When: a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0) (PluginViews)
+- When: a replay's state put at another tick (back, or forward from a later saved copy) by the replay panel or View Replay: from, to (the tick put at), restart (to 0)
 
 ## menu_song
 
@@ -140,134 +140,134 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: filter
 - Arguments: `song: Dictionary`
-- When: file_load_audiores: {song, voice, part, stream, volume_db}; other names, or stream an AudioStream played instead at volume_db (SoundRegistry)
+- When: file_load_audiores: {song, voice, part, stream, volume_db}; other names, or stream an AudioStream played instead at volume_db
 
 ## evaluation
 
-`func _evaluation(shown: Dictionary, race: Dictionary) -> Dictionary`
+`func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary`
 
 - Kind: filter
-- Arguments: `shown: Dictionary, race: Dictionary`
-- When: the evaluation screen's statistics: shown {lines ([[y, text], ...] in place of the original's), outcome, driver, table} returned changed or as it was, given race {stats, fps, opponent, race, text} (EvalScreen.\_evaluation)
+- Arguments: `shown: Dictionary, about: Dictionary`
+- When: the evaluation screen's statistics: shown {lines ([[y, text], ...] in place of the original's), outcome, driver, table} returned changed or as it was, given about {stats, fps, opponent, human_opponent, text} (EvalScreen.\_evaluation)
 
 ## race_start
 
-`func _race_start(race: Dictionary) -> void`
+`func _race_start(about: Dictionary) -> void`
 
 - Kind: call
-- Arguments: `race: Dictionary`
+- Arguments: `about: Dictionary`
 - When: a race from the menus set up, before its first tick
 
 ## race_restart
 
-`func _race_restart(race: Dictionary) -> void`
+`func _race_restart(about: Dictionary) -> void`
 
 - Kind: call
-- Arguments: `race: Dictionary`
+- Arguments: `about: Dictionary`
 - When: the replay menu's Re-Start Driving: the race again from the start line
 
 ## race_resume
 
-`func _race_resume(race: Dictionary) -> void`
+`func _race_resume(about: Dictionary) -> void`
 
 - Kind: call
-- Arguments: `race: Dictionary`
+- Arguments: `about: Dictionary`
 - When: the replay menu's Continue Driving: the drive goes on from the replay's tick (ticks); a race_end follows
 
 ## race_end
 
-`func _race_end(race: Dictionary) -> void`
+`func _race_end(about: Dictionary) -> void`
 
 - Kind: call
-- Arguments: `race: Dictionary`
+- Arguments: `about: Dictionary`
 - When: the drive over (a finish, a crash, Esc, the time limit, a full replay buffer's Yes) or the demo ended; once after each race_start, race_restart and race_resume
 
 ## replay_start
 
-`func _replay_start(race: Dictionary) -> void`
+`func _replay_start(about: Dictionary) -> void`
 
 - Kind: call
-- Arguments: `race: Dictionary`
+- Arguments: `about: Dictionary`
 - When: a replay set up: Load Replay, View Replay or the idle demo (demo true)
 
 ## input_frame
 
-`func _input_frame(input: InputRouter, delta: float) -> void`
+`func _input_frame(feed: InputFeedApi, delta: float) -> void`
 
 - Kind: call
-- Arguments: `input: InputRouter, delta: float`
-- When: each frame before the menus and the race read input: devices hold and press actions here (set_held, press, move_pointer)
+- Arguments: `feed: InputFeedApi, delta: float`
+- When: each frame before the menus and the race read input: devices hold and press actions through the feed (set_held, press, move_pointer), which works only during this call
 
 ## action_pressed
 
-`func _action_pressed(action: String) -> void`
+`func _action_pressed(action_id: String) -> void`
 
 - Kind: call
-- Arguments: `action: String`
-- When: an action (InputRouter, the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing
+- Arguments: `action_id: String`
+- When: an action (the core's or a plugin's) came down this frame, by any key or device; none while a text box takes typing
 
 ## action_released
 
-`func _action_released(action: String) -> void`
+`func _action_released(action_id: String) -> void`
 
 - Kind: call
-- Arguments: `action: String`
+- Arguments: `action_id: String`
 - When: an action let go this frame; none while a text box takes typing
 
 ## race_input
 
-`func _race_input(input: int, tick: int) -> int`
+`func _race_input(keys: int, sim: SimView) -> int`
 
 - Kind: filter (if changed)
-- Arguments: `input: int, tick: int`
-- When: the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; one that changes it makes the launch count as a sim plugin's (input_changed)
+- Arguments: `keys: int, sim: SimView`
+- When: the player's input byte for one race tick (the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, 0x20 Enter), returned changed or as it was; sim gives this tick's recorded values; one that changes it makes the launch count as a race plugin's (input_changed)
 
-## option_changed
+## setting_changed
 
-`func _option_changed(plugin_id: String, key: String, value: Variant) -> void`
+`func _setting_changed(key: String, value: Variant) -> void`
 
 - Kind: call
-- Arguments: `plugin_id: String, key: String, value: Variant`
-- When: a plugin's option changed (its settings screen or set_option), saved already; not again for the same option while its call runs
+- Arguments: `key: String, value: Variant`
+- When: the plugin's own setting changed (its settings screen or settings.set_value), saved already; not again for the same key while its call runs
 
 ## sim_reset
 
-`func _sim_reset(race: Race) -> void`
+`func _sim_reset(sim: SimApi) -> void`
 
 - Kind: call (sim)
-- Arguments: `race: Race`
+- Arguments: `sim: SimApi`
 - When: init_game_state: the race back at its start (a new race, Restart, a replay from tick 0), after every car's reset: attach, spawn, reset own state here
 
 ## sim_before_player
 
-`func _sim_before_player(race: Race) -> void`
+`func _sim_before_player(sim: SimApi) -> void`
 
 - Kind: call (sim)
-- Arguments: `race: Race`
-- When: each racing tick after the frame is counted, before player_op (race.state.plugin_bits: this tick's recorded plugin actions)
+- Arguments: `sim: SimApi`
+- When: each racing tick after the frame is counted, before player_op (sim.held and sim.tick_value: this tick's recorded values)
 
 ## sim_after_opponent
 
-`func _sim_after_opponent(race: Race) -> void`
+`func _sim_after_opponent(sim: SimApi) -> void`
 
 - Kind: call (sim)
-- Arguments: `race: Race`
+- Arguments: `sim: SimApi`
 - When: each racing tick after opponent_op (after player_op without an opponent)
 
 ## sim_after_camera
 
-`func _sim_after_camera(race: Race) -> void`
+`func _sim_after_camera(sim: SimApi) -> void`
 
 - Kind: call (sim)
-- Arguments: `race: Race`
+- Arguments: `sim: SimApi`
 - When: each racing tick after the camera's follow step (sub_2298C)
 
 ## sim_tick_end
 
-`func _sim_tick_end(race: Race) -> void`
+`func _sim_tick_end(sim: SimApi) -> void`
 
 - Kind: call (sim)
-- Arguments: `race: Race`
+- Arguments: `sim: SimApi`
 - When: each racing tick after the debris, the entities and the attachments, before audio_carstate
 
 ## car_data
@@ -276,14 +276,14 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: filter (if changed)
 - Arguments: `data: CarData, car_id: String, role: String`
-- When: a race's car values (simd) just loaded, role "player" or "opponent": returned changed or as they were; one that changes them is a sim plugin
+- When: a race's car values (simd) just loaded, role "player" or "opponent": returned changed or as they were; one that changes them makes a race plugin
 
 ## track_point
 
-`func _track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void`
+`func _track_point(sim: SimApi, hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void`
 
 - Kind: call (sim)
-- Arguments: `hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i`
+- Arguments: `sim: SimApi, hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i`
 - When: each build_track_object result (surface, plane, walls) for a point, which the callable may change
 
 ## sim_event
@@ -292,11 +292,11 @@ A hook marked **sim** runs in the race's fixed 20 Hz tick, and joining it makes 
 
 - Kind: call
 - Arguments: `event: Dictionary`
-- When: read-only, after each tick: crash, wall, landing, finish, opponent_near, penalty, piece, contact, damage (SimPlugins.EVENTS)
+- When: read-only, after each tick: crash, wall, landing, finish, opponent_near, penalty, piece, contact, damage (the keys: hooks.md)
 
 ## Sim events
 
-The `event` Dictionary the `sim_event` hook gets (`SimPlugins.EVENTS`): every event has `kind`, `car` (0 the player, 1 the opponent, -1 none) and `tick`, plus the keys below. Events only notify; the race is the same with or without listeners.
+The `event` Dictionary the `sim_event` hook gets: every event has `kind`, `car` (0 the player, 1 the opponent, -1 none) and `tick`, plus the keys below. Events only notify; the race is the same with or without listeners.
 
 | Kind | Keys besides kind, car, tick |
 |---|---|

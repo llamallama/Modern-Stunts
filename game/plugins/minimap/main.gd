@@ -3,20 +3,21 @@ extends StuntsPlugin
 ## when lost, the next tile (options corner, size, turn, opponent, assist).
 
 const ORDER := 10
+const OPTIONS := ["corner", "size", "turn", "opponent", "assist"]
 
+var _map_view: GDScript
+var _track_shape: GDScript
 var _maps: Array = [null, null]
+var _view_roots: Array[int] = [0, 0]
 var _shape_path: Array
 var _shape: Dictionary
-var _options := {}
 
 
 func _plugin_loaded() -> void:
-	_read_options()
-
-
-func _option_changed(plugin_id: String, _key: String, _value: Variant) -> void:
-	if plugin_id == info.id:
-		_read_options()
+	_map_view = files.load_script("map_view.gd")
+	_track_shape = files.load_script("track_shape.gd")
+	if _map_view == null or _track_shape == null:
+		fail("its scripts did not load")
 
 
 func _plugin_unloading() -> void:
@@ -37,16 +38,20 @@ func _draw(i: int, frame: Dictionary) -> void:
 		if is_instance_valid(_maps[i]):
 			_maps[i].visible = false
 		return
-	var layer: Control = (frame["overlay"] as Callable).call(ORDER)
-	if not is_instance_valid(_maps[i]) or _maps[i].get_parent() != layer:
+	var root_id := (frame["root"] as Node).get_instance_id()
+	if not is_instance_valid(_maps[i]) or _view_roots[i] != root_id:
 		_drop(i)
-		_maps[i] = (load(path("map_view.gd")) as GDScript).new()
-		layer.add_child(_maps[i])
+		var map: Control = _map_view.new()
+		if not views.add_overlay(frame, map, ORDER):
+			map.free()
+			return
+		_maps[i] = map
+		_view_roots[i] = root_id
 	if not is_same(frame["path"], _shape_path):
 		_shape_path = frame["path"]
-		_shape = (load(path("track_shape.gd")) as GDScript).build(_shape_path)
+		_shape = _track_shape.build(_shape_path)
 	_maps[i].visible = true
-	_maps[i].show_frame(frame, _shape, _options)
+	_maps[i].show_frame(frame, _shape, _options())
 
 
 func _drop(i: int) -> void:
@@ -55,6 +60,8 @@ func _drop(i: int) -> void:
 	_maps[i] = null
 
 
-func _read_options() -> void:
-	for key in ["corner", "size", "turn", "opponent", "assist"]:
-		_options[key] = get_option(key)
+func _options() -> Dictionary:
+	var options := {}
+	for key: String in OPTIONS:
+		options[key] = settings.value(key)
+	return options

@@ -33,14 +33,17 @@ var texture: ViewportTexture
 var place := Vector4.ZERO
 var size := Vector2.ZERO
 var _viewport: SubViewport
+## False when the view refused the map's viewport; the map then draws nothing.
+var placed := false
 ## [slot, tag, MeshInstance3D] per group of triangles (track_casters.gd).
 var _groups: Array = []
 ## Whether a group shows only in one pose of the animated elements.
 var animated := false
 
 
-## From `casters` (track_casters.gd), in the codes of `stage` (stage.gd).
-func _init(casters: RefCounted, parent: Node, stage: GDScript) -> void:
+## From `casters` (track_casters.gd), in the codes of `stage` (stage.gd), in
+## the world of `frame`'s view.
+func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary, stage: GDScript) -> void:
 	var data: PackedFloat32Array = casters.data
 	var low := Vector3(INF, INF, INF)
 	var high := -low
@@ -76,7 +79,10 @@ func _init(casters: RefCounted, parent: Node, stage: GDScript) -> void:
 	_viewport.add_child(camera)
 	camera.current = true
 	_build_groups(data, stage, texel * (0.7071 + EDGE_MARGIN), (low.z + high.z) * 0.5)
-	parent.add_child(_viewport)
+	placed = views.add_node(frame, _viewport)
+	if not placed:
+		_viewport.free()
+		return
 	texture = _viewport.get_texture()
 
 

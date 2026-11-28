@@ -458,7 +458,7 @@ func _menu() -> String:
 					_view.replay_key(DISPLAY_KEYS[item])
 				elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
 					var picked: Dictionary = entries[item - DISPLAY_KEYS.size()]
-					await menus.entry_run(picked, "run", [self, _config])
+					await menus.entry_run(picked, "run", [self])
 					if picked.get("stay", false):
 						_view.replay_redraw = true
 						await screen.frame()

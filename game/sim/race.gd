@@ -171,13 +171,13 @@ func step(input: int, bits := 0) -> void:
 	state.game_frame += 1  # update_gamestate counts the frame before player_op
 	_count_to_race_end()
 	if plugins != null:
-		plugins.before_player(self)
+		plugins.before_player()
 	player.player_op(input, opponent, caller_si)
 	if opponent != null:
 		if opponent_hook.is_valid():
 			opponent_hook.call(0)
 		if opponent.human:
-			opponent.player_op(plugins.opponent_input(self), player, caller_si)
+			opponent.player_op(plugins.opponent_input(), player, caller_si)
 		else:
 			opponent.opponent_op(player)
 		if opponent_hook.is_valid():
@@ -186,7 +186,7 @@ func step(input: int, bits := 0) -> void:
 		plugins.after_opponent(self)
 	camera.step(cars)  # sub_2298C
 	if plugins != null:
-		plugins.after_camera(self)
+		plugins.after_camera()
 	if state.debris.active:
 		state.debris.update(int(player.wheels.body.y), state.fps)
 	if plugins != null:
@@ -203,7 +203,7 @@ func starts_race(input: int, bits: int) -> bool:
 	if opponent == null or not opponent.human or plugins == null or not plugins.opponent_starts_race:
 		return false
 	state.plugin_bits = bits
-	return plugins.opponent_input(self) != 0
+	return plugins.opponent_input() != 0
 
 
 ## update_gamestate in a replay: the tick's input from td16_rpl_buffer.
@@ -332,7 +332,7 @@ func second_driving() -> bool:
 
 
 ## The car crashed or fell in water, and a plugin will put it back.
-func waits_respawn(car: CarSim) -> bool:
+static func waits_respawn(car: CarSim) -> bool:
 	return car.respawns and (car.crash_state == 1 or car.crash_state == 2)
 
 
