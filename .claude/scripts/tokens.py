@@ -3,7 +3,7 @@
 # usage: python3 .claude/scripts/tokens.py START [SESSION_ID]  (default: the newest session)
 import calendar, glob, json, os, sys, time
 
-project = os.path.expanduser('~/.claude/projects/-home-chris-personal-dev-stunts-improved')
+project = os.path.expanduser('~/.claude/projects/-home-chris-personal-dev-Modern-Stunts')
 since = float(sys.argv[1]) if len(sys.argv) > 1 else 0
 if len(sys.argv) > 2:
 	root = os.path.join(project, sys.argv[2])
