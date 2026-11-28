@@ -5,8 +5,8 @@ extends RefCounted
 
 ## Design choice: the map's longer side in texels.
 const MAX_SIDE := 4096
-## An edge's band reaches a texel's half-diagonal plus this many texels past
-## it, so the rasterizer's rounding cannot miss a texel the edge crosses.
+## Godot has no conservative rasterization, so a band reaches a texel's
+## half-diagonal plus this many texels past its line and marks every texel.
 const EDGE_MARGIN := 0.25
 ## The camera starts and ends this far (world units) past the triangles.
 const DEPTH_MARGIN := 1.0
@@ -32,24 +32,23 @@ var texture: ViewportTexture
 ## (left x, top y, 1 / texel, 0) across the sun's rays, and (columns, rows).
 var place := Vector4.ZERO
 var size := Vector2.ZERO
-var _viewport: SubViewport
 ## False when the view refused the map's viewport; the map then draws nothing.
 var placed := false
-## [slot, tag, MeshInstance3D] per group of triangles (track_casters.gd).
-var _groups: Array = []
 ## Whether a group shows only in one pose of the animated elements.
 var animated := false
+var _viewport: SubViewport
+## [slot, tag, MeshInstance3D] per group of triangles (track_casters.gd).
+var _groups: Array = []
 
 
 ## From `casters` (track_casters.gd), in the codes of `stage` (stage.gd), in
 ## the world of `frame`'s view.
 func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary, stage: GDScript) -> void:
-	var data: PackedFloat32Array = casters.data
 	var low := Vector3(INF, INF, INF)
 	var high := -low
-	for t in data.size() / 12:
+	for t in casters.triangle_count():
 		for k in 3:
-			var p := _corner(data, t, k)
+			var p: Vector3 = casters.corner(t, k)
 			low = low.min(p)
 			high = high.max(p)
 	var texel := maxf(high.x - low.x, high.y - low.y) / MAX_SIDE
@@ -78,7 +77,7 @@ func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary,
 	camera.environment = env
 	_viewport.add_child(camera)
 	camera.current = true
-	_build_groups(data, stage, texel * (0.7071 + EDGE_MARGIN), (low.z + high.z) * 0.5)
+	_build_groups(casters, stage, texel * (stage.HALF_DIAGONAL + EDGE_MARGIN), (low.z + high.z) * 0.5)
 	placed = views.add_node(frame, _viewport)
 	if not placed:
 		_viewport.free()
@@ -95,6 +94,7 @@ func draw(standing: Callable, pose: int) -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## Frees the map's viewport with its camera and meshes.
 func free_map() -> void:
 	if is_instance_valid(_viewport):
 		_viewport.queue_free()
@@ -102,10 +102,10 @@ func free_map() -> void:
 
 ## One mesh per (sign slot, pose tag): its triangles, then their edges'
 ## bands at depth `middle`, `reach` out from each edge.
-func _build_groups(data: PackedFloat32Array, stage: GDScript, reach: float, middle: float) -> void:
+func _build_groups(casters: RefCounted, stage: GDScript, reach: float, middle: float) -> void:
 	var by_key := {}
-	for t in data.size() / 12:
-		var key := Vector2i(int(data[t * 12 + 6]), int(data[t * 12 + 7]))
+	for t in casters.triangle_count():
+		var key: Vector2i = casters.slot_tag(t)
 		if not by_key.has(key):
 			by_key[key] = PackedInt32Array()
 		by_key[key].append(t)
@@ -123,9 +123,9 @@ func _build_groups(data: PackedFloat32Array, stage: GDScript, reach: float, midd
 		for t: int in by_key[key]:
 			var colour: Color = stage.id_code(t + 1)
 			for k in 3:
-				faces.append(_corner(data, t, k))
+				faces.append(casters.corner(t, k))
 				face_colours.append(colour)
-				_add_band(_corner(data, t, k), _corner(data, t, (k + 1) % 3), reach, middle, strips)
+				_add_band(casters.corner(t, k), casters.corner(t, (k + 1) % 3), reach, middle, strips)
 		var strip_colours := PackedColorArray()
 		strip_colours.resize(strips.size())
 		strip_colours.fill(edge_colour)
@@ -158,11 +158,3 @@ static func _add_band(a: Vector3, b: Vector3, reach: float, middle: float, out: 
 	var corners := [start - across, end - across, end + across, start + across]
 	for i: int in [0, 1, 2, 0, 2, 3]:
 		out.append(Vector3(corners[i].x, corners[i].y, middle))
-
-
-## Corner `k` of triangle `t` as (x, y, depth towards the sun).
-static func _corner(data: PackedFloat32Array, t: int, k: int) -> Vector3:
-	var at := t * 12 + k * 2
-	var x := data[at]
-	var y := data[at + 1]
-	return Vector3(x, y, data[t * 12 + 8] * x + data[t * 12 + 9] * y + data[t * 12 + 10])

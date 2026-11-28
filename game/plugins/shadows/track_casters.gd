@@ -12,11 +12,11 @@ var triangles: ImageTexture
 var cells: ImageTexture
 var refs: ImageTexture
 var signs: ImageTexture
-## 12 floats a triangle, as the triangles texture holds them (_add_polygon).
-var data := PackedFloat32Array()
 ## (lowest x, lowest y, 1 / CELL, 0) and (columns, rows) across the rays.
 var grid := Vector4.ZERO
 var grid_size := Vector2.ZERO
+## 12 floats a triangle, as the triangles texture holds them (_add_polygon).
+var _data := PackedFloat32Array()
 ## Sign index + 1 -> its node; slot 0 is every drawing that is no sign.
 var _sign_nodes := {}
 ## Texels per texture row (stage.gd ROW).
@@ -45,9 +45,9 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 			var tag: int = paint + 1 if drawing["animated"] else 0
 			for prim in shape.prims:
 				if _casts(prim, paint):
-					_add_polygon(shape, prim, at, axes, Vector2(slot, tag), data, boxes)
+					_add_polygon(shape, prim, at, axes, Vector2(slot, tag), _data, boxes)
 	_build_grid(boxes)
-	triangles = _texture(data, 4, Image.FORMAT_RGBAF)
+	triangles = _texture(_data, 4, Image.FORMAT_RGBAF)
 	_build_signs()
 
 
@@ -148,6 +148,22 @@ func _build_signs() -> void:
 ## Called when the frame's track_changes moves: a sign fell or stood up.
 func update_signs() -> void:
 	_build_signs()
+
+
+func triangle_count() -> int:
+	return _data.size() / 12
+
+
+## Corner `k` of triangle `t` as (x, y, depth towards the sun).
+func corner(t: int, k: int) -> Vector3:
+	var x := _data[t * 12 + k * 2]
+	var y := _data[t * 12 + k * 2 + 1]
+	return Vector3(x, y, _data[t * 12 + 8] * x + _data[t * 12 + 9] * y + _data[t * 12 + 10])
+
+
+## Triangle `t`'s sign slot and pose tag (_init).
+func slot_tag(t: int) -> Vector2i:
+	return Vector2i(int(_data[t * 12 + 6]), int(_data[t * 12 + 7]))
 
 
 ## Whether sign slot `slot`'s triangles stand now; slot 0 always does.

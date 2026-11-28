@@ -63,8 +63,10 @@ static func to_sun() -> Vector3:
 
 ## `n` as three base-DIGITS digits from LOWEST_CODE, as depth_colour does.
 static func id_code(n: int) -> Color:
-	var d := Vector3(n / (DIGITS * DIGITS), (n / DIGITS) % DIGITS, n % DIGITS)
-	return Color8(int(d.x) + LOWEST_CODE, int(d.y) + LOWEST_CODE, int(d.z) + LOWEST_CODE)
+	var high := n / (DIGITS * DIGITS)
+	var middle := (n / DIGITS) % DIGITS
+	var low := n % DIGITS
+	return Color8(high + LOWEST_CODE, middle + LOWEST_CODE, low + LOWEST_CODE)
 
 
 ## x and y across the sun's rays, z towards the sun.

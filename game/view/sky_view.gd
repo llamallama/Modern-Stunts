@@ -5,6 +5,9 @@ extends RefCounted
 
 ## Clouds drawn this many times as far and as big, inside the far plane.
 const CLOUD_SCALE := 9.0
+## Godot culls every mesh by its box and has no switch to turn that off; a
+## box round any place a camera can be keeps the ground quad drawn.
+const UNCULLED_BOX := AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
 
 var _view: TrackView
 var _horizon: Horizon
@@ -13,7 +16,7 @@ var _sky_material: ShaderMaterial
 var _ground_quad: MeshInstance3D
 var _ground_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
-## The canvas's ground takes the shading stage (ViewRegistry.shading).
+## The ground quad shades the ground through the stage (ViewRegistry.shading).
 var _shaded_ground := false
 ## run_game_random: get_kevinrandom() << 3 at race start turns the clouds.
 var _cloud_random := 0
@@ -23,10 +26,6 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## The ground quad sits this share of the camera's far plane away, behind
-## every drawing.
-const GROUND_FAR := 0.99999
-
 ## DEVIATION (Chocolate's Horizon.tilted): per 320x200 pixel, the height above
 ## the line picks sky, ground or a strip row; the 4:3 picture sits centred.
 const HORIZON_CODE := """
@@ -35,7 +34,6 @@ uniform float col_px = 1.0;
 uniform float row_px = 1.0;
 uniform vec2 t_center = vec2(160.0, 100.0);
 uniform float t_ny = 1.0;
-uniform float t_along_y = 0.0;
 uniform float t_above_x = 0.0;
 uniform float t_horizon = 0.0;
 vec2 horizon_offset(vec2 px) {
@@ -69,17 +67,18 @@ const GROUND_QUAD_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 grd_col;
-uniform float far_view;
 %s
 void vertex() {
-	vec4 far = PROJECTION_MATRIX * vec4(0.0, 0.0, -far_view, 1.0);
-	POSITION = vec4(VERTEX.xy * far.w, far.z, far.w);
+	// depth 0 is the Compatibility renderer's far plane and cleared value, so
+	// its greater-or-equal test passes the quad only where nothing was drawn
+	POSITION = vec4(VERTEX.xy, -1.0, 1.0);
 }
 void fragment() {
 	vec2 px = FRAGCOORD.xy;
 	if (horizon_above(horizon_offset(px)) > 0.0)
 		discard;
 	ALBEDO = ground_colour(px, grd_col.rgb);
+	// writing ALPHA draws it in the see-through pass, after every opaque one
 	ALPHA = 1.0;
 }
 """
@@ -91,6 +90,7 @@ uniform vec4 sky_col;
 uniform vec4 grd_col;
 uniform int pano_h = 1;
 uniform int pano_scale = 1;
+uniform float t_along_y = 0.0;
 uniform float t_length = 1.0;
 uniform float t_phase = 0.0;
 %s
@@ -179,14 +179,15 @@ func _update() -> void:
 		material.set_shader_parameter("view_size", size)
 		material.set_shader_parameter("col_px", pixel.x)
 		material.set_shader_parameter("row_px", pixel.y)
-		for key: String in ["center", "ny", "along_y", "above_x", "horizon", "length", "phase"]:
+		for key: String in ["center", "ny", "above_x", "horizon"]:
 			material.set_shader_parameter("t_" + key, t[key])
+	for key: String in ["along_y", "length", "phase"]:
+		_sky_material.set_shader_parameter("t_" + key, t[key])
 	if _shaded_ground:
 		var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
 		_ground_material.set_shader_parameter("ground_from_screen", view.inverse())
 		_ground_material.set_shader_parameter("ground_eye", camera.global_position)
 		_ground_material.set_shader_parameter("ground_stretch", ShapeMesh.horizontal_stretch(camera))
-		_ground_material.set_shader_parameter("far_view", camera.far * GROUND_FAR)
 	# frame.c draws clouds only at the highest detail, the only one here
 	for node in _cloud_nodes:
 		node.visible = false
@@ -238,5 +239,5 @@ func _build_ground_quad() -> void:
 	_ground_quad.mesh = quad
 	_ground_quad.material_override = _ground_material
 	_ground_quad.layers = ViewRegistry.layer_bit(1)
-	_ground_quad.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
+	_ground_quad.custom_aabb = UNCULLED_BOX
 	_view.add_child(_ground_quad)
