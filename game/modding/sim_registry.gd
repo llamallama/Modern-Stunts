@@ -8,19 +8,19 @@ extends RefCounted
 const SPEED_STEER_GRIP := {
 	"update_car_speed": {
 		"args": "car: CarSim, input: int", "returns": "void", "wired": true,
-		"doc": "update_car_speed (CarSim._update_speed): gearbox, knob, speed from gravity, air, engine or brakes",
+		"doc": "Runs the gear box and the gear lever's knob, and sets the speed from gravity, air, engine, or brakes. The original's update_car_speed (CarSim._update_speed).",
 		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), state.fps, state.top_speed",
 		"writes": "speed, speed2, last_speed, last_rpm, currpm, current_gear, changing_gear, gear_ratio, gear_ratio_shr8, knob, knob_target, gear_timer, engine_limiter_timer, is_braking, is_accelerating, speed_diff, state.top_speed (player_op then copies last_rpm, speed, gear_ratio to state.residue_grip[0..2])",
 	},
 	"upd_statef20_from_steer_input": {
 		"args": "car: CarSim, steer: int", "returns": "void", "wired": true,
-		"doc": "upd_statef20_from_steer_input (CarSim._update_steering): the steering wheel towards the pressed side (steer: 1 right, 2 left, (input >> 2) & 3) and back",
+		"doc": "Moves the steering wheel towards the pressed side, and back to the centre. `steer` is (input >> 2) & 3: 1 right, 2 left. The original's upd_statef20_from_steer_input (CarSim._update_steering).",
 		"reads": "steer, steering_angle, speed2, state.fps (SteerTable.TABLE / TABLE_10)",
 		"writes": "steering_angle",
 	},
 	"update_grip": {
 		"args": "car: CarSim", "returns": "void", "wired": true,
-		"doc": "update_grip (CarSim._update_grip): grass slowdown, demanded against given grip, the front wheel angle, the slide",
+		"doc": "Slows the car on grass, sets the grip that the turn demands against the grip the tyres give, turns the front wheels, and makes the car slide. The original's update_grip (CarSim._update_grip).",
 		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid",
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
@@ -29,19 +29,19 @@ const SPEED_STEER_GRIP := {
 const CRASH_FINISH := {
 	"crash": {
 		"args": "car: CarSim, kind: int, why: String", "returns": "void", "wired": true,
-		"doc": "update_crash_state (CarSim.crash): kind 1 hit, 2 water, 3 finish, 4 the player leaves, 5 a hard hit that stops the car",
+		"doc": "Crashes the car or ends its race. `kind` is 1 a hit, 2 water, 3 the finish, 4 the player leaves, or 5 a hard hit that stops the car. The original's update_crash_state (CarSim.crash).",
 		"reads": "kind, crash_state, is_opponent, speed2, heading_units, guide.penalty, state.game_frame, state.elapsed_time1, state.fps, state.end_kind",
 		"writes": "crash_state, crash_why, speed, speed2, crash_frame, finish_frame, state.debris, state.sound_events, state.impact_speed, state.end_ticks, state.end_ticks_needed, state.end_kind, state.p_end_frame / o_end_frame, state.total_finish / field_144, state.stats",
 	},
 	"finish_check": {
 		"args": "car: CarSim", "returns": "void", "wired": true,
-		"doc": "the start / finish line after a lap (CarSim._finish_check: TrackGuide.tail 0x17771 for the player, opponent_op for the opponent, each its own word sizes): crash(3) once the car is ahead of the start tile's centre along track_angle",
+		"doc": "After a lap, calls crash(3) once the car is ahead of the start tile's centre along track_angle. The player's check runs in TrackGuide.tail (the original's label 0x17771) in long words. The opponent's runs in opponent_op, cut to words (CarSim._finish_check).",
 		"reads": "is_opponent, guide.crossings, the body position (wheels.body: car_posWorld1 >> 6), track_map.vm (track_angle, trackcenterpos, trackcenterpos2, startrow2, startcol2)",
 		"writes": "through crash(3): crash_state, finish_frame and the race's end",
 	},
 	"hit_objects": {
 		"args": "car: CarSim, other: CarSim (null without an opponent)", "returns": "void", "wired": true,
-		"doc": "the end of update_player_state (CarSim._hit_objects): the other car, the tile's solid objects, its warning sign, the start gate's posts",
+		"doc": "Checks the car against the other car, the tile's solid objects, its warning sign, and the start gate's posts. The end of the original's update_player_state (CarSim._hit_objects).",
 		"reads": "wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other",
 		"writes": "touching, wheel_angle36, state.signs_hit, state.debris, the pose (wheels.undo_pose), crash; the car-car steps (walls_cars) for a touch",
 	},
@@ -50,31 +50,31 @@ const CRASH_FINISH := {
 const WHEELS_PLANES := {
 	"wheel_pass": {
 		"args": "w: CarWheels, i: int", "returns": "bool (a wall moved the wheels: the pass starts again)", "wired": true,
-		"doc": "one wheel of update_player_state's pass (CarWheels._wheel_pass, called by CarWheels.move for each wheel until one returns true): probe, wall, fall, below the plane; its plane moves, crossing and landings go through those entries",
+		"doc": "Moves one wheel: the track probe, a wall, a fall, or a wheel below the plane. CarWheels.move calls it for each wheel until one returns true. Its plane moves, plane crossings, and landings go through those routines. One wheel of the original's update_player_state pass (CarWheels._wheel_pass).",
 		"reads": "w._wp[i], w._wprev[i], w.whl1[i], w._f0, w._e4, w._speed_scaled, w._wheel_ang[i], sim.wheel_fall[i], sim.state.fps, sim.track_map",
 		"writes": "sim.surface_whl[i], w._wp, w._ip[i], sim.wheel_fall[i], w.stale_angle_used, crash, state.residue_opp (the rotation words)",
 	},
 	"plane_move": {
 		"args": "w: CarWheels, plane: int, length: int, wheel_angle: int", "returns": "Vector3 (1/64 units)", "wired": true,
-		"doc": "plane_rotate_op (CarWheels._plane_move; called by CarWheels.move with -1 for each moving wheel, by _wheel_pass below the plane and by _cross_plane): a move of `length` along the car's direction bent onto plane `plane` (-1: the car's tilt)",
+		"doc": "Gives a move of `length` along the car's direction, bent onto plane `plane` (-1 for the car's own tilt). CarWheels.move calls it with -1 for each moving wheel. _wheel_pass calls it for a wheel below the plane, and _cross_plane for the rest of a move. The original's plane_rotate_op (CarWheels._plane_move).",
 		"reads": "plane, length, wheel_angle, w._mat_unk, w._rot_x2, w._rot_z2, w._rot_y2, sim.track_map.planes",
 		"writes": "nothing (the move it returns)",
 	},
 	"cross_plane": {
 		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, old_rel: Vector3, new_rel: Vector3", "returns": "void", "wired": true,
-		"doc": "loc_15A30 (CarWheels._cross_plane; called by _wheel_pass for a wheel that went from above the plane to below it, before push_out): the wheel to where it crossed the plane, the rest along it (through plane_move)",
+		"doc": "Moves a wheel that went from above the plane to below it to where it crossed, then the rest of the way along the plane (through plane_move). _wheel_pass calls it before push_out. The original's loc_15A30 (CarWheels._cross_plane).",
 		"reads": "w._wp[i], w._wprev[i], sim.wheel_fall[i], w._speed_scaled, w._wheel_ang[i], hit.plane",
 		"writes": "w._wp[i]",
 	},
 	"suspension": {
 		"args": "w: CarWheels, ip: int, i: int", "returns": "int (the travel added to the wheel's height)", "wired": true,
-		"doc": "carState_rc_op (CarWheels._suspension; called by CarWheels.move for each wheel after the passes, ip = w._ip[i]): the wheel's travel from its height above the plane",
+		"doc": "Gives the wheel's suspension travel from its height above the plane. CarWheels.move calls it for each wheel after the passes, with ip = w._ip[i]. The original's carState_rc_op (CarWheels._suspension).",
 		"reads": "ip, w.rc2[i], w.rc5[i]",
 		"writes": "w.rc2[i], w.rc4[i], w.rc5[i]",
 	},
 	"land": {
 		"args": "w: CarWheels, i: int", "returns": "void", "wired": true,
-		"doc": "a wheel on the plane (CarWheels._land; called by _wheel_pass when the wheel is on the plane and at the end of the below-the-plane branch): a hard landing's sound bit, the too-fast fall's crash, the fall ended",
+		"doc": "Handles a wheel on the plane: the sound bit of a hard landing, the crash of a fall that is too fast, and the end of the fall. _wheel_pass calls it when the wheel is on the plane, and at the end of its below-the-plane branch (CarWheels._land).",
 		"reads": "sim.wheel_fall[i]",
 		"writes": "sim.skid (0x20), crash(1), sim.landed_tick, sim.landed_fall, sim.wheel_fall[i] = 0, the landing event (sim.plugins.event)",
 	},
@@ -83,31 +83,31 @@ const WHEELS_PLANES := {
 const WALLS_CARS := {
 	"wall": {
 		"args": "w: CarWheels, hit: TrackMap.Hit, i: int", "returns": "bool (it stopped the wheels: the pass starts again)", "wired": true,
-		"doc": "loc_1527C (CarWheels._wall): a wheel across a wall line, every wheel pushed off and slid along it, a crash above the angle's speed",
+		"doc": "When a wheel crosses a wall line, every wheel is pushed off the wall, and the rest of the move slides along it. The car crashes above the angle's speed. The original's loc_1527C (CarWheels._wall).",
 		"reads": "hit.wall_start, hit.wall_orientation, w.whl1[i], w._wp, w._wprev, w._speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.speed2",
 		"writes": "w._wp (all four), sim.wheel_angle36, sim.skid (0x10), crash(1), state.residue_opp, the wall event",
 	},
 	"push_out": {
 		"args": "w: CarWheels, i: int, hit: TrackMap.Hit, penalty: bool", "returns": "void", "wired": true,
-		"doc": "a wheel still under the plane lifted out along its normal (CarWheels._push_out; penalty: 6 more)",
+		"doc": "Lifts a wheel that is still under the plane out along the plane's normal. `penalty` lifts it 6 more (CarWheels._push_out).",
 		"reads": "w._wp[i], hit, sim.track_map",
 		"writes": "w._wp[i]",
 	},
 	"touches": {
 		"args": "car: CarSim, other: CarSim", "returns": "bool", "wired": true,
-		"doc": "car_car_coll_detect_maybe (CarSim._touches): the two cars' turned boxes overlap",
+		"doc": "True when the two cars' turned collision boxes overlap. The original's car_car_coll_detect_maybe (CarSim._touches).",
 		"reads": "both cars' body positions, wheels.rot_x / rot_z, heading_units, car.collide_box",
 		"writes": "nothing",
 	},
 	"car_car_speed_adjust": {
 		"args": "car: CarSim, other: CarSim", "returns": "bool (a hard impact: both crash)", "wired": true,
-		"doc": "car_car_speed_adjust_maybe (CarSim._car_car_speed_adjust): speed lost by the difference, each car's slide turned",
+		"doc": "The car that ran into the other loses the speed difference, and each car's slide turns. True for a hard impact, which crashes both. The original's car_car_speed_adjust_maybe (CarSim._car_car_speed_adjust).",
 		"reads": "both cars' speed2 and heading_units",
 		"writes": "touching (both), speed2, speed (both), wheel_angle36 (both)",
 	},
 	"collides": {
 		"args": "car: CarSim, p: Vector3i, box: Vector4, o: Vector3i", "returns": "bool", "wired": true,
-		"doc": "car_car_coll_detect_maybe against an unturned box (CarSim._collides): objects, signs, gate posts",
+		"doc": "True when the car at `p` touches an unturned box at `o`: an object, a sign, or a gate post. The original's car_car_coll_detect_maybe against an unturned box (CarSim._collides).",
 		"reads": "p, box, o, car.collide_box, wheels.rot_x / rot_z, heading_units",
 		"writes": "nothing",
 	},

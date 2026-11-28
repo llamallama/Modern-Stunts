@@ -1,6 +1,6 @@
 extends RefCounted
-## What race code, _race_input and the opponent driver read of the race; no
-## clock, controller or node. SimApi adds the calls that change the race.
+## What race code, _race_input, and the opponent driver read of the race. No
+## clock, controller, or node. SimApi adds the calls that change the race.
 
 const SimCar := preload("sim_car.gd")
 
@@ -40,14 +40,14 @@ func replaying() -> bool:
 	return race != null and race.state.replaying
 
 
-## True while the results screen's View Replay plays; the race's
+## True while the results screen's View Replay plays. The race's
 ## statistics then stay as they were.
 func evaluation_replay() -> bool:
 	var race := _race()
 	return race != null and race.state.eval_replay
 
 
-## Car `car`, read-only, a new SimCar each call; null when there is none.
+## Car `car`, read-only, a new SimCar each call. Null when there is none.
 func car_state(car: int) -> SimCar:
 	var sim_car := _car(car)
 	return SimCar.new(sim_car, _plugin_id) if sim_car != null else null
@@ -70,7 +70,7 @@ func path() -> Array[Dictionary]:
 	return _path
 
 
-## The computer driver's guide points through path piece `piece`; empty off
+## The computer driver's guide points through path piece `piece`. Empty off
 ## the path (no warning).
 func guide_points(piece: int) -> Array[Vector3i]:
 	var race := _race()
@@ -80,7 +80,7 @@ func guide_points(piece: int) -> Array[Vector3i]:
 
 
 ## The track element under `pos`: {kind (as path()'s), centre (Vector2i: its
-## middle's x and z)}; empty on open ground and off the map (no warning).
+## middle's x and z)}. Empty on open ground and off the map (no warning).
 func element_at(pos: Vector3i) -> Dictionary:
 	var race := _race()
 	if race == null or race.map == null or pos.x < 0 or pos.z < 0:
@@ -109,19 +109,19 @@ func entities() -> Array[Dictionary]:
 
 
 ## The road surface under `pos`. A SimApi also runs pieces' point callables
-## and _track_point; a SimView does not.
+## and _track_point. A SimView does not.
 func surface_at(pos: Vector3i) -> Dictionary:
 	var race := _race()
 	return SimPlugins.surface_at(race, pos, _runs_track_code()) if race != null else {}
 
 
-## The height of car `car`'s body above its wheels' contacts; 0 for no car.
+## The height of car `car`'s body above its wheels' contacts. 0 for no car.
 func body_height(car: int) -> int:
 	var sim_car := _car(car)
 	return SimPlugins.body_height(sim_car) if sim_car != null else 0
 
 
-## `offset` from car `car`'s middle, turned as the car stands;
+## `offset` from car `car`'s middle, turned as the car stands.
 ## Vector3i.ZERO for no car. With Vector3i.ZERO, the car's place.
 func mount_point(car: int, offset: Vector3i) -> Vector3i:
 	var sim_car := _car(car)
@@ -129,13 +129,13 @@ func mount_point(car: int, offset: Vector3i) -> Vector3i:
 
 
 ## Car `car`'s place for a later respawn: {position (as SimCar's), heading,
-## in 1/1024 turns, path (keep as is)}; empty for no car.
+## in 1/1024 turns, path (keep as is)}. Empty for no car.
 func respawn_point(car: int) -> Dictionary:
 	var sim_car := _car(car)
 	return sim_car.respawn_point() if sim_car != null else {}
 
 
-## True when the plugin's action `action_id` was held in this tick; false for
+## True when the plugin's action `action_id` was held in this tick. False for
 ## an action that the plugin did not add or that records no bit.
 func held(action_id: String) -> bool:
 	if _router == null or _failed():
@@ -149,7 +149,7 @@ func held(action_id: String) -> bool:
 	return _bits() & (1 << bit) != 0
 
 
-## The plugin's tick value `value_id` in this tick; 0 when it has none.
+## The plugin's tick value `value_id` in this tick. 0 when it has none.
 func tick_value(value_id: String) -> int:
 	if _router == null or _failed():
 		return 0

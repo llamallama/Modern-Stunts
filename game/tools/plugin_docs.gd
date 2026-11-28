@@ -87,17 +87,34 @@ static func _anchor(text: String) -> String:
 
 
 func _hooks() -> String:
-	var t := _head("Hook reference", "Every hook the core runs (`PluginHost.HOOKS`), in the order the table declares them. " +
-		"A plugin joins one by defining the method shown (joined at order 0) or with `add_hook(name, callable, order)`. " +
-		"See [lifecycle.md](lifecycle.md) for how hooks run and [simulation.md](simulation.md) for the sim hooks' rules.\n\n" +
-		"Kinds:\n\n" +
-		"- **await**: each callable is awaited in turn (`PluginHost.run_hook`); it may be a coroutine.\n" +
-		"- **call**: each callable is called and never awaited (`PluginHost.call_hook`); it must return at once.\n" +
-		"- **filter**: a value goes through each callable in turn (`PluginHost.filter_hook`); each gets it first and returns it, changed or as it was. " +
-		"A callable that returns another type is passed over with a warning (an int or float comes back as the type it went in as); " +
-		"in a bool filter, turning true to false ends the chain (a veto).\n\n" +
-		"A hook marked **sim** is a race hook: it runs in the race's fixed 20 Hz tick, and joining it makes the plugin a race plugin (no high scores, replays need it). " +
-		"A hook marked **if changed** is not a race hook: joining it changes nothing, but a filter that returns another value makes the plugin, or the launch, count as a race plugin's.")
+	var t := _head("Hook reference", "Every hook that the core runs (`PluginHost.HOOKS`), in the order of that table. " +
+		"[lifecycle.md](lifecycle.md) explains how hooks run, and [simulation.md](simulation.md) gives the rules for race hooks.\n\n" +
+		"## Joining a hook\n\n" +
+		"A plugin joins a hook in one of two ways:\n\n" +
+		"- It defines the method that the table shows. The method joins at order 0, after `_plugin_loaded`.\n" +
+		"- It calls `add_hook(hook_name, callable, order)`.\n\n" +
+		"Callables with a lower order run first. Callables with the same order run in the order that they joined.\n\n" +
+		"## Hook kinds\n\n" +
+		"| Kind | How the core runs the callables |\n|---|---|\n" +
+		"| await | It awaits each callable in turn (`PluginHost.run_hook`). A callable can be a coroutine. |\n" +
+		"| call | It calls each callable and never awaits it (`PluginHost.call_hook`). A callable must return at once. |\n" +
+		"| filter | It passes a value through each callable in turn (`PluginHost.filter_hook`). Each callable gets the value that the one before returned, and returns it changed or as it was. |\n\n" +
+		"When a filter callable returns another type, the core passes it over with a warning. " +
+		"An int or a float comes back as the type that went in. " +
+		"In a bool filter, a callable that turns true to false ends the chain, as a veto.\n\n" +
+		"## Race hooks\n\n" +
+		"The Sim column marks the hooks that can change races:\n\n" +
+		"- **sim**: the hook runs in the race's fixed tick. Joining it makes the plugin a " +
+		"[race plugin](lifecycle.md#plugins-that-change-races): replays record the plugin, and its races get no high scores.\n" +
+		"- **if changed**: joining the hook changes nothing. A filter that returns another value makes the plugin, or the launch, change races.\n\n" +
+		"A racing tick is a tick after the race has started. The race starts after the start sequence, with the first input.\n\n" +
+		"## Dictionary arguments\n\n" +
+		"| Argument | Where its keys are |\n|---|---|\n" +
+		"| `about` of race_start, race_restart, race_resume, race_end, and replay_start | [lifecycle.md](lifecycle.md#notifications-about-races) |\n" +
+		"| `frame` of race_frame, seat_frame, and camera_offset | [views.md](views.md#the-frame) |\n" +
+		"| `event` of sim_event | [Sim events](#sim-events), below |\n" +
+		"| The others | The hook's own section, below |\n\n" +
+		"## All hooks")
 	t += "| Hook | Kind | Sim | Plugin method |\n|---|---|---|---|\n"
 	for hook: String in PluginHost.HOOKS:
 		var h: Dictionary = PluginHost.HOOKS[hook]
@@ -107,11 +124,13 @@ func _hooks() -> String:
 		var h: Dictionary = PluginHost.HOOKS[hook]
 		t += "## %s\n\n" % hook
 		t += "%s\n\n" % _code(_signature(hook))
+		t += "%s\n\n" % _md(str(h.get("doc", "")))
 		t += "- Kind: %s%s\n" % [h["kind"], " (%s)" % _sim_mark(h) if _sim_mark(h) != "" else ""]
-		t += "- Arguments: %s\n" % (_code(str(h["args"])) if str(h["args"]) != "" else "none")
-		t += "- When: %s\n\n" % _md(str(h.get("doc", "")))
-	t += "## Sim events\n\nThe `event` Dictionary the `sim_event` hook gets: every event has `kind`, `car` (0 the player, 1 the opponent, -1 none) and `tick`, plus the keys below. Events only notify; the race is the same with or without listeners.\n\n"
-	t += "| Kind | Keys besides kind, car, tick |\n|---|---|\n"
+		t += "- Arguments: %s\n\n" % (_code(str(h["args"])) if str(h["args"]) != "" else "none")
+	t += "## Sim events\n\nThe `event` Dictionary that the `sim_event` hook gets. " + \
+		"Every event has `kind`, `car` (0 the player, 1 the opponent, -1 none), and `tick`, plus the keys of its kind below. " + \
+		"Events only notify. The race is the same with or without listeners.\n\n"
+	t += "| Kind | Keys besides kind, car, and tick |\n|---|---|\n"
 	for kind: String in SimPlugins.EVENTS:
 		t += "| `%s` | %s |\n" % [kind, _md(str(SimPlugins.EVENTS[kind]))]
 	return t
@@ -135,9 +154,10 @@ static func _signature(hook: String) -> String:
 
 
 func _features() -> String:
-	var t := _head("Feature reference", "What the game offers plugins (`PluginHost.FEATURES`). A plugin lists those it needs in plugin.cfg's `requires` " +
-		"(it is not loaded in a game without one) or checks one at run time with `has_feature(feature_name)`. " +
-		"Features come and go without a new API version (`PluginHost.API_VERSION` is %d)." % PluginHost.API_VERSION)
+	var t := _head("Feature reference", "The features that the game offers plugins (`PluginHost.FEATURES`). A plugin uses them in two ways:\n\n" +
+		"- It lists the features that it needs in plugin.cfg's `requires`. A game that lacks one of them does not load the plugin.\n" +
+		"- It checks a feature at run time with `has_feature(feature_name)`.\n\n" +
+		"Features come and go without a new API version. The API version is %d (`PluginHost.API_VERSION`)." % PluginHost.API_VERSION)
 	t += "| Feature | What it is |\n|---|---|\n"
 	for feature: String in PluginHost.FEATURES:
 		t += "| `%s` | %s |\n" % [feature, _md(str(PluginHost.FEATURES[feature]))]
@@ -145,11 +165,13 @@ func _features() -> String:
 
 
 func _routines() -> String:
-	var t := _head("Sim routine reference", "The ported routines a race plugin can wrap with `race.wrap_routine(routine_name, fn)`, by group in the order of the tick. " +
-		"`fn` takes the race's `sim`, the routine's arguments, then `original` (a Callable of the same arguments without `sim`), and returns the result; " +
-		"a wrap that never calls `original` replaces the routine. " +
-		"\"Reads\" and \"writes\" are the contract each routine keeps: a replacement writes what it lists, so the rest of the tick reads what it expects. " +
-		"See [simulation.md](simulation.md).")
+	var t := _head("Sim routine reference", "The ported routines that a race plugin can wrap with `race.wrap_routine(routine_name, fn)`. " +
+		"The groups come in the order that the tick runs them. " +
+		"[simulation.md](simulation.md#wrapping-routines) explains wrapping.\n\n" +
+		"`fn` gets the race's `sim`, the routine's arguments, and `original`. `original` is a Callable that takes the same arguments without `sim`. " +
+		"`fn` returns the routine's result. A wrap that never calls `original` replaces the routine.\n\n" +
+		"Each routine lists what it reads and what it writes. " +
+		"A replacement writes everything in its list, so that the rest of the tick finds what it expects.")
 	for group: String in SimRegistry.GROUPS:
 		t += "## %s\n\n" % group
 		var table: Dictionary = SimRegistry.GROUPS[group]
@@ -176,17 +198,23 @@ static func _wrap_signature(r: Dictionary) -> String:
 
 
 func _view_entries() -> String:
-	var t := _head("View entry reference", "The entries of the race's picture a plugin can replace or wrap with `views.set_view_entry(entry_name, make)`. " +
-		"`make` gets the arguments below, then the Callable it replaces (call it to wrap: make the default and change it), and returns an object " +
-		"of the base class or one that extends it; anything else warns and the game's own is used. See [views.md](views.md).")
+	var t := _head("View entry reference", "The entries of the race's picture that a plugin can replace or wrap with `views.set_view_entry(entry_name, make)`. " +
+		"[views.md](views.md) explains them.\n\n" +
+		"`make` gets the arguments in the table, then the Callable that it replaces. " +
+		"To wrap the entry, call that Callable to make the game's object, then change the object. " +
+		"`make` returns an object of the base class, or of a class that extends it. " +
+		"For anything else, the game logs a warning and uses its own object.\n\n## Entries")
 	t += "| Entry | Base class | make's arguments (then the replaced Callable) | What it draws |\n|---|---|---|---|\n"
 	for entry: String in ViewRegistry.ENTRIES:
 		var e: Dictionary = ViewRegistry.ENTRIES[entry]
 		t += "| `%s` | `%s` | %s | %s |\n" % [entry, e["base"], _code(str(e["args"])), _md(str(e["doc"]))]
-	t += "\n## Camera keys\n\nThe keys of the spec that `views.add_camera(camera_id, spec)` reads; others warn.\n\n| Key | Types |\n|---|---|\n"
+	t += "\n## Camera keys\n\nThe keys of the spec that `views.add_camera(camera_id, spec)` reads. " + \
+		"A key that is not listed, or a value of another type, gets a warning. " + \
+		"add_camera sets `id` to `camera_id`, so an `id` in the spec is replaced. " + \
+		"[views.md](views.md#plugin-cameras) explains each key.\n\n| Key | Types |\n|---|---|\n"
 	for key: String in ViewRegistry.CAMERA_KEYS:
 		t += "| `%s` | %s |\n" % [key, _types(ViewRegistry.CAMERA_KEYS[key])]
-	t += "\n## Post-process scopes\n\n"
+	t += "\n## Post-process scopes\n\nWhere a `views.add_pass` pass draws: in the race, in the menus, or in both.\n\n"
 	for scope: String in ViewRegistry.SCOPES:
 		t += "- `\"%s\"`\n" % scope
 	return t
@@ -200,8 +228,17 @@ static func _types(types: Array) -> String:
 
 
 func _actions() -> String:
-	var t := _head("Input action reference", "The core's named actions, which a plugin reads with `input.held(action_id)` or the `action_pressed` and `action_released` hooks, " +
-		"names in an `input.set_route` map or mirrors with `add_action`'s `mirrors`. A plugin adds its own with `input.add_action`. See [input.md](input.md).\n\nGroups, in the Controls pages' order: %s." % ", ".join(PackedStringArray(InputRouter.GROUPS.map(func(g: String) -> String: return "`%s`" % g))))
+	var groups := PackedStringArray(InputRouter.GROUPS.map(func(g: String) -> String: return "`%s`" % g))
+	var t := _head("Input action reference", "The core's named actions. [input.md](input.md) explains actions. A plugin can use them in three ways:\n\n" +
+		"- Read one with `input.held(action_id)`, or with the `action_pressed` and `action_released` hooks.\n" +
+		"- Name one in an `input.set_route` map.\n" +
+		"- Mirror one with the `mirrors` key of `input.add_action`.\n\n" +
+		"A plugin adds actions of its own with `input.add_action`.\n\n" +
+		"## Groups\n\nThe groups, in the order of the Controls pages: %s, and %s.\n\n" % [", ".join(groups.slice(0, -1)), groups[-1]] +
+		"## Columns\n\n| Column | What it holds |\n|---|---|\n" +
+		"| Input bit | The action's bit in the race's input byte, which the .RPL records. |\n" +
+		"| Menu code | The key code that the action gives where the game reads keys as the original did: ASCII, or the BIOS scan code times 256. Codes from 0x10000 up are the game's own, for actions that have no key in the original. |\n\n" +
+		"## Actions")
 	t += "| Action | Group | Label | Default keys | Input bit | Menu code |\n|---|---|---|---|---|---|\n"
 	for action: String in InputRouter.ACTIONS:
 		var a: Dictionary = InputRouter.ACTIONS[action]
@@ -210,7 +247,9 @@ func _actions() -> String:
 			keys.append(_code(k))
 		t += "| `%s` | %s | %s | %s | %s | %s |\n" % [action, a["group"], _md(str(a["label"])), ", ".join(keys),
 			"0x%02X" % int(a["bit"]) if a.has("bit") else "", "0x%X" % int(a["code"]) if a.has("code") else ""]
-	t += "\n## Controller buttons\n\nThe names `add_action`'s `pad` takes, by place on the controller, not by any controller's labels; `face_bottom` is Xbox A, PlayStation Cross, Nintendo B.\n\n"
+	t += "\n## Controller buttons\n\nThe names that the `pad` key of `input.add_action` takes. " + \
+		"A name gives a button's place on the controller, not any controller's label: " + \
+		"`face_bottom` is A on an Xbox controller, Cross on a PlayStation controller, and B on a Nintendo controller.\n\n"
 	t += ", ".join(PackedStringArray(InputRouter.PAD_BUTTONS.map(func(b: String) -> String: return "`%s`" % b))) + "\n"
 	return t
 
@@ -231,9 +270,13 @@ const VIRTUALS := ["_plugin_loaded", "_plugin_unloading"]
 
 
 func _plugin_api() -> String:
-	var t := _head("Plugin API reference", "Every call a plugin makes: the entry object `StuntsPlugin` that a plugin's entry script extends, " +
-		"its seven groups, and the objects that calls and hooks pass. Each comes with the comment above it in the source (game/modding/). " +
-		"Hooks are on [hooks.md](hooks.md); the topic pages explain how the calls fit together.")
+	var t := _head("Plugin API reference", "Every call that a plugin makes: the entry object `StuntsPlugin` that a plugin's entry script extends, " +
+		"its seven groups, and the objects that calls and hooks pass. Each entry shows the comment above it in the source (game/modding/). " +
+		"[hooks.md](hooks.md) lists the hooks, and the topic pages explain how the calls fit together.\n\n" +
+		"## Failure values\n\n" +
+		"A call that cannot do what it is asked returns its failure value: false, -1, null, or an empty value. " +
+		"It also logs a warning that starts with the plugin's id, unless its entry says \"no warning\". " +
+		"A call made after the plugin was switched off does nothing and logs a warning.")
 	for script: Array in API_SCRIPTS:
 		t += _api_section(script[0], API_FOLDER.path_join(script[1]))
 	return t

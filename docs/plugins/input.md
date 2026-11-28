@@ -2,16 +2,21 @@ Covers: game/modding/api/input_api.gd, game/modding/api/input_feed_api.gd, game/
 
 # Input and controllers
 
-All input in the game goes through named actions. Keys, mouse buttons, game controllers and plugins
-all hold or press actions. The menus get the original's key codes from the actions, and the race
-gets the original's input byte. With the default bindings and no plugin, every key gives what the
-original's keyboard gives.
+All input in the game goes through named actions. Keys, mouse buttons, game controllers, and
+plugins all hold or press actions. The menus get the original's key codes from the actions. The race
+gets the original's input byte from them. With the default bindings and no plugin, every key gives
+what the original's keyboard gives.
 
-Your plugin reaches input through its `input` group. Switching the plugin off removes its actions,
-tick values, routes and Controls label. It also stops the rumble it started, and gives back the
-controllers' lights, rumble switches and car rumbles.
+Your plugin reaches input through its `input` group.
+[stunts-plugin.md](stunts-plugin.md#input-inputapi) lists every call.
 
-[input-actions.md](input-actions.md) lists the core's actions, their groups and their default keys.
+Switching the plugin off undoes what it set:
+
+- Its actions, tick values, routes, and Controls label go.
+- The rumble it started stops.
+- The controllers get back their lights, rumble switches, and car rumbles.
+
+[input-actions.md](input-actions.md) lists the core's actions, their groups, and their default keys.
 `docs/plugin_examples/input/` adds a horn on its own action.
 
 ## Adding an action
@@ -25,43 +30,64 @@ if not input.add_action("horn.honk", {"label": "Horn", "keys": ["H"], "pad": ["f
 	return
 ```
 
-Name the action `"<plugin id>.<name>"`. The spec has these keys:
+Name the action `"<plugin id>.<name>"`.
+
+### Spec keys
+
+The spec takes these keys:
 
 | Key | Value |
 |---|---|
-| `label` | The name on the Controls pages |
-| `keys` | The default keys, as Godot names them: `"H"`, `"Shift+F1"`, `"Kp Enter"` or `"mouse:left"`. May be empty |
-| `group` | Default `"plugin"`, the Controls pages' Plugins group |
-| `code` | Makes the action work in the menus. A BIOS key code, or a code from 0x10000 up. A key bound to the action gives the menus this code. The menus look up group `"plugin"` after their own groups |
-| `cosmetic` | True for an action that changes nothing in the race, such as a horn. It gets no per-tick bit and is never recorded |
-| `pad` | Default controller buttons by place, such as `"face_top"`, `"dpad_up"` or `"left_stick_left"` ([input-actions.md](input-actions.md#controller-buttons)) |
-| `mirrors` | The action that this one is another player's copy of, such as `"race_accelerate"`. It shows on that player's page, and the game reads it where it reads that action |
+| `label` | The name on the Controls pages. |
+| `keys` | The default keys, as Godot names them: `"H"`, `"Shift+F1"`, `"Kp Enter"`, or `"mouse:left"`. The list may be empty. |
+| `group` | The Controls pages' group. Default `"plugin"`, the Plugins group. |
+| `code` | The code that the menus get from the action. Without it, the action does nothing in the menus. See [Menu codes](#menu-codes). |
+| `cosmetic` | True for an action that changes nothing in the race, such as a horn. It gets no per-tick bit, and replays never record it. |
+| `pad` | The default controller buttons, by place, such as `"face_top"`, `"dpad_up"`, or `"left_stick_left"` ([input-actions.md](input-actions.md#controller-buttons)). |
+| `mirrors` | The action that this one is another player's copy of, such as `"race_accelerate"`. See [Seats and binding pages](#seats-and-binding-pages). |
 
-`add_action` refuses an empty or taken id, and an action that needs a plugin bit when none is free.
-`input.spec_of(action_id)` gives an action's spec back, the core's actions too.
-`input.actions_in(group)` lists a group's actions in order, and `actions_in("")` every action.
-`input.revision()` grows whenever an action is added or removed, so a plugin that keeps a list built
-from them knows when to build it again.
+### Menu codes
 
-The player rebinds the action on **Options** > **Controls**. The bindings are saved in `settings.cfg`
-and come back with the plugin.
+A `code` is a BIOS key code, or one of the game's own codes from 0x10000 up. The track editor's
+scroll bar uses 0x10000 to 0x10003, so start a new code at 0x10004.
+
+A key bound to the action gives the menus this code. The menus look the key up in their own groups
+first, then in group `"plugin"`.
+
+### Other calls
+
+| Call | What it does |
+|---|---|
+| `input.spec_of(action_id)` | Returns an action's spec. It also works for the core's actions. |
+| `input.actions_in(group)` | Lists a group's actions in order. `actions_in("")` lists every action. |
+| `input.revision()` | Returns a number that grows whenever an action is added or removed. A plugin that keeps a list built from the actions rebuilds it when the number changes. |
+
+`add_action` refuses an empty or taken id. It also refuses an action that needs a plugin bit when
+none is free.
+
+The player rebinds the action on **Options** > **Controls**. The game saves the bindings in
+`settings.cfg`. They come back with the plugin.
 
 ## Reading actions
 
-- `input.held(action_id)` is true while a key, a mouse button or a device holds the action.
-- The `action_pressed` and `action_released` hooks run once a frame for each action that changed,
-  the core's and the plugins'. They get the action's id.
-- While a text box takes typing (`text_entry`, a dialog's name box), no action is pressed or
-  released. The keys reach only the box, and `held` stays true for a key held down.
+| Way to read | What it gives |
+|---|---|
+| `input.held(action_id)` | True while a key, a mouse button, or a device holds the action. |
+| The `action_pressed` and `action_released` hooks | The id of each action that changed this frame, the core's and the plugins'. Each hook runs once a frame for each such action. |
 
-These are for the view and the menus. Race code never reads them
-([below](#actions-in-the-race)).
+While a text box takes typing, no action is pressed or released. A dialog's name box is such a box
+(`InputRouter.text_entry`). The keys reach only the box. `held` stays true for a key held down.
+
+These ways to read are for the view and the menus. Race code never reads them
+([Actions in the race](#actions-in-the-race)).
 
 ## Actions in the race
 
 Each action that `add_action` adds gets a per-tick bit, unless it is cosmetic. All plugins' actions
-and tick values share 63 bits. Each tick, the race records the plugin actions held at that time. The
-`.RPX` sidecar keeps them beside the `.RPL`, and a replay plays them back.
+and tick values share 63 bits.
+
+Each tick, the race records the plugin actions held at that time. A replay saved with race plugins
+keeps them in its `.RPX` sidecar beside the `.RPL`. The replay plays them back.
 
 Race code reads the recorded bit, never the key, through `sim.held`:
 
@@ -72,16 +98,16 @@ if not sim.held(P2_ACTION if seat == 1 else ACTION):
 ```
 
 `sim.held(action_id)` is true when the plugin's own action was held in this tick. It is false for an
-action that the plugin did not add, or one that records no bit.
+action that the plugin did not add. It is also false for an action that records no bit.
 
 An action keeps its bit while its plugin is on. When the plugin is switched off, its bits are free
-for the next `add_action`, and the other actions keep their bits. A replay maps its recorded bits to
-this launch's bits by the actions' names.
+for the next `add_action`. The other actions keep their bits. A replay maps its recorded bits to this
+launch's bits by the actions' names.
 
 ## Tick values
 
-A tick value is a number recorded each tick, such as a stick's position. It takes several plugin
-bits:
+A tick value is a number that the race records each tick, such as a stick's position. It takes
+several plugin bits:
 
 ```gdscript
 # game/plugins/analog_controls/main.gd, shortened
@@ -95,18 +121,26 @@ func _input_frame(_feed: InputFeedApi, _delta: float) -> void:
 var raw := sim.tick_value("analog_controls.steer")
 ```
 
-- `add_tick_value(value_id, width)` takes `width` bits, from 1 to 32. The sidecar names them
-  `"<value_id>#<bit>"`. It refuses an empty or taken id, a bad width, and too few free bits.
-- `set_tick_value(value_id, value)` sets an unsigned number for the ticks from now on, masked to the
-  width. It refuses a value that the plugin did not add.
-- `sim.tick_value(value_id)` reads the plugin's number in this tick, 0 when it has none.
+| Call | What it does |
+|---|---|
+| `input.add_tick_value(value_id, width)` | Takes `width` bits, from 1 to 32. The sidecar names them `"<value_id>#<bit>"`. It refuses an empty or taken id, a bad width, and a width larger than the free bits. |
+| `input.set_tick_value(value_id, value)` | Sets an unsigned number for the ticks from now on, masked to the width. It refuses a value that the plugin did not add. |
+| `sim.tick_value(value_id)` | Reads the plugin's number in this tick. It is 0 when there is none. |
 
 ## The race's input byte
 
 The `race_input` filter, `func _race_input(keys: int, sim: SimView) -> int`, gets the player's input
-byte for each tick and returns it. The bits are 1 accelerate, 2 brake, 4 right, 8 left, 0x10 shift up
-and 0x20 shift down. `sim` gives this tick's recorded values: `sim.held`, `sim.tick_value` and
-`sim.tick()`.
+byte for each tick and returns it. `sim` gives this tick's recorded values through `sim.held`,
+`sim.tick_value`, and `sim.tick()`.
+
+| Bit | Input |
+|---|---|
+| 0x01 | Accelerate |
+| 0x02 | Brake |
+| 0x04 | Steer right |
+| 0x08 | Steer left |
+| 0x10 | Shift up |
+| 0x20 | Shift down |
 
 A filter that returns the byte unchanged changes nothing. A filter that returns another byte keeps
 the launch's races out of the high scores. It does not make a race plugin.
@@ -115,71 +149,87 @@ the launch's races out of the high scores. It does not make a race plugin.
 
 A plugin can act as a device. The `input_frame` hook, `func _input_frame(feed: InputFeedApi, delta:
 float) -> void`, runs each frame, before the menus and the race read input. Its `feed` holds and
-presses actions, and does nothing once the call returns.
+presses actions. The feed does nothing once the hook's call returns.
 
 ```gdscript
-## Holds action `action_id` for source `source` until let go; false for an
-## unknown action.
+## Holds (`on`) or lets go of action `action_id` for source `source`. False
+## for an unknown action.
 func set_held(source: String, action_id: String, on: bool) -> bool
 
-## Presses action `action_id` once; false for an unknown action.
+## Presses action `action_id` once. False for an unknown action.
 func press(action_id: String) -> bool
 
 ## Moves the mouse pointer by `by` original pixels.
 func move_pointer(by: Vector2) -> void
 ```
 
-A source is a name such as `"joy0"` or the plugin's id. In the menus, a press of an action with a
+A source is a name, such as `"joy0"` or the plugin's id. In the menus, a press of an action with a
 `code` puts that code into the key queue.
 
 ## Routing a device
 
-`input.set_route(source, map)` sends what a source holds and presses to other actions. `map` is
-`{action_id: other action_id}`, with `""` for none. A new route replaces your old one for that
-source and lets go of what the source held. `set_route(source, {})` takes the route off. A
-controller's source is `"joy"` and its device number, such as `"joy1"`. The keyboard cannot be
-routed, and a source that another plugin routes is refused.
+`input.set_route(source, map)` sends what a source holds and presses to other actions. These rules
+apply:
 
-`game/plugins/split_screen/` routes this way. The second player's controller gives the copies
+- `map` is `{action_id: other action_id}`, with `""` for none.
+- A new route replaces your old route for that source. The new route lets go of what the source held.
+- `set_route(source, {})` takes the route off.
+- A controller's source is `"joy"` and its device number, such as `"joy1"`.
+- The keyboard cannot be routed.
+- A source that another plugin routes is refused.
+
+`game/plugins/split_screen/` routes the controllers. The second player's controller gives the copies
 (`mirrors`) but not the actions that they copy. The first player's controllers give no copies.
 
 ## Seats and binding pages
 
-`input.set_controls_label(label)` names seat 0 on the Controls pages, and `""` gives back the
-default. With a label, seat 0's Controls page is "<label> controls" in place of "Keys and buttons",
-and clash messages use the name. Only one plugin holds the label at a time. An action with `mirrors`
-is not on seat 0's page. Another seat's page edits it.
+`input.set_controls_label(label)` names seat 0 on the Controls pages. `""` gives back the default.
+With a label, seat 0's page is "<label> controls" in place of "Keys and buttons". The clash messages
+use the label too. Only one plugin holds the label at a time.
+
+An action with `mirrors` is another player's copy. The game treats it this way:
+
+- Seat 0's page leaves the copy out. The other seat's page, which the plugin makes, edits the copy.
+- The clash checks count the copy as read wherever the action that it copies is read.
+- The game does not read the copy in the race. The plugin reads the copy.
 
 ### A Controls page of your own
 
 Add a Controls entry ([menus.md](menus.md#controls)) whose `run` awaits `menu.edit(source)`. The
-source extends `BindingSource`. `input.bindings()` gives the bindings of every action, a source that
-your own can keep as its `inner`. A source must have each of these methods:
+source extends `BindingSource`. `input.bindings()` returns the bindings of every action as a source.
+Your own source can keep that source as its `inner`.
+
+A source must have each of these methods:
 
 | Method | What it does |
 |---|---|
-| `bound(action) -> Array` | Returns the action's bindings, in the order shown |
-| `name(binding) -> String` | Returns a binding as the pages show it |
-| `add(action, binding)`, `remove(action, binding)` | Changes a binding |
-| `reset_all()` | Puts every action back to its defaults |
-| `capture(menu, action) -> String` | Awaited. Returns the binding pressed, or "" for Esc or no press in time |
+| `bound(action) -> Array` | Returns the action's bindings, in the order shown. |
+| `name(binding) -> String` | Returns a binding as the pages show it. |
+| `add(action, binding)`, `remove(action, binding)` | Changes a binding. |
+| `reset_all()` | Puts every action back to its defaults. |
+| `capture(menu, action) -> String` | Awaited. Returns the binding pressed, or "" for Esc or no press in time. |
 
-Set `title`, and set `seat` to 0, 1, or -1 for none. The pages show that seat's Controls entries
-after the groups.
-
-`BindingSource` declares these methods with defaults. Override the ones you need:
+`BindingSource` gives these methods defaults. Override the ones you need:
 
 | Method | What it does | Default |
 |---|---|---|
-| `actions_in(group) -> PackedStringArray` | Returns the group's actions on these pages | Every action of the group |
-| `real(action) -> String` | Returns the action whose bindings the entry edits, for pages whose entries stand for other actions | `action` |
-| `clashes_on(a, b, binding) -> bool` | Says whether two actions read at the same time clash on a binding | `clashes(a, b)` |
-| `clashes(a, b) -> bool` | Says whether two actions clash on any binding | true |
-| `reset_actions(actions)` | Puts some actions back to their defaults | Nothing |
+| `actions_in(group) -> PackedStringArray` | Returns the group's actions on these pages. | Every action of the group |
+| `real(action) -> String` | Returns the action whose bindings the entry edits, for pages whose entries stand for other actions. | `action` |
+| `clashes_on(a, b, binding) -> bool` | Says whether two actions read at the same time clash on a binding. | `clashes(a, b)` |
+| `clashes(a, b) -> bool` | Says whether two actions clash on any binding. | true |
+| `reset_actions(actions)` | Puts some actions back to their defaults. | Nothing |
 
-`inner` is the source that keeps the bindings that `real` names, and the clash checks look there.
-Null means the source itself. `edit` sets the `input` variable, which the default `actions_in`
-reads; a source that overrides `actions_in` can list with `input.actions_in` of its plugin instead.
+Set these variables:
+
+| Variable | Value |
+|---|---|
+| `title` | The pages' title |
+| `seat` | 0 or 1, or -1 for none. The pages show that seat's Controls entries after the groups. |
+| `inner` | The source that keeps the bindings that `real` names. The clash checks look there. Null means the source itself. |
+
+`edit` sets the source's `input` variable when the variable is null. The default `actions_in`
+reads `input`. A source that
+overrides `actions_in` can list with its plugin's `input.actions_in` instead.
 
 `game/plugins/split_screen/p2_bindings.gd` is a complete binding source.
 
@@ -187,50 +237,72 @@ reads; a source that overrides `actions_in` can list with `input.actions_in` of 
 
 The game feeds actions from connected game controllers. Bindings are by button place, so one table
 serves every controller. A plugin action's `pad` names are its defaults until the player changes
-them. In a scripted launch there are no controllers, and the calls below give their empty answers.
+them. A scripted launch has no controllers. Then the calls in this section give their empty answers.
 
-- `input.controllers(seat)` lists the connected controllers of seat 0 or 1, or of every seat for -1.
-  Seat 1's are those whose `race_accelerate` is routed to another action.
-- `input.has_stick(action_id)` tells whether a stick or trigger bound to the action gives a reading:
-  `"<axis>+"` and `"<axis>-"` bindings, `"lefttrigger"` and `"righttrigger"`.
-  `input.stick(action_id, dead_zone)` gives that reading past the dead zone, -1 to 1. It takes the
-  one that moved furthest, and a trigger gives 0 to 1. It leaves out controllers whose action is
-  routed away to another seat.
-- `input.capturing()` is true while a Controls page waits for a button. Leave the input alone then.
+| Call | What it does |
+|---|---|
+| `input.controllers(seat)` | Lists the connected controllers of seat 0 or 1, or of every seat for -1. Seat 1's controllers are those whose `race_accelerate` is routed away. |
+| `input.has_stick(action_id)` | Tells whether a stick or trigger bound to the action gives a reading. These are the `"<axis>+"` and `"<axis>-"` bindings, `"lefttrigger"`, and `"righttrigger"`. |
+| `input.stick(action_id, dead_zone)` | Returns that reading past the dead zone, -1 to 1. A trigger gives 0 to 1. It takes the stick or trigger that moved furthest. It leaves out a controller whose action is routed away to another seat. |
+| `input.capturing()` | True while a Controls page waits for a button. Leave the input alone then. |
 
 ### Rumble
 
 `input.rumble(device, weak, strong, seconds)` and `input.stop_rumble(device)` drive the motors.
-`weak` is the high-frequency motor and `strong` the low one, each 0 to 1. Device -1 is the
-controller used last. Give the values that feel right on a PS4 controller. The game changes the
-values for a controller that has a `rumble` entry in `game/input/controllers.json`, so that it feels
-close to the PS4. Nothing happens while the Controls page's **Rumble** is off.
+These rules apply:
 
-The game rumbles seat 0's controllers when the player's car scrapes a wall, lands hard, skids, or
-drives fast on dirt or grass. A skid rumbles differently on road, dirt, ice, and grass. These rumbles
-are pulses of 0.1 seconds that the game starts again each tick, and a pulse replaces any rumble that
-a plugin started on the same controller. The game also rumbles at a crash, a landing in water, and
-the finish. Nothing rumbles in a replay, and the game skips a controller routed away to another
-seat.
+- `weak` is the high-frequency motor and `strong` the low one, each 0 to 1.
+- Device -1 is the controller used last.
+- Give the values that feel right on a PS4 controller. A controller with a `rumble` entry in
+  `game/input/controllers.json` gets changed values, so that it feels close to the PS4.
+- Nothing happens while the Controls page's **Rumble** is off.
+
+The game rumbles seat 0's controllers for these kinds (`Controllers.RUMBLE_KINDS`):
+
+| Kind | When |
+|---|---|
+| `wall` | The player's car scrapes a wall. |
+| `landing` | The car lands hard. |
+| `skid` | The car skids. It rumbles differently on road, dirt, ice, and grass. |
+| `ground` | The car drives fast on dirt or grass. |
+| `crash` | The car crashes. |
+| `water` | The car lands in water. |
+| `finish` | The car finishes. |
+
+The kinds `wall`, `landing`, `skid`, and `ground` are pulses of 0.1 seconds. The game starts them
+again each tick. A pulse replaces any
+rumble that a plugin started on the same controller. Nothing rumbles in a replay. The game skips a
+controller that is routed away to another seat.
 
 A plugin that adds a second player gives that player's controller the same rumbles with
-`input.set_car_rumble(device, car, off)`. `car` is the car the controller rumbles for, and -1 lets
-go. `off` lists the `Controllers.RUMBLE_KINDS` that it leaves out. Only one plugin holds a device's
-car rumble at a time. `ControlsMenu.rumble_sample(kind)` gives the sample that a Controls page plays
-for a kind, and `ControlsMenu.DEFAULT_SAMPLE` one for a kind without its own.
+`input.set_car_rumble(device, car, off)`. Its arguments and rules are these:
 
-`input.set_device_rumble(device, on)` switches one controller's rumble on or off over the Controls
-page's **Rumble**, and null gives the controller back to **Rumble**. Switching it off stops the
-rumble that plays. A plugin that adds a second player switches that player's controller with its own
-setting, and **Rumble** is then seat 0's. **Rumble** opens a page that switches all rumble, and
-each of the game's own kinds, on or off. A plugin's own rumbles follow only the switch for all.
+- `car` is the car that the controller rumbles for. -1 lets go.
+- `off` lists the kinds that the controller leaves out.
+- Only one plugin holds a device's car rumble at a time.
+
+`ControlsMenu.rumble_sample(kind)` returns the sample that a Controls page plays for a kind.
+`ControlsMenu.DEFAULT_SAMPLE` is the sample for a kind without its own.
+
+`input.set_device_rumble(device, on)` switches one controller's rumble on or off. It overrides the
+Controls page's **Rumble**. Null gives the controller back to **Rumble**. Switching the rumble off
+stops the rumble that plays. A plugin that adds a second player switches that player's controller with its own
+setting. **Rumble** then applies to seat 0.
+
+**Rumble** opens a page with a switch for all rumble and a switch for each kind. A plugin's own
+rumbles follow only the switch for all.
 
 ### Lights
 
-`input.set_light(device, color)` sets a controller's light for races and the car menus, and null
-gives the light back. Without a plugin's color, a light shows its player's car color in a race,
-which `input.car_light(car_id, paint)` returns. In the other menus and when the game closes, each
-light shows SDL's standard color for the controller's player slot (Godot cannot read the color from
-the pad).
+`input.set_light(device, color)` sets a controller's light for races and the car menus. Null gives
+the light back to the game.
+
+Without a plugin's color, the lights show these colors:
+
+| Where | Color |
+|---|---|
+| A race | The player's car color, which `input.car_light(car_id, paint)` returns |
+| The car menu, while it shows the player's car | That car's color |
+| The other menus, and the moment the game closes | SDL's standard color for the controller's player slot. Godot cannot read the color from the controller. |
 
 `set_light` and `set_device_rumble` keep their value for a controller that connects later.

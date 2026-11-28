@@ -43,15 +43,15 @@ static var current: ViewRegistry
 ## The entries: name -> its class, what its Callable gets, what it is;
 ## race_view: the first argument is the race view, indexed: an index follows.
 const ENTRIES := {
-	"sky_view": {"base": "SkyView", "race_view": true, "args": "view: RaceViewApi", "doc": "the horizon and clouds (skybox_op)"},
-	"hud": {"base": "Hud", "race_view": true, "args": "view: RaceViewApi", "doc": "the race's 2D overlay: dashboard picture, timer, texts, cracks, water, explosion"},
-	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "the cockpit's dashboard picture and the 3D view's rows it leaves (null: none); set_dashboard_base makes it a subclass"},
-	"track_scenery": {"base": "TrackScenery", "race_view": true, "args": "view: RaceViewApi", "doc": "the track's shapes placed in the scene (the whole track drawing)"},
-	"car_view": {"base": "CarView", "race_view": true, "indexed": true, "args": "view: RaceViewApi, index: int", "doc": "a race car's drawing (0 the player, 1 the opponent), placed at its interpolated pose each frame"},
-	"debris_view": {"base": "DebrisView", "race_view": true, "args": "view: RaceViewApi", "doc": "the pieces of a crashed car or a hit sign"},
-	"track_mesh": {"base": "TrackMesh", "args": "data: StuntsData", "doc": "the track shapes' meshes and materials"},
-	"shape_mesh": {"base": "ShapeMesh", "args": "data: StuntsData", "doc": "the cars' and crash pieces' meshes and materials, and the colours"},
-	"lighting": {"base": "RaceLighting", "race_view": true, "args": "view: RaceViewApi", "doc": "the 3D scene's environment, lights and the default drawings' materials"},
+	"sky_view": {"base": "SkyView", "race_view": true, "args": "view: RaceViewApi", "doc": "The horizon and the clouds (the original's skybox_op)."},
+	"hud": {"base": "Hud", "race_view": true, "args": "view: RaceViewApi", "doc": "The race's 2D overlay: the dashboard picture, the timer, texts, windscreen cracks, sinking water, and explosions."},
+	"dashboard": {"base": "Dashboard", "args": "car_dir: String, car_id: String, car: CarData", "doc": "The cockpit's dashboard picture, and the rows of the 3D view that it leaves open. `make` may return null for no dashboard. views.set_dashboard_base makes the game's dashboard a subclass of the plugin's."},
+	"track_scenery": {"base": "TrackScenery", "race_view": true, "args": "view: RaceViewApi", "doc": "The track's shapes placed in the scene: the whole track drawing."},
+	"car_view": {"base": "CarView", "race_view": true, "indexed": true, "args": "view: RaceViewApi, index: int", "doc": "A race car's drawing (`index` 0 the player, 1 the opponent), placed at its interpolated pose each frame."},
+	"debris_view": {"base": "DebrisView", "race_view": true, "args": "view: RaceViewApi", "doc": "The pieces of a crashed car or a hit sign."},
+	"track_mesh": {"base": "TrackMesh", "args": "data: StuntsData", "doc": "The track shapes' meshes and materials."},
+	"shape_mesh": {"base": "ShapeMesh", "args": "data: StuntsData", "doc": "The meshes and materials of the cars and the crash pieces, and the colours."},
+	"lighting": {"base": "RaceLighting", "race_view": true, "args": "view: RaceViewApi", "doc": "The 3D scene's environment, lights, and the default drawings' materials."},
 }
 const _NONE := []
 

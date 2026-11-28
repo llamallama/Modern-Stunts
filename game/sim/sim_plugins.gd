@@ -8,14 +8,14 @@ const SimApi := preload("res://modding/api/sim_api.gd")
 
 ## Event kinds and their keys besides kind, car, tick.
 const EVENTS := {
-	"crash": "crash_kind (1 hit, 2 water, 5 a hard hit), why, speed (speed2 at the crash: the impact speed)",
-	"finish": "frame (the finish time in ticks, the player's with the penalty)",
+	"crash": "crash_kind (1 a hit, 2 water, 5 a hard hit that stops the car), why, speed (speed2 at the crash: the impact speed)",
+	"finish": "frame (the finish time in ticks, with the penalty for a player's car)",
 	"wall": "wheel, speed (speed2)",
-	"landing": "wheel, fall (car_rc1 before it ends; above 0xFA the original's landing sound)",
-	"opponent_near": "shown (bool), side (state.field_45E: 1 or 2, 0 hidden)",
+	"landing": "wheel, fall (the wheel's fall before it ended, which plays the original's landing sound above 0xFA)",
+	"opponent_near": "shown (bool), side (1 or 2, or 0 when hidden, as the original's state.field_45E)",
 	"penalty": "added (ticks), total",
-	"piece": "piece (TrackGuide.piece_now, the path piece entered), from",
-	"contact": "source (\"entity\" or \"attachment\"), source_kind, source_id, owner (the attachment's car, an entity's owner; 0 or 1, absent for none)",
+	"piece": "piece (the path piece entered, TrackGuide.piece_now), from",
+	"contact": "source (\"entity\" or \"attachment\"), source_kind, source_id, owner (0 or 1, the attachment's car or the entity's owner, left out for none)",
 	"damage": "amount, total (CarSim.damage), source, source_kind, source_id",
 }
 

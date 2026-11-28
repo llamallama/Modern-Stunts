@@ -1,47 +1,204 @@
 # Stunts Improved
 
-Stunts Improved is a faithful reimplementation in Godot 4.7 of Stunts, the 1990 racing game by Distinctive Software and Broderbund. The physics, opponents, menus, track editor and sound are ported routine by routine from the original's disassembly, so races and replays play out exactly as in DOS. It loads the original's files from a folder you supply and bundles no game data.
+Stunts Improved is a faithful remake of Stunts, the 1990 racing game by Distinctive Software and Broderbund. It runs on Godot 4.7. The physics, opponents, menus, track editor, and sound are ported routine by routine from the original's machine code. Races and replays play out exactly as in DOS.
+
+The game bundles no game data. It loads the original's files from a folder you supply.
 
 ## What it adds
 
-- **Full resolution.** The game draws at the window's resolution with no pixelation and no detail levels. Cars follow Chocolate Stunts' drawing rules.
-- **Sharper pictures.** Menu backgrounds, opponent portraits and horizons are Chocolate Stunts' AI-upscaled versions. The horizon stays in view at any tilt.
-- **Live sound card switch.** You can swap AdLib and MT-32 in the Options menu while the game runs. AdLib is an emulated YM3812, and MT-32 is Munt with your own ROMs.
-- **Game controllers.** PS4, PS5, Xbox, Switch Pro, Switch 2 Pro, Joy-Con, Steam Deck, Stadia, Luna and NVIDIA Shield controllers work without setup, and others work as a plain controller. They rumble at walls, hard landings, skids and crashes. Switch and Joy-Con rumble is adjusted to feel closer to a PS4 controller. A PlayStation controller's light shows your car's colour in races and on the car menu.
-- **Rebindable controls.** Every action, plugin actions included, can take new keys and controller buttons. Options has a Controls page for each player that shows both side by side.
-- **Full screen toggle.** F11 or the Graphics page under Options switches between full screen and a window. F11 can be rebound.
-- **FPS counter.** The Graphics page can show the frames per second in the top left corner, in races and in the menus.
-- **Saved settings.** Music, sound, sound card, window mode, the FPS counter and bindings stay as you left them. The game saves them in `user://settings.cfg`.
-- **No 32-car limit.** Custom cars in 3SH or H3D format from `cars/` appear in the car menu after the original's.
-- **Plugins.** A plugin can add menus, views, cameras, sounds, cars, physics hooks and track pieces. You switch each plugin on or off on the Plugins page under Options while the game runs. A track that uses plugins gets a `.TRX` file beside it, and a replay gets an `.RPX` file, so the original can still open both. A replay made with other plugins asks to switch them and play. The game ships with eleven plugins, and only Wide dashboard is on by default:
-  - **Wide dashboard** fills the window's sides beside the cockpit. You switch it in the in-race Display Options.
-  - **Minimap** draws a small map of the track in a corner of the race: your car and the opponent. After a spin, a crash or a wrong turn, it flashes the next stretch of road to reach. Its settings pick the corner, the size, whether the map turns with the car and whether it shows that stretch at all. It stays hidden in replays.
-  - **Boost** fills a meter every time you do a stunt, and a respawn takes back what you earned after the place it returns you to. Shift or Cross spends the meter, and the view shakes and blurs while the controller rumbles.
-  - **Analog controls** makes the wheel follow the stick, and lets the triggers press the accelerator and the brake part of the way. Its settings have one switch for the steering and one for the pedals.
-  - **Split screen** lets you race a friend side by side, on I J K L or a second controller. Pick Player 2 on the opponent menu. Each player can switch each kind of rumble on or off on the Controls page.
-  - **Quiet intro** silences the stuck high note in the title song on the MT-32.
-  - **Jukebox** plays your own MP3 and Ogg files. A file in `menus/` named `title`, `menu`, `victory` or `gameover` replaces that song. The files in `radio/` play in races, in name order or shuffled, and N and B or the right stick change the track. Its settings have one volume for the menu songs and one for the radio. Both folders are in `plugin_data/jukebox/` in the game's user folder: `~/.local/share/Stunts Improved/` on Linux, `%APPDATA%\Stunts Improved\` on Windows and `~/Library/Application Support/Stunts Improved/` on macOS.
-  - **Path indicator** marks the next road tile you need to reach after a spin, a crash or a wrong turn. The tile glows under a small arrow until you get there. Its settings can turn the arrow off and keep a faint glow on that tile all the time. It stays hidden in replays.
-  - **Chase cameras** gives you two cameras that trail behind the car while you drive: near and medium. They take the place of the tracking and chase cameras. They swing out in turns and drop back as you speed up. C goes through them, F2 picks near and F3 picks medium. They start without the dashboard, as does the TV camera, and D switches it for each camera. The cockpit keeps its own dashboard setting. Replays keep the original cameras. Both players can use them in split screen.
-  - **Shadows** casts hard shadows from a fixed sun onto the track, the cars and the grass, and onto the car menu's turntable. Shadowed parts take the game's own darker colours.
-  - **Respawn** puts you back on the road when you are lost. Tab or Triangle moves your car back to the last road tile you reached and stops it there. Before a jump, loop or corkscrew, your car goes 3 tiles further back, so it has room to speed up. Player 2 uses H or their own Triangle. Your car goes back on the road 3 seconds after a crash. The computer opponent's car does too. Respawn works for both players in split screen.
+### Pictures
+
+- The game draws at the window's resolution, with no pixelation and no detail levels.
+- Cars follow Chocolate Stunts' drawing rules.
+- Menu backgrounds, opponent portraits, and horizons are Chocolate Stunts' AI-upscaled versions.
+- The horizon stays in view at any tilt.
+
+### Sound
+
+AdLib sound comes from an emulated YM3812 chip. MT-32 sound comes from Munt, with your own ROMs. You can swap the two in the **Options** menu while the game runs.
+
+### Game controllers
+
+These controllers work without setup:
+
+- PlayStation 4 and PlayStation 5
+- Xbox 360, Xbox One, Xbox Series, and Xbox Elite
+- Switch Pro, Switch 2 Pro, and Joy-Con
+- Steam Deck, Stadia, Amazon Luna, and NVIDIA Shield
+
+Other controllers work as a plain controller.
+
+A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. Switch and Joy-Con rumble is adjusted to feel like a PS4 controller's rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
+
+### Controls you can change
+
+You can bind every action to new keys and controller buttons, plugin actions included. **Options** has a **Controls** page for each player, with keys and buttons side by side.
+
+### Window and frame counter
+
+| Setting | Where |
+|---|---|
+| Full screen or window | F11, or the **Graphics** page under **Options**. You can rebind F11. |
+| Frames per second, in the top left corner | The **Graphics** page under **Options**. The counter shows in races and in the menus. |
+
+### Saved settings
+
+The game keeps these settings between launches, in `user://settings.cfg`:
+
+- music and sound effects
+- the sound card
+- the window mode and size
+- the frame counter
+- your bindings, rumble, and lights
+- which plugins are on, and their settings
+
+### Custom cars
+
+The original has a limit of 32 cars. Stunts Improved adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root.
+
+### Plugins
+
+A plugin can add menus, views, cameras, sounds, cars, physics hooks, and track pieces. The **Plugins** page under **Options** switches each plugin on or off while the game runs.
+
+A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugins gets an `.RPX` file. The original can still open both. When a replay needs other plugins, the game offers to switch them and play.
+
+## Shipped plugins
+
+The game ships with eleven plugins. Only Wide dashboard is on by default.
+
+### Wide dashboard
+
+Wide dashboard fills the window's sides beside the cockpit dashboard. The in-race **Display Options** pick how it fills them, or turn it off.
+
+### Minimap
+
+Minimap draws a small map of the track in a corner of the race, with your car and the opponent. After a spin, a crash, or a wrong turn, the map flashes the next stretch of road to reach. The map stays hidden in replays.
+
+Its settings pick the corner, the size, and whether the map turns with the car. They can also hide the opponent or the flashing stretch.
+
+### Boost
+
+Every stunt fills a boost meter. Hold the boost key to spend it. While you boost, the view shakes and blurs, and the controller rumbles.
+
+A respawn takes back what you earned after the place it returns you to. The settings pick the boost's strength, the meter's length, and the reward per stunt.
+
+### Analog controls
+
+With Analog controls, the wheel follows the stick. The triggers press the accelerator and the brake part of the way. The settings switch the steering and the pedals separately, and set each player's dead zones.
+
+### Split screen
+
+Split screen lets you race a friend side by side. Pick **Player 2** on the opponent menu. Player 2 drives with the keys in [Plugin keys](#plugin-keys) or with a second controller. A setting picks Player 2's gears. Each player can switch each kind of rumble on the **Controls** page.
+
+### Quiet intro
+
+Quiet intro silences the stuck high note in the title song on the MT-32.
+
+### Jukebox
+
+Jukebox plays your own MP3 and Ogg files. It uses two folders in `plugin_data/jukebox/` in the game's user folder:
+
+| Folder | What it holds |
+|---|---|
+| `menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
+| `radio/` | Songs for races, played in name order or shuffled. |
+
+The settings set the menu songs' volume, the radio's volume, and the radio's order.
+
+The game's user folder is in a different place on each system:
+
+| System | User folder |
+|---|---|
+| Linux | `~/.local/share/Stunts Improved/` |
+| Windows | `%APPDATA%\Stunts Improved\` |
+| macOS | `~/Library/Application Support/Stunts Improved/` |
+
+### Path indicator
+
+After a spin, a crash, or a wrong turn, Path indicator marks the next road tile you need to reach. The tile glows under a small arrow until you get there. The mark stays hidden in replays.
+
+The settings can turn the arrow off. They can also keep a faint glow on that tile all the time.
+
+### Chase cameras
+
+Chase cameras gives you two cameras that trail behind the car: near and medium. They take the place of the tracking and chase cameras. They swing out in turns and drop back as you speed up.
+
+C goes through the cameras. F2 picks near, and F3 picks medium. The chase cameras and the TV camera start without the dashboard, and D switches it for each camera. The cockpit keeps its own dashboard setting. Replays keep the original cameras. Both players can use the chase cameras in split screen.
+
+### Shadows
+
+Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours.
+
+### Respawn
+
+Respawn puts you back on the road when you are lost. The respawn key moves your car back to the last road tile you reached and stops it there. Before a jump, a loop, or a corkscrew, your car goes 3 tiles further back, so it has room to speed up.
+
+Three seconds after a crash, your car goes back on the road, 3 road pieces back. The computer opponent's car does too. Respawn works for both players in split screen.
+
+### Plugin keys
+
+The **Controller** column names buttons as on a PlayStation controller, as [Controls](#controls) explains. Player 2 uses their own controller.
+
+| Plugin | Action | Player 1 | Player 2 | Controller |
+|---|---|---|---|---|
+| Boost | Boost | Shift | M | Cross |
+| Respawn | Respawn | Tab | H | Triangle |
+| Jukebox | Next and previous radio song | N and B | | Right stick right and left |
+| Split screen | Drive | | I, J, K, and L | R2, L2, and left stick |
+| Split screen | Shift up and down | | U and O | R1 and L1 |
+| Split screen | Next camera | | P | Circle |
+| Split screen | Dashboard | | ; | Share or Create |
+| Split screen | Follow the other car | | ' | R3 |
 
 ## Run
 
-You build the game yourself, as `docs/development.md` describes. Put the original's files in `stunts/` beside the executable and launch it, or name their folder:
+You build the game yourself, as [docs/development.md](docs/development.md) describes.
+
+### Game files
+
+Put the original's files in `stunts/` beside the executable, and launch it. To use another folder, name it:
 
 ```sh
-./build/linux/stunts -- --data-dir=/path/to/stunts --window=1920x1440
+./build/linux/stunts -- --data-dir=/path/to/stunts
 ```
 
-On Windows, keep the `.dll` file beside `stunts.exe`. Without it the game has no AdLib or MT-32 sound and runs slower. The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. Add `--sound=mt` for the MT-32. Munt needs the ROMs in `roms/`, either in the project root or beside the executable or the `.AppImage` file. Plugins go in `plugins/` beside the executable or in `user://plugins/`. A plugin is a program with the same access to your files as the game, so install only plugins you trust. The Plugins page lists a damaged plugin or archive with the reason, and the game does not load it. `docs/flags.md` lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. [docs/flags.md](docs/flags.md) lists every flag.
 
-The controls are the original's. The arrow keys drive, and C cycles the camera.
+### Native library
+
+Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. Without it, the game has no AdLib or MT-32 sound and runs slower.
+
+### MT-32
+
+Add `--sound=mt` for the MT-32. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file, or in the project root.
+
+### Plugin folders
+
+Plugins go in `plugins/` beside the executable or in `user://plugins/`. A plugin from these folders starts switched off.
+
+A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
+
+### Controls
+
+The controls are the original's. You can change them on the **Controls** pages.
+
+The tables on this page name controller buttons as on a PlayStation controller. Other controllers use the button in the same place. The **Controls** pages show each button's own name.
+
+| Action | Keyboard | Controller |
+|---|---|---|
+| Accelerate and brake | Up and Down | R2 and L2 |
+| Steer | Left and Right | Left stick |
+| Shift up and down | Space and Enter | R1 and L1 |
+| End the drive | Esc | Options |
+| Next camera | C | Circle |
+| Pick a camera | F1 to F4 | |
+| Dashboard on or off | D | Share or Create |
+| Follow the opponent | T | R3 |
 
 ## Writing plugins and working on the game
 
-`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from the guide in `docs/plugins/` and the small example plugins in `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
+[docs/development.md](docs/development.md) covers building, debugging, and the regression checks. To write your own plugin, start from the guide in `docs/plugins/` and the small example plugins in `docs/plugin_examples/`. [PROGRESS.md](PROGRESS.md) lists every feature, and [docs/formats.md](docs/formats.md) describes the file formats.
 
 ## Credits
 
-The sharper menu backgrounds, opponent portraits and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102, and so does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
+The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.

@@ -20,7 +20,7 @@ func human_opponent() -> bool:
 	return view.race.opponent != null and view.race.opponent.human
 
 
-## Puts the picture in `parent`, sharing the window; false for no parent, or
+## Puts the picture in `parent`, sharing the window. False for no parent, or
 ## a picture that has a place already.
 func put_in(parent: Node) -> bool:
 	var view := _view()
@@ -33,8 +33,8 @@ func put_in(parent: Node) -> bool:
 	return true
 
 
-## A RaceViewApi from the opponent's car in `parent`; `keys`: actions to c, d,
-## t, 1-4. Null for a bad key; on a seat view or with no opponent (no warning).
+## A RaceViewApi from the opponent's car in `parent`. `keys` maps actions to
+## c, d, t, 1-4. Null for a bad key. Silent null on a seat view or no opponent.
 func add_seat_view(parent: Node, keys: Dictionary) -> RefCounted:
 	var view := _view()
 	if _off("add_seat_view") or view == null:
@@ -67,7 +67,7 @@ func set_shares_window(on: bool) -> bool:
 
 
 ## The camera: {mode (0 to 3), plugin_camera (its id, "" for none),
-## dashboard}; empty before the race is made (no warning).
+## dashboard}. Empty before the race is made (no warning).
 func camera() -> Dictionary:
 	var view := _view()
 	if _off("camera") or view == null or view.rig == null:
@@ -77,7 +77,7 @@ func camera() -> Dictionary:
 
 
 ## The camera set from camera()'s keys, a missing plugin camera giving way
-## to `mode`. False for a bad mode; before the race is made (no warning).
+## to `mode`. False for a bad mode, and with no warning before the race.
 func set_camera(camera: Dictionary) -> bool:
 	var view := _view()
 	if _off("set_camera") or view == null or view.rig == null:

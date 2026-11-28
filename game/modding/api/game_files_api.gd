@@ -1,6 +1,6 @@
 extends "api_group.gd"
 ## The entry object's `game_files`: the game's files from the player's Stunts
-## folder, with the plugin's versions above them; switch-off removes those.
+## folder, with the plugin's versions above them. Switch-off removes those.
 
 ## The chunks of a car's RES file that copy_car's texts set.
 const _CAR_TEXTS := {"name": "gnam", "short_name": "gsna", "text": "edes"}
@@ -14,7 +14,7 @@ func _init(record: PluginRecord) -> void:
 	super(record, "game_files")
 
 
-## Game file `name` (such as "CARNEWC.RES") above the original's; false for a
+## Game file `name` (such as "CARNEWC.RES") above the original's. False for a
 ## bad name.
 func add_file(name: String, bytes: PackedByteArray) -> bool:
 	if _off("add_file") or _bad_name("add_file", name):
@@ -24,7 +24,7 @@ func add_file(name: String, bytes: PackedByteArray) -> bool:
 
 
 ## Chunk `chunk` (four characters, such as "edes") of resource file `name`,
-## above the original's; false for a bad name or chunk.
+## above the original's. False for a bad name or chunk.
 func add_chunk(name: String, chunk: String, bytes: PackedByteArray) -> bool:
 	if _off("add_chunk") or _bad_name("add_chunk", name):
 		return false
@@ -34,7 +34,7 @@ func add_chunk(name: String, chunk: String, bytes: PackedByteArray) -> bool:
 	return true
 
 
-## Game file `name` as the layers give it; empty for a bad name, and when no
+## Game file `name` as the layers give it. Empty for a bad name, and when no
 ## layer has it (no warning).
 func read_bytes(name: String) -> PackedByteArray:
 	if _off("read_bytes") or _bad_name("read_bytes", name):
@@ -42,7 +42,7 @@ func read_bytes(name: String) -> PackedByteArray:
 	return GameFiles.bytes(_path(name))
 
 
-## Resource file `name` with its chunks; null for a bad name or a file that
+## Resource file `name` with its chunks. Null for a bad name or a file that
 ## does not parse, and when no layer has it (no warning).
 func load_res(name: String) -> ResFile:
 	if _off("load_res") or _bad_name("load_res", name) or not GameFiles.exists(_path(name)):
@@ -54,7 +54,7 @@ func load_res(name: String) -> ResFile:
 	return res
 
 
-## Every car: {id, name, short_name, source ("game", "cars" or "plugin"),
+## Every car: {id, name, short_name, source ("game", "cars", or "plugin"),
 ## plugin (the adding plugin's id, else "")}.
 func cars() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -72,8 +72,8 @@ func cars() -> Array[Dictionary]:
 	return out
 
 
-## New car `car_id` from `from_car_id`'s files, `texts` setting its names;
-## false for a bad or taken id, or a missing source.
+## New car `car_id` from `from_car_id`'s files. `texts` sets its name,
+## short_name, and text. False for a bad or taken id, or a missing source.
 func copy_car(car_id: String, from_car_id: String, texts := {}) -> bool:
 	if _off("copy_car"):
 		return false
@@ -104,8 +104,8 @@ func copy_car(car_id: String, from_car_id: String, texts := {}) -> bool:
 	return true
 
 
-## Car `car_id`'s materials `map` (old -> new) on `part` in paint job `paint`;
-## the primitives changed, -1 for an unknown car or part.
+## Recolors `map` (old -> new) on car `car_id`'s `part` in paint job `paint`
+## (-1 all). The number of primitives changed. -1 for an unknown car or part.
 func recolor_car(car_id: String, map: Dictionary, part := "paint", paint := -1) -> int:
 	if _off("recolor_car"):
 		return -1
@@ -130,7 +130,7 @@ func recolor_car(car_id: String, map: Dictionary, part := "paint", paint := -1) 
 	return changed
 
 
-## New material colors; the first new material number, -1 for an empty array
+## New material colors. The first new material number, -1 for an empty array
 ## or when the numbers are used up.
 func add_colors(colors: Array[Color]) -> int:
 	if _off("add_colors"):

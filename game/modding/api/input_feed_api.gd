@@ -1,14 +1,14 @@
 extends "api_group.gd"
-## The feed that _input_frame passes: a device's holds, presses and pointer
-## moves, owned by its plugin; it does nothing once its call returns.
+## The feed that _input_frame passes: a device's holds, presses, and pointer
+## moves, owned by its plugin. It does nothing once its call returns.
 
 
 func _init(record: PluginRecord) -> void:
 	super(record, "feed")
 
 
-## Holds action `action_id` for source `source` until let go; false for an
-## unknown action.
+## Holds (`on`) or lets go of action `action_id` for source `source`. False
+## for an unknown action.
 func set_held(source: String, action_id: String, on: bool) -> bool:
 	if _off("set_held"):
 		return false
@@ -18,7 +18,7 @@ func set_held(source: String, action_id: String, on: bool) -> bool:
 	return true
 
 
-## Presses action `action_id` once; false for an unknown action.
+## Presses action `action_id` once. False for an unknown action.
 func press(action_id: String) -> bool:
 	if _off("press"):
 		return false

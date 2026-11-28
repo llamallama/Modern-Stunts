@@ -9,7 +9,7 @@ func data_of(car: int) -> Dictionary:
 	return sim_car.data_of(_plugin_id) if sim_car != null else {}
 
 
-## A new entity of `kind_id` at `pos`, valid this tick; empty for an unknown
+## A new entity of `kind_id` at `pos`, valid this tick. Empty for an unknown
 ## kind.
 func spawn(kind_id: String, pos: Vector3i, vel := Vector3i.ZERO, extra := {}, owner_car := -1) -> Dictionary:
 	var race := _race()
@@ -21,14 +21,14 @@ func spawn(kind_id: String, pos: Vector3i, vel := Vector3i.ZERO, extra := {}, ow
 	return race.plugins.spawn(race, kind_id, pos, vel, extra, _car(owner_car))
 
 
-## Takes entity `entity_id` off the track; false when it is gone (no warning).
+## Takes entity `entity_id` off the track. False when it is gone (no warning).
 func despawn(entity_id: int) -> bool:
 	var race := _race()
 	return race != null and race.plugins != null and race.plugins.remove_entity(race, entity_id)
 
 
 ## A new attachment of `kind_id` on car `car` until the race resets or
-## detach; empty for an unknown kind.
+## detach. Empty for an unknown kind.
 func attach(car: int, kind_id: String, extra := {}) -> Dictionary:
 	var sim_car := _car(car)
 	if sim_car == null or sim_car.plugins == null:
@@ -39,7 +39,7 @@ func attach(car: int, kind_id: String, extra := {}) -> Dictionary:
 	return sim_car.plugins.attach(sim_car, kind_id, extra)
 
 
-## Takes attachment `attachment_id` off its car; false when it is gone (no
+## Takes attachment `attachment_id` off its car. False when it is gone (no
 ## warning).
 func detach(attachment_id: int) -> bool:
 	var race := _race()
@@ -51,15 +51,15 @@ func detach(attachment_id: int) -> bool:
 	return false
 
 
-## Car `car` back at rest at `point`, its crash undone; false once it has
+## Car `car` back at rest at `point`, its crash undone. False once it has
 ## finished or the race is over (no warning).
 func respawn(car: int, point: Dictionary) -> bool:
 	var sim_car := _car(car)
 	return sim_car != null and _race().respawn(sim_car, point)
 
 
-## Car `car`'s grip, engine power, or brakes times `scale` / 256 for `ticks`
-## racing ticks (0: lasting).
+## Car `car`'s grip times `scale` / 256 for `ticks` racing ticks, or lasting
+## for 0. False for no car.
 func set_grip(car: int, scale: int, ticks := 0) -> bool:
 	var sim_car := _car(car)
 	if sim_car != null:
@@ -67,6 +67,7 @@ func set_grip(car: int, scale: int, ticks := 0) -> bool:
 	return sim_car != null
 
 
+## Car `car`'s engine power times `scale` / 256, timed as set_grip.
 func set_power(car: int, scale: int, ticks := 0) -> bool:
 	var sim_car := _car(car)
 	if sim_car != null:
@@ -74,6 +75,7 @@ func set_power(car: int, scale: int, ticks := 0) -> bool:
 	return sim_car != null
 
 
+## Car `car`'s brakes times `scale` / 256, timed as set_grip.
 func set_brakes(car: int, scale: int, ticks := 0) -> bool:
 	var sim_car := _car(car)
 	if sim_car != null:
@@ -81,7 +83,7 @@ func set_brakes(car: int, scale: int, ticks := 0) -> bool:
 	return sim_car != null
 
 
-## Car `car`'s gearbox automatic or manual, until the race resets; false
+## Car `car`'s gearbox automatic or manual, until the race resets. False
 ## outside sim_reset.
 func set_automatic(car: int, on: bool) -> bool:
 	if not _in_reset("set_automatic"):
@@ -95,7 +97,7 @@ func set_automatic(car: int, on: bool) -> bool:
 
 
 ## Car `car` waits after a crash for a respawn, holding the race's end,
-## until the race resets; false outside sim_reset.
+## until the race resets. False outside sim_reset.
 func set_respawns(car: int, on: bool) -> bool:
 	if not _in_reset("set_respawns"):
 		return false

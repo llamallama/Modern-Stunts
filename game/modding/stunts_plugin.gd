@@ -1,7 +1,7 @@
 class_name StuntsPlugin
 extends RefCounted
 ## The base of every plugin's entry script: a plain object made each time the
-## plugin is switched on, no node of its own (guide: docs/plugins/; hooks.md).
+## plugin is switched on, with no node of its own (docs/plugins/ and hooks.md).
 
 const FilesApi := preload("api/files_api.gd")
 const SettingsApi := preload("api/settings_api.gd")
@@ -55,7 +55,7 @@ var race: RaceApi:
 	set(_value):
 		_keep_group("race")
 
-## The owner record the host gives at switch-on; release() ends the plugin.
+## The owner record the host gives at switch-on. Release() ends the plugin.
 var _record: PluginRecord
 var _api_groups := {}
 
@@ -75,7 +75,7 @@ func own_id() -> String:
 	return _record.info.id if _record != null else ""
 
 
-## Takes this plugin out; the Plugins page shows `why`.
+## Takes this plugin out. The Plugins page shows `why`.
 func fail(why: String) -> void:
 	if _switched_off("fail"):
 		return
@@ -87,10 +87,12 @@ func log_info(text: String) -> void:
 	print(_tagged(text))
 
 
+## Writes `text` to the log as a warning, after "[<id>] ".
 func log_warning(text: String) -> void:
 	push_warning(_tagged(text))
 
 
+## Writes `text` to the log as an error, after "[<id>] ".
 func log_error(text: String) -> void:
 	push_error(_tagged(text))
 
@@ -109,7 +111,7 @@ func has_plugin(plugin_id: String, version := "") -> bool:
 	return _record.host.running(plugin_id, version)
 
 
-## Publishes `object` as service `service_id`; false when the id is taken.
+## Publishes `object` as service `service_id`. False when the id is taken.
 func provide(service_id: String, object: Object) -> bool:
 	if _switched_off("provide"):
 		return false
@@ -118,7 +120,7 @@ func provide(service_id: String, object: Object) -> bool:
 	return true
 
 
-## Another plugin's service `service_id`; null when none provides it (no
+## Another plugin's service `service_id`. Null when none provides it (no
 ## warning).
 func service(service_id: String) -> Object:
 	if _switched_off("service"):
@@ -126,8 +128,8 @@ func service(service_id: String) -> Object:
 	return _record.host.service(service_id)
 
 
-## Joins hook `hook_name` ("race_frame") at `order`, or moves a hook method.
-## False for no hook, a repeat, or a race hook or sim_event in a race.
+## Joins hook `hook_name` at `order`, or reorders the plugin's hook method.
+## False for an unknown hook, a repeat, or a race hook or sim_event in a race.
 func add_hook(hook_name: String, fn: Callable, order: int) -> bool:
 	if _switched_off("add_hook"):
 		return false
@@ -142,7 +144,7 @@ func add_hook(hook_name: String, fn: Callable, order: int) -> bool:
 	return host.add_hook(hook_name, fn, order, own_id())
 
 
-## Leaves hook `hook_name`; false when `fn` had not joined it, or for a race
+## Leaves hook `hook_name`. False when `fn` had not joined it, or for a race
 ## hook or sim_event during a race.
 func remove_hook(hook_name: String, fn: Callable) -> bool:
 	if _switched_off("remove_hook"):
@@ -170,7 +172,7 @@ func _keep_group(group_name: String) -> void:
 
 
 ## True, with a warning, when a call comes after switch-off or a failure, from
-## a timer or signal left behind; such a call does nothing.
+## a timer or signal left behind. Such a call does nothing.
 func _switched_off(call_name: String) -> bool:
 	if _record != null and _record.live():
 		return false

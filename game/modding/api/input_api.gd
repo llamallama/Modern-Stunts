@@ -1,6 +1,6 @@
 extends "api_group.gd"
 ## The entry object's `input`: actions, tick values, routes, the Controls
-## label and the controllers; switch-off removes them and stops its rumble.
+## label, and the controllers. Switch-off removes them and stops its rumble.
 
 ## The keys of an action's spec that input.md lists.
 const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]
@@ -15,7 +15,7 @@ func _init(record: PluginRecord) -> void:
 	super(record, "input")
 
 
-## Action `action_id` (spec keys in input.md); false for an empty or taken id,
+## Action `action_id` (spec keys in input.md). False for an empty or taken id,
 ## or when the plugin bits are used up.
 func add_action(action_id: String, spec := {}) -> bool:
 	if _off("add_action"):
@@ -31,7 +31,7 @@ func add_action(action_id: String, spec := {}) -> bool:
 	return _router().add_action(action_id, entry)
 
 
-## Action `action_id`'s spec (input.md); empty for an unknown action (no
+## Action `action_id`'s spec (input.md). Empty for an unknown action (no
 ## warning).
 func spec_of(action_id: String) -> Dictionary:
 	if _off("spec_of") or not _router().has_action(action_id):
@@ -44,7 +44,7 @@ func spec_of(action_id: String) -> Dictionary:
 	return spec.duplicate(true)
 
 
-## The actions of `group` (input-actions.md) in order; every action for "".
+## The actions of `group` (input-actions.md) in order. Every action for "".
 func actions_in(group: String) -> PackedStringArray:
 	if _off("actions_in"):
 		return PackedStringArray()
@@ -67,7 +67,7 @@ func held(action_id: String) -> bool:
 	return _router().held(action_id)
 
 
-## A `width`-bit number (1 to 32) recorded each race tick; false for an empty
+## A `width`-bit number (1 to 32) recorded each race tick. False for an empty
 ## or taken id, a bad width, or when the plugin bits are used up.
 func add_tick_value(value_id: String, width: int) -> bool:
 	if _off("add_tick_value"):
@@ -83,8 +83,8 @@ func add_tick_value(value_id: String, width: int) -> bool:
 	return _router().add_tick_value(value_id, width, _id())
 
 
-## The plugin's tick value for the ticks from now on, masked to its width;
-## false when the plugin has no such value.
+## The plugin's tick value for the ticks from now on, masked to its width.
+## False when the plugin has no such value.
 func set_tick_value(value_id: String, value: int) -> bool:
 	if _off("set_tick_value"):
 		return false
@@ -94,7 +94,7 @@ func set_tick_value(value_id: String, value: int) -> bool:
 	return true
 
 
-## Names seat 0 on the Controls pages; "" gives back the default. False
+## Names seat 0 on the Controls pages. "" gives back the default. False
 ## while another plugin has it.
 func set_controls_label(label: String) -> bool:
 	if _off("set_controls_label"):
@@ -114,7 +114,7 @@ func bindings() -> PlayerBindings:
 
 
 ## Source `source` gives `map`'s actions ("" none) and lets go of what it
-## held; {} undoes it. False for the keyboard, or another plugin's route.
+## held. {} undoes it. False for the keyboard, or another plugin's route.
 func set_route(source: String, map: Dictionary) -> bool:
 	if _off("set_route"):
 		return false
@@ -142,8 +142,8 @@ func controllers(seat := -1) -> Array[int]:
 	return out
 
 
-## Rumble on controller `device` (-1 the one used last), 0 to 1 per motor;
-## false when there is no such controller (no warning).
+## Rumble on controller `device` (-1 the one used last), 0 to 1 per motor.
+## False when there is no such controller (no warning).
 func rumble(device: int, weak: float, strong: float, seconds: float) -> bool:
 	if _off("rumble") or _pads() == null:
 		return false
@@ -157,7 +157,7 @@ func rumble(device: int, weak: float, strong: float, seconds: float) -> bool:
 	return true
 
 
-## Stops all rumble on `device`, -1 as rumble's; false as rumble.
+## Stops all rumble on `device`, -1 as rumble's. False as rumble.
 func stop_rumble(device: int) -> bool:
 	if _off("stop_rumble") or _pads() == null:
 		return false
@@ -171,7 +171,7 @@ func has_stick(action_id: String) -> bool:
 	return _pads().stick(action_id, 0.0)[0]
 
 
-## That reading past `dead_zone`, -1 to 1; 0.0 when has_stick is false (no
+## That reading past `dead_zone`, -1 to 1. 0.0 when has_stick is false (no
 ## warning).
 func stick(action_id: String, dead_zone: float) -> float:
 	if _off("stick") or _pads() == null:
@@ -179,26 +179,24 @@ func stick(action_id: String, dead_zone: float) -> float:
 	return _pads().stick(action_id, dead_zone)[1]
 
 
-## Controller `device`'s light, kept for a controller that connects later;
-## null gives it back.
+## Controller `device`'s light, kept for a controller that connects later.
+## A null `color` gives back the default.
 func set_light(device: int, color: Variant) -> void:
 	if _off("set_light") or _pads() == null:
 		return
 	_pads().set_light(device, color, _id())
 
 
-## Controller `device`'s rumble switch, kept as set_light's; null gives it
-## back.
+## Controller `device`'s rumble switch, kept as set_light's. A null `on` gives
+## back the default.
 func set_device_rumble(device: int, on: Variant) -> void:
 	if _off("set_device_rumble") or _pads() == null:
 		return
 	_pads().set_device_rumble(device, on, _id())
 
 
-## Controller `device` rumbles for car `car` while a player drives it, as
-## seat 0's do for car 0, less the RUMBLE_KINDS in `off`; car -1 lets go.
-## False for another car number, or while another plugin has the device;
-## without controllers (no warning).
+## `device` rumbles for car `car`, less the RUMBLE_KINDS in `off`. -1 lets go.
+## False for no such car or another plugin's device. Silent with no controller.
 func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool:
 	if _off("set_car_rumble"):
 		return false
@@ -213,7 +211,7 @@ func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool:
 	return true
 
 
-## Car `car_id`'s light color in paint job `paint`; white when the car cannot
+## Car `car_id`'s light color in paint job `paint`. White when the car cannot
 ## be read (no warning).
 func car_light(car_id: String, paint: int) -> Color:
 	if _off("car_light") or _pads() == null:

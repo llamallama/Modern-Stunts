@@ -1,11 +1,11 @@
 extends "api_group.gd"
 ## The menus object that _menus_ready passes: entries, screens, the main menu,
-## messages and the race setup; switch-off takes out what it added.
+## messages, and the race setup. Switch-off takes out what it added.
 
 ## The menus that add_entry knows, by the name a plugin gives.
 const _TABLES := {"options": "options_buttons", "extras": "extras", "controls": "controls",
 	"display": "display_options"}
-## The keys of Menus.config that race_setup copies.
+## The keys of race_setup's Dictionary.
 const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp_paint", "opp_transmission", "human_opponent", "track"]
 ## The entry keys only the game sets; add_entry drops them from a plugin's spec.
 const _CORE_KEYS := ["core", "mop"]
@@ -42,7 +42,7 @@ func add_entry(menu: String, entry_id: String, spec: Dictionary, before_id := ""
 	return true
 
 
-## The main menu drawn by `make`() -> StuntsSprite; Callable() lets go. False
+## The main menu drawn by `make`() -> StuntsSprite. Callable() lets go. False
 ## while another plugin has it.
 func set_main_picture(make: Callable) -> bool:
 	if _off("set_main_picture") or _held_by_other("set_main_picture", _menus().main_picture, "the main picture"):
@@ -51,7 +51,7 @@ func set_main_picture(make: Callable) -> bool:
 	return true
 
 
-## The click areas of the original's five buttons (menus.md); [] lets go.
+## The click areas of the original's five buttons (menus.md). [] lets go.
 ## False while another plugin has them.
 func set_main_areas(areas: Array[Dictionary]) -> bool:
 	if _off("set_main_areas") or _held_by_other("set_main_areas", _menus().main_areas, "the main areas"):
@@ -79,7 +79,7 @@ func add_main_button(button_id: String, make: Callable, area: Dictionary) -> boo
 	return true
 
 
-## Screen `screen_name` (menus.md) made by `make`(below); Callable() takes it
+## Screen `screen_name` (menus.md) made by `make`(below). Callable() takes it
 ## out. False for an unknown screen.
 func set_screen(screen_name: String, make: Callable) -> bool:
 	if _off("set_screen"):
@@ -102,7 +102,7 @@ func set_screen(screen_name: String, make: Callable) -> bool:
 	return true
 
 
-## Shows `text` in the message box; await it. False outside the menus.
+## Shows `text` in the message box. Await it. False outside the menus.
 func show_message(text: String) -> bool:
 	if _off("show_message"):
 		return false
@@ -112,8 +112,8 @@ func show_message(text: String) -> bool:
 	return true
 
 
-## Shows `title` and `choices` ("" a gap); greyed, initial and the result are
-## indexes into choices. -1 outside menus, and on backing out (no warning).
+## Shows `title` and `choices` ("" a gap). Greyed, initial, and the result are
+## indexes into choices. -1 outside the menus, and on backing out (no warning).
 func ask(title: String, choices: PackedStringArray, greyed := PackedInt32Array(), initial := 0) -> int:
 	if _off("ask") or not _in_menus():
 		return -1
@@ -138,7 +138,7 @@ func race_setup() -> Dictionary:
 
 
 ## The car that the car menu shows for car `car` (0 the player's, 1 the
-## opponent's): {car_id, paint}; empty while none shows (no warning).
+## opponent's): {car_id, paint}. Empty while none shows (no warning).
 func shown_car(car: int) -> Dictionary:
 	if _off("shown_car"):
 		return {}
