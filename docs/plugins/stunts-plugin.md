@@ -958,7 +958,7 @@ Car `car`'s gearbox automatic or manual, until the race resets; false outside si
 
 `func set_respawns(car: int, on: bool) -> bool`
 
-Car `car` waits after a crash for a respawn, held where it crashed and holding the race's end, until the race resets; false outside sim_reset.
+Car `car` waits after a crash for a respawn, holding the race's end, until the race resets; false outside sim_reset.
 
 ## SimCar
 

@@ -43,6 +43,12 @@ const REFS := "shadows_refs"
 const SIGNS := "shadows_signs"
 const GRID := "shadows_grid"
 const GRID_SIZE := "shadows_grid_size"
+## The track map (track_map.gd), its (left, top, 1 / texel, 0) and its size.
+const TRACK_MAP := "shadows_track_map"
+const TRACK_MAP_PLACE := "shadows_track_map_place"
+const TRACK_MAP_SIZE := "shadows_track_map_size"
+## The track map's number for a texel that a triangle's edge crosses.
+const EDGE := DIGITS * DIGITS * DIGITS - 1
 ## The paint the animated elements show now (frame animated_paint).
 const POSE := "shadows_pose"
 ## The track's float textures hold their lists in rows of this many texels.
@@ -53,6 +59,14 @@ static func to_sun() -> Vector3:
 	var b := deg_to_rad(SUN_BEARING)
 	var h := deg_to_rad(SUN_HEIGHT)
 	return Vector3(cos(h) * sin(b), sin(h), -cos(h) * cos(b))
+
+
+## `n` as three base-DIGITS digits from LOWEST_CODE, as depth_colour does.
+static func id_code(n: int) -> Color:
+	var high := n / (DIGITS * DIGITS)
+	var middle := (n / DIGITS) % DIGITS
+	var low := n % DIGITS
+	return Color8(high + LOWEST_CODE, middle + LOWEST_CODE, low + LOWEST_CODE)
 
 
 ## x and y across the sun's rays, z towards the sun.
@@ -106,8 +120,10 @@ static func map_names(seat: int) -> PackedStringArray:
 static func code() -> String:
 	var sun := sun_axes()
 	var out := PackedStringArray()
-	for sampler in [TABLE, PALETTE, TRIANGLES, CELLS, REFS, SIGNS]:
+	for sampler in [TABLE, PALETTE, TRIANGLES, CELLS, REFS, SIGNS, TRACK_MAP]:
 		out.append("global uniform sampler2D %s;" % sampler)
+	out.append("global uniform vec4 %s;" % TRACK_MAP_PLACE)
+	out.append("global uniform vec2 %s;" % TRACK_MAP_SIZE)
 	out.append("global uniform vec4 %s;" % GRID)
 	out.append("global uniform vec2 %s;" % GRID_SIZE)
 	out.append("global uniform float %s;" % POSE)
@@ -117,7 +133,8 @@ static func code() -> String:
 		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
 		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "half_diagonal": "%.4f" % HALF_DIAGONAL, "eps": "%.6f" % TRACK_EPS,
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
-		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE,
+		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE, "edge": EDGE,
+		"map": TRACK_MAP, "map_place": TRACK_MAP_PLACE, "map_size": TRACK_MAP_SIZE,
 	}))
 	for seat: int in VIEWS:
 		out.append("#if STAGE_SEAT == %d" % seat)
@@ -185,7 +202,7 @@ float cross2(vec2 u, vec2 v) {
 	return u.x * v.y - u.y * v.x;
 }
 // a standing track triangle covers the point, seen from the sun, nearer it
-bool track_shadow(vec3 world) {
+bool exact_track_shadow(vec3 world) {
 	vec2 q = vec2(dot(world, SUN_X), dot(world, SUN_Y));
 	float depth = dot(world, TO_SUN);
 	ivec2 g = ivec2(floor((q - {grid}.xy) * {grid}.z));
@@ -214,6 +231,21 @@ bool track_shadow(vec3 world) {
 			return true;
 	}
 	return false;
+}
+// the map's triangle at the point, unless an edge crosses the point's texel
+bool track_shadow(vec3 world) {
+	vec2 q = vec2(dot(world, SUN_X), dot(world, SUN_Y));
+	ivec2 at = ivec2(floor(vec2(q.x - {map_place}.x, {map_place}.y - q.y) * {map_place}.z));
+	if (at.x < 0 || at.y < 0 || at.x >= int({map_size}.x) || at.y >= int({map_size}.y))
+		return false;
+	ivec3 d = ivec3(round(texelFetch({map}, at, 0).rgb * 255.0)) - {lowest};
+	if (d.r < 0)
+		return false;
+	int n = (d.r * DIGITS + d.g) * DIGITS + d.b;
+	if (n == {edge})
+		return exact_track_shadow(world);
+	vec3 plane = texelFetch({triangles}, texel_at(3 * (n - 1) + 2), 0).xyz;
+	return plane.x * q.x + plane.y * q.y + plane.z > dot(world, TO_SUN) + {eps};
 }
 // light 0 is the shadow colour, 1 the colour itself; between, palette steps
 vec3 lit_colour(vec3 colour, float light) {

@@ -75,8 +75,13 @@ func fit(nodes: Array, corners: PackedVector3Array, seen_by: Camera3D, axes: Bas
 	if reach > radius or reach * REFIT < radius:
 		radius = reach
 	var shadow := corners.duplicate()
+	var reach_ground := corners.duplicate()
 	for p in corners:
 		shadow.append(p - axes.z * (p.y - base) / axes.z.y)
+		reach_ground.append(p - axes.z * p.y / axes.z.y)
+	if not _may_show(seen_by, reach_ground):
+		hide()
+		return
 	var inner := clampi(ceili(_screen_size(seen_by, shadow)), MIN_SIDE, MAX_SIDE)
 	if side > 0 and inner * REFIT > side - 2 and inner < (side - 2) * REFIT:
 		inner = side - 2
@@ -146,22 +151,45 @@ static func box_corners(node: Node3D, out: PackedVector3Array) -> void:
 
 ## The widest extent on screen, in pixels, of the points before the camera.
 static func _screen_size(seen_by: Camera3D, points: PackedVector3Array) -> float:
+	var box := _screen_box(seen_by, points)
+	var low: Vector2 = box["low"]
+	var high: Vector2 = box["high"]
+	if low.x > high.x:
+		return 0.0
+	high = high.min(box["size"])
+	low = low.max(Vector2.ZERO)
+	return maxf(high.x - low.x, high.y - low.y)
+
+
+## False when every point lies off one side of `seen_by`'s picture; a map
+## that holds the casters and their shadows down to the ground then shows none.
+static func _may_show(seen_by: Camera3D, points: PackedVector3Array) -> bool:
+	var box := _screen_box(seen_by, points)
+	if box["behind"]:
+		return true
+	var low: Vector2 = box["low"]
+	var high: Vector2 = box["high"]
+	var size: Vector2 = box["size"]
+	return high.x >= 0.0 and high.y >= 0.0 and low.x <= size.x and low.y <= size.y
+
+
+## The screen box (low, high) of the points before `seen_by`, stretched as
+## drawn, whether any point lies behind it, and the screen's size.
+static func _screen_box(seen_by: Camera3D, points: PackedVector3Array) -> Dictionary:
 	var size := seen_by.get_viewport().get_visible_rect().size
 	var stretch := ShapeMesh.horizontal_stretch(seen_by)
 	var low := Vector2(INF, INF)
 	var high := -low
+	var behind := false
 	for p in points:
 		if seen_by.is_position_behind(p):
+			behind = true
 			continue
 		var s := seen_by.unproject_position(p)
 		s.x = size.x * 0.5 + (s.x - size.x * 0.5) * stretch
 		low = low.min(s)
 		high = high.max(s)
-	if low.x > high.x:
-		return 0.0
-	high = high.min(size)
-	low = low.max(Vector2.ZERO)
-	return maxf(high.x - low.x, high.y - low.y)
+	return {"low": low, "high": high, "behind": behind, "size": size}
 
 
 ## What `nodes`' drawings look like now: each one's pose, mesh and box.
