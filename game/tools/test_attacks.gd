@@ -31,6 +31,8 @@ func _init() -> void:
 	_settings_cases()
 	_best_row_case()
 	_native_layout_cases()
+	await _menu_owner_cases()
+	await _plugin_api_cases()
 
 	print("%d cases, %d not refused" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
@@ -689,27 +691,24 @@ func _zip_data_cases() -> void:
 	packer.close()
 	var listing: Variant = PluginHost.archive_files(work.path_join("zd.zip"))
 	_check(g, "the packer wrote the folder entries", listing != null and (listing as PackedStringArray).has("plugins/zdf/data/sub/"))
-	var game := Game.new()
-	game.settings.path = ""
-	game.input = InputRouter.new(game.settings)
-	root.add_child(game.input)
-	game.sounds.game = game
-	var host := PluginHost.new(game, game.settings)
-	host.use_temp_data()
+	var game := _new_game()
+	var host := game.plugins
 	GameFiles.setup(_root)
 	var errors := errors_logged()
 	host.discover(PackedStringArray([work]))
-	host.load_enabled()
 	var info: PluginInfo = null
 	for i in host.found:
 		if i.id == "zdf":
 			info = i
+	if info != null:
+		await host.switch(info, true)
 	_check(g, "a zip with folder entries is found", info != null and info.problem == "")
 	_check(g, "it loads", info != null and info.plugin != null and info.failed.is_empty())
 	_check(g, "its data file is a layer file", GameFiles.exists(_root.path_join("ZDF.BIN")))
 	_check(g, "its data subfolder is a layer folder", GameFiles.has_chunks(_root.path_join("sub")))
 	_check(g, "no engine error", errors_logged() == errors)
 	GameFiles.clear_plugins()
+	game.input.queue_free()
 
 
 ## Entry names the engine would mount away from where they are listed.
@@ -2040,3 +2039,120 @@ func _native_layout_cases() -> void:
 		_check(g, cls + " program still refused", fresh.set_program(program, natives) != "")
 		_check(g, cls + " takes BtoVm's layout", fresh.set_layout(NativeProgram.layout()) == "")
 		_check(g, cls + " takes a program after it", fresh.set_program(program, natives) == "")
+
+
+## An entry spec's "option" key never makes its callables run as another
+## plugin: they run as the plugin that added the entry.
+func _menu_owner_cases() -> void:
+	var g := "menu owner"
+	var game := _new_game()
+	var host := game.plugins
+	var dir := _root.path_join("menu_owner")
+	var cfg := "[plugin]\nid=\"%s\"\nname=\"%s\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
+	var main := "extends StuntsPlugin\nvar kept_menus: Object\nfunc _menus_ready(menus: MenusApi) -> void:\n\tkept_menus = menus\n"
+	for id in ["menu_victim", "menu_attacker"]:
+		DirAccess.make_dir_recursive_absolute(dir.path_join(id))
+		_write(dir.path_join(id).path_join("plugin.cfg"), cfg % [id, id])
+		_write(dir.path_join(id).path_join("main.gd"), main)
+	host.discover(PackedStringArray([dir]))
+	var infos := {}
+	for info in host.found:
+		infos[info.id] = info
+	var screen := MenuScreen.new()
+	var reg := Menus.new(screen, game)
+	host.menus = reg
+	await host.switch(infos["menu_victim"], true)
+	await host.switch(infos["menu_attacker"], true)
+	var menus: StuntsPlugin.MenusApi = infos["menu_attacker"].plugin.kept_menus
+	var seen := []
+	var spy := func() -> String:
+		seen.append(PluginHost.acting)
+		return "x"
+	var spec := {"label": spy, "run": spy, "greyed": spy, "option": {"owner": "menu_victim"}}
+	_check(g, "an entry added with an option owner", menus.add_entry("extras", "menu.evil", spec))
+	var entry: Dictionary = reg.extras[-1]
+	reg.entry_call(entry, "label")
+	reg.entry_call(entry, "greyed")
+	await reg.entry_run(entry, "run")
+	_check(g, "its callables ran as the attacker", seen.size() == 3 and seen.all(func(a: String) -> bool: return a == "menu_attacker"))
+	var forged := {"label": "x", "core": true, "mop": 3}
+	menus.add_entry("options", "menu.forged", forged)
+	var at := reg.options_buttons.find_custom(func(b: Dictionary) -> bool: return b["id"] == "menu.forged")
+	var kept: Dictionary = reg.options_buttons[at] if at >= 0 else {"core": true}
+	_check(g, "an entry with core and mop", not kept.has("core") and not kept.has("mop") and Menus.plugin_option(kept))
+	# the startup state: _menus_ready runs before the game adds its Plugins button
+	reg.options_buttons = reg.options_buttons.filter(func(b: Dictionary) -> bool: return b.get("id", "") != "plugins")
+	for core_id in ["plugins", "extras"]:
+		_check(g, "an entry with the game's id " + core_id, not menus.add_entry("options", core_id, {"label": "x"}))
+	game.input.queue_free()
+	screen.free()
+
+
+const API_CFG := "[plugin]\nid=\"api_x\"\nname=\"api_x\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
+
+
+## A plugin's calls into settings, views and files: hostile values and names.
+func _plugin_api_cases() -> void:
+	var g := "pluginapi"
+	var dir := _root.path_join("api_plugins/api_x")
+	DirAccess.make_dir_recursive_absolute(dir.path_join("sub"))
+	_write(dir.path_join("plugin.cfg"), API_CFG)
+	_write(dir.path_join("main.gd"), "extends StuntsPlugin\n")
+	for name in ["ghost.gd", "sub/ghost.gd"]:
+		_write(dir.path_join(name), "extends RefCounted\n")
+	_write(dir.path_join("sub/real.txt"), "r")
+	var game := _new_game()
+	var host := game.plugins
+	host.discover(PackedStringArray([_root.path_join("api_plugins")]))
+	var info: PluginInfo = null
+	for i in host.found:
+		if i.id == "api_x":
+			info = i
+	if info == null:
+		_check(g, "the test plugin is found", false)
+		game.input.queue_free()
+		return
+	await host.switch(info, true)
+	var api: StuntsPlugin = info.plugin
+	var cyclic := []
+	cyclic.append(cyclic)
+	_check(g, "a cyclic array as a setting", not api.settings.set_value("k", cyclic))
+	var deep := []
+	for i in 10000:
+		deep = [deep]
+	_check(g, "a 10000 deep array as a setting", not api.settings.set_value("k", deep))
+	var shallow := []
+	for i in StuntsPlugin.SettingsApi.MAX_EQUAL_DEPTH - 1:
+		shallow = [shallow]
+	_check(g, "an array at the depth limit is kept", api.settings.set_value("k", shallow))
+	_check(g, "an array just over the depth limit", not api.settings.set_value("k", [shallow]))
+	var files: StuntsPlugin.FilesApi = info.plugin.files
+	PluginHost.phantoms[dir.path_join("ghost.gd")] = true
+	PluginHost.phantoms[dir.path_join("sub/ghost.gd")] = true
+	for folder in ["sub", "sub/", "sub//"]:
+		_check(g, "list(%s) hides a phantom" % folder, not files.list(folder).has("ghost.gd") and files.list(folder).has("real.txt"))
+	_check(g, "list() hides a phantom", not files.list("").has("ghost.gd"))
+	for name in ["ghost.gd", "sub/ghost.gd"]:
+		_check(g, "has on phantom " + name, not files.has(name))
+		_check(g, "read_bytes on phantom " + name, files.read_bytes(name).is_empty())
+		_check(g, "read_text on phantom " + name, files.read_text(name) == "")
+		_check(g, "load_script on phantom " + name, files.load_script(name) == null)
+	PluginHost.phantoms.erase(dir.path_join("ghost.gd"))
+	PluginHost.phantoms.erase(dir.path_join("sub/ghost.gd"))
+	await host.switch(info, false)
+	game.input.queue_free()
+
+
+## A game without a window, with its input and a plugin host that keeps its
+## data in a temporary folder; free game.input when done.
+func _new_game() -> Game:
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	ViewRegistry.current = game.views
+	game.plugins = PluginHost.new(game, game.settings)
+	game.plugins.use_temp_data()
+	game.input.host = game.plugins
+	return game

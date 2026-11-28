@@ -141,6 +141,11 @@ var yaw: float:
 	get:
 		return heading_units * TAU / TWO_PI_UNITS
 
+## 0 the player, 1 the opponent: the car's number in the plugins' sim calls.
+var number: int:
+	get:
+		return 1 if is_opponent else 0
+
 
 ## A car on its own gets its own RaceState; Race gives its cars the same one.
 func _init(car_data: CarData, race_state: RaceState = null) -> void:

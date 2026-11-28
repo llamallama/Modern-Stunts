@@ -173,7 +173,7 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	_world_env = env
 	_lighting = views.make("lighting", [self]) as RaceLighting
-	env.environment = _lighting.environment(self)
+	env.environment = _lighting.environment(meshes.material_color(MaterialColors.SKY))
 	add_child(env)
 
 	scenery.build()
@@ -701,7 +701,7 @@ func _process_drive(delta: float) -> void:
 				else:
 					drive_camera.key(code)
 		else:
-			tick_input = router.tick_input(input, race.state.game_frame)
+			tick_input = router.tick_input(input, race)
 			tick_bits = router.tick_plugin_bits
 			if Debug.ENABLED and _flags().has("record"):
 				_recorder.add_input(tick_input, tick_bits)

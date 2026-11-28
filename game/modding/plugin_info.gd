@@ -17,9 +17,7 @@ var description := ""
 var default_on := true
 var data := PackedStringArray()
 var data_below := PackedStringArray()
-## plugin.cfg's takes_over: old plugin id -> {old key: option or "on"}.
-var takes_over := {}
-## [options] and declare_option's, in order: key, type, label, default (and
+## [options] and settings.add's, in order: key, type, label, default (and
 ## choices, or min, max and step; "race" when given).
 var options: Array[Dictionary] = []
 ## plugin.cfg's [options] alone; `options` goes back to it when switched off.
@@ -27,8 +25,6 @@ var manifest_options: Array[Dictionary] = []
 ## Why its game files make it a sim plugin whatever its layers (GameFiles: race
 ## data of a car, a driver or the pieces); "" when they do not.
 var sim_reason := ""
-## Whether sim_reason names a routine layer the plugin joined.
-var sim_reason_is_layer := false
 ## It added a track piece, so its options are race options by default.
 var has_pieces := false
 ## plugin.cfg's folder (res://plugins/<folder> for default plugins, archives).
@@ -37,6 +33,9 @@ var dir := ""
 var source := ""
 ## Shipped in the game's own pack: it can be switched off but not removed.
 var is_default := false
+## Its default_on counts: one of the game's own, or found in the folder
+## that --plugins-dir names. Every other plugin starts switched off.
+var agreed := false
 ## Why it can never load (bad manifest, API version, taken id, unmounted
 ## archive); "" when it can.
 var problem := ""
@@ -134,8 +133,6 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.requires = _list(_plain(cfg, "requires", []))
 	info.data = _list(_plain(cfg, "data", []))
 	info.data_below = _list(_plain(cfg, "data_below", []))
-	var over: Variant = _plain(cfg, "takes_over", {})
-	info.takes_over = over if over is Dictionary else {}
 	var opts: Variant = (cfg as Dictionary).get("options")
 	if opts is Dictionary:
 		for key: String in opts:
@@ -164,7 +161,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 
 
 ## The fields read() sets from plugin.cfg, which refresh() copies.
-const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "takes_over", "options", "manifest_options", "problem"]
+const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]
 
 
 ## plugin.cfg read again before switching on, only while not loaded; a changed
@@ -186,7 +183,6 @@ func reset_runtime() -> void:
 	skipped = ""
 	waiting_on_dependency = false
 	sim_reason = ""
-	sim_reason_is_layer = false
 	has_pieces = false
 	options = manifest_options.duplicate(true)
 
@@ -249,6 +245,11 @@ func add_option(key: String, spec: Dictionary) -> String:
 			return ""
 	options.append(out)
 	return ""
+
+
+## Takes out option `key`.
+func remove_option(key: String) -> void:
+	options = options.filter(func(spec: Dictionary) -> bool: return spec["key"] != key)
 
 
 ## Option `key`'s declaration, {} when it has none.

@@ -28,24 +28,13 @@ var _table_extras: Variant = null
 
 
 func _plugin_loaded() -> void:
-	_stage = load(path("stage.gd"))
-	_shadow_map = load(path("shadow_map.gd"))
-	_rig_script = load(path("shadow_rig.gd"))
-	_casters_script = load(path("track_casters.gd"))
-	_menu_script = load(path("menu_shadow.gd"))
+	_stage = files.load_script("stage.gd")
+	_shadow_map = files.load_script("shadow_map.gd")
+	_rig_script = files.load_script("shadow_rig.gd")
+	_casters_script = files.load_script("track_casters.gd")
+	_menu_script = files.load_script("menu_shadow.gd")
 	_add_globals()
 	_take_stage()
-
-
-func _plugin_unloading() -> void:
-	for seat in _rigs.size():
-		_drop_rig(seat)
-	if _menu != null:
-		_menu.free_nodes()
-		_menu = null
-	remove_shading()
-	for global in _globals():
-		RenderingServer.global_shader_parameter_remove(global[0])
 
 
 func _race_frame(frame: Dictionary) -> void:
@@ -60,19 +49,23 @@ func _draw(frame: Dictionary) -> void:
 	var seat: int = frame["seat"]
 	if not is_instance_valid(_roots[seat]) or frame["root"] != _roots[seat]:
 		_drop_rig(seat)
-		# another plugin may have let the stage go since
-		if not _staged and game.views.shading.is_empty():
-			_take_stage()
-		if not _staged:
-			return
-		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
-			_build_table(frame["palette"])
 		_roots[seat] = frame["root"]
-		_rigs[seat] = _rig_script.new(_stage, _shadow_map, frame)
-		if seat == 0:
-			_build_casters(frame)
+		# another plugin may have let the stage go since
+		if not _staged:
+			_take_stage()
+		if _staged:
+			if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
+				_build_table(frame["palette"])
+			_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
+			if not _rigs[seat].placed:
+				_drop_rig(seat)
+				_roots[seat] = frame["root"]  # refused once: not again in this view
+			elif seat == 0:
+				_build_casters(frame)
+	if _rigs[seat] == null:
+		return
 	if seat == 0:
-		RenderingServer.global_shader_parameter_set(_stage.POSE, float(frame["animated_paint"]))
+		views.set_shader_global(_stage.POSE, float(frame["animated_paint"]))
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
 		_casters.update_signs()
@@ -89,7 +82,7 @@ func _build_casters(frame: Dictionary) -> void:
 		_stage.GRID: _casters.grid, _stage.GRID_SIZE: _casters.grid_size,
 	}
 	for global: String in values:
-		RenderingServer.global_shader_parameter_set(global, values[global])
+		views.set_shader_global(global, values[global])
 
 
 func _car_menu_frame(frame: Dictionary) -> void:
@@ -101,8 +94,12 @@ func _car_menu_frame(frame: Dictionary) -> void:
 		if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 			_build_table(frame["palette"])
 		_menu_root = frame["root"]
-		_menu = _menu_script.new(_stage, _shadow_map, frame, _palette, _palette_lab)
-	_menu.update(frame)
+		_menu = _menu_script.new(_stage, _shadow_map, views, frame, _palette, _palette_lab)
+		if not _menu.placed:
+			_menu.free_nodes()
+			_menu = null
+	if _menu != null:
+		_menu.update(frame)
 
 
 func _drop_rig(seat: int) -> void:
@@ -113,7 +110,7 @@ func _drop_rig(seat: int) -> void:
 
 
 func _take_stage() -> void:
-	_staged = set_shading({"code": _stage.code(), "ground": true})
+	_staged = views.set_shading({"code": _stage.code(), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
 
@@ -163,7 +160,7 @@ func _add_globals() -> void:
 			value = _palette
 		elif global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D:
 			value = empty
-		RenderingServer.global_shader_parameter_add(global[0], global[1], value)
+		views.add_shader_global(global[0], global[1], value)
 
 
 ## [name, type, value] of every global uniform the stage declares.

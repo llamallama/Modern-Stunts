@@ -274,7 +274,6 @@ def plugin_dirs():
         for d in sorted(os.listdir(base)):
             if os.path.isfile(os.path.join(base, d, "plugin.cfg")):
                 out.append(os.path.join(base, d))
-    out.append(REPO + "/docs/plugin_sample")
     return out
 
 
@@ -489,7 +488,7 @@ def edge_archives():
         "comment": {}, "stored": {}, "stream": {},
     }
     for folder, src in (("boost", REPO + "/game/plugins/boost"),
-                        ("plugin_sample", REPO + "/docs/plugin_sample")):
+                        ("greeting", REPO + "/docs/plugin_examples/menus")):
         for case, extras in cases.items():
             ex = {k.replace("FOLDER", folder): v for k, v in extras.items()}
             stage_plugin(work, folder, src, ex)

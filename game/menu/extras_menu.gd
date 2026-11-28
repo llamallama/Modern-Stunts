@@ -48,7 +48,7 @@ func run(config: Dictionary) -> Variant:
 			continue
 		var entry: Dictionary = shown[pick]
 		if entry.get("run") is Callable and greyed[pick] == 0:
-			var result: Variant = await menus.entry_run(entry, "run", [self, config])
+			var result: Variant = await menus.entry_run(entry, "run", [self])
 			if result != null:
 				return result
 			draw_back()

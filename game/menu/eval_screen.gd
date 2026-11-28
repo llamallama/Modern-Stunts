@@ -276,7 +276,8 @@ func _evaluation(view: TrackView, stats: Dictionary, fps: int, opponent: int) ->
 	var host: PluginHost = menus.game.plugins if menus.game != null else null
 	if host == null or not host.joined("evaluation"):
 		return shown
-	var about := {"stats": stats.duplicate(), "fps": fps, "opponent": opponent, "race": view.race if view != null else null, "text": _t}
+	var human := view != null and view.race != null and view.race.human_opponent
+	var about := {"stats": stats.duplicate(), "fps": fps, "opponent": opponent, "human_opponent": human, "text": _t}
 	about.make_read_only()
 	var out: Variant = host.filter_hook("evaluation", shown.duplicate(true), [about])
 	if out is Dictionary:

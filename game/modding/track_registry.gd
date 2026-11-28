@@ -11,7 +11,7 @@ const PIECE_KEYS := {"stand_in": [TYPE_INT, TYPE_FLOAT], "label": [TYPE_STRING, 
 	"icon": [TYPE_OBJECT], "model": [TYPE_CALLABLE], "point": [TYPE_CALLABLE], "path": [TYPE_CALLABLE], "solids": [TYPE_CALLABLE]}
 
 var host: PluginHost
-## The elements TEDIT.PRE's pbox offers (_placeable).
+## The elements TEDIT.PRE's pbox offers (placeable).
 var _pbox_ids := {}
 var _pbox_read := false
 ## "plugin/name" -> spec plus plugin, name, span; in the order added.
@@ -35,7 +35,7 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 	if piece_name.is_empty() or owner.is_empty() or pieces.has(key(owner, piece_name)):
 		push_warning("%strack piece \"%s\" %s; not added." % [tag, piece_name, "is taken" if pieces.has(key(owner, piece_name)) else "needs a name and its plugin"])
 		return false
-	if stand_in < 1 or stand_in >= TrackObjects.TABLE.size() or not _placeable(stand_in):
+	if not placeable(stand_in):
 		push_warning("%strack piece %s: stand_in 0x%02X is not a piece the original's editor places; not added." % [tag, piece_name, stand_in])
 		return false
 	PluginHost.warn_spec(spec, PIECE_KEYS, "track piece %s" % piece_name, owner)
@@ -58,7 +58,9 @@ func add_piece(piece_name: String, spec: Dictionary, owner := "") -> bool:
 
 ## Whether TEDIT.PRE's pbox (categories 1-10) offers `e`, as the original's
 ## editor places only those; any piece when TEDIT.PRE is missing.
-func _placeable(e: int) -> bool:
+func placeable(e: int) -> bool:
+	if e < 1 or e >= TrackObjects.TABLE.size():
+		return false
 	if not _pbox_read:
 		_pbox_read = true
 		var dir := host.game.data_dir() if host != null and host.game != null else ""

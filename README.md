@@ -40,7 +40,7 @@ The controls are the original's. The arrow keys drive, and C cycles the camera.
 
 ## Writing plugins and working on the game
 
-`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from the guide in `docs/plugins/`, the sample in `docs/plugin_sample/` and the examples in `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
+`docs/development.md` covers building, debugging and the regression checks. To write your own plugin, start from the guide in `docs/plugins/` and the small example plugins in `docs/plugin_examples/`. `PROGRESS.md` lists every feature, and `docs/formats.md` describes the file formats.
 
 ## Credits
 

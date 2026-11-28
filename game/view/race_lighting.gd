@@ -4,10 +4,11 @@ extends RefCounted
 ## The default is unlit, with the sky colour (material 17) as background.
 
 
-func environment(view: TrackView) -> Environment:
+## The race's Environment; `sky` is the sky colour.
+func environment(sky: Color) -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = view.meshes.material_color(MaterialColors.SKY)
+	env.background_color = sky
 	return env
 
 
@@ -16,8 +17,9 @@ func own_sky() -> bool:
 	return false
 
 
-## Runs once the race's scene is built: lights, shadows and materials go here.
-func finish(_view: TrackView, _world_env: WorldEnvironment) -> void:
+## Runs once the race's scene under `root` is built: lights, shadows and
+## materials go here.
+func finish(_root: Node3D, _world_env: WorldEnvironment) -> void:
 	pass
 
 

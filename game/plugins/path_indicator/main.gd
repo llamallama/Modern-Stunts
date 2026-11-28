@@ -147,8 +147,8 @@ func _targets(s: Seat, car: Dictionary, piece: int, t: float, dt: float) -> Dict
 			s.lost_from = piece
 			s.lost_goal = weights
 		s.lost = true
-	var strength := LOST if s.lost else (FAINT if get_option("always") else 0.0)
-	var arrow := 1.0 if s.lost and get_option("arrow") else 0.0
+	var strength := LOST if s.lost else (FAINT if settings.value("always") else 0.0)
+	var arrow := 1.0 if s.lost and settings.value("arrow") else 0.0
 	var targets := {}
 	if strength > 0.0 and not flying:
 		for n: int in weights:
@@ -211,7 +211,6 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	var e: Dictionary = s.path[n]
 	var drawings: Array = (f["tile_drawings"] as Callable).call(e.col, e.row)
 	var material := _material()
-	var root: Node3D = f["root"]
 	var nodes := []
 	var height := 0.0
 	for d: Dictionary in drawings:
@@ -223,7 +222,9 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 		node.material_override = material
 		node.transform = (d["node"] as Node3D).transform
 		node.visible = false
-		root.add_child(node)
+		if not views.add_node(f, node):
+			node.free()
+			continue
 		nodes.append(node)
 		height = node.position.y
 	if nodes.is_empty():
@@ -246,8 +247,10 @@ func _arrow_rect(f: Dictionary) -> TextureRect:
 	arrow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arrow.visible = false
-	(f["overlay"] as Callable).call(ORDER).add_child(arrow)
-	return arrow
+	if views.add_overlay(f, arrow, ORDER):
+		return arrow
+	arrow.free()
+	return null
 
 
 ## Puts the arrow's tip on its point as the track's shader would draw it. The
@@ -287,8 +290,8 @@ func _arrow() -> ImageTexture:
 	if _arrow_read:
 		return _arrow_texture
 	_arrow_read = true
-	var sprites := game_res("SDGAME2.PVS")
-	var main := game_res("SDMAIN.PVS")
+	var sprites := game_files.load_res("SDGAME2.PVS")
+	var main := game_files.load_res("SDMAIN.PVS")
 	if sprites == null or main == null or not sprites.chunks.has("righ") or not main.chunks.has("!pal"):
 		return null
 	var sprite := StuntsSprite.parse(sprites.chunks["righ"])

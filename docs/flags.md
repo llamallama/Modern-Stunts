@@ -107,7 +107,7 @@ choices.
 | `--opponent=N` | The opponent `OPPn.PRE` and `OPPn.RES`. On the command line, it works only in a debug build. |
 | `--opp-car=ID` | The opponent's car. Default: the player's car. |
 | `--opp-paint=N` | The opponent's paint. Default: the player's paint flipped, when the car has two paints. |
-| `--human-opponent` | The opponent menu's second player: a plugin's `drive_opponent` drives the opponent's car (`Race.human_opponent`). The direct race loads no plugins. |
+| `--human-opponent` | The opponent menu's second player: a plugin's opponent driver (`race.set_opponent_driver`) drives the opponent's car (`Race.human_opponent`). The direct race loads no plugins. |
 
 ## Debug flags
 

@@ -26,7 +26,7 @@ var _host: PluginHost
 var _palette := PackedColorArray()
 ## Plugin nodes in the car's world, and the plugins' Control behind the car;
 ## both made the first time a plugin's car_menu_frame runs.
-var _plugin_root: Node3D
+var _plugin_root: FrameRoot
 var _overlay: Control
 
 
@@ -141,8 +141,6 @@ func set_rotation(rotation: int) -> void:
 ## The car_menu_frame hook's read-only frame.
 func _frame() -> Dictionary:
 	if _plugin_root == null:
-		_plugin_root = Node3D.new()
-		viewport.add_child(_plugin_root)
 		_overlay = Control.new()
 		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_overlay.z_index = rect.z_index
@@ -151,7 +149,9 @@ func _frame() -> Dictionary:
 		rect.add_sibling(_overlay)
 		# behind the car's picture: same z, earlier in the tree
 		rect.get_parent().move_child(_overlay, rect.get_index())
-	var frame := {"root": _plugin_root, "camera": camera, "car": _root, "overlay": _overlay, "seat": ViewRegistry.MENU_VIEW, "palette": _palette}
+		_plugin_root = FrameRoot.new(_overlay)
+		viewport.add_child(_plugin_root)
+	var frame := {"root": _plugin_root, "camera": camera, "car": _root, "seat": ViewRegistry.MENU_VIEW, "palette": _palette}
 	frame.make_read_only()
 	return frame
 

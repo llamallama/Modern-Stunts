@@ -23,8 +23,8 @@ const CLEAN_FILL := 75
 ## World units a hop must climb above its take-off to be a jump, not a fall.
 const RISE := 16
 ## Flip pieces: loops, corkscrews, pipes and half pipes.
-const FLIP_ELEMENTS := [0x40, 0x41, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x53, 0x54, 0x55, 0x56,
-	0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0xD2, 0xD3]
+const FLIP_KINDS := ["loop", "lco0", "rco0", "pipe", "pip2", "spip", "hpip", "vcor"]
+const NO_PIECE := Vector2i(-1, -1)
 const ORDER := 10
 const BORDER := Color(0.85, 0.85, 0.85)
 const BACK := Color(0.0, 0.0, 0.0, 0.7)
@@ -103,9 +103,9 @@ class BoostState:
 	var jump_air := 0
 	var big := false
 	var settled := -1
-	## The anchor key of the flip piece under the car, or -1. Whether it
+	## The centre of the flip piece under the car, or NO_PIECE. Whether it
 	## flipped there, and the units left until that flip pays, or 0.
-	var flip_tile := -1
+	var flip_piece := NO_PIECE
 	var inverted := false
 	var flip_due := 0
 	## Path progress: a step count that rises at each new piece or lap, and
@@ -135,15 +135,13 @@ class BoostDash:
 
 ## The player's meter, then the second player's.
 var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
-## Each car's push a tick (sim_reset).
-var _pushes := [0, 0]
 ## Each seat's bar: [frame, back, fill] ColorRects, [] before it is drawn.
 var _bars := [[], []]
 ## Per seat: last rumble pulse (ticks msec, -1 none); frame time last seen.
 var _rumbled := [-1, -1]
 var _last_time := [-1.0, -1.0]
 ## Per seat: kick end (ms), eased boost, flash, last meter, last picture's
-## process frame; each car's CarData (sim_reset).
+## process frame, and the CarData of the car that last boosted.
 var _kick_until := [0, 0]
 var _boost := [0.0, 0.0]
 var _flash := [0.0, 0.0]
@@ -153,39 +151,31 @@ var _seen_at := [-10, -10]
 var _sent_rect := [null, null]
 var _sent_strength := [null, null]
 var _cars := [null, null]
+## Per seat: the frame root that its bar is drawn over.
+var _bar_roots := [0, 0]
 var _blur: ShaderMaterial
 
 
 func _plugin_loaded() -> void:
-	var added: bool = game.input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"]})
-	added = game.input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_bottom"], "mirrors": ACTION}) and added
+	var added := input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"]})
+	added = input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_bottom"], "mirrors": ACTION}) and added
 	if not added:
 		fail("a boost action name is taken or the plugin bits are used up")
 		return
-	if game.settings != null:
-		game.settings.forget("plugin." + info.id, "key")  # its key option from before the Controls pages bound it
 	for s in states:
-		register_sim_state(s)
-	wrap_routine("update_car_speed", _speed)
+		race.add_state(s)
+	race.wrap_routine("update_car_speed", _speed)
 	var shader := Shader.new()
 	shader.code = BLUR_SHADER
 	_blur = ShaderMaterial.new()
 	_sent_rect = [null, null]
 	_sent_strength = [null, null]
 	_blur.shader = shader
-	game.views.add_pass(BLUR_PASS, _blur, 0, info.id, ViewRegistry.SCOPE_RACE)
-	set_dashboard_base(_make_dashboard)
+	views.add_pass(BLUR_PASS, _blur, 0, "race")
+	views.set_dashboard_base(_make_dashboard)
 
 
-func _plugin_unloading() -> void:
-	for seat in 2:
-		_rumble(seat, false)
-	for bar: Array in _bars:
-		if not bar.is_empty() and is_instance_valid(bar[0]):
-			(bar[0] as Node).queue_free()
-
-
-func _sim_reset(race: Race) -> void:
+func _sim_reset(_sim: SimApi) -> void:
 	for i in states.size():
 		var s := states[i]
 		s.meter = 0
@@ -196,19 +186,18 @@ func _sim_reset(race: Race) -> void:
 		s.entered = {}
 		s.fills = []
 		s.respawned = -1
-		s.full = int(get_option("seconds")) * SECOND
-		s.payout = int(REWARDS.get(str(get_option("reward")), 100))
-		_pushes[i] = _car_push(race.cars[i].car) if i < race.cars.size() else 0
-		_cars[i] = race.cars[i].car if i < race.cars.size() else null
+		s.full = int(settings.value("seconds")) * SECOND
+		s.payout = int(REWARDS.get(str(settings.value("reward")), 100))
 
 
-func _sim_tick_end(race: Race) -> void:
-	for i in race.cars.size():
-		if i == 0 or race.cars[i].human:
-			_car_tick(race, race.cars[i], states[i])
+func _sim_tick_end(sim: SimApi) -> void:
+	for i in states.size():
+		var car := sim.car_state(i)
+		if car != null and (i == 0 or car.human):
+			_car_tick(sim, car, states[i])
 
 
-func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
+func _car_tick(sim: SimApi, car: SimCar, s: BoostState) -> void:
 	var place := Vector2i(car.lap(), car.path_piece())
 	if car.respawn_tick != s.respawned:
 		s.respawned = car.respawn_tick
@@ -222,27 +211,27 @@ func _car_tick(race: Race, car: CarSim, s: BoostState) -> void:
 	if car.crash_state != 0:
 		_drop_pending(s)
 		return
-	var unit := _unit(car)
+	var unit := _unit(sim.fps())
 	_jump_tick(s, car, unit)
-	var tile := _flip_anchor(race, car)
-	if tile != s.flip_tile:
-		if s.flip_tile >= 0 and s.inverted:
+	var piece := _flip_piece(sim, car)
+	if piece != s.flip_piece:
+		if s.flip_piece != NO_PIECE and s.inverted:
 			s.flip_due = CLEAN
-		s.flip_tile = tile
+		s.flip_piece = piece
 		s.inverted = false
-	if tile >= 0 and _upside_down(car):
+	if piece != NO_PIECE and _upside_down(car):
 		s.inverted = true
 	if s.flip_due > 0:
 		s.flip_due -= unit
 		if s.flip_due <= 0:
 			s.flip_due = 0
-			_fill(s, car, FLIP_FILL)
+			_fill(s, FLIP_FILL)
 
 
 ## Hops are one jump until the car has CLEAN units on the ground. The jump
 ## pays once if one hop was big air that climbed RISE above its take-off.
-static func _jump_tick(s: BoostState, car: CarSim, unit: int) -> void:
-	var y := floori(car.wheels.body.y) >> 6
+static func _jump_tick(s: BoostState, car: SimCar, unit: int) -> void:
+	var y := floori(car.body.y) >> 6
 	if not car.on_ground:
 		if s.air == 0:
 			s.takeoff_y = y
@@ -259,7 +248,7 @@ static func _jump_tick(s: BoostState, car: CarSim, unit: int) -> void:
 		s.settled += unit
 		if s.settled >= CLEAN:
 			if s.big:
-				_fill(s, car, s.jump_air * AIR_FILL / 4 + CLEAN_FILL)
+				_fill(s, s.jump_air * AIR_FILL / 4 + CLEAN_FILL)
 			s.big = false
 			s.jump_air = 0
 			s.settled = -1
@@ -271,7 +260,7 @@ static func _drop_pending(s: BoostState) -> void:
 	s.jump_air = 0
 	s.big = false
 	s.settled = -1
-	s.flip_tile = -1
+	s.flip_piece = NO_PIECE
 	s.inverted = false
 	s.flip_due = 0
 
@@ -299,39 +288,33 @@ static func _take_back(s: BoostState, place: Vector2i) -> void:
 
 ## After the original: boost keeps the speed from falling (not when braking) and
 ## adds the push, to 0xF500; not in reverse, a rear wheel down, meter left.
-func _speed(car: CarSim, input: int, original: Callable) -> void:
+func _speed(sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
 	var before := car.speed
-	original.call(car, input)
+	original.call(car, keys)
 	if car.is_opponent and not car.human:
 		return
-	var seat := 1 if car.is_opponent else 0
+	var seat := car.number
 	var s := states[seat]
 	s.boosting = false
-	if s.meter <= 0 or car.crash_state != 0 or car.current_gear == 0 or not _held(car, P2_ACTION if seat == 1 else ACTION):
+	if s.meter <= 0 or car.crash_state != 0 or car.current_gear == 0 or not sim.held(P2_ACTION if seat == 1 else ACTION):
 		return
 	if car.surface_whl[2] + car.surface_whl[3] == 0:
 		return
-	var unit := _unit(car)
+	var unit := _unit(sim.fps())
 	var base := car.speed
-	if (input & 3) != CarSim.INPUT_BRAKE:
+	if (keys & 3) != CarSim.INPUT_BRAKE:
 		base = maxi(base, before)
-	var boosted := mini(base + int(_pushes[seat]) * unit, 0xF500)
+	var boosted := mini(base + _car_push(car.car) * unit, 0xF500)
 	car.speed = boosted
 	car.speed2 = boosted
 	if not car.changing_gear:
 		car.currpm = mini((boosted * car.gear_ratio) >> 16, car.car.max_rpm)
 	s.meter = maxi(0, s.meter - DRAIN * unit)
+	_cars[seat] = car.car
 	s.boosting = true
 
 
-func _held(car: CarSim, action: String) -> bool:
-	if game == null or game.input == null:
-		return false
-	var bit: int = game.input.plugin_bit(action)
-	return bit >= 0 and (car.state.plugin_bits >> bit) & 1 != 0
-
-
-static func _fill(s: BoostState, car: CarSim, amount: int) -> void:
+static func _fill(s: BoostState, amount: int) -> void:
 	var before := s.meter
 	s.meter = mini(s.full, s.meter + amount * s.payout / 100)
 	if s.meter > before:
@@ -347,33 +330,26 @@ func _car_push(data: CarData) -> int:
 		peak = maxi(peak, t)
 	var d := (((data.gear_ratios[1] >> 8) * peak) & 0xFFFF) >> 4
 	d = (((d * 0x19) & 0xFFFFFFFF) / data.mass) >> 1
-	return maxi(1, d * int(get_option("strength")) / 100)
+	return maxi(1, d * int(settings.value("strength")) / 100)
 
 
 ## Meter units (1/20 s) in one tick: 2 at 10 fps, else 1.
-static func _unit(car: CarSim) -> int:
-	return 2 if car.state.fps == 10 else 1
+static func _unit(fps: int) -> int:
+	return 2 if fps == 10 else 1
 
 
-## Anchor-tile key of the FLIP_ELEMENTS piece under the body, else -1.
-func _flip_anchor(race: Race, car: CarSim) -> int:
-	var map := race.map
-	if map == null:
-		return -1
-	var col := (floori(car.wheels.body.x) >> 6) / TrackMap.TILE
-	var row := (floori(car.wheels.body.z) >> 6) / TrackMap.TILE
-	if col < 0 or row < 0 or col >= TrackMap.SIZE or row >= TrackMap.SIZE:
-		return -1
-	var found: Array = map.element_at(col, row)
-	if not int(found[0]) in FLIP_ELEMENTS:
-		return -1
-	var centre: Vector2 = found[1]
-	return int(centre.y) * 0x10000 + int(centre.x)
+## The centre of the FLIP_KINDS piece under the body, else NO_PIECE.
+static func _flip_piece(sim: SimApi, car: SimCar) -> Vector2i:
+	var body := car.body
+	var element := sim.element_at(Vector3i(floori(body.x) >> 6, floori(body.y) >> 6, floori(body.z) >> 6))
+	if not str(element.get("kind", "")) in FLIP_KINDS:
+		return NO_PIECE
+	return element["centre"]
 
 
 ## Up points below level: cos(pitch), cos(roll) of opposite sign (1/1024 turn).
-static func _upside_down(car: CarSim) -> bool:
-	return _cos_negative(car.wheels.rot_x) != _cos_negative(car.wheels.rot_z)
+static func _upside_down(car: SimCar) -> bool:
+	return _cos_negative(car.rot_x) != _cos_negative(car.rot_z)
 
 
 static func _cos_negative(angle: int) -> bool:
@@ -390,22 +366,15 @@ func _seat_frame(frame: Dictionary) -> void:
 
 
 func _draw(seat: int, frame: Dictionary) -> void:
-	var overlay: Control = (frame["overlay"] as Callable).call(ORDER)
 	var bar: Array = _bars[seat]
-	if bar.is_empty() or not is_instance_valid(bar[0]) or (bar[0] as Node).get_parent() != overlay:
-		var rect := ColorRect.new()
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.color = BORDER
-		var back := ColorRect.new()
-		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		back.color = BACK
-		var fill := ColorRect.new()
-		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.add_child(back)
-		back.add_child(fill)
-		overlay.add_child(rect)
-		bar = [rect, back, fill]
+	var root_id := (frame["root"] as Node).get_instance_id()
+	if bar.is_empty() or not is_instance_valid(bar[0]) or _bar_roots[seat] != root_id:
+		bar = _new_bar(frame)
+		if bar.is_empty():
+			return
 		_bars[seat] = bar
+		_bar_roots[seat] = root_id
+	var overlay: Control = (bar[0] as Node).get_parent()
 	var rect: ColorRect = bar[0]
 	var back: ColorRect = bar[1]
 	var fill: ColorRect = bar[2]
@@ -433,6 +402,25 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	var replaying := bool(frame.get("replaying", false))
 	_blur_effect(seat, overlay, 0.0 if replaying or bool(frame.get("dashboard", false)) else BLUR * float(_boost[seat]))
 	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
+
+
+## The meter bar as [frame, back, fill] ColorRects over `frame`'s view; [] when
+## the view refuses it.
+func _new_bar(frame: Dictionary) -> Array:
+	var rect := ColorRect.new()
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.color = BORDER
+	var back := ColorRect.new()
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.color = BACK
+	var fill := ColorRect.new()
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.add_child(back)
+	back.add_child(fill)
+	if not views.add_overlay(frame, rect, ORDER):
+		rect.free()
+		return []
+	return [rect, back, fill]
 
 
 ## The camera_offset filter: shakes and widens the view by the eased boost.
@@ -490,21 +478,18 @@ func _pegged(data: CarData) -> bool:
 ## Short pulses refreshed while `on`, so rumble dies out if pictures stop; the
 ## first is a harder kick.
 func _rumble(seat: int, on: bool) -> void:
-	var pads: Controllers = game.controllers if game != null else null
-	if pads == null:
-		return
 	var now := Time.get_ticks_msec()
 	if on:
 		if int(_rumbled[seat]) < 0:
-			for d in pads.seat_devices(seat):
-				pads.rumble(KICK_WEAK, KICK_STRONG, RUMBLE_KICK / 1000.0, d)
+			for d in input.controllers(seat):
+				input.rumble(d, KICK_WEAK, KICK_STRONG, RUMBLE_KICK / 1000.0)
 			_rumbled[seat] = now
 			_kick_until[seat] = now + RUMBLE_KICK
 		elif now >= int(_kick_until[seat]) and now - int(_rumbled[seat]) >= RUMBLE_REFRESH:
-			for d in pads.seat_devices(seat):
-				pads.rumble(RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS, d)
+			for d in input.controllers(seat):
+				input.rumble(d, RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS)
 			_rumbled[seat] = now
 	elif int(_rumbled[seat]) >= 0:
-		for d in pads.seat_devices(seat):
-			pads.stop_rumble(d)
+		for d in input.controllers(seat):
+			input.stop_rumble(d)
 		_rumbled[seat] = -1

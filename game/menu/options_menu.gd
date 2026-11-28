@@ -36,7 +36,7 @@ func run(config: Dictionary) -> Variant:
 		initial = -1
 		var button: Dictionary = shown[pick] if pick >= 0 and pick < shown.size() else {}
 		if button.get("run") is Callable:
-			var result: Variant = await menus.entry_run(button, "run", [self, config])
+			var result: Variant = await menus.entry_run(button, "run", [self])
 			if result != null:
 				return result
 			draw_back(misc)

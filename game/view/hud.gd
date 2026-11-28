@@ -389,7 +389,6 @@ func update_dashboard() -> void:
 		return
 	if _view.dashboard.update(_view.sim.steering_angle, _view.sim.speed, _view.sim.currpm, _view.sim.knob, _view.sim.changing_gear, _view.sim.gear_timer) or _dash_sprite.texture == null:
 		_show_image(_dash_sprite, _view.dashboard.image)
-	var view := _view.get_viewport().get_visible_rect().size
-	var px := _original_pixel()
-	_dash_sprite.size = Vector2(Dashboard.WIDTH * px.x, Dashboard.HEIGHT * px.y)
-	_dash_sprite.position = Vector2((view.x - _dash_sprite.size.x) / 2.0, 0.0)
+	var place := _view.views.dashboard_rect(_view.get_viewport().get_visible_rect().size)
+	_dash_sprite.position = place.position
+	_dash_sprite.size = place.size

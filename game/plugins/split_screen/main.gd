@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## Split screen plugin (sim): the opponent menu's Player 2 drives the opponent's
-## car (drive_opponent), drawn beside the player's view (split_view.gd).
+## car (set_opponent_driver), drawn beside the player's view (split_view.gd).
 
 ## Player 2's driving actions and the input byte bit each sets (CarSim's).
 const DRIVE := {
@@ -44,23 +44,17 @@ const SHADOW := 2
 
 ## Player 2's controller ("joy<n>", "" none); the controllers last routed.
 var _p2_pad := ""
-var _pads := []
-## Action count at the last routing (other plugins' copies come and go).
+var _pads: Array[int] = []
+## input.revision() at the last routing (other plugins' copies come and go).
 var _actions := -1
 ## This race's container (split_view.gd) as a WeakRef; null before the first.
 var _split: WeakRef
+## The menus object that _menus_ready gave; null before it.
+var _menus: MenusApi
 ## Each player's statistics, kept by the race's state copies.
 var _stats := Stats.new()
 ## The counts as copy_stats last took them (not in state copies), {} before.
 var _shown := {}
-## The race now (_sim_reset), a WeakRef.
-var _race: WeakRef
-## Player 2's crash_state as _p2_rumble last saw it.
-var _p2_end := 0
-## The game_frame _p2_rumble last felt, and Controllers.car_rumble's state
-## for Player 2's car.
-var _p2_frame := -1
-var _p2_car := Controllers.new_car_rumble_state()
 
 
 ## Counts beside RaceState's (whose top_speed is either car's, as the
@@ -81,37 +75,43 @@ func _plugin_loaded() -> void:
 	var added := true
 	for action: String in DRIVE:
 		var spec: Dictionary = DRIVE[action]
-		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]}) and added
+		added = input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"]}) and added
 	for action: String in CAMERA:
 		var spec: Dictionary = CAMERA[action]
-		added = game.input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true}) and added
+		added = input.add_action(action, {"label": spec["label"], "keys": spec["keys"], "pad": spec["pad"], "mirrors": spec["mirrors"], "cosmetic": true}) and added
 	if not added:
 		fail("an action name is taken or the plugin bits are used up")
 		return
-	drive_opponent(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
+	race.set_opponent_driver(_opponent_input, {"stand_in": 1, "text": "Race a friend!]",
 		"starts_race": true, "heard_as_player": true, "starts_swapped": true, "picture": _picture})
-	set_race_container(_contain)
-	register_sim_state(_stats)
-	wrap_routine("update_car_speed", _count_speed)
-	wrap_routine("update_grip", _ease_slide)
-	wrap_routine("crash", _count_crash)
-	game.input.set_player_label(1, "Player 1", info.id)
+	views.set_race_container(_contain)
+	race.add_state(_stats)
+	race.wrap_routine("update_car_speed", _count_speed)
+	race.wrap_routine("update_grip", _ease_slide)
+	race.wrap_routine("crash", _count_crash)
+	input.set_controls_label("Player 1")
 	# a split race's timers: each car's finish time as soon as it has finished
-	game.views.replace("hud", func(view: TrackView, base: Callable) -> Hud:
+	views.set_view_entry("hud", func(view: RaceViewApi, base: Callable) -> Hud:
 		var hud: Hud = base.call(view)
 		hud.finish_at_once = view.human_opponent()
-		return hud, info.id)
+		return hud)
 
 
 ## Side by side when Player 2 drives the opponent's car, else null (alone).
-func _contain(view: TrackView) -> Control:
+func _contain(view: RaceViewApi) -> Control:
 	_split = null
 	if not view.human_opponent():
 		return null
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
-	var split: Control = (load(path("split_view.gd")) as GDScript).new(view, keys)
+	var split_view := files.load_script("split_view.gd")
+	if split_view == null:
+		return null
+	var split: Control = split_view.new(view, keys)
+	if not split.placed:
+		split.free()
+		return null
 	_split = weakref(split)
 	return split
 
@@ -120,7 +120,7 @@ func _contain(view: TrackView) -> Control:
 ## instead, so C goes from 1 to 3 and F3 acts as F4.
 func _camera_mode(mode: int, _seat: int) -> int:
 	var split: Variant = _split.get_ref() if _split != null else null
-	if mode == 2 and split != null and split.leader.race != null and split.leader.race.opponent != null and split.leader.race.opponent.human:
+	if mode == 2 and split != null and split.leader.human_opponent():
 		return 3
 	return mode
 
@@ -132,24 +132,26 @@ func _camera_changed(camera: Dictionary) -> void:
 		and camera["plugin_camera"] == camera["from_plugin_camera"]
 	if split == null or unchanged:
 		return
-	var leader: TrackView = split.leader
-	if leader.race != null and (leader.halted or leader.race.state.replaying):
+	if split.leader.panel_moves_camera():
 		split.same_camera()
 
 
-## Player 2 controls on the Controls page (p2_bindings.gd over PlayerBindings).
-func _menus_ready(menus: Menus) -> void:
-	menus.add_control({"id": "split_screen.rumble",
+## Player 2 controls on the Controls page (p2_bindings.gd over the bindings).
+func _menus_ready(menus: MenusApi) -> void:
+	_menus = menus
+	menus.add_entry("controls", "split_screen.rumble", {
 		"label": func() -> String:
-			var state := "Off" if not bool(get_option("rumble", true)) else ("On" if _p2_off().is_empty() else "Some")
+			var state := "Off" if not bool(settings.value("rumble", true)) else ("On" if _p2_off().is_empty() else "Some")
 			return "Player 2 rumble: " + state,
-		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+		"run": func(menu: ControlsMenu) -> Variant:
 			await _rumble_menu(menu)
 			return null}, "player_1")
-	menus.add_control({"id": "split_screen.controls", "label": "Player 2 controls",
-		"run": func(menu: ControlsMenu, _config: Dictionary) -> Variant:
+	menus.add_entry("controls", "split_screen.controls", {"label": "Player 2 controls",
+		"run": func(menu: ControlsMenu) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
-			await menu.edit((load(path("p2_bindings.gd")) as GDScript).new(PlayerBindings.new(game.input, game.controllers), game.input, "Player 2 controls"))
+			var page := files.load_script("p2_bindings.gd")
+			if page != null:
+				await menu.edit(page.new(input.bindings(), input, "Player 2 controls"))
 			return null})
 
 
@@ -158,61 +160,59 @@ func _plugin_unloading() -> void:
 	_split = null
 	_pads = []
 	_actions = -1
+	_menus = null
 
 
 ## Routes each controller to one player's actions ("mirrors" copies or not),
 ## the second one to Player 2's; redone when the controllers or actions change.
-func _input_frame(input: InputRouter, _delta: float) -> void:
+func _input_frame(_feed: InputFeedApi, _delta: float) -> void:
 	_p2_light()
-	_p2_rumble_switch()
 	_p2_rumble()
-	var pads := Input.get_connected_joypads()
+	var pads := input.controllers()
 	pads.sort()
 	var want := "joy%d" % pads[1] if pads.size() > 1 else ""
-	if want == _p2_pad and pads == _pads and input.order.size() == _actions:
+	if want == _p2_pad and pads == _pads and input.revision() == _actions:
 		return
 	for pad: int in _pads:
-		input.unroute_source("joy%d" % pad)
+		input.set_route("joy%d" % pad, {})
 	_p2_pad = want
 	_pads = pads
-	_actions = input.order.size()
+	_actions = input.revision()
 	var not_p1 := {}
 	for action: String in NOT_P1:
 		not_p1[action] = ""
 	var not_p2 := {}
-	for action: String in input.order:
-		var of := str(input.actions[action].get("mirrors", ""))
+	for action: String in input.actions_in(""):
+		var of := str(input.spec_of(action).get("mirrors", ""))
 		if of != "":
 			not_p2[action] = ""
 			not_p1[of] = ""
 	for pad: int in pads:
 		var source := "joy%d" % pad
-		input.route_source(source, not_p1 if source == want else not_p2, info.id)
+		input.set_route(source, not_p1 if source == want else not_p2)
 
 
 ## Player 2's controller lights in the opponent car's colour, or the car being
 ## picked for it, while Player 2 is picked on the opponent menu, else dark.
 func _p2_light() -> void:
-	var controllers: Controllers = game.controllers if game != null else null
-	var menus: Menus = host.menus if host != null else null
-	if controllers == null or menus == null:
+	if _menus == null:
 		return
-	var config := menus.config
+	var setup := _menus.race_setup()
 	var colour := Color.BLACK
-	if bool(config.get("human_opponent", false)) and int(config["opponent"]) != 0:
-		var opp := str(config["opp_car"])
-		colour = controllers.car_light(opp if opp != "" else str(config["car"]), int(config["opp_paint"]))
-		var picked := controllers.picking_opponent
-		if picked.size() == 2:
-			colour = controllers.car_light(str(picked[0]), int(picked[1]))
+	if bool(setup.get("human_opponent", false)) and int(setup["opponent"]) != 0:
+		var opp := str(setup["opp_car"])
+		colour = input.car_light(opp if opp != "" else str(setup["car"]), int(setup["opp_paint"]))
+		var shown := _menus.shown_car(1)
+		if not shown.is_empty():
+			colour = input.car_light(shown["car_id"], shown["paint"])
 	for pad: int in _pads:
-		controllers.set_light(pad, colour if "joy%d" % pad == _p2_pad else null, info.id)
+		input.set_light(pad, colour if "joy%d" % pad == _p2_pad else null)
 
 
 ## The race's rumble kinds (Controllers.RUMBLE_KINDS) Player 2 switched off;
-## kept in the undeclared option rumble_off.
+## kept in the undeclared setting rumble_off.
 func _p2_off() -> Array:
-	var off: Variant = get_option("rumble_off", [])
+	var off: Variant = settings.value("rumble_off", [])
 	return (off as Array).duplicate() if off is Array else []
 
 
@@ -220,17 +220,17 @@ func _p2_off() -> Array:
 ## kind switched on plays its rumble (ControlsMenu.rumble_sample).
 func _rumble_menu(menu: ControlsMenu) -> void:
 	var initial := 0
-	while true:
-		var all := bool(get_option("rumble", true))
+	while _menus != null:
+		var all := bool(settings.value("rumble", true))
 		var off := _p2_off()
-		var text := "Player 2 rumble]}[All: %s]" % ("On" if all else "Off")
-		var greyed := [0]
+		var choices := PackedStringArray(["All: %s" % ("On" if all else "Off")])
+		var greyed := PackedInt32Array()
 		for kind: String in Controllers.RUMBLE_KINDS:
-			text += "[%s]" % menu.fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if kind in off else "On"])
-			greyed.append(0 if all else 1)
-		text += "}[Done]"
-		greyed.append(0)
-		var pick := await Dialog.show(menu.screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, greyed, initial)
+			choices.append(menu.fit("%s: %s" % [Controllers.RUMBLE_KINDS[kind], "Off" if kind in off else "On"]))
+			if not all:
+				greyed.append(choices.size() - 1)
+		choices.append_array(["", "Done"])
+		var pick := await _menus.ask("Player 2 rumble", choices, greyed, initial)
 		initial = pick
 		var kinds := Controllers.RUMBLE_KINDS.keys()
 		if pick < 0 or pick > kinds.size():
@@ -239,8 +239,7 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 		var on: bool
 		if pick == 0:
 			on = not all
-			set_option("rumble", on)
-			_p2_rumble_switch()
+			settings.set_value("rumble", on)
 		else:
 			var kind: String = kinds[pick - 1]
 			on = kind in off
@@ -248,68 +247,46 @@ func _rumble_menu(menu: ControlsMenu) -> void:
 				off.erase(kind)
 			else:
 				off.append(kind)
-			set_option("rumble_off", off)
+			settings.set_value("rumble_off", off)
 			r = ControlsMenu.rumble_sample(kind)
-		if on and _p2_pad != "" and game.controllers != null:
-			game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+		_p2_rumble()
+		if on and _p2_pad != "":
+			input.rumble(int(_p2_pad.trim_prefix("joy")), r[0], r[1], r[2])
 
 
-## Player 2's controller follows the undeclared option rumble (the Controls
-## page's Player 2 rumble), not Rumble, which is then Player 1's.
-func _p2_rumble_switch() -> void:
-	var controllers: Controllers = game.controllers if game != null else null
-	if controllers == null:
-		return
-	var on := bool(get_option("rumble", true))
-	for pad: int in _pads:
-		controllers.set_device_rumble(pad, on if "joy%d" % pad == _p2_pad else null, info.id)
-
-
-## Player 2's controller rumbles as Player 1's does: at walls, hard landings,
-## skids, rough ground, a crash, water and the finish, outside replays.
+## Player 2's controller feels the opponent's car as Player 1's feels theirs,
+## and follows the undeclared setting rumble, not Rumble, then Player 1's.
 func _p2_rumble() -> void:
-	var race: Race = _race.get_ref() if _race != null else null
-	if race == null or not _stats.two or game == null or game.controllers == null:
-		return
-	if _p2_pad != "" and not race.state.replaying and race.state.game_frame != _p2_frame:
-		_p2_frame = race.state.game_frame
-		var r := Controllers.car_rumble(race.opponent, _p2_off(), _p2_car)
-		if r != Vector2.ZERO:
-			game.controllers.rumble(r.x, r.y, Controllers.CAR_PULSE, int(_p2_pad.trim_prefix("joy")))
-	var kind := race.opponent.crash_state
-	if kind == _p2_end:
-		return
-	_p2_end = kind
-	if _p2_pad != "" and Controllers.END_RUMBLE.has(kind) and not race.state.replaying \
-			and not Controllers.END_KINDS[kind] in _p2_off():
-		var r: Array = Controllers.END_RUMBLE[kind]
-		game.controllers.rumble(r[0], r[1], r[2], int(_p2_pad.trim_prefix("joy")))
+	var on := bool(settings.value("rumble", true))
+	var off := PackedStringArray(_p2_off())
+	for pad: int in _pads:
+		var mine := "joy%d" % pad == _p2_pad
+		input.set_device_rumble(pad, on if mine else null)
+		input.set_car_rumble(pad, 1 if mine else -1, off)
 
 
 ## Each start: Player 2's gearbox (a race option), the counts cleared.
-func _sim_reset(race: Race) -> void:
-	_stats.two = race.opponent != null and race.opponent.human
+func _sim_reset(sim: SimApi) -> void:
+	var opponent := sim.car_state(1)
+	_stats.two = opponent != null and opponent.human
 	if _stats.two:
-		race.opponent.automatic = str(get_option("gears")) != "Manual"
+		sim.set_automatic(1, str(settings.value("gears")) != "Manual")
 	_stats.p_top = 0
 	_stats.o_trav = 0
 	_stats.o_impact = 0
 	_stats.o_top = 0
 	_stats.o_jumps = 0
-	_stats.o_ground = race.opponent.on_ground if _stats.two else false
+	_stats.o_ground = opponent.on_ground if _stats.two else false
 	_stats.o_crashed = false
 	_shown = {}
-	_race = weakref(race)
-	_p2_car["landed_seen"] = race.opponent.landed_tick if race.opponent != null else -1
-	_p2_end = 0
 
 
 ## After Player 2's player_op: speed2 summed (update_gamestate's game_travDist),
 ## a jump counted at take-off (update_player_state's game_jumpCount).
-func _sim_after_opponent(race: Race) -> void:
+func _sim_after_opponent(sim: SimApi) -> void:
 	if not _stats.two:
 		return
-	var car := race.opponent
+	var car := sim.car_state(1)
 	# Back on the road after a crash: its impact speed is cleared.
 	if _stats.o_crashed and car.crash_state == 0:
 		_stats.o_impact = 0
@@ -321,8 +298,8 @@ func _sim_after_opponent(race: Race) -> void:
 
 
 ## update_car_speed's end (loc_17FBF): each player's own top speed.
-func _count_speed(car: CarSim, input: int, original: Callable) -> void:
-	original.call(car, input)
+func _count_speed(_sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
+	original.call(car, keys)
 	if not _stats.two:
 		return
 	if car.is_opponent:
@@ -333,7 +310,7 @@ func _count_speed(car: CarSim, input: int, original: Callable) -> void:
 
 ## 2 players: update_grip's ease of a negative wheel_angle36 redone towards 0;
 ## the original's sar leaves -1..-15 for good, turning the car straight-wheeled.
-func _ease_slide(car: CarSim, original: Callable) -> void:
+func _ease_slide(_sim: SimApi, car: CarSim, original: Callable) -> void:
 	var before := car.wheel_angle36
 	original.call(car)
 	if not _stats.two or before >= 0 or not car.on_ground or car.angle_z != 0:
@@ -349,22 +326,20 @@ static func _s16(v: int) -> int:
 
 ## Player 2's impact speed, and the counts as copy_stats takes them (car not yet
 ## crashed, not an evaluation replay).
-func _count_crash(car: CarSim, kind: int, why: String, original: Callable) -> void:
+func _count_crash(sim: SimApi, car: CarSim, kind: int, why: String, original: Callable) -> void:
 	var ran := car.crash_state == 0
 	if ran and _stats.two and car.is_opponent and kind in [1, 2, 5]:
 		_stats.o_impact = car.speed2
 	original.call(car, kind, why)
-	var race: Race = _race.get_ref() if _race != null else null
-	if ran and _stats.two and race != null and not race.state.eval_replay:
+	if ran and _stats.two and not sim.evaluation_replay():
 		_shown = {"p_top": _stats.p_top, "o_trav": _stats.o_trav, "o_impact": _stats.o_impact,
-			"o_top": _stats.o_top, "o_jumps": _stats.o_jumps, "o_penalty": race.opponent.guide.penalty}
+			"o_top": _stats.o_top, "o_jumps": _stats.o_jumps, "o_penalty": sim.car_state(1).penalty}
 
 
 ## A 2-player evaluation: each player's statistics in a panel under "Player 1" /
 ## "Player 2" (the winner's " wins!"); no driver animation or table.
 func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
-	var race: Race = about["race"]
-	if race == null or race.opponent == null or not race.opponent.human or _shown.is_empty():
+	if not bool(about["human_opponent"]) or _shown.is_empty():
 		return shown
 	var stats: Dictionary = about["stats"]
 	var total := int(stats.get("total_finish", 0))
@@ -398,18 +373,12 @@ func _player_lines(lines: Array, about: Dictionary, y: int, seat: int, won: bool
 
 ## Player 2's input byte from its recorded action bits: every held action's
 ## bit, as InputRouter.race_input.
-func _opponent_input(race: Race) -> int:
-	var bits := race.state.plugin_bits
-	var input := 0
+func _opponent_input(sim: SimView) -> int:
+	var keys := 0
 	for action: String in DRIVE:
-		if _on(bits, action):
-			input |= int(DRIVE[action]["bit"])
-	return input
-
-
-func _on(bits: int, action: String) -> bool:
-	var bit: int = game.input.plugin_bit(action) if game != null and game.input != null else -1
-	return bit >= 0 and (bits >> bit) & 1 != 0
+		if sim.held(action):
+			keys |= int(DRIVE[action]["bit"])
+	return keys
 
 
 ## Player 2's menu picture: opp1's frame round dark red and a black head and

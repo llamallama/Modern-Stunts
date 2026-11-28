@@ -3,15 +3,16 @@ extends BindingSource
 ## player 2 copy ("mirrors"), whose bindings `inner` (PlayerBindings) keeps.
 
 var _copy := {}
+var _actions: StuntsPlugin.InputApi
 
 
-func _init(inner_source: BindingSource, router: InputRouter, page_title: String) -> void:
+func _init(inner_source: BindingSource, actions: StuntsPlugin.InputApi, page_title: String) -> void:
 	inner = inner_source
-	input = router
+	_actions = actions
 	title = page_title
-	player = 2
-	for action: String in input.order:
-		var of := str(input.actions[action].get("mirrors", ""))
+	seat = 1
+	for action: String in actions.actions_in(""):
+		var of := str(actions.spec_of(action).get("mirrors", ""))
 		if of != "":
 			_copy[of] = action
 
@@ -22,7 +23,7 @@ func real(action: String) -> String:
 
 func actions_in(group: String) -> PackedStringArray:
 	var out := PackedStringArray()
-	for action in input.actions_in(group):
+	for action in _actions.actions_in(group):
 		if _copy.has(action):
 			out.append(action)
 	return out

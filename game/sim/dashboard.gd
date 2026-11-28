@@ -78,8 +78,7 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 	if car.rev_num_points <= rev:
 		rev = car.rev_num_points - 1
 	rev = clampi(rev, 0, car.rev_points.size() / 2 - 1)
-	# shown while shifting and 1.5 seconds after (car_fpsmul2)
-	var gear_shown := changing_gear or gear_timer != 0
+	var gear_shown := gear_box_shown(changing_gear, gear_timer)
 	var key := "%d/%d/%d/%d/%s" % [wheel, spd, rev, turn, ("%d,%d" % [knob.x, knob.y]) if gear_shown else "-"]
 	if key == _key:
 		return false
@@ -93,6 +92,11 @@ func update(steering: int, speed: int, rpm: int, knob: Vector2i, changing_gear: 
 	_draw_dot(frame, turn)
 	image = frame
 	return true
+
+
+## The gear box shows while shifting and 1.5 seconds after (car_fpsmul2).
+static func gear_box_shown(changing_gear: bool, gear_timer: int) -> bool:
+	return changing_gear or gear_timer != 0
 
 
 ## roof, dash, wheel and the dashboard's top edge (dasm cuts, dast ORs).

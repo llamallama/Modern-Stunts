@@ -200,6 +200,16 @@ func set_plugin_enabled(id: String, on: bool) -> void:
 	_put("plugins", id, on)
 
 
+## The player took the warning for plugins from outside the game.
+func outside_plugins_agreed() -> bool:
+	var v: Variant = _cfg.get_value("warnings", "outside_plugins", false)
+	return v is bool and v
+
+
+func set_outside_plugins_agreed() -> void:
+	_put("warnings", "outside_plugins", true)
+
+
 ## Arrays and Dictionaries are deep-copied both ways: a change made in place is
 ## saved only when set again.
 func plugin_option(id: String, key: String, default: Variant = null) -> Variant:
