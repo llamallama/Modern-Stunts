@@ -198,6 +198,12 @@ Writes `text` as UTF-8 to `name` in the data folder; false as write_bytes.
 
 The entry object's `settings`: the plugin's saved settings, and its options, which its settings screen shows; switch-off removes the options add added.
 
+### MAX_EQUAL_DEPTH
+
+`const MAX_EQUAL_DEPTH := 51`
+
+Levels a value may nest, the outermost 1: set_setting compares with ==, which Godot stops at MAX_RECURSION 100 (core/typedefs.h), 2 per level.
+
 ### value
 
 `func value(key: String, default: Variant = null) -> Variant`
@@ -490,6 +496,12 @@ The sound card in use, such as "mt" or "ad".
 
 The entry object's `input`: actions, tick values, routes, the Controls label and the controllers; switch-off removes them and stops its rumble.
 
+### SPEC_KEYS
+
+`const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]`
+
+The keys of an action's spec that input.md lists.
+
 ### add_action
 
 `func add_action(action_id: String, spec := {}) -> bool`
@@ -596,7 +608,7 @@ Controller `device`'s rumble switch, kept as set_light's; null gives it back.
 
 `func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool`
 
-Controller `device` rumbles for car `car` while a player drives it, as seat 0's do for car 0, less the RUMBLE_KINDS in `off`; car -1 lets go. False for another car number, or while another plugin has the device.
+Controller `device` rumbles for car `car` while a player drives it, as seat 0's do for car 0, less the RUMBLE_KINDS in `off`; car -1 lets go. False for another car number, or while another plugin has the device; without controllers (no warning).
 
 ### car_light
 
@@ -659,6 +671,12 @@ Track piece `piece_id` (spec keys in track-pieces.md); false for an empty or tak
 ## MenusApi
 
 The menus object that \_menus_ready passes: entries, screens, the main menu, messages and the race setup; switch-off takes out what it added.
+
+### SETUP_KEYS
+
+`const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp_paint", "opp_transmission", "human_opponent", "track"]`
+
+The keys of Menus.config that race_setup copies.
 
 ### add_entry
 
@@ -940,7 +958,7 @@ Car `car`'s gearbox automatic or manual, until the race resets; false outside si
 
 `func set_respawns(car: int, on: bool) -> bool`
 
-Car `car` waits after a crash for a respawn, holding the race's end, until the race resets; false outside sim_reset.
+Car `car` waits after a crash for a respawn, held where it crashed and holding the race's end, until the race resets; false outside sim_reset.
 
 ## SimCar
 
@@ -1065,4 +1083,10 @@ Start line crossings so far: 0 on the first lap.
 `func guide_target() -> Dictionary`
 
 The guide point the car steers for: {piece, step, point}; {} for none yet.
+
+### waits_respawn
+
+`func waits_respawn() -> bool`
+
+True while the car waits after a crash for a respawn (sim.set_respawns).
 

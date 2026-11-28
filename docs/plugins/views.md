@@ -147,11 +147,12 @@ back.
 From the views example:
 
 ```gdscript
-views.add_camera("helicopter.camera", {"label": "Helicopter", "like": 2, "place": _place})
+views.add_camera("helicopter.camera", {"label": "Helicopter", "place": _place})
 
 func _place(frame: Dictionary) -> Transform3D:
 	var car: Transform3D = frame["cars"][frame["followed"]]["transform"]
-	var eye := car.origin + car.basis.z * BEHIND + Vector3(0, ABOVE, 0)
+	var heading := Basis(Vector3.UP, car.basis.get_euler(EULER_ORDER_YXZ).y)
+	var eye := car.origin + heading.z * BEHIND + Vector3(0, ABOVE, 0)
 	return Transform3D(Basis.looking_at(car.origin - eye, Vector3.UP), eye)
 ```
 

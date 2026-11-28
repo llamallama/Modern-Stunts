@@ -2,17 +2,29 @@ extends "api_group.gd"
 ## The entry object's `settings`: the plugin's saved settings, and its options,
 ## which its settings screen shows; switch-off removes the options add added.
 
+## Levels a value may nest, the outermost 1: set_setting compares with ==,
+## which Godot stops at MAX_RECURSION 100 (core/typedefs.h), 2 per level.
+const MAX_EQUAL_DEPTH := 51
+
+## Kept apart from the record, which lets go of it when the plugin fails.
+var _host: PluginHost
+
 
 func _init(record: PluginRecord) -> void:
 	super(record, "settings")
+	_host = record.host
 
 
 ## Setting `key`, fitted to its option's spec; when unset, `default` if given,
 ## else the option's default.
 func value(key: String, default: Variant = null) -> Variant:
+	# a failed race plugin's race code reads the race's values until it ends
+	var recorded := _host.race_option(_id(), key)
+	if not _record.live() and not recorded.is_empty():
+		return recorded[0]
 	if _off("value"):
 		return null
-	return _record.host.option_value(_record.info, key, default)
+	return _host.option_value(_record.info, key, default)
 
 
 ## Sets and saves setting `key`; false for a value that it cannot hold.
@@ -24,9 +36,8 @@ func set_value(key: String, new_value: Variant) -> bool:
 	if not spec.is_empty() and not PluginInfo.takes_value(spec, new_value):
 		return _refuse("set_value", "option %s does not take %s" % [key, str(new_value)])
 	if spec.is_empty() and not _storable(new_value):
-		return _refuse("set_value", "setting %s holds a bool, number, string, or an "
-			% key + "array or dictionary of those")
-	_record.host.set_setting(_id(), key, new_value)
+		return _refuse("set_value", "setting %s holds a bool, number, string, or an array or dictionary of those" % key)
+	_host.set_setting(_id(), key, new_value)
 	return true
 
 
@@ -60,11 +71,6 @@ func spec_of(key: String) -> Dictionary:
 	if _off("spec_of"):
 		return {}
 	return _record.info.option_spec(key).duplicate(true)
-
-
-## Container levels a value may nest, the outermost counting as 1: where the
-## engine's == gives up, which PluginHost.set_setting compares values with.
-const MAX_EQUAL_DEPTH := 51
 
 
 ## True for what settings.cfg keeps: a bool, number or string, or an array or

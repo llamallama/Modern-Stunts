@@ -11,6 +11,8 @@ var _fitted: Array = []
 ## The depths along the sun that the stage's codes span: the track's box,
 ## grown to hold every caster seen since, such as a car high in a jump.
 var _depth := Vector2.ZERO
+## False when the view refused one of the maps.
+var placed := false
 
 
 func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, frame: Dictionary) -> void:
@@ -21,6 +23,9 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	for i in _stage.CARS:
 		_fitted.append(shadow_map.new(_stage.car_name(_seat, i), views, frame, ViewRegistry.LAYER_CAR + i))
 	_fitted.append(shadow_map.new(_stage.moving_name(_seat), views, frame, ViewRegistry.LAYER_MOVING))
+	placed = _fitted.all(func(map: RefCounted) -> bool: return map.placed)
+	if not placed:
+		return
 	_set_depth(shadow_map.sun_span(_track_box(shadow_map, frame["track_drawings"]), _stage.to_sun()))
 
 

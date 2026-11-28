@@ -181,7 +181,7 @@ func frame(keep := true) -> Dictionary:
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
 		"root": root(), "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
-		"dashboard_picture": _view.dashboard.image if _view.dashboard != null else null, "gear_box": _gear_box(),
+		"dashboard_picture": _dashboard_picture(), "gear_box": _gear_box(),
 	}
 	var sim_lists := _sim_lists()
 	made["entities"] = sim_lists[0]
@@ -192,10 +192,16 @@ func frame(keep := true) -> Dictionary:
 	return made
 
 
-## True while the gear box is drawn over the dashboard picture (Dashboard.update).
+## A copy of the dashboard's picture, so a plugin cannot draw on the game's.
+func _dashboard_picture() -> Image:
+	var dash := _view.dashboard
+	return dash.image.duplicate() as Image if dash != null and dash.image != null else null
+
+
+## True while the gear box is drawn over the dashboard picture.
 func _gear_box() -> bool:
 	var car := _view.sim
-	return car != null and (car.changing_gear or car.gear_timer != 0)
+	return car != null and Dashboard.gear_box_shown(car.changing_gear, car.gear_timer)
 
 
 func _place_sim_nodes(sp: SimPlugins) -> void:

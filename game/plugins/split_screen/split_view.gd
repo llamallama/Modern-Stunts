@@ -7,6 +7,8 @@ var second: StuntsPlugin.RaceViewApi
 var keys := {}
 var _box: HBoxContainer
 var _halves: Array[SubViewportContainer] = []
+## False when the leader's picture refused its place.
+var placed := false
 
 
 func _init(view: StuntsPlugin.RaceViewApi, seat_keys: Dictionary) -> void:
@@ -35,7 +37,7 @@ func _init(view: StuntsPlugin.RaceViewApi, seat_keys: Dictionary) -> void:
 		half.add_child(port)
 		_box.add_child(half)
 		_halves.append(half)
-	leader.put_in(_port(0))
+	placed = leader.put_in(_port(0))
 
 
 func _port(i: int) -> SubViewport:

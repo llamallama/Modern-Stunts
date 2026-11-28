@@ -63,9 +63,9 @@ func _sim_before_player(sim: SimApi) -> void:
 				continue
 			if own["press"] >= PRESS_WAIT * sim.fps():
 				own["press"] = -1
-		own["down"] = own["down"] + 1 if _waits(car) else 0
+		own["down"] = own["down"] + 1 if car.waits_respawn() else 0
 		var waited: int = own["down"]
-		if _waits(car) and waited >= RESPAWN_SECONDS * sim.fps():
+		if car.waits_respawn() and waited >= RESPAWN_SECONDS * sim.fps():
 			_respawn(sim, path, car, BACK_PIECES, true)
 
 
@@ -106,11 +106,6 @@ static func _cars(sim: SimView) -> Array[SimCar]:
 		if car != null:
 			cars.append(car)
 	return cars
-
-
-## A crashed car waiting for its respawn, which holds the race's end.
-static func _waits(car: SimCar) -> bool:
-	return car.respawns and (car.crash_state == 1 or car.crash_state == 2)
 
 
 ## The height a trail entry stands the car at.

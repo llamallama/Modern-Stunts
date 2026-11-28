@@ -57,7 +57,10 @@ func _draw(frame: Dictionary) -> void:
 			if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 				_build_table(frame["palette"])
 			_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
-			if seat == 0:
+			if not _rigs[seat].placed:
+				_drop_rig(seat)
+				_roots[seat] = frame["root"]  # refused once: not again in this view
+			elif seat == 0:
 				_build_casters(frame)
 	if _rigs[seat] == null:
 		return
@@ -92,7 +95,11 @@ func _car_menu_frame(frame: Dictionary) -> void:
 			_build_table(frame["palette"])
 		_menu_root = frame["root"]
 		_menu = _menu_script.new(_stage, _shadow_map, views, frame, _palette, _palette_lab)
-	_menu.update(frame)
+		if not _menu.placed:
+			_menu.free_nodes()
+			_menu = null
+	if _menu != null:
+		_menu.update(frame)
 
 
 func _drop_rig(seat: int) -> void:

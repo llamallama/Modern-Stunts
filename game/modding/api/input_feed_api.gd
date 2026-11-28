@@ -2,8 +2,6 @@ extends "api_group.gd"
 ## The feed that _input_frame passes: a device's holds, presses and pointer
 ## moves, owned by its plugin; it does nothing once its call returns.
 
-var _open := true
-
 
 func _init(record: PluginRecord) -> void:
 	super(record, "feed")
@@ -37,15 +35,10 @@ func move_pointer(by: Vector2) -> void:
 	_router().move_pointer(by)
 
 
-## Called by the host when the _input_frame call returns.
-func _close() -> void:
-	_open = false
-
-
 func _off(call_name: String) -> bool:
 	if super(call_name):
 		return true
-	if _open:
+	if _record.host.feeding == self:
 		return false
 	_warn(call_name, "called after _input_frame returned")
 	return true

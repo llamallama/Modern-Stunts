@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## Views example: a helicopter camera after the original's four on C, and a
-## pass that darkens the corners of every race picture.
+## pass that darkens the window's corners while a race shows.
 
 ## Design choices: the camera's place behind and above the car, in scene
 ## units, and how dark the corners get.
@@ -19,7 +19,7 @@ void fragment() {
 
 
 func _plugin_loaded() -> void:
-	views.add_camera("helicopter.camera", {"label": "Helicopter", "like": 2, "place": _place})
+	views.add_camera("helicopter.camera", {"label": "Helicopter", "place": _place})
 	var shader := Shader.new()
 	shader.code = CORNERS
 	var material := ShaderMaterial.new()
@@ -27,7 +27,9 @@ func _plugin_loaded() -> void:
 	views.add_pass("helicopter.corners", material, 0, "race")
 
 
+## Behind the car's heading, whatever its pitch and roll.
 func _place(frame: Dictionary) -> Transform3D:
 	var car: Transform3D = frame["cars"][frame["followed"]]["transform"]
-	var eye := car.origin + car.basis.z * BEHIND + Vector3(0, ABOVE, 0)
+	var heading := Basis(Vector3.UP, car.basis.get_euler(EULER_ORDER_YXZ).y)
+	var eye := car.origin + heading.z * BEHIND + Vector3(0, ABOVE, 0)
 	return Transform3D(Basis.looking_at(car.origin - eye, Vector3.UP), eye)

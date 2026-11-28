@@ -54,7 +54,8 @@ keys set chunks of the new `CAR<car_id>.RES`:
 ## Recolour a car
 
 Each primitive of a car shape has one material byte per paint job. A material is an index into the
-original's list of 129 colours, so materials 0 to 128 are the original's. The game puts each
+original's list of 129 colours, so materials 0 to 128 are the original's, below `CarPaint.FIRST_NEW`.
+The game puts each
 primitive in one part. It checks the rules in this order:
 
 | Part | Primitives |
@@ -73,7 +74,7 @@ job 0, whatever its materials:
 var colors: Array[Color] = [Color(0.85, 0.65, 0.1)]
 var gold := game_files.add_colors(colors)
 var to_gold := {}
-for material in 129:
+for material in CarPaint.FIRST_NEW:
 	to_gold[material] = gold
 game_files.recolor_car("GOLD", to_gold, "paint", 0)
 ```

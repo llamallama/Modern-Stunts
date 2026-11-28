@@ -125,6 +125,8 @@ var found: Array[PluginInfo] = []
 var loaded: Array[PluginInfo] = []
 ## A race_input filter changed an input byte: the launch counts as a sim one.
 var input_changed := false
+## The feed of the _input_frame call that runs now, null between calls.
+var feeding: Object = null
 ## Hook -> sorted [[order, sequence, Callable, owner, warned], ...]; replaced,
 ## never changed in place, so a running hook keeps the list it began with.
 var _hooks := {}
@@ -314,8 +316,8 @@ func option_values_of(ids: Dictionary) -> Dictionary:
 	return out
 
 
-## `values` stand in for the settings' (settings.value) until end_race_options with
-## the same `by` (the race's view); {} for none.
+## `values` stand in for the settings' (settings.value) until
+## end_race_options with the same `by` (the race's view); {} for none.
 func use_race_options(values: Dictionary, by: Object) -> void:
 	_race_options = values.duplicate(true)
 	_race_options_by = by.get_instance_id() if by != null else 0
@@ -728,9 +730,9 @@ func input_frame(delta: float) -> void:
 		var info := _find(entry[3])
 		if not fn.is_valid() or info == null or info.plugin == null:
 			continue
-		var feed := StuntsPlugin.InputFeedApi.new(info.plugin._record)
-		call_as(entry[3], fn, [feed, delta])
-		feed._close()
+		feeding = StuntsPlugin.InputFeedApi.new(info.plugin._record)
+		call_as(entry[3], fn, [feeding, delta])
+		feeding = null
 
 
 ## Runs CALL hook `hook_name`'s callables that plugin `owner` joined.
@@ -749,10 +751,10 @@ func filter_hook(hook_name: String, value: Variant, args := []) -> Variant:
 
 
 ## The race_input filter: each plugin gets `keys` and a SimView of its own
-## with the coming tick's plugin bits.
-func filter_race_input(keys: int, race: Race, router: InputRouter) -> int:
+## with the coming tick's plugin bits `bits`.
+func filter_race_input(keys: int, race: Race, bits: int) -> int:
 	var view_of := func(owner: String) -> Array:
-		return [StuntsPlugin.SimView.new(owner, router, race, router.tick_plugin_bits)]
+		return [StuntsPlugin.SimView.new(owner, game.input, race, bits)]
 	return _filter("race_input", keys, [], "", view_of)[0]
 
 
@@ -762,7 +764,8 @@ func filter_hook_owner(hook_name: String, value: Dictionary, key: String) -> Arr
 	return _filter(hook_name, value, [], key)
 
 
-## `args_of`(owner), when given, makes each plugin's own arguments.
+## `args_of`(owner), when given, makes each plugin's own arguments; with a
+## `key`, the second item is the plugin that last changed value[key].
 func _filter(hook_name: String, value: Variant, args: Array, key: String, args_of := Callable()) -> Array:
 	assert(hook_kind(hook_name) == FILTER, "filter_hook of %s, not a FILTER hook" % hook_name)
 	var changed_by := ""
@@ -791,13 +794,11 @@ func _filter(hook_name: String, value: Variant, args: Array, key: String, args_o
 
 
 ## Publishes `object` as service `id` for `owner` ("": acting); the first to
-## provide an id keeps it (false and a warning for the others).
+## provide an id keeps it (false for the others).
 func provide(id: String, object: Object, owner := "") -> bool:
-	owner = owner_or(owner)
 	if _services.has(id):
-		push_warning("%sservice %s is already provided by %s; not replaced." % [tag(owner), id, _services[id][1]])
 		return false
-	_services[id] = [object, owner]
+	_services[id] = [object, owner_or(owner)]
 	return true
 
 

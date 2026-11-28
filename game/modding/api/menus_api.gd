@@ -3,17 +3,16 @@ extends "api_group.gd"
 ## messages and the race setup; switch-off takes out what it added.
 
 ## The menus that add_entry knows, by the name a plugin gives.
-const TABLES := {"options": "options_buttons", "extras": "extras", "controls": "controls",
+const _TABLES := {"options": "options_buttons", "extras": "extras", "controls": "controls",
 	"display": "display_options"}
 ## The keys of Menus.config that race_setup copies.
-const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp_paint", "opp_transmission",
-	"human_opponent", "track"]
+const SETUP_KEYS := ["car", "paint", "transmission", "opponent", "opp_car", "opp_paint", "opp_transmission", "human_opponent", "track"]
 ## The entry keys only the game sets; add_entry drops them from a plugin's spec.
-const CORE_KEYS := ["core", "mop"]
+const _CORE_KEYS := ["core", "mop"]
 ## The entry ids the game adds itself; add_entry refuses them.
-const CORE_IDS := ["plugins", "extras"]
+const _CORE_IDS := ["plugins", "extras"]
 ## The characters that Dialog reads as layout, left out of a plugin's text.
-const DIALOG_MARKS := ["[", "]", "}", "@"]
+const _DIALOG_MARKS := ["[", "]", "}", "@"]
 
 
 func _init(record: PluginRecord) -> void:
@@ -25,21 +24,21 @@ func _init(record: PluginRecord) -> void:
 func add_entry(menu: String, entry_id: String, spec: Dictionary, before_id := "") -> bool:
 	if _off("add_entry"):
 		return false
-	if not TABLES.has(menu):
+	if not _TABLES.has(menu):
 		return _refuse("add_entry", "no menu %s" % menu)
 	if entry_id.is_empty():
 		return _refuse("add_entry", "an entry id is empty")
-	if CORE_IDS.has(entry_id):
+	if _CORE_IDS.has(entry_id):
 		return _refuse("add_entry", "entry %s is the game's own" % entry_id)
-	for table: String in TABLES.values():
+	for table: String in _TABLES.values():
 		if (_menus().get(table) as Array).any(func(e: Dictionary) -> bool: return e.get("id", "") == entry_id):
 			return _refuse("add_entry", "entry %s is taken" % entry_id)
 	var entry := spec.duplicate()
-	for key: String in CORE_KEYS:
+	for key: String in _CORE_KEYS:
 		entry.erase(key)
 	entry["id"] = entry_id
 	entry["owner"] = _id()
-	Menus._insert_before(_menus().get(TABLES[menu]), entry, before_id)
+	Menus.insert_before(_menus().get(_TABLES[menu]), entry, before_id)
 	return true
 
 
@@ -141,7 +140,9 @@ func race_setup() -> Dictionary:
 ## The car that the car menu shows for car `car` (0 the player's, 1 the
 ## opponent's): {car_id, paint}; empty while none shows (no warning).
 func shown_car(car: int) -> Dictionary:
-	var game := _record.host.game if not _off("shown_car") else null
+	if _off("shown_car"):
+		return {}
+	var game := _record.host.game
 	if game == null or game.controllers == null or car < 0 or car > 1:
 		return {}
 	var shown: Array = game.controllers.picking if car == 0 else game.controllers.picking_opponent
@@ -173,7 +174,7 @@ static func _ask_box(title: String, choices: PackedStringArray, greyed: PackedIn
 
 
 static func _plain(text: String) -> String:
-	for mark: String in DIALOG_MARKS:
+	for mark: String in _DIALOG_MARKS:
 		text = text.replace(mark, "")
 	return text
 

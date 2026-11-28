@@ -691,13 +691,8 @@ func _zip_data_cases() -> void:
 	packer.close()
 	var listing: Variant = PluginHost.archive_files(work.path_join("zd.zip"))
 	_check(g, "the packer wrote the folder entries", listing != null and (listing as PackedStringArray).has("plugins/zdf/data/sub/"))
-	var game := Game.new()
-	game.settings.path = ""
-	game.input = InputRouter.new(game.settings)
-	root.add_child(game.input)
-	game.sounds.game = game
-	var host := PluginHost.new(game, game.settings)
-	host.use_temp_data()
+	var game := _new_game()
+	var host := game.plugins
 	GameFiles.setup(_root)
 	var errors := errors_logged()
 	host.discover(PackedStringArray([work]))
@@ -713,6 +708,7 @@ func _zip_data_cases() -> void:
 	_check(g, "its data subfolder is a layer folder", GameFiles.has_chunks(_root.path_join("sub")))
 	_check(g, "no engine error", errors_logged() == errors)
 	GameFiles.clear_plugins()
+	game.input.queue_free()
 
 
 ## Entry names the engine would mount away from where they are listed.
@@ -2049,16 +2045,8 @@ func _native_layout_cases() -> void:
 ## plugin: they run as the plugin that added the entry.
 func _menu_owner_cases() -> void:
 	var g := "menu owner"
-	var game := Game.new()
-	game.settings.path = ""
-	game.input = InputRouter.new(game.settings)
-	root.add_child(game.input)
-	game.sounds.game = game
-	ViewRegistry.current = game.views
-	var host := PluginHost.new(game, game.settings)
-	game.plugins = host
-	host.use_temp_data()
-	game.input.host = host
+	var game := _new_game()
+	var host := game.plugins
 	var dir := _root.path_join("menu_owner")
 	var cfg := "[plugin]\nid=\"%s\"\nname=\"%s\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=false\n"
 	var main := "extends StuntsPlugin\nvar kept_menus: Object\nfunc _menus_ready(menus: MenusApi) -> void:\n\tkept_menus = menus\n"
@@ -2113,14 +2101,8 @@ func _plugin_api_cases() -> void:
 	for name in ["ghost.gd", "sub/ghost.gd"]:
 		_write(dir.path_join(name), "extends RefCounted\n")
 	_write(dir.path_join("sub/real.txt"), "r")
-	var game := Game.new()
-	game.settings.path = ""
-	game.input = InputRouter.new(game.settings)
-	root.add_child(game.input)
-	game.sounds.game = game
-	ViewRegistry.current = game.views
-	var host := PluginHost.new(game, game.settings)
-	host.use_temp_data()
+	var game := _new_game()
+	var host := game.plugins
 	host.discover(PackedStringArray([_root.path_join("api_plugins")]))
 	var info: PluginInfo = null
 	for i in host.found:
@@ -2128,6 +2110,7 @@ func _plugin_api_cases() -> void:
 			info = i
 	if info == null:
 		_check(g, "the test plugin is found", false)
+		game.input.queue_free()
 		return
 	await host.switch(info, true)
 	var api: StuntsPlugin = info.plugin
@@ -2157,3 +2140,19 @@ func _plugin_api_cases() -> void:
 	PluginHost.phantoms.erase(dir.path_join("ghost.gd"))
 	PluginHost.phantoms.erase(dir.path_join("sub/ghost.gd"))
 	await host.switch(info, false)
+	game.input.queue_free()
+
+
+## A game without a window, with its input and a plugin host that keeps its
+## data in a temporary folder; free game.input when done.
+func _new_game() -> Game:
+	var game := Game.new()
+	game.settings.path = ""
+	game.input = InputRouter.new(game.settings)
+	root.add_child(game.input)
+	game.sounds.game = game
+	ViewRegistry.current = game.views
+	game.plugins = PluginHost.new(game, game.settings)
+	game.plugins.use_temp_data()
+	game.input.host = game.plugins
+	return game

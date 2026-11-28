@@ -37,7 +37,8 @@ func _run() -> void:
 		await _off(info)
 	if has_folder:
 		_close_game_folder()
-	print("%d plugins, %d leftovers" % [_host.found.size(), _bad])
+	var checked := _host.found.filter(func(info: PluginInfo) -> bool: return _wanted([info.id]))
+	print("%d plugins, %d leftovers" % [checked.size(), _bad])
 	if _wanted(["respawner"]):
 		await _check_respawner()
 	if _wanted(["path_indicator", "minimap"]):
@@ -380,25 +381,25 @@ func _check_boost_once() -> void:
 	var state_class: GDScript = boost.get_script_constant_map()["BoostState"]
 	var race := _default_race()
 	var car := race.player
-	var seen := StuntsPlugin.SimCar.new(car, "boost")
+	var car_state := StuntsPlugin.SimCar.new(car, "boost")
 	var sim := StuntsPlugin.SimApi.new("boost", null, race)
 	var s: Object = state_class.new()
 	var hop := func(st: Object, ticks: int, climb: int) -> void:
 		for t in ticks:
 			car.on_ground = false
 			car.wheels.body.y = (climb * mini(t, ticks - t)) * 64
-			boost.call("_jump_tick", st, seen, 1)
+			boost.call("_jump_tick", st, car_state, 1)
 		car.on_ground = true
-		boost.call("_jump_tick", st, seen, 1)
+		boost.call("_jump_tick", st, car_state, 1)
 	hop.call(s, 20, 4)
 	hop.call(s, 20, 4)
 	for t in 15:
-		boost.call("_jump_tick", s, seen, 1)
+		boost.call("_jump_tick", s, car_state, 1)
 	_expect(s.get("meter") == 40 * 15 / 4 + 75, "boost: a bounce is one jump (meter %d)" % s.get("meter"))
 	var fall: Object = state_class.new()
 	hop.call(fall, 30, -4)
 	for t in 15:
-		boost.call("_jump_tick", fall, seen, 1)
+		boost.call("_jump_tick", fall, car_state, 1)
 	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
 	var back: Object = state_class.new()
 	back.set("meter", 350)
@@ -419,11 +420,11 @@ func _check_boost_once() -> void:
 	var state: Object = state_class.new()
 	car.on_ground = false
 	for t in 30:
-		plugin.call("_car_tick", sim, seen, state)
+		plugin.call("_car_tick", sim, car_state, state)
 	car.respawn(car.respawn_point())
 	car.on_ground = true
 	for t in 30:
-		plugin.call("_car_tick", sim, seen, state)
+		plugin.call("_car_tick", sim, car_state, state)
 	_expect(state.get("meter") == 0, "boost: a respawn in the air is no landing (meter %d)" % state.get("meter"))
 	if plugin is Node:
 		(plugin as Node).free()

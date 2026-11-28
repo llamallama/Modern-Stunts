@@ -232,7 +232,7 @@ func exit_to_dos() -> void:
 
 
 ## `entry` into `list` before the entry with id `before`, else at the end.
-static func _insert_before(list: Array, entry: Dictionary, before: String) -> void:
+static func insert_before(list: Array, entry: Dictionary, before: String) -> void:
 	for i in list.size():
 		if before != "" and list[i]["id"] == before:
 			list.insert(i, entry)
@@ -242,7 +242,7 @@ static func _insert_before(list: Array, entry: Dictionary, before: String) -> vo
 
 ## `entry` into options_buttons before id `before` (else at the end).
 func add_option(entry: Dictionary, before := "") -> void:
-	_insert_before(options_buttons, entry, before)
+	insert_before(options_buttons, entry, before)
 
 
 ## A plugin's button: not mop's, the sound card's, Game's Extras ("core") or
@@ -299,17 +299,17 @@ func extras_entries() -> Array[Dictionary]:
 
 ## `entry` into display_options before id `before` (else at the end).
 func add_display_option(entry: Dictionary, before := "") -> void:
-	_insert_before(display_options, entry, before)
+	insert_before(display_options, entry, before)
 
 
 ## `entry` into extras before id `before` (else at the end).
 func add_extra(entry: Dictionary, before := "") -> void:
-	_insert_before(extras, entry, before)
+	insert_before(extras, entry, before)
 
 
 ## `entry` into controls before id `before` (else at the end).
 func add_control(entry: Dictionary, before := "") -> void:
-	_insert_before(controls, entry, before)
+	insert_before(controls, entry, before)
 
 
 ## An entry greyed: with no run Callable when `needs_run`, else as its
@@ -324,7 +324,7 @@ func entry_greyed(entry: Dictionary, needs_run := true) -> bool:
 ## Field `key` of a plugin's menu entry called with `args` as its plugin's code
 ## (PluginHost.acting), so what it registers is that plugin's.
 func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
-	var owner := _entry_owner(entry, key)
+	var owner := _entry_owner(entry)
 	if owner.is_empty():
 		return (entry[key] as Callable).callv(args)
 	return PluginHost.call_as(owner, entry[key] as Callable, args)
@@ -332,7 +332,7 @@ func entry_call(entry: Dictionary, key: String, args := []) -> Variant:
 
 ## entry_call's, `key`'s callable awaited (an entry's run).
 func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
-	var owner := _entry_owner(entry, key)
+	var owner := _entry_owner(entry)
 	if owner.is_empty():
 		return await (entry[key] as Callable).callv(args)
 	var was := PluginHost.acting
@@ -342,7 +342,7 @@ func entry_run(entry: Dictionary, key: String, args := []) -> Variant:
 	return out
 
 
-func _entry_owner(entry: Dictionary, _key: String) -> String:
+func _entry_owner(entry: Dictionary) -> String:
 	return str(entry.get("owner", ""))
 
 
@@ -358,12 +358,13 @@ func open(id: String, cfg: Dictionary) -> Variant:
 	return await with_screen(id, func(made: Object) -> Variant: return await made.run(cfg))
 
 
-## Screen `id` made and given to `use`(screen), awaited, both as the code of
-## the plugin whose layer is on top (PluginHost.acting); returns use's result.
+## Screen `id` made, each layer as its own plugin's code, and given to
+## `use`(screen) as the top layer's (PluginHost.acting); returns use's result.
 func with_screen(id: String, use: Callable) -> Variant:
+	var made: Object = _screen_maker(id).call()
 	var was := PluginHost.acting
 	PluginHost.acting = _screen_owner(id)
-	var out: Variant = await use.call(_screen_maker(id).call())
+	var out: Variant = await use.call(made)
 	PluginHost.acting = was
 	return out
 
@@ -376,9 +377,9 @@ func has_screen(id: String) -> bool:
 ## The maker of screen `id`: the core's, or a main button's, under its layers.
 func _screen_maker(id: String) -> Callable:
 	var button := _main_button(id)
-	var maker: Callable = button["make"] if button != {} else screens[id]
+	var maker: Callable = PluginHost.owned(button["owner"], button["make"]) if button != {} else screens[id]
 	for layer: Dictionary in screen_layers.get(id, []):
-		maker = (layer["make"] as Callable).bind(maker)
+		maker = PluginHost.owned(layer["owner"], (layer["make"] as Callable).bind(maker))
 	return maker
 
 
@@ -830,8 +831,8 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 	return await screen.input_repeat_check(400)
 
 
-## run_menu: SDMSEL's "scrn" (or a plugin's main_picture), the picked area's frame
-## blinking; Enter or Space returns the button, Esc -1.
+## run_menu: SDMSEL's "scrn" (or a plugin's main_picture), the picked area's
+## frame blinking; Enter or Space returns the button, Esc -1.
 func run_menu() -> int:
 	var drawn_mode := -1
 	var selected := 0

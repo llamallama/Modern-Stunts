@@ -7,6 +7,8 @@ const PER_PAGE := 8
 ## [weak, strong, seconds] of the Rumble page's plain test buzz.
 const DEFAULT_SAMPLE := [0.3, 0.6, 0.3]
 const WAIT_SECONDS := 5.0
+## The seats with a page of their own (BindingSource.seat 0 and 1).
+const SEAT_PAGES := 2
 const GROUPS := [["race", "Race"], ["camera", "Cameras"], ["replay", "Replay panel"], ["menu", "Menus"], ["editor", "Track editor"], ["window", "Window"], ["plugin", "Plugins' actions"]]
 
 var screen: MenuScreen
@@ -39,7 +41,7 @@ func run(config: Dictionary) -> Variant:
 			var state := "Off" if not pads.rumble_on else ("On" if pads.rumble_off.is_empty() else "Some")
 			lines.append(["rumble", "%s: %s" % [rumble_label, state], false, {}])
 		for entry: Dictionary in menus.controls.duplicate():
-			if entry.has("seat"):
+			if _entry_seat(entry) >= 0:
 				continue
 			lines.append(["plugin", _entry_label(entry), _entry_greyed(entry), entry])
 		var text := "Controls]}"
@@ -99,6 +101,13 @@ func _rumble_menu(pads: Controllers, title: String) -> void:
 				pads.rumble(r[0], r[1], r[2], d)
 
 
+## The seat page that `entry` goes on, from its "seat" key; -1 for the main
+## page, also for a seat with no page.
+static func _entry_seat(entry: Dictionary) -> int:
+	var seat_key: Variant = entry.get("seat")
+	return seat_key if seat_key is int and seat_key >= 0 and seat_key < SEAT_PAGES else -1
+
+
 ## [weak, strong, seconds]: a race kind's rumble as a drive plays it, half a
 ## second of a lasting one, a landing from halfway up.
 static func rumble_sample(kind: String) -> Array:
@@ -135,7 +144,7 @@ func edit(source: BindingSource) -> void:
 		# the seat's settings (Menus.controls' entries with this seat)
 		var settings: Array[Dictionary] = []
 		for entry: Dictionary in menus.controls.duplicate():
-			if source.seat >= 0 and entry.get("seat") is int and entry["seat"] == source.seat:
+			if source.seat >= 0 and _entry_seat(entry) == source.seat:
 				settings.append(entry)
 		if not settings.is_empty():
 			text += "}"

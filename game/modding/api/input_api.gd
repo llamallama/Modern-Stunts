@@ -4,6 +4,8 @@ extends "api_group.gd"
 
 ## The keys of an action's spec that input.md lists.
 const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]
+## InputRouter numbers its players from 1, so seat 0 is player 1.
+const _SEAT_0_PLAYER := 1
 
 ## The controllers this plugin rumbled, as device -> true.
 var _rumbled := {}
@@ -97,10 +99,10 @@ func set_tick_value(value_id: String, value: int) -> bool:
 func set_controls_label(label: String) -> bool:
 	if _off("set_controls_label"):
 		return false
-	var owner := _router().label_owner(1)
+	var owner := _router().label_owner(_SEAT_0_PLAYER)
 	if owner != "" and owner != _id():
 		return _refuse("set_controls_label", "plugin %s has the label" % owner)
-	_router().set_player_label(1, label, _id())
+	_router().set_player_label(_SEAT_0_PLAYER, label, _id())
 	return true
 
 
@@ -195,14 +197,15 @@ func set_device_rumble(device: int, on: Variant) -> void:
 
 ## Controller `device` rumbles for car `car` while a player drives it, as
 ## seat 0's do for car 0, less the RUMBLE_KINDS in `off`; car -1 lets go.
-## False for another car number, or while another plugin has the device.
+## False for another car number, or while another plugin has the device;
+## without controllers (no warning).
 func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool:
 	if _off("set_car_rumble"):
 		return false
 	if car < -1 or car > 1:
 		return _refuse("set_car_rumble", "no car %d" % car)
 	if _pads() == null:
-		return true
+		return false
 	var owner := _pads().car_rumble_owner(device)
 	if owner != "" and owner != _id():
 		return _refuse("set_car_rumble", "plugin %s rumbles controller %d for a car" % [owner, device])
@@ -213,9 +216,7 @@ func set_car_rumble(device: int, car: int, off := PackedStringArray()) -> bool:
 ## Car `car_id`'s light color in paint job `paint`; white when the car cannot
 ## be read (no warning).
 func car_light(car_id: String, paint: int) -> Color:
-	if _off("car_light"):
-		return Color()
-	if _pads() == null:
+	if _off("car_light") or _pads() == null:
 		return Color.WHITE
 	return _pads().car_light(car_id, paint)
 

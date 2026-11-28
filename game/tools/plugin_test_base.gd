@@ -10,8 +10,17 @@ var _host: PluginHost
 var _bad := 0
 
 
+## A Game that the tests can put in a race without making one.
+class TestGame:
+	extends Game
+	var racing := false
+
+	func in_race() -> bool:
+		return racing or super()
+
+
 func _make_game() -> void:
-	_game = Game.new()
+	_game = TestGame.new()
 	_game.settings.path = ""
 	_game.input = InputRouter.new(_game.settings)
 	root.add_child(_game.input)
@@ -23,6 +32,10 @@ func _make_game() -> void:
 	_game.input.host = _host
 
 
+func _set_racing(on: bool) -> void:
+	(_game as TestGame).racing = on
+
+
 func _found(id: String) -> PluginInfo:
 	for info in _host.found:
 		if info.id == id:
@@ -31,7 +44,8 @@ func _found(id: String) -> PluginInfo:
 
 
 ## DEFAULT.TRK's race from its start line, with computer driver 1 as the
-## opponent when `opponent`, `sim_plugins` its plugins; null without the files.
+## opponent when `opponent` (a second player's when `human_opponent`) and
+## `sim_plugins` its plugins; null without the files.
 func _default_race(opponent := false, sim_plugins: SimPlugins = null, human_opponent := false) -> Race:
 	var dir := OS.get_environment("STUNTS_DIR")
 	var pre := ResFile.load_file(dir + "GAME.PRE")

@@ -247,7 +247,7 @@ static func _decode_sound(bytes: PackedByteArray, extension: String, loop: bool)
 			if wav != null and loop:
 				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				wav.loop_begin = 0
-				wav.loop_end = int(wav.get_length() * wav.mix_rate)
+				wav.loop_end = roundi(wav.get_length() * wav.mix_rate)
 			return wav
 		"ogg":
 			var ogg := AudioStreamOggVorbis.load_from_buffer(bytes)

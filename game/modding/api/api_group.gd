@@ -30,12 +30,12 @@ static func name_problem(name: String, folder := false) -> String:
 
 
 func _id() -> String:
-	return _record.info.id if _record != null and _record.info != null else ""
+	return _record.info.id
 
 
 ## True, with a warning, when the plugin is switched off or failed.
 func _off(call_name: String) -> bool:
-	if _record != null and _record.live():
+	if _record.live():
 		return false
 	_warn(call_name, "called after the plugin was switched off")
 	return true

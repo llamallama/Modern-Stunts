@@ -222,7 +222,8 @@ func _handle_of(player: Variant) -> int:
 	return _handle_count - 1
 
 
-## True, with a warning, for a handle this plugin was never given.
+## True, with a warning, for a handle this plugin was never given; -1, the
+## handle of a sound that never played, is everyone's.
 func _not_mine(call_name: String, handle: int) -> bool:
 	if handle >= -1 and handle < _handle_count:
 		return false

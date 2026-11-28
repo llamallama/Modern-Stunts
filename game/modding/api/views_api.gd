@@ -197,15 +197,23 @@ func set_shading(stage: Dictionary) -> bool:
 
 
 ## `make` for an entry whose first argument is the view: it gets a
-## RaceViewApi, and its `below` makes the game's object for the same view.
+## RaceViewApi, and its `below` makes the game's object for the view given.
 func _over_race_view(make: Callable, with_index: bool) -> Callable:
 	if with_index:
 		return func(view: TrackView, index: int, below: Callable) -> Variant:
-			var base := func(_view: RaceViewApi, i: int) -> Variant: return below.call(view, i)
+			var base := func(given: RaceViewApi, i: int) -> Variant:
+				return below.call(_track_view(given), i) if _track_view(given) != null else null
 			return make.call(RaceViewApi.new(_record, view), index, base)
 	return func(view: TrackView, below: Callable) -> Variant:
-		var base := func(_view: RaceViewApi) -> Variant: return below.call(view)
+		var base := func(given: RaceViewApi) -> Variant:
+			return below.call(_track_view(given)) if _track_view(given) != null else null
 		return make.call(RaceViewApi.new(_record, view), base)
+
+
+## The TrackView behind `given`, null once it is gone; plugins never get it,
+## so RaceViewApi keeps it private.
+static func _track_view(given: RaceViewApi) -> TrackView:
+	return given._view() if given != null else null
 
 
 func _views() -> ViewRegistry:
@@ -224,7 +232,6 @@ func _owns_global(call_name: String, global_id: String) -> bool:
 	if _views().shader_globals.get(global_id) == _id():
 		return true
 	return _refuse(call_name, "this plugin has no shader global %s" % global_id)
-
 
 
 ## The frame's root, null with a warning for another frame or a placed node.

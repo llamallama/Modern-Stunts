@@ -28,6 +28,7 @@ func _plugin_loaded() -> void:
 
 func _sim_reset(sim: SimApi) -> void:
 	_tank.ticks_left = SECONDS * sim.fps()
+	@warning_ignore("integer_division")
 	var grip := int(settings.value("grip")) * 256 / 100
 	for car in 2:
 		sim.set_grip(car, grip)

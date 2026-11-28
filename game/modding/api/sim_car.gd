@@ -150,5 +150,10 @@ func guide_target() -> Dictionary:
 	return _car.guide_target()
 
 
+## True while the car waits after a crash for a respawn (sim.set_respawns).
+func waits_respawn() -> bool:
+	return Race.waits_respawn(_car)
+
+
 func _read_only(member: String) -> void:
 	push_warning("%ssim: SimCar.%s is read-only" % [PluginHost.tag(_plugin_id), member])

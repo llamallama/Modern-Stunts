@@ -105,7 +105,13 @@ func _contain(view: RaceViewApi) -> Control:
 	var keys := {}
 	for action: String in CAMERA:
 		keys[action] = CAMERA[action]["code"]
-	var split: Control = files.load_script("split_view.gd").new(view, keys)
+	var split_view := files.load_script("split_view.gd")
+	if split_view == null:
+		return null
+	var split: Control = split_view.new(view, keys)
+	if not split.placed:
+		split.free()
+		return null
 	_split = weakref(split)
 	return split
 
@@ -143,7 +149,9 @@ func _menus_ready(menus: MenusApi) -> void:
 	menus.add_entry("controls", "split_screen.controls", {"label": "Player 2 controls",
 		"run": func(menu: ControlsMenu) -> Variant:
 			# made for each visit, so that it and the plugin do not hold each other
-			await menu.edit(files.load_script("p2_bindings.gd").new(input.bindings(), input, "Player 2 controls"))
+			var page := files.load_script("p2_bindings.gd")
+			if page != null:
+				await menu.edit(page.new(input.bindings(), input, "Player 2 controls"))
 			return null})
 
 

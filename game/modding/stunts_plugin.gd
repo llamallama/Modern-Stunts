@@ -113,9 +113,9 @@ func has_plugin(plugin_id: String, version := "") -> bool:
 func provide(service_id: String, object: Object) -> bool:
 	if _switched_off("provide"):
 		return false
-	if _record.host.service(service_id) != null:
+	if not _record.host.provide(service_id, object, own_id()):
 		return _refuse("provide", "service %s is taken" % service_id)
-	return _record.host.provide(service_id, object, own_id())
+	return true
 
 
 ## Another plugin's service `service_id`; null when none provides it (no
@@ -166,7 +166,7 @@ func _start(record: PluginRecord) -> void:
 
 
 func _keep_group(group_name: String) -> void:
-	log_warning("%s: a group cannot be replaced" % group_name)
+	_refuse(group_name, "a group cannot be replaced")
 
 
 ## True, with a warning, when a call comes after switch-off or a failure, from

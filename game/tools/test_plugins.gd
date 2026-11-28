@@ -252,10 +252,9 @@ func _check_basics(info: PluginInfo) -> void:
 	_expect(got == [false, false, true, [3], false, true, true],
 		"add_hook and remove_hook: unknown, repeat, moved, not joined, left, again %s" % [got])
 	var tick_end := func(_sim: Object) -> void: pass
-	_game._race = TrackView.new()
+	_set_racing(true)
 	var in_race := [plugin.add_hook("sim_tick_end", tick_end, 0), plugin.add_hook("race_end", started, 0)]
-	_game._race.free()
-	_game._race = null
+	_set_racing(false)
 	_expect(in_race == [false, true], "in a race: no race hook, other hooks %s" % [in_race])
 	plugin.remove_hook("race_end", started)
 	got = [plugin.own_id(), plugin.has_feature("hooks"), plugin.has_feature("no_such_feature"),
@@ -418,6 +417,7 @@ func _check_sound(info: PluginInfo, other_info: PluginInfo) -> void:
 	_expect(got == [-1, false, false, -1, "", false] and _warnings.take().size() == got.size(),
 		"sound after switch-off %s" % [got])
 
+
 ## input: actions held through a feed, tick values, routes and the label that
 ## only their plugin changes; switch-off removes them and stops its rumble.
 func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
@@ -449,8 +449,7 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 		Color.WHITE, true]
 	_expect(got == want and _warnings.take().is_empty(), "input adds, reads and routes %s" % [got])
 	plugin.holds = ["api_test.go", "no_such_action"]
-	router._updated = -1
-	router.update(0.0)
+	_host.input_frame(0.0)
 	plugin.holds = []
 	var kept: Object = plugin.kept_feed
 	got = [plugin.fed, input.held("api_test.go"), other.held("api_test.go"),
@@ -489,13 +488,12 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 	_warnings.take()
 	got = [input.add_action("late"), input.held("api_test.go"), input.controllers(), input.rumble(5, 1.0, 1.0, 1.0),
 		input.car_light("NOPE", 0), kept.press("race_accelerate")]
-	_expect(got == [false, false, [], false, Color(), false] and _warnings.take().size() == got.size(),
+	_expect(got == [false, false, [], false, Color.WHITE, false] and _warnings.take().size() == got.size(),
 		"input after switch-off %s" % [got])
 	await _host.switch(other_info, false)
 	_game.controllers = null
 	pads._devices.clear()
 	pads.quit()
-
 
 
 ## views: each kind added once, its refusals, each place let go, and
@@ -594,6 +592,10 @@ func _check_race_view(info: PluginInfo) -> void:
 	plugin.input.add_action("api_test.cam", {"cosmetic": true})
 	_warnings.take()
 	var got := [reg.contain_race(view), given.size()]
+	if given.size() != 1:
+		_expect(false, "the race container gets one RaceViewApi %s" % [got])
+		parent.free()
+		return
 	var handle: StuntsPlugin.RaceViewApi = given[0]
 	got.append_array([handle.human_opponent(), handle.put_in(parent), view.get_parent() == parent, view.shares_window,
 		handle.add_seat_view(parent, {"api_test.cam": "c"}), handle.camera(), handle.set_camera({}),
@@ -652,10 +654,9 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 		other.set_opponent_driver(driver), race_api.add_piece("", {"stand_in": 1}),
 		race_api.add_piece("ramp", {"stand_in": 1}), race_api.add_piece("bad", {"stand_in": 0})]
 	_expect(not got.has(true) and _warnings.take().size() == got.size(), "race refusals %s" % [got])
-	_game._race = TrackView.new()
+	_set_racing(true)
 	got = [race_api.add_state(KeptState.new()), plugin.add_hook("sim_tick_end", wrap, 0)]
-	_game._race.free()
-	_game._race = null
+	_set_racing(false)
 	_expect(got == [false, false] and _warnings.take().size() == 2, "race calls refused during a race %s" % [got])
 
 	var race := _default_race(true, _host.sim.for_race(), true)
@@ -693,7 +694,6 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 	plugin.add_hook("race_input", on_input, 0)
 	got = [_game.input.tick_input(0, race), heard]
 	_expect(got == [1, [[race.state.game_frame, false, false]]], "race_input gets keys and a SimView %s" % [got])
-	_host.input_changed = false
 	race = null
 	sim = null
 	await _off(info)
@@ -960,7 +960,7 @@ func _check_outside_start() -> void:
 	DirAccess.make_dir_absolute(base.path_join("api_outside"))
 	var cfg := FileAccess.open(base.path_join("api_outside/plugin.cfg"), FileAccess.WRITE)
 	cfg.store_string("[plugin]\nid=\"api_outside\"\nversion=\"1.0\"\napi=1\nentry=\"main.gd\"\ndefault_on=true\n")
-	cfg = null
+	cfg.close()
 	var settings := GameSettings.new()
 	settings.path = ""
 	var plain := PluginHost.new(_game, settings)
@@ -1271,7 +1271,7 @@ func _check_respawn() -> void:
 	car.crash(1)
 	for t in 5 * race.state.fps:
 		race.step(0)
-	var waited := [race.waits_respawn(car), race.state.race_over]
+	var waited := [Race.waits_respawn(car), race.state.race_over]
 	var done := race.respawn(car, point)
 	var at: Vector3 = point["position"]
 	var back := [car.crash_state, race.state.end_kind, car.heading_units == point["heading"],

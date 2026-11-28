@@ -95,6 +95,8 @@ class Sides:
 
 
 var _sides: Array[Sides] = [Sides.new(), Sides.new()]
+## True while this plugin places the dashboard picture.
+var _holds_place := false
 
 
 func _menus_ready(menus: MenusApi) -> void:
@@ -122,7 +124,10 @@ func _setting_changed(key: String, _value: Variant) -> void:
 
 
 func _place_dashboard() -> void:
-	views.set_dashboard_place(_stretched if settings.value("method") == "Stretch" else Callable())
+	if settings.value("method") == "Stretch":
+		_holds_place = views.set_dashboard_place(_stretched)
+	elif _holds_place:
+		_holds_place = not views.set_dashboard_place(Callable())
 
 
 func _plugin_unloading() -> void:

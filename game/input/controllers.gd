@@ -299,7 +299,7 @@ func set_car_rumble(device: int, car: int, off: Array, owner := "") -> void:
 		if had.get("owner", "") == owner:
 			_car_rumbles.erase(device)
 		return
-	if had.get("owner", "") == owner and had["car"] == car:
+	if not had.is_empty() and had["owner"] == owner and had["car"] == car:
 		had["off"] = off.duplicate()
 		return
 	var feel := {"car": car, "off": off.duplicate(), "owner": owner}

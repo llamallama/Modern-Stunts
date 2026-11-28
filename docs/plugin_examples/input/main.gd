@@ -7,7 +7,9 @@ const ACTION := "horn.honk"
 ## rumble's weak motor, strong motor and seconds.
 const HZ := 330
 const LOUDNESS := 9000.0
-const RUMBLE := [0.6, 0.2, 0.15]
+const RUMBLE_WEAK := 0.6
+const RUMBLE_STRONG := 0.2
+const RUMBLE_SECONDS := 0.15
 ## One second of samples holds HZ whole waves, so the loop has no click.
 const RATE := 22050
 
@@ -25,7 +27,7 @@ func _plugin_loaded() -> void:
 func _action_pressed(action_id: String) -> void:
 	if action_id == ACTION and not sound.playing(_handle):
 		_handle = sound.play(_tone)
-		input.rumble(-1, RUMBLE[0], RUMBLE[1], RUMBLE[2])
+		input.rumble(-1, RUMBLE_WEAK, RUMBLE_STRONG, RUMBLE_SECONDS)
 
 
 func _action_released(action_id: String) -> void:

@@ -1,7 +1,7 @@
 class_name SimPlugins
 extends RefCounted
 ## A race's plugin side (docs/plugins/simulation.md), null when no plugin
-## touches the sim. Taken as the race is made; it holds no race.
+## touches the sim. Taken as the race is made; it holds the race weakly.
 
 const SimView := preload("res://modding/api/sim_view.gd")
 const SimApi := preload("res://modding/api/sim_api.gd")
@@ -50,7 +50,7 @@ var entity_kinds := {}
 var attachment_kinds := {}
 ## Plugin id -> its SimApi for this race; they hold the race weakly.
 var _sims := {}
-var _race_ref := WeakRef.new()
+var _race_ref: WeakRef
 ## [car number, member] -> the value before a sim call set it, given back
 ## at a reset.
 var _kept := {}
@@ -89,13 +89,10 @@ func _init(sim_registry: SimRegistry) -> void:
 	host = registry.host
 	entity_kinds = registry.entity_kinds.duplicate()
 	attachment_kinds = registry.attachment_kinds.duplicate()
-	for routine_name in SimRegistry.routine_names():
-		set(routine_name, registry.resolve(routine_name, _sim_of))
 	for entry: Array in registry.states:
 		state_objects.append(entry[0])
 	if registry.drives_opponent():
 		_opponent_driver = registry.opponent_driver["fn"]
-		_driver_view = SimView.new(str(registry.opponent_driver["owner"]), _router())
 		var entry := registry.opponent_entry()
 		opponent_starts_race = bool(entry["starts_race"])
 		opponent_heard_as_player = bool(entry["heard_as_player"])
@@ -106,13 +103,14 @@ func _init(sim_registry: SimRegistry) -> void:
 	_events_on = not _hook_entries["sim_event"].is_empty()
 
 
-## Race.set_plugins: the race's objects point here.
+## Race.set_plugins: the race's objects point here, and the routines and
+## the opponent driver get their views of it.
 func attach_to(race: Race) -> void:
 	_race_ref = weakref(race)
-	for sim: SimApi in _sims.values():
-		sim._race_ref = _race_ref
-	if _driver_view != null:
-		_driver_view._race_ref = _race_ref
+	for routine_name in SimRegistry.routine_names():
+		set(routine_name, registry.resolve(routine_name, _sim_of))
+	if _opponent_driver.is_valid():
+		_driver_view = SimView.new(str(registry.opponent_driver["owner"]), _router(), race)
 	race.plugins = self
 	race.state.plugins = self
 	for car in race.cars:
@@ -237,7 +235,7 @@ func track_point(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
 func event(kind: String, car: CarSim, data := {}, tick := -1) -> void:
 	var e := data.duplicate()
 	e["kind"] = kind
-	e["car"] = _car_index(car)
+	e["car"] = car.number if car != null else -1
 	e["tick"] = car.state.game_frame if car != null else tick
 	e.make_read_only()
 	events.append(e)
@@ -254,14 +252,10 @@ func spawn(race: Race, kind: String, pos: Vector3i, vel := Vector3i.ZERO, extra 
 	race.state.entity_serial += 1
 	var e := {"id": race.state.entity_serial, "kind": kind, "pos": pos, "vel": vel,
 		"radius": int(spec.get("radius", 0)), "damage": int(spec.get("damage", 0)), "ttl": int(spec.get("ttl", 0)),
-		"once": bool(spec.get("once", false)), "owner": _car_index(owner), "ignore_owner": int(spec.get("ignore_owner", 0)), "data": {}}
+		"once": bool(spec.get("once", false)), "owner": owner.number if owner != null else -1, "ignore_owner": int(spec.get("ignore_owner", 0)), "data": {}}
 	e.merge(extra, true)
 	race.state.entities.append(e)
 	return e
-
-
-static func _car_index(car: CarSim) -> int:
-	return -1 if car == null else (1 if car.is_opponent else 0)
 
 
 ## The road under `pos`, whose y picks the deck on a bridge. `hooks` false (from
@@ -341,7 +335,7 @@ func _step_entities(race: Race) -> void:
 		var passes := int(e.get("owner", -1)) if int(e.get("ignore_owner", 0)) != 0 else -1
 		if int(e["radius"]) > 0:
 			for car in race.cars:
-				if passes >= 0 and _car_index(car) == passes:
+				if passes >= 0 and car.number == passes:
 					continue
 				if _near(e["pos"], car._pos64(), int(e["radius"]) + int(car.car.collide_box.w)):
 					_contact(e, "entity", spec, car, int(e.get("owner", -1)))

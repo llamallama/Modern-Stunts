@@ -11,6 +11,8 @@ var _race_ref: WeakRef
 ## _race_input's plugin bits, which the race records only after the filter;
 ## null reads the race's own.
 var _input_bits: Variant = null
+## path()'s answer, made on the first call: the race's path does not change.
+var _path: Array[Dictionary] = []
 
 
 func _init(plugin_id: String, router: InputRouter, race: Race = null, input_bits: Variant = null) -> void:
@@ -55,15 +57,17 @@ func car_state(car: int) -> SimCar:
 ## `kind`: its element's name in the original, such as "loop".
 func path() -> Array[Dictionary]:
 	var race := _race()
-	var out: Array[Dictionary] = []
 	if race == null or race.map == null:
-		return out
+		return [] as Array[Dictionary]
+	if _path.is_read_only():
+		return _path
 	for piece: Dictionary in race.map.path:
 		var copy := piece.duplicate(true)
 		copy["kind"] = TrackObjects.TABLE[piece["element"]][0]
 		copy.make_read_only()
-		out.append(copy)
-	return out
+		_path.append(copy)
+	_path.make_read_only()
+	return _path
 
 
 ## The computer driver's guide points through path piece `piece`; empty off

@@ -315,7 +315,8 @@ the `CarSim` members that they read, such as `speed`, `currpm`, `current_gear`, 
 changes nothing. `position` is the drawn place, with z less `CarSim.Z_OFFSET`, and `body` is in
 1/64 units. `path_piece()` gives the last path piece reached, and `lap()` the start line crossings
 so far, 0 on the first lap. `guide_target()` gives the guide point that the car steers for:
-`piece`, `step` (its place in `guide_points(piece)`) and `point`.
+`piece`, `step` (its place in `guide_points(piece)`) and `point`. `waits_respawn()` is true while
+the car waits after a crash for a respawn, which `sim.set_respawns` turns on.
 
 ## The steering step
 
@@ -408,7 +409,8 @@ A player's crash ends the race after 4 seconds. To keep the race going, call
 `sim.set_respawns(car, true)` in `sim_reset`; it refuses anywhere else. The car then waits after a crash for a respawn,
 holding the race's end, until the race resets. The race waits for the player's car and a second
 player's car while they are crashed or in water. It never waits for the computer driver's car. A
-car waits while its `respawns` is set and its `crash_state` is 1 or 2. Then call `sim.respawn` from
+car waits while its `respawns` is set and its `crash_state` is 1 or 2, as `waits_respawn()` tells.
+Then call `sim.respawn` from
 a race hook:
 
 ```gdscript

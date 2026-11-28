@@ -239,8 +239,8 @@ func _plugin_api() -> String:
 	return t
 
 
-## One class's section: its header comment, then its public enums, variables
-## and methods in source order, each with the "##" lines right above it.
+## One class's section: its header comment, then its public enums, documented
+## constants, variables and methods in source order, each with its "##" lines.
 func _api_section(title: String, file: String) -> String:
 	var t := "## %s\n\n" % title
 	var f := FileAccess.open(file, FileAccess.READ)
@@ -262,7 +262,10 @@ func _api_section(title: String, file: String) -> String:
 		for start: String in ["var ", "func ", "static func ", "enum "]:
 			if line.begins_with(start):
 				decl = line.trim_suffix(":").strip_edges()
-		var name := decl.trim_prefix("static ").trim_prefix("func ").trim_prefix("var ").trim_prefix("enum ")
+		# a constant without "##" lines is a script's preload, not a value
+		if line.begins_with("const ") and not doc.is_empty():
+			decl = line.strip_edges()
+		var name := decl.trim_prefix("static ").trim_prefix("func ").trim_prefix("var ").trim_prefix("enum ").trim_prefix("const ")
 		name = name.get_slice("(", 0).get_slice(":", 0).strip_edges()
 		if decl.begins_with("enum "):
 			name = "enum"

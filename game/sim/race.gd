@@ -332,7 +332,7 @@ func second_driving() -> bool:
 
 
 ## The car crashed or fell in water, and a plugin will put it back.
-func waits_respawn(car: CarSim) -> bool:
+static func waits_respawn(car: CarSim) -> bool:
 	return car.respawns and (car.crash_state == 1 or car.crash_state == 2)
 
 

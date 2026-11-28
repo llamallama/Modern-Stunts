@@ -2,9 +2,12 @@ extends "api_group.gd"
 ## The entry object's `game_files`: the game's files from the player's Stunts
 ## folder, with the plugin's versions above them; switch-off removes those.
 
-const CAR_TEXTS := {"name": "gnam", "short_name": "gsna", "text": "edes"}
+## The chunks of a car's RES file that copy_car's texts set.
+const _CAR_TEXTS := {"name": "gnam", "short_name": "gsna", "text": "edes"}
+## A car id's letters and digits, which end its files' names.
+const _CAR_ID_LENGTH := 4
 
-static var _car_id := RegEx.create_from_string("^[A-Z0-9]{4}$")
+static var _car_id := RegEx.create_from_string("^[A-Z0-9]{%d}$" % _CAR_ID_LENGTH)
 
 
 func _init(record: PluginRecord) -> void:
@@ -63,7 +66,8 @@ func cars() -> Array[Dictionary]:
 		var file := car_dir.path_join("CAR%s.RES" % car_id)
 		var from := GameFiles.giver(file) if car_dir == dir else {"source": "cars", "plugin": ""}
 		var res := ResFile.load_file(file) if GameFiles.exists(file) else null
-		out.append({"id": car_id, "name": _text(res, "gnam"), "short_name": _text(res, "gsna"),
+		out.append({"id": car_id, "name": _text(res, _CAR_TEXTS["name"]),
+			"short_name": _text(res, _CAR_TEXTS["short_name"]),
 			"source": from.get("source", "game"), "plugin": from.get("plugin", "")})
 	return out
 
@@ -86,16 +90,16 @@ func copy_car(car_id: String, from_car_id: String, texts := {}) -> bool:
 		return _refuse("copy_car", "no CAR%s.RES or ST%s shape in the game files" % [from_car_id, from_car_id])
 	var info := _record.info
 	GameFiles.add_bytes(info, "CAR%s.RES" % car_id, car)
-	for key: String in CAR_TEXTS:
+	for key: String in _CAR_TEXTS:
 		if texts.has(key):
-			GameFiles.add_chunk(info, "CAR%s.RES" % car_id, CAR_TEXTS[key], str(texts[key]).to_ascii_buffer())
+			GameFiles.add_chunk(info, "CAR%s.RES" % car_id, _CAR_TEXTS[key], str(texts[key]).to_ascii_buffer())
 	var files := [shape, dir.path_join("ST%s.H3D" % from_car_id)]
 	for prefix in ["STDA", "STDB"]:
 		files.append(StuntsData.car_file(dir, prefix + from_car_id, ".PVS", ".VSH"))
 	for file: String in files:
 		if GameFiles.exists(file):
 			var stem := file.get_file().get_basename()
-			var copy := stem.left(stem.length() - 4) + car_id + "." + file.get_extension()
+			var copy := stem.left(stem.length() - _CAR_ID_LENGTH) + car_id + "." + file.get_extension()
 			GameFiles.add_bytes(info, copy, GameFiles.bytes(file))
 	return true
 

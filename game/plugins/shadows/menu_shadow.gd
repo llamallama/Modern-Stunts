@@ -56,6 +56,8 @@ var _stage: GDScript
 var _views: StuntsPlugin.ViewsApi
 var _map: RefCounted
 var _overlay: ColorRect
+## False when the view refused the map or the overlay.
+var placed := false
 
 
 func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, frame: Dictionary, palette_tex: Texture2D, palette_lab: Texture2D) -> void:
@@ -63,6 +65,8 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	_views = views
 	var seat: int = frame["seat"]
 	_map = shadow_map.new(_stage.car_name(seat, 0), views, frame, ViewRegistry.LAYER_CAR)
+	if not _map.placed:
+		return
 	var shader := Shader.new()
 	shader.code = OVERLAY % [seat, _stage.code(), str(_stage.SHADE)]
 	var material := ShaderMaterial.new()
@@ -73,7 +77,9 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	_overlay.material = material
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	views.add_overlay(frame, _overlay)
+	placed = views.add_overlay(frame, _overlay)
+	if not placed:
+		_overlay.free()
 
 
 func update(frame: Dictionary) -> void:

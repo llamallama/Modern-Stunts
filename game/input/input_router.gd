@@ -576,7 +576,7 @@ func race_input() -> int:
 func tick_input(input: int, race: Race) -> int:
 	tick_plugin_bits = plugin_bits()
 	if host != null and host.joined("race_input"):
-		var out := host.filter_race_input(input, race, self) & 0xFF
+		var out := host.filter_race_input(input, race, tick_plugin_bits) & 0xFF
 		if out != input:
 			host.input_changed = true
 		input = out

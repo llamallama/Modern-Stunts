@@ -6,6 +6,9 @@ extends RefCounted
 const PER_PAGE := 10
 ## The widest label in pixels, so the box stays on the 320-pixel screen.
 const LABEL_WIDTH := 260
+## The outside-plugin warning's own rows (three lines, two gaps, the
+## buttons), each kept as a row and 2 pixels, out of its list's room.
+const WARNING_ROWS := 6
 
 var screen: MenuScreen
 var menus: Menus
@@ -95,7 +98,7 @@ static func agree_outside(menus: Menus, infos: Array) -> bool:
 		lines.append("Changes races: " + ("yes" if races else "no"))
 	var text := "A plugin from outside the game]can do anything the game can.]Switch on only plugins you trust.]}"
 	var line_h := font.height() + 2
-	text += menus.fit_lines(lines, 6 * line_h + 12) + "}[Switch On][Back]"
+	text += menus.fit_lines(lines, WARNING_ROWS * (line_h + 2)) + "}[Switch On][Back]"
 	var r := await Dialog.show(menus.screen, 2, true, text, -1, -1, Dialog.BORDER_COLOUR, [], 1)
 	if r != 0:
 		return false

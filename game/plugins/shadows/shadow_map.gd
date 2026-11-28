@@ -23,6 +23,8 @@ var side := 0
 var texel := 0.0
 ## False once what the map draws has changed since it was drawn.
 var current := false
+## False when the view refused the map's viewport; the map then draws nothing.
+var placed := false
 ## The drawings as they were drawn (_contents).
 var contents := []
 ## The circle's radius the map spans, kept while the drawings turn inside it,
@@ -47,7 +49,10 @@ func _init(map_name: String, views: StuntsPlugin.ViewsApi, frame: Dictionary, la
 	env.background_color = Color.BLACK
 	camera.environment = env
 	viewport.add_child(camera)
-	views.add_node(frame, viewport)
+	placed = views.add_node(frame, viewport)
+	if not placed:
+		viewport.free()
+		return
 	camera.current = true
 	views.set_shader_global(name, viewport.get_texture())
 	hide()
