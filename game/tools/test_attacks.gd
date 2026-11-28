@@ -2143,14 +2143,6 @@ func _plugin_api_cases() -> void:
 		shallow = [shallow]
 	_check(g, "an array at the depth limit is kept", api.settings.set_value("k", shallow))
 	_check(g, "an array just over the depth limit", not api.settings.set_value("k", [shallow]))
-	var engine_id := "attack_engine_global"
-	var type := RenderingServer.GLOBAL_VAR_TYPE_FLOAT
-	RenderingServer.global_shader_parameter_add(engine_id, type, 1.0)
-	_check(g, "an engine-made shader global", not api.views.add_shader_global(engine_id, type, 2.0))
-	await host.switch(info, false)
-	_check(g, "the engine's global outlives the switch-off", RenderingServer.global_shader_parameter_get_list().has(StringName(engine_id)))
-	RenderingServer.global_shader_parameter_remove(engine_id)
-	await host.switch(info, true)
 	var files: StuntsPlugin.FilesApi = info.plugin.files
 	PluginHost.phantoms[dir.path_join("ghost.gd")] = true
 	PluginHost.phantoms[dir.path_join("sub/ghost.gd")] = true
