@@ -58,7 +58,7 @@ From back to front, the picture has these layers:
 | Order | Layer | What it holds |
 |---|---|---|
 | 1 | CanvasLayer -1 | The sky, behind the 3D scene |
-| 2 | The 3D scene | The track, the cars, and the plugin nodes, sorted by depth |
+| 2 | The 3D scene | The track, the cars, and the plugin nodes, sorted by depth. When `ground` is true, it also holds [the sky's ground](#the-skys-ground), behind every drawing |
 | 3 | CanvasLayer 0 | The race's HUD |
 | 4 | CanvasLayer 0, after the HUD | The plugin overlays, sorted by order |
 | 5 | CanvasLayer 1 | The menus and the replay panel |
@@ -597,6 +597,7 @@ drawing covers it:
 
 - `world` is the point at height 0 that the pixel shows.
 - `facing` points up.
+- The game draws the ground in the 3D scene, on layer 1.
 - The ground stays behind every drawing, as the original's fill does.
 - The clouds never take the stage.
 
@@ -640,7 +641,7 @@ Each kind of drawing is on its own render layer. The race's camera sees every la
 
 | Layer | Drawings |
 |---|---|
-| 1 | Plugin nodes, plugin models, and the clouds |
+| 1 | Plugin nodes, plugin models, the clouds, and the sky's ground |
 | `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
 | `ViewRegistry.LAYER_CAR` (3) | Car 0 with its wheels and lines. Car 1 is on layer 4 |
 | `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
