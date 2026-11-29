@@ -18,7 +18,7 @@ This script exports the game with Godot in a podman container. With no platform 
 | --- | --- |
 | Debug, Linux | `build/linux/stunts` |
 | Debug, Windows | `build/windows/stunts.exe` |
-| Release, Linux | `build/release/linux/stunts` |
+| Release, Linux | `build/release/linux/stunts`, and `build/release/Modern-Stunts-x86_64.AppImage` from `appimage/build.sh` |
 | Release, Windows | `build/release/windows/stunts.exe` |
 
 A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset, and the debug flags ([flags.md](flags.md)).

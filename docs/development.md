@@ -11,14 +11,14 @@ You need podman. You don't need a local Godot install.
 | `./build.sh Linux` | A debug export, `build/linux/stunts`, with the native library |
 | `./build.sh Windows` | A debug export, `build/windows/stunts.exe`, with the native library |
 | `./build.sh` | Both debug exports |
-| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts` |
+| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts`, and the same game as `build/release/Modern-Stunts-x86_64.AppImage` |
 | `native/build.sh [linux\|windows]` | Only the native library, in `game/bin/`. Linux is the default. |
 
 The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
 
 A debug export has the debug keys and flags. A release export leaves them out.
 
-The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh Linux` and packs the result as `stunts-linux.tar.gz`. It runs on demand and on each `v*` tag. A tag also publishes the archive as a GitHub release.
+The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh Linux`. It keeps two files: the AppImage, and the export packed as `stunts-linux.tar.gz`. It runs on demand and on each `v*` tag. A tag also publishes both files as a GitHub release.
 
 ## Debugging in debug builds
 

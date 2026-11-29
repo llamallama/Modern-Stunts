@@ -21,5 +21,6 @@ for p in "${presets[@]}"; do
 		sh -c "godot --headless --import >/dev/null 2>&1; godot --headless $cmd"
 	if [ -n "${RELEASE:-}" ]; then
 		cp THIRD-PARTY-NOTICES.txt "build/release/${p,,}/"
+		if [ "$p" = Linux ]; then appimage/build.sh; fi
 	fi
 done

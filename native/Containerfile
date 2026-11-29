@@ -1,4 +1,5 @@
-# Compiler image for the native sound library (native/build.sh).
+# Build image for the native sound library (native/build.sh) and the
+# AppImage's file system (appimage/build.sh).
 # MinGW's posix thread model is the one with std::mutex.
 FROM docker.io/library/debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends g++ g++-mingw-w64-x86-64-posix scons python3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends g++ g++-mingw-w64-x86-64-posix scons python3 squashfs-tools && rm -rf /var/lib/apt/lists/*
