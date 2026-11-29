@@ -1,6 +1,6 @@
 Covers: game/modding/plugin_host.gd (discovery, outside plugins, API_VERSION), game/modding/plugin_info.gd (agreed), game/menu/plugins_page.gd (agree_outside), game/main.gd (plugin launch flags), game/modding/stunts_plugin.gd (overview), docs/plugin_examples/
 
-# Writing plugins for Stunts Improved
+# Writing plugins for Modern Stunts
 
 A plugin is a folder with at least two files:
 
@@ -100,7 +100,7 @@ The game searches these folders in this order:
 |---|---|---|
 | 1 | `res://plugins/` | Inside the game's own pack. These are the game's own plugins. The player can switch them off but cannot remove them. |
 | 2 | `plugins/` beside the executable | |
-| 3 | `user://plugins/` | Godot's user folder for the game. On Linux, this is `~/.local/share/Stunts Improved/plugins/`. |
+| 3 | `user://plugins/` | Godot's user folder for the game. On Linux, this is `~/.local/share/Modern Stunts/plugins/`. |
 
 In each folder, every sub-folder with a `plugin.cfg` file is a plugin.
 

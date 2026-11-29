@@ -1,6 +1,6 @@
 ---
 name: plugin-api-design
-description: "Design rules for the Stunts Improved plugin API. Use before you add or change any call, group, hook, feature, passed object or plugin.cfg key that plugins use. Load stunts-plugins as well."
+description: "Design rules for the Modern Stunts plugin API. Use before you add or change any call, group, hook, feature, passed object or plugin.cfg key that plugins use. Load stunts-plugins as well."
 ---
 
 # Plugin API design

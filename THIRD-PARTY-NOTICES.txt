@@ -1,4 +1,4 @@
-Stunts Improved includes the third-party software below. Each part keeps its
+Modern Stunts includes the third-party software below. Each part keeps its
 own license. This file gives every license in full.
 
 

@@ -1,6 +1,6 @@
 ---
 name: stunts-plugins
-description: "Rules for Stunts Improved plugin work. Use before writing or changing a plugin (game/plugins/, docs/plugin_examples/, a plugins/ folder), and before adding or changing plugin API in the core (game/modding/, its api/ groups, PluginHost hooks, any registry, SimPlugins, view or input code a plugin calls)."
+description: "Rules for Modern Stunts plugin work. Use before writing or changing a plugin (game/plugins/, docs/plugin_examples/, a plugins/ folder), and before adding or changing plugin API in the core (game/modding/, its api/ groups, PluginHost hooks, any registry, SimPlugins, view or input code a plugin calls)."
 ---
 
 # Stunts plugins

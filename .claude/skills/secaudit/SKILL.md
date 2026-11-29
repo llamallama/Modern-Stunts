@@ -1,6 +1,6 @@
 ---
 name: secaudit
-description: "Security audit-and-fix pass on Stunts Improved with a reviewer swarm, under a time and token limit, for user-submitted plugins, cars, tracks and replays. A whole-codebase pass only when the user types /secaudit DURATION TOKENS. /secaudit diff BRANCH audits one branch, only when the user types it."
+description: "Security audit-and-fix pass on Modern Stunts with a reviewer swarm, under a time and token limit, for user-submitted plugins, cars, tracks and replays. A whole-codebase pass only when the user types /secaudit DURATION TOKENS. /secaudit diff BRANCH audits one branch, only when the user types it."
 argument-hint: "DURATION TOKENS (for example 4h 150M: run time, token cap with cache reads included), or diff BRANCH [DURATION TOKENS]"
 ---
 
