@@ -18,6 +18,8 @@ The native library holds the sound machine, the AdLib chip, the MT-32, and the C
 
 A debug export has the debug keys and flags. A release export leaves them out.
 
+The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh Linux` and packs the result as `stunts-linux.tar.gz`. It runs on demand and on each `v*` tag. A tag also publishes the archive as a GitHub release.
+
 ## Debugging in debug builds
 
 ### Keys
