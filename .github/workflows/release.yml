@@ -23,7 +23,7 @@ jobs:
             native/.sconsign.dblite
       - run: RELEASE=1 ./build.sh Linux
       # tar keeps the executable bit, which an artifact's zip drops
-      - run: tar -czf stunts-linux.tar.gz -C build/release --transform s/^linux/stunts/ linux
+      - run: tar -czf stunts-linux.tar.gz -C build/release --transform 's/^linux/Modern Stunts/' linux
       - uses: actions/upload-artifact@v7
         with:
           path: stunts-linux.tar.gz
