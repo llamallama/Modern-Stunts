@@ -1,0 +1,16 @@
+# Export image for build.sh: Godot's official Linux editor and its macOS export
+# template, checked against the release's SHA512-SUMS.txt
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libfontconfig1 unzip && rm -rf /var/lib/apt/lists/*
+ARG GODOT=4.7.2
+ARG EDITOR_SHA512=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+ARG TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+WORKDIR /tmp/godot
+RUN url=https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable \
+	&& curl -fsSL -o editor.zip "${url}_linux.x86_64.zip" -o templates.tpz "${url}_export_templates.tpz" \
+	&& echo "$EDITOR_SHA512  editor.zip" | sha512sum -c && echo "$TEMPLATES_SHA512  templates.tpz" | sha512sum -c \
+	&& unzip -q editor.zip && mv Godot_v$GODOT-stable_linux.x86_64 /usr/local/bin/godot \
+	&& dir=/root/.local/share/godot/export_templates/$GODOT.stable && mkdir -p $dir \
+	&& unzip -q -j templates.tpz templates/macos.zip templates/version.txt -d $dir \
+	&& cd / && rm -r /tmp/godot
+WORKDIR /

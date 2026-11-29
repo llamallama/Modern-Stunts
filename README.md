@@ -162,15 +162,19 @@ Put the original's files in `stunts/` beside the executable, and launch it. To u
 ./build/linux/stunts -- --data-dir=/path/to/stunts
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. [docs/flags.md](docs/flags.md) lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
 
 ### Native library
 
-Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. Without it, the game has no AdLib or MT-32 sound and runs slower.
+Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. On macOS it is inside the `.app`. Without it, the game has no AdLib or MT-32 sound and runs slower.
+
+### macOS
+
+Unzip `stunts.zip` to get the app. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
 
 ### MT-32
 
-Add `--sound=mt` for the MT-32. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file, or in the project root.
+Add `--sound=mt` for the MT-32. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
 
 ### Plugin folders
 

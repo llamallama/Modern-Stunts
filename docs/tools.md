@@ -10,27 +10,31 @@ Each script finds the project root itself, so you can run it from any folder. Re
 
 ### build.sh
 
-`[RELEASE=1] ./build.sh [Linux|Windows ...]`
+`[RELEASE=1] ./build.sh [Linux|Windows|macOS ...]`
 
-This script exports the game with Godot in a podman container. With no platform named, it exports both. Before each export, it runs `native/build.sh` for that platform.
+This script exports the game with Godot in a podman container. With no platform named, it exports Linux and Windows. Before each export, it runs `native/build.sh` for that platform.
 
 | Export | Output |
 | --- | --- |
 | Debug, Linux | `build/linux/stunts` |
 | Debug, Windows | `build/windows/stunts.exe` |
+| Debug, macOS | `build/macos/stunts.zip` |
 | Release, Linux | `build/release/linux/stunts` |
 | Release, Windows | `build/release/windows/stunts.exe` |
+| Release, macOS | `build/release/macos/stunts.zip` |
 
 A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset, and the debug flags ([flags.md](flags.md)).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RELEASE` | not set | When set, makes release exports. |
-| `GODOT_IMAGE` | `docker.io/barichello/godot-ci:4.7.2` | The container image. |
+| `GODOT_IMAGE` | `docker.io/barichello/godot-ci:4.7.2` | The container image for Linux and Windows. |
+
+macOS exports use `localhost/stunts-export`, built from `export/Containerfile`. It holds Godot's official Linux editor and macOS export template, checked against the release's SHA-512 sums. The export signs the app ad hoc but does not notarize it.
 
 ### native/build.sh
 
-`native/build.sh [linux|windows]`
+`native/build.sh [linux|windows|macos]`
 
 This script builds the native library in a compiler image, `localhost/stunts-native`, made from `native/Containerfile`. The default platform is Linux.
 
@@ -38,10 +42,13 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | --- | --- |
 | `linux` | `game/bin/libstunts_native.linux.x86_64.so` |
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
+| `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64, then joined with `llvm-lipo` |
 
 The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, and the track probe.
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
+
+Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build needs no Xcode SDK. godot-cpp builds for macOS only through osxcross, so `native/scons_tools/macos.py` replaces its macOS tool through godot-cpp's `custom_tools` option. The library uses no Apple framework.
 
 ## Parallel jobs
 

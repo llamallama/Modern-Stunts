@@ -10,13 +10,16 @@ You need podman. You don't need a local Godot install.
 |---|---|
 | `./build.sh Linux` | A debug export, `build/linux/stunts`, with the native library |
 | `./build.sh Windows` | A debug export, `build/windows/stunts.exe`, with the native library |
-| `./build.sh` | Both debug exports |
+| `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs |
+| `./build.sh` | The Linux and Windows debug exports |
 | `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts` |
-| `native/build.sh [linux\|windows]` | Only the native library, in `game/bin/`. Linux is the default. |
+| `native/build.sh [linux\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 
 The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
 
 A debug export has the debug keys and flags. A release export leaves them out.
+
+The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export uses Godot's official editor and macOS template (`export/Containerfile`). The export signs the app ad hoc but does not notarize it.
 
 The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh Linux` and packs the result as `stunts-linux.tar.gz`. It runs on demand and on each `v*` tag. A tag also publishes the archive as a GitHub release.
 
