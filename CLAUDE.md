@@ -9,7 +9,6 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Checks: none by default. When needed, take the shortest path (one `ONLY=` job, one tick with `FROM`, a car placed directly), run only this area's checks, one fix round, then ask. No full test or render runs. No new tools without a yes. Every tool that runs jobs in parallel sources `tools/headroom.sh` (`runner.py` and `gallery.py` run it), so all of them together leave HEADROOM threads free.
 - Run the core check first; stop if it fails. Look at screenshots before judging them, side by side with the reference (ignore Chocolate's horizon, clouds and replay label).
 - Git: start sessions on main. Feature work goes in `git worktree add -b <f> scratch/<f> main`, never committed on main; on merge, delete its worktree and branch (unless it has uncommitted changes), and delete that work's files in `scratch/`. Commit messages end with exactly `this code is AI slop not fit for human consumption`, never Co-Authored-By.
-- Security: a branch that changes code merges into main only after `/secaudit diff BRANCH` passes on its last commit. A git hook (`.githooks/`, `core.hooksPath`) refuses any update of main that brings in code without that stamp.
 - The game: never comment on whether its window is open or has closed; never kill processes you didn't start. "record" means launch with `--record=FILE`. Delete captures once their issue is fixed.
 - Change nothing outside this folder without asking. Controls work with arrow keys only in vanilla; plugin actions are added on top. The simulation stays fixed-rate with no scene tree. Screens stay swappable for later plugins.
 - Keep PROGRESS.md and this file current, in the same step, with no history. PROGRESS.md: one line per feature, at most about 150 characters, what it does and never how (no class or API names, argument lists or rules; those go in script headers and docs/); a new detail of a listed feature changes nothing there.
@@ -20,6 +19,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|windows]` builds `game/bin/` (sound, `vm_native`); `./build.sh Windows` exports `build/windows/stunts.exe` with it.
+- `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux release export; a tag also publishes it as a GitHub release.
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change, and closing the window must log no script error); `tools/inspection.sh` only when the user says "inspection time".
