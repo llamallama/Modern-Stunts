@@ -1,6 +1,6 @@
 ---
 name: bugaudit
-description: "Audit-and-fix pass on Stunts Improved with a reviewer swarm, under a time and token limit. Only when the user types /bugaudit DURATION TOKENS."
+description: "Audit-and-fix pass on Modern Stunts with a reviewer swarm, under a time and token limit. Only when the user types /bugaudit DURATION TOKENS."
 argument-hint: "DURATION TOKENS (e.g. 4h 80M: run time, token cap with cache reads included)"
 disable-model-invocation: true
 ---
