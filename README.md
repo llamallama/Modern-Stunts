@@ -170,7 +170,7 @@ Keep the native library beside the executable. It is the `.so` file on Linux and
 
 ### macOS
 
-Unzip `stunts.zip` to get the app. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
+Unzip `stunts.zip` to get the app. It needs macOS 26 or later. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
 
 ### MT-32
 

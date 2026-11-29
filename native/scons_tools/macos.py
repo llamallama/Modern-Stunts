@@ -3,8 +3,8 @@
 import common_compiler_flags
 
 # One architecture per run (Zig has no universal builds); native/build.sh joins
-# them. The versions are Godot's own minimums (platform/macos/detect.py).
-TARGETS = {"arm64": "aarch64-macos.11.0", "x86_64": "x86_64-macos.10.13"}
+# them. The game supports the current macOS and the release before it.
+TARGETS = {"arm64": "aarch64-macos.26.0", "x86_64": "x86_64-macos.26.0"}
 
 
 def exists(env):
