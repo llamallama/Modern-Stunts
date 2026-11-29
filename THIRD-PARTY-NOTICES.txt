@@ -55,20 +55,10 @@ Bullet Continuous Collision Detection and Physics Library
              2007-2014, Juan Linietsky, Ariel Manzur
   License: Expat and Zlib
 
-Linux AppStream Metadata File
-  Files: misc/dist/linux/org.godotengine.Godot.appdata.xml
-  Copyright: 2017-2022, Rémi Verschelde
-  License: CC0-1.0
-
 Godot Engine logo
   Files: misc/logo/*
   Copyright: 2017, Andrea Calabró
   License: CC-BY-4.0
-
-Betsy
-  Files: modules/betsy/alpha_stitch.glsl, modules/betsy/bc1.glsl, modules/betsy/bc4.glsl, modules/betsy/bc6h.glsl
-  Copyright: 2020-2022, Matias N. Goldberg
-  License: Expat
 
 Chipmunk2D Joint Constraints
   Files: modules/godot_physics_2d/godot_joints_2d.cpp
@@ -91,24 +81,6 @@ Jolt Physics
   Files: thirdparty/jolt_physics/*
   Copyright: 2021, Jorrit Rouwe
   License: Expat
-
-Joint Non-Local Means (JNLM) denoiser
-  Files: modules/lightmapper_rd/lm_compute.glsl
-  Copyright: 2020, Manuel Prandini
-             2014-present, Godot Engine contributors
-             2007-2014, Juan Linietsky, Ariel Manzur
-  License: Expat
-
-The Android Open Source Project
-  Files: platform/android/java/editor/src/main/java/com/android/*, platform/android/java/lib/src/main/aidl/com/android/*, platform/android/java/lib/src/main/res/layout/status_bar_ongoing_event_progress_bar.xml, platform/android/java/lib/src/main/java/com/google/android/*
-  Copyright: 2008-2016, The Android Open Source Project
-             2002, Google, Inc.
-  License: Apache-2.0
-
-ProcessPhoenix
-  Files: platform/android/java/lib/src/main/java/org/godotengine/godot/utils/ProcessPhoenix.java
-  Copyright: 2015, Jake Wharton
-  License: Apache-2.0
 
 Robert Penner's Easing Functions
   Files: scene/animation/easing_equations.h
@@ -187,12 +159,6 @@ Clipper2
   Copyright: 2010-2025, Angus Johnson
   License: BSL-1.0
 
-Convection Texture Tools Stand-Alone Kernels
-  Files: thirdparty/cvtt/*
-  Copyright: 2018, Eric Lasota
-             2018, Microsoft Corp.
-  License: Expat
-
 D3D12 Memory Allocator
   Files: thirdparty/d3d12ma/*
   Copyright: 2019-2022 Advanced Micro Devices, Inc.
@@ -201,11 +167,6 @@ D3D12 Memory Allocator
 DirectX Headers
   Files: thirdparty/directx_headers/*
   Copyright: Microsoft Corporation
-  License: Expat
-
-doctest
-  Files: thirdparty/doctest/*
-  Copyright: 2016-2023, Viktor Kirilov
   License: Expat
 
 dr_libs
@@ -228,34 +189,9 @@ etcpak
   Copyright: 2013-2022, Bartosz Taudul
   License: BSD-3-clause
 
-DroidSans font
-  Files: thirdparty/fonts/DroidSans*.woff2
-  Copyright: 2008, The Android Open Source Project
-  License: Apache-2.0
-
-Inter font
-  Files: thirdparty/fonts/Inter*.woff2
-  Copyright: 2016, The Inter Project Authors
-  License: OFL-1.1
-
-JetBrains Mono font
-  Files: thirdparty/fonts/JetBrainsMono_Regular.woff2
-  Copyright: 2020, JetBrains s.r.o.
-  License: OFL-1.1
-
-Noto Sans font
-  Files: thirdparty/fonts/NotoSans*.woff2
-  Copyright: 2012, Google Inc.
-  License: OFL-1.1
-
 Open Sans font
   Files: thirdparty/fonts/OpenSans*.woff2
   Copyright: 2020, The Open Sans Project Authors
-  License: OFL-1.1
-
-Vazirmatn font
-  Files: thirdparty/fonts/Vazirmatn*.woff2
-  Copyright: 2015, The Vazirmatn Project Authors.
   License: OFL-1.1
 
 The FreeType Project
@@ -380,11 +316,6 @@ meshoptimizer
   Copyright: 2016-2026, Arseny Kapoulkine
   License: Expat
 
-metal-cpp
-  Files: thirdparty/metal-cpp/*
-  Copyright: 2024, Apple Inc.
-  License: Apache-2.0
-
 mingw-std-threads
   Files: thirdparty/mingw-std-threads/*
   Copyright: 2016, Mega Limited
@@ -421,11 +352,6 @@ FastNoise Lite
   Files: thirdparty/misc/FastNoiseLite.h
   Copyright: 2023, Jordan Peck and contributors
   License: Expat
-
-libjingle
-  Files: thirdparty/misc/ifaddrs-android.cc, thirdparty/misc/ifaddrs-android.h
-  Copyright: 2012-2013, Google Inc.
-  License: BSD-3-clause
 
 Tangent Space Normal Maps implementation
   Files: thirdparty/misc/mikktspace.c, thirdparty/misc/mikktspace.h
@@ -533,11 +459,6 @@ SPIRV-Reflect
   Copyright: 2017-2022, Google Inc.
   License: Apache-2.0
 
-Swappy
-  Files: thirdparty/swappy-frame-pacing/*
-  Copyright: 2019, The Android Open Source Project
-  License: Apache-2.0
-
 ThorVG
   Files: thirdparty/thorvg/*
   Copyright: 2020-2026, The ThorVG Project
@@ -606,13 +527,6 @@ Mesa Wayland protocols
 Wslay
   Files: thirdparty/wslay/*
   Copyright: 2011, 2012, 2015, Tatsuhiro Tsujikawa
-  License: Expat
-
-xatlas
-  Files: thirdparty/xatlas/*
-  Copyright: 2018-2020, Jonathan Young
-             2013, Thekla, Inc
-             2006, NVIDIA Corporation, Ignacio Castano
   License: Expat
 
 zlib
@@ -2316,18 +2230,6 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org/>
-
-
-
------ License: WOL -----
-
-The Wide Open License (WOL)
-
-Permission to use, copy, modify, distribute and sell this software and its
-documentation for any purpose is hereby granted without fee, provided that
-the above copyright notice and this license appear in all source copies.
-THIS SOFTWARE IS PROVIDED "AS IS" WITHOUT EXPRESS OR IMPLIED WARRANTY OF
-ANY KIND. See https://dspguru.com/wide-open-license/ for more information.
 
 
 
