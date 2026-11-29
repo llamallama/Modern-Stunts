@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+      # scons rebuilds only the objects whose sources changed
+      - uses: actions/cache@v6
+        with:
+          key: native-linux-${{ hashFiles('native/Containerfile', 'native/SConstruct', 'native/build.sh') }}
+          path: |
+            native/third_party
+            native/src/*.os
+            native/.sconsign.dblite
       - run: RELEASE=1 ./build.sh Linux
       # tar keeps the executable bit, which an artifact's zip drops
       - run: tar -czf stunts-linux.tar.gz -C build/release --transform s/^linux/stunts/ linux
