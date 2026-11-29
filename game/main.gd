@@ -52,7 +52,7 @@ var _files_version := -1
 func _refuse_start(why: String) -> void:
 	push_error(why)
 	if DisplayServer.get_name() != "headless":
-		OS.alert(why, "Stunts Improved")
+		OS.alert(why, "Modern Stunts")
 	get_tree().quit(1)
 
 

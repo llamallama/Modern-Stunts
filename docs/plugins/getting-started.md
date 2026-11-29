@@ -199,7 +199,7 @@ and race options.
 	```
 
 3. Launch the game, and quit it. The file `user://plugin_data/hello/last.txt` now holds the date
-   and time. On Linux, `user://` is `~/.local/share/Stunts Improved/`.
+   and time. On Linux, `user://` is `~/.local/share/Modern Stunts/`.
 
 The `game_quit` hook runs once, before the game quits. `files.write_text` writes to the plugin's
 data folder, `user://plugin_data/hello/`. The game makes the folder on the first write. You give a

@@ -1,6 +1,6 @@
 ---
 name: qualityaudit
-description: "Code quality pass on Stunts Improved with a reviewer swarm, under a time and token limit: drifted copies, dead code, comments and docs that no longer match the code. Only when the user types /qualityaudit DURATION TOKENS."
+description: "Code quality pass on Modern Stunts with a reviewer swarm, under a time and token limit: drifted copies, dead code, comments and docs that no longer match the code. Only when the user types /qualityaudit DURATION TOKENS."
 argument-hint: "DURATION TOKENS (for example 4h 100M: run time, token cap with cache reads included)"
 disable-model-invocation: true
 ---

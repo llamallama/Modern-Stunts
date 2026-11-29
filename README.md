@@ -1,6 +1,6 @@
-# Stunts Improved
+# Modern Stunts
 
-Stunts Improved is a faithful remake of Stunts, the 1990 racing game by Distinctive Software and Broderbund. It runs on Godot 4.7. The physics, opponents, menus, track editor, and sound are ported routine by routine from the original's machine code. Races and replays play out exactly as in DOS.
+Modern Stunts is a faithful remake of Stunts, the 1990 racing game by Distinctive Software and Broderbund. It runs on Godot 4.7. The physics, opponents, menus, track editor, and sound are ported routine by routine from the original's machine code. Races and replays play out exactly as in DOS.
 
 The game bundles no game data. It loads the original's files from a folder you supply.
 
@@ -54,7 +54,7 @@ The game keeps these settings between launches, in `user://settings.cfg`:
 
 ### Custom cars
 
-The original has a limit of 32 cars. Stunts Improved adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root.
+The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root.
 
 ### Plugins
 
@@ -109,9 +109,9 @@ The game's user folder is in a different place on each system:
 
 | System | User folder |
 |---|---|
-| Linux | `~/.local/share/Stunts Improved/` |
-| Windows | `%APPDATA%\Stunts Improved\` |
-| macOS | `~/Library/Application Support/Stunts Improved/` |
+| Linux | `~/.local/share/Modern Stunts/` |
+| Windows | `%APPDATA%\Modern Stunts\` |
+| macOS | `~/Library/Application Support/Modern Stunts/` |
 
 ### Path indicator
 
