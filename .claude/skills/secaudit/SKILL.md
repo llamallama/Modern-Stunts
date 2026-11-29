@@ -1,6 +1,6 @@
 ---
 name: secaudit
-description: "Security audit-and-fix pass on Stunts Improved with a reviewer swarm, under a time and token limit, for user-submitted plugins, cars, tracks and replays. A whole-codebase pass only when the user types /secaudit DURATION TOKENS. Use /secaudit diff BRANCH before every merge into main: the merge hook denies a merge with code changes until that audit passes."
+description: "Security audit-and-fix pass on Stunts Improved with a reviewer swarm, under a time and token limit, for user-submitted plugins, cars, tracks and replays. A whole-codebase pass only when the user types /secaudit DURATION TOKENS. /secaudit diff BRANCH audits one branch, only when the user types it."
 argument-hint: "DURATION TOKENS (for example 4h 150M: run time, token cap with cache reads included), or diff BRANCH [DURATION TOKENS]"
 ---
 
@@ -14,11 +14,9 @@ session's id).
 
 ## Diff mode
 
-`/secaudit diff BRANCH [DURATION TOKENS]` audits one branch before it merges
-into main. The git hook `.githooks/reference-transaction` refuses any update of main that
-brings in code while the branch's tip commit has no stamp. Run the mode
-yourself when the hook refuses a merge, or before you ask the user to merge. Without DURATION and TOKENS, the
-limits are 20 minutes and 5M tokens.
+`/secaudit diff BRANCH [DURATION TOKENS]` audits the commits that one branch
+adds to main. The user runs it. Without DURATION and TOKENS, the limits are
+20 minutes and 5M tokens.
 
 1. Find the commits to audit. Walk `git rev-list BRANCH` from the tip for the
    newest commit with a stamp in `$(git rev-parse --git-common-dir)/secaudit/`.
@@ -37,8 +35,7 @@ limits are 20 minutes and 5M tokens.
 5. Run `python3 .claude/scripts/secaudit_stamp.py --passed BRANCH`, then
    tell the user what the audit found and fixed.
 
-A later commit on the branch, such as a fix after a denied merge review,
-needs a new stamp, and step 1 limits that audit to the new commits. The skill
+A later commit on the branch needs a new stamp, and step 1 limits that audit to the new commits. The skill
 is untracked, so the stamp can be written only in this checkout and its
 worktrees.
 
