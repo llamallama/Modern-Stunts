@@ -1,4 +1,4 @@
-# Stunts Improved
+# Modern Stunts
 
 Faithful reimplementation of Stunts in Godot 4.7, loading the original's files from a user-supplied folder (never bundled). `README.md`: the overview for players. `docs/development.md`: build, debugging and checks for developers. `PROGRESS.md`: feature list. `docs/formats.md`: file formats. `docs/plugins/`: the plugin guide. `docs/flags.md`: the game's flags. `docs/tools.md`: the tools' usage and env vars. Each script's header says what it ports.
 
