@@ -10,17 +10,15 @@ Each script finds the project root itself, so you can run it from any folder. Re
 
 ### build.sh
 
-`[RELEASE=1] ./build.sh [Linux|Windows|macOS ...]`
+`[RELEASE=1] ./build.sh [Linux|macOS ...]`
 
-This script exports the game with Godot in a podman container. With no platform named, it exports Linux and Windows. Before each export, it runs `native/build.sh` for that platform.
+This script exports the game with Godot in a podman container. With no platform named, it exports Linux. Before each export, it runs `native/build.sh` for that platform.
 
 | Export | Output |
 | --- | --- |
 | Debug, Linux | `build/linux/stunts` |
-| Debug, Windows | `build/windows/stunts.exe` |
 | Debug, macOS | `build/macos/stunts.zip` |
 | Release, Linux | `build/release/linux/stunts` |
-| Release, Windows | `build/release/windows/stunts.exe` |
 | Release, macOS | `build/release/macos/stunts.zip` |
 
 A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset, and the debug flags ([flags.md](flags.md)).
