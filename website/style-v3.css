@@ -14,6 +14,7 @@
   --sky-low: #7fb7ff;
   --grass: #2f8f2f;
   --font-title: "Saira", system-ui, sans-serif;
+  --font-brush: "Knewave", "Saira", sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
   --box-height: 18rem;
@@ -29,6 +30,11 @@
   font-weight: 100 900;
   font-stretch: 50% 125%;
   font-style: italic;
+}
+
+@font-face {
+  font-family: "Knewave";
+  src: url("fonts/knewave.ttf") format("truetype");
 }
 
 @font-face {
@@ -126,18 +132,23 @@ code {
   fill: var(--yellow);
 }
 
+/* Yellow brush paint with a swash under it, a nod to the 1990 box. */
 .logo__stunts {
-  font-size: 190px;
-  font-weight: 900;
-  font-stretch: 75%;
+  font-family: var(--font-brush);
+  font-size: 160px;
+  font-style: normal;
 }
 
-/* A dark outline, drawn as a stroked copy under the chrome face. */
+/* A dark outline, drawn as a stroked copy under the paint. */
 .logo__outline {
   fill: #111;
   stroke: #111;
-  stroke-width: 14px;
+  stroke-width: 12px;
   stroke-linejoin: round;
+}
+
+.logo__shadow {
+  fill: #7a0000;
 }
 
 .title p {
