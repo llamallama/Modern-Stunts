@@ -112,7 +112,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Wide dashboard plugin: fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch, or black bars)
   - Minimap plugin: a corner map in each view with the track's path and both cars, and the next path tile to reach when off the road
   - Quiet intro plugin: the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Jukebox plugin: your MP3 and Ogg files replace the menu songs and play as a radio in races, one song looped per race; sample songs until you add yours
+  - Jukebox plugin: new menu songs and a race radio, one song looped per race; your own MP3 and Ogg files replace the songs it comes with
   - Path indicator plugin: after a spin, a crash, or a wrong turn, the next road tile glows under a small arrow until reached
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable, in the palette's own darker colours
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn

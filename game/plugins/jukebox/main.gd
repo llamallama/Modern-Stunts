@@ -1,6 +1,6 @@
 extends StuntsPlugin
-## Jukebox plugin: MP3 and Ogg files in the data folder's menus/ replace the
-## menu songs by name; radio/, else samples/, plays one looped track a race.
+## Jukebox plugin: MP3 and Ogg files in menus/ replace the menu songs by name;
+## radio/, else samples/, plays one looped track a race. Data folder first.
 
 ## The menu song's part -> the file name that replaces it.
 const MENU_FILES := {"TITL": "title", "SLCT": "menu", "VICT": "victory", "OVER": "gameover"}
@@ -37,8 +37,13 @@ func _plugin_loaded() -> void:
 
 func _menu_song(song: Dictionary) -> Dictionary:
 	_stop_radio()
-	var file := _menu_file(str(MENU_FILES.get(str(song["part"]), "")))
-	var stream: AudioStream = files.load_sound(file, FilesApi.DATA) if file != "" else null
+	var base := str(MENU_FILES.get(str(song["part"]), ""))
+	var stream: AudioStream = null
+	for where: int in [FilesApi.DATA, FilesApi.OWN]:
+		var file := _menu_file(base, where)
+		stream = files.load_sound(file, where) if file != "" else null
+		if stream != null:
+			break
 	_song_ours = stream != null
 	if stream == null:
 		return song
@@ -147,11 +152,11 @@ func _volume_db(key: String) -> float:
 	return maxf(linear_to_db(int(settings.value(key)) / 100.0), -80.0)
 
 
-## The menus/ file named `base`, in any case; "" when there is none.
-func _menu_file(base: String) -> String:
+## The menus/ file of `where` named `base`, in any case; "" when there is none.
+func _menu_file(base: String, where: int) -> String:
 	if base == "":
 		return ""
-	for file in _music_in("menus", FilesApi.DATA):
+	for file in _music_in("menus", where):
 		if file.get_file().get_basename().to_lower() == base:
 			return file
 	return ""
