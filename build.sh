@@ -21,7 +21,7 @@ for p in "${presets[@]}"; do
 	if [ -n "${RELEASE:-}" ]; then
 		case $p in
 			Windows) out=../build/release/windows/stunts.exe ;;
-			macOS) out=../build/release/macos/stunts.zip ;;
+			macOS) out=../build/release/macos/stunts-macos.zip ;;
 			*) out=../build/release/linux/stunts ;;
 		esac
 		cmd="--export-release '$p' $out"

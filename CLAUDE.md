@@ -19,7 +19,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|windows|macos]` builds `game/bin/` (sound, `vm_native`); `./build.sh Windows` exports `build/windows/stunts.exe` with it; `./build.sh macOS` exports `build/macos/stunts.zip` (Zig for the library, `export/Containerfile` for Godot).
-- `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux release export; a tag also publishes it as a GitHub release.
+- `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux and macOS release exports; a tag also publishes them as a GitHub release.
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd`.
 - `ONLY=<regex> tools/run_tests.sh`; `ONLY=<regex> tools/render_check.sh BUILD OUTDIR`; `tools/screen_check.sh BUILD` (the window's real pictures through the title, intro and menus must change, and closing the window must log no script error); `tools/inspection.sh` only when the user says "inspection time".
