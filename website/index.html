@@ -25,12 +25,20 @@
       <div class="intro__text">
         <h1 id="intro-title">Modern Stunts</h1>
         <p class="intro__lede">
-          The 1990 racing game Stunts, ported to Godot 4.7 from its machine
-          code, one routine at a time.
+          Modern Stunts is the 1990 racing game Stunts with plugins and
+          split-screen multiplayer.
         </p>
         <p>
-          Every race plays out as it did in DOS. The game also adds wide
-          windows, split screen, controller support and plugins.
+          A plugin can change the physics, the track pieces, the cameras, the
+          sound or the menus. Two players can race side by side on one screen.
+        </p>
+        <p class="button-row">
+          <a class="game-button game-button--hit" href="#mods">Mods</a>
+          <a class="game-button game-button--hit" href="#friend">Split screen</a>
+        </p>
+        <p>
+          Underneath is the original game, ported to Godot 4.7 from its
+          machine code. Every race plays out as it did in DOS.
         </p>
         <p class="intro__hint">This is the game's main menu. Pick a sign.</p>
       </div>
@@ -45,160 +53,6 @@
           <a class="sign sign--track" href="#track">Track</a>
           <a class="sign sign--option" href="#options">Option</a>
         </nav>
-      </div>
-    </section>
-
-    <section class="screen screen--compare" id="compare" aria-labelledby="compare-title">
-      <h2 id="compare-title">1990 and now</h2>
-      <p class="screen__lede">
-        Each pair shows the same moment in the original and in Modern Stunts.
-        Drag the grip in the bottom right corner of the original to slide it
-        across.
-      </p>
-      <div class="compare-list">
-        <figure class="compare">
-          <div class="compare__frame">
-            <div class="placeholder placeholder--modern">Modern Stunts, scene 1</div>
-            <div class="compare__before">
-              <div class="placeholder placeholder--dos">Original in DOSBox, scene 1</div>
-            </div>
-          </div>
-          <figcaption>Scene 1: caption to come.</figcaption>
-        </figure>
-        <figure class="compare">
-          <div class="compare__frame">
-            <div class="placeholder placeholder--modern">Modern Stunts, scene 2</div>
-            <div class="compare__before">
-              <div class="placeholder placeholder--dos">Original in DOSBox, scene 2</div>
-            </div>
-          </div>
-          <figcaption>Scene 2: caption to come.</figcaption>
-        </figure>
-        <figure class="compare">
-          <div class="compare__frame">
-            <div class="placeholder placeholder--modern">Modern Stunts, scene 3</div>
-            <div class="compare__before">
-              <div class="placeholder placeholder--dos">Original in DOSBox, scene 3</div>
-            </div>
-          </div>
-          <figcaption>Scene 3: caption to come.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="screen screen--road" id="drive" aria-labelledby="drive-title">
-      <h2 id="drive-title">On the road</h2>
-      <p class="screen__lede">
-        The game draws at your window's resolution. The physics, the
-        opponents and the cameras are the original's.
-      </p>
-      <figure class="shot shot--big">
-        <img src="shots/bridge-chase.webp" width="1280" height="720" loading="lazy"
-             alt="A blue race car crosses a long bridge over a bay toward a city skyline, seen from a chase camera, with a minimap in the corner.">
-        <figcaption>The medium chase camera on the bridge, with shadows and the minimap.</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="shots/cockpit-wide.webp" width="1280" height="720" loading="lazy"
-             alt="The cockpit of a formula car on the bridge, its dashboard stretched across a wide window.">
-        <figcaption>In a wide window, the Wide dashboard plugin fills the sides.</figcaption>
-      </figure>
-    </section>
-
-    <section class="screen screen--car" id="car" aria-labelledby="car-title">
-      <h2 id="car-title">The spec sheet</h2>
-      <div class="car-menu">
-        <figure class="shot">
-          <img src="shots/car-menu.webp" width="960" height="720" loading="lazy"
-               alt="The car menu: a blue Lamborghini Countach on a turntable between blue curtains, with its acceleration graph and specifications.">
-          <figcaption>The car menu turns each car on its turntable.</figcaption>
-        </figure>
-        <div class="panel">
-          <h3 class="panel__title">Modern Stunts</h3>
-          <dl class="specs">
-            <div><dt>Engine</dt><dd>Godot 4.7</dd></div>
-            <div><dt>Built from</dt><dd>The original's machine code, with its exact numbers</dd></div>
-            <div><dt>Replays</dt><dd>6907 of 6907 match the original on every tick</dd></div>
-            <div><dt>Tick rate</dt><dd>10 or 20 per second, as in 1990</dd></div>
-            <div><dt>Sound</dt><dd>AdLib and MT-32</dd></div>
-            <div><dt>Cars</dt><dd>The original's, then yours in 3SH or H3D</dd></div>
-            <div><dt>Runs on</dt><dd>Linux, macOS and Windows</dd></div>
-            <div><dt>Price</dt><dd>Your own copy of Stunts</dd></div>
-          </dl>
-        </div>
-      </div>
-    </section>
-
-    <section class="screen screen--friend" id="friend" aria-labelledby="friend-title">
-      <h2 id="friend-title">Race a friend</h2>
-      <p class="screen__lede">
-        Pick Player 2 on the opponent menu and race side by side. Each player
-        has a car, a camera, a dashboard and a controller.
-      </p>
-      <div class="shot-pair shot-pair--menu-first">
-        <figure class="shot">
-          <img src="shots/race-a-friend.webp" width="960" height="720" loading="lazy"
-               alt="The opponent menu's clipboard with a blank silhouette and the words Race a friend!">
-          <figcaption>Player 2 has a page on the opponent menu, beside the six computer drivers.</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="shots/split-screen.webp" width="1280" height="720" loading="lazy"
-               alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap and boost meter.">
-          <figcaption>In split screen, each player's Boost meter is in the bottom right corner.</figcaption>
-        </figure>
-      </div>
-      <p>
-        PlayStation, Xbox, Switch, Steam Deck and other controllers work
-        without setup. They rumble at walls, landings and crashes. You can
-        rebind every key and button.
-      </p>
-    </section>
-
-    <section class="screen screen--track" id="track" aria-labelledby="track-title">
-      <div class="editor">
-        <figure class="shot">
-          <img src="shots/track-editor.webp" width="960" height="720" loading="lazy"
-               alt="The track editor: a grid map of road tiles and hills, a piece box with a loop, and Horizon, Load, New, Save and Done buttons.">
-          <figcaption>The track editor's piece box shows the loop.</figcaption>
-        </figure>
-        <div class="editor__text">
-          <h2 id="track-title">Build a track</h2>
-          <p>
-            The track editor is the original's, with every piece and terrain
-            type, the track check and undo.
-          </p>
-          <p>
-            Plugins can add new pieces with their own physics and models. A
-            track that uses them keeps a stand-in for each one, so DOS Stunts
-            still opens it.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <section class="screen screen--options" id="options" aria-labelledby="options-title">
-      <h2 id="options-title">Options</h2>
-
-      <div class="options-row">
-        <div class="options-row__text">
-          <h3>Two sound cards</h3>
-          <p>
-            Switch the sound card while the game runs. AdLib plays the
-            original's sound driver on an emulated YM3812 chip. MT-32 plays it
-            on Munt, with your own ROMs.
-          </p>
-        </div>
-        <div class="shot-pair">
-          <figure class="shot">
-            <img src="shots/options-adlib.webp" width="900" height="680" loading="lazy"
-                 alt="The Options menu with Sound card: AdLib selected.">
-            <figcaption>AdLib</figcaption>
-          </figure>
-          <figure class="shot">
-            <img src="shots/options-mt32.webp" width="900" height="680" loading="lazy"
-                 alt="The Options menu with Sound card: MT-32 selected.">
-            <figcaption>MT-32</figcaption>
-          </figure>
-        </div>
       </div>
     </section>
 
@@ -301,6 +155,160 @@ layers=["view"]</code></pre>
           <li><strong>Jukebox.</strong> Your MP3 and Ogg files replace the menu songs and play as a race radio.</li>
           <li><strong>Quiet intro.</strong> It silences the MT-32's stuck note in the title song.</li>
         </ul>
+      </div>
+    </section>
+
+    <section class="screen screen--friend" id="friend" aria-labelledby="friend-title">
+      <h2 id="friend-title">Race a friend</h2>
+      <p class="screen__lede">
+        Two players race side by side on one screen. Pick Player 2 on the
+        opponent menu. Each player has a car, a camera, a dashboard and a
+        controller.
+      </p>
+      <div class="shot-pair shot-pair--menu-first">
+        <figure class="shot">
+          <img src="shots/race-a-friend.webp" width="960" height="720" loading="lazy"
+               alt="The opponent menu's clipboard with a blank silhouette and the words Race a friend!">
+          <figcaption>Player 2 has a page on the opponent menu, beside the six computer drivers.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="shots/split-screen.webp" width="1280" height="720" loading="lazy"
+               alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap and boost meter.">
+          <figcaption>In split screen, each player's Boost meter is in the bottom right corner.</figcaption>
+        </figure>
+      </div>
+      <p>
+        PlayStation, Xbox, Switch, Steam Deck and other controllers work
+        without setup. They rumble at walls, landings and crashes. You can
+        rebind every key and button.
+      </p>
+    </section>
+
+    <section class="screen screen--compare" id="compare" aria-labelledby="compare-title">
+      <h2 id="compare-title">1990 and now</h2>
+      <p class="screen__lede">
+        Each pair shows the same moment in the original and in Modern Stunts.
+        Drag the grip in the bottom right corner of the original to slide it
+        across.
+      </p>
+      <div class="compare-list">
+        <figure class="compare">
+          <div class="compare__frame">
+            <div class="placeholder placeholder--modern">Modern Stunts, scene 1</div>
+            <div class="compare__before">
+              <div class="placeholder placeholder--dos">Original in DOSBox, scene 1</div>
+            </div>
+          </div>
+          <figcaption>Scene 1: caption to come.</figcaption>
+        </figure>
+        <figure class="compare">
+          <div class="compare__frame">
+            <div class="placeholder placeholder--modern">Modern Stunts, scene 2</div>
+            <div class="compare__before">
+              <div class="placeholder placeholder--dos">Original in DOSBox, scene 2</div>
+            </div>
+          </div>
+          <figcaption>Scene 2: caption to come.</figcaption>
+        </figure>
+        <figure class="compare">
+          <div class="compare__frame">
+            <div class="placeholder placeholder--modern">Modern Stunts, scene 3</div>
+            <div class="compare__before">
+              <div class="placeholder placeholder--dos">Original in DOSBox, scene 3</div>
+            </div>
+          </div>
+          <figcaption>Scene 3: caption to come.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="screen screen--road" id="drive" aria-labelledby="drive-title">
+      <h2 id="drive-title">On the road</h2>
+      <p class="screen__lede">
+        The physics, the opponents and the cameras are the original's.
+      </p>
+      <figure class="shot shot--big">
+        <img src="shots/bridge-chase.webp" width="1280" height="720" loading="lazy"
+             alt="A blue race car crosses a long bridge over a bay toward a city skyline, seen from a chase camera, with a minimap in the corner.">
+        <figcaption>The medium chase camera on the bridge, with shadows and the minimap.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="shots/cockpit-wide.webp" width="1280" height="720" loading="lazy"
+             alt="The cockpit of a formula car on the bridge, its dashboard stretched across a wide window.">
+        <figcaption>In a wide window, the Wide dashboard plugin fills the sides.</figcaption>
+      </figure>
+    </section>
+
+    <section class="screen screen--car" id="car" aria-labelledby="car-title">
+      <h2 id="car-title">The spec sheet</h2>
+      <div class="car-menu">
+        <figure class="shot">
+          <img src="shots/car-menu.webp" width="960" height="720" loading="lazy"
+               alt="The car menu: a blue Lamborghini Countach on a turntable between blue curtains, with its acceleration graph and specifications.">
+          <figcaption>The car menu turns each car on its turntable.</figcaption>
+        </figure>
+        <div class="panel">
+          <h3 class="panel__title">Modern Stunts</h3>
+          <dl class="specs">
+            <div><dt>Engine</dt><dd>Godot 4.7</dd></div>
+            <div><dt>Built from</dt><dd>The original's machine code, with its exact numbers</dd></div>
+            <div><dt>Replays</dt><dd>6907 of 6907 match the original on every tick</dd></div>
+            <div><dt>Tick rate</dt><dd>10 or 20 per second, as in 1990</dd></div>
+            <div><dt>Sound</dt><dd>AdLib and MT-32</dd></div>
+            <div><dt>Cars</dt><dd>The original's, then yours in 3SH or H3D</dd></div>
+            <div><dt>Runs on</dt><dd>Linux, macOS and Windows</dd></div>
+            <div><dt>Price</dt><dd>Your own copy of Stunts</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen--track" id="track" aria-labelledby="track-title">
+      <div class="editor">
+        <figure class="shot">
+          <img src="shots/track-editor.webp" width="960" height="720" loading="lazy"
+               alt="The track editor: a grid map of road tiles and hills, a piece box with a loop, and Horizon, Load, New, Save and Done buttons.">
+          <figcaption>The track editor's piece box shows the loop.</figcaption>
+        </figure>
+        <div class="editor__text">
+          <h2 id="track-title">Build a track</h2>
+          <p>
+            The track editor is the original's, with every piece and terrain
+            type, the track check and undo.
+          </p>
+          <p>
+            Plugins can add new pieces with their own physics and models. A
+            track that uses them keeps a stand-in for each one, so DOS Stunts
+            still opens it.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen--options" id="options" aria-labelledby="options-title">
+      <h2 id="options-title">Options</h2>
+
+      <div class="options-row">
+        <div class="options-row__text">
+          <h3>Two sound cards</h3>
+          <p>
+            Switch the sound card while the game runs. AdLib plays the
+            original's sound driver on an emulated YM3812 chip. MT-32 plays it
+            on Munt, with your own ROMs.
+          </p>
+        </div>
+        <div class="shot-pair">
+          <figure class="shot">
+            <img src="shots/options-adlib.webp" width="900" height="680" loading="lazy"
+                 alt="The Options menu with Sound card: AdLib selected.">
+            <figcaption>AdLib</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="shots/options-mt32.webp" width="900" height="680" loading="lazy"
+                 alt="The Options menu with Sound card: MT-32 selected.">
+            <figcaption>MT-32</figcaption>
+          </figure>
+        </div>
       </div>
     </section>
 

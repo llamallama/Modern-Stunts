@@ -147,6 +147,13 @@ code {
   font-size: 1.5rem;
 }
 
+/* The two features the page leads with, in the main menu's yellow. */
+.game-button--hit {
+  padding: 0.75rem 1.5rem;
+  font-size: 2rem;
+  background: var(--yellow);
+}
+
 .button-row {
   display: flex;
   flex-wrap: wrap;
