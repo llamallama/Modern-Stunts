@@ -424,6 +424,74 @@ code {
   padding-left: 1.25rem;
 }
 
+.contents + .divided {
+  margin-top: 0.75rem;
+}
+
+.first-launch,
+#download .credits dd {
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+}
+
+#download .credits code {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+
+/* Each command on its own row; a long one wraps, indented under itself. */
+.command {
+  position: relative;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 5.5rem 0.5rem 0.75rem;
+  background: var(--panel-dark);
+  font-size: 0.8em;
+  line-height: 1.4;
+}
+
+.command pre {
+  margin: 0;
+}
+
+.command code {
+  display: block;
+  white-space: normal;
+}
+
+.command span {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command__copy {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  padding: 0.1rem 0.6rem;
+  background: var(--panel);
+  color: var(--panel-text);
+  font-family: var(--font-game);
+  font-size: 1rem;
+  border: 3px solid;
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
+  cursor: pointer;
+}
+
+.command__copy:focus-visible {
+  outline: 3px solid var(--magenta);
+}
+
+.command__copy:active {
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
+}
+
+.command__copy[hidden] {
+  display: none;
+}
+
 /* Download's long paths and notes in modern type, the labels in the game's. */
 #download .systems td + td,
 #download .contents div {
@@ -464,7 +532,7 @@ body:has(#download:target, #compete:target, #credits:target) {
   margin: 0;
 }
 
-.credits div {
+.credits > div {
   display: grid;
   grid-template-columns: 9ch 1fr;
   gap: 0.75rem;
@@ -482,7 +550,9 @@ body:has(#download:target, #compete:target, #credits:target) {
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
   #download .systems td + td,
-  #download .contents div {
+  #download .contents div,
+  .first-launch,
+  #download .credits dd {
     font-size: 1rem;
   }
 
@@ -619,12 +689,14 @@ body:has(#download:target, #compete:target, #credits:target) {
 
   #download .systems td + td,
   #download .contents div,
+  .first-launch,
+  #download .credits dd,
   .credits dd {
     font-size: 1rem;
   }
 
   .contents div,
-  .credits div {
+  .credits > div {
     grid-template-columns: 1fr;
     gap: 0;
     padding: 0.35rem 0;
