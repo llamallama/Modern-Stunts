@@ -147,13 +147,6 @@ code {
   font-size: 1.5rem;
 }
 
-/* The two features the page leads with, in the main menu's yellow. */
-.game-button--hit {
-  padding: 0.75rem 1.5rem;
-  font-size: 2rem;
-  background: var(--yellow);
-}
-
 .button-row {
   display: flex;
   flex-wrap: wrap;
@@ -276,6 +269,54 @@ code {
     outline-color: var(--magenta);
   }
 }
+
+/* New in Stunts: four cards in the colours of the main menu's signs */
+
+.hits {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+}
+
+.hit-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The signs' white rim, inside a dark outer edge. */
+.hit {
+  display: block;
+  height: 100%;
+  padding: 1.25rem;
+  color: var(--white);
+  text-decoration: none;
+  border: 5px solid var(--white);
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 4px #222;
+}
+
+.hit:hover,
+.hit:focus-visible {
+  outline: 4px solid var(--yellow);
+  outline-offset: 4px;
+}
+
+.hit h3 {
+  font-size: 2rem;
+}
+
+.hit p {
+  margin: 0;
+}
+
+.hit--green  { background: #208c20; }
+.hit--red    { background: #c80000; }
+.hit--blue   { background: #0030c0; }
+.hit--orange { background: #f09800; color: var(--black); }
 
 /* Screens: one section per game screen */
 
