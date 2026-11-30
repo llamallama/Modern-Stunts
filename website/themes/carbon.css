@@ -7,11 +7,13 @@ body {
     #17181c;
 }
 
+/* A thinner, darker stripe: deep red with a fine yellow pinstripe. */
 body::before {
   content: "";
   position: fixed;
   inset: 58% 0 auto;
   z-index: -1;
-  height: 5rem;
-  background: linear-gradient(#c80000 0 70%, #fcfc54 70% 85%, #c80000 85%);
+  height: 2.5rem;
+  background: linear-gradient(#6e0d0d 0 74%, #c9a227 74% 82%, #6e0d0d 82%);
+  opacity: 0.85;
 }
