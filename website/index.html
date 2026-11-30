@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modern Stunts</title>
+  <meta name="description" content="Stunts is back, with split-screen multiplayer, controller support, analog steering and mods.">
+  <link rel="stylesheet" href="style.css">
+  <script src="play.js" defer></script>
+</head>
+<body>
+  <div class="window">
+    <header class="title">
+      <h1 class="logo">
+        <a href="#home">
+          <span class="logo__modern">Modern</span>
+          <span class="logo__stunts">Stunts</span>
+        </a>
+      </h1>
+      <p>In glorious HD. Make it yours. Bring a friend.</p>
+    </header>
+
+    <main class="game">
+      <section class="screen" id="home" aria-labelledby="home-title">
+        <div class="screen__picture player">
+          <video src="shots/race.mp4" poster="shots/race-poster.webp" width="1280" height="720"
+                 controls preload="none" playsinline
+                 aria-label="A 44 second reel of the game with music: far views of the track, split screen, the car menu, the wide dashboard, a radio song in a race, the chase camera, a boost, the minimap, the path indicator, a respawn and the Plugins page, ending on the logo.">
+          </video>
+          <button class="player__play" type="button" hidden>Play</button>
+        </div>
+        <div class="screen__box">
+          <h2 id="home-title">The 1990 classic, rebuilt</h2>
+          <p>Ported to Godot 4.7 from the original game's machine code.</p>
+          <ul class="news">
+            <li class="news--red">Split-screen multiplayer, a first for Stunts</li>
+            <li class="news--green">Plugins that change anything</li>
+            <li class="news--blue">Controller support with rumble</li>
+            <li class="news--orange">Analog steering, throttle and brake</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="screen" id="download" aria-labelledby="download-title">
+        <div class="screen__box">
+          <h2 id="download-title">Download</h2>
+          <table class="systems">
+            <thead>
+              <tr>
+                <td></td>
+                <th scope="col"><code>stunts</code> and <code>roms</code> folders go</th>
+                <th scope="col"><code>jukebox</code> folder is at</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></td>
+                <td>beside the <code>.AppImage</code> file</td>
+                <td><code>~/<wbr>.local/<wbr>share/<wbr>Modern Stunts/<wbr>plugin_data/<wbr>jukebox/<wbr></code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></td>
+                <td>in the <code>Modern Stunts</code> folder, beside <code>stunts</code></td>
+                <td><code>~/<wbr>.local/<wbr>share/<wbr>Modern Stunts/<wbr>plugin_data/<wbr>jukebox/<wbr></code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></td>
+                <td>beside <code>Modern Stunts.app</code></td>
+                <td><code>~/<wbr>Library/<wbr>Application Support/<wbr>Modern Stunts/<wbr>plugin_data/<wbr>jukebox/<wbr></code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></td>
+                <td>in the <code>Modern Stunts</code> folder, beside <code>stunts.exe</code></td>
+                <td><code>%APPDATA%\<wbr>Modern Stunts\<wbr>plugin_data\<wbr>jukebox\<wbr></code></td>
+              </tr>
+            </tbody>
+          </table>
+          <h3 class="divided">What goes in each folder</h3>
+          <dl class="contents">
+            <div><dt>stunts</dt><dd>the files from your own copy of Stunts 1.1</dd></div>
+            <div>
+              <dt>roms</dt>
+              <dd>
+                MT-32 ROMs, firmware 1.0.7:
+                <ul class="rom-files">
+                  <li><code>mt32_1.0.7.ic26.bin</code> control ROM, 32 KB</li>
+                  <li><code>mt32_1.0.7.ic27.bin</code> control ROM, 32 KB</li>
+                  <li><code>r15179844.ic21.bin</code> PCM ROM, 256 KB</li>
+                  <li><code>r15179845.ic22.bin</code> PCM ROM, 256 KB</li>
+                </ul>
+              </dd>
+            </div>
+            <div><dt>jukebox/menus</dt><dd>your MP3 or Ogg files named <code>title</code>, <code>menu</code>, <code>victory</code> or <code>gameover</code>, each in place of that menu song</dd></div>
+            <div><dt>jukebox/radio</dt><dd>your MP3 and Ogg files, played as a radio in races</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="screen" id="mods" aria-labelledby="mods-title">
+        <img class="screen__picture screen__picture--options" src="shots/plugins-page.webp" width="940" height="850"
+             alt="The Plugins page listing ten plugins, all on.">
+        <div class="screen__box">
+          <h2 id="mods-title">Mod anything</h2>
+          <p>
+            Faster cars. Grippier tyres. New track pieces. Plugins are plain
+            GDScript, and eleven ship with the game.
+          </p>
+          <p>
+            <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/getting-started.md">Write your first plugin</a> ·
+            <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/index.md">Plugin guide</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="screen" id="two-players" aria-labelledby="two-players-title">
+        <img class="screen__picture" src="shots/split-screen.webp" width="1280" height="720"
+             alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap.">
+        <div class="screen__box">
+          <h2 id="two-players-title">Two players, one screen</h2>
+          <p>
+            A first in Stunts history. Pick Player 2 on the opponent menu and
+            go. Each of you gets your own car, camera, dashboard and
+            controller. Hit a wall and feel it rumble.
+          </p>
+        </div>
+      </section>
+
+      <section class="screen" id="credits" aria-labelledby="credits-title">
+        <div class="screen__box">
+          <h2 id="credits-title">Credits</h2>
+          <dl class="credits">
+            <div>
+              <dt>Stunts</dt>
+              <dd>A 1990 game by Distinctive Software and Broderbund. Modern Stunts ships none of its files.</dd>
+            </div>
+            <div>
+              <dt>Pictures</dt>
+              <dd>
+                <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>
+                by CommonLoon102 made the menu art and every other AI-upscaled 2D picture.
+                Its method draws the horizon at any tilt.
+              </dd>
+            </div>
+            <div>
+              <dt>Music</dt>
+              <dd>
+                The reel's menu song is a Suno arrangement of the original menu music,
+                from the <a href="https://playstunts.com/">PlayStunts</a> project. The
+                reel's radio song is Vengeance Electro by Of Far Different Nature. The game's
+                <a href="https://github.com/llamallama/Modern-Stunts/blob/main/THIRD-PARTY-NOTICES.txt">third-party notices</a>
+                credit every bundled song.
+              </dd>
+            </div>
+            <div>
+              <dt>Fonts</dt>
+              <dd>
+                IBM VGA 8x16 by <a href="https://int10h.org/oldschool-pc-fonts/">VileR</a>
+                (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
+                and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
+                (<a href="fonts/saira-OFL.txt">OFL</a>).
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <nav class="buttons" aria-label="Menu">
+        <a class="game-button" href="#download">Download</a>
+        <a class="game-button" href="#mods">Mods</a>
+        <a class="game-button" href="#two-players">2 Players</a>
+        <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">Source</a>
+        <a class="game-button" href="#credits">Credits</a>
+      </nav>
+    </main>
+  </div>
+
+</body>
+</html>

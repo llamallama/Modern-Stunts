@@ -1,8 +1,39 @@
 # Modern Stunts
 
-Modern Stunts is a faithful remake of Stunts, the 1990 racing game by Distinctive Software and Broderbund. It runs on Godot 4.7. The physics, opponents, menus, track editor, and sound are ported routine by routine from the original's machine code. Races and replays play out exactly as in DOS.
+[![Modern Stunts](website/shots/banner.png)](https://modernstunts.com/)
 
-The game bundles no game data. It loads the original's files from a folder you supply.
+**In glorious HD. Make it yours. Bring a friend.**
+
+Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broderbund, ported to Godot 4.7 from the original's machine code. Races and replays play out exactly as in DOS. Watch the trailer at [modernstunts.com](https://modernstunts.com/).
+
+## New in Stunts
+
+- **Split screen.** Two players race side by side on one screen, a first for Stunts.
+- **Plugins.** A plugin can change the physics, cameras, sound, menus and track pieces. Eleven ship with the game.
+- **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, with rumble.
+- **Analog driving.** The stick steers, and the triggers press the throttle and brake part of the way.
+- **Your own music.** Your MP3 and Ogg files replace the menu songs and play as a radio in races.
+
+| Split screen | The Plugins page |
+|---|---|
+| ![Two cars racing side by side in split screen](website/shots/split-screen.webp) | ![The Plugins page, with each plugin switched on or off](website/shots/plugins-page.webp) |
+
+## Quick start
+
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). Put the files from your own copy of Stunts 1.1 in a `stunts` folder, and your MT-32 ROMs in a `roms` folder for MT-32 sound.
+
+| System | File | Put `stunts` and `roms` | To run it |
+|---|---|---|---|
+| Linux | `Modern-Stunts-x86_64.AppImage` | beside the `.AppImage` file | Make the file executable and open it. |
+| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. The first time, allow it in System Settings, then Privacy & Security, with Open Anyway. |
+| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+
+## Accuracy
+
+Modern Stunts ports the original's routines one by one from its machine code, so races and replays play out as they did in DOS. A check confirms it on 6907 replays that the [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) project collected. On every tick of every replay, it compares the game's state with the original's state at that tick, from [restunts4d-oracles](https://github.com/CommonLoon102/restunts4d-oracles) by CommonLoon102. All 6907 replays must match on every tick. They must also match with the plugin system running and no plugin switched on.
+
+A second check covers the track editor. It runs the same scripted edits in the original under DOSBox and in Modern Stunts, and each screen must match the original's pixel for pixel. [docs/tools.md](docs/tools.md) describes both checks.
 
 ## What it adds
 
@@ -28,7 +59,7 @@ These controllers work without setup:
 
 Other controllers work as a plain controller.
 
-A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. Switch and Joy-Con rumble is adjusted to feel like a PS4 controller's rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
+A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. A PlayStation controller's light shows your car's colour in races and on the car menu.
 
 ### Controls you can change
 
@@ -61,6 +92,9 @@ The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3
 A plugin can add menus, views, cameras, sounds, cars, physics hooks, and track pieces. The **Plugins** page under **Options** switches each plugin on or off while the game runs.
 
 A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugins gets an `.RPX` file. The original can still open both. When a replay needs other plugins, the game offers to switch them and play.
+
+<details>
+<summary>Shipped plugins</summary>
 
 ## Shipped plugins
 
@@ -152,6 +186,8 @@ The **Controller** column names buttons as on a PlayStation controller, as [Cont
 | Split screen | Dashboard | | ; | Share or Create |
 | Split screen | Follow the other car | | ' | R3 |
 
+</details>
+
 ## Run
 
 Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases):
@@ -205,6 +241,9 @@ Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. The app is 
 
 Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
 
+<details>
+<summary>User folder and plugin folders</summary>
+
 ### User folder
 
 The game keeps its settings, logs, and plugin data in a user folder:
@@ -220,6 +259,11 @@ The game keeps its settings, logs, and plugin data in a user folder:
 Plugins go in `plugins/` beside the executable or in `plugins/` in the user folder. A plugin from these folders starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
+
+</details>
+
+<details>
+<summary>Controls</summary>
 
 ### Controls
 
@@ -237,6 +281,8 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 | Pick a camera | F1 to F4 | |
 | Dashboard on or off | D | Share or Create |
 | Follow the opponent | T | R3 |
+
+</details>
 
 ## Writing plugins and working on the game
 
