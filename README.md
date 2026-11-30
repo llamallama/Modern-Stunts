@@ -43,7 +43,7 @@ You can bind every action to new keys and controller buttons, plugin actions inc
 
 ### Saved settings
 
-The game keeps these settings between launches, in `user://settings.cfg`:
+The game keeps these settings between launches, in `settings.cfg` in the [user folder](#user-folder):
 
 - music and sound effects
 - the sound card
@@ -152,7 +152,16 @@ The **Controller** column names buttons as on a PlayStation controller, as [Cont
 
 ## Run
 
-You build the game yourself, as [docs/development.md](docs/development.md) describes.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases):
+
+| System | File | To run it |
+|---|---|---|
+| Linux | `Modern-Stunts-x86_64.AppImage` | Make the file executable and open it. |
+| Linux | `stunts-linux.tar.gz` | Extract it and run `stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app`. |
+| Windows | `stunts-windows.zip` | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+
+To build the game yourself, follow [docs/development.md](docs/development.md).
 
 ### Game files
 
@@ -170,15 +179,25 @@ Keep the native library beside the executable. It is the `.so` file on Linux and
 
 ### macOS
 
-Unzip `stunts.zip` to get the app. It needs macOS 26 or later. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
+Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
 
 ### MT-32
 
-Add `--sound=mt` for the MT-32. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+
+### User folder
+
+The game keeps its settings, logs, and plugin data in a user folder:
+
+| System | User folder |
+|---|---|
+| Linux | `~/.local/share/Modern Stunts/` |
+| macOS | `~/Library/Application Support/Modern Stunts/` |
+| Windows | `%APPDATA%\Modern Stunts\` |
 
 ### Plugin folders
 
-Plugins go in `plugins/` beside the executable or in `user://plugins/`. A plugin from these folders starts switched off.
+Plugins go in `plugins/` beside the executable or in `plugins/` in the user folder. A plugin from these folders starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
 

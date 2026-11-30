@@ -60,8 +60,8 @@ jobs:
           path: stunts-windows.zip
           archive: false
 
-  # pipeline only, undone before main: a manual run publishes a prerelease
   release:
+    if: github.ref_type == 'tag'
     needs: [linux, macos, windows]
     runs-on: ubuntu-26.04
     permissions:
@@ -72,9 +72,9 @@ jobs:
           merge-multiple: true
           # keeps stunts-macos.zip a zip instead of the .app inside it
           skip-decompress: true
+      # a tag with a hyphen, such as v1.0-rc1, publishes a prerelease
       - run: >-
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
-          --prerelease=${{ github.ref_type != 'tag' }} --generate-notes *
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          --prerelease=${{ contains(github.ref_name, '-') }} --generate-notes *
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('pipeline-{0}', github.run_number) }}

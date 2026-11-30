@@ -23,7 +23,16 @@ Every export runs Godot's official editor and templates in the `localhost/stunts
 
 The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc but does not notarize it.
 
-The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS and Windows. It keeps four files: the AppImage, the Linux export packed as `stunts-linux.tar.gz`, `stunts-macos.zip`, and the Windows export packed as `stunts-windows.zip`. It runs on demand and on each `v*` tag. A tag also publishes the files as a GitHub release.
+The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS, and Windows, one job each. It keeps four files:
+
+| File | What it holds |
+|---|---|
+| `Modern-Stunts-x86_64.AppImage` | The Linux game in one file |
+| `stunts-linux.tar.gz` | The Linux export in a `Modern Stunts/` folder |
+| `stunts-macos.zip` | `Modern Stunts.app` |
+| `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |
+
+The workflow runs on demand and on each `v*` tag. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the compiled native library in the Actions cache, so the next run recompiles only the sources that changed.
 
 ## Debugging in debug builds
 
