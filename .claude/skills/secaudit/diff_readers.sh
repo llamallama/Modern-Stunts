@@ -22,6 +22,9 @@ for w in "$MAIN" "$AUDIT"; do
   fi
 done
 
+podman build -q -t localhost/stunts-godot "$(git -C "$HERE" rev-parse --show-toplevel)/export" \
+  >/dev/null || exit 2
+
 if [ ! -f "$OUT/inputs/manifest.json" ]; then
   python3 -I "$HERE/make_inputs.py" "$OUT" "$MAIN" "$GAME" || exit 2
 fi
@@ -67,7 +70,7 @@ def run_side(side, tree):
                "-e", "RESULTS=/out/%s/probe.log" % side, "-e", "START=%d" % start,
                "-v", GAME + ":/data:ro,Z", "-v", tree + ":/work:Z",
                "-v", HERE + ":/probe:ro,Z", "-v", OUT + ":/out:Z", "-w", "/work/game",
-               "docker.io/barichello/godot-ci:4.7.2", "timeout", "-k", "10", str(LIMIT),
+               "localhost/stunts-godot", "timeout", "-k", "10", str(LIMIT),
                "godot", "--headless", "--script", "/probe/diff_readers.gd", "."]
         # cwd: conmon drops an empty "oom" file there when a probe hits --memory
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, cwd=d,

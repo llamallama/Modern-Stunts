@@ -3,7 +3,7 @@
 # original's code, in one container; env vars and tests in docs/tools.md
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.7.2
+IMAGE=localhost/stunts-godot
 OUT=scratch/tests
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$LOAD_MAX}
@@ -33,6 +33,7 @@ CORPUS=()
 if [ -f "$RPLS" ] && [ -f "$MAIN/scratch/oracles/BINs.zip" ]; then
   CORPUS=(-v "$MAIN/scratch/oracles":/oracles:Z -v "$RPLS":/rpls.zip:ro,Z)
 fi
+podman build -q -t "$IMAGE" export > /dev/null || exit 2
 podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z "${CORPUS[@]}" \
   -w /work/game "$IMAGE" sleep infinity > /dev/null
 trap 'podman stop -t 0 "$CONTAINER" > /dev/null 2>&1' EXIT

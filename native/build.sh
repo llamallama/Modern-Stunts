@@ -20,5 +20,5 @@ podman build -q -t "$IMAGE" -f Containerfile . >/dev/null
 SCONS="scons -j$(nproc) platform=$PLATFORM target=template_release custom_tools=scons_tools"
 # Zig builds one macOS architecture per run; lipo joins them into one library
 [ "$PLATFORM" = macos ] && LIB=../game/bin/libstunts_native.macos && SCONS="$SCONS arch=arm64 && $SCONS arch=x86_64 \
-	&& llvm-lipo-14 -create -output $LIB.universal.dylib $LIB.arm64.dylib $LIB.x86_64.dylib && rm $LIB.arm64.dylib $LIB.x86_64.dylib"
+	&& llvm-lipo-19 -create -output $LIB.universal.dylib $LIB.arm64.dylib $LIB.x86_64.dylib && rm $LIB.arm64.dylib $LIB.x86_64.dylib"
 podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" sh -c "$SCONS"
