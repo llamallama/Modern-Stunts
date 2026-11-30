@@ -156,11 +156,11 @@ You build the game yourself, as [docs/development.md](docs/development.md) descr
 
 ### What you need
 
-Modern Stunts ships none of the original's files, and this project links to no downloads of them.
+Modern Stunts ships none of the original's files. It links to no downloads of them either.
 
 | You need | Where it comes from |
 |---|---|
-| The Stunts files | Your own copy of Stunts 1.1, from its original disks. The sound drivers `AD15.DRV` and `MT15.DRV` must be the 1.1 versions. With others, the game has no sound, or it plays the AdLib in place of the MT-32. |
+| The Stunts files | Your own copy of Stunts 1.1, from its original disks. The sound drivers `AD15.DRV` and `MT15.DRV` must be the 1.1 versions. With another `AD15.DRV`, the game has no sound. With another `MT15.DRV`, it plays the AdLib in place of the MT-32. |
 | MT-32 ROMs, only for MT-32 sound | A control ROM and a PCM ROM, as `.rom` or `.bin` files, read from your own Roland MT-32 or CM-32L. AdLib sound needs no ROMs. |
 
 ### Game files
