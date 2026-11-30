@@ -1,0 +1,765 @@
+/* Modern Stunts website: a VGA-era sky and road over a dark asphalt page. */
+
+:root {
+  --sky-top: #1c4fd1;
+  --sky-low: #7fb7ff;
+  --hill-far: #5b7fa8;
+  --hill-near: #2f6b3a;
+  --grass: #3f8f3a;
+  --grass-dark: #357a31;
+  --asphalt: #15171c;
+  --asphalt-raised: #1f222a;
+  --road: #4a4d55;
+  --line: #2e323c;
+  --text: #e9ebf0;
+  --text-muted: #a3a9b6;
+  --yellow: #ffd23f;
+  --red: #e8322c;
+  --blue: #4c8dff;
+
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Arial Black", "Helvetica Neue", Impact, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --page-width: 72rem;
+  --radius: 0.75rem;
+  /* One stripe period for the road's dashes and kerbs, so they scroll as one. */
+  --stripe: 100px;
+}
+
+/* Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--asphalt);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--yellow);
+}
+
+a:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.15;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.8rem, 4vw, 2.75rem);
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+code {
+  background: var(--asphalt-raised);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  padding: 0.05em 0.35em;
+}
+
+pre {
+  overflow-x: auto;
+  background: #0d0e11;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -3rem;
+  z-index: 10;
+  background: var(--yellow);
+  color: var(--asphalt);
+  padding: 0.5rem 1rem;
+  border-radius: 0.3rem;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* Buttons */
+
+.button {
+  display: inline-block;
+  background: var(--yellow);
+  color: var(--asphalt);
+  font-weight: 800;
+  text-decoration: none;
+  padding: 0.8rem 1.5rem;
+  border-radius: 999px;
+  box-shadow: 0 4px 0 #b8921a;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #b8921a;
+}
+
+.button--ghost {
+  background: rgb(0 0 0 / 0.35);
+  color: #fff;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.button--ghost:hover {
+  box-shadow: inset 0 0 0 2px var(--yellow);
+}
+
+.button--small {
+  padding: 0.45rem 1.1rem;
+  font-size: 0.95rem;
+}
+
+/* Checkered flag band, used under the hero and above the footer */
+
+.hero::after,
+.site-footer::before {
+  content: "";
+  display: block;
+  height: 24px;
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 24px 24px;
+}
+
+/* Hero: a VGA sky, flat-shaded hills and a road running to the horizon */
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(36rem, 92vh, 60rem);
+  overflow: hidden;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 55%);
+}
+
+.hero::after {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.scenery {
+  position: absolute;
+  inset: 0;
+  /* The horizon sits where the ground starts. */
+  --horizon: 34%;
+}
+
+.sun {
+  position: absolute;
+  right: 12%;
+  top: 14%;
+  width: clamp(4rem, 10vw, 8rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#fff6c4, var(--yellow) 60%);
+  box-shadow: 0 0 80px rgb(255 210 63 / 0.6);
+}
+
+.hills {
+  position: absolute;
+  inset: auto 0 var(--horizon);
+}
+
+.hills--far {
+  height: 22%;
+  background: var(--hill-far);
+  clip-path: polygon(0 100%, 0 55%, 9% 20%, 18% 50%, 30% 5%, 41% 45%, 52% 25%,
+    63% 60%, 74% 10%, 86% 40%, 100% 15%, 100% 100%);
+}
+
+.hills--near {
+  height: 13%;
+  background: var(--hill-near);
+  clip-path: polygon(0 100%, 0 40%, 14% 75%, 25% 30%, 38% 80%, 60% 85%,
+    72% 35%, 84% 70%, 93% 20%, 100% 50%, 100% 100%);
+}
+
+.ground {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--horizon);
+  background: repeating-linear-gradient(var(--grass) 0 18px, var(--grass-dark) 18px 36px);
+  perspective: 320px;
+  perspective-origin: 50% 0;
+}
+
+.road {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(34rem, 70vw);
+  height: 400%;
+  transform: translateX(-50%) rotateX(78deg);
+  transform-origin: bottom center;
+  background: var(--road);
+}
+
+/* Centre dashes and red and white kerbs, scrolled toward the viewer. */
+.road::before,
+.road::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  animation: drive 0.5s linear infinite;
+}
+
+.road::before {
+  left: calc(50% - 6px);
+  right: calc(50% - 6px);
+  background: linear-gradient(#fff 50%, transparent 50%) 0 0 / 100% var(--stripe);
+}
+
+.road::after {
+  background:
+    linear-gradient(var(--red) 50%, #fff 50%) left 0 top 0 / 7% var(--stripe) repeat-y,
+    linear-gradient(var(--red) 50%, #fff 50%) right 0 top 0 / 7% var(--stripe) repeat-y;
+}
+
+@keyframes drive {
+  to {
+    background-position-y: var(--stripe);
+  }
+}
+
+.site-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem;
+}
+
+.site-nav__brand {
+  font-family: var(--font-display);
+  font-style: italic;
+  color: #fff;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.site-nav__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.site-nav__links a {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.site-nav__links a:hover {
+  color: var(--yellow);
+}
+
+.hero__content {
+  position: relative;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 0;
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 1rem;
+  text-transform: uppercase;
+}
+
+.title__modern {
+  display: block;
+  font-family: var(--font-body);
+  font-weight: 300;
+  font-size: clamp(1rem, 2.5vw, 1.5rem);
+  letter-spacing: 0.6em;
+  margin-right: -0.6em;
+  color: #fff;
+}
+
+/* A stack of red shadows gives the title its extruded look. */
+.title__stunts {
+  display: block;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(3.5rem, 13vw, 8.5rem);
+  line-height: 1;
+  color: var(--yellow);
+  text-shadow:
+    1px 1px 0 var(--red), 2px 2px 0 var(--red), 3px 3px 0 var(--red),
+    4px 4px 0 var(--red), 5px 5px 0 var(--red), 6px 6px 0 #8f1814,
+    10px 14px 24px rgb(0 0 0 / 0.35);
+}
+
+.hero__lede {
+  max-width: 34rem;
+  margin: 0 auto 1.75rem;
+  font-size: 1.2rem;
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin: 0 0 1rem;
+}
+
+.hero__meta {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #fff;
+  opacity: 0.9;
+}
+
+/* Stats strip */
+
+.stats {
+  border-bottom: 1px solid var(--line);
+}
+
+.stats__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem;
+  gap: 1.5rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  border-left: 4px solid var(--red);
+  padding-left: 1rem;
+}
+
+.stat__value {
+  order: -1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 2.75rem;
+  line-height: 1.1;
+  color: var(--yellow);
+}
+
+.stat__label {
+  color: var(--text-muted);
+}
+
+/* Sections */
+
+.feature,
+.section-head,
+.plugins,
+.start {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
+
+.section-head {
+  max-width: 46rem;
+  margin-left: 0;
+  padding: 0 0 2.5rem;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  gap: 3rem;
+}
+
+@media (min-width: 52rem) {
+  .feature {
+    grid-template-columns: 3fr 2fr;
+  }
+
+  .feature--flip > :first-child {
+    order: 2;
+  }
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+
+.checklist {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist li {
+  position: relative;
+  padding: 0.4rem 0 0.4rem 2rem;
+  border-top: 1px solid var(--line);
+}
+
+.checklist li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.85rem;
+  width: 1rem;
+  height: 0.7rem;
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.5rem 0.35rem;
+  transform: skewX(-15deg);
+}
+
+/* Faithful: a scoreboard in the style of the race timer */
+
+.scoreboard {
+  margin: 0;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  background: #0d0e11;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 40px rgb(76 141 255 / 0.15);
+}
+
+.scoreboard__value {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.scoreboard__value span {
+  color: #5dff7a;
+  text-shadow: 0 0 18px rgb(93 255 122 / 0.5);
+}
+
+.scoreboard__caption {
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+}
+
+/* Graphics: a loop on a strip of road, under the hero's sky */
+
+.loop-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-width: 22rem;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: linear-gradient(var(--sky-top), var(--sky-low) 75%, var(--grass) 75%);
+}
+
+.loop {
+  position: relative;
+  width: 62%;
+  aspect-ratio: 1;
+  margin-bottom: 8%;
+  border: 1.6rem solid var(--road);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #fff, inset 0 0 0 5px var(--red);
+}
+
+/* The centre line runs down the middle of the loop's road. */
+.loop::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.8rem - 2px);
+  border: 4px dashed #fff;
+  border-radius: 50%;
+}
+
+.loop-scene::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 18%;
+  height: 1.6rem;
+  background: var(--road);
+  border-block: 4px solid #fff;
+}
+
+/* Sound: two expansion cards with gold contacts */
+
+.sound {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  padding: 1.75rem 1.75rem 3rem;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(160deg, #1f5f3a, #134028);
+  border: 1px solid #2c7a4c;
+}
+
+.card::after {
+  content: "";
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: -1px;
+  height: 1.1rem;
+  background: repeating-linear-gradient(90deg, #e2b33c 0 8px, transparent 8px 13px);
+}
+
+.card--mt32 {
+  background: linear-gradient(160deg, #2a2d36, #17191f);
+  border-color: #444955;
+}
+
+.card__name {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  color: var(--yellow);
+}
+
+/* Plugins */
+
+.plugins .section-head {
+  padding: 0 0 2.5rem;
+}
+
+.plugins__title {
+  font-size: 1.25rem;
+  color: var(--text-muted);
+}
+
+.plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin {
+  padding: 1.25rem;
+  background: var(--asphalt-raised);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--yellow);
+  border-radius: 0 0 var(--radius) var(--radius);
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.plugin:hover {
+  transform: translateY(-3px);
+  border-top-color: var(--red);
+}
+
+.plugin h4 {
+  font-size: 1.1rem;
+  margin-bottom: 0.4rem;
+}
+
+.plugin p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.plugins__more {
+  max-width: 46rem;
+}
+
+/* Controllers: the original's arrow keys */
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, 4.5rem);
+  grid-template-areas:
+    ". up ."
+    "left down right";
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  height: 4.5rem;
+  font-family: var(--font-body);
+  font-size: 1.75rem;
+  color: var(--text);
+  background: linear-gradient(var(--asphalt-raised), #14161b);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  box-shadow: 0 5px 0 #0b0c0f;
+}
+
+.key--up {
+  grid-area: up;
+  color: var(--yellow);
+}
+
+.key--left {
+  grid-area: left;
+}
+
+.key--down {
+  grid-area: down;
+}
+
+.key--right {
+  grid-area: right;
+}
+
+/* Get started */
+
+.start .section-head {
+  padding: 0 0 2rem;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1.5rem;
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  counter-increment: step;
+  min-width: 0;
+  padding: 1.5rem;
+  background: var(--asphalt-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.step::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 1rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--asphalt);
+  background: var(--yellow);
+  border-radius: 50%;
+}
+
+.start__note {
+  color: var(--text-muted);
+}
+
+/* Footer */
+
+.site-footer {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.site-footer p {
+  max-width: 40rem;
+  margin: 1rem auto;
+  padding: 0 1.5rem;
+}
+
+.site-footer p:last-child {
+  padding-bottom: 2rem;
+}
+
+/* Narrow screens: hide the section links, keep the brand and GitHub button */
+
+@media (max-width: 52rem) {
+  .site-nav__links {
+    display: none;
+  }
+
+  .site-nav .button {
+    margin-left: auto;
+  }
+}
+
+/* On phones the title fills the sky, so the sun would sit on top of it. */
+@media (max-width: 40rem) {
+  .sun {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .road::before,
+  .road::after {
+    animation: none;
+  }
+
+  .button,
+  .plugin {
+    transition: none;
+  }
+}
