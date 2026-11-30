@@ -6,6 +6,7 @@
   <title>Modern Stunts</title>
   <meta name="description" content="Stunts is back, with split-screen multiplayer, controller support, analog steering and mods.">
   <link rel="stylesheet" href="style-v3.css">
+  <script src="play.js" defer></script>
 </head>
 <body>
   <div class="window">
@@ -21,10 +22,13 @@
 
     <main class="game">
       <section class="screen" id="home" aria-labelledby="home-title">
-        <video class="screen__picture" src="shots/race.mp4" poster="shots/race-poster.webp"
-               width="1280" height="720" autoplay muted loop playsinline
-               aria-label="A reel of the game: far views of the track, the car menu, the wide dashboard, the chase camera, a boost, the minimap and the path indicator.">
-        </video>
+        <div class="screen__picture player">
+          <video src="shots/race.mp4" poster="shots/race-poster.webp" width="1280" height="720"
+                 controls preload="none" playsinline
+                 aria-label="A 25 second reel of the game with music: far views of the track, split screen, the car menu, the wide dashboard, the chase camera, a boost, the minimap and the path indicator.">
+          </video>
+          <button class="player__play" type="button" hidden>Play</button>
+        </div>
         <div class="screen__box">
           <h2 id="home-title">The 1990 classic, rebuilt</h2>
           <p>Ported to Godot 4.7 from its own machine code.</p>
