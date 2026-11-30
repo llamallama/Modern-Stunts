@@ -417,6 +417,11 @@ code {
   margin: 0;
 }
 
+.rom-files {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
 /* Download's long paths and notes in modern type, the labels in the game's. */
 #download .systems td + td,
 #download .contents div {
