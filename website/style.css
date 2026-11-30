@@ -96,7 +96,7 @@ code {
 
 /* Shared pieces: hazard frame, bevelled panels and buttons, screenshots */
 
-/* The yellow and black stripes round the game's main menu. */
+/* The yellow and black stripes round the game's main menu picture. */
 .hazard {
   border: 14px solid;
   border-image: repeating-linear-gradient(45deg, var(--hazard) 0 12px, #111 12px 24px) 14;
@@ -190,7 +190,7 @@ code {
   color: var(--yellow);
 }
 
-/* Intro: the main menu, its signs as the page's links */
+/* Intro: the pitch beside the downloads */
 
 .intro {
   display: grid;
@@ -208,7 +208,7 @@ code {
 
 @media (min-width: 60rem) {
   .intro {
-    grid-template-columns: 2fr 3fr;
+    grid-template-columns: 1fr 1fr;
     gap: 3rem;
   }
 
@@ -221,49 +221,20 @@ code {
   color: var(--white);
 }
 
-.intro__hint {
-  margin-top: 2rem;
+.intro__download {
+  padding: 1.5rem;
+  background: var(--black);
+}
+
+.intro__download h2 {
   color: var(--yellow);
 }
 
-.main-menu {
-  position: relative;
+.intro__download p {
+  margin-bottom: 0;
 }
 
-/* Each sign's box, in percent of the screenshot, so it scales with it. */
-.sign {
-  position: absolute;
-  color: transparent;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.sign--drive    { left: 33%; top: 60%; width: 32%; height: 39%; }
-.sign--car      { left: 21%; top: 40%; width: 12%; height: 18%; }
-.sign--track    { left: 60%; top: 39%; width: 19%; height: 20%; }
-.sign--opponent { left: 2%;  top: 59%; width: 19%; height: 25%; }
-.sign--option   { left: 80%; top: 59%; width: 17%; height: 23%; }
-
-/* The game's frame blinks round the picked sign; Let's Drive starts picked. */
-.sign:hover,
-.sign:focus-visible,
-.sign--drive {
-  outline: 4px solid var(--yellow);
-  outline-offset: 0;
-  animation: blink 0.5s steps(1) infinite;
-}
-
-.main-menu:has(.sign:hover, .sign:focus-visible) .sign--drive:not(:hover, :focus-visible) {
-  outline: none;
-}
-
-@keyframes blink {
-  50% {
-    outline-color: var(--magenta);
-  }
-}
-
-/* New in Stunts: four cards in the colours of the main menu's signs */
+/* New in Stunts: four cards in the colours of the game's road signs */
 
 .hits {
   max-width: var(--page-width);
@@ -322,11 +293,6 @@ code {
 .screen__lede {
   max-width: 40rem;
   margin-bottom: 2rem;
-}
-
-.screen__note {
-  max-width: 44rem;
-  color: var(--text-muted);
 }
 
 /* 1990 and now: the original's picture over ours, widened with its resize grip */
@@ -618,24 +584,16 @@ code {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.75rem;
-  margin: 1.5rem 0 0;
+  margin: 0 0 1.5rem;
   padding: 0;
   list-style: none;
 }
 
 .downloads .game-button {
   display: block;
+  padding: 0.75rem;
+  font-size: 2rem;
   text-align: center;
-}
-
-.steps {
-  max-width: 44rem;
-  padding-left: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.steps li {
-  padding: 0.25rem 0;
 }
 
 /* Footer */
@@ -658,7 +616,4 @@ code {
     scroll-behavior: auto;
   }
 
-  .sign {
-    animation: none;
-  }
 }

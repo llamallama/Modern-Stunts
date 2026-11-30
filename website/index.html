@@ -29,27 +29,24 @@
           The 1990 classic, rebuilt in Godot 4.7 from its own machine code.
           Same loops. Same physics. Same crashes.
         </p>
-        <nav class="intro__download" id="download" aria-label="Download">
-          <ul class="downloads">
-            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
-            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
-            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
-            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
-          </ul>
-        </nav>
-        <p class="intro__hint">That's the real main menu. Pick a sign.</p>
       </div>
 
-      <div class="main-menu hazard">
-        <img src="shots/main-menu.webp" width="1440" height="1080"
-             alt="The main menu: a road through mountains toward a bridge, with signs for Car, Track, Opponent and Option, and a blue car labelled Let's Drive.">
-        <nav class="main-menu__signs" aria-label="Main menu">
-          <a class="sign sign--drive" href="#setup">Let's Drive</a>
-          <a class="sign sign--car" href="#car">Car</a>
-          <a class="sign sign--opponent" href="#friend">Opponent</a>
-          <a class="sign sign--track" href="#track">Track</a>
-          <a class="sign sign--option" href="#options">Option</a>
-        </nav>
+      <div class="intro__download hazard" id="download">
+        <h2>Download</h2>
+        <ul class="downloads">
+          <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
+          <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
+          <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
+          <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
+        </ul>
+        <p>
+          Bring your own Stunts. Put its files in a <code>stunts</code> folder
+          beside the game.
+        </p>
+        <p>
+          <a href="https://github.com/llamallama/Modern-Stunts/releases/latest">All releases</a> ·
+          <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/development.md">Build it yourself</a>
+        </p>
       </div>
     </section>
 
@@ -341,23 +338,6 @@ layers=["view"]</code></pre>
       </div>
     </section>
 
-    <section class="screen screen--download" id="setup" aria-labelledby="setup-title">
-      <h2 id="setup-title">Let's drive</h2>
-      <ol class="steps">
-        <li>Grab the build for your system from the <a href="#download">top of the page</a>.</li>
-        <li>Drop the files from your own copy of Stunts into a <code>stunts</code> folder beside it.</li>
-        <li>Launch. Got MT-32 ROMs? Put them in a <code>roms</code> folder beside it too.</li>
-      </ol>
-      <p class="screen__note">
-        macOS blocks the first launch because the app is not notarized. To
-        allow it, open System Settings, then Privacy &amp; Security, and choose
-        Open Anyway.
-      </p>
-      <p class="screen__note">
-        <a href="https://github.com/llamallama/Modern-Stunts/releases/latest">All releases</a> ·
-        <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/development.md">Build it yourself</a>
-      </p>
-    </section>
   </main>
 
   <footer class="footer">
