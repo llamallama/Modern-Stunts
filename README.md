@@ -110,6 +110,7 @@ The game's user folder is in a different place on each system:
 | System | User folder |
 |---|---|
 | Linux | `~/.local/share/Modern Stunts/` |
+| Windows | `%APPDATA%\Modern Stunts\` |
 | macOS | `~/Library/Application Support/Modern Stunts/` |
 
 ### Path indicator
@@ -165,7 +166,7 @@ The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage look
 
 ### Native library
 
-Keep the native library beside the executable. It is the `.so` file on Linux. On macOS it is inside the `.app`. Without it, the game has no AdLib or MT-32 sound and runs slower.
+Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. On macOS it is inside the `.app`. Without it, the game has no AdLib or MT-32 sound and runs slower.
 
 ### macOS
 

@@ -18,7 +18,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 - Before a feature merges into main, decide whether README.md (what the game adds and how to run it, as a player sees them) or docs/development.md (build, debug flags and tools, as a developer sees them) needs a change, and make it on the feature branch. Both stay tight, brief and human readable, and internals never go there.
 
 ## Commands
-- `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|macos]` builds `game/bin/` (sound, `vm_native`); `./build.sh macOS` exports `build/macos/stunts.zip` (Zig for the library). Godot runs in `localhost/stunts-godot`, which the scripts build from `export/Containerfile` with the official editor and templates.
+- `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|windows|macos]` builds `game/bin/` (sound, `vm_native`); `./build.sh macOS` exports `build/macos/stunts.zip` (Zig for the library). Godot runs in `localhost/stunts-godot`, which the scripts build from `export/Containerfile` with the official editor and templates.
 - `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux and macOS release exports; a tag also publishes them as a GitHub release.
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless, after `podman build -t localhost/stunts-godot export`: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game localhost/stunts-godot godot --headless --script res://tools/NAME.gd`.

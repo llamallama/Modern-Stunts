@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# native/build.sh [linux|macos]: builds game/bin/libstunts_native in the
+# native/build.sh [linux|windows|macos]: builds game/bin/libstunts_native in the
 # compiler image; the first run fetches godot-cpp, ymfm and Munt into third_party/
 set -euo pipefail
 cd "$(dirname "$0")"

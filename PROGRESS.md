@@ -20,7 +20,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
-  - Track building in native code on Linux and macOS, in script without the library: replay catch-ups about 7 times faster
+  - Track building in native code on Linux, Windows and macOS, in script without the library: replay catch-ups about 7 times faster
 - Menus
   - Title pictures dissolving in, "Exit to Dos" dialog
   - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
