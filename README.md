@@ -20,11 +20,14 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 ## Quick start
 
-1. Download the game for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases).
-2. Put the files from your own copy of Stunts 1.1 in a `stunts` folder beside the game.
-3. Launch it. For MT-32 sound, put your MT-32 ROMs in a `roms` folder beside it too.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). Put the files from your own copy of Stunts 1.1 in a `stunts` folder, and your MT-32 ROMs in a `roms` folder for MT-32 sound.
 
-[Run](#run) has the details for each system.
+| System | File | Put `stunts` and `roms` | To run it |
+|---|---|---|---|
+| Linux | `Modern-Stunts-x86_64.AppImage` | beside the `.AppImage` file | Make the file executable and open it. |
+| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. The first time, allow it in System Settings, then Privacy & Security, with Open Anyway. |
+| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
 
 ## What it adds
 
