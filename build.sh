@@ -8,13 +8,12 @@ IMAGE=localhost/stunts-godot
 presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux)
 
-mkdir -p build/{linux,windows,macos} build/release/{linux,windows,macos}
+mkdir -p build/{linux,macos} build/release/{linux,macos}
 podman build -q -t "$IMAGE" export >/dev/null
 for p in "${presets[@]}"; do
 	native/build.sh "${p,,}"
 	if [ -n "${RELEASE:-}" ]; then
 		case $p in
-			Windows) out=../build/release/windows/stunts.exe ;;
 			macOS) out=../build/release/macos/stunts-macos.zip ;;
 			*) out=../build/release/linux/stunts ;;
 		esac
