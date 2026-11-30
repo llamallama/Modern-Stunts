@@ -103,6 +103,8 @@ Jukebox plays your own MP3 and Ogg files. It uses two folders in `plugin_data/ju
 | `menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
 | `radio/` | Songs for races, played in name order or shuffled. |
 
+While `radio/` holds no song, the radio plays the songs that come with the game. Each race loops one song until you press N or B.
+
 The settings set the menu songs' volume, the radio's volume, and the radio's order.
 
 The game's user folder is in a different place on each system:
@@ -226,4 +228,6 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 
 The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
 
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine and libraries the game includes. Release builds ship it beside the executable.
+The music the game ships is by [Of Far Different Nature](https://fardifferent.carrd.co/) and [Matthew Pablo](http://www.matthewpablo.com), from [OpenGameArt.org](https://opengameart.org) under Creative Commons Attribution licenses.
+
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the executable.
