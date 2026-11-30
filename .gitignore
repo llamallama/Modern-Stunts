@@ -8,7 +8,9 @@ old_build/
 cars/
 native/third_party/
 native/.sconsign.dblite
+native/.zig-cache/
 *.os
+*.o
 game/bin/
 /reference
 /cars

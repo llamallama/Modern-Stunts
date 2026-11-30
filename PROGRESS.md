@@ -20,7 +20,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
-  - Track building in native code on Linux and Windows, in script without the library: replay catch-ups about 7 times faster
+  - Track building in native code on Linux, Windows and macOS, in script without the library: replay catch-ups about 7 times faster
 - Menus
   - Title pictures dissolving in, "Exit to Dos" dialog
   - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
@@ -118,6 +118,8 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras in drives
   - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
+- Releases
+  - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check

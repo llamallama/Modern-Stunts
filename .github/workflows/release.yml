@@ -13,17 +13,56 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+      # scons rebuilds only the objects whose sources changed
+      - &native-cache
+        uses: actions/cache@v6
+        with:
+          key: native-${{ github.job }}-${{ hashFiles('native/Containerfile', 'native/SConstruct', 'native/build.sh') }}
+          path: |
+            native/third_party
+            native/src/*.os
+            native/src/*.o
+            native/.sconsign.dblite
       - run: RELEASE=1 ./build.sh Linux
       # tar keeps the executable bit, which an artifact's zip drops
-      - run: tar -czf stunts-linux.tar.gz -C build/release --transform s/^linux/stunts/ linux
+      - run: tar -czf stunts-linux.tar.gz -C build/release --transform 's/^linux/Modern Stunts/' linux
       - uses: actions/upload-artifact@v7
         with:
           path: stunts-linux.tar.gz
           archive: false
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/release/Modern-Stunts-x86_64.AppImage
+          archive: false
+
+  macos:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - *native-cache
+      - run: RELEASE=1 ./build.sh macOS
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/release/macos/stunts-macos.zip
+          archive: false
+
+  windows:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - *native-cache
+      - run: RELEASE=1 ./build.sh Windows
+      - run: |
+          mv build/release/windows "build/release/Modern Stunts"
+          cd build/release && zip -qr ../../stunts-windows.zip "Modern Stunts"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: stunts-windows.zip
+          archive: false
 
   release:
     if: github.ref_type == 'tag'
-    needs: linux
+    needs: [linux, macos, windows]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -31,6 +70,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes stunts-*
+          # keeps stunts-macos.zip a zip instead of the .app inside it
+          skip-decompress: true
+      # a tag with a hyphen, such as v1.0-rc1, publishes a prerelease
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          --prerelease=${{ contains(github.ref_name, '-') }} --generate-notes *
         env:
           GH_TOKEN: ${{ github.token }}
