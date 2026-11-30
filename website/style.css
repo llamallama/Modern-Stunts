@@ -173,15 +173,10 @@ code {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   max-width: var(--page-width);
   margin: 0 auto;
   padding: 1rem 1.5rem;
-}
-
-.topbar__brand {
-  color: var(--white);
-  text-decoration: none;
 }
 
 .topbar__links {
