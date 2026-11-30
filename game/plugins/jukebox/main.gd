@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## Jukebox plugin: MP3 and Ogg files in the data folder's menus/ replace the
-## menu songs by name; radio/ plays in file-name order in races.
+## menu songs by name; radio/, else samples/, plays one looped track a race.
 
 ## The menu song's part -> the file name that replaces it.
 const MENU_FILES := {"TITL": "title", "SLCT": "menu", "VICT": "victory", "OVER": "gameover"}
@@ -55,7 +55,7 @@ func _race_start(_race: Dictionary) -> void:
 ## Re-Start Driving plays the radio's track again from its start.
 func _race_restart(_race: Dictionary) -> void:
 	_on = true
-	_play(0 if _last in _music_in("radio") else 1)
+	_play(0 if _last in _radio_source()["tracks"] else 1)
 
 
 func _race_resume(_race: Dictionary) -> void:
@@ -98,7 +98,8 @@ func _stop_radio() -> void:
 func _play(step: int) -> void:
 	sound.stop(_radio)
 	_radio = -1
-	var tracks := _order(_music_in("radio"))
+	var source := _radio_source()
+	var tracks := _order(source["tracks"])
 	var at := tracks.find(_last)
 	for i in tracks.size():
 		at += step
@@ -106,9 +107,9 @@ func _play(step: int) -> void:
 			tracks = _deal(tracks)
 		at = posmod(at, tracks.size())
 		_last = tracks[at]
-		var stream := files.load_sound(_last, FilesApi.DATA)
+		var stream := files.load_sound(_last, source["where"], true)
 		if stream != null:
-			_radio = sound.play_music(stream, _volume_db("radio_volume"), _ended)
+			_radio = sound.play_music(stream, _volume_db("radio_volume"))
 			sound.set_paused(_radio, _held)
 			return
 
@@ -146,26 +147,28 @@ func _volume_db(key: String) -> float:
 	return maxf(linear_to_db(int(settings.value(key)) / 100.0), -80.0)
 
 
-func _ended() -> void:
-	_radio = -1
-	if _on:
-		_play(1)
-
-
 ## The menus/ file named `base`, in any case; "" when there is none.
 func _menu_file(base: String) -> String:
 	if base == "":
 		return ""
-	for file in _music_in("menus"):
+	for file in _music_in("menus", FilesApi.DATA):
 		if file.get_file().get_basename().to_lower() == base:
 			return file
 	return ""
 
 
-## The data folder's `folder`'s MP3 and Ogg files, sorted as people number
-## them.
-func _music_in(folder: String) -> PackedStringArray:
-	var names := Array(files.list(folder, FilesApi.DATA)).filter(
+## The radio's "tracks" and their "where": the data folder's radio/ while it
+## holds music, else the plugin's own samples/.
+func _radio_source() -> Dictionary:
+	var tracks := _music_in("radio", FilesApi.DATA)
+	if not tracks.is_empty():
+		return {"where": FilesApi.DATA, "tracks": tracks}
+	return {"where": FilesApi.OWN, "tracks": _music_in("samples", FilesApi.OWN)}
+
+
+## The MP3 and Ogg files in `folder` of `where`, sorted as people number them.
+func _music_in(folder: String, where: int) -> PackedStringArray:
+	var names := Array(files.list(folder, where)).filter(
 		func(f: String) -> bool: return f.get_extension().to_lower() in EXTENSIONS)
 	names.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
 	return PackedStringArray(names.map(func(f: String) -> String: return folder.path_join(f)))
