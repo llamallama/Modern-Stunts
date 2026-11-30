@@ -19,8 +19,10 @@
 
     <main class="game">
       <section class="screen" id="home" aria-labelledby="home-title">
-        <img class="screen__picture" src="shots/bridge-chase.webp" width="1280" height="720"
-             alt="A blue race car crosses a long bridge toward a city skyline, seen from a chase camera.">
+        <video class="screen__picture" src="shots/race.mp4" poster="shots/race-poster.webp"
+               width="1280" height="720" autoplay muted loop playsinline
+               aria-label="A formula car races through banked turns past a loop, seen from a chase camera.">
+        </video>
         <div class="screen__box">
           <h2 id="home-title">The 1990 classic, rebuilt</h2>
           <p>Ported to Godot 4.7 from its own machine code. Plus:</p>
