@@ -204,6 +204,7 @@ code {
 
 /* The Plugins page sits on the Options menu's blue, as in the game. */
 .screen__picture--options {
+  padding: 1.5rem;
   background: #5555ff;
 }
 
