@@ -10,9 +10,11 @@
   --red: #a80000;
   --magenta: #a800a8;
 
-  --sky-top: #1c4fd1;
-  --sky-low: #7fb7ff;
-  --grass: #2f8f2f;
+  /* A night race: dark navy sky, a dusk horizon and asphalt, so the game's
+     bright screenshots and grey window carry the colour. */
+  --sky-top: #070b1e;
+  --sky-low: #26357a;
+  --ground: #16181f;
   --font-title: "Saira", system-ui, sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
@@ -46,7 +48,7 @@
   box-sizing: border-box;
 }
 
-/* The page is the race view: sky above, grass below. It is exactly one
+/* The page is the race view: sky above, ground below. It is exactly one
    screen tall, and the picture takes whatever height the rest leaves. */
 body {
   display: flex;
@@ -55,7 +57,7 @@ body {
   min-height: 40rem;
   margin: 0;
   padding: 1.5rem;
-  background: linear-gradient(var(--sky-top), var(--sky-low) 70%, var(--grass) 70%) fixed;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 70%, var(--ground) 70%) fixed;
   color: var(--black);
   font-family: var(--font-game);
   font-size: 1.5rem;
@@ -206,7 +208,7 @@ code {
   margin-bottom: 0;
 }
 
-/* The four new features, each marked in a road sign's colour. */
+/* The four new features, each marked in a VGA colour. */
 .news {
   margin: 0;
   padding: 0;
@@ -220,10 +222,10 @@ code {
   background-size: 1rem 1rem;
 }
 
-.news--red    { background-image: linear-gradient(#c80000, #c80000); }
-.news--green  { background-image: linear-gradient(#208c20, #208c20); }
-.news--blue   { background-image: linear-gradient(#0030c0, #0030c0); }
-.news--orange { background-image: linear-gradient(#f09800, #f09800); }
+.news--red    { background-image: linear-gradient(#a80000, #a80000); }
+.news--green  { background-image: linear-gradient(#00a800, #00a800); }
+.news--blue   { background-image: linear-gradient(#0000a8, #0000a8); }
+.news--orange { background-image: linear-gradient(#a85400, #a85400); }
 
 /* Buttons */
 
@@ -284,7 +286,7 @@ code {
   margin: 1rem auto 0;
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
-  color: var(--black);
+  color: var(--grey);
 }
 
 /* Short screens: the game's own 16 px text, which keeps the box short. */
