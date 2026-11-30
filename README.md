@@ -29,6 +29,12 @@ Download the file for your system from the [releases page](https://github.com/ll
 | macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. The first time, allow it in System Settings, then Privacy & Security, with Open Anyway. |
 | Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
 
+## Accuracy
+
+Modern Stunts ports the original's routines one by one from its machine code, so races and replays play out as they did in DOS. A check confirms it on 6907 replays that the [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) project collected. On every tick of every replay, it compares the game's state with the original's state at that tick, from [restunts4d-oracles](https://github.com/CommonLoon102/restunts4d-oracles) by CommonLoon102. All 6907 replays must match on every tick. They must also match with the plugin system running and no plugin switched on.
+
+A second check covers the track editor. It runs the same scripted edits in the original under DOSBox and in Modern Stunts, and each screen must match the original's pixel for pixel. [docs/tools.md](docs/tools.md) describes both checks.
+
 ## What it adds
 
 ### Pictures
