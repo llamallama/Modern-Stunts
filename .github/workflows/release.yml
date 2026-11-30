@@ -45,8 +45,8 @@ jobs:
           path: build/release/macos/stunts-macos.zip
           archive: false
 
+  # pipeline only, undone before main: a manual run publishes a prerelease
   release:
-    if: github.ref_type == 'tag'
     needs: [linux, macos]
     runs-on: ubuntu-26.04
     permissions:
@@ -55,6 +55,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *
+      - run: >-
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --prerelease=${{ github.ref_type != 'tag' }} --generate-notes *
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('pipeline-{0}', github.run_number) }}
