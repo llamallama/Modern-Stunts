@@ -1,6 +1,6 @@
 class_name HostileFiles
 extends RefCounted
-## Hostile inputs that the attacks and bad_files tests share.
+## Hostile inputs that the bad_files test uses.
 
 ## One RLE pass with the sequence stage on that saves nothing.
 static func plain_rle(size: int) -> PackedByteArray:

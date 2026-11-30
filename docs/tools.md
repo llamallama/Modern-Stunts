@@ -2,7 +2,7 @@
 
 This page lists the project's build scripts, checks, and generators. For each one it gives the usage line, what the tool does, and the environment variables it reads.
 
-Each script finds the project root itself, so you can run it from any folder. Relative paths that you give a script start at your current folder, except where a section says otherwise.
+Each script finds the project root itself, so you can run it from any folder. The shell scripts change to the project root first, so relative paths that you give them, in arguments or environment variables, start there. The Python scripts and `compare_pictures.sh` take relative paths from your current folder.
 
 `STUNTS_DIR` is the original game's folder. Each section gives the tool's default for it.
 
@@ -128,7 +128,7 @@ A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Pa
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `ONLY` | All jobs | A regular expression. Only the jobs whose names match run, for example `ONLY="physics\|camera"`. |
+| `ONLY` | All jobs | A regular expression. Only the jobs whose names match run, for example `ONLY="physics|camera"`. |
 | `JOBS` | `LOAD_MAX` | The jobs that run at once. |
 | `TIME_LIMIT` | 1800, or 14400 with `full` | The seconds per job. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
@@ -469,7 +469,7 @@ These files serve the tools above. You do not run them directly.
 | `tools/drv_listing.py` | Disassembles a sound driver, for `gen_bto.py`. |
 | `game/tools/headless_tool.gd` | `HeadlessTool`, the base of every headless tool. |
 | `game/tools/plugin_test_base.gd` | What `test_plugins.gd` and `test_shipped_plugins.gd` share. |
-| `game/tools/hostile_files.gd` | The hostile inputs that `test_attacks.gd` and `test_bad_files.gd` share. |
+| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd` uses. |
 | `game/tools/car_state_bridge.gd` | `CarStateBridge`: writes the port car's fields into the translated routines' memory, for the diff tests. |
 
 ## Headless tools (game/tools/)

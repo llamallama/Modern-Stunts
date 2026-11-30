@@ -51,7 +51,8 @@ These rules decide which card plays:
 
 ### Write a card
 
-A card extends `SoundBackend` (`game/sim/sound_backend.gd`). It overrides these methods:
+A card extends `SoundBackend` (`game/sim/sound_backend.gd`). Its `ok` must be true when `make`
+returns it, or the AdLib plays instead. It overrides these methods:
 
 | Method | Called |
 |---|---|

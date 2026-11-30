@@ -19,7 +19,7 @@ var _tank := Tank.new()
 
 
 func _plugin_loaded() -> void:
-	if not input.add_action(ACTION, {"label": "Nitro", "keys": ["N"], "pad": ["face_right"]}):
+	if not input.add_action(ACTION, {"label": "Nitro", "keys": ["X"], "pad": ["face_right"]}):
 		fail("the action %s is taken, or the plugin bits are used up" % ACTION)
 		return
 	race.add_state(_tank)

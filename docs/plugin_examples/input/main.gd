@@ -18,7 +18,7 @@ var _handle := -1
 
 
 func _plugin_loaded() -> void:
-	if not input.add_action(ACTION, {"label": "Horn", "keys": ["H"], "pad": ["face_left"], "cosmetic": true}):
+	if not input.add_action(ACTION, {"label": "Horn", "keys": ["G"], "pad": ["face_left"], "cosmetic": true}):
 		fail("the action %s is taken" % ACTION)
 		return
 	_tone = _looping_tone()

@@ -77,6 +77,9 @@ changed or as it was. The game treats the result as follows:
 | Nothing, or another type | Passes over the callable, and warns once |
 | False, from a bool filter that got true | Ends the chain. The result is false. |
 
+For `car_data`, the game passes over a null result without a warning, and it warns about another
+type on every call.
+
 ### Joining a hook
 
 A method named `_<hook>` joins that hook at order 0. `add_hook` joins any callable at any order. It
@@ -214,7 +217,8 @@ Both kinds change races:
   "switches only outside a race".
 
 A race plugin's races never enter the high score tables. Once a `race_input` filter changes the
-input, the races that follow stay out of the tables too.
+input, races stay out of the tables until every plugin that joined `race_input` is switched
+off.
 
 A replay can name race or track plugins other than the ones running. When each plugin that the
 replay names is there at its recorded version, the game offers to switch the plugins. It saves the switch in
@@ -237,8 +241,9 @@ func _plugin_loaded() -> void:
 		return
 ```
 
-`fail` removes what switch-off removes, but does not run `_plugin_unloading`. The Plugins page shows
-"failed" and the reason.
+`fail` removes what switch-off removes, with two exceptions. It does not run `_plugin_unloading`,
+and options that the plugin added from code stay on its settings screen until switch-off. The
+Plugins page shows "failed" and the reason.
 
 When a race or track plugin fails during a race, these rules apply:
 

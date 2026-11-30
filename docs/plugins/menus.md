@@ -122,7 +122,10 @@ On `"controls"`, `run` gets the `ControlsMenu`. The entry goes on the main Contr
 list of controllers, **Lights**, and **Rumble**.
 
 When the spec has the key `seat`, the entry goes on that seat's bindings page instead. It goes after
-the groups of actions. Seats 0 and 1 have pages. Any other `seat` puts the entry on the main page.
+the groups of actions. Seat 0's page is the game's own
+`player_1` entry. Seat 1 has a page only when a plugin opens a binding source for seat 1, as
+split_screen does. Without one, a seat 1 entry shows nowhere. Any other `seat` puts the entry on
+the main page.
 
 The game's own `player_1` entry opens the player's keys and buttons. It starts the main page's list.
 Put settings before it and binding pages after it. `menu.edit(source)` shows the pages of a

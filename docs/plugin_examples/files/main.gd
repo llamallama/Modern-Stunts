@@ -28,7 +28,8 @@ func _race_scene(scene: Dictionary) -> void:
 	_label.text = _tips[next]
 	_label.position = MARGIN
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
-	views.add_overlay(scene, _label)
+	if not views.add_overlay(scene, _label):
+		_label.free()
 
 
 func _race_frame(frame: Dictionary) -> void:

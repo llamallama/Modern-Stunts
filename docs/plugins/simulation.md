@@ -9,7 +9,7 @@ A race plugin sets up its race parts outside a race, with the entry object's `ra
 race, its race code gets a `sim` object and changes the race only through it. This page says how to
 do that and keep replays working.
 
-`docs/plugin_examples/race/` is a small race plugin. Hold N for more engine power, five seconds a
+`docs/plugin_examples/race/` is a small race plugin. Hold X for more engine power, five seconds a
 race.
 
 ## Race plugins
@@ -29,7 +29,7 @@ The host records the first reason in `PluginInfo.sim_reason`.
 | Has a `car_data` filter that only reads | No |
 | Has game files that change race data from the game folder: a car's `simd`, GAME.PRE's `wall` or `plan`, or a driver's OPP files | Yes |
 | Has game files that add a new car or a new driver | No |
-| Has a `race_input` filter that changes a tick's input byte | No. The launch's races still stay out of the high scores |
+| Has a `race_input` filter that changes a tick's input byte | No. Races still stay out of the high scores until every plugin that joined `race_input` is switched off |
 | Joins only `sim_event` | No. That hook only listens |
 | Calls `race.add_piece` | No. It makes a track plugin ([track-pieces.md](track-pieces.md)) |
 
@@ -115,7 +115,8 @@ a tick at 10 fps and 1 at 20 fps.
 | `sim_event` hook, then the race's sound | | The tick's events |
 
 The start sequence runs only the player's `player_op`, as the car drives off the truck. So the
-player's routine wraps run there, but no race hook does. The wait at the start line runs nothing.
+player's routine wraps and the `track_point` hook run there, but no other race hook does. The
+wait at the start line runs nothing.
 
 ### Details inside the stages
 
@@ -398,10 +399,9 @@ until the race resets. Outside `sim_reset`, the call refuses, because a rewind w
 
 ## SimCar
 
-`sim.car_state(car)` gives a new read-only view of the car each call. Its members have the names of
-the `CarSim` members that they read, such as `speed`, `currpm`, `current_gear`, `on_ground`,
-`crash_state`, and `penalty`. [stunts-plugin.md](stunts-plugin.md) lists them all. A write warns and
-changes nothing.
+`sim.car_state(car)` gives a new read-only view of the car each call. Its members include `speed`,
+`currpm`, `current_gear`, `on_ground`, `crash_state`, and `penalty`.
+[stunts-plugin.md](stunts-plugin.md) lists them all. A write warns and changes nothing.
 
 | Member | Value |
 |---|---|
@@ -441,7 +441,7 @@ keys. Then a replay plays it back. Each tick, the race records the plugin action
 
 ```gdscript
 # docs/plugin_examples/race/main.gd
-input.add_action(ACTION, {"label": "Nitro", "keys": ["N"], "pad": ["face_right"]})  # in _plugin_loaded
+input.add_action(ACTION, {"label": "Nitro", "keys": ["X"], "pad": ["face_right"]})  # in _plugin_loaded
 if car.number == 0 and _tank.ticks_left > 0 and sim.held(ACTION):
 ```
 
