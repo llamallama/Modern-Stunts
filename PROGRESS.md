@@ -7,6 +7,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Chocolate Stunts' AI upscaled menu backgrounds, opponent portraits, and horizons, shipped with the game
   - Tracks
   - Original cars, custom cars (3SH, H3D)
+  - Two custom cars packed into the game: Chevrolet S10 Blazer, Grand Am
   - Layered game files: plugins' folders above or below the original's, per file and per chunk; with no plugins, the same bytes
 - Track
   - Every element and terrain type, hill roads

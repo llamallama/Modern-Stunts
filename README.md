@@ -85,7 +85,7 @@ The game keeps these settings between launches, in `settings.cfg` in the [user f
 
 ### Custom cars
 
-The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root.
+The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root. Two custom cars come with the game: the Chevrolet S10 Blazer and the Grand Am. A car in the game folder or in `cars/` replaces a packed-in car with the same ID.
 
 ### Plugins
 
