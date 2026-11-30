@@ -7,20 +7,30 @@ body {
     #17181c;
 }
 
-/* The original stripe's colours, run top to bottom just outside the game
-   window's left and right edges, so they frame it. */
-body::before {
+/* Brushed silver stripes run top to bottom just outside the game window's
+   left and right edges, so they frame it. */
+body::before,
+body::after {
   --edge: calc(var(--window-width) / 2 + 1.5rem);
   content: "";
   position: fixed;
-  inset: 0;
+  top: 0;
+  bottom: 0;
   z-index: -1;
-  background: linear-gradient(90deg,
-    transparent 0 calc(50% - var(--edge) - 5rem),
-    #c80000 calc(50% - var(--edge) - 5rem) calc(50% - var(--edge) - 1rem),
-    #fcfc54 calc(50% - var(--edge) - 1rem) calc(50% - var(--edge)),
-    transparent calc(50% - var(--edge)) calc(50% + var(--edge)),
-    #fcfc54 calc(50% + var(--edge)) calc(50% + var(--edge) + 1rem),
-    #c80000 calc(50% + var(--edge) + 1rem) calc(50% + var(--edge) + 5rem),
-    transparent calc(50% + var(--edge) + 5rem));
+  width: 5rem;
+}
+
+/* A wide band, a dark gap, then a thin pinstripe next to the window. */
+body::before {
+  left: calc(50% - var(--edge) - 5rem);
+  background:
+    linear-gradient(90deg, transparent 0 3.75rem, #17181c 3.75rem 4rem, transparent 4rem),
+    linear-gradient(90deg, #6d727a, #d9dde2 30%, #9aa0a8 60%, #e8ebee 85%, #8a9098);
+}
+
+body::after {
+  right: calc(50% - var(--edge) - 5rem);
+  background:
+    linear-gradient(270deg, transparent 0 3.75rem, #17181c 3.75rem 4rem, transparent 4rem),
+    linear-gradient(270deg, #6d727a, #d9dde2 30%, #9aa0a8 60%, #e8ebee 85%, #8a9098);
 }
