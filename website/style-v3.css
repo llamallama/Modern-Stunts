@@ -15,11 +15,16 @@
   --font-title: "Saira", system-ui, sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
-  --box-height: 12rem;
-  /* Height outside the picture and box: margins, title, frame, credits. */
-  --page-chrome: 13rem;
-  /* As wide as lets a 16:9 picture fill the height left, for a whole video. */
-  --window-width: max(40rem, min(100rem, calc((100vh - var(--box-height) - var(--page-chrome)) * 16 / 9)));
+  --box-height: 17rem;
+  /* Every height but the picture's is fixed, so the picture's is known. */
+  --page-padding: 1.5rem;
+  --title-height: 4.5rem;
+  --frame: 6px;
+  --credits-height: 3.5rem;
+  --picture-height: calc(100vh - 2 * var(--page-padding) - var(--title-height)
+    - 2 * var(--frame) - var(--box-height) - var(--credits-height));
+  /* A 16:9 picture that tall shows the whole video with no bars. */
+  --window-width: max(40rem, min(100rem, calc(var(--picture-height) * 16 / 9 + 2 * var(--frame))));
 }
 
 @font-face {
@@ -56,11 +61,11 @@ body {
   height: 100vh;
   min-height: 40rem;
   margin: 0;
-  padding: 1.5rem;
+  padding: var(--page-padding);
   background: linear-gradient(var(--sky) 70%, var(--grass) 70%) fixed;
   color: var(--black);
   font-family: var(--font-game);
-  font-size: 1rem;
+  font-size: 1.5rem;
   line-height: 1.4;
 }
 
@@ -106,12 +111,15 @@ code {
   margin: 0 auto;
 }
 
+/* At least as wide as the window, wider when the logo and tagline need it. */
 .title {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-self: center;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
   gap: 0 1.5rem;
-  margin-bottom: 0.75rem;
+  height: var(--title-height);
   color: var(--white);
 }
 
@@ -157,12 +165,13 @@ code {
 
 .game {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
   background: var(--grey);
-  border: 6px solid;
+  border: var(--frame) solid;
   border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
 }
 
@@ -275,18 +284,28 @@ code {
 /* Credits */
 
 .credits {
+  display: flex;
+  align-items: center;
+  flex: none;
   width: 100%;
-  max-width: var(--window-width);
-  margin: 1rem auto 0;
+  max-width: 60rem;
+  height: var(--credits-height);
+  margin: 0 auto;
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
   color: var(--white);
 }
 
-/* Short screens: a smaller logo and narrower buttons. */
+/* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
   :root {
     --buttons-width: 10rem;
+    --box-height: 12rem;
+    --title-height: 3.5rem;
+  }
+
+  body {
+    font-size: 1rem;
   }
 
   /* Three times the font's size keeps the logo's pixels square. */
