@@ -326,6 +326,9 @@ your material:
 - The call is refused for an empty or taken id, or for an unknown scope.
 - `views.remove_pass(pass_id)` takes out one of the plugin's passes.
 - With no pass, the game makes no layer at all.
+- A pass also covers the overlays. To change only a race view's 3D picture, add a full-screen quad
+  through `views.add_node`, with a spatial shader that reads the screen texture. `game/plugins/boost/`
+  blurs the road this way, and the dashboard and the HUD stay sharp.
 
 `scope` says when the pass shows:
 
