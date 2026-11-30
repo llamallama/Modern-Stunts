@@ -334,7 +334,9 @@ body:has(#download:target) {
   grid-template-rows: auto auto;
 }
 
+/* Full width, so the row takes the picture's 16:9 height, not the file's. */
 #download .screen__picture {
+  width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
 }
