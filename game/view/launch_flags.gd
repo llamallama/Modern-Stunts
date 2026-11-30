@@ -18,10 +18,16 @@ static func from_start_dir(path: String) -> String:
 	return start.path_join(path).simplify_path()
 
 
-## The folder the game runs from; the .AppImage file's when it runs as one.
+## The folder the game runs from; the .AppImage file's or the macOS .app
+## bundle's when it runs as one, so nothing goes inside the signed bundle.
 static func app_dir() -> String:
 	var image := OS.get_environment("APPIMAGE")
-	return image.get_base_dir() if image != "" else OS.get_executable_path().get_base_dir()
+	if image != "":
+		return image.get_base_dir()
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	if exe_dir.ends_with(".app/Contents/MacOS"):
+		return exe_dir.path_join("../../..").simplify_path()
+	return exe_dir
 
 
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
