@@ -43,47 +43,44 @@
              alt="The cockpit of a formula car on a bridge, its dashboard stretched across a wide window.">
         <div class="screen__box">
           <h2 id="download-title">Download</h2>
-          <ul class="systems">
-            <li class="system">
-              <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a>
-              <dl class="folders">
-                <div><dt>stunts, roms</dt><dd>beside the <code>.AppImage</code> file</dd></div>
-                <div><dt>Jukebox</dt><dd><code>~/.local/share/Modern Stunts/plugin_data/jukebox/</code></dd></div>
-              </dl>
-            </li>
-            <li class="system">
-              <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a>
-              <dl class="folders">
-                <div><dt>stunts, roms</dt><dd>in the <code>Modern Stunts</code> folder, beside <code>stunts</code></dd></div>
-                <div><dt>Jukebox</dt><dd><code>~/.local/share/Modern Stunts/plugin_data/jukebox/</code></dd></div>
-              </dl>
-            </li>
-            <li class="system">
-              <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a>
-              <dl class="folders">
-                <div><dt>stunts, roms</dt><dd>beside <code>Modern Stunts.app</code></dd></div>
-                <div><dt>Jukebox</dt><dd><code>~/Library/Application Support/Modern Stunts/plugin_data/jukebox/</code></dd></div>
-              </dl>
-            </li>
-            <li class="system">
-              <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a>
-              <dl class="folders">
-                <div><dt>stunts, roms</dt><dd>in the <code>Modern Stunts</code> folder, beside <code>stunts.exe</code></dd></div>
-                <div><dt>Jukebox</dt><dd><code>%APPDATA%\Modern Stunts\plugin_data\jukebox\</code></dd></div>
-              </dl>
-            </li>
-          </ul>
-          <p>
-            <code>stunts</code> holds the files from your own copy of Stunts 1.1.
-            <code>roms</code> holds your own MT-32 ROMs, for MT-32 sound.
-            <a href="https://github.com/llamallama/Modern-Stunts#what-you-need">What you need</a>
-          </p>
-          <p>
-            The Jukebox plugin plays your own MP3 and Ogg files. Its
-            <code>menus</code> folder takes songs named <code>title</code>,
-            <code>menu</code>, <code>victory</code> or <code>gameover</code>, and
-            its <code>radio</code> folder takes songs for races.
-          </p>
+          <table class="systems">
+            <thead>
+              <tr>
+                <th scope="col">Get</th>
+                <th scope="col">Put Stunts files and MT-32 ROMs</th>
+                <th scope="col">Put Jukebox songs in</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></td>
+                <td>beside the <code>.AppImage</code> file</td>
+                <td><code>~/.local/share/Modern Stunts/plugin_data/jukebox/</code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></td>
+                <td>in the <code>Modern Stunts</code> folder, beside <code>stunts</code></td>
+                <td><code>~/.local/share/Modern Stunts/plugin_data/jukebox/</code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></td>
+                <td>beside <code>Modern Stunts.app</code></td>
+                <td><code>~/Library/Application Support/Modern Stunts/plugin_data/jukebox/</code></td>
+              </tr>
+              <tr>
+                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></td>
+                <td>in the <code>Modern Stunts</code> folder, beside <code>stunts.exe</code></td>
+                <td><code>%APPDATA%\Modern Stunts\plugin_data\jukebox\</code></td>
+              </tr>
+            </tbody>
+          </table>
+          <h3>What goes in each folder</h3>
+          <dl class="contents">
+            <div><dt>stunts</dt><dd>the files from your own copy of Stunts 1.1</dd></div>
+            <div><dt>roms</dt><dd>your own MT-32 ROMs, for MT-32 sound. <a href="https://github.com/llamallama/Modern-Stunts#what-you-need">What you need</a></dd></div>
+            <div><dt>jukebox/menus</dt><dd>your MP3 or Ogg files named <code>title</code>, <code>menu</code>, <code>victory</code> or <code>gameover</code>, each in place of that menu song</dd></div>
+            <div><dt>jukebox/radio</dt><dd>your MP3 and Ogg files, played as a radio in races</dd></div>
+          </dl>
         </div>
       </section>
 

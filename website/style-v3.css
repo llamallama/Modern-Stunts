@@ -264,6 +264,7 @@ code {
 
 .game-button {
   display: grid;
+  font-family: var(--font-game);
   place-content: center;
   padding: 0 0.75rem;
   background: var(--panel);
@@ -289,56 +290,66 @@ code {
   display: block;
 }
 
-/* Download: one row per download, its button beside where your files go. */
+/* Download: a table with each download's button, where its stunts and roms
+   folders go, and where its Jukebox songs go. */
 .systems {
+  width: 100%;
   margin: 0 0 1rem;
-  padding: 0;
-  list-style: none;
+  border-collapse: collapse;
 }
 
-.system {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 1rem;
-  align-items: center;
-  padding: 0.5rem 0;
+.systems th {
+  padding: 0 0.75rem 0.5rem 0;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.systems td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
   border-top: 1px solid var(--panel-dark);
-}
-
-.folders {
-  margin: 0;
-}
-
-.folders div {
-  display: flex;
-  gap: 1ch;
-}
-
-.folders dt {
-  flex: none;
-  width: 13ch;
-}
-
-.folders dd {
-  margin: 0;
+  vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
+.systems td:first-child {
+  width: 9rem;
+}
+
+#download h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1em;
+  font-weight: normal;
+}
+
+/* Each folder's name beside what goes in it. */
+.contents {
+  margin: 0;
+}
+
+.contents div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.2rem 0;
+}
+
+.contents dd {
+  margin: 0;
+}
+
 /* Download's long paths and notes in modern type, the labels in the game's. */
-#download .folders dd,
-#download .screen__box > p {
+#download .systems td + td,
+#download .contents dd {
   font-family: var(--font-title);
   font-size: 1.15rem;
 }
 
-#download .folders dd code,
-#download .screen__box > p code {
+#download .systems td + td code,
+#download .contents dd code {
   font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   font-size: 0.95em;
-}
-
-#download .folders div {
-  align-items: baseline;
 }
 
 /* The Download screen alone grows past the window's height, and the page
@@ -415,7 +426,7 @@ body:has(#download:target) {
     padding-block: 0.35rem;
   }
 
-  .system {
-    grid-template-columns: 1fr;
+  .systems td:first-child {
+    width: 6rem;
   }
 }
