@@ -298,6 +298,10 @@ code {
   border-collapse: collapse;
 }
 
+.systems thead td {
+  border-top: 0;
+}
+
 .systems th {
   padding: 0 0.75rem 0.5rem 0;
   font-weight: normal;
@@ -307,7 +311,7 @@ code {
 
 .systems td {
   padding: 0.5rem 0.75rem 0.5rem 0;
-  border-top: 1px solid var(--panel-dark);
+  border-top: 1px solid var(--panel-light);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
@@ -322,6 +326,12 @@ code {
   font-weight: normal;
 }
 
+/* A heavier line in the bevel's colour between the table and the list. */
+.divided {
+  padding-top: 1rem;
+  border-top: 3px solid var(--panel-light);
+}
+
 /* Each folder's name beside what goes in it. */
 .contents {
   margin: 0;
@@ -329,7 +339,7 @@ code {
 
 .contents div {
   display: grid;
-  grid-template-columns: 9rem 1fr;
+  grid-template-columns: 14ch 1fr;
   gap: 0.75rem;
   align-items: baseline;
   padding: 0.2rem 0;
