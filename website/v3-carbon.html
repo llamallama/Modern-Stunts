@@ -26,7 +26,7 @@
         <div class="screen__picture player">
           <video src="shots/race.mp4" poster="shots/race-poster.webp" width="1280" height="720"
                  controls preload="none" playsinline
-                 aria-label="A 25 second reel of the game with music: far views of the track, split screen, the car menu, the wide dashboard, the chase camera, a boost, the minimap and the path indicator.">
+                 aria-label="A 38 second reel of the game with music: far views of the track, split screen, the car menu, the wide dashboard, the chase camera, a boost, the minimap, the path indicator, a respawn and the Plugins page, ending on the logo.">
           </video>
           <button class="player__play" type="button" hidden>Play</button>
         </div>
@@ -116,21 +116,39 @@
       </section>
 
       <section class="screen" id="credits" aria-labelledby="credits-title">
-        <img class="screen__picture" src="shots/bridge-chase.webp" width="1280" height="720"
-             alt="A blue race car crosses a long bridge toward a city skyline, seen from a chase camera.">
         <div class="screen__box">
           <h2 id="credits-title">Credits</h2>
-          <p>
-            Stunts is a 1990 game by Distinctive Software and Broderbund.
-            Modern Stunts ships none of its files.
-          </p>
-          <p>
-            Menu art: <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>.
-            Fonts: IBM VGA 8x16 by <a href="https://int10h.org/oldschool-pc-fonts/">VileR</a>
-            (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
-            and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
-            (<a href="fonts/saira-OFL.txt">OFL</a>).
-          </p>
+          <dl class="credits">
+            <div>
+              <dt>Stunts</dt>
+              <dd>A 1990 game by Distinctive Software and Broderbund. Modern Stunts ships none of its files.</dd>
+            </div>
+            <div>
+              <dt>Pictures</dt>
+              <dd>
+                <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>
+                by CommonLoon102 made the menu art and every other AI-upscaled 2D picture,
+                and the method that draws the horizon at any tilt.
+              </dd>
+            </div>
+            <div>
+              <dt>Music</dt>
+              <dd>
+                The reel's song is the <a href="https://playstunts.com/">PlayStunts</a>
+                project's Suno arrangement of the original menu music. PlayStunts gives
+                no license for it.
+              </dd>
+            </div>
+            <div>
+              <dt>Fonts</dt>
+              <dd>
+                IBM VGA 8x16 by <a href="https://int10h.org/oldschool-pc-fonts/">VileR</a>
+                (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
+                and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
+                (<a href="fonts/saira-OFL.txt">OFL</a>).
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 

@@ -413,23 +413,44 @@ code {
   font-size: 0.95em;
 }
 
-/* The Download screen alone grows past the window's height, and the page
-   scrolls. */
-body:has(#download:target) {
+/* Download and Credits are text only: they grow past the window's height,
+   and the page scrolls. */
+body:has(#download:target, #credits:target) {
   height: auto;
 }
 
 /* No picture: the box starts at the top, and the buttons sit beside it. */
-.game:has(#download:target) {
+.game:has(#download:target, #credits:target) {
   grid-template-rows: auto;
 }
 
-.game:has(#download:target) .buttons {
+.game:has(#download:target, #credits:target) .buttons {
   grid-row: 1;
 }
 
-#download:target {
+#download:target,
+#credits:target {
   grid-row: 1;
+}
+
+/* Credits: each name in the game's lettering beside its text in modern type. */
+.credits {
+  margin: 0;
+}
+
+.credits div {
+  display: grid;
+  grid-template-columns: 9ch 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.15rem 0;
+}
+
+.credits dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.05rem;
+  line-height: 1.35;
 }
 
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
@@ -476,7 +497,7 @@ body:has(#download:target) {
   }
 
   .game,
-  .game:has(#download:target) {
+  .game:has(#download:target, #credits:target) {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
   }
