@@ -8,8 +8,6 @@ const P2_ACTION := "boost.p2_use"
 ## Boost drains DRAIN meter a unit, so a second of boost is SECOND meter.
 const DRAIN := 10
 const SECOND := 200
-const RECT_PARAMS := [&"rect0", &"rect1"]
-const STRENGTH_PARAMS := [&"strength0", &"strength1"]
 ## Each Stunt reward level's payout %.
 const REWARDS := {"Low": 50, "Normal": 100, "High": 150, "Huge": 200}
 ## Payouts at 100 %.
@@ -53,39 +51,29 @@ const SHAKE_YAW_RATES := Vector2(53.0, 31.0)
 ## Design choices: the yaw sine's phase, and the second sine's share of each.
 const SHAKE_YAW_PHASE := 1.7
 const SHAKE_SECOND_SHARE := 0.5
-const BLUR_PASS := "boost.blur"
+## Strength under which no pixel moves half a pixel, up to 2160 rows.
+const MIN_BLUR := 0.0005
+## A full-screen quad in a view's 3D world: overlays draw after it, unblurred.
 const BLUR_SHADER := """
-shader_type canvas_item;
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform vec4 rect0;
-uniform float strength0 = 0.0;
-uniform vec4 rect1;
-uniform float strength1 = 0.0;
+uniform float strength = 0.0;
 
-bool inside(vec2 uv, vec4 r) {
-	return uv.x >= r.x && uv.y >= r.y && uv.x < r.x + r.z && uv.y < r.y + r.w;
-}
-
-vec3 blur(vec2 uv, vec4 r, float s) {
-	vec2 c = r.xy + r.zw * 0.5;
-	float edge = smoothstep(0.3, 1.0, length((uv - c) / (r.zw * 0.5)));
-	vec2 stp = (uv - c) * s * edge / 10.0;
-	vec3 sum = vec3(0.0);
-	for (int i = 0; i < 10; i++) {
-		sum += texture(screen_tex, clamp(uv - stp * float(i), r.xy, r.xy + r.zw)).rgb;
-	}
-	return sum / 10.0;
+void vertex() {
+	POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0);
 }
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec3 col = texture(screen_tex, uv).rgb;
-	if (strength0 > 0.0005 && inside(uv, rect0)) {
-		col = blur(uv, rect0, strength0);
-	} else if (strength1 > 0.0005 && inside(uv, rect1)) {
-		col = blur(uv, rect1, strength1);
+	vec2 c = vec2(0.5);
+	float edge = smoothstep(0.3, 1.0, length((uv - c) * 2.0));
+	vec2 stp = (uv - c) * strength * edge / 10.0;
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 10; i++) {
+		sum += texture(screen_tex, uv - stp * float(i)).rgb;
 	}
-	COLOR = vec4(col, 1.0);
+	ALBEDO = sum / 10.0;
 }
 """
 
@@ -140,20 +128,18 @@ var _bars := [[], []]
 ## Per seat: last rumble pulse (ticks msec, -1 none); frame time last seen.
 var _rumbled := [-1, -1]
 var _last_time := [-1.0, -1.0]
-## Per seat: kick end (ms), eased boost, flash, last meter, last picture's
-## process frame, and the CarData of the car that last boosted.
+## Per seat: kick end (ms), eased boost, flash, last meter, and the CarData
+## of the car that last boosted.
 var _kick_until := [0, 0]
 var _boost := [0.0, 0.0]
 var _flash := [0.0, 0.0]
 var _last_meter := [0, 0]
-var _seen_at := [-10, -10]
-## What the blur material holds now, per seat; null before the first send.
-var _sent_rect := [null, null]
-var _sent_strength := [null, null]
 var _cars := [null, null]
-## Per seat: the frame root that its bar is drawn over.
-var _bar_roots := [0, 0]
-var _blur: ShaderMaterial
+## Per seat: the frame root that its bar and blur are drawn in.
+var _roots := [0, 0]
+## Per seat: the blur's quad, null before it is made.
+var _quads: Array[MeshInstance3D] = [null, null]
+var _blur_shader: Shader
 
 
 func _plugin_loaded() -> void:
@@ -165,13 +151,8 @@ func _plugin_loaded() -> void:
 	for s in states:
 		race.add_state(s)
 	race.wrap_routine("update_car_speed", _speed)
-	var shader := Shader.new()
-	shader.code = BLUR_SHADER
-	_blur = ShaderMaterial.new()
-	_sent_rect = [null, null]
-	_sent_strength = [null, null]
-	_blur.shader = shader
-	views.add_pass(BLUR_PASS, _blur, 0, "race")
+	_blur_shader = Shader.new()
+	_blur_shader.code = BLUR_SHADER
 	views.set_dashboard_base(_make_dashboard)
 
 
@@ -366,14 +347,19 @@ func _seat_frame(frame: Dictionary) -> void:
 
 
 func _draw(seat: int, frame: Dictionary) -> void:
-	var bar: Array = _bars[seat]
 	var root_id := (frame["root"] as Node).get_instance_id()
-	if bar.is_empty() or not is_instance_valid(bar[0]) or _bar_roots[seat] != root_id:
+	if _roots[seat] != root_id:
+		_roots[seat] = root_id
+		_bars[seat] = []
+		_quads[seat] = null
+	var bar: Array = _bars[seat]
+	if bar.is_empty() or not is_instance_valid(bar[0]):
 		bar = _new_bar(frame)
 		if bar.is_empty():
 			return
 		_bars[seat] = bar
-		_bar_roots[seat] = root_id
+	if not is_instance_valid(_quads[seat]):
+		_quads[seat] = _new_quad(frame)
 	var overlay: Control = (bar[0] as Node).get_parent()
 	var rect: ColorRect = bar[0]
 	var back: ColorRect = bar[1]
@@ -400,7 +386,7 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	fill.color = (FILL_ON if s.boosting else FILL).lerp(Color.WHITE, _flash[seat])
 	rect.color = BORDER.lerp(Color.WHITE, _flash[seat])
 	var replaying := bool(frame.get("replaying", false))
-	_blur_effect(seat, overlay, 0.0 if replaying or bool(frame.get("dashboard", false)) else BLUR * float(_boost[seat]))
+	_blur_effect(seat, 0.0 if replaying else BLUR * float(_boost[seat]))
 	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
 
 
@@ -436,29 +422,34 @@ func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Diction
 	return out
 
 
-## The seat's blur; the other seat's drops to 0 once its view goes undrawn.
-func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
-	if _blur == null:
+## The seat's blur, hidden below MIN_BLUR so that no screen copy is made.
+func _blur_effect(seat: int, strength: float) -> void:
+	var quad := _quads[seat]
+	if not is_instance_valid(quad):
 		return
-	var frame_no := Engine.get_process_frames()
-	_seen_at[seat] = frame_no
-	# The pass covers the window, so measure in it, not in any SubViewport.
-	var window := overlay.get_tree().root.get_visible_rect().size
-	var r := overlay.get_screen_transform() * Rect2(Vector2.ZERO, overlay.size)
-	var rect := Vector4(r.position.x / window.x, r.position.y / window.y, r.size.x / window.x, r.size.y / window.y)
-	if rect != _sent_rect[seat]:
-		_blur.set_shader_parameter(RECT_PARAMS[seat], rect)
-		_sent_rect[seat] = rect
-	_send_strength(seat, strength)
-	var other := 1 - seat
-	if frame_no - int(_seen_at[other]) > 1:
-		_send_strength(other, 0.0)
+	quad.visible = strength >= MIN_BLUR
+	(quad.material_override as ShaderMaterial).set_shader_parameter("strength", strength)
 
 
-func _send_strength(seat: int, strength: float) -> void:
-	if strength != _sent_strength[seat]:
-		_blur.set_shader_parameter(STRENGTH_PARAMS[seat], strength)
-		_sent_strength[seat] = strength
+## The blur's quad in `frame`'s 3D world, never culled; null when the view
+## refuses it.
+func _new_quad(frame: Dictionary) -> MeshInstance3D:
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(2.0, 2.0)
+	var material := ShaderMaterial.new()
+	material.shader = _blur_shader
+	# First of the transparent objects, as the screen copy holds none of them.
+	material.render_priority = Material.RENDER_PRIORITY_MIN
+	var quad := MeshInstance3D.new()
+	quad.mesh = mesh
+	quad.material_override = material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.visible = false
+	if not views.add_node(frame, quad):
+		quad.free()
+		return null
+	RenderingServer.instance_set_ignore_culling(quad.get_instance(), true)
+	return quad
 
 
 ## A new BoostDash for the game's dashboard entry to fill.
