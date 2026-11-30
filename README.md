@@ -256,7 +256,7 @@ The game keeps its settings, logs, and plugin data in a user folder:
 
 ### Plugin folders
 
-Plugins go in `plugins/` beside the executable or in `plugins/` in the user folder. A plugin from these folders starts switched off.
+Plugins go in `plugins/` in the user folder. With the Linux `.tar.gz` and on Windows, `plugins/` in the `Modern Stunts` folder works too. The AppImage and the macOS app don't look beside themselves, so use the user folder with them. A plugin from these folders starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
 

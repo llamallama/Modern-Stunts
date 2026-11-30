@@ -331,9 +331,11 @@ code {
   padding: 0.5rem 0.75rem 0.5rem 0;
 }
 
+/* A tighter line height fits six buttons in the text box's height. */
 .game-button {
   display: grid;
   font-family: var(--font-game);
+  line-height: 1.2;
   place-content: center;
   padding: 0 0.75rem;
   background: var(--panel);
@@ -438,20 +440,21 @@ code {
 
 /* Download and Credits are text only: they grow past the window's height,
    and the page scrolls. */
-body:has(#download:target, #credits:target) {
+body:has(#download:target, #compete:target, #credits:target) {
   height: auto;
 }
 
 /* No picture: the box starts at the top, and the buttons sit beside it. */
-.game:has(#download:target, #credits:target) {
+.game:has(#download:target, #compete:target, #credits:target) {
   grid-template-rows: auto;
 }
 
-.game:has(#download:target, #credits:target) .buttons {
+.game:has(#download:target, #compete:target, #credits:target) .buttons {
   grid-row: 1;
 }
 
 #download:target,
+#compete:target,
 #credits:target {
   grid-row: 1;
 }
@@ -485,7 +488,7 @@ body:has(#download:target, #credits:target) {
 
   :root {
     --buttons-width: 10rem;
-    --box-height: 12rem;
+    --box-height: 14rem;
     --title-height: 3.5rem;
   }
 
@@ -508,33 +511,56 @@ body:has(#download:target, #credits:target) {
   }
 }
 
-/* Narrow screens: the buttons go below the box. */
+/* Phones: the page scrolls, and each screen stacks its picture, its text box,
+   then the buttons in two columns. The game's 16 px text keeps lines long. */
 @media (max-width: 45rem) {
   body {
     height: auto;
-  }
-
-  .screen__picture {
-    height: auto;
-    aspect-ratio: 16 / 9;
-  }
-
-  .game,
-  .game:has(#download:target, #credits:target) {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto;
+    padding: 0.75rem;
+    font-size: 1rem;
   }
 
   .title {
     flex-wrap: wrap;
+    gap: 0.25rem 1rem;
     width: auto;
     height: auto;
     margin-bottom: 0.75rem;
   }
 
+  .logo__modern {
+    font-size: 1.75rem;
+  }
+
+  /* Twice the font's 16 px keeps the logo's pixels square. */
+  .logo__stunts {
+    font-size: 32px;
+    text-shadow: 2px 2px 0 var(--stripe-red);
+  }
+
+  .title p {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .game,
+  .game:has(#download:target, #compete:target, #credits:target) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .screen:target,
+  .game:not(:has(> .screen:target)) > #home {
+    display: block;
+  }
+
+  .screen__picture {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
   .buttons {
-    grid-row: 3;
-    grid-column: 1;
     height: auto;
     padding: 0 0.75rem 0.75rem;
     grid-template-columns: repeat(2, 1fr);
@@ -544,7 +570,63 @@ body:has(#download:target, #credits:target) {
     padding-block: 0.35rem;
   }
 
+  .player__play {
+    font-size: 1.25rem;
+    padding: 0.5rem 1.25rem 0.5rem 1rem;
+  }
+
+  /* Each download stacks: its button, then where its folders go, each line
+     labelled, since a phone has no room for the table's columns. */
+  .systems thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .systems tr {
+    display: block;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--panel-light);
+  }
+
+  .systems td {
+    display: block;
+    padding: 0.15rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
   .systems td:first-child {
-    width: 6rem;
+    width: 10rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .systems td:nth-child(2)::before,
+  .systems td:nth-child(3)::before {
+    display: block;
+    font-family: var(--font-game);
+  }
+
+  .systems td:nth-child(2)::before {
+    content: "stunts and roms folders go";
+  }
+
+  .systems td:nth-child(3)::before {
+    content: "jukebox folder is at";
+  }
+
+  #download .systems td + td,
+  #download .contents div,
+  .credits dd {
+    font-size: 1rem;
+  }
+
+  .contents div,
+  .credits div {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 0.35rem 0;
   }
 }
