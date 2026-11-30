@@ -14,7 +14,6 @@
   --sky-low: #7fb7ff;
   --grass: #2f8f2f;
   --font-title: "Saira", system-ui, sans-serif;
-  --font-brush: "Knewave", "Saira", sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
   --box-height: 18rem;
@@ -30,11 +29,6 @@
   font-weight: 100 900;
   font-stretch: 50% 125%;
   font-style: italic;
-}
-
-@font-face {
-  font-family: "Knewave";
-  src: url("fonts/knewave.ttf") format("truetype");
 }
 
 @font-face {
@@ -109,46 +103,33 @@ code {
   color: var(--white);
 }
 
-.title h1 {
-  margin: 0;
-  line-height: 0;
-}
-
+/* Modern over old school: a sleek modern word, then the game's own pixels. */
 .logo {
-  width: 22rem;
-  height: auto;
-  font-family: var(--font-title);
-  font-style: italic;
-  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  line-height: 1;
 }
 
 .logo__modern {
-  font-size: 56px;
-  font-weight: 800;
-  fill: var(--white);
+  font-family: var(--font-title);
+  font-size: 2.5rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 75%;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--white);
 }
 
-.logo__speed {
-  fill: var(--yellow);
-}
-
-/* Yellow brush paint with a swash under it, a nod to the 1990 box. */
+/* 96 px is six times the font's 16 px, so every pixel stays square. */
 .logo__stunts {
-  font-family: var(--font-brush);
-  font-size: 160px;
-  font-style: normal;
-}
-
-/* A dark outline, drawn as a stroked copy under the paint. */
-.logo__outline {
-  fill: #111;
-  stroke: #111;
-  stroke-width: 12px;
-  stroke-linejoin: round;
-}
-
-.logo__shadow {
-  fill: #7a0000;
+  font-family: var(--font-game);
+  font-size: 96px;
+  font-weight: normal;
+  text-transform: uppercase;
+  color: var(--yellow);
+  text-shadow: 6px 6px 0 var(--red);
 }
 
 .title p {
