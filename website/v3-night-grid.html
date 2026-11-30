@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modern Stunts</title>
+  <meta name="description" content="Stunts is back, with split-screen multiplayer, controller support, analog steering and mods.">
+  <link rel="stylesheet" href="style-v3.css">
+  <link rel="stylesheet" href="themes/night-grid.css">
+</head>
+<body>
+  <div class="window">
+    <header class="title">
+      <h1 class="logo">
+        <a href="#home">
+          <span class="logo__modern">Modern</span>
+          <span class="logo__stunts">Stunts</span>
+        </a>
+      </h1>
+      <p>In glorious HD. Make it yours. Bring a friend.</p>
+    </header>
+
+    <main class="game">
+      <section class="screen" id="home" aria-labelledby="home-title">
+        <video class="screen__picture" src="shots/race.mp4" poster="shots/race-poster.webp"
+               width="1280" height="720" autoplay muted loop playsinline
+               aria-label="A reel of the game: far views of the track, the car menu, the wide dashboard, the chase camera, a boost, the minimap and the path indicator.">
+        </video>
+        <div class="screen__box">
+          <h2 id="home-title">The 1990 classic, rebuilt</h2>
+          <p>Ported to Godot 4.7 from its own machine code.</p>
+          <ul class="news">
+            <li class="news--red">Split-screen multiplayer, a first for Stunts</li>
+            <li class="news--green">Plugins that change anything</li>
+            <li class="news--blue">Controller support with rumble</li>
+            <li class="news--orange">Analog steering, throttle and brake</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="screen" id="download" aria-labelledby="download-title">
+        <img class="screen__picture" src="shots/cockpit-wide.webp" width="1280" height="720"
+             alt="The cockpit of a formula car on a bridge, its dashboard stretched across a wide window.">
+        <div class="screen__box">
+          <h2 id="download-title">Download</h2>
+          <ul class="downloads">
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
+          </ul>
+          <p>Bring your own Stunts. Put its files in a <code>stunts</code> folder beside the game.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="mods" aria-labelledby="mods-title">
+        <img class="screen__picture screen__picture--options" src="shots/plugins-page.webp" width="940" height="850"
+             alt="The Plugins page listing ten plugins, all on.">
+        <div class="screen__box">
+          <h2 id="mods-title">Mod anything</h2>
+          <p>
+            Faster cars. Grippier tyres. New track pieces. Plugins are plain
+            GDScript, and eleven ship with the game.
+          </p>
+          <p>
+            <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/getting-started.md">Write your first plugin</a> ·
+            <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/index.md">Plugin guide</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="screen" id="two-players" aria-labelledby="two-players-title">
+        <img class="screen__picture" src="shots/split-screen.webp" width="1280" height="720"
+             alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap.">
+        <div class="screen__box">
+          <h2 id="two-players-title">Two players, one screen</h2>
+          <p>
+            A first in Stunts history. Pick Player 2 on the opponent menu and
+            go. Each of you gets your own car, camera, dashboard and
+            controller. Hit a wall and feel it rumble.
+          </p>
+        </div>
+      </section>
+
+      <section class="screen" id="credits" aria-labelledby="credits-title">
+        <img class="screen__picture" src="shots/bridge-chase.webp" width="1280" height="720"
+             alt="A blue race car crosses a long bridge toward a city skyline, seen from a chase camera.">
+        <div class="screen__box">
+          <h2 id="credits-title">Credits</h2>
+          <p>
+            Stunts is a 1990 game by Distinctive Software and Broderbund.
+            Modern Stunts ships none of its files.
+          </p>
+          <p>
+            Menu art: <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>.
+            Fonts: IBM VGA 8x16 by <a href="https://int10h.org/oldschool-pc-fonts/">VileR</a>
+            (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
+            and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
+            (<a href="fonts/saira-OFL.txt">OFL</a>).
+          </p>
+        </div>
+      </section>
+
+      <nav class="buttons" aria-label="Menu">
+        <a class="game-button" href="#download">Download</a>
+        <a class="game-button" href="#mods">Mods</a>
+        <a class="game-button" href="#two-players">2 Players</a>
+        <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">Source</a>
+        <a class="game-button" href="#credits">Credits</a>
+      </nav>
+    </main>
+  </div>
+
+</body>
+</html>
