@@ -202,6 +202,11 @@ code {
   background: var(--black);
 }
 
+/* The Plugins page sits on the Options menu's blue, as in the game. */
+.screen__picture--options {
+  background: #5555ff;
+}
+
 /* The car menu's sunken text box. */
 .screen__box {
   overflow: auto;
