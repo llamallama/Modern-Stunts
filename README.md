@@ -59,7 +59,7 @@ These controllers work without setup:
 
 Other controllers work as a plain controller.
 
-A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. Switch and Joy-Con rumble is adjusted to feel like a PS4 controller's rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
+A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. A PlayStation controller's light shows your car's colour in races and on the car menu.
 
 ### Controls you can change
 
