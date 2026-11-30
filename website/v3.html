@@ -41,19 +41,21 @@
         <img class="screen__picture" src="shots/cockpit-wide.webp" width="1280" height="720"
              alt="The cockpit of a formula car on a bridge, its dashboard stretched across a wide window.">
         <div class="screen__box">
-          <h2 id="download-title">Download</h2>
+          <h2 class="visually-hidden" id="download-title">Download</h2>
           <ul class="downloads">
             <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
             <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
             <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
             <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
           </ul>
-          <p>
-            Add the files from your own copy of Stunts 1.1, in a
-            <code>stunts</code> folder beside the game. MT-32 sound also needs
-            ROMs read from your own MT-32, in a <code>roms</code> folder.
-            <a href="https://github.com/llamallama/Modern-Stunts#what-you-need">What you need</a>
+          <p class="folders__intro">
+            Put <a href="https://github.com/llamallama/Modern-Stunts#what-you-need">these folders</a>
+            beside the .AppImage or .app, or in the Modern Stunts folder:
           </p>
+          <dl class="folders">
+            <div><dt><code>stunts/</code></dt><dd>your own Stunts 1.1 files</dd></div>
+            <div><dt><code>roms/</code></dt><dd>your own MT-32 ROMs, for MT-32 sound</dd></div>
+          </dl>
         </div>
       </section>
 

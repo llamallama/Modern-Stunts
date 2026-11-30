@@ -297,6 +297,39 @@ code {
   list-style: none;
 }
 
+/* Read by screen readers, not shown, where a button already names the screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.folders__intro {
+  margin-bottom: 0.25rem;
+}
+
+/* Each folder name beside what goes in it. */
+.folders {
+  margin: 0;
+}
+
+.folders div {
+  display: flex;
+  gap: 1ch;
+}
+
+.folders dt {
+  flex: none;
+  width: 8ch;
+}
+
+.folders dd {
+  margin: 0;
+}
+
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
   :root {
