@@ -21,7 +21,7 @@ Callables with a lower order run first. Callables with the same order run in the
 | call | It calls each callable and never awaits it (`PluginHost.call_hook`). A callable must return at once. |
 | filter | It passes a value through each callable in turn (`PluginHost.filter_hook`). Each callable gets the value that the one before returned, and returns it changed or as it was. |
 
-When a filter callable returns another type, the core passes it over with a warning. An int or a float comes back as the type that went in. In a bool filter, a callable that turns true to false ends the chain, as a veto.
+When a filter callable returns another type, the core passes it over with a warning. For `car_data`, it passes over a null result without a warning. An int or a float comes back as the type that went in. In a bool filter, a callable that turns true to false ends the chain, as a veto.
 
 ## Race hooks
 
@@ -270,7 +270,7 @@ When an action is let go this frame. Not while a text box takes typing.
 
 `func _race_input(keys: int, sim: SimView) -> int`
 
-Each race tick, with the player's input byte. Its bits are the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, and 0x20 Enter. Return it changed or as it was. `sim` reads this tick's recorded values. A filter that changes the byte keeps the launch's races out of the high score tables.
+Each race tick, with the player's input byte. Its bits are the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, and 0x20 Enter. Return it changed or as it was. `sim` reads this tick's recorded values. A filter that changes the byte keeps races out of the high score tables until every plugin that joined `race_input` is switched off.
 
 - Kind: filter (if changed)
 - Arguments: `keys: int, sim: SimView`

@@ -32,7 +32,7 @@ The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh
 | `stunts-macos.zip` | `Modern Stunts.app` |
 | `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |
 
-The workflow runs on demand and on each `v*` tag. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the compiled native library in the Actions cache, so the next run recompiles only the sources that changed.
+The workflow runs on demand and on each `v*` tag. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
 
 ## Debugging in debug builds
 
@@ -63,7 +63,7 @@ The workflow runs on demand and on each `v*` tag. A run on a tag publishes the f
 
 ## Tests and regression checks
 
-All checks run headless in the Godot container. They read the original's game folder from `STUNTS_DIR`, which defaults to `~/Downloads/stunts`.
+`run_tests.sh` and `replay_corpus.sh` run headless in the Godot container. `render_check.sh`, `screen_check.sh`, and `editor_compare` run a build on Xvfb. `inspection.sh` runs the build in a window on your display. All checks read the original's game folder from `STUNTS_DIR`, which defaults to `~/Downloads/stunts`.
 
 Checks that run jobs in parallel leave `HEADROOM` threads free between them. The default is a quarter of the machine's threads, at least 2.
 
@@ -74,7 +74,7 @@ Checks that run jobs in parallel leave `HEADROOM` threads free between them. The
 | `tools/render_check.sh BUILD OUTDIR` | Renders a fixed set of pictures with one build. `tools/compare_pictures.sh A B` compares two such folders pixel by pixel. |
 | `tools/screen_check.sh BUILD` | Checks that the real window keeps changing through the title, intro, and menus. Closing the window must log no script error. |
 | `tools/editor_compare/runner.py` and `compare.py` | Runs the track editor's scenarios in the original under DOSBox Staging and in a debug build. `compare.py` then sets the pictures side by side. |
-| `tools/inspection.sh` | Draws eight views of each of 20 random cars, to check by eye. |
+| `tools/inspection.sh` | Draws eight views of each of 20 cars, to check by eye. |
 
 ### One headless script
 

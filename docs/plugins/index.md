@@ -49,7 +49,7 @@ Topic pages:
 
 | Page | What it lists |
 |---|---|
-| [stunts-plugin.md](stunts-plugin.md) | Every call of the entry object, of each group, and of each object it passes, with its comment from the source |
+| [stunts-plugin.md](stunts-plugin.md) | Every call of the entry object, of each group, and of each API object it passes, with its comment from the source |
 | [hooks.md](hooks.md) | The sim events, and every hook with its kind, its arguments, and its method name |
 | [features.md](features.md) | The feature names that `requires` and `has_feature` take |
 | [sim-routines.md](sim-routines.md) | The routines a race plugin can wrap, with what each reads and writes |
@@ -99,7 +99,7 @@ The game searches these folders in this order:
 | Order | Folder | Notes |
 |---|---|---|
 | 1 | `res://plugins/` | Inside the game's own pack. These are the game's own plugins. The player can switch them off but cannot remove them. |
-| 2 | `plugins/` beside the executable | |
+| 2 | `plugins/` beside the executable | Not in the AppImage or the macOS app, whose executable is inside the image or the bundle. Use `user://plugins/` with them. |
 | 3 | `user://plugins/` | Godot's user folder for the game. On Linux, this is `~/.local/share/Modern Stunts/plugins/`. |
 
 In each folder, every sub-folder with a `plugin.cfg` file is a plugin.

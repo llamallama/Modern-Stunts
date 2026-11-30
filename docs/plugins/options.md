@@ -142,8 +142,9 @@ While a race runs, `settings.value` gives a race option the race's value:
 | A track with plugin pieces | The value in the `.TRX` |
 | Any other race | The setting's value at the race's start |
 
-So a `set_value` during a race changes the next race, and **Restart** plays the same as the drive.
-The saved settings do not change. Options that are not race options give their saved value.
+So a `set_value` during a race saves the value at once, but the value takes effect from the next
+race. **Restart** plays the same as the drive. Options that are not race options give their saved
+value.
 
 ### Refused files
 

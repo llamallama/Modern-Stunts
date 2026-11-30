@@ -27,7 +27,7 @@ In a release build, a debug flag that is not a title flag still starts the direc
 | Flag | Meaning |
 |---|---|
 | `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses `stunts/` beside the executable, or beside the `.AppImage` file. |
-| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/`, in the project root, beside the executable, or beside the `.AppImage` file. It also needs the `MT15.DRV` version that the game translates. Without them, the game uses the AdLib. The direct race uses the AdLib unless this flag is given. |
+| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/`, in the project root, beside the executable, or beside the `.AppImage` file. It also needs the `MT15.DRV` version that the game translates. Without them, the game uses the AdLib. The direct race uses the AdLib unless this flag is given, and has no sound with `--out`. |
 | `--window=WxH` | *Debug.* A normal window of that size instead of the saved window. |
 
 On the way to the title, `--sound` and `--window` override the saved sound card and window for that launch only.
@@ -37,7 +37,7 @@ On the way to the title, `--sound` and `--window` override the saved sound card 
 | Flag | Meaning |
 |---|---|
 | `--settings=PATH` | Read and write that settings file instead of `user://settings.cfg`. |
-| `--plugins-dir=PATH` | Load plugins from that folder and the game's own `res://plugins/`, instead of `plugins/` beside the executable and `user://plugins/`. The plugins in that folder need no warning before they switch on, and they take their `default_on`. |
+| `--plugins-dir=PATH` | Load plugins from that folder and the game's own `res://plugins/`, instead of `plugins/` beside the executable and `user://plugins/`. In the AppImage and the macOS app, the executable is inside the image or the bundle, so plugins for those builds go in `user://plugins/`. The plugins in that folder need no warning before they switch on, and they take their `default_on`. |
 
 ## Scripted launches
 
@@ -94,7 +94,7 @@ These flags start the direct race. The menus start a race with the same flags, s
 | `--car=ID` | The player's car, for example `COUN`, the default. |
 | `--paint=N` | The player's paint. Default 0. |
 | `--transmission=0\|1` | 0 is manual, and 1 is automatic, the default. |
-| `--opponent=N` | The opponent from `OPPn.PRE` and `OPPn.RES`. On the command line, it works only in a debug build. |
+| `--opponent=N` | The opponent from `OPPn.RES`, or from `OPPn.PRE` when there is no `OPPn.RES`. On the command line, it works only in a debug build. |
 | `--opp-car=ID` | The opponent's car. Default: the player's car. |
 | `--opp-paint=N` | The opponent's paint. Default: the player's paint with its low bit flipped when the car has more than one paint, else 0. |
 | `--human-opponent` | A plugin's opponent driver (`race.set_opponent_driver`) drives the opponent's car, as with the opponent menu's second player (`Race.human_opponent`). The direct race loads no plugins. |

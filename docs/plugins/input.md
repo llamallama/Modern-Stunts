@@ -25,7 +25,7 @@ Add actions in `_plugin_loaded`, before the menus and the controllers read them:
 
 ```gdscript
 # docs/plugin_examples/input/main.gd
-if not input.add_action("horn.honk", {"label": "Horn", "keys": ["H"], "pad": ["face_left"], "cosmetic": true}):
+if not input.add_action("horn.honk", {"label": "Horn", "keys": ["G"], "pad": ["face_left"], "cosmetic": true}):
 	fail("the action horn.honk is taken")
 	return
 ```
@@ -143,7 +143,8 @@ byte for each tick and returns it. `sim` gives this tick's recorded values throu
 | 0x20 | Shift down |
 
 A filter that returns the byte unchanged changes nothing. A filter that returns another byte keeps
-the launch's races out of the high scores. It does not make a race plugin.
+races out of the high scores until every plugin that joined `race_input` is switched off. The
+filter does not make a race plugin.
 
 ## Devices
 
@@ -164,7 +165,10 @@ func move_pointer(by: Vector2) -> void
 ```
 
 A source is a name, such as `"joy0"` or the plugin's id. In the menus, a press of an action with a
-`code` puts that code into the key queue.
+`code` puts that code into the key queue. Only two kinds of action count: the plugins' own
+actions, and the actions in the groups that the screen reads. Those groups are `menu`, plus
+`editor` in the track editor, and `camera` and `replay` on the replay panel. Other actions, such
+as `race_escape`, give the menus nothing.
 
 ## Routing a device
 
@@ -253,8 +257,8 @@ These rules apply:
 
 - `weak` is the high-frequency motor and `strong` the low one, each 0 to 1.
 - Device -1 is the controller used last.
-- Give the values that feel right on a PS4 controller. A controller with a `rumble` entry in
-  `game/input/controllers.json` gets changed values, so that it feels close to the PS4.
+- Give the values for a PS4 controller. A controller with a `rumble` entry in
+  `game/input/controllers.json` gets them changed for its motors.
 - Nothing happens while the Controls page's **Rumble** is off.
 
 The game rumbles seat 0's controllers for these kinds (`Controllers.RUMBLE_KINDS`):

@@ -98,7 +98,7 @@ Palette index 0xFF is transparent. When the high nibble of byte 15 is 0, the hig
 | --- | --- |
 | 1 | Column by column |
 | 2 | Column by column, each column's even rows first and then its odd rows |
-| 3 | Row pairs |
+| 3 | Column by column twice: first the even rows of every column, then the odd rows of every column |
 
 A shape shorter than its header states is padded with zero bytes. SDGAME2 holds `ex01` to `ex03`, the explosion, and `left` and `righ`, the turn arrows.
 

@@ -71,7 +71,7 @@ The script has two methods:
 
 | Method | When it runs |
 |---|---|
-| `_plugin_loaded()` | When the plugin switches on. The screen, the sound, and the settings are ready. The menus are not made yet. |
+| `_plugin_loaded()` | When the plugin switches on. The screen, the sound, and the settings are ready. At launch, the menus are not made yet. |
 | `_race_start(about)` | When a race starts. The method joins the `race_start` hook, because its name is the hook's name with `_` in front. |
 
 `race_start` gets a read-only dictionary about the race ([lifecycle.md](lifecycle.md#notifications-about-races)).

@@ -176,10 +176,10 @@ views.set_terrain_model(1, _lake)      # every lake tile
 
 - Every other id keeps the original's drawing.
 - If `make` returns something that is not a Node3D, the game logs a warning and draws the original.
-- An id with no element or terrain is refused.
+- An id outside the element or terrain table is refused.
 - `Callable()` takes the plugin's model out.
-- The last model set for an id is drawn. When its plugin is switched off, the one set before it
-  comes back.
+- Each plugin keeps one place for each id, from the first time it sets that id. The game draws
+  the model in the last place. When its plugin is switched off, the one before it comes back.
 
 The game places and turns the node as it does the original's shape. The scale is `ShapeMesh.SCALE`,
 0.01 per original unit, so a tile is 10.24 wide.
@@ -615,7 +615,7 @@ views.set_shader_global("example_sun", sun)
 
 | Call | Refused for |
 |---|---|
-| `views.add_shader_global(global_id, type, value)` | An empty id, or one that another plugin or the game's project has |
+| `views.add_shader_global(global_id, type, value)` | An empty id, or an id that this plugin, another plugin, or the game's project already has |
 | `views.set_shader_global(global_id, value)` | A global the plugin did not add |
 | `views.remove_shader_global(global_id)` | A global the plugin did not add |
 
@@ -665,8 +665,9 @@ To make a depth camera:
 
 1. Put the camera in a SubViewport that shares the view's `World3D`.
 2. Add the SubViewport with `add_node`.
-3. Set the camera's `cull_mask` to `LAYER_DEPTH` and the layers it draws. Leave layer 1 out. Plugin
-   nodes and models use their own materials, so they neither take the stage nor write its depth.
+3. Set the camera's `cull_mask` to `ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)` plus the
+   `layer_bit` of each layer it draws. Leave layer 1 out. Plugin nodes and models use their own
+   materials, so they neither take the stage nor write its depth.
 
 Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit channel,
 codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Store depth only in codes
@@ -692,7 +693,11 @@ func _contain(view: RaceViewApi) -> Control:
 	var split_view := files.load_script("split_view.gd")
 	if split_view == null:
 		return null
-	return split_view.new(view, keys)
+	var split: Control = split_view.new(view, keys)
+	if not split.placed:
+		split.free()
+		return null
+	return split
 ```
 
 The game calls `make(view)` as each race's picture goes into the window:

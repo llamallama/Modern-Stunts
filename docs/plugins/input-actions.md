@@ -12,7 +12,7 @@ A plugin adds actions of its own with `input.add_action`.
 
 ## Groups
 
-The groups, in the order of the Controls pages: `race`, `camera`, `replay`, `menu`, `editor`, `pointer`, `window`, `debug`, and `plugin`.
+The groups, in the order of the Controls pages: `race`, `camera`, `replay`, `menu`, `editor`, `pointer`, `window`, `debug`, and `plugin`. The Controls pages do not list `pointer` or `debug`.
 
 ## Columns
 
