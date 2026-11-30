@@ -31,13 +31,14 @@ Every export runs in `localhost/stunts-godot`, which the script builds from `exp
 
 ### native/build.sh
 
-`native/build.sh [linux|macos]`
+`native/build.sh [linux|windows|macos]`
 
 This script builds the native library in a compiler image, `localhost/stunts-native`, made from `native/Containerfile`. The default platform is Linux.
 
 | Platform | Output |
 | --- | --- |
 | `linux` | `game/bin/libstunts_native.linux.x86_64.so` |
+| `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
 The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, and the track probe.
