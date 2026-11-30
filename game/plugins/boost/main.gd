@@ -66,9 +66,8 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 c = centre;
-	float edge = smoothstep(0.3, 1.0, length((uv - c) * 2.0));
-	vec2 stp = (uv - c) * strength * edge / 10.0;
+	float edge = smoothstep(0.3, 1.0, length((uv - centre) * 2.0));
+	vec2 stp = (uv - centre) * strength * edge / 10.0;
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < 10; i++) {
 		sum += texture(screen_tex, uv - stp * float(i)).rgb;
@@ -422,8 +421,7 @@ func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Diction
 	return out
 
 
-## The seat's blur around the point straight ahead of its camera; hidden at 0,
-## so that no screen copy is made.
+## The seat's blur around the point straight ahead of its camera; hidden at 0.
 func _blur_effect(seat: int, frame: Dictionary, strength: float) -> void:
 	var quad := _quads[seat]
 	if not is_instance_valid(quad):
@@ -434,7 +432,7 @@ func _blur_effect(seat: int, frame: Dictionary, strength: float) -> void:
 		return
 	var ahead := camera.unproject_position(camera.global_position - camera.global_basis.z)
 	var material := quad.material_override as ShaderMaterial
-	material.set_shader_parameter("centre", ahead / quad.get_viewport().get_visible_rect().size)
+	material.set_shader_parameter("centre", ahead / camera.get_viewport().get_visible_rect().size)
 	material.set_shader_parameter("strength", strength)
 
 

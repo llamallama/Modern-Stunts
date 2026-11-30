@@ -5,9 +5,6 @@ extends RefCounted
 
 ## Clouds drawn this many times as far and as big, inside the far plane.
 const CLOUD_SCALE := 9.0
-## Godot culls every mesh by its box and has no switch to turn that off; a
-## box round any place a camera can be keeps the ground quad drawn.
-const UNCULLED_BOX := AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
 
 var _view: TrackView
 var _horizon: Horizon
@@ -61,8 +58,8 @@ vec3 ground_colour(vec2 px, vec3 colour) {
 }
 """
 
-## The ground pixels no drawing covers, after the opaque drawings, so the depth
-## test skips the covered ones before the stage's shading runs.
+## The ground pixels no drawing covers, last of the opaque drawings, so the
+## depth test skips the covered ones before the stage's shading runs.
 const GROUND_QUAD_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
@@ -230,6 +227,7 @@ func set_shading(stage: Dictionary) -> void:
 ## that screen-reading shaders see it, and never culled.
 func _build_ground_quad() -> void:
 	_ground_material = ShaderMaterial.new()
+	_ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	_ground_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)
@@ -237,5 +235,5 @@ func _build_ground_quad() -> void:
 	_ground_quad.mesh = quad
 	_ground_quad.material_override = _ground_material
 	_ground_quad.layers = ViewRegistry.layer_bit(1)
-	_ground_quad.custom_aabb = UNCULLED_BOX
 	_view.add_child(_ground_quad)
+	RenderingServer.instance_set_ignore_culling(_ground_quad.get_instance(), true)
