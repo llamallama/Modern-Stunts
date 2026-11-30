@@ -16,6 +16,11 @@
   --font-title: "Saira", system-ui, sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
+  --box-height: 18rem;
+  /* Height outside the picture and box: title, margins, frame, credits. */
+  --page-chrome: 14rem;
+  /* Wide enough to read, else as wide as lets the whole window fit the height. */
+  --window-width: max(46rem, min(72rem, calc((100vh - var(--box-height) - var(--page-chrome)) * 21 / 9)));
 }
 
 @font-face {
@@ -39,6 +44,8 @@
 
 /* The page is the race view: sky above, grass below. */
 body {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   margin: 0;
   padding: 1.5rem;
@@ -78,26 +85,59 @@ code {
   font-family: inherit;
 }
 
-/* Title */
+/* Title, one line above the window */
+
+/* Auto margins centre the page and never push its top off screen. */
+.window {
+  width: 100%;
+  max-width: var(--window-width);
+  margin: auto auto 0;
+}
 
 .title {
-  max-width: 72rem;
-  margin: 0 auto 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 1.5rem;
+  margin-bottom: 0.75rem;
   color: var(--white);
 }
 
-/* Red shadows give the title a block of depth, as on a 1990 game box. */
 .title h1 {
   margin: 0;
+  line-height: 0;
+}
+
+.logo {
+  width: 22rem;
+  height: auto;
   font-family: var(--font-title);
-  font-size: clamp(3rem, 8vw, 5.5rem);
   font-style: italic;
+  overflow: visible;
+}
+
+.logo__modern {
+  font-size: 56px;
+  font-weight: 800;
+  fill: var(--white);
+}
+
+.logo__speed {
+  fill: var(--yellow);
+}
+
+.logo__stunts {
+  font-size: 190px;
   font-weight: 900;
   font-stretch: 75%;
-  line-height: 1;
-  text-transform: uppercase;
-  color: var(--yellow);
-  text-shadow: 2px 2px 0 var(--red), 4px 4px 0 var(--red), 6px 6px 0 #540000;
+}
+
+/* A dark outline, drawn as a stroked copy under the chrome face. */
+.logo__outline {
+  fill: #111;
+  stroke: #111;
+  stroke-width: 14px;
+  stroke-linejoin: round;
 }
 
 .title p {
@@ -112,28 +152,28 @@ code {
 
 .game {
   position: relative;
-  max-width: 72rem;
-  margin: 0 auto;
   background: var(--grey);
   border: 6px solid;
   border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
 }
 
+/* Opening a screen scrolls to the page top, so the title stays in view. */
 .screen {
   display: none;
+  scroll-margin-top: 100vh;
 }
 
 .screen:target,
 .game:not(:has(> .screen:target)) > #home {
   display: grid;
   grid-template-columns: 1fr var(--buttons-width);
-  grid-template-rows: auto minmax(19rem, auto);
+  grid-template-rows: auto var(--box-height);
 }
 
 .screen__picture {
   grid-column: 1 / -1;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 21 / 9;
   object-fit: cover;
   background: var(--black);
 }
@@ -145,6 +185,7 @@ code {
 
 /* The car menu's sunken text box. */
 .screen__box {
+  overflow: auto;
   margin: 0.75rem;
   padding: 1rem 1.25rem;
   background: var(--grey);
@@ -226,15 +267,32 @@ code {
 /* Credits */
 
 .credits {
-  max-width: 72rem;
-  margin: 1rem auto 0;
+  width: 100%;
+  max-width: var(--window-width);
+  margin: 1rem auto auto;
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
   color: var(--white);
 }
 
+/* Short screens: the game's own 16 px text, which keeps the box short. */
+@media (max-height: 50rem) {
+  :root {
+    --box-height: 13rem;
+  }
+
+  .screen__box,
+  .buttons {
+    font-size: 1rem;
+  }
+}
+
 /* Narrow screens: the buttons go below the box. */
 @media (max-width: 45rem) {
+  :root {
+    --window-width: 100%;
+  }
+
   .screen:target,
   .game:not(:has(> .screen:target)) > #home {
     grid-template-columns: 1fr;
