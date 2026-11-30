@@ -87,3 +87,13 @@ podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/
 ```
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.
+
+## Website
+
+`website/` is the site at [modernstunts.com](https://modernstunts.com/). It is plain HTML and CSS. `play.js` is its only script, and it does one thing: the start screen's play button. `.github/workflows/pages.yml` publishes the folder to GitHub Pages when `website/` changes on main.
+
+To view it, serve the folder and open it in a browser:
+
+```sh
+python3 -m http.server --directory website
+```

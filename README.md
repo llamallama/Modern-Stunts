@@ -4,6 +4,8 @@ Modern Stunts is a faithful remake of Stunts, the 1990 racing game by Distinctiv
 
 The game bundles no game data. It loads the original's files from a folder you supply.
 
+The website is [modernstunts.com](https://modernstunts.com/).
+
 ## What it adds
 
 ### Pictures
