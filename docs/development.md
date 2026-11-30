@@ -23,7 +23,7 @@ Every export runs Godot's official editor and templates in the `localhost/stunts
 
 The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc but does not notarize it.
 
-The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux and for macOS. It keeps three files: the AppImage, the Linux export packed as `stunts-linux.tar.gz`, and `stunts-macos.zip`. It runs on demand and on each `v*` tag. A tag also publishes the files as a GitHub release.
+The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS and Windows. It keeps four files: the AppImage, the Linux export packed as `stunts-linux.tar.gz`, `stunts-macos.zip`, and the Windows export packed as `stunts-windows.zip`. It runs on demand and on each `v*` tag. A tag also publishes the files as a GitHub release.
 
 ## Debugging in debug builds
 

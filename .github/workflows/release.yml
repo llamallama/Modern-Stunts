@@ -46,9 +46,23 @@ jobs:
           path: build/release/macos/stunts-macos.zip
           archive: false
 
+  windows:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - *native-cache
+      - run: RELEASE=1 ./build.sh Windows
+      - run: |
+          mv build/release/windows "build/release/Modern Stunts"
+          cd build/release && zip -qr ../../stunts-windows.zip "Modern Stunts"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: stunts-windows.zip
+          archive: false
+
   # pipeline only, undone before main: a manual run publishes a prerelease
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
