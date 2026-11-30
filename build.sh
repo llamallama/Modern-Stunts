@@ -4,20 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IMAGE=${GODOT_IMAGE:-docker.io/barichello/godot-ci:4.7.2}
-# macOS exports with Godot's official editor and template (export/Containerfile)
-MAC_IMAGE=localhost/stunts-export
+IMAGE=localhost/stunts-godot
 presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux Windows)
 
 mkdir -p build/{linux,windows,macos} build/release/{linux,windows,macos}
+podman build -q -t "$IMAGE" export >/dev/null
 for p in "${presets[@]}"; do
 	native/build.sh "${p,,}"
-	image=$IMAGE
-	if [ "$p" = macOS ]; then
-		podman build -q -t "$MAC_IMAGE" export >/dev/null
-		image=$MAC_IMAGE
-	fi
 	if [ -n "${RELEASE:-}" ]; then
 		case $p in
 			Windows) out=../build/release/windows/stunts.exe ;;
@@ -28,7 +22,7 @@ for p in "${presets[@]}"; do
 	else
 		cmd="--export-debug '$p'"
 	fi
-	podman run --rm -v "$PWD":/work:Z -w /work/game "$image" \
+	podman run --rm -v "$PWD":/work:Z -w /work/game "$IMAGE" \
 		sh -c "godot --headless --import >/dev/null 2>&1; godot --headless $cmd"
 	if [ -n "${RELEASE:-}" ]; then
 		cp THIRD-PARTY-NOTICES.txt "build/release/${p,,}/"

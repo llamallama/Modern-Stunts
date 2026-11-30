@@ -19,7 +19,9 @@ The native library holds the sound machine, the AdLib chip, the MT-32, and the C
 
 A debug export has the debug keys and flags. A release export leaves them out.
 
-The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export uses Godot's official editor and macOS template (`export/Containerfile`). The export signs the app ad hoc but does not notarize it.
+Every export runs Godot's official editor and templates in the `localhost/stunts-godot` image. `build.sh` builds it from `export/Containerfile`.
+
+The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc but does not notarize it.
 
 The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh Linux` and packs the result as `stunts-linux.tar.gz`. It runs on demand and on each `v*` tag. A tag also publishes the archive as a GitHub release.
 
@@ -67,11 +69,12 @@ Checks that run jobs in parallel leave `HEADROOM` threads free between them. The
 
 ### One headless script
 
-This command runs a single headless script:
+This command builds the image and runs a single headless script:
 
 ```sh
+podman build -t localhost/stunts-godot export
 podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game \
-  docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd
+  localhost/stunts-godot godot --headless --script res://tools/NAME.gd
 ```
 
 `res://tools/check_scripts.gd` catches script errors that the export hides.

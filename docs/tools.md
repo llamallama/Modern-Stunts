@@ -28,9 +28,8 @@ A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RELEASE` | not set | When set, makes release exports. |
-| `GODOT_IMAGE` | `docker.io/barichello/godot-ci:4.7.2` | The container image for Linux and Windows. |
 
-macOS exports use `localhost/stunts-export`, built from `export/Containerfile`. It holds Godot's official Linux editor and macOS export template, checked against the release's SHA-512 sums. The export signs the app ad hoc but does not notarize it.
+Every export runs in `localhost/stunts-godot`, which the script builds from `export/Containerfile`. The image holds Godot's official Linux editor and its Linux and macOS export templates, checked against the release's SHA-512 sums. `tools/run_tests.sh` and `tools/replay_corpus.sh` build and use it too. The macOS export signs the app ad hoc but does not notarize it.
 
 ### native/build.sh
 
@@ -477,10 +476,11 @@ These files serve the tools above. You do not run them directly.
 
 ## Headless tools (game/tools/)
 
-Each tool runs headless from `game/`, with the game folder mounted at `/data/`:
+Each tool runs headless from `game/`, with the game folder mounted at `/data/`. Build the image first:
 
 ```sh
-podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game docker.io/barichello/godot-ci:4.7.2 godot --headless --script res://tools/NAME.gd
+podman build -t localhost/stunts-godot export
+podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game localhost/stunts-godot godot --headless --script res://tools/NAME.gd
 ```
 
 `STUNTS_DIR` is the game folder, with a trailing slash. The tools have no default for it. Pass other environment variables with more `-e NAME=VALUE` options.

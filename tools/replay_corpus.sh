@@ -5,7 +5,7 @@ set -u
 cd "$(dirname "$0")/.."
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
-IMAGE=docker.io/barichello/godot-ci:4.7.2
+IMAGE=localhost/stunts-godot
 ORACLES="$MAIN/scratch/oracles"
 RPLS="$MAIN/scratch/chocolate/repo/tools/scripts/rpls_golden/replays.zip"
 OUT=scratch/replay_corpus
@@ -35,6 +35,7 @@ fi
 rm -f "$OUT"/shard_*.txt
 mkdir -p cars  # mount point (git-ignored) for the custom car folder res://../cars
 CONTAINER="stunts-corpus-$$"
+podman build -q -t "$IMAGE" export > /dev/null || exit 2
 podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z \
   -v "$ORACLES":/oracles:Z -v "$ORACLES/cars":/work/cars:Z -v "$RPLS":/rpls.zip:ro,Z -w /work/game "$IMAGE" \
   sleep infinity > /dev/null
