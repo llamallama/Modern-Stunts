@@ -18,9 +18,16 @@
   --buttons-width: 13rem;
   --box-height: 18rem;
   /* Height outside the picture and box: title, margins, frame, credits. */
-  --page-chrome: 14rem;
+  --page-chrome: 15rem;
   /* Wide enough to read, else as wide as lets the whole window fit the height. */
   --window-width: max(46rem, min(72rem, calc((100vh - var(--box-height) - var(--page-chrome)) * 21 / 9)));
+}
+
+@font-face {
+  font-family: "Saira";
+  src: url("fonts/saira.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
 }
 
 @font-face {
@@ -73,7 +80,7 @@ a {
 
 h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.5rem;
+  font-size: 1em;
   font-weight: normal;
 }
 
@@ -103,7 +110,7 @@ code {
   color: var(--white);
 }
 
-/* Modern over old school: a sleek modern word, then the game's own pixels. */
+/* Thin, smooth HD letters over the game's fat pixels, both the same width. */
 .logo {
   display: flex;
   flex-direction: column;
@@ -112,12 +119,14 @@ code {
 }
 
 .logo__modern {
+  margin-right: -0.08em;
+  margin-bottom: 12px;
   font-family: var(--font-title);
-  font-size: 2.5rem;
-  font-style: italic;
-  font-weight: 900;
-  font-stretch: 75%;
-  letter-spacing: 0.35em;
+  font-size: 3.25rem;
+  font-weight: 400;
+  font-stretch: 125%;
+  line-height: 0.8;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--white);
 }
@@ -132,12 +141,12 @@ code {
   text-shadow: 6px 6px 0 var(--red);
 }
 
+/* Flush right, so the title row spans the window below it. */
 .title p {
-  margin: 0;
+  margin: 0 0 0 auto;
   font-family: var(--font-title);
-  font-size: 1.6rem;
-  font-style: italic;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 600;
 }
 
 /* The game window: a picture over a text box, the buttons beside the box */
@@ -215,14 +224,17 @@ code {
   right: 0;
   bottom: 0;
   display: grid;
+  grid-auto-rows: 1fr;
   gap: 0.5rem;
   width: var(--buttons-width);
+  height: var(--box-height);
   padding: 0.75rem;
 }
 
 .game-button {
-  display: block;
-  padding: 0.35rem 0.75rem;
+  display: grid;
+  place-content: center;
+  padding: 0 0.75rem;
   background: var(--grey);
   color: var(--black);
   text-align: center;
@@ -249,7 +261,7 @@ code {
 
 .downloads {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.5rem;
   margin: 0 0 0.75rem;
   padding: 0;
@@ -264,7 +276,7 @@ code {
   margin: 1rem auto auto;
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
-  color: var(--white);
+  color: var(--black);
 }
 
 /* Short screens: the game's own 16 px text, which keeps the box short. */
@@ -276,6 +288,21 @@ code {
   .screen__box,
   .buttons {
     font-size: 1rem;
+  }
+
+  /* Four times the font's size keeps the logo's pixels square. */
+  .logo__stunts {
+    font-size: 64px;
+    text-shadow: 4px 4px 0 var(--red);
+  }
+
+  .logo__modern {
+    margin-bottom: 8px;
+    font-size: 2.15rem;
+  }
+
+  .title p {
+    font-size: 1.25rem;
   }
 }
 
@@ -294,6 +321,15 @@ code {
   .buttons {
     position: static;
     width: auto;
+    height: auto;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .game-button {
+    padding-block: 0.35rem;
+  }
+
+  .downloads {
     grid-template-columns: repeat(2, 1fr);
   }
 }
