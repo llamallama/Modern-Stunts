@@ -11,7 +11,9 @@ APPDIR=build/appdir
 echo "$RUNTIME_SHA256  $RUNTIME" | sha256sum -c --quiet
 mkdir -p "$APPDIR"
 cp build/release/linux/{stunts,libstunts_native.linux.x86_64.so,THIRD-PARTY-NOTICES.txt} \
-	appimage/stunts.desktop appimage/stunts.svg "$APPDIR/"
+	appimage/stunts.desktop "$APPDIR/"
+cp game/icon.png "$APPDIR/stunts.png"
+ln -sf stunts.png "$APPDIR/.DirIcon"
 ln -sf stunts "$APPDIR/AppRun"
 podman run --rm -v "$PWD":/work:Z -w /work localhost/stunts-native \
 	mksquashfs "$APPDIR" build/appdir.squashfs -root-owned -noappend -comp zstd -quiet -no-progress

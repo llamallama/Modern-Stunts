@@ -6,6 +6,7 @@ config/name="Modern Stunts"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Modern Stunts"
 run/main_scene="res://main.tscn"
+config/icon="res://icon.png"
 config/features=PackedStringArray("4.7")
 
 [display]

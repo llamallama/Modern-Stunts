@@ -121,6 +121,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
 - Releases
   - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
+  - The game's own icon on its window and on the Linux, macOS and Windows apps
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check
