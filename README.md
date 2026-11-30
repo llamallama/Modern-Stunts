@@ -183,24 +183,6 @@ The MT-32 ROMs can be whole files or one file per chip. The game reads every `.r
 | `r15179844.ic21.bin` | 256 KB | PCM ROM, chip IC21 |
 | `r15179845.ic22.bin` | 256 KB | PCM ROM, chip IC22 |
 
-### What you need
-
-Modern Stunts ships none of the original's files. It links to no downloads of them either.
-
-| You need | Where it comes from |
-|---|---|
-| The Stunts files | Your own copy of Stunts 1.1, from its original disks. The sound drivers `AD15.DRV` and `MT15.DRV` must be the 1.1 versions. With another `AD15.DRV`, the game has no sound. With another `MT15.DRV`, it plays the AdLib in place of the MT-32. |
-| MT-32 ROMs, only for MT-32 sound | A control ROM and a PCM ROM, as `.rom` or `.bin` files, read from your own Roland MT-32 or CM-32L. AdLib sound needs no ROMs. |
-
-The MT-32 ROMs can be whole files or one file per chip. The game reads every `.rom` and `.bin` file in `roms/`. An MT-32 with firmware 1.0.7, read chip by chip, gives these four files:
-
-| File | Size | Contents |
-|---|---|---|
-| `mt32_1.0.7.ic26.bin` | 32 KB | Control ROM, chip IC26 |
-| `mt32_1.0.7.ic27.bin` | 32 KB | Control ROM, chip IC27 |
-| `r15179844.ic21.bin` | 256 KB | PCM ROM, chip IC21 |
-| `r15179845.ic22.bin` | 256 KB | PCM ROM, chip IC22 |
-
 ### Game files
 
 Put the original's files in `stunts/` beside the executable, and launch it. To use another folder, name it:
