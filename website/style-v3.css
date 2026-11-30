@@ -15,8 +15,11 @@
   --font-title: "Saira", system-ui, sans-serif;
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
-  --box-height: 18rem;
-  --window-width: 72rem;
+  --box-height: 12rem;
+  /* Height outside the picture and box: margins, title, frame, credits. */
+  --page-chrome: 13rem;
+  /* As wide as lets a 16:9 picture fill the height left, for a whole video. */
+  --window-width: max(40rem, min(100rem, calc((100vh - var(--box-height) - var(--page-chrome)) * 16 / 9)));
 }
 
 @font-face {
@@ -57,7 +60,7 @@ body {
   background: linear-gradient(var(--sky) 70%, var(--grass) 70%) fixed;
   color: var(--black);
   font-family: var(--font-game);
-  font-size: 1.5rem;
+  font-size: 1rem;
   line-height: 1.4;
 }
 
@@ -106,7 +109,7 @@ code {
 .title {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: baseline;
   gap: 0 1.5rem;
   margin-bottom: 0.75rem;
   color: var(--white);
@@ -115,16 +118,15 @@ code {
 /* Thin, smooth HD letters over the game's fat pixels, both the same width. */
 .logo {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 0.4em;
   margin: 0;
   line-height: 1;
 }
 
 .logo__modern {
-  margin-right: -0.08em;
-  margin-bottom: 12px;
   font-family: var(--font-title);
-  font-size: 3.25rem;
+  font-size: 3rem;
   font-weight: 400;
   font-stretch: 125%;
   line-height: 0.8;
@@ -133,14 +135,14 @@ code {
   color: var(--white);
 }
 
-/* 96 px is six times the font's 16 px, so every pixel stays square. */
+/* 64 px is four times the font's 16 px, so every pixel stays square. */
 .logo__stunts {
   font-family: var(--font-game);
-  font-size: 96px;
+  font-size: 64px;
   font-weight: normal;
   text-transform: uppercase;
   color: var(--yellow);
-  text-shadow: 6px 6px 0 var(--red);
+  text-shadow: 4px 4px 0 var(--red);
 }
 
 /* Flush right, so the title row spans the window below it. */
@@ -183,20 +185,15 @@ code {
   grid-column: 1 / -1;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  background: var(--black);
-}
-
-/* A picture of a menu keeps its whole frame. */
-.screen__picture--menu {
   object-fit: contain;
+  background: var(--black);
 }
 
 /* The car menu's sunken text box. */
 .screen__box {
   overflow: auto;
-  margin: 0.75rem;
-  padding: 1rem 1.25rem;
+  margin: 0.5rem 0.75rem;
+  padding: 0.6rem 1rem;
   background: var(--grey);
   border: 4px solid;
   border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
@@ -233,10 +230,10 @@ code {
   bottom: 0;
   display: grid;
   grid-auto-rows: 1fr;
-  gap: 0.5rem;
+  gap: 0.35rem;
   width: var(--buttons-width);
   height: var(--box-height);
-  padding: 0.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 0;
 }
 
 .game-button {
@@ -264,7 +261,6 @@ code {
 
 .game-button small {
   display: block;
-  font-size: 1rem;
 }
 
 .downloads {
@@ -287,30 +283,24 @@ code {
   color: var(--white);
 }
 
-/* Short screens: the game's own 16 px text, which keeps the box short. */
+/* Short screens: a smaller logo and narrower buttons. */
 @media (max-height: 50rem) {
   :root {
-    --box-height: 13rem;
+    --buttons-width: 10rem;
   }
 
-  .screen__box,
-  .buttons {
-    font-size: 1rem;
-  }
-
-  /* Four times the font's size keeps the logo's pixels square. */
+  /* Three times the font's size keeps the logo's pixels square. */
   .logo__stunts {
-    font-size: 64px;
-    text-shadow: 4px 4px 0 var(--red);
+    font-size: 48px;
+    text-shadow: 3px 3px 0 var(--red);
   }
 
   .logo__modern {
-    margin-bottom: 8px;
-    font-size: 2.15rem;
+    font-size: 2.25rem;
   }
 
   .title p {
-    font-size: 1.25rem;
+    font-size: 1rem;
   }
 }
 
