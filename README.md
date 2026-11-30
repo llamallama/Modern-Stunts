@@ -64,7 +64,7 @@ A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugi
 
 ## Shipped plugins
 
-The game ships with eleven plugins. Only Wide dashboard is on by default.
+The game ships with eleven plugins, all on by default. The **Plugins** page switches each one off.
 
 ### Wide dashboard
 
