@@ -1,0 +1,249 @@
+/* Modern Stunts website, v3: one screen laid out like the game's car menu. */
+
+:root {
+  /* The VGA colours the game's menus use. */
+  --black: #000;
+  --white: #fcfcfc;
+  --grey: #a8a8a8;
+  --grey-dark: #545454;
+  --yellow: #fcfc54;
+  --red: #a80000;
+  --magenta: #a800a8;
+
+  --sky-top: #1c4fd1;
+  --sky-low: #7fb7ff;
+  --grass: #2f8f2f;
+  --font-title: "Saira", system-ui, sans-serif;
+  --font-game: "IBM VGA", monospace;
+  --buttons-width: 13rem;
+}
+
+@font-face {
+  font-family: "Saira";
+  src: url("fonts/saira-italic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "IBM VGA";
+  src: url("fonts/ibm-vga-8x16.woff") format("woff");
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* The page is the race view: sky above, grass below. */
+body {
+  min-height: 100vh;
+  margin: 0;
+  padding: 1.5rem;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 70%, var(--grass) 70%) fixed;
+  color: var(--black);
+  font-family: var(--font-game);
+  font-size: 1.5rem;
+  line-height: 1.4;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 4px solid var(--magenta);
+  outline-offset: 0;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: normal;
+}
+
+p {
+  margin: 0 0 0.75rem;
+}
+
+code {
+  font-family: inherit;
+}
+
+/* Title */
+
+.title {
+  max-width: 72rem;
+  margin: 0 auto 1rem;
+  color: var(--white);
+}
+
+/* Red shadows give the title a block of depth, as on a 1990 game box. */
+.title h1 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(3rem, 8vw, 5.5rem);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 75%;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--yellow);
+  text-shadow: 2px 2px 0 var(--red), 4px 4px 0 var(--red), 6px 6px 0 #540000;
+}
+
+.title p {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.6rem;
+  font-style: italic;
+  font-weight: 700;
+}
+
+/* The game window: a picture over a text box, the buttons beside the box */
+
+.game {
+  position: relative;
+  max-width: 72rem;
+  margin: 0 auto;
+  background: var(--grey);
+  border: 6px solid;
+  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
+}
+
+.screen {
+  display: none;
+}
+
+.screen:target,
+.game:not(:has(> .screen:target)) > #home {
+  display: grid;
+  grid-template-columns: 1fr var(--buttons-width);
+  grid-template-rows: auto minmax(19rem, auto);
+}
+
+.screen__picture {
+  grid-column: 1 / -1;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--black);
+}
+
+/* A picture of a menu keeps its whole frame. */
+.screen__picture--menu {
+  object-fit: contain;
+}
+
+/* The car menu's sunken text box. */
+.screen__box {
+  margin: 0.75rem;
+  padding: 1rem 1.25rem;
+  background: var(--grey);
+  border: 4px solid;
+  border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
+}
+
+.screen__box p:last-child {
+  margin-bottom: 0;
+}
+
+/* The four new features, each marked in a road sign's colour. */
+.news {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news li {
+  padding-left: 1.75rem;
+  background-repeat: no-repeat;
+  background-position: 0 0.3em;
+  background-size: 1rem 1rem;
+}
+
+.news--red    { background-image: linear-gradient(#c80000, #c80000); }
+.news--green  { background-image: linear-gradient(#208c20, #208c20); }
+.news--blue   { background-image: linear-gradient(#0030c0, #0030c0); }
+.news--orange { background-image: linear-gradient(#f09800, #f09800); }
+
+/* Buttons */
+
+.buttons {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 0.5rem;
+  width: var(--buttons-width);
+  padding: 0.75rem;
+}
+
+.game-button {
+  display: block;
+  padding: 0.35rem 0.75rem;
+  background: var(--grey);
+  color: var(--black);
+  text-align: center;
+  text-decoration: none;
+  border: 4px solid;
+  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
+}
+
+/* The game marks the button under the pointer with a magenta frame. */
+.game-button:hover,
+.game-button:focus-visible {
+  outline: 4px solid var(--magenta);
+  outline-offset: 0;
+}
+
+.game-button:active {
+  border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
+}
+
+.game-button small {
+  display: block;
+  font-size: 1rem;
+}
+
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* Credits */
+
+.credits {
+  max-width: 72rem;
+  margin: 1rem auto 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+  color: var(--white);
+}
+
+/* Narrow screens: the buttons go below the box. */
+@media (max-width: 45rem) {
+  .screen:target,
+  .game:not(:has(> .screen:target)) > #home {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+  }
+
+  .buttons {
+    position: static;
+    width: auto;
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
