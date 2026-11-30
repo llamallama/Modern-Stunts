@@ -351,12 +351,13 @@ code {
 
 /* Download's long paths and notes in modern type, the labels in the game's. */
 #download .systems td + td,
-#download .contents dd {
+#download .contents div {
   font-family: var(--font-title);
   font-size: 1.15rem;
 }
 
 #download .systems td + td code,
+#download .contents dt,
 #download .contents dd code {
   font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   font-size: 0.95em;
