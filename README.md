@@ -43,7 +43,7 @@ You can bind every action to new keys and controller buttons, plugin actions inc
 
 ### Saved settings
 
-The game keeps these settings between launches, in `user://settings.cfg`:
+The game keeps these settings between launches, in `settings.cfg` in the [user folder](#user-folder):
 
 - music and sound effects
 - the sound card
@@ -96,12 +96,14 @@ Quiet intro silences the stuck high note in the title song on the MT-32.
 
 ### Jukebox
 
-Jukebox plays your own MP3 and Ogg files. It uses two folders in `plugin_data/jukebox/` in the game's user folder:
+Jukebox plays new menu songs and a radio in races. It comes with its own songs, and your MP3 and Ogg files replace them. Yours go in two folders in `plugin_data/jukebox/` in the game's user folder:
 
 | Folder | What it holds |
 |---|---|
 | `menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
 | `radio/` | Songs for races, played in name order or shuffled. |
+
+A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, the radio plays the jukebox's own songs. Each race loops one song until you press N or B.
 
 The settings set the menu songs' volume, the radio's volume, and the radio's order.
 
@@ -152,7 +154,34 @@ The **Controller** column names buttons as on a PlayStation controller, as [Cont
 
 ## Run
 
-You build the game yourself, as [docs/development.md](docs/development.md) describes.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases):
+
+| System | File | To run it |
+|---|---|---|
+| Linux | `Modern-Stunts-x86_64.AppImage` | Make the file executable and open it. |
+| Linux | `stunts-linux.tar.gz` | Extract it and run `stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app`. |
+| Windows | `stunts-windows.zip` | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+
+To build the game yourself, follow [docs/development.md](docs/development.md).
+
+### What you need
+
+Modern Stunts ships none of the original's files. It links to no downloads of them either.
+
+| You need | Where it comes from |
+|---|---|
+| The Stunts files | Your own copy of Stunts 1.1, from its original disks. The sound drivers `AD15.DRV` and `MT15.DRV` must be the 1.1 versions. With another `AD15.DRV`, the game has no sound. With another `MT15.DRV`, it plays the AdLib in place of the MT-32. |
+| MT-32 ROMs, only for MT-32 sound | A control ROM and a PCM ROM, as `.rom` or `.bin` files, read from your own Roland MT-32 or CM-32L. AdLib sound needs no ROMs. |
+
+The MT-32 ROMs can be whole files or one file per chip. The game reads every `.rom` and `.bin` file in `roms/`. An MT-32 with firmware 1.0.7, read chip by chip, gives these four files:
+
+| File | Size | Contents |
+|---|---|---|
+| `mt32_1.0.7.ic26.bin` | 32 KB | Control ROM, chip IC26 |
+| `mt32_1.0.7.ic27.bin` | 32 KB | Control ROM, chip IC27 |
+| `r15179844.ic21.bin` | 256 KB | PCM ROM, chip IC21 |
+| `r15179845.ic22.bin` | 256 KB | PCM ROM, chip IC22 |
 
 ### What you need
 
@@ -180,19 +209,33 @@ Put the original's files in `stunts/` beside the executable, and launch it. To u
 ./build/linux/stunts -- --data-dir=/path/to/stunts
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file. [docs/flags.md](docs/flags.md) lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
 
 ### Native library
 
-Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. Without it, the game has no AdLib or MT-32 sound and runs slower.
+Keep the native library beside the executable. It is the `.so` file on Linux and the `.dll` file on Windows. On macOS it is inside the `.app`. Without it, the game has no AdLib or MT-32 sound and runs slower.
+
+### macOS
+
+Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
 
 ### MT-32
 
-Add `--sound=mt` for the MT-32. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file, or in the project root.
+Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+
+### User folder
+
+The game keeps its settings, logs, and plugin data in a user folder:
+
+| System | User folder |
+|---|---|
+| Linux | `~/.local/share/Modern Stunts/` |
+| macOS | `~/Library/Application Support/Modern Stunts/` |
+| Windows | `%APPDATA%\Modern Stunts\` |
 
 ### Plugin folders
 
-Plugins go in `plugins/` beside the executable or in `user://plugins/`. A plugin from these folders starts switched off.
+Plugins go in `plugins/` beside the executable or in `plugins/` in the user folder. A plugin from these folders starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
 
@@ -221,4 +264,6 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 
 The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
 
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine and libraries the game includes. Release builds ship it beside the executable.
+The music the game ships is by [Of Far Different Nature](https://fardifferent.carrd.co/) and [Matthew Pablo](http://www.matthewpablo.com), from [OpenGameArt.org](https://opengameart.org) under Creative Commons Attribution licenses. The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
+
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the executable.

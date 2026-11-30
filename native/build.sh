@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# native/build.sh [linux|windows]: builds game/bin/libstunts_native in the
+# native/build.sh [linux|windows|macos]: builds game/bin/libstunts_native in the
 # compiler image; the first run fetches godot-cpp, ymfm and Munt into third_party/
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,4 +17,8 @@ CONFIG=third_party/munt/mt32emu/src/config.h
 	-e 's/@libmt32emu_RUNTIME_VERSION_CHECK@/0/' third_party/munt/mt32emu/src/config.h.in > "$CONFIG"
 # cached layers make this quick, and a changed Containerfile rebuilds the image
 podman build -q -t "$IMAGE" -f Containerfile . >/dev/null
-podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" scons -j"$(nproc)" platform="$PLATFORM" target=template_release
+SCONS="scons -j$(nproc) platform=$PLATFORM target=template_release custom_tools=scons_tools"
+# Zig builds one macOS architecture per run; lipo joins them into one library
+[ "$PLATFORM" = macos ] && LIB=../game/bin/libstunts_native.macos && SCONS="$SCONS arch=arm64 && $SCONS arch=x86_64 \
+	&& llvm-lipo-19 -create -output $LIB.universal.dylib $LIB.arm64.dylib $LIB.x86_64.dylib && rm $LIB.arm64.dylib $LIB.x86_64.dylib"
+podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" sh -c "$SCONS"

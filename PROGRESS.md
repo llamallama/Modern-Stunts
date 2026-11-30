@@ -20,7 +20,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Physics
   - Wheels, planes, walls, collisions
   - Engine, gears, steering, grip
-  - Track building in native code on Linux and Windows, in script without the library: replay catch-ups about 7 times faster
+  - Track building in native code on Linux, Windows and macOS, in script without the library: replay catch-ups about 7 times faster
 - Menus
   - Title pictures dissolving in, "Exit to Dos" dialog
   - 3D intro: the logo, the car driven round the loop, stars, the three camera phases (23 seconds)
@@ -112,12 +112,14 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Wide dashboard plugin: fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch, or black bars)
   - Minimap plugin: a corner map in each view with the track's path and both cars, and the next path tile to reach when off the road
   - Quiet intro plugin: the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Jukebox plugin: your MP3 and Ogg files replace the menu songs and play as a radio in races, in order or shuffled
+  - Jukebox plugin: new menu songs and a race radio, one song looped per race; your own MP3 and Ogg files replace the songs it comes with
   - Path indicator plugin: after a spin, a crash, or a wrong turn, the next road tile glows under a small arrow until reached
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable, in the palette's own darker colours
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras in drives
   - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
+- Releases
+  - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check

@@ -22,7 +22,7 @@ REPO = sys.argv[4] if len(sys.argv) > 4 else os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 REPLAYS = sys.argv[5] if len(sys.argv) > 5 else (
     REPO + "/scratch/chocolate/repo/tools/scripts/rpls_golden/replays.zip")
-IMAGE = "docker.io/barichello/godot-ci:4.7.2"
+IMAGE = "localhost/stunts-godot"  # diff_readers.sh builds it
 
 SEED = 20260101
 REPLAY_COUNT = 300
