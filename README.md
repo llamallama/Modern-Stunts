@@ -1,10 +1,30 @@
 # Modern Stunts
 
-Modern Stunts is a faithful remake of Stunts, the 1990 racing game by Distinctive Software and Broderbund. It runs on Godot 4.7. The physics, opponents, menus, track editor, and sound are ported routine by routine from the original's machine code. Races and replays play out exactly as in DOS.
+[![Modern Stunts](website/shots/banner.png)](https://modernstunts.com/)
 
-The game bundles no game data. It loads the original's files from a folder you supply.
+**In glorious HD. Make it yours. Bring a friend.**
 
-The website is [modernstunts.com](https://modernstunts.com/).
+Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broderbund, ported to Godot 4.7 from the original's machine code. Races and replays play out exactly as in DOS. Watch the trailer at [modernstunts.com](https://modernstunts.com/).
+
+## New in Stunts
+
+- **Split screen.** Two players race side by side on one screen, a first for Stunts.
+- **Plugins.** A plugin can change the physics, cameras, sound, menus and track pieces. Eleven ship with the game.
+- **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, with rumble.
+- **Analog driving.** The stick steers, and the triggers press the throttle and brake part of the way.
+- **Your own music.** Your MP3 and Ogg files replace the menu songs and play as a radio in races.
+
+| Split screen | The Plugins page |
+|---|---|
+| ![Two cars racing side by side in split screen](website/shots/split-screen.webp) | ![The Plugins page, with each plugin switched on or off](website/shots/plugins-page.webp) |
+
+## Quick start
+
+1. Download the game for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases).
+2. Put the files from your own copy of Stunts 1.1 in a `stunts` folder beside the game.
+3. Launch it. For MT-32 sound, put your MT-32 ROMs in a `roms` folder beside it too.
+
+[Run](#run) has the details for each system.
 
 ## What it adds
 
@@ -63,6 +83,9 @@ The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3
 A plugin can add menus, views, cameras, sounds, cars, physics hooks, and track pieces. The **Plugins** page under **Options** switches each plugin on or off while the game runs.
 
 A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugins gets an `.RPX` file. The original can still open both. When a replay needs other plugins, the game offers to switch them and play.
+
+<details>
+<summary>Shipped plugins</summary>
 
 ## Shipped plugins
 
@@ -154,6 +177,8 @@ The **Controller** column names buttons as on a PlayStation controller, as [Cont
 | Split screen | Dashboard | | ; | Share or Create |
 | Split screen | Follow the other car | | ' | R3 |
 
+</details>
+
 ## Run
 
 Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases):
@@ -207,6 +232,9 @@ Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. The app is 
 
 Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
 
+<details>
+<summary>User folder and plugin folders</summary>
+
 ### User folder
 
 The game keeps its settings, logs, and plugin data in a user folder:
@@ -222,6 +250,11 @@ The game keeps its settings, logs, and plugin data in a user folder:
 Plugins go in `plugins/` beside the executable or in `plugins/` in the user folder. A plugin from these folders starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
+
+</details>
+
+<details>
+<summary>Controls</summary>
 
 ### Controls
 
@@ -239,6 +272,8 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 | Pick a camera | F1 to F4 | |
 | Dashboard on or off | D | Share or Create |
 | Follow the opponent | T | R3 |
+
+</details>
 
 ## Writing plugins and working on the game
 
