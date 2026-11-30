@@ -442,7 +442,7 @@ func _blur_effect(seat: int, overlay: Control, strength: float) -> void:
 		return
 	var frame_no := Engine.get_process_frames()
 	_seen_at[seat] = frame_no
-	# The pass covers the window, so measure in it, not in a split's SubViewport.
+	# The pass covers the window, so measure in it, not in any SubViewport.
 	var window := overlay.get_tree().root.get_visible_rect().size
 	var r := overlay.get_screen_transform() * Rect2(Vector2.ZERO, overlay.size)
 	var rect := Vector4(r.position.x / window.x, r.position.y / window.y, r.size.x / window.x, r.size.y / window.y)
