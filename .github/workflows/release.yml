@@ -21,6 +21,7 @@ jobs:
           path: |
             native/third_party
             native/src/*.os
+            native/src/*.o
             native/.sconsign.dblite
       - run: RELEASE=1 ./build.sh Linux
       # tar keeps the executable bit, which an artifact's zip drops
