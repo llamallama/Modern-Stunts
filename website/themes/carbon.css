@@ -1,4 +1,4 @@
-/* Theme: a modern pit garage, carbon fibre with a red and yellow racing stripe
+/* Theme: a modern pit garage, carbon fibre with red and yellow racing stripes
    running behind the game window. */
 
 body {
@@ -7,13 +7,20 @@ body {
     #17181c;
 }
 
-/* A thinner, darker stripe: deep red with a fine yellow pinstripe. */
+/* The original stripe's colours, run top to bottom just outside the game
+   window's left and right edges, so they frame it. */
 body::before {
+  --edge: calc(var(--window-width) / 2 + 1.5rem);
   content: "";
   position: fixed;
-  inset: 58% 0 auto;
+  inset: 0;
   z-index: -1;
-  height: 2.5rem;
-  background: linear-gradient(#6e0d0d 0 74%, #c9a227 74% 82%, #6e0d0d 82%);
-  opacity: 0.85;
+  background: linear-gradient(90deg,
+    transparent 0 calc(50% - var(--edge) - 5rem),
+    #c80000 calc(50% - var(--edge) - 5rem) calc(50% - var(--edge) - 1rem),
+    #fcfc54 calc(50% - var(--edge) - 1rem) calc(50% - var(--edge)),
+    transparent calc(50% - var(--edge)) calc(50% + var(--edge)),
+    #fcfc54 calc(50% + var(--edge)) calc(50% + var(--edge) + 1rem),
+    #c80000 calc(50% + var(--edge) + 1rem) calc(50% + var(--edge) + 5rem),
+    transparent calc(50% + var(--edge) + 5rem));
 }
