@@ -16,11 +16,11 @@ body::before {
   inset: 0;
   z-index: -1;
   background: linear-gradient(90deg,
-    transparent 0 calc(50% - var(--edge) - 5rem),
-    #7a1f1f calc(50% - var(--edge) - 5rem) calc(50% - var(--edge) - 1rem),
+    transparent 0 calc(50% - var(--edge) - 3rem),
+    #7a1f1f calc(50% - var(--edge) - 3rem) calc(50% - var(--edge) - 1rem),
     #b8963e calc(50% - var(--edge) - 1rem) calc(50% - var(--edge)),
     transparent calc(50% - var(--edge)) calc(50% + var(--edge)),
     #b8963e calc(50% + var(--edge)) calc(50% + var(--edge) + 1rem),
-    #7a1f1f calc(50% + var(--edge) + 1rem) calc(50% + var(--edge) + 5rem),
-    transparent calc(50% + var(--edge) + 5rem));
+    #7a1f1f calc(50% + var(--edge) + 1rem) calc(50% + var(--edge) + 3rem),
+    transparent calc(50% + var(--edge) + 3rem));
 }
