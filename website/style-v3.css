@@ -17,10 +17,7 @@
   --font-game: "IBM VGA", monospace;
   --buttons-width: 13rem;
   --box-height: 18rem;
-  /* Height outside the picture and box: title, margins, frame, credits. */
-  --page-chrome: 15rem;
-  /* Wide enough to read, else as wide as lets the whole window fit the height. */
-  --window-width: max(46rem, min(72rem, calc((100vh - var(--box-height) - var(--page-chrome)) * 21 / 9)));
+  --window-width: 72rem;
 }
 
 @font-face {
@@ -49,11 +46,13 @@
   box-sizing: border-box;
 }
 
-/* The page is the race view: sky above, grass below. */
+/* The page is the race view: sky above, grass below. It is exactly one
+   screen tall, and the picture takes whatever height the rest leaves. */
 body {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 40rem;
   margin: 0;
   padding: 1.5rem;
   background: linear-gradient(var(--sky-top), var(--sky-low) 70%, var(--grass) 70%) fixed;
@@ -94,11 +93,14 @@ code {
 
 /* Title, one line above the window */
 
-/* Auto margins centre the page and never push its top off screen. */
 .window {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   width: 100%;
   max-width: var(--window-width);
-  margin: auto auto 0;
+  margin: 0 auto;
 }
 
 .title {
@@ -153,6 +155,10 @@ code {
 
 .game {
   position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   background: var(--grey);
   border: 6px solid;
   border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
@@ -167,14 +173,16 @@ code {
 .screen:target,
 .game:not(:has(> .screen:target)) > #home {
   display: grid;
+  flex: 1;
+  min-height: 0;
   grid-template-columns: 1fr var(--buttons-width);
-  grid-template-rows: auto var(--box-height);
+  grid-template-rows: minmax(0, 1fr) var(--box-height);
 }
 
 .screen__picture {
   grid-column: 1 / -1;
   width: 100%;
-  aspect-ratio: 21 / 9;
+  height: 100%;
   object-fit: cover;
   background: var(--black);
 }
@@ -273,7 +281,7 @@ code {
 .credits {
   width: 100%;
   max-width: var(--window-width);
-  margin: 1rem auto auto;
+  margin: 1rem auto 0;
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
   color: var(--black);
@@ -308,8 +316,13 @@ code {
 
 /* Narrow screens: the buttons go below the box. */
 @media (max-width: 45rem) {
-  :root {
-    --window-width: 100%;
+  body {
+    height: auto;
+  }
+
+  .screen__picture {
+    height: auto;
+    aspect-ratio: 16 / 9;
   }
 
   .screen:target,
