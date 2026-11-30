@@ -1,4 +1,5 @@
-/* Modern Stunts website. Each section is styled after the game screen it shows. */
+/* Modern Stunts website: one screen laid out like the game's car menu, on
+   carbon fibre between muted red and gold racing stripes. */
 
 :root {
   /* The VGA colours the game's menus use. */
@@ -7,26 +8,43 @@
   --grey: #a8a8a8;
   --grey-dark: #545454;
   --yellow: #fcfc54;
-  --hazard: #fcd800;
   --red: #a80000;
   --magenta: #a800a8;
-  --options-blue: #5454fc;
-  --editor-blue: #0000a8;
-  --editor-cyan: #54fcfc;
 
-  --text: #e0e0e0;
-  --text-muted: #9a9a9a;
-  /* The font is drawn 16 px tall. 24 px is sharp on 2x displays, soft on 1x. */
-  --font: "IBM VGA", monospace;
-  --page-width: 70rem;
+  /* The game window in dark mode: graphite panels with the same bevels. */
+  --panel: #2a2c33;
+  --panel-light: #4a4e57;
+  --panel-dark: #101114;
+  --panel-text: #e4e6ea;
+
+  --carbon: #17181c;
+  --carbon-weave: #1f2026;
+  --stripe-red: #7a1f1f;
+  --stripe-gold: #b8963e;
+  --font-title: "Saira", system-ui, sans-serif;
+  --font-game: "IBM VGA", monospace;
+  --buttons-width: 13rem;
+  --box-height: 17rem;
+  /* Every height but the picture's is fixed, so the picture's is known. */
+  --page-padding: 1.5rem;
+  --title-height: 4.5rem;
+  --frame: 6px;
+  --picture-height: calc(100vh - 2 * var(--page-padding) - var(--title-height)
+    - 2 * var(--frame) - var(--box-height));
+  /* A 16:9 picture that tall shows the whole video with no bars. */
+  --window-width: max(40rem, min(100rem, calc(var(--picture-height) * 16 / 9 + 2 * var(--frame))));
 }
 
-/* Base */
+@font-face {
+  font-family: "Saira";
+  src: url("fonts/saira.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+}
 
 @font-face {
   font-family: "IBM VGA";
   src: url("fonts/ibm-vga-8x16.woff") format("woff");
-  font-display: block;
 }
 
 *,
@@ -35,93 +53,295 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
-}
-
+/* The page is exactly one screen tall, and the picture takes whatever height
+   the rest leaves. */
 body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 40rem;
   margin: 0;
-  background: var(--black);
-  color: var(--text);
-  font-family: var(--font);
+  padding: var(--page-padding);
+  background: repeating-linear-gradient(45deg, var(--carbon) 0 4px, var(--carbon-weave) 4px 8px);
+  color: var(--panel-text);
+  font-family: var(--font-game);
   font-size: 1.5rem;
-  line-height: 1.5;
-  font-synthesis: none;
+  line-height: 1.4;
 }
 
-img {
+/* The stripes run top to bottom just outside the game window's left and
+   right edges, so they frame it. */
+body::before {
+  --edge: calc(var(--window-width) / 2 + 1.5rem);
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg,
+    transparent 0 calc(50% - var(--edge) - 3rem),
+    var(--stripe-red) calc(50% - var(--edge) - 3rem) calc(50% - var(--edge) - 0.4rem),
+    var(--stripe-gold) calc(50% - var(--edge) - 0.4rem) calc(50% - var(--edge)),
+    transparent calc(50% - var(--edge)) calc(50% + var(--edge)),
+    var(--stripe-gold) calc(50% + var(--edge)) calc(50% + var(--edge) + 0.4rem),
+    var(--stripe-red) calc(50% + var(--edge) + 0.4rem) calc(50% + var(--edge) + 3rem),
+    transparent calc(50% + var(--edge) + 3rem));
+}
+
+img,
+video {
   display: block;
   max-width: 100%;
   height: auto;
 }
 
 a {
-  color: var(--yellow);
+  color: inherit;
 }
 
 :focus-visible {
-  outline: 3px solid var(--yellow);
-  outline-offset: 2px;
-}
-
-h1,
-h2,
-h3,
-h4 {
-  line-height: 1.1;
-  margin: 0 0 1rem;
+  outline: 4px solid var(--magenta);
+  outline-offset: 0;
 }
 
 h2 {
-  font-size: 3rem;
+  margin: 0 0 0.5rem;
+  font-size: 1em;
+  font-weight: normal;
+}
+
+p {
+  margin: 0 0 0.75rem;
 }
 
 code {
-  font-family: var(--font);
+  font-family: inherit;
 }
 
-.skip-link {
+/* Title, one line above the window */
+
+.window {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--window-width);
+  margin: 0 auto;
+}
+
+/* At least as wide as the window, wider when the logo and tagline need it. */
+.title {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+  gap: 0 1.5rem;
+  height: var(--title-height);
+  color: var(--white);
+}
+
+/* Thin, smooth HD letters over the game's fat pixels, both the same width. */
+.logo {
+  margin: 0;
+  line-height: 1;
+}
+
+/* The logo links back to the start screen. */
+.logo a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  text-decoration: none;
+}
+
+.logo__modern {
+  font-family: var(--font-title);
+  font-size: 3rem;
+  font-weight: 400;
+  font-stretch: 125%;
+  line-height: 0.8;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--white);
+}
+
+/* 64 px is four times the font's 16 px, so every pixel stays square. */
+.logo__stunts {
+  font-family: var(--font-game);
+  font-size: 64px;
+  font-weight: normal;
+  text-transform: uppercase;
+  color: var(--panel-text);
+  text-shadow: 4px 4px 0 var(--stripe-red);
+}
+
+/* Flush right, so the title row spans the window below it. */
+.title p {
+  margin: 0 0 0 auto;
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+/* The game window: a picture over a text box, the buttons beside the box */
+
+/* One grid for the open screen and the buttons, so the buttons always sit
+   in the text box's row. */
+.game {
+  box-sizing: border-box;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 1fr var(--buttons-width);
+  grid-template-rows: minmax(0, 1fr) var(--box-height);
+  background: var(--panel);
+  border: var(--frame) solid;
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
+}
+
+/* Opening a screen scrolls to the page top, so the title stays in view. */
+.screen {
+  display: none;
+  scroll-margin-top: 100vh;
+}
+
+.screen:target,
+.game:not(:has(> .screen:target)) > #home {
+  display: grid;
+  grid-row: 1 / 3;
+  grid-column: 1 / -1;
+  min-height: 0;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+
+.screen__picture {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--black);
+}
+
+/* The start screen's reel, with a play button in the game's bevel style. */
+.player {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.player video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.player__play {
   position: absolute;
-  left: 1rem;
-  top: -10rem;
-  z-index: 10;
-  padding: 0.5rem 1rem;
-  background: var(--yellow);
-  color: var(--black);
-}
-
-.skip-link:focus {
-  top: 1rem;
-}
-
-/* Shared pieces: hazard frame, bevelled panels and buttons, screenshots */
-
-/* The yellow and black stripes round the game's main menu picture. */
-.hazard {
-  border: 14px solid;
-  border-image: repeating-linear-gradient(45deg, var(--hazard) 0 12px, #111 12px 24px) 14;
-}
-
-.panel {
-  padding: 1.25rem 1.5rem;
-  background: var(--grey);
-  color: var(--black);
-  border: 5px solid;
-  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
-}
-
-.panel__title {
+  padding: 0.75rem 2rem 0.75rem 1.5rem;
+  background: var(--panel);
+  color: var(--panel-text);
+  font-family: var(--font-game);
   font-size: 2rem;
+  border: 5px solid;
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
+  cursor: pointer;
+}
+
+/* A triangle drawn with borders, pointing right. */
+.player__play::before {
+  content: "";
+  display: inline-block;
+  margin-right: 0.75rem;
+  border-style: solid;
+  border-width: 0.5em 0 0.5em 0.85em;
+  border-color: transparent transparent transparent currentcolor;
+  vertical-align: -0.05em;
+}
+
+.player__play:hover,
+.player__play:focus-visible {
+  outline: 4px solid var(--magenta);
+  outline-offset: 0;
+}
+
+.player__play:active {
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
+}
+
+.player__play[hidden] {
+  display: none;
+}
+
+/* The Plugins page sits on the Options menu's blue, as in the game. */
+.screen__picture--options {
+  padding: 1.5rem;
+  background: #5555ff;
+}
+
+/* Text links in the game's yellow. */
+.screen__box a:not(.game-button) {
+  color: var(--yellow);
+}
+
+/* The car menu's sunken text box. */
+.screen__box {
+  overflow: auto;
+  margin: 0.5rem 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--panel);
+  border: 4px solid;
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
+}
+
+.screen__box p:last-child {
+  margin-bottom: 0;
+}
+
+/* The four new features, each marked in a road sign's colour. */
+.news {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news li {
+  padding-left: 1.75rem;
+  background-repeat: no-repeat;
+  background-position: 0 0.3em;
+  background-size: 1rem 1rem;
+}
+
+.news--red    { background-image: linear-gradient(#c80000, #c80000); }
+.news--green  { background-image: linear-gradient(#208c20, #208c20); }
+.news--blue   { background-image: linear-gradient(#0030c0, #0030c0); }
+.news--orange { background-image: linear-gradient(#f09800, #f09800); }
+
+/* Buttons */
+
+.buttons {
+  grid-row: 2;
+  grid-column: 2;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 0.35rem;
+  height: var(--box-height);
+  padding: 0.5rem 0.75rem 0.5rem 0;
 }
 
 .game-button {
-  display: inline-block;
-  padding: 0.5rem 1.25rem;
-  background: var(--grey);
-  color: var(--black);
+  display: grid;
+  font-family: var(--font-game);
+  place-content: center;
+  padding: 0 0.75rem;
+  background: var(--panel);
+  color: var(--panel-text);
+  text-align: center;
   text-decoration: none;
   border: 4px solid;
-  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
 }
 
 /* The game marks the button under the pointer with a magenta frame. */
@@ -132,488 +352,194 @@ code {
 }
 
 .game-button:active {
-  border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
 }
 
 .game-button small {
   display: block;
-  font-size: 1.5rem;
 }
 
-.button-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin: 1.5rem 0 0;
-}
-
-.shot {
-  margin: 0;
-}
-
-.shot figcaption {
-  margin-top: 0.5rem;
-  color: var(--text-muted);
-}
-
-.shot-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 1.5rem;
-}
-
-/* Top bar */
-
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 1rem 1.5rem;
-}
-
-.topbar__links {
-  display: flex;
-  gap: 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.topbar__links a {
-  color: var(--text);
-  text-decoration: none;
-}
-
-.topbar__links a:hover {
-  color: var(--yellow);
-}
-
-/* Intro: the pitch beside the downloads */
-
-.intro {
-  display: grid;
-  gap: 2rem;
-  align-items: center;
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 1rem 1.5rem 4rem;
-}
-
-.intro h1 {
-  font-size: 3rem;
-  color: var(--white);
-}
-
-@media (min-width: 60rem) {
-  .intro {
-    grid-template-columns: 1fr 1fr;
-    gap: 3rem;
-  }
-
-  .intro h1 {
-    font-size: 4rem;
-  }
-}
-
-.intro__lede {
-  color: var(--white);
-}
-
-.intro__download {
-  padding: 1.5rem;
-  background: var(--black);
-}
-
-.intro__download h2 {
-  color: var(--yellow);
-}
-
-.intro__download p {
-  margin-bottom: 0;
-}
-
-/* New in Stunts: four cards in the colours of the game's road signs */
-
-.hits {
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 0 1.5rem 3rem;
-}
-
-.hit-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The signs' white rim, inside a dark outer edge. */
-.hit {
-  display: block;
-  height: 100%;
-  padding: 1.25rem;
-  color: var(--white);
-  text-decoration: none;
-  border: 5px solid var(--white);
-  border-radius: 0.75rem;
-  box-shadow: 0 0 0 4px #222;
-}
-
-.hit:hover,
-.hit:focus-visible {
-  outline: 4px solid var(--yellow);
-  outline-offset: 4px;
-}
-
-.hit h3 {
-  font-size: 2rem;
-}
-
-.hit p {
-  margin: 0;
-}
-
-.hit--green  { background: #208c20; }
-.hit--red    { background: #c80000; }
-.hit--blue   { background: #0030c0; }
-.hit--orange { background: #f09800; color: var(--black); }
-
-/* Screens: one section per game screen */
-
-.screen {
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 5rem 1.5rem;
-}
-
-.screen__lede {
-  max-width: 40rem;
-  margin-bottom: 2rem;
-}
-
-/* 1990 and now: the original's picture over ours, widened with its resize grip */
-
-.compare-list {
-  display: grid;
-  gap: 3rem;
-}
-
-/* Fixed sizes, so the original's picture can match the frame's width. */
-.compare {
-  --compare-width: 18rem;
-  width: var(--compare-width);
-  margin: 0 auto;
-}
-
-@media (min-width: 40rem) {
-  .compare {
-    --compare-width: 34rem;
-  }
-}
-
-@media (min-width: 60rem) {
-  .compare {
-    --compare-width: 48rem;
-  }
-}
-
-.compare__frame {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-}
-
-.compare__before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 50%;
-  min-width: 2rem;
-  max-width: 100%;
-  overflow: hidden;
-  resize: horizontal;
-  border-right: 4px solid var(--yellow);
-}
-
-/* As wide as the frame, so widening the box only uncovers more of it. */
-.compare__before > * {
-  width: var(--compare-width);
-  height: 100%;
-}
-
-.compare figcaption {
-  margin-top: 0.5rem;
-  color: var(--text-muted);
-}
-
-.placeholder {
-  display: grid;
-  place-items: start;
-  height: 100%;
-  padding: 1rem;
-  color: var(--white);
-}
-
-.placeholder--modern {
-  justify-items: end;
-  background: linear-gradient(var(--editor-cyan) 55%, #00a800 55%);
-  color: var(--black);
-}
-
-/* A dithered checkerboard, the look of a 256-colour picture. */
-.placeholder--dos {
-  background: repeating-conic-gradient(var(--options-blue) 0 25%, var(--editor-blue) 0 50%) 0 0 / 8px 8px;
-}
-
-/* On the road */
-
-.shot--big {
-  margin-bottom: 1.5rem;
-}
-
-/* Spec sheet: the car menu's text box beside its turntable */
-
-.car-menu {
-  display: grid;
-  gap: 2rem;
-  align-items: start;
-}
-
-@media (min-width: 52rem) {
-  .car-menu {
-    grid-template-columns: 3fr 2fr;
-  }
-}
-
-.specs {
-  margin: 0;
-}
-
-.specs div {
-  padding: 0.45rem 0;
-  border-top: 1px dashed var(--grey-dark);
-}
-
-.specs dt {
-}
-
-.specs dd {
-  margin: 0;
-}
-
-/* Track editor: its blue and cyan frame round the whole section */
-
-.screen--track {
-  max-width: none;
-  padding-inline: 0;
-}
-
-.editor {
-  display: grid;
-  gap: 2rem;
-  align-items: center;
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 2rem;
-  border: 6px solid var(--editor-cyan);
-  outline: 6px solid var(--editor-blue);
-}
-
-@media (min-width: 52rem) {
-  .editor {
-    grid-template-columns: 3fr 2fr;
-  }
-}
-
-/* Options: the menu's blue page with its red-framed black box */
-
-.screen--options {
-  max-width: none;
-  background: var(--options-blue);
-  color: var(--white);
-}
-
-.screen--options > * {
-  max-width: var(--page-width);
-  margin-inline: auto;
-}
-
-.screen--options .shot figcaption {
-  color: var(--white);
-}
-
-.options-row {
-  display: grid;
-  gap: 2rem;
-  align-items: center;
-  margin-bottom: 3rem;
-}
-
-@media (min-width: 52rem) {
-  .options-row {
-    grid-template-columns: 2fr 3fr;
-  }
-}
-
-.dos-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
-  gap: 0.25rem 2rem;
-  padding: 1.5rem 2rem;
-  list-style: none;
-  background: var(--black);
-  border: 4px solid var(--red);
-  outline: 10px solid var(--black);
-}
-
-.dos-list strong {
-  display: block;
-  color: var(--white);
-}
-
-.dos-list li {
-  padding: 0.4rem 0;
-  color: #c8c8c8;
-}
-
-/* Built for mods: grey game windows on a dithered blue field */
-
-.screen--mods {
-  max-width: none;
-  background: repeating-conic-gradient(#000 0 25%, var(--editor-blue) 0 50%) 0 0 / 4px 4px;
-}
-
-.screen--mods > * {
-  max-width: var(--page-width);
-  margin-inline: auto;
-}
-
-.mods {
-  display: grid;
-  gap: 2rem;
-  align-items: center;
-}
-
-@media (min-width: 60rem) {
-  .mods {
-    grid-template-columns: 3fr 2fr;
-  }
-}
-
-.mods__intro,
-.mods__note {
-  padding: 1.5rem;
-  background: var(--black);
-}
-
-.dos-box {
-  margin: 0;
-  padding: 1.5rem;
-  background: var(--black);
-  border: 4px solid var(--red);
-  outline: 10px solid var(--black);
-}
-
-.dos-box pre {
+/* Download: a table with each download's button, where its stunts and roms
+   folders go, and where its Jukebox songs go. */
+.systems {
+  width: 100%;
   margin: 0 0 1rem;
-  color: var(--white);
+  border-collapse: collapse;
 }
 
-.dos-box figcaption {
-  color: var(--text-muted);
+.systems thead td {
+  border-top: 0;
 }
 
-.mods__heading {
-  display: table;
-  margin-top: 4rem;
-  padding: 0.5rem 1rem;
-  background: var(--black);
-  color: var(--yellow);
+.systems th {
+  padding: 0 0.75rem 0.5rem 0;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: bottom;
 }
 
-.mod-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
-  gap: 1.5rem;
-  padding: 0;
-  list-style: none;
+.systems td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-top: 1px solid var(--panel-light);
+  vertical-align: middle;
 }
 
-.mod p {
+.systems td:first-child {
+  width: 9rem;
+}
+
+#download h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1em;
+  font-weight: normal;
+}
+
+/* A heavier line in the bevel's colour between the table and the list. */
+.divided {
+  padding-top: 1rem;
+  border-top: 3px solid var(--panel-light);
+}
+
+/* Each folder's name beside what goes in it. */
+.contents {
   margin: 0;
 }
 
-.screen--mods .button-row {
-  margin-top: 2rem;
-}
-
-.shipped {
+.contents div {
   display: grid;
-  gap: 2rem;
-  align-items: start;
-}
-
-@media (min-width: 60rem) {
-  .shipped {
-    grid-template-columns: 2fr 3fr;
-  }
-}
-
-.shipped .shot figcaption {
-  padding: 0.5rem;
-  background: var(--black);
-}
-
-.shipped .dos-list {
-  margin: 0;
-}
-
-/* Evaluation */
-
-.evaluation {
-  max-width: 48rem;
-}
-
-
-/* Download */
-
-.downloads {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: 14ch 1fr;
   gap: 0.75rem;
-  margin: 0 0 1.5rem;
-  padding: 0;
-  list-style: none;
+  align-items: baseline;
+  padding: 0.2rem 0;
 }
 
-.downloads .game-button {
-  display: block;
-  padding: 0.75rem;
-  font-size: 2rem;
-  text-align: center;
+.contents dd {
+  margin: 0;
 }
 
-/* Footer */
-
-.footer {
-  padding: 2rem 1.5rem 3rem;
-  text-align: center;
-  color: var(--text-muted);
-  border-top: 14px solid;
-  border-image: repeating-linear-gradient(45deg, var(--hazard) 0 12px, #111 12px 24px) 14;
+/* Download's long paths and notes in modern type, the labels in the game's. */
+#download .systems td + td,
+#download .contents div {
+  font-family: var(--font-title);
+  font-size: 1.15rem;
 }
 
-.footer p {
-  max-width: 40rem;
-  margin: 0.75rem auto;
+#download .systems td + td code,
+#download .contents dt,
+#download .contents dd code {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.95em;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+/* Download and Credits are text only: they grow past the window's height,
+   and the page scrolls. */
+body:has(#download:target, #credits:target) {
+  height: auto;
+}
+
+/* No picture: the box starts at the top, and the buttons sit beside it. */
+.game:has(#download:target, #credits:target) {
+  grid-template-rows: auto;
+}
+
+.game:has(#download:target, #credits:target) .buttons {
+  grid-row: 1;
+}
+
+#download:target,
+#credits:target {
+  grid-row: 1;
+}
+
+/* Credits: each name in the game's lettering beside its text in modern type. */
+.credits {
+  margin: 0;
+}
+
+.credits div {
+  display: grid;
+  grid-template-columns: 9ch 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.15rem 0;
+}
+
+.credits dd {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+/* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
+@media (max-height: 50rem) {
+  #download .systems td + td,
+  #download .contents div {
+    font-size: 1rem;
   }
 
+  :root {
+    --buttons-width: 10rem;
+    --box-height: 12rem;
+    --title-height: 3.5rem;
+  }
+
+  body {
+    font-size: 1rem;
+  }
+
+  /* Three times the font's size keeps the logo's pixels square. */
+  .logo__stunts {
+    font-size: 48px;
+    text-shadow: 3px 3px 0 var(--stripe-red);
+  }
+
+  .logo__modern {
+    font-size: 2.25rem;
+  }
+
+  .title p {
+    font-size: 1rem;
+  }
+}
+
+/* Narrow screens: the buttons go below the box. */
+@media (max-width: 45rem) {
+  body {
+    height: auto;
+  }
+
+  .screen__picture {
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .game,
+  .game:has(#download:target, #credits:target) {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+  }
+
+  .title {
+    flex-wrap: wrap;
+    width: auto;
+    height: auto;
+    margin-bottom: 0.75rem;
+  }
+
+  .buttons {
+    grid-row: 3;
+    grid-column: 1;
+    height: auto;
+    padding: 0 0.75rem 0.75rem;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .game-button {
+    padding-block: 0.35rem;
+  }
+
+  .systems td:first-child {
+    width: 6rem;
+  }
 }
