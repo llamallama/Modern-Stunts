@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Modern Stunts</title>
-  <meta name="description" content="The 1990 racing game Stunts, ported to Godot 4.7 from its machine code, with split screen, plugins, AdLib and MT-32 sound.">
+  <meta name="description" content="Stunts is back, with split-screen multiplayer, controller support, analog steering and mods.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body id="top">
@@ -24,15 +24,13 @@
     <section class="intro" aria-labelledby="intro-title">
       <div class="intro__text">
         <h1 id="intro-title">Modern Stunts</h1>
-        <p class="intro__lede">
-          Modern Stunts is the 1990 racing game Stunts, made modern and
-          extensible.
-        </p>
+        <p class="intro__lede">Stunts is back. Bring a friend.</p>
         <p>
-          Modern Stunts ports the original game to Godot 4.7 from its machine
-          code. Every race plays out as it did in DOS.
+          The 1990 classic, rebuilt in Godot 4.7 from its own machine code.
+          Same loops. Same physics. Same crashes. Now with split screen,
+          controllers and mods.
         </p>
-        <p class="intro__hint">This is the game's main menu. Pick a sign.</p>
+        <p class="intro__hint">That's the real main menu. Pick a sign.</p>
       </div>
 
       <div class="main-menu hazard">
@@ -49,30 +47,30 @@
     </section>
 
     <section class="hits" aria-labelledby="hits-title">
-      <h2 id="hits-title">New in Stunts</h2>
+      <h2 id="hits-title">Things Stunts never had</h2>
       <ul class="hit-list">
         <li>
           <a class="hit hit--green" href="#mods">
-            <h3>Plugins</h3>
-            <p>A plugin can change the physics, the track pieces, the cameras, the sound or the menus. Eleven ship with the game.</p>
+            <h3>Mod anything</h3>
+            <p>New physics. New track pieces. New cameras, sounds and menus. Eleven plugins ship with the game.</p>
           </a>
         </li>
         <li>
           <a class="hit hit--red" href="#friend">
-            <h3>Split-screen multiplayer</h3>
-            <p>Stunts has multiplayer for the first time. Two players race side by side on one screen, each with a car, a camera and a controller.</p>
+            <h3>Two players, one screen</h3>
+            <p>Stunts finally gets multiplayer. Grab a friend, pick Player 2 and race side by side.</p>
           </a>
         </li>
         <li>
           <a class="hit hit--blue" href="#friend">
-            <h3>Controllers</h3>
-            <p>PlayStation, Xbox, Switch, Steam Deck and other controllers work without setup. They rumble at walls, landings and crashes.</p>
+            <h3>Plug in and drive</h3>
+            <p>PlayStation, Xbox, Switch and Steam Deck controllers work out of the box. Hit a wall and feel it.</p>
           </a>
         </li>
         <li>
           <a class="hit hit--orange" href="#mods">
-            <h3>Analog steering</h3>
-            <p>The wheel follows the stick, and the triggers press the pedals part way.</p>
+            <h3>Steer with the stick</h3>
+            <p>Real analog steering. Feather the throttle with the triggers.</p>
           </a>
         </li>
       </ul>
@@ -81,18 +79,20 @@
     <section class="screen screen--mods" id="mods" aria-labelledby="mods-title">
       <div class="mods">
         <div class="mods__intro">
-          <h2 id="mods-title">Built for mods</h2>
+          <h2 id="mods-title">Make it yours</h2>
           <p class="screen__lede">
-            A plugin can change any part of the game. The eleven plugins that
-            ship with the game use the same plugin API as yours would. Split
-            screen is one of them.
+            Faster cars. Grippier tyres. Track pieces Stunts never had. A
+            plugin can change all of it.
           </p>
           <p>
-            A plugin is a folder with a <code>plugin.cfg</code> and GDScript
-            files. You don't need the Godot editor, because the game compiles
-            a plugin's scripts when it loads them. A plugin goes in a
-            <code>plugins</code> folder as a folder, a <code>.pck</code> or a
-            <code>.zip</code>. You switch it on while the game runs.
+            Every plugin that ships with the game, split screen included, uses
+            the same API that yours would. No special treatment.
+          </p>
+          <p>
+            Plugins are plain GDScript, and you don't need the Godot editor.
+            The game compiles them as it loads. Drop a folder, a
+            <code>.pck</code> or a <code>.zip</code> into <code>plugins</code>
+            and switch it on while the game runs.
           </p>
         </div>
         <figure class="dos-box">
@@ -103,52 +103,52 @@ version="1.0"
 api=1
 entry="main.gd"
 layers=["view"]</code></pre>
-          <figcaption>The start of the Shadows plugin's <code>plugin.cfg</code>.</figcaption>
+          <figcaption>A real one. The Shadows plugin's <code>plugin.cfg</code> starts like this.</figcaption>
         </figure>
       </div>
 
-      <h3 class="mods__heading">What a plugin can change</h3>
+      <h3 class="mods__heading">What you can change</h3>
       <ul class="mod-grid">
         <li class="panel mod">
           <h4 class="panel__title">Physics</h4>
-          <p>A plugin can run code on every tick. It can replace or wrap each of the 16 car routines ported from the original. It can also change each car's grip, engine power and brakes.</p>
+          <p>Hook into every tick. Replace or wrap any of the 16 car routines ported from the original. Tune each car's grip, power and brakes.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Track pieces</h4>
-          <p>A plugin's track pieces have their own physics, models and editor pages. The track keeps an original stand-in for each one, so DOS Stunts still opens it.</p>
+          <p>Invent pieces with their own physics, models and editor pages. DOS Stunts still opens the track, with a stand-in for each new piece.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Pictures</h4>
-          <p>A plugin can add renderers, a HUD, a dashboard, scenery, lighting, post-processing and a model for any tile.</p>
+          <p>Renderers, HUDs, dashboards, scenery, lighting, post-processing and a new model for any tile.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Cameras</h4>
-          <p>A plugin can add cameras after the original's four or put them in their places. It can also drive the opponent's car and add a view from it. Split screen works that way.</p>
+          <p>Add cameras or replace the original four. Drive the opponent's car and look out of it. That's how split screen works.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Sound</h4>
-          <p>A plugin can add a sound card, sound events, streams and music that follows the music switch. It can also replace the menu songs.</p>
+          <p>Bring a whole new sound card. Add sound events, streams and music. Swap the menu songs.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Game files</h4>
-          <p>A plugin can layer its own shapes, pictures, texts, fonts, songs, cars and drivers above or below the original's, file by file.</p>
+          <p>Swap in your own shapes, pictures, texts, fonts, songs, cars and drivers, file by file.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Menus</h4>
-          <p>A plugin can add Options buttons, an Extras menu, in-race display options, places on the main menu and statistics on the evaluation screen.</p>
+          <p>Add Options buttons, an Extras menu, display options, spots on the main menu and stats on the evaluation screen.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Controls</h4>
-          <p>A plugin can add actions that players bind to their own keys and buttons. Replays record them.</p>
+          <p>Add new actions. Players bind them to any key or button, and replays record them.</p>
         </li>
       </ul>
 
       <p class="mods__note">
-        Races stay honest. While a race plugin such as Boost or Respawn is on,
-        the game writes no high score. Plugins that change only the pictures,
-        the cameras or the sound still allow high scores. A replay that used
-        race plugins gets an <code>.RPX</code> file beside it, and the game
-        offers to switch those plugins on to play it.
+        Races stay honest. Boost, Respawn and the other race plugins switch
+        high scores off while they're on. Shadows, minimaps, cameras and the
+        jukebox don't. A replay that used race plugins comes with an
+        <code>.RPX</code> file, and the game offers to switch them on to play
+        it.
       </p>
 
       <p class="button-row">
@@ -157,7 +157,7 @@ layers=["view"]</code></pre>
         <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/tree/main/docs/plugin_examples">Example plugins</a>
       </p>
 
-      <h3 class="mods__heading">Eleven plugins ship with the game</h3>
+      <h3 class="mods__heading">Eleven plugins, ready to go</h3>
       <div class="shipped">
         <figure class="shot">
           <img src="shots/plugins-page.webp" width="940" height="850" loading="lazy"
@@ -165,17 +165,17 @@ layers=["view"]</code></pre>
           <figcaption>The Plugins page lists ten plugins on its first page.</figcaption>
         </figure>
         <ul class="dos-list">
-          <li><strong>Split screen.</strong> Two players race side by side.</li>
-          <li><strong>Boost.</strong> Stunts fill a meter, and a key spends it.</li>
-          <li><strong>Respawn.</strong> One key puts a lost car back on the road.</li>
-          <li><strong>Chase cameras.</strong> Near and medium cameras follow the car and swing out in turns.</li>
+          <li><strong>Split screen.</strong> Race a friend on one screen.</li>
+          <li><strong>Boost.</strong> Pull off stunts, fill the meter, then hit the boost.</li>
+          <li><strong>Respawn.</strong> Lost? One key puts you back on the road.</li>
+          <li><strong>Chase cameras.</strong> Two new cameras that swing wide in the turns.</li>
           <li><strong>Shadows.</strong> A fixed sun casts hard shadows.</li>
-          <li><strong>Minimap.</strong> A corner map shows the track and both cars.</li>
-          <li><strong>Path indicator.</strong> After a wrong turn, the next road tile glows.</li>
-          <li><strong>Analog controls.</strong> The stick steers, and the triggers press the pedals part way.</li>
-          <li><strong>Wide dashboard.</strong> It fills the sides of a wide window beside the dashboard.</li>
-          <li><strong>Jukebox.</strong> Your MP3 and Ogg files replace the menu songs and play as a race radio.</li>
-          <li><strong>Quiet intro.</strong> It silences the MT-32's stuck note in the title song.</li>
+          <li><strong>Minimap.</strong> The whole track and both cars, in a corner.</li>
+          <li><strong>Path indicator.</strong> Took a wrong turn? The next road tile lights up.</li>
+          <li><strong>Analog controls.</strong> Stick steering and trigger pedals.</li>
+          <li><strong>Wide dashboard.</strong> Fills the empty sides of a wide screen.</li>
+          <li><strong>Jukebox.</strong> Your own MP3s and Oggs on the menus and the race radio.</li>
+          <li><strong>Quiet intro.</strong> Kills the MT-32's stuck note in the title song.</li>
         </ul>
       </div>
     </section>
@@ -183,35 +183,34 @@ layers=["view"]</code></pre>
     <section class="screen screen--friend" id="friend" aria-labelledby="friend-title">
       <h2 id="friend-title">Race a friend</h2>
       <p class="screen__lede">
-        Two players race side by side on one screen. Pick Player 2 on the
-        opponent menu. Each player has a car, a camera, a dashboard and a
-        controller.
+        A first in Stunts history: two players, one screen. Pick Player 2 on
+        the opponent menu and go. Each of you gets your own car, camera,
+        dashboard and controller.
       </p>
       <div class="shot-pair shot-pair--menu-first">
         <figure class="shot">
           <img src="shots/race-a-friend.webp" width="960" height="720" loading="lazy"
                alt="The opponent menu's clipboard with a blank silhouette and the words Race a friend!">
-          <figcaption>Player 2 has a page on the opponent menu, beside the six computer drivers.</figcaption>
+          <figcaption>Race a friend! Player 2 gets a page next to the six computer drivers.</figcaption>
         </figure>
         <figure class="shot">
           <img src="shots/split-screen.webp" width="1280" height="720" loading="lazy"
                alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap and boost meter.">
-          <figcaption>In split screen, each player's Boost meter is in the bottom right corner.</figcaption>
+          <figcaption>Blue against red. Each player gets a minimap and a Boost meter.</figcaption>
         </figure>
       </div>
       <p>
-        PlayStation, Xbox, Switch, Steam Deck and other controllers work
-        without setup. They rumble at walls, landings and crashes. You can
-        rebind every key and button.
+        Plug in a PlayStation, Xbox, Switch or Steam Deck controller and
+        play. Walls, hard landings and crashes all rumble. Rebind every key
+        and button.
       </p>
     </section>
 
     <section class="screen screen--compare" id="compare" aria-labelledby="compare-title">
       <h2 id="compare-title">1990 and now</h2>
       <p class="screen__lede">
-        Each pair shows the same moment in the original and in Modern Stunts.
-        Drag the grip in the bottom right corner of the original to slide it
-        across.
+        The same moment, 36 years apart. Drag the grip in the corner of the
+        original to wipe across.
       </p>
       <div class="compare-list">
         <figure class="compare">
@@ -245,19 +244,20 @@ layers=["view"]</code></pre>
     </section>
 
     <section class="screen screen--road" id="drive" aria-labelledby="drive-title">
-      <h2 id="drive-title">On the road</h2>
+      <h2 id="drive-title">Hit the road</h2>
       <p class="screen__lede">
-        The physics, the opponents and the cameras are the original's.
+        Every race runs on the original's physics, opponents and cameras.
+        Replays from 1990 play out tick for tick.
       </p>
       <figure class="shot shot--big">
         <img src="shots/bridge-chase.webp" width="1280" height="720" loading="lazy"
              alt="A blue race car crosses a long bridge over a bay toward a city skyline, seen from a chase camera, with a minimap in the corner.">
-        <figcaption>The medium chase camera on the bridge, with shadows and the minimap.</figcaption>
+        <figcaption>The medium chase camera, over the bridge.</figcaption>
       </figure>
       <figure class="shot">
         <img src="shots/cockpit-wide.webp" width="1280" height="720" loading="lazy"
              alt="The cockpit of a formula car on the bridge, its dashboard stretched across a wide window.">
-        <figcaption>In a wide window, the Wide dashboard plugin fills the sides.</figcaption>
+        <figcaption>Wide screen? The Wide dashboard plugin fills the sides.</figcaption>
       </figure>
     </section>
 
@@ -267,7 +267,7 @@ layers=["view"]</code></pre>
         <figure class="shot">
           <img src="shots/car-menu.webp" width="960" height="720" loading="lazy"
                alt="The car menu: a blue Lamborghini Countach on a turntable between blue curtains, with its acceleration graph and specifications.">
-          <figcaption>The car menu turns each car on its turntable.</figcaption>
+          <figcaption>Every car, on the turntable.</figcaption>
         </figure>
         <div class="panel">
           <h3 class="panel__title">Modern Stunts</h3>
@@ -290,18 +290,17 @@ layers=["view"]</code></pre>
         <figure class="shot">
           <img src="shots/track-editor.webp" width="960" height="720" loading="lazy"
                alt="The track editor: a grid map of road tiles and hills, a piece box with a loop, and Horizon, Load, New, Save and Done buttons.">
-          <figcaption>The track editor's piece box shows the loop.</figcaption>
+          <figcaption>Pick a loop. Place it. Drive it.</figcaption>
         </figure>
         <div class="editor__text">
-          <h2 id="track-title">Build a track</h2>
+          <h2 id="track-title">Build your own tracks</h2>
           <p>
-            The track editor is the original's, with every piece and terrain
-            type, the track check and undo.
+            The original track editor, with every piece and every terrain
+            type. Loops, corkscrews, pipes and jumps.
           </p>
           <p>
-            Plugins can add new pieces with their own physics and models. A
-            track that uses them keeps a stand-in for each one, so DOS Stunts
-            still opens it.
+            Plugins can add brand new pieces with their own physics and
+            models, and DOS Stunts can still open the track.
           </p>
         </div>
       </div>
@@ -312,11 +311,11 @@ layers=["view"]</code></pre>
 
       <div class="options-row">
         <div class="options-row__text">
-          <h3>Two sound cards</h3>
+          <h3>AdLib or MT-32? Both.</h3>
           <p>
-            Switch the sound card while the game runs. AdLib plays the
-            original's sound driver on an emulated YM3812 chip. MT-32 plays it
-            on Munt, with your own ROMs.
+            Flip the sound card while the game runs. AdLib runs the original's
+            driver on an emulated YM3812 chip. MT-32 runs it on Munt, with your
+            own ROMs.
           </p>
         </div>
         <div class="shot-pair">
@@ -340,7 +339,7 @@ layers=["view"]</code></pre>
         <figure class="shot">
           <img src="shots/evaluation.webp" width="960" height="720" loading="lazy"
                alt="The evaluation screen after the crash: elapsed time DNF, average speed 104 mph, impact speed 161 mph, top speed 173 mph, one jump.">
-          <figcaption>The evaluation screen scores the bridge run.</figcaption>
+          <figcaption>Did not finish. 161 mph into a wall.</figcaption>
         </figure>
         <div class="panel panel--evaluation">
           <h3 class="panel__title">Modern Stunts</h3>
@@ -352,8 +351,8 @@ layers=["view"]</code></pre>
             <div><dt>Game files bundled</dt><dd>0</dd></div>
           </dl>
           <p class="panel__note">
-            The replays are Chocolate Stunts' collection. The game checks them
-            against state dumps that the original wrote on every tick.
+            The test is Chocolate Stunts' 6907 replays, checked against what
+            the original computed on every single tick. Every one matches.
           </p>
           <p class="button-row">
             <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">View Source</a>
@@ -373,9 +372,9 @@ layers=["view"]</code></pre>
         <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
       </ul>
       <ol class="steps">
-        <li>Download the game for your system.</li>
-        <li>Put the files of your own copy of Stunts in a <code>stunts</code> folder beside it.</li>
-        <li>Launch it. For MT-32 sound, put your ROMs in a <code>roms</code> folder beside it too.</li>
+        <li>Grab the build for your system.</li>
+        <li>Drop the files from your own copy of Stunts into a <code>stunts</code> folder beside it.</li>
+        <li>Launch. Got MT-32 ROMs? Put them in a <code>roms</code> folder beside it too.</li>
       </ol>
       <p class="screen__note">
         macOS blocks the first launch because the app is not notarized. To
