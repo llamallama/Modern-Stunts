@@ -324,6 +324,23 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* Download's long paths and notes in modern type, the labels in the game's. */
+#download .folders dd,
+#download .screen__box > p {
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+}
+
+#download .folders dd code,
+#download .screen__box > p code {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+
+#download .folders div {
+  align-items: baseline;
+}
+
 /* The Download screen alone grows past the window's height, and the page
    scrolls. */
 body:has(#download:target) {
