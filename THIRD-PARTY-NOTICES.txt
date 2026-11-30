@@ -1,5 +1,6 @@
 Modern Stunts includes the third-party software and music below. Each part keeps
-its own license. This file gives every license in full.
+its own license. This file gives every license in full, and says where a part
+has none.
 
 
 ================================================================================
@@ -3607,3 +3608,17 @@ Creative Commons Notice
     this trademark restriction does not form part of this License.
 
     Creative Commons may be contacted at https://creativecommons.org/.
+
+
+
+================================================================================
+Menu music from PlayStunts, https://playstunts.com/
+================================================================================
+
+The jukebox's title, menu, victory and game-over songs are the PlayStunts
+project's arrangements of the music of Stunts (Distinctive Software, 1990),
+recorded with Suno. PlayStunts gives no license for them. Its notice says that
+they do not change the rights in the original compositions, which stay with
+their holders. The files are unchanged.
+
+https://github.com/ACatWithEbola/playstunts/blob/main/vendor/runtime/audio/remixed/NOTICE.md
