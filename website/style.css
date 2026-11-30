@@ -16,7 +16,7 @@
 
   --text: #e0e0e0;
   --text-muted: #9a9a9a;
-  /* A bitmap font stays sharp only at multiples of its 16 px height. */
+  /* The font is drawn 16 px tall. 24 px is sharp on 2x displays, soft on 1x. */
   --font: "IBM VGA", monospace;
   --page-width: 70rem;
 }
@@ -44,7 +44,7 @@ body {
   background: var(--black);
   color: var(--text);
   font-family: var(--font);
-  font-size: 1rem;
+  font-size: 1.5rem;
   line-height: 1.5;
   font-synthesis: none;
 }
@@ -72,7 +72,7 @@ h3 {
 }
 
 h2 {
-  font-size: 2rem;
+  font-size: 3rem;
 }
 
 code {
@@ -82,7 +82,7 @@ code {
 .skip-link {
   position: absolute;
   left: 1rem;
-  top: -3rem;
+  top: -10rem;
   z-index: 10;
   padding: 0.5rem 1rem;
   background: var(--yellow);
@@ -110,7 +110,7 @@ code {
 }
 
 .panel__title {
-  font-size: 1rem;
+  font-size: 2rem;
 }
 
 .game-button {
@@ -143,7 +143,7 @@ code {
 
 .game-button small {
   display: block;
-  font-size: 1rem;
+  font-size: 1.5rem;
 }
 
 .button-row {
@@ -284,7 +284,6 @@ code {
 
 .screen__lede {
   max-width: 40rem;
-  font-size: 1rem;
   margin-bottom: 2rem;
 }
 
@@ -392,7 +391,7 @@ code {
 
 .dos-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
   gap: 0.25rem 2rem;
   padding: 1.5rem 2rem;
   list-style: none;
