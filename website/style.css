@@ -331,9 +331,11 @@ code {
   padding: 0.5rem 0.75rem 0.5rem 0;
 }
 
+/* A tighter line height fits six buttons in the text box's height. */
 .game-button {
   display: grid;
   font-family: var(--font-game);
+  line-height: 1.2;
   place-content: center;
   padding: 0 0.75rem;
   background: var(--panel);
