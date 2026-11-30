@@ -9,9 +9,8 @@ You need podman. You don't need a local Godot install.
 | Command | What it makes |
 |---|---|
 | `./build.sh Linux` | A debug export, `build/linux/stunts`, with the native library |
-| `./build.sh Windows` | A debug export, `build/windows/stunts.exe`, with the native library |
 | `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs on macOS 26 or later |
-| `./build.sh` | The Linux and Windows debug exports |
+| `./build.sh` | The same as `./build.sh Linux` |
 | `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts`, and the same game as `build/release/Modern-Stunts-x86_64.AppImage` |
 | `native/build.sh [linux\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# [RELEASE=1] ./build.sh [Linux|Windows|macOS ...]: debug exports in build/,
+# [RELEASE=1] ./build.sh [Linux|macOS ...]: debug exports in build/,
 # release ones in build/release/ (docs/tools.md)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 IMAGE=localhost/stunts-godot
 presets=("$@")
-[ ${#presets[@]} -eq 0 ] && presets=(Linux Windows)
+[ ${#presets[@]} -eq 0 ] && presets=(Linux)
 
 mkdir -p build/{linux,windows,macos} build/release/{linux,windows,macos}
 podman build -q -t "$IMAGE" export >/dev/null
