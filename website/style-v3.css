@@ -10,6 +10,12 @@
   --red: #a80000;
   --magenta: #a800a8;
 
+  /* The game window: its panels, their bevel edges and text. Themes change these. */
+  --panel: var(--grey);
+  --panel-light: var(--white);
+  --panel-dark: var(--grey-dark);
+  --panel-text: var(--black);
+
   --sky: #3d74e0;
   --grass: #1f6f1f;
   --font-title: "Saira", system-ui, sans-serif;
@@ -62,7 +68,7 @@ body {
   margin: 0;
   padding: var(--page-padding);
   background: linear-gradient(var(--sky) 70%, var(--grass) 70%) fixed;
-  color: var(--black);
+  color: var(--panel-text);
   font-family: var(--font-game);
   font-size: 1.5rem;
   line-height: 1.4;
@@ -174,9 +180,9 @@ code {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  background: var(--grey);
+  background: var(--panel);
   border: var(--frame) solid;
-  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
 }
 
 /* Opening a screen scrolls to the page top, so the title stays in view. */
@@ -213,9 +219,9 @@ code {
   overflow: auto;
   margin: 0.5rem 0.75rem;
   padding: 0.6rem 1rem;
-  background: var(--grey);
+  background: var(--panel);
   border: 4px solid;
-  border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
 }
 
 .screen__box p:last-child {
@@ -259,12 +265,12 @@ code {
   display: grid;
   place-content: center;
   padding: 0 0.75rem;
-  background: var(--grey);
-  color: var(--black);
+  background: var(--panel);
+  color: var(--panel-text);
   text-align: center;
   text-decoration: none;
   border: 4px solid;
-  border-color: var(--white) var(--grey-dark) var(--grey-dark) var(--white);
+  border-color: var(--panel-light) var(--panel-dark) var(--panel-dark) var(--panel-light);
 }
 
 /* The game marks the button under the pointer with a magenta frame. */
@@ -275,7 +281,7 @@ code {
 }
 
 .game-button:active {
-  border-color: var(--grey-dark) var(--white) var(--white) var(--grey-dark);
+  border-color: var(--panel-dark) var(--panel-light) var(--panel-light) var(--panel-dark);
 }
 
 .game-button small {

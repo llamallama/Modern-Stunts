@@ -1,6 +1,19 @@
 /* Theme: a modern pit garage, carbon fibre with muted red and gold racing stripes
    running behind the game window. */
 
+/* The game window in dark mode: graphite panels with the same bevels, light
+   text, and the game's own yellow for links. */
+:root {
+  --panel: #2a2c33;
+  --panel-light: #4a4e57;
+  --panel-dark: #101114;
+  --panel-text: #e4e6ea;
+}
+
+.screen__box a:not(.game-button) {
+  color: var(--yellow);
+}
+
 body {
   background:
     repeating-linear-gradient(45deg, #17181c 0 4px, #1f2026 4px 8px),
