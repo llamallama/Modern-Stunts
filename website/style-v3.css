@@ -313,7 +313,6 @@ code {
   padding: 0.5rem 0.75rem 0.5rem 0;
   border-top: 1px solid var(--panel-light);
   vertical-align: middle;
-  overflow-wrap: anywhere;
 }
 
 .systems td:first-child {
@@ -369,13 +368,26 @@ body:has(#download:target) {
   height: auto;
 }
 
-/* The picture keeps the height it has on every other screen; the box grows. */
+/* No picture: the box starts at the top, and the buttons sit beside it. */
 .game:has(#download:target) {
-  grid-template-rows: var(--picture-height) auto;
+  grid-template-rows: auto;
+}
+
+.game:has(#download:target) .buttons {
+  grid-row: 1;
+}
+
+#download:target {
+  grid-row: 1;
 }
 
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
+  #download .systems td + td,
+  #download .contents div {
+    font-size: 1rem;
+  }
+
   :root {
     --buttons-width: 10rem;
     --box-height: 12rem;
