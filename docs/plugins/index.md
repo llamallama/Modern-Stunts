@@ -79,7 +79,7 @@ The plugins in `game/plugins/` ship with the game and use the same API:
 | Plugin | What it uses |
 |---|---|
 | `split_screen` | The opponent driver, a race container, seat views, binding pages, and car rumble |
-| `boost` | Routine wraps, overlays, a post-process pass, a dashboard base, and rumble |
+| `boost` | Routine wraps, overlays, 3D nodes, a dashboard base, and rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, engine and brake scales per car, and the `race_input` filter |
 | `wide_dash` | Overlays, the dashboard place, and Display Options entries |
 | `minimap` | Overlays on each seat view, the track's path, and options |
