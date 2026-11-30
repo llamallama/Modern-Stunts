@@ -78,8 +78,6 @@ void fragment() {
 	if (horizon_above(horizon_offset(px)) > 0.0)
 		discard;
 	ALBEDO = ground_colour(px, grd_col.rgb);
-	// writing ALPHA draws it in the see-through pass, after every opaque one
-	ALPHA = 1.0;
 }
 """
 
@@ -228,11 +226,10 @@ func set_shading(stage: Dictionary) -> void:
 	_ground_quad.visible = true
 
 
-## On layer 1 only, so the plugins' depth cameras never draw it; first of the
-## see-through drawings, and never culled.
+## On layer 1 only, so the plugins' depth cameras never draw it; opaque, so
+## that screen-reading shaders see it, and never culled.
 func _build_ground_quad() -> void:
 	_ground_material = ShaderMaterial.new()
-	_ground_material.render_priority = Material.RENDER_PRIORITY_MIN
 	_ground_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)

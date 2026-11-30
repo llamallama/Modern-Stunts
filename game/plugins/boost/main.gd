@@ -35,7 +35,6 @@ const RUMBLE_REFRESH := 80
 const RUMBLE_KICK := 220
 const KICK_WEAK := 0.8
 const KICK_STRONG := 0.9
-const EASE := 8.0
 const SHAKE := 0.004
 const FOV_WIDEN := 0.15
 const BLUR := 0.08
@@ -51,14 +50,15 @@ const SHAKE_YAW_RATES := Vector2(53.0, 31.0)
 ## Design choices: the yaw sine's phase, and the second sine's share of each.
 const SHAKE_YAW_PHASE := 1.7
 const SHAKE_SECOND_SHARE := 0.5
-## Strength under which no pixel moves half a pixel, up to 2160 rows.
-const MIN_BLUR := 0.0005
+## Design choice: the eased boost's change a second (1/4 s from off to full).
+const EASE := 4.0
 ## A full-screen quad in a view's 3D world: overlays draw after it, unblurred.
 const BLUR_SHADER := """
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float strength = 0.0;
+uniform vec2 centre = vec2(0.5);
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0);
@@ -66,7 +66,7 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 c = vec2(0.5);
+	vec2 c = centre;
 	float edge = smoothstep(0.3, 1.0, length((uv - c) * 2.0));
 	vec2 stp = (uv - c) * strength * edge / 10.0;
 	vec3 sum = vec3(0.0);
@@ -378,7 +378,7 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	var dt := clampf(time - float(_last_time[seat]), 0.0, 0.1) if float(_last_time[seat]) >= 0.0 else 0.0
 	var moving := time != float(_last_time[seat])
 	_last_time[seat] = time
-	_boost[seat] = lerpf(float(_boost[seat]), 1.0 if s.boosting else 0.0, minf(1.0, dt * EASE))
+	_boost[seat] = move_toward(float(_boost[seat]), 1.0 if s.boosting else 0.0, dt * EASE)
 	if s.meter > int(_last_meter[seat]):
 		_flash[seat] = 1.0
 	_last_meter[seat] = s.meter
@@ -386,7 +386,7 @@ func _draw(seat: int, frame: Dictionary) -> void:
 	fill.color = (FILL_ON if s.boosting else FILL).lerp(Color.WHITE, _flash[seat])
 	rect.color = BORDER.lerp(Color.WHITE, _flash[seat])
 	var replaying := bool(frame.get("replaying", false))
-	_blur_effect(seat, 0.0 if replaying else BLUR * float(_boost[seat]))
+	_blur_effect(seat, frame, 0.0 if replaying else BLUR * float(_boost[seat]))
 	_rumble(seat, s.boosting and moving and not replaying and not bool(frame.get("demo", false)))
 
 
@@ -422,13 +422,20 @@ func _camera_offset(offset: Dictionary, seat: int, frame: Dictionary) -> Diction
 	return out
 
 
-## The seat's blur, hidden below MIN_BLUR so that no screen copy is made.
-func _blur_effect(seat: int, strength: float) -> void:
+## The seat's blur around the point straight ahead of its camera; hidden at 0,
+## so that no screen copy is made.
+func _blur_effect(seat: int, frame: Dictionary, strength: float) -> void:
 	var quad := _quads[seat]
 	if not is_instance_valid(quad):
 		return
-	quad.visible = strength >= MIN_BLUR
-	(quad.material_override as ShaderMaterial).set_shader_parameter("strength", strength)
+	var camera: Camera3D = frame.get("camera")
+	quad.visible = camera != null and strength > 0.0
+	if not quad.visible:
+		return
+	var ahead := camera.unproject_position(camera.global_position - camera.global_basis.z)
+	var material := quad.material_override as ShaderMaterial
+	material.set_shader_parameter("centre", ahead / quad.get_viewport().get_visible_rect().size)
+	material.set_shader_parameter("strength", strength)
 
 
 ## The blur's quad in `frame`'s 3D world, never culled; null when the view
