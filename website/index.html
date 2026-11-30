@@ -27,9 +27,16 @@
         <p class="intro__lede">Stunts is back. Bring a friend.</p>
         <p>
           The 1990 classic, rebuilt in Godot 4.7 from its own machine code.
-          Same loops. Same physics. Same crashes. Now with split screen,
-          controllers and mods.
+          Same loops. Same physics. Same crashes.
         </p>
+        <nav class="intro__download" id="download" aria-label="Download">
+          <ul class="downloads">
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
+            <li><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
+          </ul>
+        </nav>
         <p class="intro__hint">That's the real main menu. Pick a sign.</p>
       </div>
 
@@ -37,7 +44,7 @@
         <img src="shots/main-menu.webp" width="1440" height="1080"
              alt="The main menu: a road through mountains toward a bridge, with signs for Car, Track, Opponent and Option, and a blue car labelled Let's Drive.">
         <nav class="main-menu__signs" aria-label="Main menu">
-          <a class="sign sign--drive" href="#download">Let's Drive</a>
+          <a class="sign sign--drive" href="#setup">Let's Drive</a>
           <a class="sign sign--car" href="#car">Car</a>
           <a class="sign sign--opponent" href="#friend">Opponent</a>
           <a class="sign sign--track" href="#track">Track</a>
@@ -52,7 +59,7 @@
         <li>
           <a class="hit hit--green" href="#mods">
             <h3>Mod anything</h3>
-            <p>New physics. New track pieces. New cameras, sounds and menus. Eleven plugins ship with the game.</p>
+            <p>New physics. New track pieces. New cameras, sounds and menus.</p>
           </a>
         </li>
         <li>
@@ -85,8 +92,8 @@
             plugin can change all of it.
           </p>
           <p>
-            Every plugin that ships with the game, split screen included, uses
-            the same API that yours would. No special treatment.
+            Every plugin that ships with the game uses the same API that yours
+            would. No special treatment.
           </p>
           <p>
             Plugins are plain GDScript, and you don't need the Godot editor.
@@ -123,7 +130,7 @@ layers=["view"]</code></pre>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Cameras</h4>
-          <p>Add cameras or replace the original four. Drive the opponent's car and look out of it. That's how split screen works.</p>
+          <p>Add cameras or replace the original four. Drive the opponent's car and look out of it.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Sound</h4>
@@ -199,11 +206,6 @@ layers=["view"]</code></pre>
           <figcaption>Blue against red. Each player gets a minimap and a Boost meter.</figcaption>
         </figure>
       </div>
-      <p>
-        Plug in a PlayStation, Xbox, Switch or Steam Deck controller and
-        play. Walls, hard landings and crashes all rumble. Rebind every key
-        and button.
-      </p>
     </section>
 
     <section class="screen screen--compare" id="compare" aria-labelledby="compare-title">
@@ -245,10 +247,6 @@ layers=["view"]</code></pre>
 
     <section class="screen screen--road" id="drive" aria-labelledby="drive-title">
       <h2 id="drive-title">Hit the road</h2>
-      <p class="screen__lede">
-        Every race runs on the original's physics, opponents and cameras.
-        Replays from 1990 play out tick for tick.
-      </p>
       <figure class="shot shot--big">
         <img src="shots/bridge-chase.webp" width="1280" height="720" loading="lazy"
              alt="A blue race car crosses a long bridge over a bay toward a city skyline, seen from a chase camera, with a minimap in the corner.">
@@ -274,11 +272,9 @@ layers=["view"]</code></pre>
           <dl class="specs">
             <div><dt>Engine</dt><dd>Godot 4.7</dd></div>
             <div><dt>Built from</dt><dd>The original's machine code, with its exact numbers</dd></div>
-            <div><dt>Replays</dt><dd>6907 of 6907 match the original on every tick</dd></div>
+            <div><dt>Replays</dt><dd>All 6907 of Chocolate Stunts' replays match the original on every tick</dd></div>
             <div><dt>Tick rate</dt><dd>10 or 20 per second, as in 1990</dd></div>
-            <div><dt>Sound</dt><dd>AdLib and MT-32</dd></div>
             <div><dt>Cars</dt><dd>The original's, then yours in 3SH or H3D</dd></div>
-            <div><dt>Runs on</dt><dd>Linux, macOS and Windows</dd></div>
             <div><dt>Price</dt><dd>Your own copy of Stunts</dd></div>
           </dl>
         </div>
@@ -297,10 +293,6 @@ layers=["view"]</code></pre>
           <p>
             The original track editor, with every piece and every terrain
             type. Loops, corkscrews, pipes and jumps.
-          </p>
-          <p>
-            Plugins can add brand new pieces with their own physics and
-            models, and DOS Stunts can still open the track.
           </p>
         </div>
       </div>
@@ -341,38 +333,18 @@ layers=["view"]</code></pre>
                alt="The evaluation screen after the crash: elapsed time DNF, average speed 104 mph, impact speed 161 mph, top speed 173 mph, one jump.">
           <figcaption>Did not finish. 161 mph into a wall.</figcaption>
         </figure>
-        <div class="panel panel--evaluation">
-          <h3 class="panel__title">Modern Stunts</h3>
-          <dl class="results">
-            <div><dt>Replays checked</dt><dd>6907</dd></div>
-            <div><dt>Matched on every tick</dt><dd>6907</dd></div>
-            <div><dt>Plugins shipped</dt><dd>11</dd></div>
-            <div><dt>Sound cards</dt><dd>2</dd></div>
-            <div><dt>Game files bundled</dt><dd>0</dd></div>
-          </dl>
-          <p class="panel__note">
-            The test is Chocolate Stunts' 6907 replays, checked against what
-            the original computed on every single tick. Every one matches.
-          </p>
-          <p class="button-row">
-            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">View Source</a>
-            <a class="game-button" href="#download">Drive</a>
-            <a class="game-button" href="#top">Main Menu</a>
-          </p>
-        </div>
+        <p class="button-row">
+          <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">View Source</a>
+          <a class="game-button" href="#download">Drive</a>
+          <a class="game-button" href="#top">Main Menu</a>
+        </p>
       </div>
     </section>
 
-    <section class="screen screen--download" id="download" aria-labelledby="download-title">
-      <h2 id="download-title">Let's drive</h2>
-      <ul class="downloads">
-        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
-        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
-        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
-        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
-      </ul>
+    <section class="screen screen--download" id="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title">Let's drive</h2>
       <ol class="steps">
-        <li>Grab the build for your system.</li>
+        <li>Grab the build for your system from the <a href="#download">top of the page</a>.</li>
         <li>Drop the files from your own copy of Stunts into a <code>stunts</code> folder beside it.</li>
         <li>Launch. Got MT-32 ROMs? Put them in a <code>roms</code> folder beside it too.</li>
       </ol>
