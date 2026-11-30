@@ -438,20 +438,21 @@ code {
 
 /* Download and Credits are text only: they grow past the window's height,
    and the page scrolls. */
-body:has(#download:target, #credits:target) {
+body:has(#download:target, #compete:target, #credits:target) {
   height: auto;
 }
 
 /* No picture: the box starts at the top, and the buttons sit beside it. */
-.game:has(#download:target, #credits:target) {
+.game:has(#download:target, #compete:target, #credits:target) {
   grid-template-rows: auto;
 }
 
-.game:has(#download:target, #credits:target) .buttons {
+.game:has(#download:target, #compete:target, #credits:target) .buttons {
   grid-row: 1;
 }
 
 #download:target,
+#compete:target,
 #credits:target {
   grid-row: 1;
 }
@@ -485,7 +486,7 @@ body:has(#download:target, #credits:target) {
 
   :root {
     --buttons-width: 10rem;
-    --box-height: 12rem;
+    --box-height: 14rem;
     --title-height: 3.5rem;
   }
 
@@ -520,7 +521,7 @@ body:has(#download:target, #credits:target) {
   }
 
   .game,
-  .game:has(#download:target, #credits:target) {
+  .game:has(#download:target, #compete:target, #credits:target) {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
   }
