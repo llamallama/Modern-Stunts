@@ -10,6 +10,18 @@
   --panel-text: #e4e6ea;
 }
 
+/* Light pixels with a shadow in the stripes' brick red. */
+.logo__stunts {
+  color: #e4e6ea;
+  text-shadow: 4px 4px 0 #7a1f1f;
+}
+
+@media (max-height: 50rem) {
+  .logo__stunts {
+    text-shadow: 3px 3px 0 #7a1f1f;
+  }
+}
+
 .screen__box a:not(.game-button) {
   color: var(--yellow);
 }
