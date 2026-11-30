@@ -12,7 +12,7 @@ You need podman. You don't need a local Godot install.
 | `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs on macOS 26 or later |
 | `./build.sh` | The same as `./build.sh Linux` |
 | `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts` |
-| `native/build.sh [linux\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
+| `native/build.sh [linux\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 
 The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
 
