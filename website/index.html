@@ -3,288 +3,272 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Modern Stunts: the 1990 racing game, rebuilt in Godot</title>
-  <meta name="description" content="Modern Stunts is the 1990 racing game Stunts, ported from its machine code to Godot 4.7, with a plugin system, AdLib and MT-32 sound, and controller support.">
+  <title>Modern Stunts</title>
+  <meta name="description" content="The 1990 racing game Stunts, ported to Godot 4.7 from its machine code, with split screen, plugins, AdLib and MT-32 sound.">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="hero">
-    <div class="scenery" aria-hidden="true">
-      <div class="sun"></div>
-      <div class="hills hills--far"></div>
-      <div class="hills hills--near"></div>
-      <div class="ground">
-        <div class="road"></div>
-      </div>
-    </div>
-
-    <nav class="site-nav" aria-label="Main">
-      <a class="site-nav__brand" href="#top">Modern Stunts</a>
-      <ul class="site-nav__links">
-        <li><a href="#faithful">Faithful</a></li>
-        <li><a href="#graphics">Graphics</a></li>
-        <li><a href="#sound">Sound</a></li>
-        <li><a href="#plugins">Plugins</a></li>
-        <li><a href="#controllers">Controllers</a></li>
-        <li><a href="#start">Get started</a></li>
+  <header class="topbar">
+    <a class="topbar__brand" href="#top">Modern Stunts</a>
+    <nav aria-label="Site">
+      <ul class="topbar__links">
+        <li><a href="#download">Download</a></li>
+        <li><a href="https://github.com/llamallama/Modern-Stunts">GitHub</a></li>
       </ul>
-      <a class="button button--small" href="https://github.com/llamallama/Modern-Stunts">GitHub</a>
     </nav>
-
-    <div class="hero__content" id="top">
-      <h1 class="title">
-        <span class="title__modern">Modern</span>
-        <span class="title__stunts">Stunts</span>
-      </h1>
-      <p class="hero__lede">
-        The 1990 racing game Stunts, rebuilt in Godot 4.7. Race the loops,
-        corkscrews, pipes and jumps at any resolution, with plugins on top.
-      </p>
-      <p class="hero__actions">
-        <a class="button" href="https://github.com/llamallama/Modern-Stunts">View on GitHub</a>
-        <a class="button button--ghost" href="#start">Get started</a>
-      </p>
-      <p class="hero__meta">Linux and macOS · Bring your own copy of Stunts</p>
-    </div>
   </header>
 
   <main id="main">
-    <section class="stats" aria-label="Modern Stunts in numbers">
-      <dl class="stats__list">
-        <div class="stat">
-          <dt class="stat__label">original replays, matched tick for tick</dt>
-          <dd class="stat__value">6907</dd>
-        </div>
-        <div class="stat">
-          <dt class="stat__label">plugins shipped, all switched on</dt>
-          <dd class="stat__value">11</dd>
-        </div>
-        <div class="stat">
-          <dt class="stat__label">sound cards, swapped while you play</dt>
-          <dd class="stat__value">2</dd>
-        </div>
-        <div class="stat">
-          <dt class="stat__label">game files bundled</dt>
-          <dd class="stat__value">0</dd>
-        </div>
-      </dl>
+    <section class="intro" aria-labelledby="intro-title">
+      <div class="intro__text">
+        <h1 id="intro-title">Modern Stunts</h1>
+        <p class="intro__lede">
+          The 1990 racing game Stunts, ported to Godot 4.7 from its machine
+          code, one routine at a time.
+        </p>
+        <p>
+          Every race plays out as it did in DOS. Around it the game adds wide
+          windows, split screen, controllers and plugins.
+        </p>
+        <p class="intro__hint">This is the game's main menu. Pick a sign.</p>
+      </div>
+
+      <div class="main-menu hazard">
+        <img src="shots/main-menu.webp" width="1440" height="1080"
+             alt="The main menu: a road through mountains toward a bridge, with signs for Car, Track, Opponent and Option, and a blue car labelled Let's Drive.">
+        <nav class="main-menu__signs" aria-label="Main menu">
+          <a class="sign sign--drive" href="#download">Let's Drive</a>
+          <a class="sign sign--car" href="#car">Car</a>
+          <a class="sign sign--opponent" href="#friend">Opponent</a>
+          <a class="sign sign--track" href="#track">Track</a>
+          <a class="sign sign--option" href="#options">Option</a>
+        </nav>
+      </div>
     </section>
 
-    <section class="feature" id="faithful" aria-labelledby="faithful-title">
-      <div class="feature__text">
-        <p class="eyebrow">Faithful</p>
-        <h2 id="faithful-title">Ported from the original's machine code</h2>
-        <p>
-          The physics, opponents, menus, track editor and sound come from the
-          original's machine code. Each routine is ported with its exact
-          numbers. Nothing is guessed from screenshots.
-        </p>
-        <p>
-          A check runs 6907 replays against state dumps that the original
-          wrote on every tick. All 6907 match. Your old replays play out
-          exactly as they did in DOS.
-        </p>
-        <ul class="checklist">
-          <li>Races at 10 or 20 ticks per second, each with the original's behaviour at that rate</li>
-          <li>The track editor, with every piece and terrain type</li>
-          <li>Six computer opponents with their own routes, pictures and words</li>
-          <li>The 3D intro, the truck ramp start and the evaluation screen</li>
-        </ul>
-      </div>
-      <figure class="scoreboard">
-        <p class="scoreboard__value"><span>6907</span> / 6907</p>
-        <figcaption class="scoreboard__caption">replays that match the original on every tick</figcaption>
+    <section class="screen screen--road" id="drive" aria-labelledby="drive-title">
+      <h2 id="drive-title">On the road</h2>
+      <p class="screen__lede">
+        The game draws at your window's resolution. The physics, the
+        opponents and the cameras are the original's.
+      </p>
+      <figure class="shot shot--big">
+        <img src="shots/bridge-chase.webp" width="1280" height="720" loading="lazy"
+             alt="A blue race car crosses a long bridge over a bay toward a city skyline, seen from a chase camera, with a minimap in the corner.">
+        <figcaption>The medium chase camera on the bridge, with shadows and the minimap.</figcaption>
       </figure>
-    </section>
-
-    <section class="feature feature--flip" id="graphics" aria-labelledby="graphics-title">
-      <div class="feature__text">
-        <p class="eyebrow">Graphics</p>
-        <h2 id="graphics-title">Sharp at any window size</h2>
-        <p>
-          The game draws at the window's own resolution, with no pixelation
-          and no detail levels. Cars follow Chocolate Stunts' drawing rules,
-          with decals, dithered paints and brake lights.
-        </p>
-        <ul class="checklist">
-          <li>Chocolate Stunts' AI-upscaled menu backgrounds, opponent portraits and horizons</li>
-          <li>A horizon that stays in view at any tilt</li>
-          <li>Full screen or window with F11, and a frame counter on the Graphics page</li>
-          <li>Custom cars in 3SH or H3D format, listed after the original's 32 cars</li>
-        </ul>
-      </div>
-      <div class="loop-scene" aria-hidden="true">
-        <div class="loop"></div>
+      <div class="shot-pair">
+        <figure class="shot">
+          <img src="shots/cockpit-wide.webp" width="1280" height="720" loading="lazy"
+               alt="The cockpit of a formula car on the bridge, its dashboard stretched across a wide window.">
+          <figcaption>A wide window. The Wide dashboard plugin fills the sides.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="shots/crash.webp" width="1280" height="720" loading="lazy"
+               alt="The car explodes against a wall at the end of the bridge.">
+          <figcaption>The end of the bridge, at 161 mph.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <section class="sound" id="sound" aria-labelledby="sound-title">
-      <div class="section-head">
-        <p class="eyebrow">Sound</p>
-        <h2 id="sound-title">Two sound cards, swapped live</h2>
-        <p>
-          Pick the sound card in the Options menu while the game runs. Both
-          cards run the original's own driver code, which takes under 3% of
-          one processor core.
-        </p>
+    <section class="screen screen--car" id="car" aria-labelledby="car-title">
+      <h2 id="car-title">The spec sheet</h2>
+      <div class="car-menu">
+        <figure class="shot">
+          <img src="shots/car-menu.webp" width="960" height="720" loading="lazy"
+               alt="The car menu: a blue Lamborghini Countach on a turntable between blue curtains, with its acceleration graph and specifications.">
+          <figcaption>The car menu, turntable and all.</figcaption>
+        </figure>
+        <div class="panel">
+          <h3 class="panel__title">Modern Stunts</h3>
+          <dl class="specs">
+            <div><dt>Engine</dt><dd>Godot 4.7</dd></div>
+            <div><dt>Built from</dt><dd>The original's machine code, with its exact numbers</dd></div>
+            <div><dt>Replays</dt><dd>6907 of 6907 match the original on every tick</dd></div>
+            <div><dt>Tick rate</dt><dd>10 or 20 per second, as in 1990</dd></div>
+            <div><dt>Sound</dt><dd>AdLib and MT-32</dd></div>
+            <div><dt>Cars</dt><dd>The original's, then yours in 3SH or H3D</dd></div>
+            <div><dt>Runs on</dt><dd>Linux, macOS and Windows</dd></div>
+            <div><dt>Price</dt><dd>Your own copy of Stunts</dd></div>
+          </dl>
+        </div>
       </div>
-      <ul class="cards">
-        <li class="card card--adlib">
-          <h3 class="card__name">AdLib</h3>
-          <p>The original's sound engine and driver, played on an emulated YM3812 chip. It needs no extra files.</p>
-        </li>
-        <li class="card card--mt32">
-          <h3 class="card__name">MT-32</h3>
-          <p>The original's driver, played on Munt, an emulated MT-32. Add your own ROMs in a <code>roms/</code> folder.</p>
-        </li>
-      </ul>
     </section>
 
-    <section class="plugins" id="plugins" aria-labelledby="plugins-title">
-      <div class="section-head">
-        <p class="eyebrow">Plugins</p>
-        <h2 id="plugins-title">Change the game with plugins</h2>
-        <p>
-          A plugin can add menus, views, cameras, sounds, cars, physics hooks
-          and track pieces. The Plugins page switches each one on or off while
-          the game runs, and takes back everything it changed.
-        </p>
-        <p>
-          A track with plugin pieces gets a <code>.TRX</code> file beside it,
-          and DOS Stunts still opens the track. A replay that needs plugins
-          offers to switch them on and play.
-        </p>
+    <section class="screen screen--friend" id="friend" aria-labelledby="friend-title">
+      <h2 id="friend-title">Race a friend</h2>
+      <p class="screen__lede">
+        Pick Player 2 on the opponent menu and race side by side. Each player
+        has a car, a camera, a dashboard and a controller.
+      </p>
+      <div class="shot-pair shot-pair--menu-first">
+        <figure class="shot">
+          <img src="shots/race-a-friend.webp" width="960" height="720" loading="lazy"
+               alt="The opponent menu's clipboard with a blank silhouette and the words Race a friend!">
+          <figcaption>Player 2 has a page on the opponent menu, beside the six computer drivers.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="shots/split-screen.webp" width="1280" height="720" loading="lazy"
+               alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap and boost meter.">
+          <figcaption>Split screen. Each player's Boost meter sits in the bottom right corner.</figcaption>
+        </figure>
       </div>
-
-      <h3 class="plugins__title">Eleven plugins ship with the game</h3>
-      <ul class="plugin-grid">
-        <li class="plugin">
-          <h4>Split screen</h4>
-          <p>Race a friend side by side, each with a car, a camera, a dashboard and a controller.</p>
-        </li>
-        <li class="plugin">
-          <h4>Boost</h4>
-          <p>Every stunt fills a meter. Hold the boost key to spend it, and the view shakes and blurs.</p>
-        </li>
-        <li class="plugin">
-          <h4>Respawn</h4>
-          <p>One key puts a lost car back on its last road tile. A crashed car returns to the road after three seconds.</p>
-        </li>
-        <li class="plugin">
-          <h4>Chase cameras</h4>
-          <p>Near and medium cameras trail the car. They swing out in turns and drop back as you speed up.</p>
-        </li>
-        <li class="plugin">
-          <h4>Shadows</h4>
-          <p>A fixed sun casts hard shadows on the track, the cars and the grass, in the game's own darker colours.</p>
-        </li>
-        <li class="plugin">
-          <h4>Minimap</h4>
-          <p>A corner map shows the track and both cars. After a wrong turn, it flashes the next stretch of road.</p>
-        </li>
-        <li class="plugin">
-          <h4>Path indicator</h4>
-          <p>After a spin, a crash or a wrong turn, the next road tile glows under a small arrow.</p>
-        </li>
-        <li class="plugin">
-          <h4>Analog controls</h4>
-          <p>The wheel follows the stick, and the triggers press the pedals part of the way.</p>
-        </li>
-        <li class="plugin">
-          <h4>Wide dashboard</h4>
-          <p>Fills the sides of a wide window beside the cockpit dashboard.</p>
-        </li>
-        <li class="plugin">
-          <h4>Jukebox</h4>
-          <p>Your own MP3 and Ogg files replace the menu songs and play as a radio in races.</p>
-        </li>
-        <li class="plugin">
-          <h4>Quiet intro</h4>
-          <p>Silences the stuck high note in the title song on the MT-32.</p>
-        </li>
-      </ul>
-
-      <p class="plugins__more">
-        Want to write your own? The
-        <a href="https://github.com/llamallama/Modern-Stunts/tree/main/docs/plugins">plugin guide</a>
-        has reference pages built from the code, and a small example plugin
-        for each part of the API.
+      <p>
+        PlayStation, Xbox, Switch, Steam Deck and other controllers work
+        without setup. They rumble at walls, landings and crashes, and every
+        key and button can be rebound.
       </p>
     </section>
 
-    <section class="feature" id="controllers" aria-labelledby="controllers-title">
-      <div class="feature__text">
-        <p class="eyebrow">Controllers</p>
-        <h2 id="controllers-title">Play with a controller</h2>
-        <p>
-          PlayStation, Xbox, Switch Pro, Joy-Con, Steam Deck, Stadia, Luna and
-          Shield controllers work without setup. Other controllers work as a
-          plain controller.
-        </p>
-        <ul class="checklist">
-          <li>Rumble at walls, hard landings, skids, crashes, water and the finish</li>
-          <li>A PlayStation controller's light shows your car's colour</li>
-          <li>Every action rebinds to new keys and buttons, plugin actions included</li>
-          <li>The default keys are the original's</li>
-        </ul>
-      </div>
-      <div class="keys" aria-hidden="true">
-        <kbd class="key key--up">↑</kbd>
-        <kbd class="key key--left">←</kbd>
-        <kbd class="key key--down">↓</kbd>
-        <kbd class="key key--right">→</kbd>
+    <section class="screen screen--track" id="track" aria-labelledby="track-title">
+      <div class="editor">
+        <figure class="shot">
+          <img src="shots/track-editor.webp" width="960" height="720" loading="lazy"
+               alt="The track editor: a grid map of road tiles and hills, a piece box with a loop, and Horizon, Load, New, Save and Done buttons.">
+          <figcaption>The track editor, with the loop in its piece box.</figcaption>
+        </figure>
+        <div class="editor__text">
+          <h2 id="track-title">Build a track</h2>
+          <p>
+            The track editor is the original's, with every piece and terrain
+            type, its track check and its undo.
+          </p>
+          <p>
+            Plugins can add new pieces with their own physics and models. A
+            track that uses them keeps a stand-in for each one, so DOS Stunts
+            still opens it.
+          </p>
+        </div>
       </div>
     </section>
 
-    <section class="start" id="start" aria-labelledby="start-title">
-      <div class="section-head">
-        <p class="eyebrow">Get started</p>
-        <h2 id="start-title">Get racing</h2>
+    <section class="screen screen--options" id="options" aria-labelledby="options-title">
+      <h2 id="options-title">Options</h2>
+
+      <div class="options-row">
+        <div class="options-row__text">
+          <h3>Two sound cards</h3>
+          <p>
+            Switch the sound card while the game runs. AdLib plays the
+            original's sound driver on an emulated YM3812 chip. MT-32 plays it
+            on Munt, with your own ROMs.
+          </p>
+        </div>
+        <div class="shot-pair">
+          <figure class="shot">
+            <img src="shots/options-adlib.webp" width="900" height="680" loading="lazy"
+                 alt="The Options menu with Sound card: AdLib selected.">
+            <figcaption>AdLib</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="shots/options-mt32.webp" width="900" height="680" loading="lazy"
+                 alt="The Options menu with Sound card: MT-32 selected.">
+            <figcaption>MT-32</figcaption>
+          </figure>
+        </div>
       </div>
+
+      <div class="options-row">
+        <div class="options-row__text">
+          <h3>Plugins</h3>
+          <p>
+            A plugin can add menus, cameras, sounds, cars, physics and track
+            pieces. The Plugins page switches each one on or off while the
+            game runs. Eleven ship with the game.
+          </p>
+          <p>
+            To write your own, start with the
+            <a href="https://github.com/llamallama/Modern-Stunts/tree/main/docs/plugins">plugin guide</a>
+            and its example plugins.
+          </p>
+        </div>
+        <figure class="shot">
+          <img src="shots/plugins-page.webp" width="940" height="850" loading="lazy"
+               alt="The Plugins page listing Analog controls, Boost, Chase cameras, Jukebox, Minimap, Path indicator, Quiet intro, Respawn, Shadows and Split screen, all on.">
+          <figcaption>The Plugins page, page 1 of 2.</figcaption>
+        </figure>
+      </div>
+
+      <ul class="dos-list">
+        <li><strong>Split screen</strong> Race a friend side by side.</li>
+        <li><strong>Boost</strong> Stunts fill a meter. Hold a key to spend it.</li>
+        <li><strong>Respawn</strong> One key puts a lost car back on the road.</li>
+        <li><strong>Chase cameras</strong> Near and medium cameras that swing out in turns.</li>
+        <li><strong>Shadows</strong> Hard shadows from a fixed sun.</li>
+        <li><strong>Minimap</strong> The track and both cars in a corner.</li>
+        <li><strong>Path indicator</strong> After a wrong turn, the next road tile glows.</li>
+        <li><strong>Analog controls</strong> The stick steers and the triggers press part way.</li>
+        <li><strong>Wide dashboard</strong> Fills the sides of a wide window.</li>
+        <li><strong>Jukebox</strong> Your own MP3 and Ogg files as menu songs and a race radio.</li>
+        <li><strong>Quiet intro</strong> Silences the MT-32's stuck note in the title song.</li>
+      </ul>
+    </section>
+
+    <section class="screen screen--evaluation" id="evaluation" aria-labelledby="evaluation-title">
+      <h2 id="evaluation-title">Evaluation</h2>
+      <div class="evaluation">
+        <figure class="shot">
+          <img src="shots/evaluation.webp" width="960" height="720" loading="lazy"
+               alt="The evaluation screen after the crash: elapsed time DNF, average speed 104 mph, impact speed 161 mph, top speed 173 mph, one jump.">
+          <figcaption>The bridge run's evaluation.</figcaption>
+        </figure>
+        <div class="panel panel--evaluation">
+          <h3 class="panel__title">Modern Stunts</h3>
+          <dl class="results">
+            <div><dt>Replays checked</dt><dd>6907</dd></div>
+            <div><dt>Matched on every tick</dt><dd>6907</dd></div>
+            <div><dt>Plugins shipped</dt><dd>11</dd></div>
+            <div><dt>Sound cards</dt><dd>2</dd></div>
+            <div><dt>Game files bundled</dt><dd>0</dd></div>
+          </dl>
+          <p class="panel__note">
+            The replays are Chocolate Stunts' collection. The game checks them
+            against state dumps that the original wrote on every tick.
+          </p>
+          <p class="button-row">
+            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">View Source</a>
+            <a class="game-button" href="#download">Drive</a>
+            <a class="game-button" href="#top">Main Menu</a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen--download" id="download" aria-labelledby="download-title">
+      <h2 id="download-title">Let's drive</h2>
+      <ul class="downloads">
+        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage">Linux <small>AppImage</small></a></li>
+        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></li>
+        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></li>
+        <li><a class="game-button game-button--big" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></li>
+      </ul>
       <ol class="steps">
-        <li class="step">
-          <h3>Build the game</h3>
-          <p>
-            Follow the steps in
-            <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/development.md">docs/development.md</a>.
-            The game builds for Linux and macOS.
-          </p>
-        </li>
-        <li class="step">
-          <h3>Add your Stunts files</h3>
-          <p>
-            Copy the files from your own copy of Stunts into a
-            <code>stunts/</code> folder beside the executable. The game
-            bundles none of them.
-          </p>
-        </li>
-        <li class="step">
-          <h3>Launch</h3>
-          <p>Start the game. To use another folder, name it:</p>
-          <pre><code>./build/linux/stunts -- --data-dir=/path/to/stunts</code></pre>
-        </li>
+        <li>Download the game for your system.</li>
+        <li>Put the files of your own copy of Stunts in a <code>stunts</code> folder beside it.</li>
+        <li>Launch it. For MT-32 sound, put your ROMs in a <code>roms</code> folder beside it too.</li>
       </ol>
-      <p class="start__note">
-        For MT-32 sound, put the ROMs in a <code>roms/</code> folder beside the executable.
+      <p class="screen__note">
+        macOS blocks the first launch because the app is not notarized. To
+        allow it, open System Settings, then Privacy &amp; Security, and choose
+        Open Anyway.
       </p>
-      <p class="start__cta">
-        <a class="button" href="https://github.com/llamallama/Modern-Stunts">Get the code on GitHub</a>
+      <p class="screen__note">
+        <a href="https://github.com/llamallama/Modern-Stunts/releases/latest">All releases</a> ·
+        <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/development.md">Build it yourself</a>
       </p>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <p>
-      <a href="https://github.com/llamallama/Modern-Stunts">github.com/llamallama/Modern-Stunts</a>
-    </p>
+  <footer class="footer">
+    <p><a href="https://github.com/llamallama/Modern-Stunts">github.com/llamallama/Modern-Stunts</a></p>
     <p>
       Stunts is a 1990 game by Distinctive Software and Broderbund. Modern
       Stunts is an independent project and ships none of its files.
     </p>
     <p>
-      The upscaled pictures and the horizon method come from
+      The upscaled menu pictures and the horizon method come from
       <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>
       by CommonLoon102.
     </p>
