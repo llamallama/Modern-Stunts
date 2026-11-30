@@ -330,15 +330,9 @@ body:has(#download:target) {
   height: auto;
 }
 
+/* The picture keeps the height it has on every other screen; the box grows. */
 .game:has(#download:target) {
-  grid-template-rows: auto auto;
-}
-
-/* Full width, so the row takes the picture's 16:9 height, not the file's. */
-#download .screen__picture {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
+  grid-template-rows: var(--picture-height) auto;
 }
 
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
