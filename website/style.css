@@ -287,6 +287,79 @@ code {
   color: var(--text-muted);
 }
 
+/* 1990 and now: the original's picture over ours, widened with its resize grip */
+
+.compare-list {
+  display: grid;
+  gap: 3rem;
+}
+
+/* Fixed sizes, so the original's picture can match the frame's width. */
+.compare {
+  --compare-width: 18rem;
+  width: var(--compare-width);
+  margin: 0 auto;
+}
+
+@media (min-width: 40rem) {
+  .compare {
+    --compare-width: 34rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  .compare {
+    --compare-width: 48rem;
+  }
+}
+
+.compare__frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+}
+
+.compare__before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
+  min-width: 2rem;
+  max-width: 100%;
+  overflow: hidden;
+  resize: horizontal;
+  border-right: 4px solid var(--yellow);
+}
+
+/* As wide as the frame, so widening the box only uncovers more of it. */
+.compare__before > * {
+  width: var(--compare-width);
+  height: 100%;
+}
+
+.compare figcaption {
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+}
+
+.placeholder {
+  display: grid;
+  place-items: start;
+  height: 100%;
+  padding: 1rem;
+  color: var(--white);
+}
+
+.placeholder--modern {
+  justify-items: end;
+  background: linear-gradient(var(--editor-cyan) 55%, #00a800 55%);
+  color: var(--black);
+}
+
+/* A dithered checkerboard, the look of a 256-colour picture. */
+.placeholder--dos {
+  background: repeating-conic-gradient(var(--options-blue) 0 25%, var(--editor-blue) 0 50%) 0 0 / 8px 8px;
+}
+
 /* On the road */
 
 .shot--big {
