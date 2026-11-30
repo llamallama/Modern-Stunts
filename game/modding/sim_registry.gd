@@ -323,7 +323,7 @@ func filter_car(data: CarData, car_id: String, role: String) -> CarData:
 		if not fn.is_valid():
 			continue
 		var before := data.fingerprint()
-		var out: Variant = PluginHost.call_as(entry[1], fn, [data, car_id, role])
+		var out: Variant = fn.call(data, car_id, role)
 		if out is CarData:
 			data = out
 		elif out != null:
