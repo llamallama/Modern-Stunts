@@ -11,8 +11,10 @@
   <div class="window">
     <header class="title">
       <h1 class="logo">
-        <span class="logo__modern">Modern</span>
-        <span class="logo__stunts">Stunts</span>
+        <a href="#home">
+          <span class="logo__modern">Modern</span>
+          <span class="logo__stunts">Stunts</span>
+        </a>
       </h1>
       <p>In glorious HD. Make it yours. Bring a friend.</p>
     </header>
@@ -79,28 +81,34 @@
         </div>
       </section>
 
+      <section class="screen" id="credits" aria-labelledby="credits-title">
+        <img class="screen__picture" src="shots/bridge-chase.webp" width="1280" height="720"
+             alt="A blue race car crosses a long bridge toward a city skyline, seen from a chase camera.">
+        <div class="screen__box">
+          <h2 id="credits-title">Credits</h2>
+          <p>
+            Stunts is a 1990 game by Distinctive Software and Broderbund.
+            Modern Stunts ships none of its files.
+          </p>
+          <p>
+            Menu art: <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>.
+            Fonts: IBM VGA 8x16 by <a href="https://int10h.org/oldschool-pc-fonts/">VileR</a>
+            (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
+            and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
+            (<a href="fonts/saira-OFL.txt">OFL</a>).
+          </p>
+        </div>
+      </section>
+
       <nav class="buttons" aria-label="Menu">
         <a class="game-button" href="#download">Download</a>
         <a class="game-button" href="#mods">Mods</a>
         <a class="game-button" href="#two-players">2 Players</a>
         <a class="game-button" href="https://github.com/llamallama/Modern-Stunts">Source</a>
-        <a class="game-button" href="#home">Done</a>
+        <a class="game-button" href="#credits">Credits</a>
       </nav>
     </main>
   </div>
 
-  <footer class="credits">
-    <p>
-      Stunts is a 1990 game by Distinctive Software and Broderbund. Modern
-      Stunts is an independent project and ships none of its files. Menu art
-      and the horizon method:
-      <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>.
-      Lettering: IBM VGA 8x16 from
-      <a href="https://int10h.org/oldschool-pc-fonts/">The Ultimate Oldschool PC Font Pack</a>
-      by VileR (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>)
-      and <a href="https://github.com/Omnibus-Type/Saira">Saira</a>
-      (<a href="fonts/saira-OFL.txt">OFL</a>).
-    </p>
-  </footer>
 </body>
 </html>

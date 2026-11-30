@@ -20,9 +20,8 @@
   --page-padding: 1.5rem;
   --title-height: 4.5rem;
   --frame: 6px;
-  --credits-height: 3.5rem;
   --picture-height: calc(100vh - 2 * var(--page-padding) - var(--title-height)
-    - 2 * var(--frame) - var(--box-height) - var(--credits-height));
+    - 2 * var(--frame) - var(--box-height));
   /* A 16:9 picture that tall shows the whole video with no bars. */
   --window-width: max(40rem, min(100rem, calc(var(--picture-height) * 16 / 9 + 2 * var(--frame))));
 }
@@ -125,11 +124,16 @@ code {
 
 /* Thin, smooth HD letters over the game's fat pixels, both the same width. */
 .logo {
+  margin: 0;
+  line-height: 1;
+}
+
+/* The logo links back to the start screen. */
+.logo a {
   display: flex;
   align-items: baseline;
   gap: 0.4em;
-  margin: 0;
-  line-height: 1;
+  text-decoration: none;
 }
 
 .logo__modern {
@@ -279,21 +283,6 @@ code {
   margin: 0 0 0.75rem;
   padding: 0;
   list-style: none;
-}
-
-/* Credits */
-
-.credits {
-  display: flex;
-  align-items: center;
-  flex: none;
-  width: 100%;
-  max-width: 60rem;
-  height: var(--credits-height);
-  margin: 0 auto;
-  font-family: system-ui, sans-serif;
-  font-size: 0.85rem;
-  color: var(--white);
 }
 
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
