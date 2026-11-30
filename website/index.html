@@ -208,15 +208,15 @@
           <h2 id="mods-title">Built for mods</h2>
           <p class="screen__lede">
             A plugin can change any part of the game. The eleven plugins that
-            ship with it use the same plugin API as yours would, and split
+            ship with the game use the same plugin API as yours would. Split
             screen is one of them.
           </p>
           <p>
             A plugin is a folder with a <code>plugin.cfg</code> and GDScript
             files. You don't need the Godot editor, because the game compiles
-            a plugin's scripts when it loads them. Put it in a
+            a plugin's scripts when it loads them. A plugin goes in a
             <code>plugins</code> folder as a folder, a <code>.pck</code> or a
-            <code>.zip</code>, and switch it on while the game runs.
+            <code>.zip</code>. You switch it on while the game runs.
           </p>
         </div>
         <figure class="dos-box">
@@ -235,11 +235,11 @@ layers=["view"]</code></pre>
       <ul class="mod-grid">
         <li class="panel mod">
           <h4 class="panel__title">Physics</h4>
-          <p>A plugin can run code on every tick. It can replace or wrap each of the 16 car routines ported from the original, and change each car's grip, engine power and brakes.</p>
+          <p>A plugin can run code on every tick. It can replace or wrap each of the 16 car routines ported from the original. It can also change each car's grip, engine power and brakes.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Track pieces</h4>
-          <p>New pieces bring their own physics, models and editor pages. The track keeps an original stand-in for each one, so DOS Stunts still opens it.</p>
+          <p>A plugin's track pieces have their own physics, models and editor pages. The track keeps an original stand-in for each one, so DOS Stunts still opens it.</p>
         </li>
         <li class="panel mod">
           <h4 class="panel__title">Pictures</h4>
@@ -270,7 +270,7 @@ layers=["view"]</code></pre>
       <p class="mods__note">
         Races stay honest. While a race plugin such as Boost or Respawn is on,
         the game writes no high score. Plugins that change only the pictures,
-        the cameras or the sound leave high scores alone. A replay that used
+        the cameras or the sound still allow high scores. A replay that used
         race plugins gets an <code>.RPX</code> file beside it, and the game
         offers to switch those plugins on to play it.
       </p>
