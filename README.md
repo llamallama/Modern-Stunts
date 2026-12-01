@@ -98,7 +98,7 @@ A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugi
 
 ## Shipped plugins
 
-The game ships with eleven plugins, all on by default. The **Plugins** page switches each one off.
+The game ships with eleven plugins. Analog controls, Boost, Respawn and Split screen change races, so their races stay out of the high score tables. Those four start off and the other seven start on. The **Plugins** page switches each one on or off.
 
 ### Wide dashboard
 
