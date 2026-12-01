@@ -26,8 +26,10 @@ A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RELEASE` | not set | When set, makes release exports. |
+| `MACOS_SIGNING` | not set | A folder with `developer_id.p12`, `p12-password.txt` and `AuthKey_<key ID>.p8`. With `RELEASE`, it signs the macOS app with that Developer ID certificate, notarizes it with that App Store Connect key, and staples the ticket. rcodesign reads only the older `.p12` encryption, so make the file with `openssl pkcs12 -export -legacy`. |
+| `APPLE_API_ISSUER` | not set | The App Store Connect key's issuer ID, needed with `MACOS_SIGNING`. |
 
-Every export runs in `localhost/stunts-godot`, which the script builds from `export/Containerfile`. The image holds Godot's official Linux editor and its Linux and macOS export templates, checked against the release's SHA-512 sums. `tools/run_tests.sh` and `tools/replay_corpus.sh` build and use it too. The macOS export signs the app ad hoc but does not notarize it.
+Every export runs in `localhost/stunts-godot`, which the script builds from `export/Containerfile`. The image holds Godot's official Linux editor and its Linux and macOS export templates, checked against the release's SHA-512 sums, and rcodesign, checked against its SHA-256. `tools/run_tests.sh` and `tools/replay_corpus.sh` build and use it too. The macOS export signs the app ad hoc. With `MACOS_SIGNING`, `export/sign_macos.sh` signs it again with rcodesign and notarizes it, because Godot's exporter refuses to use rcodesign on an app that holds a GDExtension library.
 
 ### native/build.sh
 

@@ -1,7 +1,15 @@
 # localhost/stunts-godot: Godot's official Linux editor and its Linux, Windows
-# and macOS export templates, checked against the release's SHA512-SUMS.txt
+# and macOS export templates, checked against the release's SHA512-SUMS.txt,
+# and rcodesign, which signs and notarizes the macOS app
 FROM docker.io/library/debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libfontconfig1 unzip && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libfontconfig1 unzip zip && rm -rf /var/lib/apt/lists/*
+ARG RCODESIGN=0.29.0
+ARG RCODESIGN_SHA256=dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+RUN name=apple-codesign-$RCODESIGN-x86_64-unknown-linux-musl \
+	&& curl -fsSL -o /tmp/rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F$RCODESIGN/$name.tar.gz" \
+	&& echo "$RCODESIGN_SHA256  /tmp/rcodesign.tar.gz" | sha256sum -c \
+	&& tar -xzf /tmp/rcodesign.tar.gz -C /usr/local/bin --strip-components=1 $name/rcodesign \
+	&& rm /tmp/rcodesign.tar.gz
 ARG GODOT=4.7.2
 ARG EDITOR_SHA512=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
 ARG TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079

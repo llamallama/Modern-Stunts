@@ -40,7 +40,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - *native-cache
-      - run: RELEASE=1 ./build.sh macOS
+      # build.sh signs and notarizes with the files MACOS_SIGNING holds
+      - run: |
+          export MACOS_SIGNING=$RUNNER_TEMP/apple-signing
+          mkdir -m 700 "$MACOS_SIGNING"
+          base64 -d <<< "$MACOS_P12" > "$MACOS_SIGNING/developer_id.p12"
+          printf %s "$MACOS_P12_PASSWORD" > "$MACOS_SIGNING/p12-password.txt"
+          printf %s "$APPLE_API_KEY" > "$MACOS_SIGNING/AuthKey_$APPLE_API_KEY_ID.p8"
+          RELEASE=1 ./build.sh macOS
+        env:
+          MACOS_P12: ${{ secrets.MACOS_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       - uses: actions/upload-artifact@v7
         with:
           path: build/release/macos/stunts-macos.zip
