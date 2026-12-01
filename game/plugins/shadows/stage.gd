@@ -119,15 +119,7 @@ static func map_names(seat: int) -> PackedStringArray:
 
 static func code() -> String:
 	var sun := sun_axes()
-	var out := PackedStringArray()
-	for sampler in [TABLE, PALETTE, TRIANGLES, CELLS, REFS, SIGNS, TRACK_MAP]:
-		out.append("global uniform sampler2D %s;" % sampler)
-	out.append("global uniform vec4 %s;" % TRACK_MAP_PLACE)
-	out.append("global uniform vec2 %s;" % TRACK_MAP_SIZE)
-	out.append("global uniform vec4 %s;" % GRID)
-	out.append("global uniform vec2 %s;" % GRID_SIZE)
-	out.append("global uniform float %s;" % POSE)
-	out.append(COMMON.format({
+	var names := {
 		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
 		"palette": PALETTE, "levels": LEVELS, "full_light": "%.3f" % FULL_LIGHT,
 		"lowest": LOWEST_CODE, "digits": DIGITS, "row": ROW,
@@ -135,9 +127,16 @@ static func code() -> String:
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
 		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE, "edge": EDGE,
 		"map": TRACK_MAP, "map_place": TRACK_MAP_PLACE, "map_size": TRACK_MAP_SIZE,
-	}))
+	}
+	var out := PackedStringArray()
+	for sampler in [TABLE, PALETTE]:
+		out.append("global uniform sampler2D %s;" % sampler)
+	out.append(COMMON.format(names))
+	var track := _track_code(names)
 	for seat: int in VIEWS:
 		out.append("#if STAGE_SEAT == %d" % seat)
+		if seat != ViewRegistry.MENU_VIEW:
+			out.append(track)
 		out.append(_seat_code(seat))
 		out.append("#endif")
 	out.append(SHADE_CODE)
@@ -146,6 +145,19 @@ static func code() -> String:
 
 static func _vec(v: Vector3) -> String:
 	return "vec3(%.9f, %.9f, %.9f)" % [v.x, v.y, v.z]
+
+
+static func _track_code(names: Dictionary) -> String:
+	var out := PackedStringArray()
+	for sampler in [TRIANGLES, CELLS, REFS, SIGNS, TRACK_MAP]:
+		out.append("global uniform sampler2D %s;" % sampler)
+	out.append("global uniform vec4 %s;" % TRACK_MAP_PLACE)
+	out.append("global uniform vec2 %s;" % TRACK_MAP_SIZE)
+	out.append("global uniform vec4 %s;" % GRID)
+	out.append("global uniform vec2 %s;" % GRID_SIZE)
+	out.append("global uniform float %s;" % POSE)
+	out.append(TRACK_CODE.format(names))
+	return "\n".join(out)
 
 
 ## The view's maps and the functions that read them; the car menu has no
@@ -193,6 +205,21 @@ int map_test(sampler2D map, mat4 from, vec2 texel, vec2 range, vec3 world, vec3 
 	float tilt = lit > 0.0 ? sqrt(max(1.0 - lit * lit, 0.0)) / lit : 0.0;
 	return caster > dot(p, TO_SUN) + texel.x * ({bias} + {half_diagonal} * tilt) ? 1 : 0;
 }
+// light 0 is the shadow colour, 1 the colour itself; between, palette steps
+vec3 lit_colour(vec3 colour, float light) {
+	int level = int(round(clamp(light, 0.0, 1.0) * float({levels} - 1)));
+	if (level == {levels} - 1)
+		return colour;
+	ivec3 k = ivec3(round(colour * 63.0));
+	ivec2 cell = ivec2(k.r + 64 * (k.b % 8), k.g + 64 * (k.b / 8) + 512 * level);
+	int index = int(round(texelFetch({table}, cell, 0).r * 255.0));
+	return texelFetch({palette}, ivec2(index, 0), 0).rgb;
+}
+"""
+
+## The track's shadow lookup, in race views only. On a Mac, Godot's 2D renderer
+## leaves a shader eight textures, too few for the car menu's with these.
+const TRACK_CODE := """
 const vec3 SUN_X = {sun_x};
 const vec3 SUN_Y = {sun_y};
 ivec2 texel_at(int i) {
@@ -246,16 +273,6 @@ bool track_shadow(vec3 world) {
 		return exact_track_shadow(world);
 	vec3 plane = texelFetch({triangles}, texel_at(3 * (n - 1) + 2), 0).xyz;
 	return plane.x * q.x + plane.y * q.y + plane.z > dot(world, TO_SUN) + {eps};
-}
-// light 0 is the shadow colour, 1 the colour itself; between, palette steps
-vec3 lit_colour(vec3 colour, float light) {
-	int level = int(round(clamp(light, 0.0, 1.0) * float({levels} - 1)));
-	if (level == {levels} - 1)
-		return colour;
-	ivec3 k = ivec3(round(colour * 63.0));
-	ivec2 cell = ivec2(k.r + 64 * (k.b % 8), k.g + 64 * (k.b / 8) + 512 * level);
-	int index = int(round(texelFetch({table}, cell, 0).r * 255.0));
-	return texelFetch({palette}, ivec2(index, 0), 0).rgb;
 }
 """
 
