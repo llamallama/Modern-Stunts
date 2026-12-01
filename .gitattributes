@@ -1,0 +1,2 @@
+# Notepad shows the player's README properly with Windows line endings
+export/README.TXT text eol=crlf

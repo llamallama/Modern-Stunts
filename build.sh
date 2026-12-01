@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 IMAGE=localhost/stunts-godot
-# the player's folders, shipped empty beside the game (README.md)
+# the player's folders, shipped empty beside the game with export/README.TXT
 FOLDERS=(stunts roms music/menus music/radio plugins)
 presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux)
@@ -27,11 +27,13 @@ sign_macos() {
 }
 
 # Godot's zip holds the bare .app; this puts it in Modern Stunts/ with FOLDERS
+# and the two text files
 pack_macos() {
 	podman run --rm -v "$PWD":/work:Z -w /work/build/release/macos "$IMAGE" sh -c '
 		set -eu
 		dir=$(mktemp -d)
 		unzip -q stunts-macos.zip -d "$dir/Modern Stunts"
+		cp README.TXT THIRD-PARTY-NOTICES.txt "$dir/Modern Stunts/"
 		(cd "$dir/Modern Stunts" && mkdir -p "$@")
 		out=$(pwd)
 		rm -f stunts-macos.new.zip
@@ -54,7 +56,7 @@ for p in "${presets[@]}"; do
 	podman run --rm -v "$PWD":/work:Z -w /work/game "$IMAGE" \
 		sh -c "godot --headless --import >/dev/null 2>&1; godot --headless $cmd"
 	if [ -n "${RELEASE:-}" ]; then
-		cp THIRD-PARTY-NOTICES.txt "build/release/${p,,}/"
+		cp THIRD-PARTY-NOTICES.txt export/README.TXT "build/release/${p,,}/"
 		if [ "$p" = Linux ]; then appimage/build.sh; fi
 		if [ "$p" = macOS ] && [ -n "${MACOS_SIGNING:-}" ]; then sign_macos; fi
 		if [ "$p" = macOS ]; then pack_macos; else (cd "build/release/${p,,}" && mkdir -p "${FOLDERS[@]}"); fi

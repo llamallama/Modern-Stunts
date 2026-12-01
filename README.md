@@ -20,7 +20,7 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 ## Quick start
 
-Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add. The AppImage is one file, so make these folders beside it.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game and a `README.TXT` that explains them. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add. The AppImage is one file, so make these folders beside it.
 
 | System | File | Your folders | To run it |
 |---|---|---|---|
@@ -294,4 +294,4 @@ The sharper menu backgrounds, opponent portraits, and horizons come from [Chocol
 
 The music the game ships is by [Of Far Different Nature](https://fardifferent.carrd.co/) and [Matthew Pablo](http://www.matthewpablo.com), from [OpenGameArt.org](https://opengameart.org) under Creative Commons Attribution licenses. The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
 
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the executable.
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the game.
