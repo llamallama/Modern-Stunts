@@ -74,7 +74,8 @@ func _ready() -> void:
 	var dir := LaunchFlags.data_dir(flags)
 	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
 		var why := "Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR."
-		if OS.get_name() == "macOS":
+		var looked_beside := not flags.has("data-dir") and OS.get_environment("STUNTS_DIR") == ""
+		if OS.get_name() == "macOS" and looked_beside and not LaunchFlags.can_untranslocate():
 			why += " If it is there, move Modern Stunts.app out of its folder and back in Finder, then open it again."
 		_refuse_start(why)
 		return

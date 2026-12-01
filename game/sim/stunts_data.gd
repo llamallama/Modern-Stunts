@@ -42,7 +42,7 @@ static func parse_palette(bytes: PackedByteArray) -> PackedColorArray:
 	return pal
 
 
-## Extra car folders below the game folder: the project's cars/ in a debug
+## Extra car folders after the game folder: the project's cars/ in a debug
 ## build, then the cars packed into the game.
 static func custom_car_dirs() -> PackedStringArray:
 	var dirs := PackedStringArray(["res://cars"])
