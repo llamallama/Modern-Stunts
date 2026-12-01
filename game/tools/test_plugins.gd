@@ -816,8 +816,8 @@ func _check_files(info: PluginInfo) -> void:
 	DirAccess.open(zero_path.get_base_dir()).create_link("/dev/zero", zero_path)
 	var zero_size := files.read_bytes("zero.bin", data).size()
 	DirAccess.remove_absolute(zero_path)
-	_warnings.take()
-	_expect(zero_size == 0, "files reads a link to /dev/zero as its length, 0 bytes")
+	_expect(zero_size == 0 and _warnings.take().size() == 1,
+		"files refuses a link to /dev/zero, which is no regular file, with one warning")
 	var music := StuntsPlugin.FilesApi.MUSIC
 	got = [files.has("zz_none.ogg", music), files.load_sound("zz_none.ogg", music),
 		files.load_sound("../a.ogg", music), files.list("..", music).is_empty()]
