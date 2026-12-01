@@ -34,6 +34,7 @@ pack_macos() {
 		unzip -q stunts-macos.zip -d "$dir/Modern Stunts"
 		(cd "$dir/Modern Stunts" && mkdir -p "$@")
 		out=$(pwd)
+		rm -f stunts-macos.new.zip
 		(cd "$dir" && zip -qry "$out/stunts-macos.new.zip" "Modern Stunts")
 		mv "$out/stunts-macos.new.zip" "$out/stunts-macos.zip"' sh "${FOLDERS[@]}"
 }
