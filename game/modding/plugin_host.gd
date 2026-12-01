@@ -163,7 +163,7 @@ func _init(owner: Game, game_settings: GameSettings) -> void:
 
 ## The folders searched besides the game's own pack.
 static func search_dirs() -> PackedStringArray:
-	return PackedStringArray([OS.get_executable_path().get_base_dir().path_join("plugins"), "user://plugins"])
+	return PackedStringArray([LaunchFlags.content_dir("plugins")])
 
 
 ## Finds the game's own plugins, then those in `dirs` (folders, then archives);

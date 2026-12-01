@@ -6,7 +6,7 @@ side.
   runner.py calibrate                                   save the screen signatures (once, or after DOSBox changes)
   runner.py dosbox [--workers N] [--run NAME] [ID ...]  the scenarios (default: all) in the original
                                                         (--workers: default 8, at most LOAD_MAX below)
-  runner.py godot  [--workers N] [--run NAME] [ID ...]  the same in ours (GODOT_BUILD, default build/linux/stunts)
+  runner.py godot  [--workers N] [--run NAME] [ID ...]  the same in ours (GODOT_BUILD, default build/linux/modern-stunts)
 
 Needs Xvfb, xdotool, xwd, ImageMagick, the DOSBox Staging Flatpak (io.github.dosbox-staging) and the game
 folder (STUNTS_DIR, default ~/Downloads/stunts; never written: each scenario runs on a fresh copy).
@@ -42,7 +42,7 @@ GAME = os.environ.get("STUNTS_DIR", os.path.expanduser("~/Downloads/stunts"))
 SCRATCH = os.path.join(ROOT, "scratch", "editor_compare")
 SIG_DIR = os.path.join(SCRATCH, "signatures")
 TRACKS = os.path.join(SCRATCH, "tracks")
-GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "stunts"))
+GODOT_BUILD = os.environ.get("GODOT_BUILD", os.path.join(ROOT, "build", "linux", "modern-stunts"))
 
 # the limits come from tools/headroom.sh, the one rule for every tool
 _limits = subprocess.run(["bash", os.path.join(ROOT, "tools", "headroom.sh")], capture_output=True, text=True, check=True).stdout.split()

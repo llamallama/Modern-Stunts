@@ -17,7 +17,7 @@ game compiles a plugin's GDScript files when it loads them.
 In the folder that you launch the game from, make the folder `my_plugins/hello/`.
 
 Later, you can move the plugin to a folder that the game searches, such as `plugins/` beside the
-executable ([index.md](index.md#search-folders)).
+game ([index.md](index.md#search-folders)).
 
 ## 2. Write plugin.cfg
 
@@ -84,7 +84,7 @@ The hook only notifies, so nothing it does changes the race.
 1. Launch the game from a terminal. Set `--plugins-dir` to the folder that holds `hello/`:
 
 	```
-	./build/linux/stunts -- --data-dir=PATH --plugins-dir=my_plugins
+	./build/linux/modern-stunts -- --data-dir=PATH --plugins-dir=my_plugins
 	```
 
 	The log shows `[hello] loaded`, and a line that starts with `Plugins:` and names `Hello 1.0`.

@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 IMAGE=localhost/stunts-godot
+# the player's folders, shipped empty beside the game (README.md)
+FOLDERS=(stunts roms music/menus music/radio plugins)
 presets=("$@")
 [ ${#presets[@]} -eq 0 ] && presets=(Linux)
 
@@ -24,13 +26,25 @@ sign_macos() {
 		"$IMAGE" export/sign_macos.sh build/release/macos/stunts-macos.zip
 }
 
+# Godot's zip holds the bare .app; this puts it in Modern Stunts/ with FOLDERS
+pack_macos() {
+	podman run --rm -v "$PWD":/work:Z -w /work/build/release/macos "$IMAGE" sh -c '
+		set -eu
+		dir=$(mktemp -d)
+		unzip -q stunts-macos.zip -d "$dir/Modern Stunts"
+		(cd "$dir/Modern Stunts" && mkdir -p "$@")
+		rm stunts-macos.zip
+		zip_path=$(pwd)/stunts-macos.zip
+		cd "$dir" && zip -qry "$zip_path" "Modern Stunts"' sh "${FOLDERS[@]}"
+}
+
 for p in "${presets[@]}"; do
 	native/build.sh "${p,,}"
 	if [ -n "${RELEASE:-}" ]; then
 		case $p in
-			Windows) out=../build/release/windows/stunts.exe ;;
+			Windows) out=../build/release/windows/modern-stunts.exe ;;
 			macOS) out=../build/release/macos/stunts-macos.zip ;;
-			*) out=../build/release/linux/stunts ;;
+			*) out=../build/release/linux/modern-stunts ;;
 		esac
 		cmd="--export-release '$p' $out"
 	else
@@ -42,5 +56,6 @@ for p in "${presets[@]}"; do
 		cp THIRD-PARTY-NOTICES.txt "build/release/${p,,}/"
 		if [ "$p" = Linux ]; then appimage/build.sh; fi
 		if [ "$p" = macOS ] && [ -n "${MACOS_SIGNING:-}" ]; then sign_macos; fi
+		if [ "$p" = macOS ]; then pack_macos; else (cd "build/release/${p,,}" && mkdir -p "${FOLDERS[@]}"); fi
 	fi
 done

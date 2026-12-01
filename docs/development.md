@@ -8,16 +8,16 @@ You need podman. You don't need a local Godot install.
 
 | Command | What it makes |
 |---|---|
-| `./build.sh Linux` | A debug export, `build/linux/stunts`, with the native library |
-| `./build.sh Windows` | A debug export, `build/windows/stunts.exe`, with the native library |
+| `./build.sh Linux` | A debug export, `build/linux/modern-stunts`, with the native library |
+| `./build.sh Windows` | A debug export, `build/windows/modern-stunts.exe`, with the native library |
 | `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs on macOS 26 or later |
 | `./build.sh` | The same as `./build.sh Linux` |
-| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/stunts`, and the same game as `build/release/Modern-Stunts-x86_64.AppImage` |
+| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/modern-stunts`, and the same game as `build/release/Modern-Stunts-x86_64.AppImage` |
 | `native/build.sh [linux\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 
 The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
 
-A debug export has the debug keys and flags. A release export leaves them out.
+A debug export has the debug keys and flags. A release export leaves them out. A debug export without `stunts/`, `roms/`, `music/` or `plugins/` beside it reads the project root's, and it always loads the project root's `cars/`.
 
 Every export runs Godot's official editor and templates in the `localhost/stunts-godot` image. `build.sh` builds it from `export/Containerfile`.
 
@@ -29,10 +29,10 @@ The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh
 |---|---|
 | `Modern-Stunts-x86_64.AppImage` | The Linux game in one file |
 | `stunts-linux.tar.gz` | The Linux export in a `Modern Stunts/` folder |
-| `stunts-macos.zip` | `Modern Stunts.app` |
+| `stunts-macos.zip` | `Modern Stunts.app` in a `Modern Stunts/` folder |
 | `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |
 
-The workflow runs on demand and on each `v*` tag. The macOS job signs and notarizes the app with the repository's secrets `MACOS_P12`, `MACOS_P12_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
+Each `Modern Stunts/` folder also holds the player's folders, empty: `stunts`, `roms`, `music/menus`, `music/radio` and `plugins`. The workflow runs on demand and on each `v*` tag. The macOS job signs and notarizes the app with the repository's secrets `MACOS_P12`, `MACOS_P12_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
 
 ## Debugging in debug builds
 

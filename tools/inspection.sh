@@ -5,7 +5,7 @@ set -u
 cd "$(dirname "$0")/.."
 DATA="${STUNTS_DIR:-$HOME/Downloads/stunts}"
 OUT=${INSPECTION_OUT:-scratch/inspection}
-BIN=${INSPECTION_BIN:-./build/linux/stunts}  # another build, for before/after comparisons
+BIN=${INSPECTION_BIN:-./build/linux/modern-stunts}  # another build, for before/after comparisons
 mkdir -p "$OUT"
 # Default: COUNT (20) cars with every type (packed, game 3SH, cars/ 3SH, all
 # H3D), the rest random; ALL=1 every car

@@ -20,14 +20,14 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 ## Quick start
 
-Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). Put the files from your own copy of Stunts 1.1 in a `stunts` folder, and your MT-32 ROMs in a `roms` folder for MT-32 sound.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add. The AppImage is one file, so make these folders beside it.
 
-| System | File | Put `stunts` and `roms` | To run it |
+| System | File | Your folders | To run it |
 |---|---|---|---|
-| Linux | `Modern-Stunts-x86_64.AppImage` | beside the `.AppImage` file | Make the file executable and open it. |
-| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `stunts` in the `Modern Stunts` folder. |
-| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. |
-| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+| Linux | `Modern-Stunts-x86_64.AppImage` | make them beside the `.AppImage` file | Make the file executable and open it. |
+| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | in the `Modern Stunts` folder | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
+| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
 
 ## Accuracy
 
@@ -85,7 +85,7 @@ The game keeps these settings between launches, in `settings.cfg` in the [user f
 
 ### Custom cars
 
-The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root. Two custom cars come with the game: the Chevrolet S10 Blazer and the Grand Am. A car in the game folder or in `cars/` replaces a packed-in car with the same ID.
+The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. Put them in the `stunts` folder. Two custom cars come with the game: the Chevrolet S10 Blazer and the Grand Am. A car in the `stunts` folder replaces a packed-in car with the same ID.
 
 ### Plugins
 
@@ -195,9 +195,9 @@ Download the file for your system from the [releases page](https://github.com/ll
 | System | File | To run it |
 |---|---|---|
 | Linux | `Modern-Stunts-x86_64.AppImage` | Make the file executable and open it. |
-| Linux | `stunts-linux.tar.gz` | Extract it and run `stunts` in the `Modern Stunts` folder. |
-| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app`. |
-| Windows | `stunts-windows.zip` | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+| Linux | `stunts-linux.tar.gz` | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
+| Windows | `stunts-windows.zip` | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
 
 To build the game yourself, follow [docs/development.md](docs/development.md).
 
@@ -221,13 +221,13 @@ The MT-32 ROMs can be whole files or one file per chip. The game reads every `.r
 
 ### Game files
 
-Put the original's files in `stunts/` beside the executable, and launch it. To use another folder, name it:
+Put the original's files in `stunts/` beside the game, and launch it. To use another folder, name it:
 
 ```sh
-./build/linux/stunts -- --data-dir=/path/to/stunts
+./build/linux/modern-stunts -- --data-dir=/path/to/stunts
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for its folders beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
 
 ### Native library
 
@@ -235,14 +235,14 @@ Keep the native library beside the executable. It is the `.so` file on Linux and
 
 ### macOS
 
-Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. Apple has notarized the app, so macOS opens it without a warning.
+Unzip `stunts-macos.zip` to get the `Modern Stunts` folder with the app. It needs macOS 26 or later. Apple has notarized the app, so macOS opens it without a warning.
 
 ### MT-32
 
-Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder beside the game, next to `stunts/`.
 
 <details>
-<summary>User folder and plugin folders</summary>
+<summary>User folder and plugin folder</summary>
 
 ### User folder
 
@@ -254,9 +254,9 @@ The game keeps its settings, logs, and plugin data in a user folder:
 | macOS | `~/Library/Application Support/Modern Stunts/` |
 | Windows | `%APPDATA%\Modern Stunts\` |
 
-### Plugin folders
+### Plugin folder
 
-Plugins go in `plugins/` in the user folder. With the Linux `.tar.gz` and on Windows, `plugins/` in the `Modern Stunts` folder works too. The AppImage and the macOS app don't look beside themselves, so use the user folder with them. A plugin from these folders starts switched off.
+Plugins go in `plugins/` beside the game, next to `stunts/`. A plugin from that folder starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
 

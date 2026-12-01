@@ -31,13 +31,19 @@ static func app_dir() -> String:
 
 
 ## The player's folder `name` beside the game; in a debug build, when that is
-## missing, the project root's (above build/<platform>/, or res://.. in editor).
+## missing, the project root's.
 static func content_dir(name: String) -> String:
 	var beside := app_dir().path_join(name)
 	if not Debug.ENABLED or DirAccess.dir_exists_absolute(beside):
 		return beside
+	return project_root().path_join(name)
+
+
+## The source tree's root, for debug builds: two folders above build/<platform>/,
+## or res://.. in the editor.
+static func project_root() -> String:
 	var root := "res://.." if OS.has_feature("editor") else app_dir().path_join("../..")
-	return ProjectSettings.globalize_path(root).path_join(name).simplify_path()
+	return ProjectSettings.globalize_path(root).simplify_path()
 
 
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
@@ -46,7 +52,7 @@ static func data_dir(flags: Dictionary) -> String:
 	var dir := str(flags.get("data-dir", ""))
 	if dir.is_empty():
 		dir = OS.get_environment("STUNTS_DIR")
-	return app_dir().path_join("stunts") if dir.is_empty() else dir
+	return content_dir("stunts") if dir.is_empty() else dir
 
 
 ## Every flag as given, true without a value; PATH_FLAGS' values absolute.

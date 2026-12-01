@@ -1,7 +1,7 @@
 class_name StuntsData
 extends RefCounted
 ## The original game's shapes, palette and cars. In the game GameFiles layers
-## cars/ and plugins into the game folder; tools search cars/ directly.
+## the extra car folders and plugins into the game folder; tools search them.
 
 var shapes := {}  # four-character name -> StuntsShape
 var palette := PackedColorArray()
@@ -42,15 +42,12 @@ static func parse_palette(bytes: PackedByteArray) -> PackedColorArray:
 	return pal
 
 
-## Extra car folders: `cars/` beside the executable and in the project root
-## (two levels above build/<platform>/, or res://.. in the editor), then
-## the cars packed into the game.
+## Extra car folders below the game folder: the project's cars/ in a debug
+## build, then the cars packed into the game.
 static func custom_car_dirs() -> PackedStringArray:
-	var base := OS.get_executable_path().get_base_dir()
-	var dirs := PackedStringArray([base.path_join("cars"), base.path_join("../../cars").simplify_path()])
-	if OS.has_feature("editor"):
-		dirs.append(ProjectSettings.globalize_path("res://../cars"))
-	dirs.append("res://cars")
+	var dirs := PackedStringArray(["res://cars"])
+	if Debug.ENABLED:
+		dirs.insert(0, LaunchFlags.project_root().path_join("cars"))
 	return dirs
 
 

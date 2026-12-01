@@ -671,14 +671,10 @@ body:has(#mods:target) {
     padding-bottom: 0.4rem;
   }
 
-  .systems td:nth-child(2)::before,
-  .systems td:nth-child(3)::before {
+  .systems td:nth-child(2)::before {
+    content: "Your folders";
     display: block;
     font-family: var(--font-game);
-  }
-
-  .systems td:nth-child(2)::before {
-    content: "stunts and roms folders go";
   }
 
   /* Each plugin's name and high scores on one line, what it does below. */
