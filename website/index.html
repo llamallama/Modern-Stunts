@@ -7,7 +7,6 @@
   <meta name="description" content="Stunts is back, with split-screen multiplayer, controller support, analog steering and mods.">
   <link rel="stylesheet" href="style.css">
   <script src="play.js" defer></script>
-  <script src="copy.js" defer></script>
 </head>
 <body>
   <div class="window">
@@ -100,62 +99,6 @@
             </div>
             <div><dt>jukebox/menus</dt><dd>your MP3 or Ogg files named <code>title</code>, <code>menu</code>, <code>victory</code> or <code>gameover</code>, each in place of that menu song</dd></div>
             <div><dt>jukebox/radio</dt><dd>your MP3 and Ogg files, played as a radio in races</dd></div>
-          </dl>
-          <h3 class="divided">Install with a command</h3>
-          <p class="first-launch">
-            Apple and Microsoft haven't signed the game yet, so macOS and Windows
-            warn you the first time it runs. These commands download it, trust this
-            one game and start it. Your computer's protection stays on for
-            everything else.
-          </p>
-          <dl class="credits">
-            <div>
-              <dt>Linux</dt>
-              <dd>
-                In a terminal:
-                <div class="command">
-                  <pre><code>
-                    <span>curl -fL --create-dirs -o "$HOME/Games/Modern Stunts/Modern-Stunts-x86_64.AppImage" https://github.com/llamallama/Modern-Stunts/releases/latest/download/Modern-Stunts-x86_64.AppImage</span>
-                    <span>chmod +x "$HOME/Games/Modern Stunts/Modern-Stunts-x86_64.AppImage"</span>
-                    <span>"$HOME/Games/Modern Stunts/Modern-Stunts-x86_64.AppImage"</span>
-                  </code></pre>
-                  <button class="command__copy" type="button" aria-label="Copy the Linux commands" hidden>Copy</button>
-                </div>
-                Your <code>stunts</code> and <code>roms</code> folders go in <code>~/Games/Modern Stunts</code>.
-              </dd>
-            </div>
-            <div>
-              <dt>macOS</dt>
-              <dd>
-                In Terminal:
-                <div class="command">
-                  <pre><code>
-                    <span>curl -fL -o /tmp/stunts-macos.zip https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip</span>
-                    <span>ditto -x -k /tmp/stunts-macos.zip "$HOME/Games/Modern Stunts"</span>
-                    <span>open "$HOME/Games/Modern Stunts/Modern Stunts.app"</span>
-                  </code></pre>
-                  <button class="command__copy" type="button" aria-label="Copy the macOS commands" hidden>Copy</button>
-                </div>
-                Your <code>stunts</code> and <code>roms</code> folders go in <code>~/Games/Modern Stunts</code>.
-              </dd>
-            </div>
-            <div>
-              <dt>Windows</dt>
-              <dd>
-                In PowerShell:
-                <div class="command">
-                  <pre><code>
-                    <span>$zip = "$env:USERPROFILE\Downloads\stunts-windows.zip"</span>
-                    <span>curl.exe -fL -o $zip https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip</span>
-                    <span>Expand-Archive $zip -DestinationPath "$env:USERPROFILE\Games" -Force</span>
-                    <span>Get-ChildItem -Recurse "$env:USERPROFILE\Games\Modern Stunts" | Unblock-File</span>
-                    <span>&amp; "$env:USERPROFILE\Games\Modern Stunts\stunts.exe"</span>
-                  </code></pre>
-                  <button class="command__copy" type="button" aria-label="Copy the Windows commands" hidden>Copy</button>
-                </div>
-                Your <code>stunts</code> and <code>roms</code> folders go in <code>%USERPROFILE%\Games\Modern Stunts</code>.
-              </dd>
-            </div>
           </dl>
         </div>
       </section>
