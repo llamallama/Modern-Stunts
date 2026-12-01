@@ -23,6 +23,9 @@
   --stripe-gold: #b8963e;
   --font-title: "Saira", system-ui, sans-serif;
   --font-game: "IBM VGA", monospace;
+  --font-code: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --text-size: 1.15rem;
+  --label-size: 1.5rem;
   --buttons-width: 13rem;
   --box-height: 17rem;
   /* Every height but the picture's is fixed, so the picture's is known. */
@@ -53,6 +56,12 @@
   box-sizing: border-box;
 }
 
+/* The body's stripes tile from this box, so it covers the window even on a
+   short page; shorter, the tile would repeat and break the stripes. */
+html {
+  min-height: 100%;
+}
+
 /* The page is exactly one screen tall, and the picture takes whatever height
    the rest leaves. */
 body {
@@ -65,7 +74,7 @@ body {
   background: repeating-linear-gradient(45deg, var(--carbon) 0 4px, var(--carbon-weave) 4px 8px);
   color: var(--panel-text);
   font-family: var(--font-game);
-  font-size: 1.5rem;
+  font-size: var(--label-size);
   line-height: 1.4;
 }
 
@@ -114,7 +123,13 @@ p {
 }
 
 code {
-  font-family: inherit;
+  font-family: var(--font-code);
+  font-size: 0.95em;
+}
+
+/* A name inside a label stays in the label's type. */
+th code {
+  font: inherit;
 }
 
 /* Title, one line above the window */
@@ -424,12 +439,17 @@ code {
   padding-left: 1.25rem;
 }
 
-/* Download's long paths and notes in modern type, the labels in the game's. */
-#download .systems td + td,
-#download .contents div,
-.signing-note {
+/* Running text in modern type; headings, labels and buttons in the game's. */
+.screen__box p,
+.news li,
+.systems td + td,
+.contents dd,
+.signing-note,
+.plugin-list td,
+.credits dd {
   font-family: var(--font-title);
-  font-size: 1.15rem;
+  font-size: var(--text-size);
+  line-height: 1.4;
 }
 
 /* A yellow-edged dark panel, so the Windows warning stands out. */
@@ -444,14 +464,14 @@ code {
   display: block;
   color: var(--yellow);
   font-family: var(--font-game);
+  font-size: var(--label-size);
   font-weight: normal;
 }
 
-#download .systems td + td code,
-#download .contents dt,
-#download .contents dd code {
-  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
-  font-size: 0.95em;
+/* Folder names are literal names, so they use the code font. */
+.contents dt {
+  font-family: var(--font-code);
+  font-size: var(--text-size);
 }
 
 /* Download and Credits are text only: they grow past the window's height,
@@ -475,6 +495,44 @@ body:has(#download:target, #compete:target, #credits:target) {
   grid-row: 1;
 }
 
+/* Mods: each plugin's name in the game's lettering, its text in modern type. */
+.plugin-list {
+  width: 100%;
+  margin: 0 0 1rem;
+  border-collapse: collapse;
+}
+
+.plugin-list th,
+.plugin-list td {
+  padding: 0.65rem 1.5rem 0.65rem 0;
+  border-top: 1px solid var(--panel-light);
+  font-weight: normal;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.plugin-list thead th {
+  border-top: 0;
+}
+
+.plugin-list tbody th {
+  white-space: nowrap;
+}
+
+.plugin-list :is(th, td):last-child {
+  white-space: nowrap;
+}
+
+/* Mods: the picture as tall as on other screens, and a box below it that
+   grows with the plugin table, so the page scrolls. */
+body:has(#mods:target) {
+  height: auto;
+}
+
+.game:has(#mods:target) {
+  grid-template-rows: var(--picture-height) auto;
+}
+
 /* Credits: each name in the game's lettering beside its text in modern type. */
 .credits {
   margin: 0;
@@ -490,27 +548,16 @@ body:has(#download:target, #compete:target, #credits:target) {
 
 .credits dd {
   margin: 0;
-  font-family: var(--font-title);
-  font-size: 1.05rem;
-  line-height: 1.35;
 }
 
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
-  #download .systems td + td,
-  #download .contents div,
-  .signing-note {
-    font-size: 1rem;
-  }
-
   :root {
+    --text-size: 1rem;
+    --label-size: 1rem;
     --buttons-width: 10rem;
     --box-height: 14rem;
     --title-height: 3.5rem;
-  }
-
-  body {
-    font-size: 1rem;
   }
 
   /* Three times the font's size keeps the logo's pixels square. */
@@ -531,10 +578,14 @@ body:has(#download:target, #compete:target, #credits:target) {
 /* Phones: the page scrolls, and each screen stacks its picture, its text box,
    then the buttons in two columns. The game's 16 px text keeps lines long. */
 @media (max-width: 45rem) {
+  :root {
+    --text-size: 1rem;
+    --label-size: 1rem;
+  }
+
   body {
     height: auto;
     padding: 0.75rem;
-    font-size: 1rem;
   }
 
   .title {
@@ -630,15 +681,35 @@ body:has(#download:target, #compete:target, #credits:target) {
     content: "stunts and roms folders go";
   }
 
-  .systems td:nth-child(3)::before {
-    content: "jukebox folder is at";
+  /* Each plugin's name and high scores on one line, what it does below. */
+  .plugin-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  #download .systems td + td,
-  #download .contents div,
-  .signing-note,
-  .credits dd {
-    font-size: 1rem;
+  .plugin-list tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0.25rem;
+    padding: 0.65rem 0;
+    border-top: 1px solid var(--panel-light);
+  }
+
+  .plugin-list tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .plugin-list td:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .systems td:nth-child(3)::before {
+    content: "jukebox folder is at";
   }
 
   .contents div,
