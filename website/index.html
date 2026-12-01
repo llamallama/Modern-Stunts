@@ -110,14 +110,42 @@
       </section>
 
       <section class="screen" id="mods" aria-labelledby="mods-title">
-        <img class="screen__picture screen__picture--options" src="shots/plugins-page.webp" width="940" height="850"
-             alt="The Plugins page listing ten plugins, all on.">
+        <img class="screen__picture screen__picture--options" src="shots/plugins-page.webp" width="1040" height="924"
+             alt="The Plugins page, with Analog controls, Boost, Respawn and Split screen off and the other plugins on.">
         <div class="screen__box">
           <h2 id="mods-title">Mod anything</h2>
           <p>
             Faster cars. Grippier tyres. New track pieces. Plugins are plain
             GDScript, and eleven ship with the game.
           </p>
+          <p>
+            Four of them change the race, so the game saves no high score while
+            one is on. Those four start off. The <b>Plugins</b> page under
+            <b>Options</b> switches them on. The other seven change only what you
+            see and hear. They start on.
+          </p>
+          <table class="plugin-list">
+            <thead>
+              <tr>
+                <th scope="col">Plugin</th>
+                <th scope="col">What it does</th>
+                <th scope="col">High scores</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Analog controls</th><td>A controller's stick steers, and its triggers press the pedals part of the way.</td><td>Not saved</td></tr>
+              <tr><th scope="row">Boost</th><td>Loops, corkscrews, pipes and big air fill a boost meter to spend.</td><td>Not saved</td></tr>
+              <tr><th scope="row">Respawn</th><td>Puts a lost or crashed car back on the road.</td><td>Not saved</td></tr>
+              <tr><th scope="row">Split screen</th><td>A second player drives the opponent's car on half the screen.</td><td>Not saved</td></tr>
+              <tr><th scope="row">Shadows</th><td>The sun casts shadows on the track, the cars and the grass.</td><td>Saved</td></tr>
+              <tr><th scope="row">Chase cameras</th><td>Two cameras, Near and Medium, trail behind your car.</td><td>Saved</td></tr>
+              <tr><th scope="row">Wide dashboard</th><td>Fills the window's sides beside the cockpit dashboard.</td><td>Saved</td></tr>
+              <tr><th scope="row">Minimap</th><td>Shows a small map of the track, both cars and the next tile to reach.</td><td>Saved</td></tr>
+              <tr><th scope="row">Path indicator</th><td>After a spin, a crash or a wrong turn, the next road tile glows.</td><td>Saved</td></tr>
+              <tr><th scope="row">Jukebox</th><td>Plays new music in the menus and a radio of your own songs in races.</td><td>Saved</td></tr>
+              <tr><th scope="row">Quiet intro</th><td>Takes the high whine out of the title song on the MT-32.</td><td>Saved</td></tr>
+            </tbody>
+          </table>
           <p>
             <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/getting-started.md">Write your first plugin</a> ·
             <a href="https://github.com/llamallama/Modern-Stunts/blob/main/docs/plugins/index.md">Plugin guide</a>
@@ -159,18 +187,11 @@
               </dd>
             </div>
             <div>
-              <dt>Turn off</dt>
+              <dt>Scores</dt>
               <dd>
-                Analog controls, Boost, Respawn and Split screen. These plugins change
-                the race, so the game saves no high score while one is on. A track with
-                plugin pieces saves none either.
-              </dd>
-            </div>
-            <div>
-              <dt>Keep on</dt>
-              <dd>
-                Shadows, Chase cameras, Wide dashboard, Minimap, Path indicator, Jukebox
-                and Quiet intro. These plugins change only what you see and hear.
+                The game saves no high score while a plugin that changes the race
+                is on. It saves none on a track with plugin pieces either.
+                <a href="#mods">Mods</a> lists which plugins change the race.
               </dd>
             </div>
           </dl>
