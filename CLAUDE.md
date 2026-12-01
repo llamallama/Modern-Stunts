@@ -19,7 +19,7 @@ Faithful reimplementation of Stunts in Godot 4.7, loading the original's files f
 
 ## Commands
 - `./build.sh Linux` (podman, no local Godot): a debug export, with `Debug.ENABLED`; `RELEASE=1` makes a release one in `build/release/`; `native/build.sh [linux|windows|macos]` builds `game/bin/` (sound with its C++ interpreter, `NativeTrack`); `./build.sh macOS` exports `build/macos/stunts.zip` (Zig for the library). Godot runs in `localhost/stunts-godot`, which the scripts build from `export/Containerfile` with the official editor and templates.
-- `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux, macOS and Windows release exports; a tag also publishes them as a GitHub release, a prerelease when the tag has a hyphen.
+- `.github/workflows/release.yml`: on a `v*` tag or on demand, the Linux, macOS and Windows release exports; a tag also publishes them as a GitHub release, a prerelease when the tag has a hyphen. The macOS job signs and notarizes the app (`MACOS_SIGNING`, `export/sign_macos.sh`) with the repository's Apple secrets.
 - `.github/workflows/pages.yml`: on a push to main that changes `website/`, or on demand, publishes `website/` to GitHub Pages at modernstunts.com. The site is HTML and CSS; its only scripts are `website/play.js` (the reel's play button) and `website/copy.js` (the install commands' Copy buttons).
 - `./build/linux/stunts -- --data-dir=PATH`; flags in `docs/flags.md`.
 - Headless, after `podman build -t localhost/stunts-godot export`: `podman run --rm -e STUNTS_DIR=/data/ -v PATH:/data:Z -v "$PWD":/work:Z -w /work/game localhost/stunts-godot godot --headless --script res://tools/NAME.gd`.

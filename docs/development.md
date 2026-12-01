@@ -21,7 +21,7 @@ A debug export has the debug keys and flags. A release export leaves them out.
 
 Every export runs Godot's official editor and templates in the `localhost/stunts-godot` image. `build.sh` builds it from `export/Containerfile`.
 
-The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc but does not notarize it.
+The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc. With `MACOS_SIGNING` set to a folder that holds the Developer ID certificate and the App Store Connect key, a release build also signs and notarizes it ([tools.md](tools.md#buildsh)).
 
 The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS, and Windows, one job each. It keeps four files:
 
@@ -32,7 +32,7 @@ The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh
 | `stunts-macos.zip` | `Modern Stunts.app` |
 | `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |
 
-The workflow runs on demand and on each `v*` tag. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
+The workflow runs on demand and on each `v*` tag. The macOS job signs and notarizes the app with the repository's secrets `MACOS_P12`, `MACOS_P12_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
 
 ## Debugging in debug builds
 

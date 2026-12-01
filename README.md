@@ -26,7 +26,7 @@ Download the file for your system from the [releases page](https://github.com/ll
 |---|---|---|---|
 | Linux | `Modern-Stunts-x86_64.AppImage` | beside the `.AppImage` file | Make the file executable and open it. |
 | Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `stunts` in the `Modern Stunts` folder. |
-| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. The first time, allow it in System Settings, then Privacy & Security, with Open Anyway. |
+| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. |
 | Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
 
 ## Accuracy
@@ -235,7 +235,7 @@ Keep the native library beside the executable. It is the `.so` file on Linux and
 
 ### macOS
 
-Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. The app is not notarized, so macOS blocks its first launch. To allow it, open System Settings, then Privacy & Security, and choose Open Anyway.
+Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. Apple has notarized the app, so macOS opens it without a warning.
 
 ### MT-32
 
