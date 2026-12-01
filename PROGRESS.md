@@ -86,7 +86,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Scripted and headless launches: default settings in memory and no plugins, unless the launch names them
 - Plugins
   - Plugin host, API version 1: a manifest and an entry script per plugin, named features, mistakes warned about at load
-  - Found in the game's pack, in plugins/ beside the executable and in user://plugins/ (or a folder named at launch): folders, .pck, and .zip
+  - Found in the game's pack and in plugins/ beside the game (or a folder named at launch): folders, .pck, and .zip
   - Load order by each plugin's dependencies and its after and before lists; broken, duplicate, or incompatible plugins skipped with a warning
   - Hooks on game events, services between plugins, a data folder per plugin, file loaders; a plugin can take itself out
   - Plugins page from the Options menu: each plugin switched on or off live and saved; one with settings asks Switch, Settings, or Back

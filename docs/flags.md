@@ -1,6 +1,6 @@
 # Command-line flags
 
-Flags go after `--`, as `stunts -- --name=value`. A flag given as `--name` alone is true. `LaunchFlags.read` reads them for both kinds of launch. `game/main.gd` decides from them whether to go to the title or straight to a race. `LaunchFlags.parse` gives that race its flags.
+Flags go after `--`, as `modern-stunts -- --name=value`. A flag given as `--name` alone is true. `LaunchFlags.read` reads them for both kinds of launch. `game/main.gd` decides from them whether to go to the title or straight to a race. `LaunchFlags.parse` gives that race its flags.
 
 ## Title or direct race
 
@@ -161,7 +161,7 @@ It reads these environment variables:
 Godot's Movie Maker records a `--record` file as a video:
 
 ```sh
-stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
+modern-stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
 ```
 
 The video has 3 frames per tick, and the file is large. Delete it after you cut the frames you need.
