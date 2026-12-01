@@ -198,19 +198,16 @@ func _read(call_name: String, name: String, where: int, limit := 0) -> Variant:
 	var file := _existing(call_name, name, where)
 	if file == "":
 		return null
-	if limit > 0 and _length(file) > limit:
-		_refuse(call_name, "%s is over %d MB" % [name, limit >> 20])
-		return null
-	var bytes := FileAccess.get_file_as_bytes(file)
-	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null:
 		_refuse(call_name, "cannot read %s (error %d)" % [name, FileAccess.get_open_error()])
 		return null
-	return bytes
-
-
-static func _length(file: String) -> int:
-	var f := FileAccess.open(file, FileAccess.READ)
-	return f.get_length() if f != null else 0
+	# one open, read to its measured length: a device or a growing file stays capped
+	var length := f.get_length()
+	if limit > 0 and length > limit:
+		_refuse(call_name, "%s is over %d MB" % [name, limit >> 20])
+		return null
+	return f.get_buffer(length)
 
 
 func _image(call_name: String, name: String, where: int) -> Image:

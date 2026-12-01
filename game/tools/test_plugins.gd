@@ -808,9 +808,16 @@ func _check_files(info: PluginInfo) -> void:
 	big.seek(StuntsPlugin.FilesApi.MAX_SOUND_BYTES)
 	big.store_8(0)
 	big.close()
-	_expect(files.load_sound("big.ogg", data) == null and _warnings.take().size() == 1,
-		"files refuses a sound over MAX_SOUND_BYTES with one warning")
+	var big_sound := files.load_sound("big.ogg", data)
 	DirAccess.remove_absolute(big_path)
+	_expect(big_sound == null and _warnings.take().size() == 1,
+		"files refuses a sound over MAX_SOUND_BYTES with one warning")
+	var zero_path := _host.data_dir(TEST_ID, false).path_join("zero.bin")
+	DirAccess.open(zero_path.get_base_dir()).create_link("/dev/zero", zero_path)
+	var zero_size := files.read_bytes("zero.bin", data).size()
+	DirAccess.remove_absolute(zero_path)
+	_warnings.take()
+	_expect(zero_size == 0, "files reads a link to /dev/zero as its length, 0 bytes")
 	var music := StuntsPlugin.FilesApi.MUSIC
 	got = [files.has("zz_none.ogg", music), files.load_sound("zz_none.ogg", music),
 		files.load_sound("../a.ogg", music), files.list("..", music).is_empty()]
