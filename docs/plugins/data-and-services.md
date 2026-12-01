@@ -30,7 +30,7 @@ Each read call takes `where`. It is one of three places:
 |---|---|
 | `FilesApi.OWN` (the default) | The plugin's own folder, read-only |
 | `FilesApi.DATA` | The plugin's data folder ([below](#the-plugins-data-folder)) |
-| `FilesApi.MUSIC` | The player's `music/` folder beside the game, read-only (feature `music_folder`) |
+| `FilesApi.MUSIC` | The player's `music/` folder beside the game, read-only, for `has`, `list` and `load_sound` only (feature `music_folder`) |
 
 ### Read calls
 

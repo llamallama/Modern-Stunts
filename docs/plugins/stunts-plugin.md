@@ -128,7 +128,7 @@ The entry object's `files`: the plugin's own folder and the player's music/ fold
 
 `enum { OWN, DATA, MUSIC }`
 
-Where a call looks: the plugin's own folder, its data folder, or music/.
+Where a call looks: the plugin's own folder, its data folder, or music/. Only has, list and load_sound take MUSIC; the other calls refuse it.
 
 ### has
 

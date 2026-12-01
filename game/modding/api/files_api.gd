@@ -3,7 +3,10 @@ extends "api_group.gd"
 ## folder, read-only, and its data folder, which switch-off keeps.
 
 ## Where a call looks: the plugin's own folder, its data folder, or music/.
+## Only has, list and load_sound take MUSIC; the other calls refuse it.
 enum { OWN, DATA, MUSIC }
+
+const _MUSIC_CALLS := ["has", "list", "load_sound"]
 
 
 func _init(record: PluginRecord) -> void:
@@ -155,6 +158,9 @@ func _path(call_name: String, name: String, where: int, folder := false) -> Stri
 			var dir := _record.host.data_dir(_id(), false)
 			return dir.path_join(name) if dir != "" else ""
 		MUSIC:
+			if not call_name in _MUSIC_CALLS:
+				_refuse(call_name, "MUSIC holds sounds for has, list and load_sound")
+				return ""
 			return LaunchFlags.content_dir("music").path_join(name)
 	_refuse(call_name, "where is OWN, DATA or MUSIC, not %d" % where)
 	return ""

@@ -804,10 +804,14 @@ func _check_files(info: PluginInfo) -> void:
 	_expect(refused == bad.size() and warned == bad.size(),
 		"files refuses bad names, one warning each: %d and %d of %d" % [refused, warned, bad.size()])
 	var music := StuntsPlugin.FilesApi.MUSIC
-	got = [files.has("zz_none.ogg", music), files.read_bytes("zz_none.ogg", music).is_empty(),
+	got = [files.has("zz_none.ogg", music), files.load_sound("zz_none.ogg", music),
 		files.load_sound("../a.ogg", music), files.list("..", music).is_empty()]
-	_expect(got == [false, true, null, true] and _warnings.take().size() == 3,
+	_expect(got == [false, null, null, true] and _warnings.take().size() == 3,
 		"files reads the music folder by name and refuses as elsewhere %s" % [got])
+	got = [files.read_bytes("a.ogg", music).is_empty(), files.read_text("a.ogg", music),
+		files.load_image("a.png", music), files.load_sprite("a.png", music), files.load_scene("a.glb", music)]
+	_expect(got == [true, "", null, null, null] and _warnings.take().size() == got.size(),
+		"files refuses MUSIC for every call but has, list and load_sound %s" % [got])
 	got = [files.read_bytes("none.txt").is_empty(), files.load_image("a.txt"), files.load_script("a.txt"),
 		files.list("..").is_empty()]
 	_expect(got == [true, null, null, true] and _warnings.take().size() == 4,
