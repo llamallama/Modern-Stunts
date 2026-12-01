@@ -130,12 +130,12 @@ Quiet intro silences the stuck high note in the title song on the MT-32.
 
 ### Jukebox
 
-Jukebox plays new menu songs and a radio in races. It comes with its own songs, and your MP3 and Ogg files replace them. Yours go in two folders in `plugin_data/jukebox/` in the game's user folder:
+Jukebox plays new menu songs and a radio in races. It comes with its own songs, and your MP3 and Ogg files replace them. Yours go in two folders in a `music` folder beside the game, next to `stunts`:
 
 | Folder | What it holds |
 |---|---|
-| `menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
-| `radio/` | Songs for races, played in name order or shuffled. |
+| `music/menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
+| `music/radio/` | Songs for races, played in name order or shuffled. |
 
 A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, the radio plays the jukebox's own songs. Each race loops one song until you press N or B.
 

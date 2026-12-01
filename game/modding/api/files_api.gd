@@ -1,9 +1,9 @@
 extends "api_group.gd"
-## The entry object's `files`: the plugin's own folder, read-only, and its
-## data folder, user://plugin_data/<id>/, which switch-off keeps.
+## The entry object's `files`: the plugin's own folder and the player's music/
+## folder, read-only, and its data folder, which switch-off keeps.
 
-## Where a call looks: the plugin's own folder or its data folder.
-enum { OWN, DATA }
+## Where a call looks: the plugin's own folder, its data folder, or music/.
+enum { OWN, DATA, MUSIC }
 
 
 func _init(record: PluginRecord) -> void:
@@ -154,7 +154,9 @@ func _path(call_name: String, name: String, where: int, folder := false) -> Stri
 		DATA:
 			var dir := _record.host.data_dir(_id(), false)
 			return dir.path_join(name) if dir != "" else ""
-	_refuse(call_name, "where is OWN or DATA, not %d" % where)
+		MUSIC:
+			return LaunchFlags.content_dir("music").path_join(name)
+	_refuse(call_name, "where is OWN, DATA or MUSIC, not %d" % where)
 	return ""
 
 

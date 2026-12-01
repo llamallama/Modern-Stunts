@@ -1,6 +1,6 @@
 extends StuntsPlugin
 ## Jukebox plugin: MP3 and Ogg files in menus/ replace the menu songs by name;
-## radio/, else samples/, plays one looped track a race. Data folder first.
+## radio/, else samples/, plays one looped track a race. music/ comes first.
 
 ## The menu song's part -> the file name that replaces it.
 const MENU_FILES := {"TITL": "title", "SLCT": "menu", "VICT": "victory", "OVER": "gameover"}
@@ -25,10 +25,6 @@ var _song_ours := false
 
 
 func _plugin_loaded() -> void:
-	for sub in ["menus", "radio"]:
-		if not files.make_folder(sub):
-			fail("there is no data folder for the music")
-			return
 	for action_id: String in ACTIONS:
 		if not input.add_action(action_id, ACTIONS[action_id]):
 			fail("the action %s is taken" % action_id)
@@ -39,7 +35,7 @@ func _menu_song(song: Dictionary) -> Dictionary:
 	_stop_radio()
 	var base := str(MENU_FILES.get(str(song["part"]), ""))
 	var stream: AudioStream = null
-	for where: int in [FilesApi.DATA, FilesApi.OWN]:
+	for where: int in [FilesApi.MUSIC, FilesApi.OWN]:
 		var file := _menu_file(base, where)
 		stream = files.load_sound(file, where) if file != "" else null
 		if stream != null:
@@ -162,12 +158,12 @@ func _menu_file(base: String, where: int) -> String:
 	return ""
 
 
-## The radio's "tracks" and their "where": the data folder's radio/ while it
+## The radio's "tracks" and their "where": the music/ folder's radio/ while it
 ## holds music, else the plugin's own samples/.
 func _radio_source() -> Dictionary:
-	var tracks := _music_in("radio", FilesApi.DATA)
+	var tracks := _music_in("radio", FilesApi.MUSIC)
 	if not tracks.is_empty():
-		return {"where": FilesApi.DATA, "tracks": tracks}
+		return {"where": FilesApi.MUSIC, "tracks": tracks}
 	return {"where": FilesApi.OWN, "tracks": _music_in("samples", FilesApi.OWN)}
 
 

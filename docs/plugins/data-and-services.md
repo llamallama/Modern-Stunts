@@ -5,7 +5,7 @@ Covers: game/modding/api/files_api.gd, game/modding/api/game_files_api.gd (add_f
 ## File names
 
 No call takes or returns a file path. Each call takes a name relative to one place: the plugin's
-folder, its data folder, or the game folder.
+folder, its data folder, the music folder, or the game folder.
 
 The game refuses these names, with a warning:
 
@@ -24,12 +24,13 @@ A folder name may be `""`, which is the top folder.
 Godot does not import a plugin's files, because a plugin is a plain folder or an archive. So `load()`
 cannot read them. The `files` group reads them by name instead.
 
-Each read call takes `where`. It is one of two places:
+Each read call takes `where`. It is one of three places:
 
 | `where` | Place |
 |---|---|
 | `FilesApi.OWN` (the default) | The plugin's own folder, read-only |
 | `FilesApi.DATA` | The plugin's data folder ([below](#the-plugins-data-folder)) |
+| `FilesApi.MUSIC` | The player's `music/` folder beside the game, read-only (feature `music_folder`) |
 
 ### Read calls
 

@@ -78,6 +78,7 @@ const FEATURES := {
 	"lifecycle": "The game_quit, race_start, race_restart, race_resume, race_end, and replay_start hooks.",
 	"services": "provide and service, which publish objects for other plugins and find them.",
 	"assets": "The files group's reads and loaders, which read bytes, text, images, sprites, sounds, glTF scenes, and scripts by name, from the plugin's folder or its data folder.",
+	"music_folder": "FilesApi.MUSIC, the music/ folder beside the game, which the files group's reads and loaders read by name.",
 	"plugin_data": "FilesApi.DATA, a data folder of the plugin's own that switch-off keeps. The plugin writes files there by name (make_folder, write_bytes, and write_text).",
 	"input": "The input group's actions with remappable keys and default controller buttons, tick values, routes, the Controls label, rumble, lights, and sticks. The input_frame, action_pressed, action_released, and race_input hooks.",
 	"game_files": "plugin.cfg's data and data_below folders, and game_files.add_file, add_chunk, read_bytes, and load_res. They give whole files or single chunks above or below the original's.",

@@ -122,13 +122,13 @@ Leaves hook `hook_name`. False when `fn` had not joined it, or for a race hook o
 
 ## files (FilesApi)
 
-The entry object's `files`: the plugin's own folder, read-only, and its data folder, user://plugin_data/\<id>/, which switch-off keeps.
+The entry object's `files`: the plugin's own folder and the player's music/ folder, read-only, and its data folder, which switch-off keeps.
 
 ### enum
 
-`enum { OWN, DATA }`
+`enum { OWN, DATA, MUSIC }`
 
-Where a call looks: the plugin's own folder or its data folder.
+Where a call looks: the plugin's own folder, its data folder, or music/.
 
 ### has
 

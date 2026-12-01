@@ -30,6 +30,16 @@ static func app_dir() -> String:
 	return exe_dir
 
 
+## The player's folder `name` beside the game; in a debug build, when that is
+## missing, the project root's (above build/<platform>/, or res://.. in editor).
+static func content_dir(name: String) -> String:
+	var beside := app_dir().path_join(name)
+	if not Debug.ENABLED or DirAccess.dir_exists_absolute(beside):
+		return beside
+	var root := "res://.." if OS.has_feature("editor") else app_dir().path_join("../..")
+	return ProjectSettings.globalize_path(root).path_join(name).simplify_path()
+
+
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
 ## else stunts/ beside the game.
 static func data_dir(flags: Dictionary) -> String:
