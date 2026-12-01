@@ -32,7 +32,7 @@ scenarios.txt: "== ID title" starts a scenario; one step per line; "#" starts a 
   file NAME                note the game folder's file NAME (size, first bytes)
   keep pointer             compare.py compares the mouse pointer too (otherwise it is blanked)
 """
-import json, os, select, shutil, struct, subprocess, sys, threading, time
+import json, os, select, shlex, shutil, struct, subprocess, sys, threading, time
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
@@ -117,7 +117,7 @@ def fresh_game(work, steps):
             d[(0 if a[0] == "i" else 0x385) + int(a[1]) * 30 + int(a[2])] = int(a[3], 0)
             open(p, "wb").write(d)
         elif op == "prep":
-            subprocess.run(rest.replace("{tracks}", TRACKS), shell=True, cwd=game)
+            subprocess.run(rest.replace("{tracks}", shlex.quote(TRACKS)), shell=True, cwd=game)
     return game
 
 
@@ -169,7 +169,7 @@ class DosBox:
         with open(self.conf, "w") as f:
             f.write(open(os.path.join(HERE, "dosbox.conf")).read())
             f.write(f"\n[capture]\ncapture_dir = {cap}\ndefault_image_capture_formats = raw\n")
-            f.write(f"\n[autoexec]\nmount c {self.work}\nc:\ncd stunts\nSTUNTS_K.EXE\n")
+            f.write(f"\n[autoexec]\nmount c \"{self.work}\"\nc:\ncd stunts\nSTUNTS_K.EXE\n")
         self.proc = subprocess.Popen(
             ["flatpak", "run", "--socket=x11", "--nosocket=wayland", "--env=SDL_VIDEODRIVER=x11",
              "io.github.dosbox-staging", "-conf", self.conf],
