@@ -426,7 +426,8 @@ code {
 
 /* Download's long paths and notes in modern type, the labels in the game's. */
 #download .systems td + td,
-#download .contents div {
+#download .contents div,
+.signing-note {
   font-family: var(--font-title);
   font-size: 1.15rem;
 }
@@ -482,7 +483,8 @@ body:has(#download:target, #compete:target, #credits:target) {
 /* Short screens: the game's crisp 16 px text, a shorter box, a smaller logo. */
 @media (max-height: 50rem) {
   #download .systems td + td,
-  #download .contents div {
+  #download .contents div,
+  .signing-note {
     font-size: 1rem;
   }
 
@@ -619,6 +621,7 @@ body:has(#download:target, #compete:target, #credits:target) {
 
   #download .systems td + td,
   #download .contents div,
+  .signing-note,
   .credits dd {
     font-size: 1rem;
   }
