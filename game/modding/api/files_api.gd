@@ -1,6 +1,6 @@
 extends "api_group.gd"
-## The entry object's `files`: the plugin's own folder and the player's music/
-## folder, read-only, and its data folder, which switch-off keeps.
+## The entry object's `files`. It reads the plugin's folder and music/, and it
+## reads and writes the plugin's data folder, which switch-off keeps.
 
 ## Where a call looks: the plugin's own folder, its data folder, or music/.
 ## Only has, list and load_sound take MUSIC; the other calls refuse it.

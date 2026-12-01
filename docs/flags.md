@@ -26,7 +26,7 @@ In a release build, a debug flag that is not a title flag still starts the direc
 
 | Flag | Meaning |
 |---|---|
-| `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses `stunts/` beside the game: beside the executable, the `.AppImage` file, or the `.app`. |
+| `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses the `stunts/` folder beside the executable, the `.AppImage` file, or the `.app`. |
 | `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/` beside the game. It also needs the `MT15.DRV` version that the game translates. Without them, the game uses the AdLib. The direct race uses the AdLib unless this flag is given, and has no sound with `--out`. |
 | `--window=WxH` | *Debug.* A normal window of that size instead of the saved window. |
 

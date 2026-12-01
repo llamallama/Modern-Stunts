@@ -122,7 +122,7 @@ Leaves hook `hook_name`. False when `fn` had not joined it, or for a race hook o
 
 ## files (FilesApi)
 
-The entry object's `files`: the plugin's own folder and the player's music/ folder, read-only, and its data folder, which switch-off keeps.
+The entry object's `files`. It reads the plugin's folder and music/, and it reads and writes the plugin's data folder, which switch-off keeps.
 
 ### enum
 
