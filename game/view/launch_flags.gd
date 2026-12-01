@@ -26,8 +26,17 @@ static func app_dir() -> String:
 		return image.get_base_dir()
 	var exe_dir := OS.get_executable_path().get_base_dir()
 	if exe_dir.ends_with(".app/Contents/MacOS"):
-		return exe_dir.path_join("../../..").simplify_path()
+		return _untranslocated(exe_dir.path_join("../..").simplify_path()).get_base_dir()
 	return exe_dir
+
+
+## Where macOS keeps `bundle` when it runs a downloaded app from a hidden copy
+## (App Translocation); `bundle` itself without the native library.
+static func _untranslocated(bundle: String) -> String:
+	if not ClassDB.class_exists("AppLocation"):
+		return bundle
+	var real := str(ClassDB.class_call_static("AppLocation", "original_path", bundle))
+	return real if real != "" else bundle
 
 
 ## The player's folder `name` beside the game; in a debug build, when that is

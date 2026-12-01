@@ -2,6 +2,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include "app_location.h"
 #include "native_sound.h"
 #include "native_track.h"
 #include "opl2.h"
@@ -10,6 +11,7 @@ using namespace godot;
 
 static void initialize(ModuleInitializationLevel level) {
 	if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+		GDREGISTER_CLASS(AppLocation);
 		GDREGISTER_CLASS(Opl2);
 		GDREGISTER_CLASS(NativeSound);
 		GDREGISTER_CLASS(NativeSoundPlayback);
