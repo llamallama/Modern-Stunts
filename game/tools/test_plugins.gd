@@ -803,6 +803,14 @@ func _check_files(info: PluginInfo) -> void:
 		warned += 1 if _warnings.take().size() == answers.size() else 0
 	_expect(refused == bad.size() and warned == bad.size(),
 		"files refuses bad names, one warning each: %d and %d of %d" % [refused, warned, bad.size()])
+	var big_path := _host.data_dir(TEST_ID, false).path_join("big.ogg")
+	var big := FileAccess.open(big_path, FileAccess.WRITE)
+	big.seek(StuntsPlugin.FilesApi.MAX_SOUND_BYTES)
+	big.store_8(0)
+	big.close()
+	_expect(files.load_sound("big.ogg", data) == null and _warnings.take().size() == 1,
+		"files refuses a sound over MAX_SOUND_BYTES with one warning")
+	DirAccess.remove_absolute(big_path)
 	var music := StuntsPlugin.FilesApi.MUSIC
 	got = [files.has("zz_none.ogg", music), files.load_sound("zz_none.ogg", music),
 		files.load_sound("../a.ogg", music), files.list("..", music).is_empty()]

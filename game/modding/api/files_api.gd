@@ -6,6 +6,8 @@ extends "api_group.gd"
 ## Only has, list and load_sound take MUSIC; the other calls refuse it.
 enum { OWN, DATA, MUSIC }
 
+## Design choice: far above any song, so a huge file can't stall the game.
+const MAX_SOUND_BYTES := 256 * 1024 * 1024
 const _MUSIC_CALLS := ["has", "list", "load_sound"]
 
 
@@ -70,11 +72,12 @@ func load_sprite(name: String, where := OWN, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, _record.host.game.palette(), x, y)
 
 
-## A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable.
+## A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable or
+## over MAX_SOUND_BYTES.
 func load_sound(name: String, where := OWN, loop := false) -> AudioStream:
 	if _off("load_sound"):
 		return null
-	var bytes: Variant = _read("load_sound", name, where)
+	var bytes: Variant = _read("load_sound", name, where, MAX_SOUND_BYTES)
 	if bytes == null:
 		return null
 	var stream := _decode_sound(bytes, name.get_extension(), loop)
@@ -191,15 +194,23 @@ func _existing(call_name: String, name: String, where: int) -> String:
 
 
 ## The file's bytes, or null with a warning when it cannot be read.
-func _read(call_name: String, name: String, where: int) -> Variant:
+func _read(call_name: String, name: String, where: int, limit := 0) -> Variant:
 	var file := _existing(call_name, name, where)
 	if file == "":
+		return null
+	if limit > 0 and _length(file) > limit:
+		_refuse(call_name, "%s is over %d MB" % [name, limit >> 20])
 		return null
 	var bytes := FileAccess.get_file_as_bytes(file)
 	if bytes.is_empty() and FileAccess.get_open_error() != OK:
 		_refuse(call_name, "cannot read %s (error %d)" % [name, FileAccess.get_open_error()])
 		return null
 	return bytes
+
+
+static func _length(file: String) -> int:
+	var f := FileAccess.open(file, FileAccess.READ)
+	return f.get_length() if f != null else 0
 
 
 func _image(call_name: String, name: String, where: int) -> Image:

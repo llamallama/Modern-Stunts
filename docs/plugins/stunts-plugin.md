@@ -130,6 +130,12 @@ The entry object's `files`: the plugin's own folder and the player's music/ fold
 
 Where a call looks: the plugin's own folder, its data folder, or music/. Only has, list and load_sound take MUSIC; the other calls refuse it.
 
+### MAX_SOUND_BYTES
+
+`const MAX_SOUND_BYTES := 256 * 1024 * 1024`
+
+Design choice: far above any song, so a huge file can't stall the game.
+
 ### has
 
 `func has(name: String, where := OWN) -> bool`
@@ -170,7 +176,7 @@ The image in the game's palette as a sprite at (x, y). Null when unreadable.
 
 `func load_sound(name: String, where := OWN, loop := false) -> AudioStream`
 
-A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable.
+A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable or over MAX_SOUND_BYTES.
 
 ### load_scene
 
