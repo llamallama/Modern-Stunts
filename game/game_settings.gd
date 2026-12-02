@@ -78,15 +78,20 @@ func set_effects(on: int) -> void:
 	_put("sound", "effects", 1 if on != 0 else 0)
 
 
-## "ad" or "mt", as --sound takes them.
+## "ad" or "mt", as --sound takes them; default_card() when none is kept.
 func sound_card() -> String:
-	var card := str(_cfg.get_value("sound", "card", "ad")).to_lower()
-	return card if card in CARDS else "ad"
+	var card := sound_backend().to_lower()
+	return card if card in CARDS else default_card()
 
 
-## As kept: a plugin's card id, which sound_card() reads as "ad".
+## As kept: a plugin's card id, which sound_card() reads as default_card().
 func sound_backend() -> String:
-	return str(_cfg.get_value("sound", "card", "ad"))
+	return str(_cfg.get_value("sound", "card", default_card()))
+
+
+## The MT-32 when its ROMs are there, else the AdLib.
+static func default_card() -> String:
+	return "ad" if Sound.mt32_roms().is_empty() else "mt"
 
 
 func set_sound_card(card: String) -> void:
