@@ -9,6 +9,8 @@ const PAD := 4.0
 const WINDOW := 14.0
 ## The track's size in tiles; track_shape.gd keeps the same value.
 const TILES := 30.0
+## The start bar's outline width, in road widths.
+const BAR_OUTLINE := 2.2
 ## Design choice, in pixels: the off-screen arrow's tip, back and half width.
 const CHEVRON_TIP := 4.0
 const CHEVRON_BACK := 5.0
@@ -34,21 +36,36 @@ var _respawned: Variant = null
 var _cover := {}
 var _cover_path: Array = []
 var _flying := false
-## The road, drawn at pixel scale only when its shape or scale changes; each
-## frame just moves it. _marks redraws every frame: arrows and the next tile.
-var _track := Node2D.new()
+## The road is one image: _road_lines draws it into _road_viewport only when
+## its shape or scale changes, and _road_sprite shows it, moved each frame.
+var _road_viewport := SubViewport.new()
+var _road_lines := Node2D.new()
+var _road_sprite := Sprite2D.new()
+## Arrows and the next tile, redrawn every frame over the road.
 var _marks := Node2D.new()
-## The shape and scale the road was last drawn with.
+## The shape and the tiles-to-image transform the road was last drawn with.
 var _drawn_shape: Dictionary
-var _drawn_scale := Transform2D()
+var _drawn_to_image := Transform2D()
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
-	_track.draw.connect(_draw_track)
+	_road_viewport.disable_3d = true
+	_road_viewport.transparent_bg = true
+	_road_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_road_lines.draw.connect(_draw_road)
+	_road_viewport.add_child(_road_lines)
+	# A transparent viewport stores colours already multiplied by alpha.
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_road_sprite.material = blend
+	_road_sprite.centered = false
+	_road_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_road_sprite.texture = _road_viewport.get_texture()
 	_marks.draw.connect(_draw_marks)
-	add_child(_track)
+	add_child(_road_viewport)
+	add_child(_road_sprite)
 	add_child(_marks)
 
 
@@ -71,12 +88,15 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 	position = Vector2(
 		gap if corner.ends_with("left") else area.x - side - gap,
 		gap if corner.begins_with("Top") else area.y - side - gap)
-	var to_px := _track_scale()
-	if not is_same(_shape, _drawn_shape) or to_px != _drawn_scale:
+	var to_image := _to_image()
+	if not is_same(_shape, _drawn_shape) or to_image != _drawn_to_image:
 		_drawn_shape = _shape
-		_drawn_scale = to_px
-		_track.queue_redraw()
-	_track.transform = _track_motion(_tile_pos(me["body"]), _forward(me))
+		_drawn_to_image = to_image
+		_road_viewport.size = Vector2i.ONE * ceili(TILES * _ppt() + 2 * _image_margin())
+		_road_lines.queue_redraw()
+		_road_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var view := _view(_tile_pos(me["body"]), _forward(me))
+	_road_sprite.transform = view * to_image.affine_inverse()
 	_marks.queue_redraw()
 
 
@@ -97,36 +117,43 @@ func _line_width() -> float:
 	return maxf(0.45 * _ppt(), 1.5)
 
 
-## Tiles to the track layer's pixels: scaled only, plus the pad when North up.
-func _track_scale() -> Transform2D:
+## Tiles to the map's pixels: turning maps keep the car at the centre.
+func _view(pos: Vector2, forward: Vector2) -> Transform2D:
 	var scaled := Transform2D.IDENTITY.scaled(Vector2(_ppt(), _ppt()))
-	return scaled if _turning() else scaled.translated(Vector2(PAD, PAD))
-
-
-## The track layer's transform: turning maps keep the car at the centre.
-func _track_motion(pos: Vector2, forward: Vector2) -> Transform2D:
 	if not _turning():
-		return Transform2D.IDENTITY
+		return scaled.translated(Vector2(PAD, PAD))
 	var h := atan2(forward.x, -forward.y)
-	return Transform2D.IDENTITY.translated(-pos * _ppt()).rotated(-h).translated(size / 2)
+	return scaled.translated(-pos * _ppt()).rotated(-h).translated(size / 2)
+
+
+## Room around the track in the road image: the widest line's half width
+## and its one-pixel soft edge.
+func _image_margin() -> float:
+	return ceilf(_line_width() * BAR_OUTLINE / 2) + 1
+
+
+## Tiles to the road image's pixels.
+func _to_image() -> Transform2D:
+	var margin := Vector2.ONE * _image_margin()
+	return Transform2D.IDENTITY.scaled(Vector2(_ppt(), _ppt())).translated(margin)
 
 
 ## Points go to pixels here, so lines keep a one-pixel soft edge at any zoom.
-func _draw_track() -> void:
+func _draw_road() -> void:
 	if _shape.is_empty():
 		return
-	var to_px := _track_scale()
+	var to_px := _to_image()
 	var width := _line_width()
 	var road := Color(0.8, 0.8, 0.8)
 	for p in _shape["pieces"]:
 		for c in p["curves"]:
-			_track.draw_polyline(to_px * (c as PackedVector2Array), road, width, true)
+			_road_lines.draw_polyline(to_px * (c as PackedVector2Array), road, width, true)
 		for d in p["dashes"]:
-			_track.draw_dashed_line(to_px * (d[0] as Vector2), to_px * (d[1] as Vector2), road, width * 0.6, width * 1.5)
+			_road_lines.draw_dashed_line(to_px * (d[0] as Vector2), to_px * (d[1] as Vector2), road, width * 0.6, width * 1.5)
 	var bar: PackedVector2Array = _shape["start"]
 	if bar.size() == 2:
-		_track.draw_line(to_px * bar[0], to_px * bar[1], Color.BLACK, width * 2.2)
-		_track.draw_line(to_px * bar[0], to_px * bar[1], Color.WHITE, width * 1.2)
+		_road_lines.draw_line(to_px * bar[0], to_px * bar[1], Color.BLACK, width * BAR_OUTLINE)
+		_road_lines.draw_line(to_px * bar[0], to_px * bar[1], Color.WHITE, width * 1.2)
 
 
 func _draw_marks() -> void:
@@ -139,7 +166,7 @@ func _draw_marks() -> void:
 	var forward := _forward(me)
 	var turning := _turning()
 	var ppt := _ppt()
-	var view := _track_motion(pos, forward) * _track_scale()
+	var view := _view(pos, forward)
 	var pieces: Array = _shape["pieces"]
 	var width := _line_width()
 	# Flashes three times a second, yellow (red going back) then white.
