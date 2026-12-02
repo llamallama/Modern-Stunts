@@ -1390,7 +1390,7 @@ func _settings_cases_run() -> void:
 		s.path = path
 		s.load_file()
 		var kept_music := 0 if what == "an Object in a typed Array" else 1
-		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and not FileAccess.file_exists(path + ".bad") and s.music() == kept_music and s.sound_card() == "ad" and not s.has_value("plugin.a", "k"))
+		_check(g, "settings.cfg with " + what, not FileAccess.file_exists(marker) and not FileAccess.file_exists(path + ".bad") and s.music() == kept_music and s.sound_card() == GameSettings.default_card() and not s.has_value("plugin.a", "k"))
 
 	var wrong := _root.path_join("wrong.cfg")
 	var w2 := FileAccess.open(wrong, FileAccess.WRITE)

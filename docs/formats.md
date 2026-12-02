@@ -300,7 +300,7 @@ The original keeps no settings. `GameSettings` writes this file in Godot's `Conf
 | Section | Key | Value |
 | --- | --- | --- |
 | `[sound]` | music, effects | 1 on, the default, or 0 off. The original's flags are `audioflag2` and `audioflag6`. |
-| `[sound]` | card | `ad`, `mt`, or a plugin's sound card id |
+| `[sound]` | card | `ad`, `mt`, or a plugin's sound card id. With no card kept, the game uses `mt` when it finds the MT-32 ROMs, else `ad`. |
 | `[window]` | mode | `maximized`, the default, `windowed`, or `fullscreen` |
 | `[window]` | size | A Vector2i, for `windowed` |
 | `[graphics]` | fps_counter | 1 on, or 0 off, the default |
