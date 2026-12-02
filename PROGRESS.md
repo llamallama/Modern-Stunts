@@ -70,7 +70,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Finish and final time
 - Sound
   - AdLib: the original's sound engine and driver on an emulated YM3812 chip
-  - MT-32: the original's driver on an emulated MT-32 (Munt), with the player's ROMs
+  - MT-32: the original's driver on an emulated MT-32 (Munt), with the player's ROMs; the default when they are found
   - Sound card switched while the game runs; the original's sound code takes under 3% of a core
   - Engine and tyre sounds of the cars
   - Crash, wall, and landing sounds

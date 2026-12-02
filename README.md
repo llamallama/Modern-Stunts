@@ -46,7 +46,7 @@ A second check covers the track editor. It runs the same scripted edits in the o
 
 ### Sound
 
-AdLib sound comes from an emulated YM3812 chip. MT-32 sound comes from Munt, with your own ROMs. You can swap the two in the **Options** menu while the game runs.
+AdLib sound comes from an emulated YM3812 chip. MT-32 sound comes from Munt, with your own ROMs. The game starts with the MT-32 when it finds your ROMs, and with the AdLib otherwise. You can swap the two in the **Options** menu while the game runs.
 
 ### Game controllers
 
@@ -239,7 +239,7 @@ Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. Apple has n
 
 ### MT-32
 
-Choose the MT-32 in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+The game uses the MT-32 when it finds the ROMs. You can also choose it in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
 
 <details>
 <summary>User folder and plugin folders</summary>
