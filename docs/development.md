@@ -12,7 +12,7 @@ You need podman. You don't need a local Godot install.
 | `./build.sh Windows` | A debug export, `build/windows/modern-stunts.exe`, with the native library |
 | `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs on macOS 26 or later |
 | `./build.sh` | The same as `./build.sh Linux` |
-| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/modern-stunts`, and the same game as `build/release/Modern-Stunts-x86_64.AppImage` |
+| `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/modern-stunts`, and the same game as an AppImage in `build/release/stunts-appimage.tar.gz` |
 | `native/build.sh [linux\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 
 The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
@@ -27,7 +27,7 @@ The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh
 
 | File | What it holds |
 |---|---|
-| `Modern-Stunts-x86_64.AppImage` | The Linux game in one file |
+| `stunts-appimage.tar.gz` | The Linux AppImage in a `Modern Stunts/` folder |
 | `stunts-linux.tar.gz` | The Linux export in a `Modern Stunts/` folder |
 | `stunts-macos.zip` | `Modern Stunts.app` in a `Modern Stunts/` folder |
 | `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |

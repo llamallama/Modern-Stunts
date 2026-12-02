@@ -20,11 +20,11 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 ## Quick start
 
-Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game and a `README.TXT` that explains them. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add. The AppImage is one file, so make these folders beside it.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game and a `README.TXT` that explains them. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add.
 
 | System | File | Your folders | To run it |
 |---|---|---|---|
-| Linux | `Modern-Stunts-x86_64.AppImage` | make them beside the `.AppImage` file | Make the file executable and open it. |
+| Linux | `stunts-appimage.tar.gz` | in the `Modern Stunts` folder | Extract it and open `Modern-Stunts-x86_64.AppImage` in the `Modern Stunts` folder. |
 | Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
 | macOS | `stunts-macos.zip` | in the `Modern Stunts` folder | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
 | Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
@@ -194,7 +194,7 @@ Download the file for your system from the [releases page](https://github.com/ll
 
 | System | File | To run it |
 |---|---|---|
-| Linux | `Modern-Stunts-x86_64.AppImage` | Make the file executable and open it. |
+| Linux | `stunts-appimage.tar.gz` | Extract it and open `Modern-Stunts-x86_64.AppImage` in the `Modern Stunts` folder. |
 | Linux | `stunts-linux.tar.gz` | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
 | macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
 | Windows | `stunts-windows.zip` | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |

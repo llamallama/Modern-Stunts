@@ -41,6 +41,18 @@ pack_macos() {
 		mv "$out/stunts-macos.new.zip" "$out/stunts-macos.zip"' sh "${FOLDERS[@]}"
 }
 
+# the AppImage is one file; this packs it in Modern Stunts/ with FOLDERS and
+# the two text files
+pack_appimage() {
+	podman run --rm -v "$PWD":/work:Z -w /work "$IMAGE" sh -c '
+		set -eu
+		dir=$(mktemp -d)
+		mkdir "$dir/Modern Stunts"
+		cp build/release/Modern-Stunts-x86_64.AppImage THIRD-PARTY-NOTICES.txt export/README.TXT "$dir/Modern Stunts/"
+		(cd "$dir/Modern Stunts" && mkdir -p "$@")
+		tar -czf build/release/stunts-appimage.tar.gz -C "$dir" "Modern Stunts"' sh "${FOLDERS[@]}"
+}
+
 for p in "${presets[@]}"; do
 	native/build.sh "${p,,}"
 	if [ -n "${RELEASE:-}" ]; then
@@ -57,7 +69,7 @@ for p in "${presets[@]}"; do
 		sh -c "godot --headless --import >/dev/null 2>&1; godot --headless $cmd"
 	if [ -n "${RELEASE:-}" ]; then
 		cp THIRD-PARTY-NOTICES.txt export/README.TXT "build/release/${p,,}/"
-		if [ "$p" = Linux ]; then appimage/build.sh; fi
+		if [ "$p" = Linux ]; then appimage/build.sh; pack_appimage; fi
 		if [ "$p" = macOS ] && [ -n "${MACOS_SIGNING:-}" ]; then sign_macos; fi
 		if [ "$p" = macOS ]; then pack_macos; else (cd "build/release/${p,,}" && mkdir -p "${FOLDERS[@]}"); fi
 	fi
