@@ -86,7 +86,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Scripted and headless launches: default settings in memory and no plugins, unless the launch names them
 - Plugins
   - Plugin host, API version 1: a manifest and an entry script per plugin, named features, mistakes warned about at load
-  - Found in the game's pack, in plugins/ beside the executable and in user://plugins/ (or a folder named at launch): folders, .pck, and .zip
+  - Found in the game's pack and in plugins/ beside the game (or a folder named at launch): folders, .pck, and .zip
   - Load order by each plugin's dependencies and its after and before lists; broken, duplicate, or incompatible plugins skipped with a warning
   - Hooks on game events, services between plugins, a data folder per plugin, file loaders; a plugin can take itself out
   - Plugins page from the Options menu: each plugin switched on or off live and saved; one with settings asks Switch, Settings, or Back
@@ -113,7 +113,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Wide dashboard plugin: fills the window's sides beside the cockpit dashboard (gradient, repeated edges, stretch, or black bars)
   - Minimap plugin: a corner map in each view with the track's path and both cars, and the next path tile to reach when off the road
   - Quiet intro plugin: the title song without the MT-32's stuck high note from SKIDTITL.KMS
-  - Jukebox plugin: new menu songs and a race radio, one song looped per race; your own MP3 and Ogg files replace the songs it comes with
+  - Jukebox plugin: new menu songs and a race radio, one song looped per race; the radio plays your MP3 and Ogg files, which also replace its menu songs
   - Path indicator plugin: after a spin, a crash, or a wrong turn, the next road tile glows under a small arrow until reached
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable, in the palette's own darker colours
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn

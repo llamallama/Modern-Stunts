@@ -1,6 +1,6 @@
 # Command-line flags
 
-Flags go after `--`, as `stunts -- --name=value`. A flag given as `--name` alone is true. `LaunchFlags.read` reads them for both kinds of launch. `game/main.gd` decides from them whether to go to the title or straight to a race. `LaunchFlags.parse` gives that race its flags.
+Flags go after `--`, as `modern-stunts -- --name=value`. A flag given as `--name` alone is true. `LaunchFlags.read` reads them for both kinds of launch. `game/main.gd` decides from them whether to go to the title or straight to a race. `LaunchFlags.parse` gives that race its flags.
 
 ## Title or direct race
 
@@ -26,8 +26,8 @@ In a release build, a debug flag that is not a title flag still starts the direc
 
 | Flag | Meaning |
 |---|---|
-| `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses `stunts/` beside the executable, or beside the `.AppImage` file. |
-| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/`, in the project root, beside the executable, or beside the `.AppImage` file. It also needs the `MT15.DRV` version that the game translates. Without them, the game uses the AdLib. The direct race uses the AdLib unless this flag is given, and has no sound with `--out`. |
+| `--data-dir=PATH` | The original Stunts folder, the one with `GAME1.P3S`. The `STUNTS_DIR` environment variable does the same. Without either, the game uses the `stunts/` folder beside the executable, the `.AppImage` file, or the `.app`. |
+| `--sound=ad\|mt` | The original's `/s` switch: AdLib (`ad`) or MT-32 (`mt`). The MT-32 needs its ROMs in `roms/` beside the game. It also needs the `MT15.DRV` version that the game translates. Without them, the game uses the AdLib. The direct race uses the AdLib unless this flag is given, and has no sound with `--out`. |
 | `--window=WxH` | *Debug.* A normal window of that size instead of the saved window. |
 
 On the way to the title, `--sound` and `--window` override the saved sound card and window for that launch only.
@@ -37,7 +37,7 @@ On the way to the title, `--sound` and `--window` override the saved sound card 
 | Flag | Meaning |
 |---|---|
 | `--settings=PATH` | Read and write that settings file instead of `user://settings.cfg`. |
-| `--plugins-dir=PATH` | Load plugins from that folder and the game's own `res://plugins/`, instead of `plugins/` beside the executable and `user://plugins/`. In the AppImage and the macOS app, the executable is inside the image or the bundle, so plugins for those builds go in `user://plugins/`. The plugins in that folder need no warning before they switch on, and they take their `default_on`. |
+| `--plugins-dir=PATH` | Load plugins from that folder and the game's own `res://plugins/`, instead of `plugins/` beside the game. The plugins in that folder need no warning before they switch on, and they take their `default_on`. |
 
 ## Scripted launches
 
@@ -161,7 +161,7 @@ It reads these environment variables:
 Godot's Movie Maker records a `--record` file as a video:
 
 ```sh
-stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
+modern-stunts --write-movie scratch/x.avi --fixed-fps 60 -- --replay=scratch/x.txt
 ```
 
 The video has 3 frames per tick, and the file is large. Delete it after you cut the frames you need.

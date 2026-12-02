@@ -20,14 +20,14 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 ## Quick start
 
-Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). Put the files from your own copy of Stunts 1.1 in a `stunts` folder, and your MT-32 ROMs in a `roms` folder for MT-32 sound.
+Download the file for your system from the [releases page](https://github.com/llamallama/Modern-Stunts/releases). It comes with empty folders beside the game and a `README.TXT` that explains them. Put the files from your own copy of Stunts 1.1 in `stunts`, with any extra cars and tracks. `roms` holds your MT-32 ROMs, `music/menus` and `music/radio` your songs, and `plugins` the plugins you add.
 
-| System | File | Put `stunts` and `roms` | To run it |
+| System | File | Your folders | To run it |
 |---|---|---|---|
-| Linux | `Modern-Stunts-x86_64.AppImage` | beside the `.AppImage` file | Make the file executable and open it. |
-| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `stunts` in the `Modern Stunts` folder. |
-| macOS | `stunts-macos.zip` | beside `Modern Stunts.app` | Unzip it and open `Modern Stunts.app`. |
-| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+| Linux | `stunts-appimage.tar.gz` | in the `Modern Stunts` folder | Extract it and open `Modern-Stunts-x86_64.AppImage` in the `Modern Stunts` folder. |
+| Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | in the `Modern Stunts` folder | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
+| Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
 
 ## Accuracy
 
@@ -85,7 +85,7 @@ The game keeps these settings between launches, in `settings.cfg` in the [user f
 
 ### Custom cars
 
-The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. The game looks for `cars/` beside the executable and in the project root. Two custom cars come with the game: the Chevrolet S10 Blazer and the Grand Am. A car in the game folder or in `cars/` replaces a packed-in car with the same ID.
+The original has a limit of 32 cars. Modern Stunts adds custom cars in 3SH or H3D format from a `cars/` folder to the car menu, after the original's cars. Put them in the `stunts` folder. Two custom cars come with the game: the Chevrolet S10 Blazer and the Grand Am. A car in the `stunts` folder replaces a packed-in car with the same ID.
 
 ### Plugins
 
@@ -130,14 +130,14 @@ Quiet intro silences the stuck high note in the title song on the MT-32.
 
 ### Jukebox
 
-Jukebox plays new menu songs and a radio in races. It comes with its own songs, and your MP3 and Ogg files replace them. Yours go in two folders in `plugin_data/jukebox/` in the game's user folder:
+Jukebox plays new menu songs and a radio in races. It comes with its own menu songs, and your MP3 and Ogg files replace them. The radio plays only your songs. Yours go in two folders in a `music` folder beside the game, next to `stunts`:
 
 | Folder | What it holds |
 |---|---|
-| `menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
-| `radio/` | Songs for races, played in name order or shuffled. |
+| `music/menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
+| `music/radio/` | Songs for races, played in name order or shuffled. |
 
-A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, the radio plays the jukebox's own songs. Each race loops one song until you press N or B.
+A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, races have no radio. Each race loops one song until you press N or B.
 
 The settings set the menu songs' volume, the radio's volume, and the radio's order.
 
@@ -194,10 +194,10 @@ Download the file for your system from the [releases page](https://github.com/ll
 
 | System | File | To run it |
 |---|---|---|
-| Linux | `Modern-Stunts-x86_64.AppImage` | Make the file executable and open it. |
-| Linux | `stunts-linux.tar.gz` | Extract it and run `stunts` in the `Modern Stunts` folder. |
-| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app`. |
-| Windows | `stunts-windows.zip` | Extract it and run `stunts.exe` in the `Modern Stunts` folder. |
+| Linux | `stunts-appimage.tar.gz` | Extract it and open `Modern-Stunts-x86_64.AppImage` in the `Modern Stunts` folder. |
+| Linux | `stunts-linux.tar.gz` | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
+| macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
+| Windows | `stunts-windows.zip` | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
 
 To build the game yourself, follow [docs/development.md](docs/development.md).
 
@@ -221,13 +221,13 @@ The MT-32 ROMs can be whole files or one file per chip. The game reads every `.r
 
 ### Game files
 
-Put the original's files in `stunts/` beside the executable, and launch it. To use another folder, name it:
+Put the original's files in `stunts/` beside the game, and launch it. To use another folder, name it:
 
 ```sh
-./build/linux/stunts -- --data-dir=/path/to/stunts
+./build/linux/modern-stunts -- --data-dir=/path/to/stunts
 ```
 
-The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for `stunts/` beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
+The `STUNTS_DIR` environment variable can replace `--data-dir`. An AppImage looks for its folders beside the `.AppImage` file, and a macOS app beside the `.app`. [docs/flags.md](docs/flags.md) lists every flag.
 
 ### Native library
 
@@ -235,14 +235,14 @@ Keep the native library beside the executable. It is the `.so` file on Linux and
 
 ### macOS
 
-Unzip `stunts-macos.zip` to get the app. It needs macOS 26 or later. Apple has notarized the app, so macOS opens it without a warning.
+Unzip `stunts-macos.zip` to get the `Modern Stunts` folder with the app. It needs macOS 26 or later. Apple has notarized the app, so macOS opens it without a warning.
 
 ### MT-32
 
-The game uses the MT-32 when it finds the ROMs. You can also choose it in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder. Put that folder beside the executable, beside the `.AppImage` file or the `.app`, or in the project root.
+The game uses the MT-32 when it finds the ROMs. You can also choose it in the **Options** menu, or add `--sound=mt`. Munt needs the ROMs in a `roms/` folder beside the game, next to `stunts/`.
 
 <details>
-<summary>User folder and plugin folders</summary>
+<summary>User folder and plugin folder</summary>
 
 ### User folder
 
@@ -254,9 +254,9 @@ The game keeps its settings, logs, and plugin data in a user folder:
 | macOS | `~/Library/Application Support/Modern Stunts/` |
 | Windows | `%APPDATA%\Modern Stunts\` |
 
-### Plugin folders
+### Plugin folder
 
-Plugins go in `plugins/` in the user folder. With the Linux `.tar.gz` and on Windows, `plugins/` in the `Modern Stunts` folder works too. The AppImage and the macOS app don't look beside themselves, so use the user folder with them. A plugin from these folders starts switched off.
+Plugins go in `plugins/` beside the game, next to `stunts/`. A plugin from that folder starts switched off.
 
 A plugin is a program with the same access to your files as the game. Install only plugins you trust. The **Plugins** page lists a damaged plugin or archive with the reason, and the game does not load it.
 
@@ -292,6 +292,6 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 
 The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
 
-The music the game ships is by [Of Far Different Nature](https://fardifferent.carrd.co/) and [Matthew Pablo](http://www.matthewpablo.com), from [OpenGameArt.org](https://opengameart.org) under Creative Commons Attribution licenses. The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
+The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
 
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the executable.
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the game.

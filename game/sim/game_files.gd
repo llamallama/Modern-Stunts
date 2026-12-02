@@ -33,8 +33,8 @@ class Layer:
 		return file.to_upper() if nocase else file
 
 
-## Game folder `dir` and its cars/ folders, no plugin layers. A cars/ folder
-## gives only files of cars no earlier level has a CAR<id>.RES for.
+## Game folder `dir` and the extra car folders, no plugin layers. Each gives
+## only files of cars no earlier level has a CAR<id>.RES for.
 static func setup(dir: String) -> void:
 	root = _norm(dir)
 	_above.clear()

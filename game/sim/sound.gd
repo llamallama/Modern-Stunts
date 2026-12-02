@@ -54,7 +54,7 @@ func _init(data_dir: String, kind := NATIVE, log := false, card := "ad") -> void
 		push_warning("No sound: the native library for this platform is missing (build it with native/build.sh).")
 		return
 	if not _m.set_card(driver, roms):
-		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game or in the project folder: the AdLib instead.")
+		push_warning("No MT-32 ROMs (control and PCM, .rom or .bin) in roms/ beside the game: the AdLib instead.")
 		driver = "ad15"
 		if not _ad15_valid():
 			return
@@ -84,21 +84,15 @@ func _ad15_valid() -> bool:
 	return false
 
 
-## Every .rom and .bin in the roms/ beside the executable or the .AppImage file,
-## then in the project root, two or three folders up.
+## Every .rom and .bin in the roms/ folder beside the game.
 static func mt32_roms() -> PackedStringArray:
-	var base := LaunchFlags.app_dir()
-	var dirs := PackedStringArray([base, base.path_join("../.."), base.path_join("../../..")])
-	if OS.has_feature("editor"):
-		dirs.append(ProjectSettings.globalize_path("res://.."))
+	var roms := LaunchFlags.content_dir("roms")
 	var found := PackedStringArray()
-	for dir in dirs:
-		var roms := dir.path_join("roms").simplify_path()
-		if not DirAccess.dir_exists_absolute(roms):
-			continue
-		for f in DirAccess.get_files_at(roms):
-			if f.get_extension().to_lower() in ["rom", "bin"]:
-				found.append(roms.path_join(f))
+	if not DirAccess.dir_exists_absolute(roms):
+		return found
+	for f in DirAccess.get_files_at(roms):
+		if f.get_extension().to_lower() in ["rom", "bin"]:
+			found.append(roms.path_join(f))
 	return found
 
 

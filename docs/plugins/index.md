@@ -99,8 +99,7 @@ The game searches these folders in this order:
 | Order | Folder | Notes |
 |---|---|---|
 | 1 | `res://plugins/` | Inside the game's own pack. These are the game's own plugins. The player can switch them off but cannot remove them. |
-| 2 | `plugins/` beside the executable | Not in the AppImage or the macOS app, whose executable is inside the image or the bundle. Use `user://plugins/` with them. |
-| 3 | `user://plugins/` | Godot's user folder for the game. On Linux, this is `~/.local/share/Modern Stunts/plugins/`. |
+| 2 | `plugins/` beside the game | The folder beside the executable, the `.AppImage` file, or the `.app`. When that folder is missing, a debug build uses the project root's `plugins/`. |
 
 In each folder, every sub-folder with a `plugin.cfg` file is a plugin.
 
@@ -108,8 +107,8 @@ In each folder, every sub-folder with a `plugin.cfg` file is a plugin.
 
 | Launch | Plugins found |
 |---|---|
-| Normal | Folders 1, 2, and 3 |
-| With `--plugins-dir=PATH` | Folder 1 and `PATH`. `PATH` takes the place of folders 2 and 3. |
+| Normal | Folders 1 and 2 |
+| With `--plugins-dir=PATH` | Folder 1 and `PATH`. `PATH` takes the place of folder 2. |
 | Scripted, without `--plugins-dir` | None, not even the game's own |
 | Straight into a race | None |
 

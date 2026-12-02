@@ -10,11 +10,11 @@ APPDIR=build/appdir
 	https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 echo "$RUNTIME_SHA256  $RUNTIME" | sha256sum -c --quiet
 mkdir -p "$APPDIR"
-cp build/release/linux/{stunts,libstunts_native.linux.x86_64.so,THIRD-PARTY-NOTICES.txt} \
+cp build/release/linux/{modern-stunts,libstunts_native.linux.x86_64.so,THIRD-PARTY-NOTICES.txt} \
 	appimage/stunts.desktop "$APPDIR/"
 cp game/icon.png "$APPDIR/stunts.png"
 ln -sf stunts.png "$APPDIR/.DirIcon"
-ln -sf stunts "$APPDIR/AppRun"
+ln -sf modern-stunts "$APPDIR/AppRun"
 podman run --rm -v "$PWD":/work:Z -w /work localhost/stunts-native \
 	mksquashfs "$APPDIR" build/appdir.squashfs -root-owned -noappend -comp zstd -quiet -no-progress
 cat "$RUNTIME" build/appdir.squashfs > build/release/Modern-Stunts-x86_64.AppImage

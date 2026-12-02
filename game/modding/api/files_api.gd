@@ -1,9 +1,13 @@
 extends "api_group.gd"
-## The entry object's `files`: the plugin's own folder, read-only, and its
-## data folder, user://plugin_data/<id>/, which switch-off keeps.
+## The entry object's `files`. It reads the plugin's folder and music/, and it
+## reads and writes the plugin's data folder, which switch-off keeps.
 
-## Where a call looks: the plugin's own folder or its data folder.
-enum { OWN, DATA }
+## Where a call looks: the plugin's own folder, its data folder, or music/.
+## Only has, list and load_sound take MUSIC; the other calls refuse it.
+enum { OWN, DATA, MUSIC }
+
+## Design choice: far above any song, so a huge file can't stall the game.
+const MAX_SOUND_BYTES := 256 * 1024 * 1024
 
 
 func _init(record: PluginRecord) -> void:
@@ -15,7 +19,7 @@ func _init(record: PluginRecord) -> void:
 func has(name: String, where := OWN) -> bool:
 	if _off("has"):
 		return false
-	var file := _path("has", name, where)
+	var file := _path("has", name, where, false, true)
 	return file != "" and PluginHost.plugin_file_exists(file)
 
 
@@ -25,7 +29,7 @@ func list(folder := "", where := OWN) -> PackedStringArray:
 	var out := PackedStringArray()
 	if _off("list"):
 		return out
-	var dir := _path("list", folder, where, true)
+	var dir := _path("list", folder, where, true, true)
 	if dir == "" or not DirAccess.dir_exists_absolute(dir):
 		return out
 	for file in PluginHost.files_at(dir):
@@ -67,11 +71,12 @@ func load_sprite(name: String, where := OWN, x := 0, y := 0) -> StuntsSprite:
 	return StuntsSprite.from_image(image, _record.host.game.palette(), x, y)
 
 
-## A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable.
+## A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable or
+## over MAX_SOUND_BYTES.
 func load_sound(name: String, where := OWN, loop := false) -> AudioStream:
 	if _off("load_sound"):
 		return null
-	var bytes: Variant = _read("load_sound", name, where)
+	var bytes: Variant = _read("load_sound", name, where, MAX_SOUND_BYTES, true)
 	if bytes == null:
 		return null
 	var stream := _decode_sound(bytes, name.get_extension(), loop)
@@ -142,8 +147,9 @@ func write_text(name: String, text: String) -> bool:
 	return _write("write_text", name, text.to_utf8_buffer())
 
 
-## Where `name` lies in `where`; "" for a bad name or place, with a warning.
-func _path(call_name: String, name: String, where: int, folder := false) -> String:
+## Where `name` lies in `where`, MUSIC only when `takes_music`; "" for a bad
+## name or place, with a warning.
+func _path(call_name: String, name: String, where: int, folder := false, takes_music := false) -> String:
 	var why := name_problem(name, folder)
 	if why != "":
 		_refuse(call_name, why)
@@ -154,7 +160,12 @@ func _path(call_name: String, name: String, where: int, folder := false) -> Stri
 		DATA:
 			var dir := _record.host.data_dir(_id(), false)
 			return dir.path_join(name) if dir != "" else ""
-	_refuse(call_name, "where is OWN or DATA, not %d" % where)
+		MUSIC:
+			if not takes_music:
+				_refuse(call_name, "MUSIC holds sounds for has, list and load_sound")
+				return ""
+			return LaunchFlags.content_dir("music").path_join(name)
+	_refuse(call_name, "where is OWN, DATA or MUSIC, not %d" % where)
 	return ""
 
 
@@ -172,8 +183,8 @@ func _data_path(call_name: String, name: String, folder := false) -> String:
 
 
 ## `name`'s place when it is a file that exists, else "" with a warning.
-func _existing(call_name: String, name: String, where: int) -> String:
-	var file := _path(call_name, name, where)
+func _existing(call_name: String, name: String, where: int, takes_music := false) -> String:
+	var file := _path(call_name, name, where, false, takes_music)
 	if file == "":
 		return ""
 	if not PluginHost.plugin_file_exists(file):
@@ -183,15 +194,20 @@ func _existing(call_name: String, name: String, where: int) -> String:
 
 
 ## The file's bytes, or null with a warning when it cannot be read.
-func _read(call_name: String, name: String, where: int) -> Variant:
-	var file := _existing(call_name, name, where)
+func _read(call_name: String, name: String, where: int, limit := 0, takes_music := false) -> Variant:
+	var file := _existing(call_name, name, where, takes_music)
 	if file == "":
 		return null
-	var bytes := FileAccess.get_file_as_bytes(file)
-	if bytes.is_empty() and FileAccess.get_open_error() != OK:
+	var f := FileAccess.open(file, FileAccess.READ)
+	if f == null:
 		_refuse(call_name, "cannot read %s (error %d)" % [name, FileAccess.get_open_error()])
 		return null
-	return bytes
+	# one open, read to its measured length, so a growing file stays capped
+	var length := f.get_length()
+	if limit > 0 and length > limit:
+		_refuse(call_name, "%s is over %d MB" % [name, limit >> 20])
+		return null
+	return f.get_buffer(length)
 
 
 func _image(call_name: String, name: String, where: int) -> Image:

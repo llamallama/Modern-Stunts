@@ -5,7 +5,7 @@ Covers: game/modding/api/files_api.gd, game/modding/api/game_files_api.gd (add_f
 ## File names
 
 No call takes or returns a file path. Each call takes a name relative to one place: the plugin's
-folder, its data folder, or the game folder.
+folder, its data folder, the music folder, or the game folder.
 
 The game refuses these names, with a warning:
 
@@ -24,12 +24,13 @@ A folder name may be `""`, which is the top folder.
 Godot does not import a plugin's files, because a plugin is a plain folder or an archive. So `load()`
 cannot read them. The `files` group reads them by name instead.
 
-Each read call takes `where`. It is one of two places:
+Each read call takes `where`. It is one of three places:
 
 | `where` | Place |
 |---|---|
 | `FilesApi.OWN` (the default) | The plugin's own folder, read-only |
 | `FilesApi.DATA` | The plugin's data folder ([below](#the-plugins-data-folder)) |
+| `FilesApi.MUSIC` | The player's `music/` folder beside the game, read-only. Only `has`, `list`, and `load_sound` take it. Feature `music_folder`. |
 
 ### Read calls
 
@@ -41,7 +42,7 @@ Each read call takes `where`. It is one of two places:
 | `read_text(name, where)` | The file as UTF-8 text |
 | `load_image(name, where)` | An `Image` from `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tga`, `.svg`, or `.ktx` |
 | `load_sprite(name, where, x := 0, y := 0)` | A `StuntsSprite` at x, y, for the menus' pictures and the editor's icons |
-| `load_sound(name, where, loop := false)` | An `AudioStream` from `.wav`, `.ogg` (Vorbis), or `.mp3`. With `loop`, it loops from its start. |
+| `load_sound(name, where, loop := false)` | An `AudioStream` from `.wav`, `.ogg` (Vorbis), or `.mp3`. With `loop`, it loops from its start. The call refuses a file over `MAX_SOUND_BYTES` (256 MB). |
 | `load_scene(name, where)` | A new node tree from a `.gltf` (with its files beside it) or a `.glb`. Give it to `views.add_node`. |
 | `load_script(name)` | One of the plugin's own `.gd` scripts as a `GDScript`, for code picked at run time. It reads only the plugin's own folder. |
 

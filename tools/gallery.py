@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the review gallery: ./build/linux/stunts is run for the assets, tracks and
+"""Builds the review gallery: ./build/linux/modern-stunts is run for the assets, tracks and
 sequences, then DIR/index.html lists every picture with the view it shows.
 Usage: python3 tools/gallery.py [--index-only] [DIR]   (default: gallery/). Needs ./build.sh Linux
 first. --index-only rewrites DIR/index.html from the pictures already there.
@@ -9,7 +9,7 @@ import glob, html, math, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "gallery"))
-EXE = os.path.join(ROOT, "build/linux/stunts")
+EXE = os.path.join(ROOT, "build/linux/modern-stunts")
 
 # the limit comes from tools/headroom.sh, the one rule for every tool
 LOAD_MAX = int(subprocess.run(["bash", os.path.join(ROOT, "tools", "headroom.sh")], capture_output=True, text=True, check=True).stdout.split()[0])

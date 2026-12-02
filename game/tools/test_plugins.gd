@@ -803,6 +803,30 @@ func _check_files(info: PluginInfo) -> void:
 		warned += 1 if _warnings.take().size() == answers.size() else 0
 	_expect(refused == bad.size() and warned == bad.size(),
 		"files refuses bad names, one warning each: %d and %d of %d" % [refused, warned, bad.size()])
+	var big_path := _host.data_dir(TEST_ID, false).path_join("big.ogg")
+	var big := FileAccess.open(big_path, FileAccess.WRITE)
+	big.seek(StuntsPlugin.FilesApi.MAX_SOUND_BYTES)
+	big.store_8(0)
+	big.close()
+	var big_sound := files.load_sound("big.ogg", data)
+	DirAccess.remove_absolute(big_path)
+	_expect(big_sound == null and _warnings.take().size() == 1,
+		"files refuses a sound over MAX_SOUND_BYTES with one warning")
+	var zero_path := _host.data_dir(TEST_ID, false).path_join("zero.bin")
+	DirAccess.open(zero_path.get_base_dir()).create_link("/dev/zero", zero_path)
+	var zero_size := files.read_bytes("zero.bin", data).size()
+	DirAccess.remove_absolute(zero_path)
+	_expect(zero_size == 0 and _warnings.take().size() == 1,
+		"files refuses a link to /dev/zero, which is no regular file, with one warning")
+	var music := StuntsPlugin.FilesApi.MUSIC
+	got = [files.has("zz_none.ogg", music), files.load_sound("zz_none.ogg", music),
+		files.load_sound("../a.ogg", music), files.list("..", music).is_empty()]
+	_expect(got == [false, null, null, true] and _warnings.take().size() == 3,
+		"files reads the music folder by name and refuses as elsewhere %s" % [got])
+	got = [files.read_bytes("a.ogg", music).is_empty(), files.read_text("a.ogg", music),
+		files.load_image("a.png", music), files.load_sprite("a.png", music), files.load_scene("a.glb", music)]
+	_expect(got == [true, "", null, null, null] and _warnings.take().size() == got.size(),
+		"files refuses MUSIC for every call but has, list and load_sound %s" % [got])
 	got = [files.read_bytes("none.txt").is_empty(), files.load_image("a.txt"), files.load_script("a.txt"),
 		files.list("..").is_empty()]
 	_expect(got == [true, null, null, true] and _warnings.take().size() == 4,

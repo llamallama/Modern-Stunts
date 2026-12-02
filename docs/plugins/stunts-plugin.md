@@ -122,13 +122,19 @@ Leaves hook `hook_name`. False when `fn` had not joined it, or for a race hook o
 
 ## files (FilesApi)
 
-The entry object's `files`: the plugin's own folder, read-only, and its data folder, user://plugin_data/\<id>/, which switch-off keeps.
+The entry object's `files`. It reads the plugin's folder and music/, and it reads and writes the plugin's data folder, which switch-off keeps.
 
 ### enum
 
-`enum { OWN, DATA }`
+`enum { OWN, DATA, MUSIC }`
 
-Where a call looks: the plugin's own folder or its data folder.
+Where a call looks: the plugin's own folder, its data folder, or music/. Only has, list and load_sound take MUSIC; the other calls refuse it.
+
+### MAX_SOUND_BYTES
+
+`const MAX_SOUND_BYTES := 256 * 1024 * 1024`
+
+Design choice: far above any song, so a huge file can't stall the game.
 
 ### has
 
@@ -170,7 +176,7 @@ The image in the game's palette as a sprite at (x, y). Null when unreadable.
 
 `func load_sound(name: String, where := OWN, loop := false) -> AudioStream`
 
-A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable.
+A sound (wav, ogg, mp3), looping when `loop`. Null when unreadable or over MAX_SOUND_BYTES.
 
 ### load_scene
 

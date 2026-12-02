@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR=${DIR:-scratch/input}
-GAME=${GAME:-build/linux/stunts}
+GAME=${GAME:-build/linux/modern-stunts}
 CMDS="$DIR/commands.txt"
 TIMEOUT=${TIMEOUT:-120}
 

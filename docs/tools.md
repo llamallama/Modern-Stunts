@@ -16,9 +16,9 @@ This script exports the game with Godot in a podman container. With no platform 
 
 | Export | Output |
 | --- | --- |
-| Debug, Linux | `build/linux/stunts` |
+| Debug, Linux | `build/linux/modern-stunts` |
 | Debug, macOS | `build/macos/stunts.zip` |
-| Release, Linux | `build/release/linux/stunts`, and `build/release/Modern-Stunts-x86_64.AppImage` from `appimage/build.sh` |
+| Release, Linux | `build/release/linux/modern-stunts`, `build/release/Modern-Stunts-x86_64.AppImage` from `appimage/build.sh`, and `build/release/stunts-appimage.tar.gz`, which holds the AppImage in `Modern Stunts/` |
 | Release, macOS | `build/release/macos/stunts-macos.zip` |
 
 A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset, and the debug flags ([flags.md](flags.md)).
@@ -311,7 +311,7 @@ With car ids as arguments, it renders only those cars. Without them, it picks 20
 | `COUNT` | 20 | The number of cars. |
 | `JOBS` | Half the threads, at most `LOAD_MAX` | The cars that render at once. |
 | `INSPECTION_OUT` | `scratch/inspection` | The output folder. Each car's picture is `ID.png`. |
-| `INSPECTION_BIN` | `./build/linux/stunts` | The build, for before and after comparisons. |
+| `INSPECTION_BIN` | `./build/linux/modern-stunts` | The build, for before and after comparisons. |
 | `INSPECTION_FLAGS` | None | Extra game flags. `--cloud-random=5` fixes the clouds, so runs repeat. |
 | `INSPECTION_NO_VIEW` | 0 | `1`: does not open Loupe. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
@@ -342,7 +342,7 @@ When you run some scenarios again, their results replace the earlier ones. The o
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `GODOT_BUILD` | `build/linux/stunts` | Our build, a debug build. |
+| `GODOT_BUILD` | `build/linux/modern-stunts` | Our build, a debug build. |
 | `NO_OPEN` | Not set | When set, `compare.py` does not open the page in the browser. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 | `HEADROOM`, `SETTLE` | | As in `tools/headroom.sh`. |
@@ -370,7 +370,7 @@ The game needs the game folder: `--data-dir=PATH`, `STUNTS_DIR`, or `stunts/` be
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DIR` | `scratch/input` | The folder of the command file. |
-| `GAME` | `build/linux/stunts` | The build. |
+| `GAME` | `build/linux/modern-stunts` | The build. |
 | `TIMEOUT` | 120 | The seconds to wait for `send` or `stop`. |
 
 The script launches the game from the project root. Relative paths in the flags, and in commands such as `shot`, start there ([flags.md](flags.md#relative-paths)).
@@ -450,7 +450,7 @@ It exits 1 when a track is not built. After a change to the script, run `game/to
 
 `python3 tools/gallery.py [--index-only] [DIR]`
 
-This script builds the review gallery in `DIR`, default `gallery/`. It runs `./build/linux/stunts`, so run `./build.sh Linux` first. The game finds its folder through `STUNTS_DIR` or `stunts/` beside the build.
+This script builds the review gallery in `DIR`, default `gallery/`. It runs `./build/linux/modern-stunts`, so run `./build.sh Linux` first. The game finds its folder through `STUNTS_DIR` or `stunts/` beside the build.
 
 The gallery has shapes, cars, the validation tracks, and a few sequences. `DIR/index.html` lists every picture with the view it shows. `--index-only` only rewrites the index.
 

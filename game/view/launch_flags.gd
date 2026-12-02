@@ -18,16 +18,57 @@ static func from_start_dir(path: String) -> String:
 	return start.path_join(path).simplify_path()
 
 
+## app_dir's answer, worked out on its first call.
+static var _app_dir := ""
+
+
 ## The folder the game runs from; the .AppImage file's or the macOS .app
 ## bundle's when it runs as one, so nothing goes inside the signed bundle.
 static func app_dir() -> String:
+	if _app_dir == "":
+		_app_dir = _find_app_dir()
+	return _app_dir
+
+
+static func _find_app_dir() -> String:
 	var image := OS.get_environment("APPIMAGE")
 	if image != "":
 		return image.get_base_dir()
 	var exe_dir := OS.get_executable_path().get_base_dir()
 	if exe_dir.ends_with(".app/Contents/MacOS"):
-		return exe_dir.path_join("../../..").simplify_path()
+		return _untranslocated(exe_dir.path_join("../..").simplify_path()).get_base_dir()
 	return exe_dir
+
+
+## Where macOS keeps `bundle` when it runs a downloaded app from a hidden copy
+## (App Translocation); `bundle` itself when that can't be asked.
+static func _untranslocated(bundle: String) -> String:
+	if not can_untranslocate():
+		return bundle
+	var real := str(ClassDB.class_call_static("AppLocation", "original_path", bundle))
+	return real if real != "" else bundle
+
+
+## False on macOS when the game can't see past App Translocation, so app_dir
+## may be a hidden copy's folder.
+static func can_untranslocate() -> bool:
+	return ClassDB.class_exists("AppLocation") and ClassDB.class_call_static("AppLocation", "can_resolve")
+
+
+## The player's folder `name` beside the game; in a debug build, when that is
+## missing, the project root's.
+static func content_dir(name: String) -> String:
+	var beside := app_dir().path_join(name)
+	if not Debug.ENABLED or DirAccess.dir_exists_absolute(beside):
+		return beside
+	return project_root().path_join(name)
+
+
+## The source tree's root, for debug builds: two folders above build/<platform>/,
+## or res://.. in the editor.
+static func project_root() -> String:
+	var root := "res://.." if OS.has_feature("editor") else app_dir().path_join("../..")
+	return ProjectSettings.globalize_path(root).simplify_path()
 
 
 ## The folder of the original's files from --data-dir, else STUNTS_DIR,
@@ -36,7 +77,7 @@ static func data_dir(flags: Dictionary) -> String:
 	var dir := str(flags.get("data-dir", ""))
 	if dir.is_empty():
 		dir = OS.get_environment("STUNTS_DIR")
-	return app_dir().path_join("stunts") if dir.is_empty() else dir
+	return content_dir("stunts") if dir.is_empty() else dir
 
 
 ## Every flag as given, true without a value; PATH_FLAGS' values absolute.
