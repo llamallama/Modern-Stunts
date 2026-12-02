@@ -34,11 +34,22 @@ var _respawned: Variant = null
 var _cover := {}
 var _cover_path: Array = []
 var _flying := false
+## The road, drawn at pixel scale only when its shape or scale changes; each
+## frame just moves it. _marks redraws every frame: arrows and the next tile.
+var _track := Node2D.new()
+var _marks := Node2D.new()
+## The shape and scale the road was last drawn with.
+var _drawn_shape: Dictionary
+var _drawn_scale := Transform2D()
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
+	_track.draw.connect(_draw_track)
+	_marks.draw.connect(_draw_marks)
+	add_child(_track)
+	add_child(_marks)
 
 
 func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> void:
@@ -50,7 +61,8 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 		_reset_lost()
 	var dt := clampf(t - _last_time, 0.0, 0.25) if _last_time >= 0.0 else 0.0
 	_last_time = t
-	_track_lost(frame["cars"][frame["followed"]], t, dt)
+	var me: Dictionary = frame["cars"][frame["followed"]]
+	_track_lost(me, t, dt)
 	var area := (get_parent() as Control).size
 	var side := roundf(float(options["size"]) / 100.0 * minf(area.x, area.y))
 	var gap := roundf(MARGIN * minf(area.x, area.y))
@@ -59,43 +71,77 @@ func show_frame(frame: Dictionary, shape: Dictionary, options: Dictionary) -> vo
 	position = Vector2(
 		gap if corner.ends_with("left") else area.x - side - gap,
 		gap if corner.begins_with("Top") else area.y - side - gap)
-	queue_redraw()
+	var to_px := _track_scale()
+	if not is_same(_shape, _drawn_shape) or to_px != _drawn_scale:
+		_drawn_shape = _shape
+		_drawn_scale = to_px
+		_track.queue_redraw()
+	_track.transform = _track_motion(_tile_pos(me["body"]), _forward(me))
+	_marks.queue_redraw()
 
 
 func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.5))
+
+
+func _turning() -> bool:
+	return str(_options["turn"]) != "North up"
+
+
+## Pixels per tile.
+func _ppt() -> float:
+	return (size.x - 2 * PAD) / (WINDOW if _turning() else TILES)
+
+
+func _line_width() -> float:
+	return maxf(0.45 * _ppt(), 1.5)
+
+
+## Tiles to the track layer's pixels: scaled only, plus the pad when North up.
+func _track_scale() -> Transform2D:
+	var scaled := Transform2D.IDENTITY.scaled(Vector2(_ppt(), _ppt()))
+	return scaled if _turning() else scaled.translated(Vector2(PAD, PAD))
+
+
+## The track layer's transform: turning maps keep the car at the centre.
+func _track_motion(pos: Vector2, forward: Vector2) -> Transform2D:
+	if not _turning():
+		return Transform2D.IDENTITY
+	var h := atan2(forward.x, -forward.y)
+	return Transform2D.IDENTITY.translated(-pos * _ppt()).rotated(-h).translated(size / 2)
+
+
+## Points go to pixels here, so lines keep a one-pixel soft edge at any zoom.
+func _draw_track() -> void:
+	if _shape.is_empty():
+		return
+	var to_px := _track_scale()
+	var width := _line_width()
+	var road := Color(0.8, 0.8, 0.8)
+	for p in _shape["pieces"]:
+		for c in p["curves"]:
+			_track.draw_polyline(to_px * (c as PackedVector2Array), road, width, true)
+		for d in p["dashes"]:
+			_track.draw_dashed_line(to_px * (d[0] as Vector2), to_px * (d[1] as Vector2), road, width * 0.6, width * 1.5)
+	var bar: PackedVector2Array = _shape["start"]
+	if bar.size() == 2:
+		_track.draw_line(to_px * bar[0], to_px * bar[1], Color.BLACK, width * 2.2)
+		_track.draw_line(to_px * bar[0], to_px * bar[1], Color.WHITE, width * 1.2)
+
+
+func _draw_marks() -> void:
 	if _frame.is_empty():
 		return
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.5))
 	var cars: Array = _frame["cars"]
 	var followed: int = _frame["followed"]
 	var me: Dictionary = cars[followed]
 	var pos := _tile_pos(me["body"])
 	var forward := _forward(me)
-	var inner := size.x - 2 * PAD
-	var turning := str(_options["turn"]) != "North up"
-	var view: Transform2D
-	var ppt: float
-	if turning:
-		ppt = inner / WINDOW
-		var h := atan2(forward.x, -forward.y)
-		view = Transform2D.IDENTITY.translated(-pos).scaled(Vector2(ppt, ppt)).rotated(-h).translated(size / 2)
-	else:
-		ppt = inner / TILES
-		view = Transform2D.IDENTITY.scaled(Vector2(ppt, ppt)).translated(Vector2(PAD, PAD))
-	# Points go to pixels here, so lines keep a one-pixel soft edge at any zoom.
+	var turning := _turning()
+	var ppt := _ppt()
+	var view := _track_motion(pos, forward) * _track_scale()
 	var pieces: Array = _shape["pieces"]
-	var width := maxf(0.45 * ppt, 1.5)
-	var road := Color(0.8, 0.8, 0.8)
-	for p in pieces:
-		for c in p["curves"]:
-			draw_polyline(view * (c as PackedVector2Array), road, width, true)
-		for d in p["dashes"]:
-			draw_dashed_line(view * (d[0] as Vector2), view * (d[1] as Vector2), road, width * 0.6, width * 1.5)
-	var bar: PackedVector2Array = _shape["start"]
-	if bar.size() == 2:
-		draw_line(view * bar[0], view * bar[1], Color.BLACK, width * 2.2)
-		draw_line(view * bar[0], view * bar[1], Color.WHITE, width * 1.2)
+	var width := _line_width()
 	# Flashes three times a second, yellow (red going back) then white.
 	var lit := fmod(float(_frame["time"]) * 3.0, 1.0) < 0.5
 	var next: int = me["next_piece"]
@@ -123,9 +169,9 @@ func _draw() -> void:
 func _mark(view: Transform2D, piece: Dictionary, color: Color, width: float) -> void:
 	var r: Rect2 = piece["rect"]
 	var corners := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-	draw_colored_polygon(view * corners, Color(color, color.a * 0.4))
+	_marks.draw_colored_polygon(view * corners, Color(color, color.a * 0.4))
 	for c in piece["curves"]:
-		draw_polyline(view * (c as PackedVector2Array), color, width * 1.3, true)
+		_marks.draw_polyline(view * (c as PackedVector2Array), color, width * 1.3, true)
 
 
 ## A car's arrow at `at` (tiles) facing `f`, `length` pixels long.
@@ -135,8 +181,8 @@ func _arrow(view: Transform2D, at: Vector2, f: Vector2, length: float, color: Co
 	var side := dir.orthogonal() * length * 0.35
 	var tip := centre + dir * length * 0.6
 	var tail := centre - dir * length * 0.4
-	draw_colored_polygon(PackedVector2Array([tip, tail + side, tail - side]), color)
-	draw_polyline(PackedVector2Array([tip, tail + side, tail - side, tip]), Color.WHITE, width * 0.6, true)
+	_marks.draw_colored_polygon(PackedVector2Array([tip, tail + side, tail - side]), color)
+	_marks.draw_polyline(PackedVector2Array([tip, tail + side, tail - side, tip]), Color.WHITE, width * 0.6, true)
 
 
 func _chevron(at: Vector2, color: Color) -> void:
@@ -147,7 +193,7 @@ func _chevron(at: Vector2, color: Color) -> void:
 	var tip := centre + dir * scale
 	var side := dir.orthogonal() * CHEVRON_HALF_WIDTH
 	var points := PackedVector2Array([tip + dir * CHEVRON_TIP, tip - dir * CHEVRON_BACK + side, tip - dir * CHEVRON_BACK - side])
-	draw_colored_polygon(points, Color(color, 1.0))
+	_marks.draw_colored_polygon(points, Color(color, 1.0))
 
 
 ## Back to not lost, as the path indicator's reset.
