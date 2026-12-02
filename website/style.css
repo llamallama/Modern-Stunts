@@ -643,8 +643,8 @@ body:has(#mods:target) {
     padding: 0.5rem 1.25rem 0.5rem 1rem;
   }
 
-  /* Each download stacks: its button, then where its folders go, each line
-     labelled, since a phone has no room for the table's columns. */
+  /* Each download stacks: its button, then where its folders go under a
+     label, since a phone has no room for the table's columns. */
   .systems thead {
     position: absolute;
     width: 1px;
@@ -702,10 +702,6 @@ body:has(#mods:target) {
   .plugin-list td:nth-child(2) {
     grid-row: 2;
     grid-column: 1 / -1;
-  }
-
-  .systems td:nth-child(3)::before {
-    content: "jukebox folder is at";
   }
 
   .contents div,
