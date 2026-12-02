@@ -130,14 +130,14 @@ Quiet intro silences the stuck high note in the title song on the MT-32.
 
 ### Jukebox
 
-Jukebox plays new menu songs and a radio in races. It comes with its own songs, and your MP3 and Ogg files replace them. Yours go in two folders in a `music` folder beside the game, next to `stunts`:
+Jukebox plays new menu songs and a radio in races. It comes with its own menu songs, and your MP3 and Ogg files replace them. The radio plays only your songs. Yours go in two folders in a `music` folder beside the game, next to `stunts`:
 
 | Folder | What it holds |
 |---|---|
 | `music/menus/` | A file named `title`, `menu`, `victory`, or `gameover` replaces that song. |
 | `music/radio/` | Songs for races, played in name order or shuffled. |
 
-A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, the radio plays the jukebox's own songs. Each race loops one song until you press N or B.
+A menu song with no file of its name in `menus/` plays the jukebox's own. While `radio/` holds no song, races have no radio. Each race loops one song until you press N or B.
 
 The settings set the menu songs' volume, the radio's volume, and the radio's order.
 
@@ -292,6 +292,6 @@ The tables on this page name controller buttons as on a PlayStation controller. 
 
 The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
 
-The music the game ships is by [Of Far Different Nature](https://fardifferent.carrd.co/) and [Matthew Pablo](http://www.matthewpablo.com), from [OpenGameArt.org](https://opengameart.org) under Creative Commons Attribution licenses. The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
+The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music, and PlayStunts gives no license for them.
 
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds the licenses of the engine, libraries and music the game includes, and it names each track and its source. Release builds ship it beside the game.
