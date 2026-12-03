@@ -115,7 +115,7 @@ func track_drawings() -> Array:
 
 
 ## The original's drawings of a tile's element and overlay, each as a
-## read-only {node, shape_name, paint, shape}; rows count from the south.
+## read-only {transform, shape_name, paint, shape}; rows count from the south.
 func tile_drawings(col: int, row: int) -> Array:
 	var out := []
 	for drawing: Dictionary in _view.scenery.tile_drawings(col, row):
@@ -174,13 +174,15 @@ func frame(keep := true) -> Dictionary:
 		_time = time
 	var moving := _view.moving_drawings()
 	moving.make_read_only()
+	var signs_standing := _view.scenery.signs_standing()
+	signs_standing.make_read_only()
 	var made := {
 		"alpha": _alpha, "tick": race.state.game_frame, "fps": fps,
 		"time": time, "replaying": race.state.replaying,
 		"demo": _view.demo, "seat": _view.seat, "followed": _view.followed_index(), "camera": _view.camera,
 		"camera_mode": _view.rig.mode, "plugin_camera": cam.plugin_camera_id(), "dashboard": cam.dash_visible(),
 		"path": race.map.path if race.map != null else _NO_PATH,
-		"root": root(), "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
+		"root": root(), "tile_drawings": tile_drawings, "ground": ground, "fresh": _view.drive_camera.fresh, "cars": cars, "moving": moving, "track_changes": _view.scenery.changes, "track_drawings": track_drawings(), "signs_standing": signs_standing, "animated_paint": _view.scenery.shown_paint, "palette": _view.data.palette, "steering_wheel": _steering_wheel(),
 		"dashboard_picture": _dashboard_picture(), "gear_box": _gear_box(),
 	}
 	var sim_lists := _sim_lists()

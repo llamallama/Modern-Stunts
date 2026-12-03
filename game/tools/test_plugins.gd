@@ -1155,7 +1155,7 @@ func _check_rumble_feel() -> void:
 
 
 ## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its
-## drawings, a bare tile has none.
+## drawings with their transforms, a bare tile has none; signs_standing.
 func _check_drawings() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	if not FileAccess.file_exists(dir.path_join("DEFAULT.TRK")):
@@ -1174,10 +1174,17 @@ func _check_drawings() -> void:
 			var id := scenery.item_at(col, row)
 			if id != 0 and id < TrackScenery.FILLER_MIN and not drawings.is_empty():
 				var first: Dictionary = drawings[0]
-				found += 1 if first["node"] is MeshInstance3D and data.shapes.has(first["shape_name"]) else 0
+				found += 1 if first["transform"] is Transform3D and not first.has("node") and data.shapes.has(first["shape_name"]) else 0
 			elif id == 0 and drawings.is_empty():
 				bare += 1
 	_expect(found > 0 and bare > 0, "tile_drawings: %d element tiles, %d bare" % [found, bare])
+	var signs: Array[Dictionary] = [{"type": 0, "pos": Vector3(15 * 1024, 0, 15 * 1024), "rotation": 0}]
+	scenery.build_signs(signs)
+	var before := scenery.signs_standing()
+	scenery.update_signs([true] as Array[bool])
+	var listed := scenery.drawings().filter(func(d: Dictionary) -> bool: return d["sign"] == 0)
+	_expect(before == [true] and scenery.signs_standing() == [false] and scenery.changes == 1 and listed.size() == 1 and listed[0]["transform"] is Transform3D,
+		"signs_standing: %s, then %s after a hit, %d changes" % [before, scenery.signs_standing(), scenery.changes])
 	parent.free()
 
 

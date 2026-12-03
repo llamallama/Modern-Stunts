@@ -149,6 +149,24 @@ static func box_corners(node: Node3D, out: PackedVector3Array) -> void:
 			box_corners(child, out)
 
 
+## The world corners of a track drawing's box (the frame's track_drawings):
+## the box around its shape's points.
+static func drawing_corners(drawing: Dictionary, out: PackedVector3Array) -> void:
+	var shape: StuntsShape = drawing["shape"]
+	if shape == null or shape.verts.is_empty():
+		return
+	var box := AABB(_in_godot(shape.verts[0]), Vector3.ZERO)
+	for v in shape.verts:
+		box = box.expand(_in_godot(v))
+	var at: Transform3D = drawing["transform"]
+	for i in 8:
+		out.append(at * box.get_endpoint(i))
+
+
+static func _in_godot(v: Vector3) -> Vector3:
+	return Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE
+
+
 ## The widest extent on screen, in pixels, of the points before the camera.
 static func _screen_size(seen_by: Camera3D, points: PackedVector3Array) -> float:
 	var box := _screen_box(seen_by, points)

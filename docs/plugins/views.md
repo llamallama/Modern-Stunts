@@ -106,10 +106,15 @@ switched off, the entry is built again from the game's own, with the other plugi
 | `own_sky() -> bool` | Return true to leave out the original's horizon and clouds |
 | `finish(root: Node3D, world_env: WorldEnvironment)` | Runs once the race's scene under `root` is built. Add lights here |
 
-The game's drawings are unshaded, so your lights reach only your own materials. To light the game's
-drawings, give them materials with `RaceLighting.each_mesh(root, fn)`. The meshes change while the
-race runs, so only `material_overlay` and `material_override` last. Both lose `TrackMesh`'s shader
-culling of sectors, one-sided faces, and z-bias children.
+The game's drawings are unshaded, so your lights reach only your own materials. To light the cars,
+the crash pieces, the start truck, and the clouds, give them materials with
+`RaceLighting.each_mesh(root, fn)`. The meshes change while the race runs, so only
+`material_overlay` and `material_override` last. Both replace the game's shader. On a track shape,
+such as a cloud, that drops `TrackMesh`'s culling of sectors, one-sided faces, and z-bias children.
+
+`each_mesh` doesn't reach the track. The game draws the track in batches, many drawings to a node.
+To change the track's colours, use a shading stage
+([Shading the race's drawings](#shading-the-races-drawings)).
 
 ### The car_view entry
 
@@ -427,7 +432,8 @@ The frame is read-only. It has these keys:
 | `steering_wheel` | The cockpit's wheel ([The steering wheel](#the-steering-wheel)) |
 | `moving` | The crash pieces and the start truck shown now, as Node3D |
 | `track_changes` | The number of times a sign has fallen or stood up again. It changes when the track's drawings change |
-| `track_drawings` | Every drawing of the track: terrain, fences, elements, and signs. Each read-only Dictionary has `node`, `shape_name`, `shape`, `paint`, `animated` (true when its drawing changes as it turns), and `sign` (the sign's index, or -1) |
+| `track_drawings` | Every drawing of the track: terrain, fences, elements, and signs. Each read-only Dictionary has `transform` (the drawing's Transform3D in the scene), `shape_name`, `shape`, `paint`, `animated` (true when its drawing changes as it turns), and `sign` (the sign's index, or -1) |
+| `signs_standing` | A read-only Array of bool: whether each sign stands now, indexed by a drawing's `sign` |
 | `animated_paint` | The paint that the animated elements show now, one of `TrackScenery.ANIMATED_PAINT` |
 | `palette` | The game's 256 colours (`SDMAIN.PVS`, chunk `!pal`) that the drawings use |
 | `entities`, `attachments` | Read-only copies of the race's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md)). Empty without race plugins |
@@ -510,7 +516,7 @@ Each entry is a read-only Dictionary:
 
 | Key | Value |
 |---|---|
-| `node` | The drawing's MeshInstance3D, with its transform in the scene |
+| `transform` | The drawing's Transform3D in the scene |
 | `shape_name` | The shape's four-character name |
 | `paint` | The paint the drawing uses (0 for an animated one) |
 | `shape` | The `StuntsShape`, to build a mesh from its polygons |
@@ -520,7 +526,7 @@ Dictionary with `type`, `flags`, `materials` (one per paint job), and `indices` 
 
 A multi-tile element answers on each tile it covers. The array is empty for a tile without an element,
 and for an element that a plugin's model replaces. To draw over a road, build a mesh and add it with
-`views.add_node`, with the drawing's `node.transform`. `game/plugins/path_indicator/` does this.
+`views.add_node`, with the drawing's `transform`. `game/plugins/path_indicator/` does this.
 
 ### Pause and jump notifications
 

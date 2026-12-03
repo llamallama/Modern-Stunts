@@ -162,6 +162,24 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	return mesh
 
 
+## get_mesh's surfaces as one mesh each, so each takes its own material.
+func surface_meshes(shape_name: String, paint: int) -> Array[ArrayMesh]:
+	var key := "%s/%d/surfaces" % [shape_name, paint]
+	if _cache.has(key):
+		return _cache[key]
+	var meshes: Array[ArrayMesh] = []
+	var shape: StuntsShape = _data.shapes.get(shape_name)
+	if shape != null:
+		var surfaces := _surfaces(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
+		for i in surfaces.size():
+			if not surfaces[i].verts.is_empty():
+				var mesh := ArrayMesh.new()
+				_add_surface(mesh, surfaces[i], _hatch_material if i == 1 else _material)
+				meshes.append(mesh)
+	_cache[key] = meshes
+	return meshes
+
+
 ## The distinct view sector masks of a shape's lines, one mesh each.
 func line_masks(shape_name: String) -> Array[int]:
 	var masks: Array[int] = []
@@ -349,6 +367,17 @@ static func _side(prim: Dictionary, poly: PackedVector3Array) -> Vector4:
 
 
 func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
+	var surfaces := _surfaces(shape, paint, base_layer)
+	if surfaces[0].verts.is_empty() and surfaces[1].verts.is_empty():
+		return null
+	var mesh := ArrayMesh.new()
+	_add_surface(mesh, surfaces[0], _material)
+	_add_surface(mesh, surfaces[1], _hatch_material)
+	return mesh
+
+
+## The polygons' vertex arrays: [opaque, hatch].
+func _surfaces(shape: StuntsShape, paint: int, base_layer: int) -> Array[Dictionary]:
 	var opaque := {"verts": PackedVector3Array(), "colors": PackedColorArray(), "uvs": PackedVector2Array(), "uv2s": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "c2": PackedFloat32Array(), "c3": PackedFloat32Array()}
 	var hatch := opaque.duplicate(true)
 	var layers := Coplanar.analyze(shape)
@@ -402,12 +431,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 			out.c1.append_array(c1)
 			out.c2.append_array(c2)
 			out.c3.append_array(c3)
-	if opaque.verts.is_empty() and hatch.verts.is_empty():
-		return null
-	var mesh := ArrayMesh.new()
-	_add_surface(mesh, opaque, _material)
-	_add_surface(mesh, hatch, _hatch_material)
-	return mesh
+	return [opaque, hatch]
 
 
 func _add_surface(mesh: ArrayMesh, data: Dictionary, material: ShaderMaterial) -> void:
