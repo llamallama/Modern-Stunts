@@ -115,6 +115,7 @@ All of these flags are *debug*.
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--record=FILE` | Writes the session's flags, the input changes per tick, the plugin actions' bits, and the events to FILE. See [Recording a session](#recording-a-session). |
 | `--replay=FILE` | Plays a `--record` file back. See [Recording a session](#recording-a-session). |
+| `--perf-log` | Prints the frame rate to the log once a second. Each line also gives the average frame time, the slowest frame's script time, the rendering's CPU and GPU time, and the draw calls, objects, and primitives per frame. The first line names the GPU and gives the window's size. |
 
 ### Recording a session
 

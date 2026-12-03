@@ -4,7 +4,8 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir", "record"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir", "record",
+		"perf-log"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).
@@ -64,6 +65,8 @@ func _ready() -> void:
 		add_child(InputScript.new(str(flags["input-script"])))
 	if Debug.ENABLED and flags.get("record") is String:
 		_record_file = flags["record"]
+	if Debug.ENABLED and flags.has("perf-log"):
+		add_child(PerfLog.new())
 	var direct := false
 	for name in flags:
 		if not name in MENU_FLAGS:
