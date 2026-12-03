@@ -113,6 +113,8 @@ var asked_window_size := Vector2i.ZERO
 var seat_keys := {}
 var _own_rig: CameraRig
 var _follow_other := false
+## The 2D layers set_drawn(false) hid, shown again by set_drawn(true).
+var _hidden_layers: Array[CanvasLayer] = []
 
 ## The race's CameraRig, or a seat view's own.
 var rig: CameraRig:
@@ -910,6 +912,25 @@ func view_replay() -> void:
 	replay_ended = false
 	set_process_unhandled_input(false)
 	_update_drive_view(1.0)
+
+
+## False under an opaque screen: no current camera, so no 3D pass, and the 2D
+## layers hidden; true draws the race again as it was. Seat views follow.
+func set_drawn(on: bool) -> void:
+	if on:
+		camera.make_current()
+		for layer in _hidden_layers:
+			layer.visible = true
+		_hidden_layers.clear()
+	else:
+		camera.clear_current(false)
+		for child in get_children():
+			var layer := child as CanvasLayer
+			if layer != null and layer.visible:
+				layer.visible = false
+				_hidden_layers.append(layer)
+	if follower != null:
+		follower.set_drawn(on)
 
 
 ## "rbf": No drives on with the buffer moving on, Yes ends the drive

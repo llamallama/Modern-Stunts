@@ -88,7 +88,8 @@ class Sides:
 	var root: Node
 	var rect: ColorRect
 	var material: ShaderMaterial
-	var image: Image
+	## The dashboard picture's bytes last uploaded to the texture.
+	var pixels := PackedByteArray()
 	var texture: ImageTexture
 	## The last rect, size, mode and fade sent to the material.
 	var params := []
@@ -160,13 +161,14 @@ func _draw(s: Sides, frame: Dictionary) -> void:
 	if not is_instance_valid(s.rect):
 		_build(s, frame)
 	# The gear box covers edge columns: keep the last picture while it shows.
-	if s.image != picture and (s.texture == null or not frame["gear_box"]):
-		s.image = picture
+	var pixels := picture.get_data()
+	if pixels != s.pixels and (s.texture == null or not frame["gear_box"]):
+		s.pixels = pixels
 		if s.texture == null:
-			s.texture = ImageTexture.create_from_image(s.image)
+			s.texture = ImageTexture.create_from_image(picture)
 			s.material.set_shader_parameter("dash", s.texture)
 		else:
-			s.texture.update(s.image)
+			s.texture.update(picture)
 	var params := [Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y), size,
 		MODES[method], FADES.get(str(settings.value("fade")), 0)]
 	if params != s.params:
@@ -202,7 +204,7 @@ func _build(s: Sides, frame: Dictionary) -> void:
 	s.rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s.rect.material = s.material
 	views.add_overlay(frame, s.rect, ORDER)
-	s.image = null
+	s.pixels = PackedByteArray()
 	s.texture = null
 	s.params = []
 
@@ -217,7 +219,7 @@ static func _drop(s: Sides) -> void:
 		s.rect.queue_free()
 	s.rect = null
 	s.material = null
-	s.image = null
+	s.pixels = PackedByteArray()
 	s.texture = null
 	s.params = []
 	s.root = null
