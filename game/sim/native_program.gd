@@ -37,6 +37,8 @@ static func layout() -> Dictionary:
 		"driver_seg": BtoVm.DRIVER_SEG,
 		"heap_seg": BtoVm.HEAP_SEG,
 		"record": RECORD,
+		"tcomp_offset": BtoVm.TCOMP_OFFSET,
+		"far_segment": BtoVm.FAR_SEGMENT,
 	}
 
 

@@ -1,5 +1,5 @@
-// build_track_object in BtoCore for BtoVm.probe_track_object, on a copy of its
-// memory; merge_writes hands the routine's writes back before BtoVm next runs
+// BtoVm's track routines in BtoCore, on a copy of its memory that BtoVm reads
+// and writes here meanwhile; merge_writes hands the writes back to BtoVm
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -29,6 +29,14 @@ public:
 	void set_results(const PackedInt32Array &spec);
 	// writes pos and prev (6 words) at args_at, runs `entry` with pointers to them
 	PackedInt32Array build_track_object(int entry, int args_at, const PackedInt32Array &pos_prev);
+	// runs `entry` with cdecl word arguments; returns the registers after
+	PackedInt32Array call_proc(int entry, const PackedInt32Array &args);
+	int peek(int at);
+	int r16(int at);  // unsigned
+	void poke(int at, int value);
+	void w16(int at, int value);
+	PackedByteArray read_bytes(int at, int count);
+	void write_bytes(int at, const PackedByteArray &bytes);
 	// `into` plus the bytes written since the last merge or set_memory, except
 	// those `into` itself changed since then
 	PackedByteArray merge_writes(const PackedByteArray &into);
@@ -39,6 +47,7 @@ protected:
 private:
 	BtoCore core;
 	std::vector<int32_t> results;
+	int64_t span(int at, int64_t count) const;
 };
 
 }  // namespace godot

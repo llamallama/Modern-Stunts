@@ -731,4 +731,4 @@ This test checks BtoVm itself:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VM` | Not set | `native`: runs the instruction and jump checks in the C++ interpreter. It also compares its maths helpers with those of BtoVm, and compares track probes through BtoVm and NativeTrack. |
+| `VM` | Not set | `native`: runs the instruction and jump checks in the C++ interpreter. It also compares its maths helpers with those of BtoVm. It runs the track routines through BtoVm and through NativeTrack and compares their results and memory. |
