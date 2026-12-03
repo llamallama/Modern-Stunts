@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# native/build.sh [linux|linux-arm64|windows|macos]: builds game/bin/libstunts_native in the
-# compiler image; the first run fetches godot-cpp, ymfm and Munt into third_party/
+# native/build.sh [linux|linux-arm64|windows|macos]: builds
+# game/bin/libstunts_native in the compiler image; the first run fetches
+# godot-cpp, ymfm and Munt into third_party/
 set -euo pipefail
 cd "$(dirname "$0")"
 PLATFORM=${1:-linux}

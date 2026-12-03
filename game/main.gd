@@ -4,8 +4,8 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir", "record",
-		"perf-log"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir",
+		"record", "perf-log"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).

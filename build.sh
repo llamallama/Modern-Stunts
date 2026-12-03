@@ -54,8 +54,8 @@ pack_appimage() {
 		tar -czf build/release/stunts-appimage.tar.gz -C "$dir" "Modern Stunts"' sh "${FOLDERS[@]}"
 }
 
-# the PortMaster port: its launcher and port.json beside modernstunts/, which
-# holds the game, FOLDERS and the two text files
+# the PortMaster port, debug builds too: its launcher and port.json beside
+# modernstunts/, which holds the game, FOLDERS and the two text files
 pack_portmaster() {
 	cp "portmaster/Modern Stunts.sh" portmaster/port.json "$1/"
 	cp THIRD-PARTY-NOTICES.txt export/README.TXT "$1/modernstunts/"
@@ -63,7 +63,10 @@ pack_portmaster() {
 }
 
 for p in "${presets[@]}"; do
-	if [ "$p" = PortMaster ]; then native/build.sh linux-arm64; else native/build.sh "${p,,}"; fi
+	case $p in
+		PortMaster) native/build.sh linux-arm64 ;;
+		*) native/build.sh "${p,,}" ;;
+	esac
 	if [ -n "${RELEASE:-}" ]; then
 		case $p in
 			Windows) out=../build/release/windows/modern-stunts.exe ;;
