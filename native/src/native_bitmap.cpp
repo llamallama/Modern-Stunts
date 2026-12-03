@@ -104,10 +104,34 @@ PackedByteArray NativeBitmap::copy_masked(const PackedByteArray &dst, int64_t ds
 	return out;
 }
 
+PackedByteArray NativeBitmap::combine_la8(const PackedByteArray &dst, int64_t dst_width, const PackedByteArray &src,
+		int64_t src_width, const Vector2i &to, bool use_and) {
+	const int64_t src_rows = rows_of(src, src_width);
+	const Area a = clipped(src_width, src_rows, Rect2i(0, 0, src_width, src_rows), dst_width,
+			rows_of(dst, dst_width * 2), to);
+	if (a.empty()) {
+		return dst;
+	}
+	PackedByteArray out = dst;
+	uint8_t *w = out.ptrw();
+	const uint8_t *r = src.ptr();
+	for (int64_t y = 0; y < a.h; y++) {
+		for (int64_t x = 0; x < a.w; x++) {
+			const uint8_t s = r[(a.sy + y) * src_width + a.sx + x];
+			uint8_t *la = w + ((a.dy + y) * dst_width + a.dx + x) * 2;
+			la[0] = use_and ? la[0] & s : la[0] | s;
+			la[1] = 255;
+		}
+	}
+	return out;
+}
+
 void NativeBitmap::_bind_methods() {
 	ClassDB::bind_static_method("NativeBitmap", D_METHOD("fill", "pixels", "width", "rect", "value"), &NativeBitmap::fill);
 	ClassDB::bind_static_method("NativeBitmap", D_METHOD("copy", "dst", "dst_width", "src", "src_width", "from", "to"),
 			&NativeBitmap::copy);
 	ClassDB::bind_static_method("NativeBitmap",
 			D_METHOD("copy_masked", "dst", "dst_width", "src", "src_width", "mask", "to"), &NativeBitmap::copy_masked);
+	ClassDB::bind_static_method("NativeBitmap",
+			D_METHOD("combine_la8", "dst", "dst_width", "src", "src_width", "to", "use_and"), &NativeBitmap::combine_la8);
 }

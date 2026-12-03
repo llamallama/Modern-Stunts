@@ -8,6 +8,9 @@ const HEIGHT := 200
 ## meter_needle_color = dialog_fnt_colour, 15 in dseg.
 const NEEDLE_COLOR := 15
 const WINDOW_CACHE_MAX := 256
+## NativeBitmap combines sprites when the library is there; else _combine
+## goes pixel by pixel.
+static var _native := ClassDB.class_exists("NativeBitmap")
 const REQUIRED := ["dash", "ins1", "ins2", "ins3", "inm1", "inm3", "gbox", "gnab", "gnob", "dot ", "dota", "whl1", "whl2", "whl3"]
 
 var car: CarData
@@ -257,6 +260,11 @@ func _or(img: Image, s: StuntsSprite, x: int, y: int) -> void:
 
 
 func _combine(img: Image, s: StuntsSprite, x: int, y: int, use_and: bool) -> void:
+	if _native:
+		var data: PackedByteArray = ClassDB.class_call_static("NativeBitmap", "combine_la8", img.get_data(),
+				img.get_width(), s.pixels, s.width, Vector2i(x, y), use_and)
+		img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_LA8, data)
+		return
 	for j in s.height:
 		var dy := y + j
 		if dy < 0 or dy >= img.get_height():
@@ -273,12 +281,9 @@ func _combine(img: Image, s: StuntsSprite, x: int, y: int, use_and: bool) -> voi
 func _image_of(s: StuntsSprite) -> Image:
 	if _images.has(s):
 		return _images[s]
-	var data := PackedByteArray()
-	data.resize(s.width * s.height * 2)
-	for i in s.width * s.height:
-		data[i * 2] = s.pixels[i]
-		data[i * 2 + 1] = 255
-	var img := Image.create_from_data(s.width, s.height, false, Image.FORMAT_LA8, data)
+	# the conversion keeps each index as L and makes A 255
+	var img := Image.create_from_data(s.width, s.height, false, Image.FORMAT_L8, s.pixels)
+	img.convert(Image.FORMAT_LA8)
 	_images[s] = img
 	return img
 
