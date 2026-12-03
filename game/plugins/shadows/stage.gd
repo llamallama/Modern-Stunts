@@ -47,7 +47,8 @@ const GRID_SIZE := "shadows_grid_size"
 const TRACK_MAP := "shadows_track_map"
 const TRACK_MAP_PLACE := "shadows_track_map_place"
 const TRACK_MAP_SIZE := "shadows_track_map_size"
-## The track map's number for a texel that a triangle's edge crosses.
+## The track map's number for a texel that a triangle's edge crosses, or that
+## an animated element touches in any pose.
 const EDGE := DIGITS * DIGITS * DIGITS - 1
 ## The paint the animated elements show now (frame animated_paint).
 const POSE := "shadows_pose"
@@ -261,7 +262,7 @@ bool exact_track_shadow(vec3 world) {
 	}
 	return false;
 }
-// the map's triangle at the point, unless an edge crosses the point's texel
+// the map's triangle at the point, unless its texel is EDGE (track_map.gd)
 bool track_shadow(vec3 world) {
 	vec2 q = vec2(dot(world, SUN_X), dot(world, SUN_Y));
 	ivec2 at = ivec2(floor(vec2(q.x - {map_place}.x, {map_place}.y - q.y) * {map_place}.z));

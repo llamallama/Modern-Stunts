@@ -1,7 +1,8 @@
 extends RefCounted
 ## The standing track triangles seen from the sun, drawn once into a texture:
 ## each texel holds the nearest triangle at its centre, or EDGE where any
-## triangle's edge crosses it (stage.gd's track_shadow reads it).
+## triangle's edge crosses it or any pose of an animated element touches it,
+## so the map holds through the poses (stage.gd's track_shadow reads it).
 
 ## Design choice: the map's longer side in texels, its margins included.
 const MAX_SIDE := 4096
@@ -18,7 +19,8 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 }
 """
-## The alpha pass comes after the opaque one, so the bands cover the IDs.
+## The alpha pass comes after the opaque one, so the bands (and animated
+## faces) cover the IDs.
 const _BANDS := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never;
@@ -34,10 +36,8 @@ var place := Vector4.ZERO
 var size := Vector2.ZERO
 ## False when the view refused the map's viewport; the map then draws nothing.
 var placed := false
-## Whether a group shows only in one pose of the animated elements.
-var animated := false
 var _viewport: SubViewport
-## [slot, tag, MeshInstance3D] per group of triangles (track_casters.gd).
+## [slot, MeshInstance3D] per group of triangles (track_casters.gd).
 var _groups: Array = []
 
 
@@ -87,12 +87,10 @@ func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary,
 	texture = _viewport.get_texture()
 
 
-## Shows the groups standing now (sign slot standing, pose shown) and draws
-## the map once.
-func draw(standing: Callable, pose: int) -> void:
+## Shows the groups whose sign slot stands now and draws the map once.
+func draw(standing: Callable) -> void:
 	for group: Array in _groups:
-		var tag: int = group[1]
-		(group[2] as MeshInstance3D).visible = standing.call(group[0]) and (tag == 0 or tag - 1 == pose)
+		(group[1] as MeshInstance3D).visible = standing.call(group[0])
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -103,7 +101,8 @@ func free_map() -> void:
 
 
 ## One mesh per (sign slot, pose tag): its triangles (their `corners`), then
-## their edges' bands at depth `middle`, `reach` out from each edge.
+## their edges' bands at depth `middle`, `reach` out from each edge; an
+## animated pose's triangles are EDGE like its bands.
 func _build_groups(casters: RefCounted, corners: PackedVector3Array, stage: GDScript, reach: float, middle: float) -> void:
 	var by_key := {}
 	for t in casters.triangle_count():
@@ -123,7 +122,7 @@ func _build_groups(casters: RefCounted, corners: PackedVector3Array, stage: GDSc
 		var face_colours := PackedColorArray()
 		var strips := PackedVector3Array()
 		for t: int in by_key[key]:
-			var colour: Color = stage.id_code(t + 1)
+			var colour: Color = stage.id_code(t + 1) if key.y == 0 else edge_colour
 			for k in 3:
 				faces.append(corners[t * 3 + k])
 				face_colours.append(colour)
@@ -132,13 +131,12 @@ func _build_groups(casters: RefCounted, corners: PackedVector3Array, stage: GDSc
 		strip_colours.resize(strips.size())
 		strip_colours.fill(edge_colour)
 		var mesh := ArrayMesh.new()
-		_add_surface(mesh, faces, face_colours, opaque)
+		_add_surface(mesh, faces, face_colours, opaque if key.y == 0 else bands)
 		_add_surface(mesh, strips, strip_colours, bands)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		_viewport.add_child(node)
-		_groups.append([key.x, key.y, node])
-		animated = animated or key.y > 0
+		_groups.append([key.x, node])
 
 
 static func _add_surface(mesh: ArrayMesh, points: PackedVector3Array, colours: PackedColorArray, material: Material) -> void:
