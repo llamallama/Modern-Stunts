@@ -127,6 +127,65 @@ func shadowed_image(text: String, palette: PackedColorArray, colour: int, shadow
 ## font_draw_text (bg -1) or sub_345BC: bg fills whole bytes, which the next
 ## glyph overdraws; drops what is outside, where the original never clips.
 func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
+	var cells := []  # [pen, cell, mask] per glyph drawn
+	var pen := x
+	var right := x
+	for c in text.to_ascii_buffer():
+		var glyph := _word(0x16 + c * 2)
+		if glyph == 0:
+			continue
+		var cell: Array = _cell(c, fg, bg)
+		cells.append([pen] + cell)
+		right = maxi(right, pen + (cell[0] as Image).get_width())
+		pen += cell[2]
+	var line_size := Vector2i(right - x, _word(0x0E))
+	if line_size.x * line_size.y < Bitmap8.BLOCK_MIN_PIXELS:
+		_draw_indexed_pixels(bitmap, text, x, y, fg, bg)
+		return
+	var line := Image.create(line_size.x, line_size.y, false, Image.FORMAT_R8)
+	var line_mask := Image.create(line_size.x, line_size.y, false, Image.FORMAT_LA8)
+	for drawn: Array in cells:
+		var cell: Image = drawn[1]
+		var mask: Image = drawn[2]
+		var area := Rect2i(Vector2i.ZERO, cell.get_size())
+		line.blit_rect_mask(cell, mask, area, Vector2i(drawn[0] - x, 0))
+		line_mask.blit_rect_mask(mask, mask, area, Vector2i(drawn[0] - x, 0))
+	bitmap.put_masked(line, line_mask, Vector2i(x, y))
+
+
+var _cells := {}
+
+
+## A glyph's whole bytes in `fg` (set bits) and `bg` (the rest), with the
+## mask of what draw_indexed writes (all, or the set bits when bg < 0), and
+## its width.
+func _cell(c: int, fg: int, bg: int) -> Array:
+	var key := Vector3i(c, fg, bg)
+	if _cells.has(key):
+		return _cells[key]
+	var src := _word(0x16 + c * 2)
+	var width := _word(0x10)
+	var row_bytes := bytes[0x0C]
+	if bytes[0x14] != 0:
+		width = bytes[src]
+		src += 1
+		row_bytes = (width + 7) >> 3
+	var rows := _word(0x0E)
+	var pixels := PackedByteArray()
+	pixels.resize(row_bytes * 8 * rows)
+	var shown := PackedByteArray()
+	shown.resize(pixels.size() * 2)
+	for i in pixels.size():
+		var on := bytes[src + i / (row_bytes * 8) * row_bytes + i % (row_bytes * 8) / 8] & (0x80 >> (i % 8))
+		pixels[i] = fg if on else maxi(bg, 0)
+		shown[i * 2 + 1] = 0xFF if on or bg >= 0 else 0
+	var cell := [Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_R8, pixels),
+			Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_LA8, shown), width]
+	_cells[key] = cell
+	return cell
+
+
+func _draw_indexed_pixels(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
 	var proportional := bytes[0x14] != 0
 	var row_bytes := bytes[0x0C]
 	var rows := _word(0x0E)
