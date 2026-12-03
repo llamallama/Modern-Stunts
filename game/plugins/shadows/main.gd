@@ -157,9 +157,12 @@ func _build_table(palette: PackedColorArray) -> void:
 			var factor: float = lerpf(_stage.SHADE, 1.0, float(level) / (levels - 1))
 			var target: Vector3 = _stage.lab(Vector3(colour.r, colour.g, colour.b) * factor)
 			var best := 0
+			var best_distance := shades[0].distance_squared_to(target)
 			for i in shades.size():
-				if shades[i].distance_squared_to(target) < shades[best].distance_squared_to(target):
+				var distance := shades[i].distance_squared_to(target)
+				if distance < best_distance:
 					best = i
+					best_distance = distance
 			image.set_pixel(cell.x, cell.y + 512 * level, Color(best / 255.0, 0.0, 0.0))
 	_table.set_image(image)
 	var colours := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
