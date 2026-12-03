@@ -362,20 +362,18 @@ func _draw(mark: int, cursor: int) -> void:
 	var shown := [mark, cursor, fps, recorded, led, before, _view.race.camera.mode, _lit, menus.replay_focus]
 	if shown == _drawn:
 		return
+	# only the cursor time and the bar depend on the mark and the cursor
+	var ticked := not _drawn.is_empty() and _drawn.slice(2) == shown.slice(2)
 	_drawn = shown
+	if ticked:
+		_cursor_time(cursor, before, fps, led)
+		_bar(mark, cursor, recorded)
+		return
 	_put("rply")
 	video.text(_fontled, GameFont.format_time(recorded + before, fps, true), 0xD8, 0xBB, led, 0)
-	video.text(_fontled, GameFont.format_time(cursor + before, fps, true), 0x98, 0xBB, led, 0)
+	_cursor_time(cursor, before, fps, led)
 	_put(["rpic", "rpac", "rpmc", "rptc"][_view.race.camera.mode])
-	# the bar: 0x6E columns, a white block at the mark, a red frame at the cursor
-	var at_mark := 0
-	var at_cursor := 0
-	if recorded != 0:
-		at_mark = 0x6E * mark / recorded
-		at_cursor = 0x6E * cursor / recorded
-	video.fill(0x9A, 0xB1, 0x74, 6, BAR_COLOUR)
-	video.fill(at_mark + 0x9A, 0xB1, 6, 6, Dialog.DIALOG_FNT_COLOUR)
-	video.frame(at_cursor + 0x9A, 0xB1, at_cursor + 0x9F, 0xB6, MARK_COLOUR)
+	_bar(mark, cursor, recorded)
 	# unlit buttons first, then the lit one (the sprites overlap: bof2 covers
 	# bon3's left edge)
 	for i in 7:
@@ -388,6 +386,22 @@ func _draw(mark: int, cursor: int) -> void:
 	if BUTTON_COUNT[_view.race.camera.mode] >= PAN_BUTTON:
 		_put("pann")
 	_focus_frame()
+
+
+func _cursor_time(cursor: int, before: int, fps: int, led: int) -> void:
+	screen.video.text(_fontled, GameFont.format_time(cursor + before, fps, true), 0x98, 0xBB, led, 0)
+
+
+## 0x6E columns, a white block at the mark, a red frame at the cursor.
+func _bar(mark: int, cursor: int, recorded: int) -> void:
+	var at_mark := 0
+	var at_cursor := 0
+	if recorded != 0:
+		at_mark = 0x6E * mark / recorded
+		at_cursor = 0x6E * cursor / recorded
+	screen.video.fill(0x9A, 0xB1, 0x74, 6, BAR_COLOUR)
+	screen.video.fill(at_mark + 0x9A, 0xB1, 6, 6, Dialog.DIALOG_FNT_COLOUR)
+	screen.video.frame(at_cursor + 0x9A, 0xB1, at_cursor + 0x9F, 0xB6, MARK_COLOUR)
 
 
 ## A button's picture: lit (bon) or not (bof).
