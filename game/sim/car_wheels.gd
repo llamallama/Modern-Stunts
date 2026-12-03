@@ -39,6 +39,8 @@ var _saved_pose := []  # body, pitch, roll, heading at the start of the tick
 var _rot_y2 := 0  # minusRotate_y_2: minus the heading at the start of the tick
 var _rot_x2 := 0
 var _rot_z2 := 0
+## Hits the probes refill (_spare_hit): the wheel pass's and the top points'.
+var _hits: Array[TrackMap.Hit] = [TrackMap.Hit.new(), TrackMap.Hit.new(), TrackMap.Hit.new()]
 
 
 func _init(owner: CarSim) -> void:
@@ -270,6 +272,14 @@ func rear_wheel_words() -> PackedInt32Array:
 	return w
 
 
+## _hits[slot] for a probe to refill when no plugin code can keep a Hit, else
+## null: a new one.
+func _spare_hit(slot: int) -> TrackMap.Hit:
+	if sim.plugins != null or sim.track_map.pieces != null:
+		return null
+	return _hits[slot]
+
+
 ## A solid object was hit: the original returns before storing the new pose.
 func undo_pose() -> void:
 	body = _saved_pose[0]
@@ -307,7 +317,7 @@ func _wheel_pass(i: int) -> bool:
 	var s := sim
 	var map := s.track_map
 	var pos := _w(_wp[i])
-	var hit := _probe(pos, Vector3i(whl1[i]))
+	var hit := _probe(pos, Vector3i(whl1[i]), _spare_hit(0))
 	s.surface_whl[i] = hit.surface
 	var ip := _height(hit, pos)  # loc_15257
 	if hit.wall != TrackMap.NO_WALL and ip > hit.wall_min and ip < hit.wall_height:
@@ -396,12 +406,12 @@ func _wheel_pass(i: int) -> bool:
 
 ## The wheel's tile (build_track_object); in input mode 2 (the intro, loc_15D94)
 ## none: no wall, tarmac, plane 0. Mirrored in a swapped start sequence.
-func _probe(pos: Vector3i, prev: Vector3i) -> TrackMap.Hit:
+func _probe(pos: Vector3i, prev: Vector3i, into: TrackMap.Hit = null) -> TrackMap.Hit:
 	if sim.state.input_mode != 2:
 		if sim.state.intro_mirrored:
 			var map := sim.track_map
-			return map.probe3(map.mirror_at_start(pos), map.mirror_at_start(prev))
-		return sim.track_map.probe3(pos, prev)
+			return map.probe3(map.mirror_at_start(pos), map.mirror_at_start(prev), true, into)
+		return sim.track_map.probe3(pos, prev, true, into)
 	var hit := TrackMap.Hit.new()
 	hit.surface = TrackMap.ROAD  # tarmac
 	hit.wall = TrackMap.NO_WALL
@@ -648,7 +658,7 @@ func _check_top_points() -> void:
 		var raw := s.car.wheel_coords[i]
 		var p := Vector3(Mat14.mul_vector(Vector3i(int(raw.x), top, int(raw.z)), m)) + body
 		var pos := _w(p)
-		var hit := map.probe3(pos, Vector3i(whl2[i]))
+		var hit := map.probe3(pos, Vector3i(whl2[i]), true, _spare_hit(1))
 		var here := map.height_above(hit, pos.x, pos.y, pos.z)
 		if hit.plane < 4:
 			if here <= 0:
@@ -659,7 +669,7 @@ func _check_top_points() -> void:
 		else:
 			var plane := hit.plane
 			var before_pos := Vector3i(whl2[i])
-			var hit2 := map.probe3(before_pos, pos)
+			var hit2 := map.probe3(before_pos, pos, true, _spare_hit(2))
 			# skipped while game_replay_mode is 1 (the start sequence)
 			if hit2.plane == plane and not s.state.intro_active:
 				var was := map.height_above(hit2, before_pos.x, before_pos.y, before_pos.z)

@@ -214,9 +214,9 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 
 
 ## Same in 3D; `hooks` false skips the pieces' point callables and track_point
-## (SimPlugins.surface_at), giving the stand-in's results.
-func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
-	var hit := Hit.new()
+## (SimPlugins.surface_at), giving the stand-in's results. `into`: a Hit to fill.
+func probe3(pos: Vector3i, prev: Vector3i, hooks := true, into: Hit = null) -> Hit:
+	var hit := into if into != null else Hit.new()
 	hit.read_probe(vm.probe_track_object(pos, prev), walls.size())
 	if pieces != null and hooks:
 		pieces.point(hit, pos, prev)
