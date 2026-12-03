@@ -13,9 +13,8 @@ var _menu: RefCounted
 var _menu_root: Node
 ## The race's track triangles (track_casters.gd), built for seat 0's view.
 var _casters: RefCounted
-## Seat 0's map of the standing track (track_map.gd), and the pose it shows.
+## Seat 0's map of the standing track (track_map.gd).
 var _track_map: RefCounted
-var _map_pose := 0
 ## The frame's track_changes when the signs were last read.
 var _track_changes := 0
 ## Whether this plugin holds the shading stage.
@@ -75,10 +74,7 @@ func _draw(frame: Dictionary) -> void:
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
 		_casters.update_signs()
-		_track_map.draw(_casters.standing, _map_pose)
-	if seat == 0 and _track_map.animated and frame["animated_paint"] != _map_pose:
-		_map_pose = frame["animated_paint"]
-		_track_map.draw(_casters.standing, _map_pose)
+		_track_map.draw(_casters.standing)
 	_rigs[seat].update(frame)
 
 
@@ -98,8 +94,7 @@ func _build_casters(frame: Dictionary) -> bool:
 	if not _track_map.placed:
 		_track_map = null
 		return false
-	_map_pose = frame["animated_paint"]
-	_track_map.draw(_casters.standing, _map_pose)
+	_track_map.draw(_casters.standing)
 	values[_stage.TRACK_MAP] = _track_map.texture
 	values[_stage.TRACK_MAP_PLACE] = _track_map.place
 	values[_stage.TRACK_MAP_SIZE] = _track_map.size
