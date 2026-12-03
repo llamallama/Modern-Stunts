@@ -18,13 +18,21 @@ var _sign_nodes: Array[MeshInstance3D] = []
 var _sign_shapes := PackedStringArray()
 ## How many times a sign has fallen or stood up again.
 var changes := 0
-## Paint -1 elements (windmill, highway lights, Joe's neon).
-var _animated: Array[Dictionary] = []
+## `placed` indexes of paint -1 elements (windmill, highway lights, Joe's neon).
+var _animated := PackedInt32Array()
 ## The paint the animated elements show now (ANIMATED_PAINT).
 var shown_paint := 0
-## {node, name, rotation, unk, groups: [[line mask, node]], sector}; sector -1
-## near, -2 none yet.
+## {node, name, paint, groups: [[line mask, node]]}; added and removed only by
+## place and clear_placed, which keep the arrays below in step.
 var placed: Array[Dictionary] = []
+## Per placed drawing: its position in original units, 2 * ts_unk, its
+## rotation's index in _rotations, and its view sector (-1 near, -2 none yet).
+var _positions := PackedVector3Array()
+var _limits := PackedInt32Array()
+var _rotation_index := PackedInt32Array()
+var _sectors := PackedInt32Array()
+## The distinct rotations of the placed drawings.
+var _rotations := PackedInt32Array()
 ## Plugin models get no view sectors or animated paint (not in `placed`).
 var models: ViewRegistry
 ## Null without plugin pieces.
@@ -179,8 +187,8 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 func drawings() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var animated := {}
-	for entry in _animated:
-		animated[entry.node] = true
+	for index in _animated:
+		animated[placed[index].node] = true
 	for entry in placed:
 		out.append({"node": entry.node, "shape_name": entry.name, "paint": entry.paint, "animated": animated.has(entry.node), "sign": -1})
 	for i in _sign_nodes.size():
@@ -208,7 +216,7 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 	if node == null:
 		return
 	if obj[3] < 0:
-		_animated.append(placed[-1])
+		_animated.append(placed.size() - 1)
 	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
@@ -238,8 +246,32 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 		node.add_child(lines)
 		groups.append([mask, lines])
 	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-	placed.append({"node": node, "name": shape_name, "paint": paint, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
+	placed.append({"node": node, "name": shape_name, "paint": paint, "groups": groups})
+	var p := node.position
+	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
+	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
+	if not _rotations.has(rotation):
+		_rotations.append(rotation)
+	_rotation_index.append(_rotations.find(rotation))
+	_sectors.append(-2)
 	return node
+
+
+## Forgets every placed drawing; their nodes stay where they are.
+func clear_placed() -> void:
+	placed.clear()
+	_animated.clear()
+	_positions.clear()
+	_limits.clear()
+	_rotation_index.clear()
+	_sectors.clear()
+	_rotations.clear()
+
+
+## A drawing whose mesh changed gets its lines and materials set again at the
+## next update_view_sectors.
+func redraw_sector(index: int) -> void:
+	_sectors[index] = -2
 
 
 func update_animated(frame: int) -> void:
@@ -247,12 +279,13 @@ func update_animated(frame: int) -> void:
 	if paint == shown_paint:
 		return
 	shown_paint = paint
-	for entry in _animated:
+	for index in _animated:
+		var entry := placed[index]
 		var mesh: ArrayMesh = _meshes.get_mesh(entry.name, paint)
 		entry.node.visible = mesh != null
 		if mesh != null:
 			entry.node.mesh = mesh
-			entry.sector = -2
+			redraw_sector(index)
 		for group in entry.groups:
 			group[1].mesh = _meshes.line_mesh(entry.name, paint, group[0])
 
@@ -264,25 +297,35 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
-	var by_rotation := {}  # the camera's forward per shape rotation
-	for object in placed:
-		var p: Vector3 = object.node.position
-		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
-		var limit: int = object.unk * 2
-		if not by_rotation.has(object.rotation):
-			by_rotation[object.rotation] = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
-		var in_object: Vector3 = by_rotation[object.rotation]
+	# per rotation: whether the camera's forward in the shape's frame points
+	# down or level, and its sector
+	var looks_down: Array[bool] = []
+	var far_sectors := PackedInt32Array()
+	for rotation in _rotations:
+		var in_object := (Basis(Vector3.UP, -TAU * float(rotation) / 1024.0) * forward * 4096.0).floor()
+		looks_down.append(in_object.y <= 0.0)
+		far_sectors.append(_view_sector(in_object))
+	for i in _positions.size():
+		var relative := _positions[i] - eye
+		var limit := _limits[i]
+		var r := _rotation_index[i]
 		var sector := -1
-		if (in_object.y <= 0.0 or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
-			sector = _view_sector(in_object)
-		var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
-		for group in object.groups:
-			group[1].visible = (group[0] & mask) != 0
-		if sector != object.sector and object.node.mesh != null:
-			object.sector = sector
-			var node: MeshInstance3D = object.node
-			for i in node.mesh.get_surface_count():
-				node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
+		if (looks_down[r] or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
+			sector = far_sectors[r]
+		if sector != _sectors[i]:
+			_show_sector(i, sector)
+
+
+func _show_sector(index: int, sector: int) -> void:
+	var object := placed[index]
+	var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
+	for group in object.groups:
+		group[1].visible = (group[0] & mask) != 0
+	var node: MeshInstance3D = object.node
+	if node.mesh != null:
+		_sectors[index] = sector
+		for i in node.mesh.get_surface_count():
+			node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
 
 
 ## vector_op_unk2: the 0-31 sector of a view direction.
