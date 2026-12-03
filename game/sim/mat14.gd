@@ -29,7 +29,7 @@ static func rot_z(angle: int) -> PackedInt32Array:
 	return PackedInt32Array([c, s, 0, -s, c, 0, 0, 0, ONE])
 
 
-## mat_multiply(right, left): left times right, each product floored (a >> 14).
+## mat_multiply(right, left): left times right, each product floored by >> 14.
 static func multiply(left: PackedInt32Array, right: PackedInt32Array) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	out.resize(9)

@@ -39,7 +39,8 @@ var _saved_pose := []  # body, pitch, roll, heading at the start of the tick
 var _rot_y2 := 0  # minusRotate_y_2: minus the heading at the start of the tick
 var _rot_x2 := 0
 var _rot_z2 := 0
-## Hits the probes refill (_spare_hit): the wheel pass's and the top points'.
+## The Hits that _spare_hit gives the probes to refill: one for the wheel pass,
+## two for the top points.
 var _hits: Array[TrackMap.Hit] = [TrackMap.Hit.new(), TrackMap.Hit.new(), TrackMap.Hit.new()]
 
 
@@ -272,8 +273,8 @@ func rear_wheel_words() -> PackedInt32Array:
 	return w
 
 
-## _hits[slot] for a probe to refill when no plugin code can keep a Hit, else
-## null: a new one.
+## _hits[slot] for a probe to refill, or null when plugin code could keep the
+## Hit. With null the probe makes a new one.
 func _spare_hit(slot: int) -> TrackMap.Hit:
 	var map := sim.track_map
 	if sim.plugins != null or map == null or map.pieces != null:

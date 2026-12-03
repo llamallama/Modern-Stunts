@@ -275,7 +275,7 @@ func _native_take() -> void:
 		_native_stale = false
 
 
-# The loads and stores test _native_holds() themselves: they run often.
+# The loads and stores test _native_holds() themselves, since they run often.
 func _load8(at: int) -> int:
 	return native_track.peek(at) if native_track != null and not _native_stale else mem[at]
 
@@ -1314,7 +1314,7 @@ static func sin_fast(angle: int) -> int:
 	return _sin_turn[angle & 0x3FF]
 
 
-## sin_fast's quarter table unfolded to a whole turn, 1024 entries.
+## sin_fast's quarter table, unfolded to a whole turn of 1024 entries.
 static func _whole_turn() -> PackedInt32Array:
 	var out := PackedInt32Array()
 	out.resize(0x400)

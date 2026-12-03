@@ -74,7 +74,8 @@ class Hit:
 	## byte_4392C: false on the upper part of a ramp or on an elevated deck.
 	var low_flag := true
 
-	## BtoVm.PROBE_RESULTS' values; a wall index past `wall_count` is none.
+	## Fills the fields from BtoVm.PROBE_RESULTS' values. A wall index past
+	## `wall_count` means no wall.
 	func read_probe(r: PackedInt32Array, wall_count: int) -> void:
 		surface = r[0]
 		plane = r[1] & 0xFFFF
@@ -213,8 +214,8 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same in 3D; `hooks` false skips the pieces' point callables and track_point
-## (SimPlugins.surface_at), giving the stand-in's results. `into`: a Hit to fill.
+## Same in 3D, filling `into` if given. `hooks` false skips the pieces' point
+## callables and track_point (SimPlugins.surface_at) for the stand-in's results.
 func probe3(pos: Vector3i, prev: Vector3i, hooks := true, into: Hit = null) -> Hit:
 	var hit := into if into != null else Hit.new()
 	hit.read_probe(vm.probe_track_object(pos, prev), walls.size())
