@@ -73,7 +73,7 @@ func _draw(frame: Dictionary) -> void:
 		views.set_shader_global(_stage.POSE, float(frame["animated_paint"]))
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
-		_casters.update_signs()
+		_casters.update_signs(frame["signs_standing"])
 		_track_map.draw(_casters.standing)
 	_rigs[seat].update(frame)
 
@@ -81,7 +81,7 @@ func _draw(frame: Dictionary) -> void:
 ## The track's triangles for this race, handed to the stage's globals; false
 ## when the view refused the track map.
 func _build_casters(frame: Dictionary) -> bool:
-	_casters = _casters_script.new(frame["track_drawings"], _stage.sun_axes(), _stage.ROW)
+	_casters = _casters_script.new(frame["track_drawings"], frame["signs_standing"], _stage.sun_axes(), _stage.ROW)
 	_track_changes = frame["track_changes"]
 	var values := {
 		_stage.TRIANGLES: _casters.triangles, _stage.CELLS: _casters.cells,

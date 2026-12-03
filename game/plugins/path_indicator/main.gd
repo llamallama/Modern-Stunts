@@ -215,12 +215,12 @@ func _make(s: Seat, f: Dictionary, n: int) -> Dictionary:
 	var height := 0.0
 	for d: Dictionary in drawings:
 		var mesh := _mesh(d)
-		if mesh == null or not is_instance_valid(d["node"]):
+		if mesh == null:
 			continue
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		node.material_override = material
-		node.transform = (d["node"] as Node3D).transform
+		node.transform = d["transform"]
 		node.visible = false
 		if not views.add_node(f, node):
 			node.free()

@@ -120,7 +120,11 @@ func _shot(path: String) -> void:
 	view.get_viewport().get_texture().get_image().save_png(path)
 
 
+## Each shape alone on the stage, with sectors of its own: the track's
+## drawings keep the look they were built with.
 func _shapes(only: String) -> void:
+	var stage := TrackScenery.new(view)
+	stage.setup(view.track, view.track_meshes)
 	var names: Array = view.data.shapes.keys()
 	names.sort()
 	for i in names.size():
@@ -129,9 +133,8 @@ func _shapes(only: String) -> void:
 			continue
 		var shape: StuntsShape = view.data.shapes[shape_name]
 		var paints := maxi(shape.num_paints, 1)
-		view.scenery.clear_placed()
-		var node: MeshInstance3D = view.scenery.place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0)
-		if node == null:
+		stage.clear()
+		if stage.place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0) < 0:
 			continue
 		var b := _bounds(shape)
 		var center: Vector3 = _stage() + b[0]
@@ -139,18 +142,16 @@ func _shapes(only: String) -> void:
 			if v[2] < 0.0:
 				continue  # below the ground: only lifted cars get an under view
 			_aim(center, b[1], v)
-			view.scenery.update_view_sectors(view.camera)
+			stage.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/%s.png" % [out, shape_name, v[0]])
 		# the other paint jobs from the near high three-quarter view
 		for paint in range(1, mini(paints, 8)):
-			node.mesh = view.track_meshes.get_mesh(shape_name, paint)
-			view.scenery.redraw_sector(0)
-			for group in view.scenery.placed[0].groups:
-				group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
+			stage.clear()
+			stage.place(shape_name, paint, 0, STAGE_TILE, STAGE_TILE, 0.0)
 			_aim(center, b[1], _view("near_3q_high_se"))
-			view.scenery.update_view_sectors(view.camera)
+			stage.update_view_sectors(view.camera)
 			await _shot("%s/shapes/%s/paint%d_near_3q_high_se.png" % [out, shape_name, paint])
-		node.queue_free()
+		stage.clear()
 		await NextFrame.of(view.get_tree())
 
 

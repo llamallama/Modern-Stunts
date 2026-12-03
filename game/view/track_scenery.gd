@@ -14,16 +14,19 @@ const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
-var _sign_nodes: Array[MeshInstance3D] = []
+var _batches: TrackBatches
+var _sign_batches: TrackBatches
 var _sign_shapes := PackedStringArray()
+var _sign_places: Array[Transform3D] = []
+var _signs_standing: Array[bool] = []
 ## How many times a sign has fallen or stood up again.
 var changes := 0
 ## `placed` indexes of paint -1 elements (windmill, highway lights, Joe's neon).
 var _animated := PackedInt32Array()
 ## The paint the animated elements show now (ANIMATED_PAINT).
 var shown_paint := 0
-## {node, name, paint, groups: [[line mask, node]]}; added and removed only by
-## place and clear_placed, which keep the arrays below in step.
+## {name, paint, transform, floats, surfaces, lines: [[mask, mesh]], shown,
+## batched: [[mesh, material]]}; place and clear keep the arrays below in step.
 var placed: Array[Dictionary] = []
 ## Per placed drawing: its position in original units, 2 * ts_unk, its
 ## rotation's index in _rotations, and its view sector (-1 near, -2 none yet).
@@ -37,12 +40,15 @@ var _rotations := PackedInt32Array()
 var models: ViewRegistry
 ## Null without plugin pieces.
 var pieces: PieceMap
-## Row * Track.SIZE + col -> [{node, shape_name, paint}] of that tile's element.
+## Row * Track.SIZE + col -> [{transform, shape_name, paint}] of that tile's
+## element.
 var _drawings := {}
 
 
 func _init(parent: Node3D) -> void:
 	_parent = parent
+	_batches = TrackBatches.new(parent)
+	_sign_batches = TrackBatches.new(parent)
 
 
 func setup(track_data: Track, meshes: TrackMesh) -> void:
@@ -54,6 +60,7 @@ func build() -> void:
 	_build_terrain()
 	_build_fences()
 	_build_items()
+	_batches.flush()
 
 
 func terrain_at(col: int, row: int) -> int:
@@ -182,24 +189,27 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 	return tiles
 
 
-## Every drawing placed: terrain, fences, elements and signs, as {node,
+## Every drawing placed: terrain, fences, elements and signs, as {transform,
 ## shape_name, paint, animated, sign}; `sign`: the sign's index, else -1.
 func drawings() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var animated := {}
-	for index in _animated:
-		animated[placed[index].node] = true
-	for entry in placed:
-		out.append({"node": entry.node, "shape_name": entry.name, "paint": entry.paint, "animated": animated.has(entry.node), "sign": -1})
-	for i in _sign_nodes.size():
-		out.append({"node": _sign_nodes[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
+	for index in placed.size():
+		var entry := placed[index]
+		out.append({"transform": entry.transform, "shape_name": entry.name, "paint": entry.paint, "animated": index in _animated, "sign": -1})
+	for i in _sign_shapes.size():
+		out.append({"transform": _sign_places[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
 	return out
 
 
 ## The original's drawings of the element on a tile and its overlay, as
-## read-only {node, shape_name, paint}; [] for none or a plugin's model.
+## read-only {transform, shape_name, paint}; [] for none or a plugin's model.
 func tile_drawings(col: int, row: int) -> Array:
 	return _drawings.get(row * Track.SIZE + col, [])
+
+
+## Per sign, by its index in drawings: whether it stands now.
+func signs_standing() -> Array[bool]:
+	return _signs_standing.duplicate()
 
 
 func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vector2i] = []) -> void:
@@ -212,12 +222,12 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		x += 0.5
 	if span & 1:
 		z -= 0.5
-	var node := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
-	if node == null:
+	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
+	if index < 0:
 		return
 	if obj[3] < 0:
-		_animated.append(placed.size() - 1)
-	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
+		_animated.append(index)
+	var drawing := {"transform": placed[index].transform, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
 		if tile.x < 0 or tile.x >= Track.SIZE or tile.y < 0 or tile.y >= Track.SIZE:
@@ -228,37 +238,39 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		_drawings[key].append(drawing)
 
 
-## Height in original units. `unk`: ts_unk for the view sectors; 0 takes
-## frame.c's 0x400 for a multi-tile element, else 0x800.
-func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> MeshInstance3D:
-	var mesh := _meshes.get_mesh(shape_name, paint)
-	if mesh == null:
-		return null
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
-	node.rotation.y = -TAU * float(rotation) / 1024.0
-	_parent.add_child(node)
-	var groups := []
-	for mask in _meshes.line_masks(shape_name):
-		var lines := MeshInstance3D.new()
-		lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
-		node.add_child(lines)
-		groups.append([mask, lines])
-	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-	placed.append({"node": node, "name": shape_name, "paint": paint, "groups": groups})
-	var p := node.position
+## Height in original units; `unk`: ts_unk, 0 for frame.c's 0x400 (multi-tile)
+## or 0x800. -1 without polygons, else its index; update_view_sectors draws it.
+func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> int:
+	var surfaces := _meshes.surface_meshes(shape_name, paint)
+	if surfaces.is_empty():
+		return -1
+	var p := Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
+	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
+	placed.append({"name": shape_name, "paint": paint, "transform": at,
+		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
+		"lines": _line_meshes(shape_name, paint), "shown": true, "batched": []})
 	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
 	_rotation_index.append(_rotations.find(rotation))
 	_sectors.append(-2)
-	return node
+	var index := placed.size() - 1
+	_batch(index, -1)  # as near: before its first sector, every part shows
+	return index
 
 
-## Forgets every placed drawing; their nodes stay where they are.
-func clear_placed() -> void:
+func _line_meshes(shape_name: String, paint: int) -> Array:
+	var lines := []
+	for mask in _meshes.line_masks(shape_name):
+		lines.append([mask, _meshes.line_mesh(shape_name, paint, mask)])
+	return lines
+
+
+## Takes every drawing out of the scene.
+func clear() -> void:
+	_batches.clear()
+	_sign_batches.clear()
 	placed.clear()
 	_animated.clear()
 	_positions.clear()
@@ -266,12 +278,33 @@ func clear_placed() -> void:
 	_rotation_index.clear()
 	_sectors.clear()
 	_rotations.clear()
+	_drawings.clear()
+	_sign_shapes.clear()
+	_sign_places.clear()
+	_signs_standing.clear()
 
 
-## A drawing whose mesh changed gets its lines and materials set again at the
-## next update_view_sectors.
-func redraw_sector(index: int) -> void:
-	_sectors[index] = -2
+## Puts drawing `index` in the batches of `sector`: its polygons with that
+## sector's materials, its lines whose mask has the sector's bit.
+func _batch(index: int, sector: int) -> void:
+	var entry := placed[index]
+	var batched: Array = entry.batched
+	for mesh: ArrayMesh in entry.surfaces:
+		var material := _meshes.sector_material(mesh.surface_get_material(0), sector)
+		_batches.add(mesh, material, index, entry.floats)
+		batched.append([mesh, material])
+	var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
+	for group: Array in entry.lines:
+		if (group[0] & mask) != 0:
+			_batches.add(group[1], null, index, entry.floats)
+			batched.append([group[1], null])
+
+
+func _unbatch(index: int) -> void:
+	var batched: Array = placed[index].batched
+	for id: Array in batched:
+		_batches.remove(id[0], id[1], index)
+	batched.clear()
 
 
 func update_animated(frame: int) -> void:
@@ -281,13 +314,15 @@ func update_animated(frame: int) -> void:
 	shown_paint = paint
 	for index in _animated:
 		var entry := placed[index]
-		var mesh: ArrayMesh = _meshes.get_mesh(entry.name, paint)
-		entry.node.visible = mesh != null
-		if mesh != null:
-			entry.node.mesh = mesh
-			redraw_sector(index)
-		for group in entry.groups:
-			group[1].mesh = _meshes.line_mesh(entry.name, paint, group[0])
+		_unbatch(index)
+		var surfaces := _meshes.surface_meshes(entry.name, paint)
+		entry.shown = not surfaces.is_empty()
+		if entry.shown:
+			entry.surfaces = surfaces
+		entry.lines = _line_meshes(entry.name, paint)
+		if entry.shown:
+			_batch(index, maxi(_sectors[index], -1))
+	_batches.flush()
 
 
 ## transformed_shape_op: beyond 2 * unk only lines with the sector's mask bit
@@ -313,19 +348,11 @@ func update_view_sectors(camera: Camera3D) -> void:
 		if (looks_down[r] or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
 			sector = far_sectors[r]
 		if sector != _sectors[i]:
-			_show_sector(i, sector)
-
-
-func _show_sector(index: int, sector: int) -> void:
-	var object := placed[index]
-	var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
-	for group in object.groups:
-		group[1].visible = (group[0] & mask) != 0
-	var node: MeshInstance3D = object.node
-	if node.mesh != null:
-		_sectors[index] = sector
-		for i in node.mesh.get_surface_count():
-			node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
+			_sectors[i] = sector
+			_unbatch(i)
+			if placed[i].shown:
+				_batch(i, sector)
+	_batches.flush()
 
 
 ## vector_op_unk2: the 0-31 sector of a view direction.
@@ -377,22 +404,32 @@ func build_labels() -> void:
 			_parent.add_child(label)
 
 
-## frame.c draws element 212 + type where track_setup placed a sign.
+## frame.c draws element 212 + type where track_setup placed a sign, without
+## its lines or view sectors.
 func build_signs(signs: Array[Dictionary]) -> void:
 	for sign_data in signs:
 		var shape_name: String = TrackObjects.TABLE[212 + sign_data.type][0]
-		var node := MeshInstance3D.new()
-		node.mesh = _meshes.get_mesh(shape_name, 0)
-		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
-		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
-		_parent.add_child(node)
-		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-		_sign_nodes.append(node)
+		var p := Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
+		_sign_places.append(Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(sign_data.rotation) / 1024.0, 0.0)), p))
 		_sign_shapes.append(shape_name)
+		_signs_standing.append(true)
+		_batch_sign(_sign_shapes.size() - 1, true)
+	_sign_batches.flush()
 
 
 func update_signs(signs_hit: Array[bool]) -> void:
-	for i in _sign_nodes.size():
-		if _sign_nodes[i].visible == signs_hit[i]:
-			_sign_nodes[i].visible = not signs_hit[i]
+	for i in _sign_shapes.size():
+		if _signs_standing[i] == signs_hit[i]:
+			_signs_standing[i] = not signs_hit[i]
+			_batch_sign(i, _signs_standing[i])
 			changes += 1
+	_sign_batches.flush()
+
+
+func _batch_sign(index: int, standing: bool) -> void:
+	var floats := TrackBatches.floats_of(_sign_places[index])
+	for mesh: ArrayMesh in _meshes.surface_meshes(_sign_shapes[index], 0):
+		if standing:
+			_sign_batches.add(mesh, null, index, floats)
+		else:
+			_sign_batches.remove(mesh, null, index)

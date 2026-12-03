@@ -17,16 +17,17 @@ var grid := Vector4.ZERO
 var grid_size := Vector2.ZERO
 ## 12 floats a triangle, as the triangles texture holds them (_add_polygon).
 var _data := PackedFloat32Array()
-## Sign index + 1 -> its node; slot 0 is every drawing that is no sign.
-var _sign_nodes := {}
+## The frame's signs_standing; sign slot = sign index + 1, slot 0 no sign.
+var _signs_standing: Array = []
 ## Texels per texture row (stage.gd ROW).
 var _row := 1
 
 
-## From the frame's track_drawings; `axes` x and y cross the rays, z points
-## at the sun.
-func _init(drawings: Array, axes: Basis, row: int) -> void:
+## From the frame's track_drawings and signs_standing; `axes` x and y cross
+## the rays, z points at the sun.
+func _init(drawings: Array, signs_standing: Array, axes: Basis, row: int) -> void:
 	_row = row
+	_signs_standing = signs_standing
 	var boxes: Array[Rect2] = []
 	var poses := []
 	for paint: int in TrackScenery.ANIMATED_PAINT:
@@ -34,12 +35,10 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 			poses.append(paint)
 	for drawing: Dictionary in drawings:
 		var slot: int = drawing["sign"] + 1
-		if slot > 0:
-			_sign_nodes[slot] = drawing["node"]
 		var shape: StuntsShape = drawing["shape"]
 		if shape == null:
 			continue
-		var at: Transform3D = (drawing["node"] as Node3D).global_transform
+		var at: Transform3D = drawing["transform"]
 		# an animated element casts each pose, tagged with its paint + 1
 		for paint: int in poses if drawing["animated"] else [drawing["paint"]]:
 			var tag: int = paint + 1 if drawing["animated"] else 0
@@ -135,14 +134,13 @@ func _build_grid(boxes: Array[Rect2]) -> void:
 	refs = _texture(list, 4, Image.FORMAT_RGBAF)
 
 
-## Slot 0 always stands; each sign's slot stands while its node shows.
+## Slot 0 always stands; each sign's slot as signs_standing says.
 func _build_signs() -> void:
-	var standing := PackedFloat32Array()
-	standing.resize(_sign_nodes.size() + 1)
-	standing[0] = 1.0
-	for slot: int in _sign_nodes:
-		standing[slot] = 1.0 if (_sign_nodes[slot] as Node3D).visible else 0.0
-	var image := Image.create_from_data(standing.size(), 1, false, Image.FORMAT_RF, standing.to_byte_array())
+	var slots := PackedFloat32Array()
+	slots.resize(_signs_standing.size() + 1)
+	for slot in slots.size():
+		slots[slot] = 1.0 if standing(slot) else 0.0
+	var image := Image.create_from_data(slots.size(), 1, false, Image.FORMAT_RF, slots.to_byte_array())
 	if signs == null:
 		signs = ImageTexture.create_from_image(image)
 	else:
@@ -150,7 +148,8 @@ func _build_signs() -> void:
 
 
 ## Called when the frame's track_changes moves: a sign fell or stood up.
-func update_signs() -> void:
+func update_signs(signs_standing: Array) -> void:
+	_signs_standing = signs_standing
 	_build_signs()
 
 
@@ -178,7 +177,7 @@ func slot_tag(t: int) -> Vector2i:
 
 ## Whether sign slot `slot`'s triangles stand now; slot 0 always does.
 func standing(slot: int) -> bool:
-	return slot == 0 or (_sign_nodes[slot] as Node3D).visible
+	return slot == 0 or bool(_signs_standing[slot - 1])
 
 
 ## `values` in rows of `_row` texels of `channels` floats each.

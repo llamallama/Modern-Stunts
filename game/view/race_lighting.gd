@@ -23,8 +23,8 @@ func finish(_root: Node3D, _world_env: WorldEnvironment) -> void:
 	pass
 
 
-## Meshes change at runtime, so only material_overlay/override last; both lose
-## TrackMesh's shader culling (sectors, one-sided faces, z-bias children).
+## Only material_overlay/override last, and both lose TrackMesh's culling. The
+## track draws in TrackBatches, which this never reaches.
 static func each_mesh(root: Node, fn: Callable) -> void:
 	for child in root.get_children():
 		if child is MeshInstance3D:
