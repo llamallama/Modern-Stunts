@@ -191,6 +191,19 @@ static func _block(size: Vector2i, value: int) -> PackedByteArray:
 	return bytes
 
 
+## `src` (R8) copied in at `to` where `mask` (LA8, same size) is opaque, kept
+## to the picture; there the 3D layer is covered.
+func put_masked(src: Image, mask: Image, to: Vector2i) -> void:
+	var area := Rect2i(Vector2i.ZERO, src.get_size())
+	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, pixels)
+	image.blit_rect_mask(src, mask, area, to)
+	pixels = image.get_data()
+	if not layer.is_empty():
+		image = Image.create_from_data(width, height, false, Image.FORMAT_R8, layer)
+		image.blit_rect_mask(Image.create(area.size.x, area.size.y, false, Image.FORMAT_R8), mask, area, to)
+		layer = image.get_data()
+
+
 ## `src` (w by h bytes) at `from` copied into a picture-sized `dst` at `to`;
 ## a new array, so anyone holding the old one keeps the old bytes.
 func _blit(dst: PackedByteArray, src: PackedByteArray, w: int, h: int, from: Rect2i, to: Vector2i) -> PackedByteArray:
