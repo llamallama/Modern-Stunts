@@ -10,7 +10,7 @@ Each script finds the project root itself, so you can run it from any folder. Th
 
 ### build.sh
 
-`[RELEASE=1] ./build.sh [Linux|macOS ...]`
+`[RELEASE=1] ./build.sh [Linux|Windows|macOS|PortMaster ...]`
 
 This script exports the game with Godot in a podman container. With no platform named, it exports Linux. Before each export, it runs `native/build.sh` for that platform.
 
@@ -18,8 +18,10 @@ This script exports the game with Godot in a podman container. With no platform 
 | --- | --- |
 | Debug, Linux | `build/linux/modern-stunts` |
 | Debug, macOS | `build/macos/stunts.zip` |
+| Debug, PortMaster | `build/portmaster/`: `Modern Stunts.sh`, `port.json`, and `modernstunts/` with the arm64 game, its library and the player's empty folders |
 | Release, Linux | `build/release/linux/modern-stunts`, `build/release/Modern-Stunts-x86_64.AppImage` from `appimage/build.sh`, and `build/release/stunts-appimage.tar.gz`, which holds the AppImage in `Modern Stunts/` |
 | Release, macOS | `build/release/macos/stunts-macos.zip` |
+| Release, PortMaster | `build/release/portmaster/`, laid out as the debug one |
 
 A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset, and the debug flags ([flags.md](flags.md)).
 
@@ -29,17 +31,18 @@ A debug export has `Debug.ENABLED`. That turns on the free camera, the car reset
 | `MACOS_SIGNING` | not set | A folder with `developer_id.p12`, `p12-password.txt` and `AuthKey_<key ID>.p8`. With `RELEASE`, it signs the macOS app with that Developer ID certificate, notarizes it with that App Store Connect key, and staples the ticket. rcodesign reads only the older `.p12` encryption, so make the file with `openssl pkcs12 -export -legacy`. |
 | `APPLE_API_ISSUER` | not set | The App Store Connect key's issuer ID, needed with `MACOS_SIGNING`. |
 
-Every export runs in `localhost/stunts-godot`, which the script builds from `export/Containerfile`. The image holds Godot's official Linux editor and its Linux and macOS export templates, checked against the release's SHA-512 sums, and rcodesign, checked against its SHA-256. `tools/run_tests.sh` and `tools/replay_corpus.sh` build and use it too. The macOS export signs the app ad hoc. With `MACOS_SIGNING`, `export/sign_macos.sh` signs it again with rcodesign and notarizes it, because Godot's exporter refuses to use rcodesign on an app that holds a GDExtension library.
+Every export runs in `localhost/stunts-godot`, which the script builds from `export/Containerfile`. The image holds Godot's official Linux editor and its Linux (x86_64 and arm64), Windows and macOS export templates, checked against the release's SHA-512 sums, and rcodesign, checked against its SHA-256. `tools/run_tests.sh` and `tools/replay_corpus.sh` build and use it too. The macOS export signs the app ad hoc. With `MACOS_SIGNING`, `export/sign_macos.sh` signs it again with rcodesign and notarizes it, because Godot's exporter refuses to use rcodesign on an app that holds a GDExtension library.
 
 ### native/build.sh
 
-`native/build.sh [linux|windows|macos]`
+`native/build.sh [linux|linux-arm64|windows|macos]`
 
 This script builds the native library in a compiler image, `localhost/stunts-native`, made from `native/Containerfile`. The default platform is Linux.
 
 | Platform | Output |
 | --- | --- |
 | `linux` | `game/bin/libstunts_native.linux.x86_64.so` |
+| `linux-arm64` | `game/bin/libstunts_native.linux.arm64.so`, built with Zig for glibc 2.28, which Godot's own Linux templates need |
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
@@ -47,7 +50,7 @@ The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpre
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
 
-Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build needs no Xcode SDK. godot-cpp builds for macOS only through osxcross, so `native/scons_tools/macos.py` replaces its macOS tool through godot-cpp's `custom_tools` option. The library uses no Apple framework.
+Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build needs no Xcode SDK. godot-cpp builds for macOS only through osxcross, so `native/scons_tools/macos.py` replaces its macOS tool through godot-cpp's `custom_tools` option. The library uses no Apple framework. `native/scons_tools/linux.py` builds arm64 with Zig the same way and leaves x86_64 to godot-cpp's Linux tool.
 
 ## Parallel jobs
 

@@ -1,5 +1,5 @@
-# localhost/stunts-godot: Godot's official Linux editor and its Linux, Windows
-# and macOS export templates, checked against the release's SHA512-SUMS.txt,
+# localhost/stunts-godot: Godot's official Linux editor and its Linux (x86_64,
+# arm64), Windows and macOS export templates, checked against SHA512-SUMS.txt,
 # and rcodesign, which signs and notarizes the macOS app
 FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libfontconfig1 unzip zip && rm -rf /var/lib/apt/lists/*
@@ -21,6 +21,7 @@ RUN url=https://github.com/godotengine/godot/releases/download/$GODOT-stable/God
 	&& dir=/root/.local/share/godot/export_templates/$GODOT.stable && mkdir -p $dir \
 	&& unzip -q -j templates.tpz templates/version.txt templates/macos.zip \
 		templates/linux_debug.x86_64 templates/linux_release.x86_64 \
+		templates/linux_debug.arm64 templates/linux_release.arm64 \
 		templates/windows_debug_x86_64.exe templates/windows_debug_x86_64_console.exe \
 		templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
 		-d $dir \

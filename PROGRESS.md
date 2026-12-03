@@ -122,6 +122,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Releases
   - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
   - The game's own icon on its window and on the Linux, macOS and Windows apps
+  - PortMaster port for ARM Linux handhelds, such as the Anbernic RG35XX Pro on muOS, not yet tried on a device
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check

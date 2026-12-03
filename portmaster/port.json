@@ -1,0 +1,33 @@
+{
+  "version": 4,
+  "name": "modernstunts.zip",
+  "items": [
+    "Modern Stunts.sh",
+    "modernstunts"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Modern Stunts",
+    "porter": [],
+    "desc": "A remake of the 1990 racing game Stunts.",
+    "desc_md": null,
+    "inst": "Put the files from your copy of Stunts 1.1 in ports/modernstunts/stunts/.",
+    "inst_md": null,
+    "genres": [
+      "racing"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": [
+      "weston_pkg_0.2.squashfs"
+    ],
+    "store": [],
+    "availability": "full",
+    "reqs": [],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.28"
+  }
+}
