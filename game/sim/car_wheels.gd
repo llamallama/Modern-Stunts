@@ -275,7 +275,8 @@ func rear_wheel_words() -> PackedInt32Array:
 ## _hits[slot] for a probe to refill when no plugin code can keep a Hit, else
 ## null: a new one.
 func _spare_hit(slot: int) -> TrackMap.Hit:
-	if sim.plugins != null or sim.track_map.pieces != null:
+	var map := sim.track_map
+	if sim.plugins != null or map == null or map.pieces != null:
 		return null
 	return _hits[slot]
 
