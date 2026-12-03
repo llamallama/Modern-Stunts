@@ -1,7 +1,7 @@
 class_name CarView
 extends RefCounted
 ## A race car, depth-buffered as Chocolate's HyperVision draws it: a static body
-## (a mesh per brake light state); wheels and their lines rebuilt as they move.
+## (a mesh per brake light state); wheels and their lines follow as they move.
 
 var node: MeshInstance3D
 var shape: StuntsShape

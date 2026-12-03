@@ -138,6 +138,7 @@ func set_car(shape: StuntsShape, paint: int) -> void:
 	_paint = paint
 	_body.mesh = _meshes.build_with_backlight(shape, paint, CarMenu.BACKLIGHTS)
 	_lines.mesh = _meshes.build_lines(shape, paint)
+	_wheel_mesh.clear_surfaces()  # update_wheels repaints an empty mesh
 	_facing = -1
 
 
