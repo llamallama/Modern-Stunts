@@ -1,7 +1,7 @@
 class_name InputScript
 extends Node
-## --input-script=FILE (debug): keys and mouse from a followed command file,
-## as real input; commands in docs/flags.md.
+## --input-script=FILE or --remote-input=FILE (debug): keys and mouse from a
+## followed command file, as real input; commands in docs/flags.md.
 
 const HOLD_MS := 100
 

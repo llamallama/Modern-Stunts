@@ -8,7 +8,7 @@ The game starts at the title when it gets only these flags:
 
 - `--data-dir`, `--sound`, and `--window`
 - `--settings` and `--plugins-dir`
-- `--record`, `--rpl`, `--rpl-play`, and `--input-script`
+- `--record`, `--rpl`, `--rpl-play`, `--input-script`, and `--remote-input`
 
 Any other flag starts a race at once, the direct race. The direct race reads no settings file and loads no plugins.
 
@@ -59,6 +59,7 @@ As a result, `tools/input.sh` and `tools/render_check.sh` never depend on the us
 | Flag | Meaning |
 |---|---|
 | `--input-script=FILE` | *Debug.* Keyboard and mouse input from a command file (`game/input_script.gd`). `tools/input.sh start`, `send`, and `stop` drive it. |
+| `--remote-input=FILE` | *Debug.* The same commands from FILE, in a launch that stays normal: the user's settings, plugins and game controllers work as without it. For driving a played session from outside, such as a handheld over SSH. |
 | `--rpl=FILE` | *Debug.* Opens that replay as Load Replay does. |
 | `--rpl-play` | *Debug.* With `--rpl`: plays the replay from its start at once. |
 

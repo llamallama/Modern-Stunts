@@ -7,7 +7,7 @@ extends RefCounted
 ## Flags that name a path. Godot 4.7 reads a relative one from res://, so it is
 ## taken from PWD instead (kept as given without PWD).
 const PATH_FLAGS := ["data-dir", "track", "settings", "plugins-dir", "out", "sequence", "gallery", "rpl",
-		"record", "replay", "input-script"]
+		"record", "replay", "input-script", "remote-input"]
 
 
 ## `path` from the folder the game started in (PWD) when relative.
