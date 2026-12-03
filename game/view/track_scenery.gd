@@ -12,6 +12,9 @@ const FILLER_MIN := 0xFD
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## A near drawing's sector, and the rotation index in its batches' ids.
 const NEAR := -1
+## DOWN: the camera looks down or level. UP: drawings below the eye are near.
+## Each drawing keeps a near or far state for both looks.
+enum Look { DOWN, UP }
 
 var track: Track
 var _parent: Node3D
@@ -28,14 +31,14 @@ var _animated := PackedInt32Array()
 ## The paint the animated elements show now (ANIMATED_PAINT).
 var shown_paint := 0
 ## {name, paint, transform, floats, surfaces, lines: [[mask, mesh]], shown,
-## batched: [batch ids]}; place and clear keep the arrays below in step.
+## batched: per Look, [batch ids]}; the arrays below follow its indexes.
 var placed: Array[Dictionary] = []
 ## Per placed drawing: its position in original units, 2 * ts_unk, its
-## rotation's index in _rotations, and whether it is far (1) or near (0).
+## rotation's index in _rotations, and per Look whether it is far (1) or near.
 var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
-var _far := PackedByteArray()
+var _far: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
 ## The distinct rotations of the placed drawings.
 var _rotations := PackedInt32Array()
 ## Per rotation index: its far drawings' view sector (NEAR before the first),
@@ -54,7 +57,7 @@ var _drawings := {}
 
 func _init(parent: Node3D) -> void:
 	_parent = parent
-	_batches = TrackBatches.new(parent)
+	_batches = TrackBatches.new(parent, Look.size())
 	_sign_batches = TrackBatches.new(parent)
 
 
@@ -255,7 +258,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
 	placed.append({"name": shape_name, "paint": paint, "transform": at,
 		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
-		"lines": _line_meshes(shape_name, paint), "shown": true, "batched": []})
+		"lines": _line_meshes(shape_name, paint), "shown": true, "batched": [[], []]})
 	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
@@ -264,9 +267,10 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 		_far_polygons.append({})
 		_far_lines.append({})
 	_rotation_index.append(_rotations.find(rotation))
-	_far.append(0)
 	var index := placed.size() - 1
-	_batch(index)
+	for look: int in Look.values():
+		_far[look].append(0)
+		_batch(index, look)
 	return index
 
 
@@ -286,7 +290,8 @@ func clear() -> void:
 	_positions.clear()
 	_limits.clear()
 	_rotation_index.clear()
-	_far.clear()
+	for far in _far:
+		far.clear()
 	_rotations.clear()
 	_far_sectors.clear()
 	_far_polygons.clear()
@@ -297,32 +302,32 @@ func clear() -> void:
 	_signs_standing.clear()
 
 
-## Puts drawing `index` in the batches of its rotation when far, else in the
-## near ones. A far batch made here takes its rotation's sector.
-func _batch(index: int) -> void:
+## Puts drawing `index` in the batches of its rotation when far in `look`, else
+## in the near ones. A far batch made here takes its rotation's sector.
+func _batch(index: int, look: int) -> void:
 	var entry := placed[index]
-	var batched: Array = entry.batched
-	var far := _far[index] == 1
+	var batched: Array = entry.batched[look]
+	var far := _far[look][index] == 1
 	var r := _rotation_index[index] if far else NEAR
 	for mesh: ArrayMesh in entry.surfaces:
 		var id := [mesh, r]
-		if _batches.add(id, mesh, index, entry.floats) and far:
+		if _batches.add(id, mesh, index, entry.floats, look) and far:
 			_far_polygons[r][mesh] = true
 			_batches.set_material(id, _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r]))
 		batched.append(id)
 	for group: Array in entry.lines:
 		var id := [group[1], r]
-		if _batches.add(id, group[1], index, entry.floats):
+		if _batches.add(id, group[1], index, entry.floats, look):
 			if far:
 				_far_lines[r][group[1]] = group[0]
 			_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR))
 		batched.append(id)
 
 
-func _unbatch(index: int) -> void:
-	var batched: Array = placed[index].batched
+func _unbatch(index: int, look: int) -> void:
+	var batched: Array = placed[index].batched[look]
 	for id: Array in batched:
-		_batches.remove(id, index)
+		_batches.remove(id, index, look)
 	batched.clear()
 
 
@@ -351,13 +356,15 @@ func update_animated(frame: int) -> void:
 	shown_paint = paint
 	for index in _animated:
 		var entry := placed[index]
-		_unbatch(index)
+		for look: int in Look.values():
+			_unbatch(index, look)
 		var surfaces := _meshes.surface_meshes(entry.name, paint)
 		entry.lines = _line_meshes(entry.name, paint)
 		entry.shown = not surfaces.is_empty()
 		if entry.shown:
 			entry.surfaces = surfaces
-			_batch(index)
+			for look: int in Look.values():
+				_batch(index, look)
 	_batches.flush()
 
 
@@ -368,25 +375,31 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
-	# per rotation: whether the camera's forward in the shape's frame points
-	# down or level, and its sector
-	var looks_down: Array[bool] = []
+	# per rotation, the camera's forward in the shape's frame gives the sector;
+	# a turn about the vertical keeps its y, so the look is the same for all
 	for r in _rotations.size():
 		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
-		var in_object := (turn * forward * 4096.0).floor()
-		looks_down.append(in_object.y <= 0.0)
-		_set_far_sector(r, _view_sector(in_object))
+		_set_far_sector(r, _view_sector((turn * forward * 4096.0).floor()))
+	var far_down := _far[Look.DOWN]
+	var far_up := _far[Look.UP]
 	for i in _positions.size():
 		var relative := _positions[i] - eye
 		var limit := _limits[i]
-		var far := (looks_down[_rotation_index[i]] or relative.y >= 0.0) \
-			and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward)))
-		if int(far) != _far[i]:
-			_far[i] = int(far)
-			_unbatch(i)
-			if placed[i].shown:
-				_batch(i)
+		var outside := limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))
+		if int(outside) != far_down[i]:
+			_move(i, Look.DOWN, outside)
+		var above := relative.y >= 0.0
+		if int(outside and above) != far_up[i]:
+			_move(i, Look.UP, outside and above)
 	_batches.flush()
+	_batches.show_look(Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP)
+
+
+func _move(index: int, look: int, far: bool) -> void:
+	_far[look][index] = int(far)
+	_unbatch(index, look)
+	if placed[index].shown:
+		_batch(index, look)
 
 
 ## vector_op_unk2: the 0-31 sector of a view direction.
