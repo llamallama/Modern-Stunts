@@ -185,6 +185,8 @@ var _native_writes := false
 const NATIVE_ROUTINES := ["track_setup", "build_track_object", "detect_penalty", "sub_18D60", "bto_auxiliary1", "subst_hillroad_track"]
 static var _native_entries := {}  # NATIVE_ROUTINES' pcs
 static var _probe_spec := PackedInt32Array()
+static var _build_track_object: int = BtoData.ENTRY["build_track_object"]
+var _probe_at := PackedInt32Array([0, 0, 0, 0, 0, 0])  # pos and prev
 ## probe_track_object's results: [variable, unsigned byte (else signed word)].
 const PROBE_RESULTS := [
 	["current_surf_type", true], ["planindex", false], ["wallindex", false], ["wallHeight", false],
@@ -271,20 +273,22 @@ func _native_take() -> void:
 		_native_stale = false
 
 
+# The loads and stores test _native_holds() themselves: they run often.
 func _load8(at: int) -> int:
-	return native_track.peek(at) if _native_holds() else mem[at]
+	return native_track.peek(at) if native_track != null and not _native_stale else mem[at]
 
 
 func _load16(at: int) -> int:
-	return native_track.r16(at) if _native_holds() else _r16(at)
+	return native_track.r16(at) if native_track != null and not _native_stale else _r16(at)
 
 
 func _load16s(at: int) -> int:
-	return _to_signed(_load16(at), 16)
+	var v := _load16(at)
+	return v - 0x10000 if v >= 0x8000 else v
 
 
 func _store8(at: int, value: int) -> void:
-	if _native_holds():
+	if native_track != null and not _native_stale:
 		native_track.poke(at, value & 0xFF)
 		_native_writes = true
 	else:
@@ -292,7 +296,7 @@ func _store8(at: int, value: int) -> void:
 
 
 func _store16(at: int, value: int) -> void:
-	if _native_holds():
+	if native_track != null and not _native_stale:
 		native_track.w16(at, value & 0xFFFF)
 		_native_writes = true
 	else:
@@ -308,9 +312,16 @@ func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
 		for r in PROBE_RESULTS:
 			out.append(mem[_sym(r[0])] if r[1] else _r16s(_sym(r[0])))
 		return out
-	_native_take()
+	if _native_stale:
+		_native_take()
 	_native_writes = true
-	return native_track.build_track_object(BtoData.ENTRY["build_track_object"], ARGS, PackedInt32Array([pos.x, pos.y, pos.z, prev.x, prev.y, prev.z]))
+	_probe_at[0] = pos.x  # written in place: a local copy would copy the array
+	_probe_at[1] = pos.y
+	_probe_at[2] = pos.z
+	_probe_at[3] = prev.x
+	_probe_at[4] = prev.y
+	_probe_at[5] = prev.z
+	return native_track.build_track_object(_build_track_object, ARGS, _probe_at)
 
 
 ## Copies a track in, as the original's maps: `items` in file order, `terrain`
