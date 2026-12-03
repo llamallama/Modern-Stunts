@@ -83,9 +83,8 @@ static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, 
 		boxes.append(Rect2(low, high - low))
 
 
-## Every triangle listed in each cell its box touches, with its plane, so the
-## shader tests the depth before it reads the triangle; per cell its first
-## list entry and its count.
+## Lists each triangle with its plane in every cell its box touches, and per
+## cell its first entry and count; the shader tests depth before the triangle.
 func _build_grid(boxes: Array[Rect2]) -> void:
 	var bounds := Rect2()
 	for i in boxes.size():

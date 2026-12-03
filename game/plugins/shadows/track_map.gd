@@ -1,8 +1,6 @@
 extends RefCounted
-## The standing track triangles seen from the sun, drawn once into a texture:
-## each texel holds the nearest triangle at its centre, or EDGE where any
-## triangle's edge crosses it or any pose of an animated element touches it,
-## so the map holds through the poses (stage.gd's track_shadow reads it).
+## The track triangles seen from the sun, drawn once. Each texel holds the
+## nearest at its centre, or EDGE where an edge or an animated pose touches it.
 
 ## Design choice: the map's longer side in texels, its margins included.
 const MAX_SIDE := 4096
@@ -100,9 +98,8 @@ func free_map() -> void:
 		_viewport.queue_free()
 
 
-## One mesh per (sign slot, pose tag): its triangles (their `corners`), then
-## their edges' bands at depth `middle`, `reach` out from each edge; an
-## animated pose's triangles are EDGE like its bands.
+## One mesh per (sign slot, pose tag): its triangles (`corners`), then bands
+## `reach` out from their edges at depth `middle`; animated poses are all EDGE.
 func _build_groups(casters: RefCounted, corners: PackedVector3Array, stage: GDScript, reach: float, middle: float) -> void:
 	var by_key := {}
 	for t in casters.triangle_count():

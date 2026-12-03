@@ -80,16 +80,14 @@ func _sequences(body: PackedByteArray) -> PackedByteArray:
 ## changes no later result.
 func _caches(dir: String) -> void:
 	var raw := FileAccess.get_file_as_bytes(dir.path_join("SDMAIN.PVS"))
+	var orig := raw.duplicate()
 	var want := Pack.unpack_uncached(raw)
 	var first := Pack.unpack(raw)
 	first[0] ^= 0xFF
 	raw[0] ^= 0xFF
-	raw[0] ^= 0xFF
-	var second := Pack.unpack(raw)
-	raw[1] ^= 0xFF
+	var second := Pack.unpack(orig)
 	Pack.unpack(raw)
-	raw[1] ^= 0xFF
-	_check("Pack's cache", not want.is_empty() and second == want and Pack.unpack(raw) == want)
+	_check("Pack's cache", not want.is_empty() and second == want and Pack.unpack(orig) == want)
 	var opp := FileAccess.get_file_as_bytes(dir.path_join("OPP1.PRE"))
 	var laid := PackLayout.unpack_with_tail_uncached(opp, 256)
 	var once := PackLayout.unpack_with_tail(opp, 256)

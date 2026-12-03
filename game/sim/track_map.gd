@@ -75,8 +75,7 @@ class Hit:
 	var low_flag := true
 
 
-## With `native` false, every routine runs in GDScript, as the tests' reference.
-static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := PackedByteArray(), native := true) -> TrackMap:
+static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := PackedByteArray()) -> TrackMap:
 	var m := TrackMap.new()
 	m.items = track.items
 	m.terrain = PackedByteArray()
@@ -103,8 +102,7 @@ static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := Pac
 	m.vm.planes = m.planes
 	m.vm.load_planes(plane_chunk)
 	m.vm.load_track(m.items, m.terrain, m.walls)
-	if native:
-		m.vm.attach_native()  # the track routines in C++ when available
+	m.vm.attach_native()  # the track routines in C++ when available
 	m._run_track_setup()
 	# game_inputmode 0 raises the start line's east half (planes 0x83/0x84);
 	# RaceState.set_input_mode sets 0 before the start.

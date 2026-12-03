@@ -1,9 +1,7 @@
 class_name PerfLog
 extends Node
-## Debug: once a second, the frame rate and where a frame's time goes, as
-## averages per frame, printed to the log (--perf-log, docs/flags.md).
-## Render times are the main window's; draw counts cover every viewport.
-## "code ms" runs from one frame's swap to the next draw; "draw ms" is the rest.
+## With --perf-log, logs the frame rate and where a frame's time goes once a
+## second. Render times are the main window's, draw counts every viewport's.
 
 const PERIOD_USEC := 1000000
 # Godot times the GPU on desktop OpenGL, not on OpenGL ES (no timestamp query)
@@ -52,8 +50,8 @@ func _process(_delta: float) -> void:
 	_sums.clear()
 
 
-# The draw signals bracket draw submission, the swap and the GPU wait, so the
-# gap from frame_post_draw to the next frame_pre_draw is input, physics, process
+# "code ms" runs from frame_post_draw to the next frame_pre_draw: input,
+# physics, process, and Godot's sleep under a frame cap; "draw ms" the rest.
 func _on_pre_draw() -> void:
 	_draw_start_usec = Time.get_ticks_usec()
 	if _drawn_usec != 0:

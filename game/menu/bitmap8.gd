@@ -16,9 +16,9 @@ const LAYER_HIRES := 2
 const LAYER_SCENE_HIRES := 3
 ## How much sharper `hires` is than the picture, across and down.
 const HIRES := 2
-## From this many pixels on, a rectangle goes in as one block copy of the
-## whole picture rather than pixel by pixel (the faster way, measured).
-const BLOCK_MIN_PIXELS := 128
+## NativeBitmap makes the rectangle copies when the library is there; else
+## they go pixel by pixel here.
+static var _native := ClassDB.class_exists("NativeBitmap")
 ## The sharper picture (not in the original; RGBA8, HIRES times the size),
 ## shown where `layer` is LAYER_HIRES; null until a shape with one is drawn.
 var hires: Image
@@ -52,10 +52,10 @@ func clear(color: int) -> void:
 func fill(x: int, y: int, w: int, h: int, color: int) -> void:
 	var r := Rect2i(x, y, w, h).intersection(clip)
 	var has_layer := not layer.is_empty()
-	if r.get_area() >= BLOCK_MIN_PIXELS:
-		pixels = _blit(pixels, _block(r.size, color), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+	if _native:
+		pixels = ClassDB.class_call_static("NativeBitmap", "fill", pixels, width, r, color)
 		if has_layer:
-			layer = _blit(layer, _block(r.size, 0), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+			layer = ClassDB.class_call_static("NativeBitmap", "fill", layer, width, r, 0)
 		return
 	for py in range(r.position.y, r.end.y):
 		var row := py * width
@@ -165,13 +165,13 @@ func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 	var mark := _draw_hires(shape, x, y, keep, false)
 	var r := Rect2i(x, y, shape.width, shape.height).intersection(keep)
-	if r.get_area() < BLOCK_MIN_PIXELS:
+	if not _native:
 		_opaque_pixels(shape, x, y, r, mark)
 		return
 	var from := Rect2i(r.position - Vector2i(x, y), r.size)
-	pixels = _blit(pixels, shape.pixels, shape.width, shape.height, from, r.position)
+	pixels = ClassDB.class_call_static("NativeBitmap", "copy", pixels, width, shape.pixels, shape.width, from, r.position)
 	if not layer.is_empty():
-		layer = _blit(layer, _block(r.size, mark), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+		layer = ClassDB.class_call_static("NativeBitmap", "fill", layer, width, r, mark)
 
 
 ## The shape's part in `r` (inside the picture) copied pixel by pixel.
@@ -194,22 +194,24 @@ static func _block(size: Vector2i, value: int) -> PackedByteArray:
 ## `src` (R8) copied in at `to` where `mask` (LA8, same size) is opaque, kept
 ## to the picture; there the 3D layer is covered.
 func put_masked(src: Image, mask: Image, to: Vector2i) -> void:
-	var area := Rect2i(Vector2i.ZERO, src.get_size())
-	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, pixels)
-	image.blit_rect_mask(src, mask, area, to)
-	pixels = image.get_data()
-	if not layer.is_empty():
-		image = Image.create_from_data(width, height, false, Image.FORMAT_R8, layer)
-		image.blit_rect_mask(Image.create(area.size.x, area.size.y, false, Image.FORMAT_R8), mask, area, to)
-		layer = image.get_data()
-
-
-## `src` (w by h bytes) at `from` copied into a picture-sized `dst` at `to`;
-## a new array, so anyone holding the old one keeps the old bytes.
-func _blit(dst: PackedByteArray, src: PackedByteArray, w: int, h: int, from: Rect2i, to: Vector2i) -> PackedByteArray:
-	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, dst)
-	image.blit_rect(Image.create_from_data(w, h, false, Image.FORMAT_R8, src), from, to)
-	return image.get_data()
+	var bytes := src.get_data()
+	var shown := mask.get_data()
+	var w := src.get_width()
+	var has_layer := not layer.is_empty()
+	if _native:
+		pixels = ClassDB.class_call_static("NativeBitmap", "copy_masked", pixels, width, bytes, w, shown, to)
+		if has_layer:
+			var zeros := _block(src.get_size(), 0)
+			layer = ClassDB.class_call_static("NativeBitmap", "copy_masked", layer, width, zeros, w, shown, to)
+		return
+	var r := Rect2i(to, src.get_size()).intersection(Rect2i(0, 0, width, height))
+	for ty in range(r.position.y, r.end.y):
+		for tx in range(r.position.x, r.end.x):
+			var i := (ty - to.y) * w + tx - to.x
+			if shown[i * 2 + 1] != 0:
+				pixels[ty * width + tx] = bytes[i]
+				if has_layer:
+					layer[ty * width + tx] = 0
 
 
 ## sub_34526: the shape at its own position, 0xFF transparent (incnums maps

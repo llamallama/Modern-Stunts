@@ -246,7 +246,7 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 
 
 ## Height in original units; `unk`: ts_unk, 0 for frame.c's 0x400 (multi-tile)
-## or 0x800. -1 without polygons, else its index; update_view_sectors draws it.
+## or 0x800. -1 without polygons, else its index; it shows at the next flush.
 func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> int:
 	var surfaces := _meshes.surface_meshes(shape_name, paint)
 	if surfaces.is_empty():
@@ -277,7 +277,7 @@ func _line_meshes(shape_name: String, paint: int) -> Array:
 	return lines
 
 
-## Takes every drawing out of the scene.
+## Frees every batch's node and forgets every drawing and sign.
 func clear() -> void:
 	_batches.clear()
 	_sign_batches.clear()
@@ -353,11 +353,10 @@ func update_animated(frame: int) -> void:
 		var entry := placed[index]
 		_unbatch(index)
 		var surfaces := _meshes.surface_meshes(entry.name, paint)
+		entry.lines = _line_meshes(entry.name, paint)
 		entry.shown = not surfaces.is_empty()
 		if entry.shown:
 			entry.surfaces = surfaces
-		entry.lines = _line_meshes(entry.name, paint)
-		if entry.shown:
 			_batch(index)
 	_batches.flush()
 

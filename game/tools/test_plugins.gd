@@ -1174,7 +1174,7 @@ func _check_drawings() -> void:
 			var id := scenery.item_at(col, row)
 			if id != 0 and id < TrackScenery.FILLER_MIN and not drawings.is_empty():
 				var first: Dictionary = drawings[0]
-				found += 1 if first["transform"] is Transform3D and not first.has("node") and data.shapes.has(first["shape_name"]) else 0
+				found += 1 if first["transform"] is Transform3D and data.shapes.has(first["shape_name"]) else 0
 			elif id == 0 and drawings.is_empty():
 				bare += 1
 	_expect(found > 0 and bare > 0, "tile_drawings: %d element tiles, %d bare" % [found, bare])

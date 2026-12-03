@@ -92,14 +92,17 @@ int64_t NativeTrack::span(int at, int64_t count) const {
 PackedByteArray NativeTrack::read_bytes(int at, int count) {
 	PackedByteArray out;
 	out.resize(span(at, count));
-	std::copy_n(core.mem.begin() + (out.is_empty() ? 0 : at), out.size(), out.ptrw());
+	if (out.is_empty()) {
+		return out;
+	}
+	std::copy_n(core.mem.begin() + at, out.size(), out.ptrw());
 	return out;
 }
 
+// BtoCore::put reports each byte outside the memory, as BtoVm errors on it
 void NativeTrack::write_bytes(int at, const PackedByteArray &bytes) {
 	const uint8_t *r = bytes.ptr();
-	const int64_t n = span(at, bytes.size());
-	for (int64_t i = 0; i < n; i++) {
+	for (int64_t i = 0; i < bytes.size(); i++) {
 		core.poke(at + i, r[i]);
 	}
 }

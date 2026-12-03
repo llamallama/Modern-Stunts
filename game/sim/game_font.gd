@@ -131,19 +131,17 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 	var pen := x
 	var right := x
 	for c in text.to_ascii_buffer():
-		var glyph := _word(0x16 + c * 2)
-		if glyph == 0:
+		if _word(0x16 + c * 2) == 0:
 			continue
 		var cell: Array = _cell(c, fg, bg)
-		cells.append([pen] + cell)
-		right = maxi(right, pen + (cell[0] as Image).get_width())
+		if cell[0] != null:
+			cells.append([pen] + cell)
+			right = maxi(right, pen + (cell[0] as Image).get_width())
 		pen += cell[2]
-	var line_size := Vector2i(right - x, _word(0x0E))
-	if line_size.x * line_size.y < Bitmap8.BLOCK_MIN_PIXELS:
-		_draw_indexed_pixels(bitmap, text, x, y, fg, bg)
+	if cells.is_empty():
 		return
-	var line := Image.create(line_size.x, line_size.y, false, Image.FORMAT_R8)
-	var line_mask := Image.create(line_size.x, line_size.y, false, Image.FORMAT_LA8)
+	var line := Image.create(right - x, _word(0x0E), false, Image.FORMAT_R8)
+	var line_mask := Image.create(right - x, _word(0x0E), false, Image.FORMAT_LA8)
 	for drawn: Array in cells:
 		var cell: Image = drawn[1]
 		var mask: Image = drawn[2]
@@ -156,9 +154,8 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 var _cells := {}
 
 
-## A glyph's whole bytes in `fg` (set bits) and `bg` (the rest), with the
-## mask of what draw_indexed writes (all, or the set bits when bg < 0), and
-## its width.
+## A glyph's whole bytes in `fg` and `bg`, the mask draw_indexed writes (all,
+## or the set bits when bg < 0) and its width; no images for an empty glyph.
 func _cell(c: int, fg: int, bg: int) -> Array:
 	var key := Vector3i(c, fg, bg)
 	if _cells.has(key):
@@ -171,57 +168,20 @@ func _cell(c: int, fg: int, bg: int) -> Array:
 		src += 1
 		row_bytes = (width + 7) >> 3
 	var rows := _word(0x0E)
-	var pixels := PackedByteArray()
-	pixels.resize(row_bytes * 8 * rows)
-	var shown := PackedByteArray()
-	shown.resize(pixels.size() * 2)
-	for i in pixels.size():
-		var on := bytes[src + i / (row_bytes * 8) * row_bytes + i % (row_bytes * 8) / 8] & (0x80 >> (i % 8))
-		pixels[i] = fg if on else maxi(bg, 0)
-		shown[i * 2 + 1] = 0xFF if on or bg >= 0 else 0
-	var cell := [Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_R8, pixels),
-			Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_LA8, shown), width]
+	var cell := [null, null, width]
+	if rows > 0 and row_bytes > 0:
+		var pixels := PackedByteArray()
+		pixels.resize(row_bytes * 8 * rows)
+		var shown := PackedByteArray()
+		shown.resize(pixels.size() * 2)
+		for i in pixels.size():
+			var on := bytes[src + i / (row_bytes * 8) * row_bytes + i % (row_bytes * 8) / 8] & (0x80 >> (i % 8))
+			pixels[i] = fg if on else maxi(bg, 0)
+			shown[i * 2 + 1] = 0xFF if on or bg >= 0 else 0
+		cell[0] = Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_R8, pixels)
+		cell[1] = Image.create_from_data(row_bytes * 8, rows, false, Image.FORMAT_LA8, shown)
 	_cells[key] = cell
 	return cell
-
-
-func _draw_indexed_pixels(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: int) -> void:
-	var proportional := bytes[0x14] != 0
-	var row_bytes := bytes[0x0C]
-	var rows := _word(0x0E)
-	var pen := x
-	var has_layer := not bitmap.layer.is_empty()
-	for c in text.to_ascii_buffer():
-		var glyph := _word(0x16 + c * 2)
-		if glyph == 0:
-			continue
-		var width := _word(0x10)
-		var src := glyph
-		if proportional:
-			width = bytes[src]
-			src += 1
-			row_bytes = (width + 7) >> 3
-		for row in rows:
-			var py := y + row
-			if py < 0 or py >= bitmap.height:
-				continue
-			for b in row_bytes:
-				if pen + b * 8 >= bitmap.width or pen + b * 8 + 8 <= 0:
-					continue
-				var bits := bytes[src + row * row_bytes + b]
-				for bit in 8:
-					var px := pen + b * 8 + bit
-					if px < 0 or px >= bitmap.width or py < 0 or py >= bitmap.height:
-						continue
-					if bits & (0x80 >> bit):
-						bitmap.pixels[py * bitmap.width + px] = fg
-					elif bg >= 0:
-						bitmap.pixels[py * bitmap.width + px] = bg
-					else:
-						continue
-					if has_layer:
-						bitmap.layer[py * bitmap.width + px] = 0
-		pen += width
 
 
 ## format_frame_as_string (seg008): minutes space padded, ":ss", and with

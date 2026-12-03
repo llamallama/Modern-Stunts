@@ -530,11 +530,15 @@ func _track_routines() -> void:
 		if track == null:
 			return
 		var native_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
-		var gd_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"], false)
 		with_native = native_map.vm
-		gd_only = gd_map.vm
 		_expect("NativeTrack attached", with_native.native_track != null, true)
-		_expect(name + " track_setup", native_map.setup_error, gd_map.setup_error)
+		# the reference, TrackMap.create's steps on a BtoVm without NativeTrack
+		gd_only = BtoVm.new()
+		gd_only.planes = native_map.planes
+		gd_only.load_planes(pre.chunks["plan"])
+		gd_only.load_track(native_map.items, native_map.terrain, native_map.walls)
+		_expect(name + " track_setup", native_map.setup_error, gd_only.track_setup())
+		gd_only.set_byte("state.game_inputmode", 1)
 		with_native.sync()
 		_expect(name + " memory after track_setup", with_native.mem == gd_only.mem, true)
 	var spacing := 1531

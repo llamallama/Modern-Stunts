@@ -12,7 +12,7 @@ var _bytes := 0
 
 
 ## The bytes kept for `key` (packed bytes and the unpack's other arguments),
-## else `unpack`'s result, kept unless empty (a failure).
+## else `unpack`'s result, kept unless empty (a failure) or over BUDGET.
 func fetch(key: Array, unpack: Callable) -> PackedByteArray:
 	# packed arrays share their bytes between variables: keep and give copies
 	var kept: Variant = _entries.get(key)
@@ -25,6 +25,8 @@ func fetch(key: Array, unpack: Callable) -> PackedByteArray:
 	for part: Variant in key:
 		if part is PackedByteArray:
 			size += (part as PackedByteArray).size()
+	if size > BUDGET:
+		return out
 	if _bytes + size > BUDGET:
 		_entries.clear()
 		_bytes = 0
