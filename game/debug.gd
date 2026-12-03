@@ -5,4 +5,4 @@ extends RefCounted
 
 static var ENABLED := OS.is_debug_build()
 
-const DEBUG_FLAGS := ["free", "labels", "sequence", "cams", "drive-shots", "input", "out", "place", "camera", "dash", "no-intro", "gallery", "crash-at", "crash-kind", "record", "replay", "cloud-random", "window", "near", "input-script"]
+const DEBUG_FLAGS := ["free", "labels", "sequence", "cams", "drive-shots", "input", "out", "place", "camera", "dash", "no-intro", "gallery", "crash-at", "crash-kind", "record", "replay", "cloud-random", "window", "near", "input-script", "perf-log"]
