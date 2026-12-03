@@ -156,17 +156,24 @@ func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
 
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 	var mark := _draw_hires(shape, x, y, keep, false)
-	var has_layer := not layer.is_empty()
-	for py in shape.height:
-		var ty := y + py
-		if ty < keep.position.y or ty >= keep.end.y:
-			continue
-		for px in shape.width:
-			var tx := x + px
-			if tx >= keep.position.x and tx < keep.end.x:
-				pixels[ty * width + tx] = shape.pixels[py * shape.width + px]
-				if has_layer:
-					layer[ty * width + tx] = mark
+	var r := Rect2i(x, y, shape.width, shape.height).intersection(keep)
+	if not r.has_area():
+		return
+	var from := Rect2i(r.position - Vector2i(x, y), r.size)
+	pixels = _blit(pixels, shape.pixels, shape.width, shape.height, from, r.position)
+	if not layer.is_empty():
+		var marks := PackedByteArray()
+		marks.resize(r.size.x * r.size.y)
+		marks.fill(mark)
+		layer = _blit(layer, marks, r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+
+
+## `src` (w by h bytes) at `from` copied into a picture-sized `dst` at `to`;
+## a new array, so anyone holding the old one keeps the old bytes.
+func _blit(dst: PackedByteArray, src: PackedByteArray, w: int, h: int, from: Rect2i, to: Vector2i) -> PackedByteArray:
+	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, dst)
+	image.blit_rect(Image.create_from_data(w, h, false, Image.FORMAT_R8, src), from, to)
+	return image.get_data()
 
 
 ## sub_34526: the shape at its own position, 0xFF transparent (incnums maps
