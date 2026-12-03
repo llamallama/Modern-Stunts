@@ -1395,26 +1395,34 @@ func _nearest_hook(hook_name: String) -> String:
 	var best := ""
 	var best_d := 3
 	for hook: String in HOOKS:
-		var d := _distance(hook_name, hook)
-		if d < best_d and d < hook.length() / 3.0:
+		var limit := mini(best_d, ceili(hook.length() / 3.0))  # under a third of it
+		var d := _distance(hook_name, hook, limit)
+		if d < limit:
 			best = hook
 			best_d = d
 	return best
 
 
-## The edit distance of `a` and `b` (Levenshtein).
-static func _distance(a: String, b: String) -> int:
+## The edit distance of `a` and `b` (Levenshtein), or `limit` as soon as it
+## cannot be less.
+static func _distance(a: String, b: String, limit: int) -> int:
+	if absi(a.length() - b.length()) >= limit:
+		return limit
 	var row := PackedInt32Array()
 	for j in b.length() + 1:
 		row.append(j)
 	for i in a.length():
 		var prev := row[0]
 		row[0] = i + 1
+		var least := row[0]
 		for j in b.length():
 			var cur := row[j + 1]
 			row[j + 1] = mini(mini(row[j + 1] + 1, row[j] + 1), prev + (0 if a[i] == b[j] else 1))
+			least = mini(least, row[j + 1])
 			prev = cur
-	return row[b.length()]
+		if least >= limit:  # no later row has a smaller entry
+			return limit
+	return mini(row[b.length()], limit)
 
 
 ## `info` not loaded for `why`; `waiting`: until a dependency loads.
