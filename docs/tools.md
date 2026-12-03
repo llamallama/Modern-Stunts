@@ -46,7 +46,7 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
-The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, and the track probe.
+The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, and the unpacker for packed game files.
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
 
@@ -111,6 +111,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `frame_waits` | `check_frame_waits.gd` | Frame waits outside `NextFrame.of`. |
 | `bad_files` | `test_bad_files.gd` | Damaged files. |
 | `attacks` | `test_attacks.gd` | Hostile files. |
+| `pack` | `test_pack.gd` | The C++ unpacker against the GDScript one. |
 | `aero` | `test_aero.gd` | The cars' aero tables. |
 | `replay_corpus` | `replay_corpus.gd`, `COUNT=5` | The first 5 corpus replays. |
 
@@ -701,6 +702,12 @@ This test compares CarSim's wheel move and object hits with the original's `upda
 | `LANES` | `0,-150,150,-300,300,-450,450` | With `ELEMENTS` or `TERRAIN`: the sideways offsets in units. |
 | `SPEED` | 60 | With `ELEMENTS` or `TERRAIN`: the speed in mph. |
 | `TERRAIN_ITEMS` | `0,4,5` | With `TERRAIN`: the items to put on the terrain. |
+
+### game/tools/test_pack.gd
+
+This test unpacks the same inputs with `NativePack` and with `Pack.unpack_gd`, and both must give the same bytes. The inputs are every file in the game folder, truncated copies of the packed ones, random bytes, and the hostile inputs of `HostileFiles`. It also checks that the unpack caches give the same bytes as a fresh unpack, even after a caller writes to its input or to a result.
+
+It fails when the native library has no `NativePack`. It needs the game folder in `STUNTS_DIR` and reads no other environment variables.
 
 ### game/tools/test_plugins.gd
 
