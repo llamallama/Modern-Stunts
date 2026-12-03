@@ -16,6 +16,9 @@ const LAYER_HIRES := 2
 const LAYER_SCENE_HIRES := 3
 ## How much sharper `hires` is than the picture, across and down.
 const HIRES := 2
+## From this many pixels on, a rectangle goes in as one block copy of the
+## whole picture rather than pixel by pixel (the faster way, measured).
+const BLOCK_MIN_PIXELS := 128
 ## The sharper picture (not in the original; RGBA8, HIRES times the size),
 ## shown where `layer` is LAYER_HIRES; null until a shape with one is drawn.
 var hires: Image
@@ -49,6 +52,11 @@ func clear(color: int) -> void:
 func fill(x: int, y: int, w: int, h: int, color: int) -> void:
 	var r := Rect2i(x, y, w, h).intersection(clip)
 	var has_layer := not layer.is_empty()
+	if r.get_area() >= BLOCK_MIN_PIXELS:
+		pixels = _blit(pixels, _block(r.size, color), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+		if has_layer:
+			layer = _blit(layer, _block(r.size, 0), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+		return
 	for py in range(r.position.y, r.end.y):
 		var row := py * width
 		for px in range(r.position.x, r.end.x):
@@ -157,15 +165,30 @@ func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 	var mark := _draw_hires(shape, x, y, keep, false)
 	var r := Rect2i(x, y, shape.width, shape.height).intersection(keep)
-	if not r.has_area():
+	if r.get_area() < BLOCK_MIN_PIXELS:
+		_opaque_pixels(shape, x, y, r, mark)
 		return
 	var from := Rect2i(r.position - Vector2i(x, y), r.size)
 	pixels = _blit(pixels, shape.pixels, shape.width, shape.height, from, r.position)
 	if not layer.is_empty():
-		var marks := PackedByteArray()
-		marks.resize(r.size.x * r.size.y)
-		marks.fill(mark)
-		layer = _blit(layer, marks, r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+		layer = _blit(layer, _block(r.size, mark), r.size.x, r.size.y, Rect2i(Vector2i.ZERO, r.size), r.position)
+
+
+## The shape's part in `r` (inside the picture) copied pixel by pixel.
+func _opaque_pixels(shape: StuntsSprite, x: int, y: int, r: Rect2i, mark: int) -> void:
+	var has_layer := not layer.is_empty()
+	for ty in range(r.position.y, r.end.y):
+		for tx in range(r.position.x, r.end.x):
+			pixels[ty * width + tx] = shape.pixels[(ty - y) * shape.width + tx - x]
+			if has_layer:
+				layer[ty * width + tx] = mark
+
+
+static func _block(size: Vector2i, value: int) -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(size.x * size.y)
+	bytes.fill(value)
+	return bytes
 
 
 ## `src` (w by h bytes) at `from` copied into a picture-sized `dst` at `to`;
@@ -253,17 +276,60 @@ const _DISSOLVE_STEP := [3, 1, 4, 2]
 
 ## sprite_1_unk3(src, pass): pass 0-3 of sprite_blit_to_video's dissolve,
 ## every 12th row in _DISSOLVE_ROWS order, a quarter of each row from `src`.
+## Both pictures have the same size.
 func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
-	var layers := not (layer.is_empty() and src.layer.is_empty())
-	if layers and layer.is_empty():
+	var mask := _dissolve_mask(width, height, pass_index, 1)
+	var whole := Rect2i(0, 0, width, height)
+	pixels = _blit_masked(pixels, src.pixels, mask, whole)
+	if layer.is_empty() and src.layer.is_empty():
+		return
+	if layer.is_empty():
 		layer.resize(width * height)
-	var src_layer := not src.layer.is_empty()
+	var from := src.layer if not src.layer.is_empty() else _block(whole.size, 0)
+	layer = _blit_masked(layer, from, mask, whole)
+	# hires is shown only where layer says so, so copying it at every passed
+	# pixel shows the same picture as copying it at the hires ones
+	var passed := _blit_masked(_block(Vector2i(width, height), 0), from, mask, whole)
+	if passed.has(LAYER_HIRES) or passed.has(LAYER_SCENE_HIRES):
+		ensure_hires()
+		var blocks := _dissolve_mask(width, height, pass_index, HIRES)
+		hires.blit_rect_mask(src.hires, blocks, Rect2i(Vector2i.ZERO, hires.get_size()), Vector2i.ZERO)
+		hires_rev = next_rev()
+
+
+## `src` copied into `dst` (both picture-sized) where `mask` is opaque.
+func _blit_masked(dst: PackedByteArray, src: PackedByteArray, mask: Image, area: Rect2i) -> PackedByteArray:
+	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, dst)
+	image.blit_rect_mask(Image.create_from_data(width, height, false, Image.FORMAT_R8, src), mask, area, area.position)
+	return image.get_data()
+
+
+static var _dissolve_masks := {}
+
+
+## The pixels a dissolve pass copies, opaque in an LA8 image `scale` times
+## the w by h picture's size.
+static func _dissolve_mask(w: int, h: int, pass_index: int, scale: int) -> Image:
+	var key := [w, h, pass_index, scale]
+	if not _dissolve_masks.has(key):
+		var bytes := _block(Vector2i(w * 2, h), 0)
+		for at in _dissolve_points(w, h, pass_index):
+			bytes[(at.y * w + at.x) * 2 + 1] = 0xFF
+		var image := Image.create_from_data(w, h, false, Image.FORMAT_LA8, bytes)
+		image.resize(w * scale, h * scale, Image.INTERPOLATE_NEAREST)
+		_dissolve_masks[key] = image
+	return _dissolve_masks[key]
+
+
+## The points sprite_1_unk3's pass visits, in a w by h picture.
+static func _dissolve_points(w: int, h: int, pass_index: int) -> Array[Vector2i]:
+	var points: Array[Vector2i] = []
 	var start := pass_index
 	for e in range(11, -1, -1):
 		var y: int = _DISSOLVE_ROWS[e]
 		var row_phase := start
-		while y < src.height:
-			var left := src.width
+		while y < h:
+			var left := w
 			var x := 0
 			var b := row_phase
 			while true:
@@ -273,14 +339,7 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 				if left <= 0:
 					break
 				x += skip
-				pixels[y * width + x] = src.pixels[y * src.width + x]
-				if layers:
-					var v := src.layer[y * src.width + x] if src_layer else 0
-					layer[y * width + x] = v
-					if v == LAYER_HIRES or v == LAYER_SCENE_HIRES:
-						ensure_hires()
-						hires.blit_rect(src.hires, Rect2i(x * HIRES, y * HIRES, HIRES, HIRES), Vector2i(x, y) * HIRES)
-						hires_rev = next_rev()
+				points.append(Vector2i(x, y))
 				var step: int = _DISSOLVE_STEP[b]
 				x += step
 				left -= step
@@ -288,6 +347,7 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 			row_phase += 1
 			y += 12
 		start += 1
+	return points
 
 
 ## font_draw_text: set bits in `fg`, the rest left alone; with `bg`,
