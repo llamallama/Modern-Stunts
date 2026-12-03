@@ -10,6 +10,8 @@ const HILL_HEIGHT := 450.0
 const FILLER_MIN := 0xFD
 ## byte_3C0C6: animated elements' paint per game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+## A near drawing's sector, and the rotation index in its batches' ids.
+const NEAR := -1
 
 var track: Track
 var _parent: Node3D
@@ -26,16 +28,21 @@ var _animated := PackedInt32Array()
 ## The paint the animated elements show now (ANIMATED_PAINT).
 var shown_paint := 0
 ## {name, paint, transform, floats, surfaces, lines: [[mask, mesh]], shown,
-## batched: [[mesh, material]]}; place and clear keep the arrays below in step.
+## batched: [batch ids]}; place and clear keep the arrays below in step.
 var placed: Array[Dictionary] = []
 ## Per placed drawing: its position in original units, 2 * ts_unk, its
-## rotation's index in _rotations, and its view sector (-1 near, -2 none yet).
+## rotation's index in _rotations, and whether it is far (1) or near (0).
 var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
-var _sectors := PackedInt32Array()
+var _far := PackedByteArray()
 ## The distinct rotations of the placed drawings.
 var _rotations := PackedInt32Array()
+## Per rotation index: its far drawings' view sector (NEAR before the first),
+## its far batches' polygon meshes, and its far line meshes -> their masks.
+var _far_sectors := PackedInt32Array()
+var _far_polygons: Array[Dictionary] = []
+var _far_lines: Array[Dictionary] = []
 ## Plugin models get no view sectors or animated paint (not in `placed`).
 var models: ViewRegistry
 ## Null without plugin pieces.
@@ -253,10 +260,13 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
+		_far_sectors.append(NEAR)
+		_far_polygons.append({})
+		_far_lines.append({})
 	_rotation_index.append(_rotations.find(rotation))
-	_sectors.append(-2)
+	_far.append(0)
 	var index := placed.size() - 1
-	_batch(index, -1)  # as near: before its first sector, every part shows
+	_batch(index)
 	return index
 
 
@@ -276,35 +286,62 @@ func clear() -> void:
 	_positions.clear()
 	_limits.clear()
 	_rotation_index.clear()
-	_sectors.clear()
+	_far.clear()
 	_rotations.clear()
+	_far_sectors.clear()
+	_far_polygons.clear()
+	_far_lines.clear()
 	_drawings.clear()
 	_sign_shapes.clear()
 	_sign_places.clear()
 	_signs_standing.clear()
 
 
-## Puts drawing `index` in the batches of `sector`: its polygons with that
-## sector's materials, its lines whose mask has the sector's bit.
-func _batch(index: int, sector: int) -> void:
+## Puts drawing `index` in the batches of its rotation when far, else in the
+## near ones. A far batch made here takes its rotation's sector.
+func _batch(index: int) -> void:
 	var entry := placed[index]
 	var batched: Array = entry.batched
+	var far := _far[index] == 1
+	var r := _rotation_index[index] if far else NEAR
 	for mesh: ArrayMesh in entry.surfaces:
-		var material := _meshes.sector_material(mesh.surface_get_material(0), sector)
-		_batches.add(mesh, material, index, entry.floats)
-		batched.append([mesh, material])
-	var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
+		var id := [mesh, r]
+		if _batches.add(id, mesh, index, entry.floats) and far:
+			_far_polygons[r][mesh] = true
+			_batches.set_material(id, _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r]))
+		batched.append(id)
 	for group: Array in entry.lines:
-		if (group[0] & mask) != 0:
-			_batches.add(group[1], null, index, entry.floats)
-			batched.append([group[1], null])
+		var id := [group[1], r]
+		if _batches.add(id, group[1], index, entry.floats):
+			if far:
+				_far_lines[r][group[1]] = group[0]
+			_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR))
+		batched.append(id)
 
 
 func _unbatch(index: int) -> void:
 	var batched: Array = placed[index].batched
 	for id: Array in batched:
-		_batches.remove(id[0], id[1], index)
+		_batches.remove(id, index)
 	batched.clear()
+
+
+## A line group shows near, and far when its mask has the sector's bit.
+static func _line_shown(mask: int, sector: int) -> bool:
+	return (mask & (0xFFFFFFFF if sector == NEAR else 0x80000000 >> sector)) != 0
+
+
+## Gives rotation r's far batches the materials and lines of `sector`; their
+## drawings stay where they are.
+func _set_far_sector(r: int, sector: int) -> void:
+	if sector == _far_sectors[r]:
+		return
+	_far_sectors[r] = sector
+	for mesh: ArrayMesh in _far_polygons[r]:
+		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector))
+	var lines: Dictionary = _far_lines[r]
+	for mesh: ArrayMesh in lines:
+		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector))
 
 
 func update_animated(frame: int) -> void:
@@ -321,7 +358,7 @@ func update_animated(frame: int) -> void:
 			entry.surfaces = surfaces
 		entry.lines = _line_meshes(entry.name, paint)
 		if entry.shown:
-			_batch(index, maxi(_sectors[index], -1))
+			_batch(index)
 	_batches.flush()
 
 
@@ -335,23 +372,21 @@ func update_view_sectors(camera: Camera3D) -> void:
 	# per rotation: whether the camera's forward in the shape's frame points
 	# down or level, and its sector
 	var looks_down: Array[bool] = []
-	var far_sectors := PackedInt32Array()
-	for rotation in _rotations:
-		var in_object := (Basis(Vector3.UP, -TAU * float(rotation) / 1024.0) * forward * 4096.0).floor()
+	for r in _rotations.size():
+		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
+		var in_object := (turn * forward * 4096.0).floor()
 		looks_down.append(in_object.y <= 0.0)
-		far_sectors.append(_view_sector(in_object))
+		_set_far_sector(r, _view_sector(in_object))
 	for i in _positions.size():
 		var relative := _positions[i] - eye
 		var limit := _limits[i]
-		var r := _rotation_index[i]
-		var sector := -1
-		if (looks_down[r] or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
-			sector = far_sectors[r]
-		if sector != _sectors[i]:
-			_sectors[i] = sector
+		var far := (looks_down[_rotation_index[i]] or relative.y >= 0.0) \
+			and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward)))
+		if int(far) != _far[i]:
+			_far[i] = int(far)
 			_unbatch(i)
 			if placed[i].shown:
-				_batch(i, sector)
+				_batch(i)
 	_batches.flush()
 
 
@@ -430,6 +465,6 @@ func _batch_sign(index: int, standing: bool) -> void:
 	var floats := TrackBatches.floats_of(_sign_places[index])
 	for mesh: ArrayMesh in _meshes.surface_meshes(_sign_shapes[index], 0):
 		if standing:
-			_sign_batches.add(mesh, null, index, floats)
+			_sign_batches.add([mesh], mesh, index, floats)
 		else:
-			_sign_batches.remove(mesh, null, index)
+			_sign_batches.remove([mesh], index)

@@ -1,15 +1,17 @@
 class_name TrackBatches
 extends RefCounted
-## The track's drawings in batches: one MultiMeshInstance3D for each mesh and
-## material, drawn in one call, with its drawings in the order of their keys.
+## The track's drawings in batches: one MultiMeshInstance3D for each id, drawn
+## in one call, with its drawings in the order of their keys.
 
 class Batch:
 	var node: MultiMeshInstance3D
 	## Drawing key -> the 12 floats of its transform (floats_of).
 	var members := {}
+	## False hides the batch whatever its members.
+	var shown := true
 
 var _parent: Node3D
-## [mesh, material] -> Batch.
+## Id -> Batch; an id is an Array that names one mesh's batch.
 var _batches := {}
 var _changed := {}
 
@@ -24,22 +26,34 @@ static func floats_of(at: Transform3D) -> PackedFloat32Array:
 	return PackedFloat32Array([b.x.x, b.y.x, b.z.x, at.origin.x, b.x.y, b.y.y, b.z.y, at.origin.y, b.x.z, b.y.z, b.z.z, at.origin.z])
 
 
-## A null material leaves the mesh's own.
-func add(mesh: Mesh, material: Material, key: int, floats: PackedFloat32Array) -> void:
-	var id := [mesh, material]
-	if not _batches.has(id):
-		_batches[id] = _new_batch(mesh, material)
+## True when this made batch `id`, which draws `mesh` with its own material.
+func add(id: Array, mesh: Mesh, key: int, floats: PackedFloat32Array) -> bool:
+	var made := not _batches.has(id)
+	if made:
+		_batches[id] = _new_batch(mesh)
 	(_batches[id] as Batch).members[key] = floats
 	_changed[id] = true
+	return made
 
 
-func remove(mesh: Mesh, material: Material, key: int) -> void:
-	var id := [mesh, material]
+func remove(id: Array, key: int) -> void:
 	(_batches[id] as Batch).members.erase(key)
 	_changed[id] = true
 
 
-## Hands the batches that changed since the last flush to the renderer.
+## Null draws the mesh's own material.
+func set_material(id: Array, material: Material) -> void:
+	(_batches[id] as Batch).node.material_override = material
+
+
+func set_shown(id: Array, shown: bool) -> void:
+	var batch: Batch = _batches[id]
+	batch.shown = shown
+	batch.node.visible = shown and not batch.members.is_empty()
+
+
+## Hands the batches whose drawings changed since the last flush to the
+## renderer.
 func flush() -> void:
 	for id: Array in _changed:
 		var batch: Batch = _batches[id]
@@ -53,7 +67,7 @@ func flush() -> void:
 			multimesh.instance_count = keys.size()
 		if not keys.is_empty():
 			multimesh.buffer = floats
-		batch.node.visible = not keys.is_empty()
+		batch.node.visible = batch.shown and not keys.is_empty()
 	_changed.clear()
 
 
@@ -67,14 +81,13 @@ func clear() -> void:
 	_changed.clear()
 
 
-func _new_batch(mesh: Mesh, material: Material) -> Batch:
+func _new_batch(mesh: Mesh) -> Batch:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	var batch := Batch.new()
 	batch.node = MultiMeshInstance3D.new()
 	batch.node.multimesh = multimesh
-	batch.node.material_override = material
 	ViewRegistry.put_on_layer(batch.node, ViewRegistry.LAYER_TRACK)
 	_parent.add_child(batch.node)
 	return batch
