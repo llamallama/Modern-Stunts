@@ -19,6 +19,9 @@ var _view: TrackView
 var finish_at_once := false
 var _explosion_sprite: TextureRect
 var _opponent_explosion_sprite: TextureRect
+## Each explosion's last [sprite, clip] and what blit drew.
+var _explosion_keys := [[], []]
+var _explosion_drawn := [{}, {}]
 ## init_crak's windscreen cracks.
 var crack: WindscreenCrack
 var _crack_sprite: TextureRect
@@ -370,12 +373,18 @@ func update_explosion() -> void:
 		var sprite: StuntsSprite = _view.data.sprites["ex0%d" % ((_view.game_frame >> 2) % 3 + 1)]
 		var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
 		var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
-		var drawn := sprite.blit(scale, center.x, center.y, rect, _view.data.palette)
+		var key := [sprite, rect]
+		if key != _explosion_keys[i]:
+			_explosion_keys[i] = key
+			var fresh := sprite.blit(scale, center.x, center.y, rect, _view.data.palette)
+			_explosion_drawn[i] = fresh
+			if not fresh.is_empty():
+				_show_image(sprites[i], fresh.image)
+		var drawn: Dictionary = _explosion_drawn[i]
 		if drawn.is_empty():
 			continue
 		var px := _original_pixel()
 		var image: Image = drawn.image
-		_show_image(sprites[i], image)
 		sprites[i].position = Vector2(drawn.x * px.x, drawn.y * px.y)
 		sprites[i].size = Vector2(image.get_width() * px.x, image.get_height() * px.y)
 		sprites[i].visible = true

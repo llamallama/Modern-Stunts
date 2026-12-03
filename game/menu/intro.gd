@@ -60,6 +60,8 @@ var _brav: StuntsShape
 var _paint := 0
 var _shape_meshes: ShapeMesh
 var _track_meshes: TrackMesh
+## show_layer(0, 0, 320, ROWS)'s layer, made once: every picture's 3D layer.
+var _scene_layer := PackedByteArray()
 
 
 func _init(owner: Menus) -> void:
@@ -92,6 +94,9 @@ func run_3d(config: Dictionary) -> bool:
 	var track := Menus.track_or_empty(screen.data_dir, config)
 	var drive := IntroDrive.new(TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]), carcoun)
 	_build_view(title)
+	var scene := Bitmap8.new()
+	scene.show_layer(0, 0, 320, ROWS)
+	_scene_layer = scene.layer
 	screen.set_scene(viewport.get_texture())
 	var wnd := Bitmap8.new()
 	var pressed := false
@@ -137,7 +142,7 @@ func _draw(wnd: Bitmap8, drive: IntroDrive, stars: Array[Vector3i]) -> void:
 		_star_colour += 1
 		if _star_colour == STAR_COLOURS:
 			_star_colour = 1
-	wnd.show_layer(0, 0, 320, ROWS)
+	wnd.layer = _scene_layer.duplicate()
 	layout()
 	var pitch: int = v.pitch
 	if pitch >= 0x200:
@@ -154,6 +159,7 @@ func _draw(wnd: Bitmap8, drive: IntroDrive, stars: Array[Vector3i]) -> void:
 		if facing != _wheel_facing:
 			_wheel_facing = facing
 			_shape_meshes.update_wheels(_wheel_mesh, _brav, _paint, facing)
+	MenuCar.redraw(viewport)
 
 
 ## The SubViewport, its camera and the three shapes.
@@ -170,7 +176,7 @@ func _build_view(title: ResFile) -> void:
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = MenuCar.update_mode_for(["shape_mesh", "track_mesh"])
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_CLEAR_COLOR

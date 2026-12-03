@@ -488,6 +488,7 @@ func answer_buffer_full(stop: bool) -> TrackView:
 func view_replay() -> TrackView:
 	_screen.video.reset_clip()
 	_screen.video.show_layer(0, 0, 320, 200)
+	_race.set_drawn(true)
 	_screen.set_see_through(true)
 	_race.view_replay()
 	_tell("replay_start", {"replay": true, "demo": false})
@@ -540,9 +541,12 @@ func _after_left() -> void:
 	_show_menus(true)
 
 
-## Once the evaluation's first picture is up; the race stays for View Replay.
+## Once the evaluation's first picture is up; the race stays for View Replay,
+## not drawn while the screen covers it.
 func cover_race() -> void:
 	_screen.set_see_through(false)
+	if _race != null:
+		_race.set_drawn(false)
 
 
 func free_race() -> void:

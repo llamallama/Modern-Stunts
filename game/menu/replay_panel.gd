@@ -66,6 +66,8 @@ var _fontled: GameFont
 var _game_res: ResFile
 var _lit := STOP_BUTTON  # byte_40E6A: loop_game(2, 4) on entering the replay
 var _bar_shown := false
+## What the panel last drew (_draw); [] when something drew over it since.
+var _drawn := []
 var _config: Dictionary
 
 
@@ -341,6 +343,7 @@ func _layout(mark: int = -1, cursor: int = -1) -> void:
 			screen.video.reset_clip()
 			screen.video.show_layer(0, PANEL_TOP, 320, 200 - PANEL_TOP)
 			_bar_shown = false
+			_drawn = []
 		return
 	_bar_shown = true
 	var frame := _view.race.state.game_frame
@@ -351,12 +354,16 @@ func _layout(mark: int = -1, cursor: int = -1) -> void:
 func _draw(mark: int, cursor: int) -> void:
 	var video := screen.video
 	video.reset_clip()
-	_put("rply")
 	var fps := _view.race.state.fps
 	var recorded := _view.replay_recorded
 	# loop_game sets the colour before switching to FONTLED, which keeps its own
 	var led := Dialog.DIALOG_FNT_COLOUR if _view.fontled_recoloured else _fontled.colour()
 	var before := _view.race.state.elapsed_time1  # the ticks the buffer has moved on by
+	var shown := [mark, cursor, fps, recorded, led, before, _view.race.camera.mode, _lit, menus.replay_focus]
+	if shown == _drawn:
+		return
+	_drawn = shown
+	_put("rply")
 	video.text(_fontled, GameFont.format_time(recorded + before, fps, true), 0xD8, 0xBB, led, 0)
 	video.text(_fontled, GameFont.format_time(cursor + before, fps, true), 0x98, 0xBB, led, 0)
 	_put(["rpic", "rpac", "rpmc", "rptc"][_view.race.camera.mode])
@@ -459,6 +466,7 @@ func _menu() -> String:
 				elif item >= DISPLAY_KEYS.size() and item - DISPLAY_KEYS.size() < entries.size():
 					var picked: Dictionary = entries[item - DISPLAY_KEYS.size()]
 					await menus.entry_run(picked, "run", [self])
+					_drawn = []  # the entry was given the panel and may draw on it
 					if picked.get("stay", false):
 						_view.replay_redraw = true
 						await screen.frame()
@@ -500,6 +508,7 @@ func _load() -> bool:
 	_config["replay_name"] = picked["name"]
 	menus.waitflag = 0x96
 	menus.show_waiting()
+	_drawn = []  # the box is not restored and covers the panel's top rows
 	await screen.frame()
 	var replay := ReplayFile.load_file(FileSelect.file_path(screen.data_dir, str(picked["path"]), str(picked["name"]), ".rpl"))
 	if replay != null and not replay.plugin_problem(menus.game.plugins).is_empty():
