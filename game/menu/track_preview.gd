@@ -40,9 +40,7 @@ func _init(screen: MenuScreen, data: StuntsData) -> void:
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
-	# a plugin's renderer may animate; the game's own is drawn on a change
-	var replaced := ViewRegistry.current != null and ViewRegistry.current.replaced("track_mesh")
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if replaced else SubViewport.UPDATE_ONCE
+	viewport.render_target_update_mode = MenuCar.update_mode_for(["track_mesh"])
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_CLEAR_COLOR
@@ -75,7 +73,7 @@ func layout(screen: MenuScreen) -> void:
 	var size := viewport.size
 	var shown := Vector2(320.0 * px.x, ROWS * px.y)
 	_meshes.set_line_div(Vector2(864.0 * size.y * shown.x / (size.x * shown.y), 864.0))
-	_redraw()
+	MenuCar.redraw(viewport)
 
 
 func texture() -> Texture2D:
@@ -102,14 +100,8 @@ func draw(wnd: Bitmap8, track: Track, data_dir: String) -> void:
 	wnd.clear(ground)
 	wnd.set_clip(0, 320, 0, 200)
 	_build(track)
-	_redraw()
+	MenuCar.redraw(viewport)
 	wnd.show_layer(0, 0, 320, 200)
-
-
-## The picture drawn again once, unless it is drawn every frame.
-func _redraw() -> void:
-	if viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## The tiles' shapes, as the loops of draw_track_preview pick them.

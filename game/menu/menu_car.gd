@@ -101,6 +101,22 @@ static func fit_view(viewport: SubViewport, camera: Camera3D, px: Vector2, rows:
 	return true
 
 
+## A menu view's update mode: every frame while a plugin replaces one of
+## `entries` (its renderer may animate), else once per redraw.
+static func update_mode_for(entries: Array[String]) -> SubViewport.UpdateMode:
+	var reg := ViewRegistry.current
+	for entry in entries:
+		if reg != null and reg.replaced(entry):
+			return SubViewport.UPDATE_ALWAYS
+	return SubViewport.UPDATE_ONCE
+
+
+## The view drawn again once, unless it is drawn every frame.
+static func redraw(viewport: SubViewport) -> void:
+	if viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 ## Rows 0-95 at window height, then the car's picture over them.
 func layout(screen: MenuScreen) -> void:
 	var px := screen.pixel_size()

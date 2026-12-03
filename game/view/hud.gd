@@ -19,7 +19,7 @@ var _view: TrackView
 var finish_at_once := false
 var _explosion_sprite: TextureRect
 var _opponent_explosion_sprite: TextureRect
-## Each explosion's last [sprite, scale, centre, clip] and what blit drew.
+## Each explosion's last [sprite, clip] and what blit drew.
 var _explosion_keys := [[], []]
 var _explosion_drawn := [{}, {}]
 ## init_crak's windscreen cracks.
@@ -373,7 +373,7 @@ func update_explosion() -> void:
 		var sprite: StuntsSprite = _view.data.sprites["ex0%d" % ((_view.game_frame >> 2) % 3 + 1)]
 		var scale := (maxi(rect.size.x, rect.size.y) << 8) / sprite.width
 		var center := Vector2i((rect.position.x + rect.end.x) >> 1, (rect.position.y + rect.end.y) >> 1)
-		var key := [sprite, scale, center, rect]
+		var key := [sprite, rect]
 		if key != _explosion_keys[i]:
 			_explosion_keys[i] = key
 			var fresh := sprite.blit(scale, center.x, center.y, rect, _view.data.palette)
