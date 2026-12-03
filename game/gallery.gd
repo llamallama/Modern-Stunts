@@ -129,7 +129,7 @@ func _shapes(only: String) -> void:
 			continue
 		var shape: StuntsShape = view.data.shapes[shape_name]
 		var paints := maxi(shape.num_paints, 1)
-		view.scenery.placed.clear()
+		view.scenery.clear_placed()
 		var node: MeshInstance3D = view.scenery.place(shape_name, 0, 0, STAGE_TILE, STAGE_TILE, 0.0)
 		if node == null:
 			continue
@@ -144,7 +144,7 @@ func _shapes(only: String) -> void:
 		# the other paint jobs from the near high three-quarter view
 		for paint in range(1, mini(paints, 8)):
 			node.mesh = view.track_meshes.get_mesh(shape_name, paint)
-			view.scenery.placed[0].sector = -2
+			view.scenery.redraw_sector(0)
 			for group in view.scenery.placed[0].groups:
 				group[1].mesh = view.track_meshes.line_mesh(shape_name, paint, group[0])
 			_aim(center, b[1], _view("near_3q_high_se"))
