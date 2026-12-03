@@ -4,8 +4,8 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "sound", "settings", "plugins-dir",
-		"record", "perf-log"]
+const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "remote-input", "sound", "settings",
+		"plugins-dir", "record", "perf-log"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).
@@ -61,8 +61,9 @@ func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	var flags := LaunchFlags.read()
-	if Debug.ENABLED and flags.has("input-script"):
-		add_child(InputScript.new(str(flags["input-script"])))
+	for name in ["input-script", "remote-input"]:
+		if Debug.ENABLED and flags.has(name):
+			add_child(InputScript.new(str(flags[name])))
 	if Debug.ENABLED and flags.get("record") is String:
 		_record_file = flags["record"]
 	if Debug.ENABLED and flags.has("perf-log"):
