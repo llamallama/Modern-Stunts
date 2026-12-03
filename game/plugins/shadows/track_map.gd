@@ -44,13 +44,12 @@ var _groups: Array = []
 ## From `casters` (track_casters.gd), in the codes of `stage` (stage.gd), in
 ## the world of `frame`'s view.
 func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary, stage: GDScript) -> void:
+	var corners: PackedVector3Array = casters.corners()
 	var low := Vector3(INF, INF, INF)
 	var high := -low
-	for t in casters.triangle_count():
-		for k in 3:
-			var p: Vector3 = casters.corner(t, k)
-			low = low.min(p)
-			high = high.max(p)
+	for p in corners:
+		low = low.min(p)
+		high = high.max(p)
 	var longest := maxf(high.x - low.x, high.y - low.y)
 	var inner := MAX_SIDE - 2
 	var texel := longest / inner
@@ -80,7 +79,7 @@ func _init(casters: RefCounted, views: StuntsPlugin.ViewsApi, frame: Dictionary,
 	camera.environment = env
 	_viewport.add_child(camera)
 	camera.current = true
-	_build_groups(casters, stage, texel * (stage.HALF_DIAGONAL + EDGE_MARGIN), (low.z + high.z) * 0.5)
+	_build_groups(casters, corners, stage, texel * (stage.HALF_DIAGONAL + EDGE_MARGIN), (low.z + high.z) * 0.5)
 	placed = views.add_node(frame, _viewport)
 	if not placed:
 		_viewport.free()
@@ -103,9 +102,9 @@ func free_map() -> void:
 		_viewport.queue_free()
 
 
-## One mesh per (sign slot, pose tag): its triangles, then their edges'
-## bands at depth `middle`, `reach` out from each edge.
-func _build_groups(casters: RefCounted, stage: GDScript, reach: float, middle: float) -> void:
+## One mesh per (sign slot, pose tag): its triangles (their `corners`), then
+## their edges' bands at depth `middle`, `reach` out from each edge.
+func _build_groups(casters: RefCounted, corners: PackedVector3Array, stage: GDScript, reach: float, middle: float) -> void:
 	var by_key := {}
 	for t in casters.triangle_count():
 		var key: Vector2i = casters.slot_tag(t)
@@ -126,9 +125,9 @@ func _build_groups(casters: RefCounted, stage: GDScript, reach: float, middle: f
 		for t: int in by_key[key]:
 			var colour: Color = stage.id_code(t + 1)
 			for k in 3:
-				faces.append(casters.corner(t, k))
+				faces.append(corners[t * 3 + k])
 				face_colours.append(colour)
-				_add_band(casters.corner(t, k), casters.corner(t, (k + 1) % 3), reach, middle, strips)
+				_add_band(corners[t * 3 + k], corners[t * 3 + (k + 1) % 3], reach, middle, strips)
 		var strip_colours := PackedColorArray()
 		strip_colours.resize(strips.size())
 		strip_colours.fill(edge_colour)

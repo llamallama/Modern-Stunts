@@ -84,7 +84,8 @@ static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, 
 		boxes.append(Rect2(low, high - low))
 
 
-## Every triangle listed in each cell its box touches; per cell its first
+## Every triangle listed in each cell its box touches, with its plane, so the
+## shader tests the depth before it reads the triangle; per cell its first
 ## list entry and its count.
 func _build_grid(boxes: Array[Rect2]) -> void:
 	var bounds := Rect2()
@@ -107,12 +108,16 @@ func _build_grid(boxes: Array[Rect2]) -> void:
 				counts[y * columns + x] += 1
 	var starts := PackedInt32Array()
 	starts.resize(counts.size())
+	var cell_data := PackedFloat32Array()
+	cell_data.resize(counts.size() * 2)
 	var total := 0
 	for i in counts.size():
 		starts[i] = total
+		cell_data[i * 2] = total
+		cell_data[i * 2 + 1] = counts[i]
 		total += counts[i]
 	var list := PackedFloat32Array()
-	list.resize(total)
+	list.resize(total * 4)
 	var filled := PackedInt32Array()
 	filled.resize(counts.size())
 	for t in spans.size():
@@ -120,15 +125,14 @@ func _build_grid(boxes: Array[Rect2]) -> void:
 		for y in range(span.position.y, span.end.y + 1):
 			for x in range(span.position.x, span.end.x + 1):
 				var cell := y * columns + x
-				list[starts[cell] + filled[cell]] = t
+				var entry := (starts[cell] + filled[cell]) * 4
+				list[entry] = t
+				list[entry + 1] = _data[t * 12 + 8]
+				list[entry + 2] = _data[t * 12 + 9]
+				list[entry + 3] = _data[t * 12 + 10]
 				filled[cell] += 1
-	var cell_data := PackedFloat32Array()
-	cell_data.resize(counts.size() * 2)
-	for i in counts.size():
-		cell_data[i * 2] = starts[i]
-		cell_data[i * 2 + 1] = counts[i]
 	cells = _texture(cell_data, 2, Image.FORMAT_RGF)
-	refs = _texture(list, 1, Image.FORMAT_RF)
+	refs = _texture(list, 4, Image.FORMAT_RGBAF)
 
 
 ## Slot 0 always stands; each sign's slot stands while its node shows.
@@ -154,11 +158,17 @@ func triangle_count() -> int:
 	return _data.size() / 12
 
 
-## Corner `k` of triangle `t` as (x, y, depth towards the sun).
-func corner(t: int, k: int) -> Vector3:
-	var x := _data[t * 12 + k * 2]
-	var y := _data[t * 12 + k * 2 + 1]
-	return Vector3(x, y, _data[t * 12 + 8] * x + _data[t * 12 + 9] * y + _data[t * 12 + 10])
+## Every triangle's three corners in turn, as (x, y, depth towards the sun).
+func corners() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(triangle_count() * 3)
+	for t in triangle_count():
+		var at := t * 12
+		for k in 3:
+			var x := _data[at + k * 2]
+			var y := _data[at + k * 2 + 1]
+			out[t * 3 + k] = Vector3(x, y, _data[at + 8] * x + _data[at + 9] * y + _data[at + 10])
+	return out
 
 
 ## Triangle `t`'s sign slot and pose tag (_init).
