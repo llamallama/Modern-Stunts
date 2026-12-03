@@ -1,5 +1,7 @@
 #include "native_track.h"
 
+#include <algorithm>
+
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -54,6 +56,54 @@ PackedInt32Array NativeTrack::build_track_object(int entry, int args_at, const P
 	return out;
 }
 
+PackedInt32Array NativeTrack::call_proc(int entry, const PackedInt32Array &args) {
+	std::vector<int64_t> words(args.ptr(), args.ptr() + args.size());
+	core.call_proc(entry, words);
+	PackedInt32Array out;
+	out.resize(8);
+	for (int i = 0; i < 8; i++) {
+		out[i] = int32_t(core.regs[i]);
+	}
+	return out;
+}
+
+int NativeTrack::peek(int at) {
+	return core.peek(at);
+}
+
+int NativeTrack::r16(int at) {
+	return int(core.r16(at));
+}
+
+void NativeTrack::poke(int at, int value) {
+	core.poke(at, value);
+}
+
+void NativeTrack::w16(int at, int value) {
+	core.w16(at, value);
+}
+
+// the part of [at, at + count) inside the memory
+int64_t NativeTrack::span(int at, int64_t count) const {
+	const int64_t size = int64_t(core.mem.size());
+	return at < 0 || at > size ? 0 : std::clamp<int64_t>(count, 0, size - at);
+}
+
+PackedByteArray NativeTrack::read_bytes(int at, int count) {
+	PackedByteArray out;
+	out.resize(span(at, count));
+	std::copy_n(core.mem.begin() + (out.is_empty() ? 0 : at), out.size(), out.ptrw());
+	return out;
+}
+
+void NativeTrack::write_bytes(int at, const PackedByteArray &bytes) {
+	const uint8_t *r = bytes.ptr();
+	const int64_t n = span(at, bytes.size());
+	for (int64_t i = 0; i < n; i++) {
+		core.poke(at + i, r[i]);
+	}
+}
+
 PackedByteArray NativeTrack::merge_writes(const PackedByteArray &into) {
 	PackedByteArray out = into;
 	uint8_t *w = out.ptrw();
@@ -77,4 +127,11 @@ void NativeTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_results", "spec"), &NativeTrack::set_results);
 	ClassDB::bind_method(D_METHOD("build_track_object", "entry", "args_at", "pos_prev"), &NativeTrack::build_track_object);
 	ClassDB::bind_method(D_METHOD("merge_writes", "into"), &NativeTrack::merge_writes);
+	ClassDB::bind_method(D_METHOD("call_proc", "entry", "args"), &NativeTrack::call_proc);
+	ClassDB::bind_method(D_METHOD("peek", "at"), &NativeTrack::peek);
+	ClassDB::bind_method(D_METHOD("r16", "at"), &NativeTrack::r16);
+	ClassDB::bind_method(D_METHOD("poke", "at", "value"), &NativeTrack::poke);
+	ClassDB::bind_method(D_METHOD("w16", "at", "value"), &NativeTrack::w16);
+	ClassDB::bind_method(D_METHOD("read_bytes", "at", "count"), &NativeTrack::read_bytes);
+	ClassDB::bind_method(D_METHOD("write_bytes", "at", "bytes"), &NativeTrack::write_bytes);
 }

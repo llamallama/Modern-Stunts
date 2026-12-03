@@ -735,6 +735,7 @@ func _track_setup_error() -> int:
 	var vm := BtoVm.new()
 	var bytes := track.to_bytes()
 	Track.load_maps(vm, bytes, 0, bytes, Track.MAP_BYTES)
+	vm.attach_native()
 	return vm.track_setup() & 0xFF
 
 

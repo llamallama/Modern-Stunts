@@ -1,7 +1,7 @@
 class_name BtoVm
 extends RefCounted
-## Runs the asm that tools/gen_bto.py translated into BtoData, with its helpers
-## in GDScript. With a NativeTrack attached, sync() before reading `mem`.
+## The asm tools/gen_bto.py translated into BtoData, its helpers in GDScript.
+## An attached NativeTrack runs NATIVE_ROUTINES; read `mem` after sync().
 
 const END := 0xFFFF
 const STACK_TOP := 0xFE00
@@ -175,11 +175,15 @@ var program: Array = BtoData.PROGRAM
 ## Jump tables and driver offsets -> pcs (copies after enable_sound).
 var tables: Dictionary = BtoData.TABLES
 var driver: Dictionary = BtoData.DRIVERS["ad15"]
-## NativeTrack runs build_track_object on a copy of `mem`, refreshed when stale;
+## NativeTrack runs NATIVE_ROUTINES on a copy of `mem`, refreshed when stale;
 ## sync() brings its writes back before anything reads `mem`.
 var native_track: Object = null
 var _native_stale := true
 var _native_writes := false
+## The routines NativeTrack runs. They and every routine they call use only
+## the natives that native/src/bto_core.cpp has.
+const NATIVE_ROUTINES := ["track_setup", "build_track_object", "detect_penalty", "sub_18D60", "bto_auxiliary1", "subst_hillroad_track"]
+static var _native_entries := {}  # NATIVE_ROUTINES' pcs
 static var _probe_spec := PackedInt32Array()
 ## probe_track_object's results: [variable, unsigned byte (else signed word)].
 const PROBE_RESULTS := [
@@ -219,11 +223,10 @@ func _init() -> void:
 
 ## detect_penalty's td01_track_file_cpy[-1] (LegacyLayout.penalty_route_word).
 func set_penalty_route_word(word: int) -> void:
-	_touch()
-	_w16(PENALTY_ALIAS, word & 0xFFFF)
+	_store16(PENALTY_ALIAS, word)
 
 
-## build_track_object in NativeTrack from now on, if the library is there.
+## NATIVE_ROUTINES in NativeTrack from now on, if the library is there.
 func attach_native() -> bool:
 	if not ClassDB.class_exists("NativeTrack"):
 		return false
@@ -234,6 +237,9 @@ func attach_native() -> bool:
 	if _probe_spec.is_empty():
 		for r in PROBE_RESULTS:
 			_probe_spec.append(_sym(r[0]) * 2 + (1 if r[1] else 0))
+	if _native_entries.is_empty():
+		for name in NATIVE_ROUTINES:
+			_native_entries[BtoData.ENTRY[name]] = true
 	native_track.set_results(_probe_spec)
 	_native_stale = false
 	return true
@@ -253,6 +259,46 @@ func _touch() -> void:
 	_native_stale = true
 
 
+## NativeTrack's copy is current, so BtoVm reads and writes it, not `mem`.
+func _native_holds() -> bool:
+	return native_track != null and not _native_stale
+
+
+## Before a routine in NativeTrack, its copy takes `mem` when `mem` is newer.
+func _native_take() -> void:
+	if _native_stale:
+		native_track.set_memory(mem)
+		_native_stale = false
+
+
+func _load8(at: int) -> int:
+	return native_track.peek(at) if _native_holds() else mem[at]
+
+
+func _load16(at: int) -> int:
+	return native_track.r16(at) if _native_holds() else _r16(at)
+
+
+func _load16s(at: int) -> int:
+	return _to_signed(_load16(at), 16)
+
+
+func _store8(at: int, value: int) -> void:
+	if _native_holds():
+		native_track.poke(at, value & 0xFF)
+		_native_writes = true
+	else:
+		mem[at] = value & 0xFF
+
+
+func _store16(at: int, value: int) -> void:
+	if _native_holds():
+		native_track.w16(at, value & 0xFFFF)
+		_native_writes = true
+	else:
+		_w16(at, value)
+
+
 ## build_track_object for a wheel moving from `prev` to `pos` (TrackMap.probe3);
 ## returns PROBE_RESULTS' values.
 func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
@@ -262,10 +308,7 @@ func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
 		for r in PROBE_RESULTS:
 			out.append(mem[_sym(r[0])] if r[1] else _r16s(_sym(r[0])))
 		return out
-	if _native_stale:
-		sync()
-		native_track.set_memory(mem)
-		_native_stale = false
+	_native_take()
 	_native_writes = true
 	return native_track.build_track_object(BtoData.ENTRY["build_track_object"], ARGS, PackedInt32Array([pos.x, pos.y, pos.z, prev.x, prev.y, prev.z]))
 
@@ -307,24 +350,23 @@ func track_setup() -> int:
 ## detect_penalty (seg001.asm) at car_posWorld1's lx, lz; "counter" -2: off map.
 ## It also updates state.game_startcol/2 and game_startrow/2.
 func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
-	_touch()
 	var at := _sym("state.playerstate.car_posWorld1.lx")
-	_w16(at, lx & 0xFFFF)
-	_w16(at + 2, (lx >> 16) & 0xFFFF)
+	_store16(at, lx)
+	_store16(at + 2, lx >> 16)
 	at = _sym("state.playerstate.car_posWorld1.lz")
-	_w16(at, lz & 0xFFFF)
-	_w16(at + 2, (lz >> 16) & 0xFFFF)
-	_w16(PENALTY_ARGS, piece)
-	_w16(PENALTY_ARGS + 2, 0)
+	_store16(at, lz)
+	_store16(at + 2, lz >> 16)
+	_store16(PENALTY_ARGS, piece)
+	_store16(PENALTY_ARGS + 2, 0)
 	_start("detect_penalty", [PENALTY_ARGS, PENALTY_ARGS + 2])
-	return {"found": regs[0] & 0xFF, "piece": _r16s(PENALTY_ARGS), "counter": _r16s(PENALTY_ARGS + 2)}
+	return {"found": regs[0] & 0xFF, "piece": _load16s(PENALTY_ARGS), "counter": _load16s(PENALTY_ARGS + 2)}
 
 
 ## sub_18D60 for the player (car_vec_unk3); "word12" is +12h (field_B6). Its
 ## car_vec_unk4/5 are read only for the opponent, so not returned.
 func guide_point(piece: int, step: int) -> Dictionary:
 	_start("sub_18D60", [piece, GUIDE_OUT, step & 0xFF, 0])
-	return {"done": regs[0] & 0xFF, "point": Vector3i(_r16s(GUIDE_OUT), _r16s(GUIDE_OUT + 2), _r16s(GUIDE_OUT + 4)), "word12": _r16s(GUIDE_OUT + 0x12)}
+	return {"done": regs[0] & 0xFF, "point": _vec(GUIDE_OUT), "word12": _load16s(GUIDE_OUT + 0x12)}
 
 
 ## Every sub_18D60 point of path piece `piece`, in step order; its vector and
@@ -350,47 +392,36 @@ func auxiliary_objects(col: int, tile_south: int) -> Array[Vector3i]:
 	_start("bto_auxiliary1", [col, tile_south, OBJECT_BUFFER])
 	var result: Array[Vector3i] = []
 	for i in _to_signed(regs[0], 16):
-		var a := OBJECT_BUFFER + i * 6
-		result.append(Vector3i(_r16s(a), _r16s(a + 2), _r16s(a + 4)))
+		result.append(_vec(OBJECT_BUFFER + i * 6))
 	return result
 
 
 func far_byte(table: String, index: int) -> int:
-	if _native_writes:
-		sync()
-	return mem[_far[table] + index]
+	return _load8(_far[table] + index)
 
 
 ## A trakdata table's bytes, its whole size in TRAKDATA.
 func far_table(table: String) -> PackedByteArray:
-	if _native_writes:
-		sync()
-	var start: int = _far[table]
-	return mem.slice(start, start + _far_size[table])
+	return read_bytes(_far[table], _far_size[table])
 
 
 func far_s16(table: String, byte_offset: int) -> int:
-	if _native_writes:
-		sync()
-	return _r16s(_far[table] + byte_offset)
+	return _load16s(_far[table] + byte_offset)
 
 
 func set_far_byte(table: String, index: int, value: int) -> void:
-	_touch()
-	mem[_far[table] + index] = value & 0xFF
+	_store8(_far[table] + index, value)
 
 
 func set_far_word(table: String, byte_offset: int, value: int) -> void:
-	_touch()
-	_w16(_far[table] + byte_offset, value)
+	_store16(_far[table] + byte_offset, value)
 
 
 func build_track_object(pos: Vector3i, prev: Vector3i) -> void:
-	_touch()
 	var args := ARGS
 	for i in 3:
-		_w16(args + i * 2, pos[i])
-		_w16(args + 6 + i * 2, prev[i])
+		_store16(args + i * 2, pos[i])
+		_store16(args + 6 + i * 2, prev[i])
 	_start("build_track_object", [args, args + 6])
 
 
@@ -400,61 +431,56 @@ func substitute_hill_road(terrain: int, element: int) -> int:
 
 
 func get_var(name: String) -> int:
-	if _native_writes:
-		sync()
-	return _r16s(_sym(name))
+	return _load16s(_sym(name))
 
 
 func get_byte(name: String) -> int:
-	if _native_writes:
-		sync()
-	return mem[_sym(name)]
+	return _load8(_sym(name))
 
 
 func table_s16(name: String, index: int) -> int:
-	if _native_writes:
-		sync()
-	return _r16s(_sym(name) + index * 2)
+	return _load16s(_sym(name) + index * 2)
 
 
 func set_var(name: String, value: int) -> void:
-	_touch()
-	_w16(_sym(name), value)
+	_store16(_sym(name), value)
 
 
 func set_dword(name: String, value: int) -> void:
-	_touch()
-	_w16(_sym(name), value & 0xFFFF)
-	_w16(_sym(name) + 2, (value >> 16) & 0xFFFF)
+	_store16(_sym(name), value)
+	_store16(_sym(name) + 2, value >> 16)
 
 
 func get_var_at(name: String, offset: int) -> int:
-	if _native_writes:
-		sync()
-	return _r16s(_sym(name) + offset)
+	return _load16s(_sym(name) + offset)
 
 
 func set_var_at(name: String, offset: int, value: int) -> void:
-	_touch()
-	_w16(_sym(name) + offset, value)
+	_store16(_sym(name) + offset, value)
 
 
 ## Writing `vm.mem[at]` from another object would copy the whole memory.
 func poke(at: int, value: int) -> void:
-	_touch()
-	mem[at] = value & 0xFF
+	_store8(at, value)
 
 
-## One pass over `mem`, with no copy of the whole memory.
+## One pass over the memory, with no copy of the whole of it.
 func write_bytes(at: int, bytes: PackedByteArray) -> void:
-	_touch()
+	if _native_holds():
+		native_track.write_bytes(at, bytes)
+		_native_writes = true
+		return
 	for i in bytes.size():
 		mem[at + i] = bytes[i]
 
 
+## `count` bytes from `at`, from whichever copy is current.
+func read_bytes(at: int, count: int) -> PackedByteArray:
+	return native_track.read_bytes(at, count) if _native_holds() else mem.slice(at, at + count)
+
+
 func set_byte(name: String, value: int) -> void:
-	_touch()
-	mem[_sym(name)] = value & 0xFF
+	_store8(_sym(name), value)
 
 
 func _sym(name: String) -> int:
@@ -473,6 +499,11 @@ func _start(entry: String, args: Array) -> void:
 ## call_proc by program counter.
 func call_at(entry: int, args: Array) -> void:
 	if stopped:
+		return
+	if native_track != null and _native_entries.has(entry):
+		_native_take()
+		regs.assign(Array(native_track.call_proc(entry, PackedInt32Array(args))))
+		_native_writes = true
 		return
 	_touch()
 	if waiting:
@@ -1167,9 +1198,9 @@ var crash_flags: Array[int] = []
 ## car_vec_unk4/5, "speed" the oppnentSped it writes to state.field_3F9.
 func opponent_point(index: int, step: int) -> Dictionary:
 	var out := OPPONENT_OUT
-	_start("sub_18D60", [_r16(_far["trackdata3"] + index * 2), out, step & 0xFF, _sym("state.field_3F9")])
+	_start("sub_18D60", [_load16(_far["trackdata3"] + index * 2), out, step & 0xFF, _sym("state.field_3F9")])
 	return {"done": regs[0] & 0xFF, "point": _vec(out), "left": _vec(out + 6), "right": _vec(out + 0xC),
-			"b6": _r16s(out + 0x12), "speed": mem[_sym("state.field_3F9")]}
+			"b6": _load16s(out + 0x12), "speed": _load8(_sym("state.field_3F9"))}
 
 
 ## The opponent's route: path pieces, 0 after the last.
@@ -1178,7 +1209,7 @@ func route_piece(index: int) -> int:
 
 
 func _vec(at: int) -> Vector3i:
-	return Vector3i(_r16s(at), _r16s(at + 2), _r16s(at + 4))
+	return Vector3i(_load16s(at), _load16s(at + 2), _load16s(at + 4))
 
 
 ## opponent_op (seg001.asm), for test_opponent_diff.gd.
