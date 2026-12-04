@@ -59,6 +59,7 @@ job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460 "NEED=new piece,lap,braking,shift"
 job leaks test_leaks.gd
 job plugins test_plugins.gd
+job core test_core.gd
 job shipped_plugins test_shipped_plugins.gd
 job core_names check_core_names.gd
 job frame_waits check_frame_waits.gd
