@@ -106,6 +106,8 @@ func _upload(car: int, data: PackedFloat32Array) -> void:
 	var texels := maxi(data.size() / 4, 1)
 	data.resize(texels * 4)
 	var image := Image.create_from_data(texels, 1, false, Image.FORMAT_RGBAF, data.to_byte_array())
+	# weak GPUs keep only half floats and warn on each upload of full ones
+	image.convert(Image.FORMAT_RGBAH)
 	var texture := _textures[car]
 	if texture.get_width() == texels:
 		texture.update(image)

@@ -223,10 +223,12 @@ func _build_table(palette: PackedColorArray) -> void:
 	var colours := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
 	for i in palette.size():
 		colours.set_pixel(i, 0, palette[i])
+	colours.convert(Image.FORMAT_RGBAH)
 	_palette.set_image(colours)
 	var labs := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)
 	for i in shades.size():
 		labs.set_pixel(i, 0, Color(shades[i].x, shades[i].y, shades[i].z))
+	labs.convert(Image.FORMAT_RGBAH)
 	_palette_lab.set_image(labs)
 	_table_extras = ShapeMesh.plugin_colors.duplicate()
 
