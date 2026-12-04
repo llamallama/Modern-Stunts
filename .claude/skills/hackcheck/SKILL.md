@@ -31,9 +31,11 @@ repository with Read, Grep and Glob to check each fact that its findings rest
 on: callers, signatures, call order and values. It checks only the facts
 behind its own findings.
 
-When all agents are done, merge their findings, drop any duplicates, and
-report them to the user as the agents sorted them. The review only reports.
-Fix nothing unless the user asks.
+When all agents are done, merge their findings and drop any duplicates.
+Then assess each finding yourself, once, must fix and advice alike. Read
+the code that it rests on, and mark it confirmed, not confirmed, or already
+on main. Drop advice that does not hold. Report the rest with those marks. The review only reports. Fix nothing
+unless the user asks.
 
 ## Rules
 
