@@ -601,8 +601,6 @@ func _unload(info: PluginInfo) -> void:
 	_drop_entries(info)
 	if not joined("race_input"):
 		input_changed = false
-	sim.remove_owner(info.id)
-	track.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)
 	plugin._record.release()
@@ -871,8 +869,6 @@ func listed() -> Array[PluginInfo]:
 func _take_out(info: PluginInfo) -> void:
 	var song_changed := _changes_song(info)
 	_drop_entries(info)
-	sim.remove_owner(info.id)
-	track.remove_owner(info.id)
 	GameFiles.remove_plugin(info)
 	loaded.erase(info)
 	if info.plugin != null:
@@ -882,24 +878,28 @@ func _take_out(info: PluginInfo) -> void:
 		game.plugins_changed()
 
 
-## Hooks, services, menu changes and the views, sounds, input, controllers and
-## car paint entries that `info` owns, removed.
+## Hooks, services and every owner_registries entry that `info` owns, removed.
 func _drop_entries(info: PluginInfo) -> void:
 	for hook_name in _hooks.keys():
 		_hooks[hook_name] = _hooks[hook_name].filter(func(e: Array) -> bool: return e[3] != info.id)
 	for id in _services.keys():
 		if _services[id][1] == info.id:
 			_services.erase(id)
-	if menus != null:
-		menus.remove_owner(info.id)
+	for registry: Object in owner_registries().values():
+		registry.remove_owner(info.id)
+
+
+## Each registry that keeps entries by owner, by name: _drop_entries calls its
+## remove_owner, and the plugin tests search it for a switched-off plugin.
+func owner_registries() -> Dictionary:
+	var out := {"sim": sim, "track": track, "menus": menus, "car paint": CarPaint}
 	if game != null:
-		game.views.remove_owner(info.id)
-		game.sounds.remove_owner(info.id)
-		if game.input != null:
-			game.input.remove_owner(info.id)
-		if game.controllers != null:
-			game.controllers.remove_owner(info.id)
-	CarPaint.remove_owner(info.id)
+		out.merge({"views": game.views, "sounds": game.sounds, "input": game.input,
+			"controllers": game.controllers})
+	for registry_name: String in out.keys():
+		if out[registry_name] == null:
+			out.erase(registry_name)
+	return out
 
 
 ## When the sound card was the removed plugin's, the game's own, as the next

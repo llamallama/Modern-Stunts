@@ -6,6 +6,9 @@ extends RefCounted
 const PARAGRAPH := 16
 
 static var _cache := UnpackCache.new()
+## Loop steps the last unpack_with_tail_uncached took, which the broken-file
+## tests compare.
+static var steps := 0
 
 
 ## file_load_resfile_with_tail: `path`'s bytes plus `tail` bytes after them.
@@ -26,6 +29,7 @@ static func unpack_with_tail(raw: PackedByteArray, tail: int) -> PackedByteArray
 ## Empty when `raw` is under 4 bytes, states over Pack.MAX_SIZE or overflows
 ## its buffer (size + 4 paragraphs), or a pass moves output before its start.
 static func unpack_with_tail_uncached(raw: PackedByteArray, tail: int) -> PackedByteArray:
+	steps = 0
 	if raw.size() < 4:
 		return PackedByteArray()
 	var size := raw[1] | (raw[2] << 8) | (raw[3] << 16)
@@ -128,11 +132,13 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 	var src_end := src + srclen
 	var start := dst
 	while src < src_end:
+		steps += 1
 		var cur := _byte(buf, src)
 		src += 1
 		if cur == esc:
 			var seq_start := src
 			while true:
+				steps += 1
 				cur = _byte(buf, src)
 				src += 1
 				if cur == esc:
@@ -149,11 +155,13 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 			if seq_end - 2 <= seq_start and dst - start <= buf.size():
 				rep = 0  # an empty sequence stores nothing, however often
 			while rep > 0:
+				steps += 1
 				rep -= 1
 				if dst - start > buf.size():  # past the buffer: _relocate refuses
 					return dst - start
 				var s := seq_start
 				while s < seq_end - 2:
+					steps += 1
 					_store(buf, dst, _byte(buf, s))
 					dst += 1
 					s += 1
@@ -167,6 +175,7 @@ static func _rle_seq(buf: PackedByteArray, src: int, dst: int, srclen: int, esc:
 static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, lookup: PackedInt32Array) -> void:
 	var dst_end := dst + length
 	while dst < dst_end:
+		steps += 1
 		var cur := _byte(buf, src)
 		src += 1
 		var code := lookup[cur]
@@ -190,6 +199,7 @@ static func _rle_single(buf: PackedByteArray, src: int, dst: int, length: int, l
 		if rep == 0 and src > buf.size():  # zero count past the input: no progress
 			return
 		while rep > 0:
+			steps += 1
 			rep -= 1
 			_store(buf, dst, cur)
 			dst += 1
@@ -259,6 +269,7 @@ static func _vle(buf: PackedByteArray, src: int) -> int:
 	var dst := 0
 	var left := length + 1  # the original writes one byte more than the header says
 	while left > 0:
+		steps += 1
 		var code := word >> 8
 		var next := widths[code]
 		var value: int
@@ -268,6 +279,7 @@ static func _vle(buf: PackedByteArray, src: int) -> int:
 			word >>= 8
 			var index := 7
 			while true:
+				steps += 1
 				if bits == 0:
 					c = _byte(buf, source)
 					source += 1

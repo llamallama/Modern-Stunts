@@ -10,7 +10,8 @@ var _compared := 0
 var _bad := 0
 var _show := 10
 var _fields_bad := {}
-## How often each case came up; the test is only as good as this.
+## How often each case came up; NEED, a list of case names, makes a missing
+## one a failure, and on DEFAULT.TRK every case is needed.
 var _seen := {"arrow left": 0, "arrow right": 0, "wrong way": 0, "penalty": 0, "show penalty": 0, "crossing": 0, "finish": 0, "45b=1": 0, "45b=2": 0, "no path": 0}
 
 
@@ -46,7 +47,8 @@ func _init() -> void:
 	_begin(car, map, start, heading)
 	for part in [[200, 1], [60, 1 | 4], [100, 1], [80, 1 | 8], [150, 1], [100, 2], [80, 0]]:
 		for t in part[0]:
-			_step(part[1])
+			if _step(part[1]):
+				return
 	print("scripted: %d compared, %d differ" % [_compared, _bad])
 	# 2 and 3: the autopilot, forwards and from the start heading reversed
 	for back in [false, true]:
@@ -59,7 +61,8 @@ func _init() -> void:
 				elif OS.get_environment("DEBUG") != "":
 					print("crash at tick %d piece %d %s mph %.0f" % [t, _sim.guide.piece_now, _sim.crash_why, _sim.mph()])
 				_begin(car, map, start, heading + (PI if back else 0.0))
-			_step(_autopilot(back, t))
+			if _step(_autopilot(back, t)):
+				return
 			if OS.get_environment("DEBUG") != "" and t % 250 == 0:
 				print("t %d piece %d mph %.0f dir %d 45b %d crossings %d" % [t, _sim.guide.piece_now, _sim.mph(), _sim.guide.direction, _sim.guide.state45b, _sim.guide.crossings])
 		print("autopilot%s: %d compared, %d differ, %d finishes" % [" reversed" if back else "", _compared, _bad, finished])
@@ -72,22 +75,27 @@ func _init() -> void:
 		for t in 1500:
 			if t % 20 == 0:
 				input = [1, 1, 1 | 4, 1 | 8, 1, 2, 0, 1 | 4, 1 | 8][rng.randi_range(0, 8)]
-			_step(input)
+			if _step(input):
+				return
 			if _sim.crash_state != 0 and _sim.speed == 0:
 				break
 	print("random: %d compared, %d differ" % [_compared, _bad])
 	print("%d ticks compared, %d differ; fields %s; cases %s" % [_compared, _bad, str(_fields_bad), str(_seen)])
 	var missing := _seen.keys().filter(func(k): return _seen[k] == 0)
 	if not missing.is_empty():
-		print("NOT COVERED: %s" % str(missing))
-	# every case comes up on DEFAULT.TRK; other tracks only report a missing one
-	var covered := missing.is_empty() or track_name != ""
-	finish(0 if _bad == 0 and covered and _compared > 0 else 1)
+		print("cases that never came up: %s" % str(missing))
+	var need: Array = _seen.keys() if track_name == "" else Array(OS.get_environment("NEED").split(",", false))
+	var need_missing := need.filter(func(k): return _seen.get(k, 0) == 0)
+	if not need_missing.is_empty():
+		print("FAIL: required cases that never came up: %s" % str(need_missing))
+	finish(2 if _compared == 0 else (0 if _bad == 0 and need_missing.is_empty() else 1))
 
 
-func _step(input: int) -> void:
+## One tick and its comparison; true once an error stopped the tool.
+func _step(input: int) -> bool:
 	_race.step(input)
 	_process_compare()
+	return stop_on_error()
 
 
 func _begin(car: CarData, map: TrackMap, pos: Vector3, heading: float) -> void:

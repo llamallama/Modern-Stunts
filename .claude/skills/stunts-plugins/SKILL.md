@@ -62,7 +62,7 @@ When the user approves new plugin API:
   `plugin-api-design`.
 - Make switch-off remove what the call makes. Add an undo callable with
   `_record.add`, or record the plugin's id as the owner in a registry. A new
-  registry needs its `remove_owner` called from `PluginHost._unload`.
+  registry goes in `PluginHost.owner_registries`.
 - Keep vanilla races the original's. `race.plugins` is null without race
   plugins, and every plugin path checks it. When you touch the simulation, run
   `ONLY="^(physics_opponent|opponent_intro)$" tools/run_tests.sh`.

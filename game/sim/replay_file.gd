@@ -9,6 +9,9 @@ const MAX_FILE_SIZE := HEADER_SIZE + Track.FILE_SIZE + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
 ## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
+## Action names the last read_sidecar checked, which the broken-file tests
+## compare.
+static var steps := 0
 
 var player_car := ""
 var player_paint := 0
@@ -62,6 +65,7 @@ func opponent_car_or_none() -> String:
 
 ## The sidecar beside `path` into plugins, options, action_names and bits.
 func read_sidecar(path: String) -> void:
+	steps = 0
 	var file := find_sidecar(path)
 	if file.is_empty():
 		return
@@ -204,6 +208,7 @@ static func _names_fit(names: PackedStringArray) -> bool:
 		return false
 	var seen := {}
 	for n in names:
+		steps += 1
 		if n != "" and seen.has(n):
 			return false
 		seen[n] = true

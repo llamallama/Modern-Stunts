@@ -8,6 +8,12 @@ OUT=scratch/tests
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$LOAD_MAX}
 TIME_LIMIT=${TIME_LIMIT:-$([ "${1:-}" = full ] && echo 14400 || echo 1800)}
+BUILD_LIMIT=${BUILD_LIMIT:-1800}
+IMPORT_LIMIT=${IMPORT_LIMIT:-600}
+LIB=game/bin/libstunts_native.linux.x86_64.so
+[ -f "$LIB" ] || { echo "missing $LIB: run native/build.sh"; exit 2; }
+NEWER=$(find native/src -type f -newer "$LIB" | head -1)
+[ -z "$NEWER" ] || { echo "$LIB is older than $NEWER: run native/build.sh"; exit 2; }
 mkdir -p "$OUT"
 CONTAINER="stunts-tests-$$"
 godot_run() {  # name, script, env pairs...
@@ -33,24 +39,27 @@ CORPUS=()
 if [ -f "$RPLS" ] && [ -f "$MAIN/scratch/oracles/BINs.zip" ]; then
   CORPUS=(-v "$MAIN/scratch/oracles":/oracles:Z -v "$RPLS":/rpls.zip:ro,Z)
 fi
-podman build -q -t "$IMAGE" export > /dev/null || exit 2
+timeout -k 10 "$BUILD_LIMIT" podman build -q -t "$IMAGE" export > /dev/null \
+  || { echo "podman build failed or ran over ${BUILD_LIMIT} s"; exit 2; }
 podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z "${CORPUS[@]}" \
   -w /work/game "$IMAGE" sleep infinity > /dev/null
 trap 'podman stop -t 0 "$CONTAINER" > /dev/null 2>&1' EXIT
-podman exec "$CONTAINER" godot --headless --import > /dev/null 2>&1
+podman exec "$CONTAINER" timeout -k 10 "$IMPORT_LIMIT" godot --headless --import \
+  > "$OUT/import.txt" 2>&1 || { echo "the import failed or ran over ${IMPORT_LIMIT} s: $OUT/import.txt"; exit 2; }
 job check_tracks check_tracks.gd
 job vm test_vm.gd
 job vm_native test_vm.gd VM=native
 job camera test_camera_diff.gd
 job guide_default test_guide_diff.gd
-job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK
-job physics_default test_physics_diff.gd
-job physics_extra test_physics_diff.gd EXTRA=1
-job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
-job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
+job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK "NEED=arrow left,arrow right,wrong way,penalty,show penalty,crossing,finish,45b=1,45b=2"
+job physics_default test_physics_diff.gd "NEED=moved,stale angle"
+job physics_extra test_physics_diff.gd EXTRA=1 "NEED=moved,crash,five passes,stale angle"
+job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150 NEED=moved,crash
+job physics_opponent test_physics_diff.gd OPP=1 TICKS=600 NEED=moved,contact
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460 "NEED=new piece,lap,braking,shift"
 job leaks test_leaks.gd
 job plugins test_plugins.gd
+job core test_core.gd
 job shipped_plugins test_shipped_plugins.gd
 job core_names check_core_names.gd
 job frame_waits check_frame_waits.gd
@@ -58,6 +67,7 @@ job bad_files test_bad_files.gd
 job attacks test_attacks.gd
 job pack test_pack.gd
 job aero test_aero.gd
+job scripts check_scripts.gd
 if [ ${#CORPUS[@]} -gt 0 ]; then
   job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip
 elif [ -z "${ONLY:-}" ] || [[ replay_corpus =~ $ONLY ]]; then

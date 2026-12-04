@@ -25,9 +25,11 @@ var _from := 0  # RPL mode's FROM
 ## Ticks ending in the "5 passes" crash: carState_rc_op then reads var_16 words
 ## left on the stack, so suspension and pose are not the routine's alone.
 var _undefined := 0
-## Ticks where a stopped car's wheel went under a plane: the original then reads
-## a wheel angle left on the stack.
-var _stale := 0
+## How often each case came up; NEED, a list of case names, makes a missing
+## one a failure (for each element or terrain id in that mode).
+var _seen := {"moved": 0, "crash": 0, "opponent crash": 0, "contact": 0, "five passes": 0, "stale angle": 0}
+var _need := PackedStringArray()
+var _need_missing := PackedStringArray()
 
 
 func _init() -> void:
@@ -49,6 +51,12 @@ func _init() -> void:
 	_f = BtoData.STRUCTS["CARSTATE"]
 	if OS.get_environment("SHOW") != "":
 		_show = int(OS.get_environment("SHOW"))
+	_need = OS.get_environment("NEED").split(",", false)
+	for k in _need:
+		if not _seen.has(k):
+			print("NEED names an unknown case: %s; cases %s" % [k, str(_seen.keys())])
+			finish(2)
+			return
 	var elements := OS.get_environment("ELEMENTS") != "" or OS.get_environment("TERRAIN") != ""
 	if OS.get_environment("RPL") == "" and not elements and _load_track(dir) == null:
 		print("cannot read the track")
@@ -57,10 +65,7 @@ func _init() -> void:
 	if OS.get_environment("RPL") != "":
 		if not _run_rpl(dir, pre):
 			return
-		print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-		finish(2 if _hooked == 0 else (0 if _bad == 0 else 1))
-		return
-	if elements:
+	elif elements:
 		_run_elements(pre)
 	elif OS.get_environment("RANDOM") != "":
 		_run_random(dir, pre)
@@ -68,10 +73,26 @@ func _init() -> void:
 		_run_extra(dir, pre)
 	else:
 		_run_track(dir, pre)
+	if stop_on_error():
+		return
 	if _driver != null:
 		print("opponent %d: %d ticks with the cars touching" % [_driver.number, _contacts])
-	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks, %d stopped-car ticks using a stale wheel angle; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, _stale, str(_fields_bad)])
-	finish(2 if _hooked == 0 else (0 if _bad == 0 else 1))
+	print("%d ticks, %d compared (the original's routine moved the car on %d and called update_crash_state on %d), %d differ, not comparable: %d five-pass crash ticks; fields: %s" % [_tick, _hooked, _moved, _crashes, _bad, _undefined, str(_fields_bad)])
+	print("cases %s" % str(_seen))
+	if not elements:
+		_need_missing = _missing(_seen)
+	if not _need_missing.is_empty():
+		print("FAIL: required cases that never came up: %s" % ", ".join(_need_missing))
+	finish(2 if _hooked == 0 else (0 if _bad == 0 and _need_missing.is_empty() else 1))
+
+
+## The NEED cases `seen` never counted.
+func _missing(seen: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for k in _need:
+		if seen[k] == 0:
+			out.append(k)
+	return out
 
 
 ## RPL: the replay's drive (Race.step_replay); false after finish(2) when it
@@ -117,6 +138,8 @@ func _run_rpl(dir: String, pre: ResFile) -> bool:
 		_local = t
 		_tick += 1
 		_race.step_replay()
+		if stop_on_error():
+			return true
 	print("end: frame %d pos %s mph %.0f crash %d %s finish %d" % [_race.state.game_frame, str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why, _sim.finish_frame])
 	return true
 
@@ -147,6 +170,8 @@ func _run_track(dir: String, pre: ResFile) -> void:
 		for t in part[0]:
 			_tick += 1
 			_race.step(part[1] if part[1] >= 0 else _chase())
+			if stop_on_error():
+				return
 			if _driver != null and _sim.crash_state != 0 and _sim.speed2 == 0:
 				_begin(map, start, heading)
 	print("end: pos %s mph %.0f crash %d %s" % [str(Vector3i(_sim.wheels.body / 64.0)), _sim.mph(), _sim.crash_state, _sim.crash_why])
@@ -189,6 +214,8 @@ func _run_random(dir: String, pre: ResFile) -> void:
 		_local = t
 		_tick += 1
 		_race.step(input)
+		if stop_on_error():
+			return
 		if _sim.crash_state != 0 and _sim.speed2 == 0 and _sim.speed == 0:
 			restarts += 1
 			map = TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
@@ -238,6 +265,8 @@ func _run_extra(dir: String, pre: ResFile) -> void:
 			_local = t
 			_tick += 1
 			_race.step(CarSim.INPUT_ACCELERATE)
+			if stop_on_error():
+				return
 		if _bad != before or OS.get_environment("VERBOSE") != "":
 			print("%s: %d ticks differ, end pos %s crash %d %s" % [run[0], _bad - before, str(Vector3i(_sim.wheels.body / 64.0)), _sim.crash_state, _sim.crash_why])
 	print("extra: %d runs (gate, %d signs, edges)" % [runs.size(), map.signs.size()])
@@ -291,6 +320,7 @@ func _run_elements(pre: ResFile) -> void:
 			track.items[13 * 30 + 15] = 0xFD
 		var before := _bad
 		var crashes_before := _crashes
+		var seen_before := _seen.duplicate()
 		for quarter in 4:
 			if OS.get_environment("QUARTERS") != "" and not str(quarter) in OS.get_environment("QUARTERS").split(","):
 				continue
@@ -319,7 +349,15 @@ func _run_elements(pre: ResFile) -> void:
 						_sim.speed2 = _sim.speed
 					_tick += 1
 					_race.step(CarSim.INPUT_ACCELERATE)
-		print("%3d %s%s: %d ticks differ, crashes in the original's routine %d" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else "", _bad - before, _crashes - crashes_before])
+					if stop_on_error():
+						return
+		var label := "%d %s%s" % [id, obj[0], (" on terrain %d" % config[1]) if config[1] != 0 else ""]
+		var seen := {}
+		for k in _seen:
+			seen[k] = _seen[k] - seen_before[k]
+		for k in _missing(seen):
+			_need_missing.append("%s on %s" % [k, label])
+		print("%s: %d ticks differ, crashes in the original's routine %d" % [label, _bad - before, _crashes - crashes_before])
 
 
 ## The player steers at the opponent at full throttle.
@@ -428,6 +466,10 @@ func _hook(stage: int, _input := 0) -> void:
 		_vm.mem[opp_state + _f["car_crashBmpFlag"]] = p.opp.crash
 	_vm.set_var("state.game_inputmode", _sim.state.input_mode)
 	_vm.set_byte("game_replay_mode", 1 if _sim.state.intro_active else 0)
+	# a stopped car reads var_140someWhlData without storing it, so the original
+	# gets the leftover angles that the port used and kept in residue_plane
+	for i in 4:
+		_vm._w16(VAR_140 + i * 2, _sim.state.residue_plane[i])
 	_vm.run_player_tick()
 	_hooked += 1
 	var diffs := PackedStringArray()
@@ -436,6 +478,7 @@ func _hook(stage: int, _input := 0) -> void:
 		_moved += 1
 	if not _vm.crash_calls.is_empty():
 		_crashes += 1
+	_count_cases(asm_pos != p.pos)
 	_check(diffs, "pos", asm_pos, port.pos)
 	_check(diffs, "rot", Vector3i(_r16(_f["car_rotate"]), _r16(_f["car_rotate"] + 2), _r16(_f["car_rotate"] + 4)), Vector3i(_wrap(port.rot.x), port.rot.y, port.rot.z))
 	_check(diffs, "angle36", _r16(_f["car_36MwhlAngle"]), port.angle36)
@@ -461,6 +504,7 @@ func _hook(stage: int, _input := 0) -> void:
 			diffs.append("opp crash: asm %s port %d" % [str(_vm.crash_calls), o.crash_state])
 		if port.c8:
 			_contacts += 1  # the car-car branch ran (field_C8 stays set until a free move)
+			_seen["contact"] += 1
 		_check(diffs, "opp speed2", _vm._r16(opp_state + _f["car_speed2"]), o.speed2)
 		_check(diffs, "opp speed", _vm._r16(opp_state + _f["car_speed"]), o.speed)
 		_check(diffs, "opp angle36", _vm._r16s(opp_state + _f["car_36MwhlAngle"]), o.wheel_angle36)
@@ -469,14 +513,6 @@ func _hook(stage: int, _input := 0) -> void:
 	var port_crash: bool = p.crash == 0 and port.crash != 0
 	if p.crash == 0 and asm_crash != port_crash:
 		diffs.append("crash: asm %s port %s (%s)" % [str(_vm.crash_calls), str(port.crash), _sim.crash_why])
-	if not diffs.is_empty() and _sim.wheels.stale_angle_used:
-		_stale += 1
-		# the stale angle feeds only the player's wheels and motion
-		var kept := PackedStringArray()
-		for d in diffs:
-			if d.begins_with("opp") or d.begins_with("crash"):
-				kept.append(d)
-		diffs = kept
 	# both gave up after five wheel passes: var_2 is at bp - 2, and bp is
 	# STACK_TOP - 16 (five arguments, cs, return address, pushed bp)
 	if not diffs.is_empty() and _sim.wheels.passes == 5 and _vm.mem[BtoVm.STACK_TOP - 18] == 5:
@@ -489,6 +525,26 @@ func _hook(stage: int, _input := 0) -> void:
 			_fields_bad[key] = _fields_bad.get(key, 0) + 1
 		if _bad <= _show:
 			print("%s t%d (tick %d): %s" % [_context, _local, _tick, "; ".join(diffs)])
+
+
+## The cases this tick reached; the stale angle needs the original stopped too.
+func _count_cases(moved: bool) -> void:
+	if moved:
+		_seen["moved"] += 1
+	if _vm.crash_flags.has(0):
+		_seen["crash"] += 1
+	if _vm.crash_flags.has(1):
+		_seen["opponent crash"] += 1
+	if _vm.mem[BtoVm.STACK_TOP - 18] == 5:
+		_seen["five passes"] += 1
+	if _sim.wheels.stale_angle_used and _vm._r16(SPEED_SCALED) == 0:
+		_seen["stale angle"] += 1
+
+
+## update_player_state's var_140someWhlData (bp - 320), the wheels' angles;
+## bp is STACK_TOP - 16 (five arguments, cs, return address, pushed bp).
+const VAR_140 := BtoVm.STACK_TOP - 16 - 320
+const SPEED_SCALED := BtoVm.STACK_TOP - 16 - 230  # var_pSpeed2Scaled
 
 
 ## A heading as the 16 bit word the original keeps (0..0x3FF).

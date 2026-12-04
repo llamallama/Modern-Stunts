@@ -16,6 +16,10 @@ const REPEAT_4 := [1, 0, 3, 2]
 const BEVEL_DARK := 8  # word_407D2
 const FRAME_TICKS := 0x1E
 
+## Characters scanned and measured by the last wrap_words, which the
+## broken-file tests compare.
+static var steps := 0
+
 var screen: MenuScreen
 var menus: Menus
 var _blink := FrameBlinker.new()
@@ -378,6 +382,7 @@ func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
 ## The opponent's texts split at spaces and packed into lines narrower than
 ## `width`, under 80 characters. Each text is cut to MAX_SAID characters first.
 static func wrap_words(texts: Array[String], font: GameFont, width: int) -> PackedStringArray:
+	steps = 0
 	var out := PackedStringArray()
 	var line := ""
 	var line_w := 0
@@ -387,10 +392,12 @@ static func wrap_words(texts: Array[String], font: GameFont, width: int) -> Pack
 		var start := 0
 		# each word to its space, then the text's end (the terminating 0)
 		for k in said.length() + 1:
+			steps += 1
 			if k < said.length() and said[k] != " ":
 				continue
 			var word := lead + said.substr(start, k - start)
 			start = k + 1
+			steps += word.length()
 			var w := font.text_width(word)
 			if w + line_w < width and line.length() + word.length() < 0x50:
 				line += word
@@ -398,6 +405,7 @@ static func wrap_words(texts: Array[String], font: GameFont, width: int) -> Pack
 			else:
 				out.append(line)
 				line = word.substr(1) if word.begins_with(" ") else word
+				steps += line.length()
 				line_w = font.text_width(line)
 			lead = " "
 	if line.length() != 0:

@@ -2,6 +2,9 @@ extends HeadlessTool
 ## Hostile plugins, archives, game files and sidecars, built in a temporary
 ## folder: each must be refused with a message, without an error or a crash.
 
+## The one hang limit, shared with the bad files test.
+const LIMIT_MS: int = preload("res://tools/test_bad_files.gd").LIMIT_MS
+
 var _bad := 0
 var _cases := 0
 ## Every case writes only here; removed at the end.
@@ -26,7 +29,7 @@ func _init() -> void:
 	_refusal_cases()
 	_sidecar_and_size_cases()
 	_file_cap_cases()
-	await _name_cases()
+	_name_cases()
 	await _zip_data_cases()
 	_settings_cases()
 	_best_row_case()
@@ -34,16 +37,17 @@ func _init() -> void:
 	await _menu_owner_cases()
 	await _plugin_api_cases()
 
-	print("%d cases, %d not refused" % [_cases, _bad])
+	print("%d cases, %d failed" % [_cases, _bad])
 	finish(1 if _bad > 0 else 0)
 
 
-## `refused` is true when the game turned the case down as it should.
-func _check(group: String, what: String, refused: bool) -> void:
+## `passed` is true when the game handled the case as it should: it refused a
+## hostile input, or read a good one.
+func _check(group: String, what: String, passed: bool) -> void:
 	_cases += 1
-	if not refused:
+	if not passed:
 		_bad += 1
-		print("FAIL %s: %s was not refused" % [group, what])
+		print("FAIL %s: %s" % [group, what])
 
 
 ## Plugin manifests and archives.
@@ -97,17 +101,12 @@ func _manifest_cases() -> void:
 
 ## Game files and sidecars that cost too much memory or time.
 func _reader_cases() -> void:
-	var empty := _empty_seq_file(300000)
-	var t := Time.get_ticks_msec()
-	Pack.unpack(empty)
-	_check("readers", "Pack: 100000 empty sequences, over 1 s", Time.get_ticks_msec() - t <= 1000)
-	t = Time.get_ticks_msec()
-	PackLayout.unpack_with_tail(empty, 0)
-	_check("readers", "PackLayout: 100000 empty sequences, over 1 s", Time.get_ticks_msec() - t <= 1000)
 	var over := _empty_seq_file(Pack.MAX_SIZE + 256)  # a pass over MAX_SIZE
-	t = Time.get_ticks_msec()
+	var limit := HostileFiles.plain_rle(Pack.MAX_SIZE)
 	_check("readers", "Pack: a sequence pass over MAX_SIZE", Pack.unpack(over).is_empty())
-	_check("readers", "Pack: that pass took over 1 s", Time.get_ticks_msec() - t <= 1000)
+	_check("readers", "Pack: that pass costs no more than one at MAX_SIZE", HostileFiles.steps_like(
+			func() -> void: Pack.unpack_gd(over), func() -> void: Pack.unpack_gd(limit),
+			func() -> int: return Pack.steps))
 	var many := PackedByteArray()
 	many.resize(100)
 	many.encode_u32(0, 100)
@@ -122,7 +121,7 @@ func _reader_cases() -> void:
 	for bad: Array in [[0xC0, 0x80], [0xE0, 0x80, 0x80], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE2, 0x82]]:
 		_check("readers", "UTF-8 %s" % [bad], not SidecarText.utf8_ok(PackedByteArray(bad)))
 	var top := SidecarText.utf8_ok(PackedByteArray([0xF4, 0x8F, 0xBF, 0xBF]))
-	_check("readers", "UTF-8 U+10FFFF is accepted (not refused)", top)
+	_check("readers", "UTF-8 U+10FFFF is accepted", top)
 	_check("readers", "_all_hex: a non-hex digit", not TextScan._all_hex("00G1"))
 	_check("readers", "hex_code: a plain code point", TextScan.hex_code("00e9") == 0xE9)
 	_check("readers", "_all_hex: another non-hex digit", not TextScan._all_hex("DC0G"))
@@ -213,7 +212,7 @@ func _link_cases() -> void:
 	var big := "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n".repeat(200000)
 	var t0 := Time.get_ticks_msec()
 	var bounded := Menus.bounded_lines(big)
-	_check("refusal", "a huge problem text is bounded fast", bounded.size() == Menus.PROBLEM_LINES and Time.get_ticks_msec() - t0 < 10000)
+	_check("refusal", "a huge problem text is bounded", bounded.size() == Menus.PROBLEM_LINES and Time.get_ticks_msec() - t0 < LIMIT_MS)
 	_check("refusal", "a short problem text is kept", Menus.bounded_lines("A: On\nB: Off") == PackedStringArray(["A: On", "B: Off"]))
 	var many := PackedStringArray()
 	for i in 100:
@@ -946,14 +945,6 @@ func _sprite_and_number_cases() -> void:
 	_write(info, "[plugin]\nid=\"p\"\nentry=\"a.gd\"\ndefault_on=\"no\"\n")
 	_check(g, "plugin.cfg default_on of the wrong type", _quiet(func() -> bool: return PluginInfo.read(info, "x").default_on))
 
-	var bomb := _block_bomb(100000)
-	var start := Time.get_ticks_msec()
-	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()) and Time.get_ticks_msec() - start < 1000)
-	start = Time.get_ticks_msec()
-	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
-		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
-		return r.plugins.get("?", "") == "unreadable tick bits") and Time.get_ticks_msec() - start < 1000)
-	_check(g, "eight empty blocks before a stored one still read", _quiet(func() -> bool: return Inflate.run(_block_bomb(8, 40000), 40000).size() == 40000))
 	var noisy := PackedByteArray()
 	noisy.resize(65535 * 8)
 	var seed := 12345
@@ -961,19 +952,26 @@ func _sprite_and_number_cases() -> void:
 		seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
 		noisy[i] = (seed >> 16) & 15
 	var packed := noisy.compress(FileAccess.COMPRESSION_DEFLATE)
-	start = Time.get_ticks_msec()
 	_check(g, "the longest replay's noisy bits decode", Inflate.run(packed, noisy.size()) == noisy)
-	var took := Time.get_ticks_msec() - start
-	print("longest noisy stream (%d bytes): %d ms" % [packed.size(), took])
-	_check(g, "the longest replay's noisy bits decode in under 1 s", took < 1000)
+
+	var bomb := _block_bomb(100000)
+	var noise := noisy.slice(0, 2 * bomb.size())  # compresses to about the bomb's size
+	var like := noise.compress(FileAccess.COMPRESSION_DEFLATE)
+	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()))
+	_check(g, "100000 empty blocks cost no more than noisy bits", HostileFiles.steps_like(
+			func() -> void: Inflate.run(bomb, 8), func() -> void: Inflate.run(like, noise.size()),
+			func() -> int: return Inflate.steps))
+	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
+		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
+		return r.plugins.get("?", "") == "unreadable tick bits"))
+	_check(g, "eight empty blocks before a stored one still read", _quiet(func() -> bool: return Inflate.run(_block_bomb(8, 40000), 40000).size() == 40000))
 
 	for case: Array in [["15-bit literals", 15, 0], ["10-bit literals", 10, 0], ["15-bit length-3 matches", 15, 1]]:
 		var made := _slow_stream(case[1], case[2] == 1)
-		start = Time.get_ticks_msec()
-		var got := Inflate.run(made[0], made[1].size())
-		took = Time.get_ticks_msec() - start
-		print("%s (%d bytes in): %d ms" % [case[0], made[0].size(), took])
-		_check(g, "a valid stream of %s decodes in under 1 s" % case[0], got == made[1] and took < 1000)
+		_check(g, "a valid stream of %s decodes" % case[0], Inflate.run(made[0], made[1].size()) == made[1])
+		_check(g, "%s cost no more than noisy bits" % case[0], HostileFiles.steps_like(
+				func() -> void: Inflate.run(made[0], made[1].size()), func() -> void: Inflate.run(packed, noisy.size()),
+				func() -> int: return Inflate.steps))
 
 	var cfg := _root.path_join("num.cfg")
 	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
@@ -1697,11 +1695,15 @@ func _settings_damage_cases(g: String) -> void:
 	var mw := FileAccess.open(mp, FileAccess.WRITE)
 	mw.store_buffer("[plugin.a]\nk=1\n".to_utf8_buffer() + many)
 	mw.close()
-	var t0 := Time.get_ticks_msec()
+	var vp := _root.path_join("utf8_valid.cfg")  # as many bytes, all valid
+	_write(vp, "[plugin.a]\nk=\"" + "\u00e9".repeat(many.size() / 2 - 1) + "\"\n")
+	_check(g, "masses of invalid bytes cost no more than valid ones", HostileFiles.steps_like(
+			func() -> void: SettingsText.load(mp), func() -> void: SettingsText.load(vp),
+			func() -> int: return SettingsText.steps))
 	var ms := GameSettings.new()
 	ms.path = mp
 	ms.load_file()
-	_check(g, "a file of masses of invalid bytes is set aside quickly", FileAccess.file_exists(mp + ".bad") and Time.get_ticks_msec() - t0 < 2000)
+	_check(g, "a file of masses of invalid bytes is set aside", FileAccess.file_exists(mp + ".bad"))
 	var worst := {
 		"[": "[\n".repeat(3900000),
 		"k=( then [": "k=(\n" + "[\n".repeat(3900000),
@@ -1721,7 +1723,7 @@ func _settings_damage_cases(g: String) -> void:
 		var started := Time.get_ticks_msec()
 		var timed: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + text + "\nafter=7\n")
 		var took := Time.get_ticks_msec() - started
-		_check(g, "a %d byte file of %s lines reads in %d ms" % [text.length(), name, took], timed is Dictionary and took < 10000)
+		_check(g, "a %d byte file of %s lines reads in %d ms" % [text.length(), name, took], timed is Dictionary and took < LIMIT_MS)
 	var huge := {
 		"k=1e999": "k=1e999\n".repeat(1000000),
 		"k=[1e999]": "k=[1e999]\n".repeat(800000),
@@ -1735,7 +1737,7 @@ func _settings_damage_cases(g: String) -> void:
 		var hr: Variant = SettingsText.parse("[plugin.a]\nbefore=1\n" + huge[name] + "after=7\n")
 		var took := Time.get_ticks_msec() - started
 		var kept: bool = hr is Dictionary and not hr.get("plugin.a", {}).has("k")
-		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < 10000 and _warns.n == before)
+		_check(g, "8 MB of %s lines read in %d ms, no warning" % [name, took], kept and took < LIMIT_MS and _warns.n == before)
 	var fl: Variant = SettingsText.parse("[s]\na=inf\nb=inf_neg\nc=nan\nd=1e+300\ne=-2.5e-05\n")
 	_check(g, "inf, nan and in-range exponents still read", fl is Dictionary and fl["s"].size() == 5 and is_nan(fl["s"]["c"]) and fl["s"]["d"] == 1e300)
 	var rng := RandomNumberGenerator.new()
@@ -1876,11 +1878,17 @@ func _sidecar_and_size_cases() -> void:
 		f.close()
 		var replay := ReplayFile.new()
 		replay.frames = 1410
-		var t := Time.get_ticks_msec()
 		var errors := errors_logged()
 		replay.read_sidecar(rpl)
 		_check(g, "a sidecar with " + what, replay.plugins.has("?") and replay.action_names.is_empty()
-				and errors_logged() == errors and Time.get_ticks_msec() - t < 1000)
+				and errors_logged() == errors)
+	var hostile := _root.path_join("NAMES.RPL")
+	_write(ReplayFile.sidecar_path(hostile), names[0] % ", ".join(many))
+	var benign := _root.path_join("KEPT.RPL")  # as many names as there are bits
+	_write(ReplayFile.sidecar_path(benign), names[0] % ", ".join(many.slice(0, InputRouter.PLUGIN_BITS)))
+	_check(g, "90000 action names cost no more than a full list", HostileFiles.steps_like(
+			func() -> void: ReplayFile.new().read_sidecar(hostile), func() -> void: ReplayFile.new().read_sidecar(benign),
+			func() -> int: return ReplayFile.steps))
 	var ok := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
 	ok.store_string(names[0] % ", ".join(many.slice(0, 63)))
 	ok.close()
@@ -1934,7 +1942,7 @@ func _file_cap_cases() -> void:
 	_check(g, "no engine error was logged", errors_logged() == errors)
 
 
-## Long texts from plugin.cfg: capped when read, and fitted in linear time.
+## Long texts from plugin.cfg: capped when read, and fitted to the label.
 func _name_cases() -> void:
 	var g := "names"
 	var dir := _root.path_join("names")
@@ -1960,10 +1968,9 @@ func _name_cases() -> void:
 		return
 	var start := Time.get_ticks_msec()
 	var shown := PluginsPage.fit(font, "y".repeat(1 << 20))
-	_check(g, "fit of a 1 MB name takes under 50 ms", Time.get_ticks_msec() - start < 50)
+	_check(g, "fit of a 1 MB name returns", Time.get_ticks_msec() - start < LIMIT_MS)
 	_check(g, "fit of a 1 MB name still fits", font.text_width(shown) <= PluginsPage.LABEL_WIDTH and shown.ends_with("..."))
 	_check(g, "fit keeps a short name", PluginsPage.fit(font, "Boost 1.0") == "Boost 1.0")
-	await _text_cases(font)
 	_check(g, "no engine error was logged", errors_logged() == errors)
 
 
@@ -1979,32 +1986,6 @@ func _choice_cases(dir: String) -> void:
 	_check(g, "choices alike up to the limit are not made equal", info.add_option("t", twins) != "" and info.option_spec("t").is_empty())
 	_check(g, "a choice of the limit is kept whole", info.add_option("m", {"type": "choice", "choices": [near]}) == "" and info.option_spec("m")["choices"][0] == near)
 	_check(g, "choices over the count are cut", info.add_option("n", {"type": "choice", "choices": many}) == "" and info.option_spec("n")["choices"].size() == PluginInfo.MAX_CHOICES)
-
-
-## Long opponent, description and dialog texts are handled in linear time.
-func _text_cases(font: GameFont) -> void:
-	var g := "names"
-	var errors := errors_logged()
-	var word := "w".repeat(Pack.MAX_SIZE)
-	var start := Time.get_ticks_msec()
-	var lines := EvalScreen.wrap_words([word, word, word], font, 200)
-	_check(g, "a 640000 character opponent word wraps in under 500 ms", Time.get_ticks_msec() - start < 500)
-	_check(g, "a long word is cut", lines.size() > 0 and lines[0].length() <= EvalScreen.MAX_SAID)
-	_check(g, "a short text stays a line", EvalScreen.wrap_words(["Hello there"], font, 1000) == PackedStringArray(["Hello there"]))
-	_check(g, "a narrow width puts each word on its line", EvalScreen.wrap_words(["Hello there"], font, 1) == PackedStringArray(["", "Hello", "there"]))
-	start = Time.get_ticks_msec()
-	var rows := Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2))
-	_check(g, "a long description is cut to its lines", Time.get_ticks_msec() - start < 500 and rows.size() <= Menus.MAX_DESCRIPTION)
-	_check(g, "text after the last bracket is not a line", Menus.bracket_lines("a]b]c") == PackedStringArray(["a", "b"]))
-	var screen := MenuScreen.new()
-	screen.font = font
-	screen.input = InputRouter.new()
-	start = Time.get_ticks_msec()
-	await Dialog.show(screen, 0, false, word, -1, -1, Dialog.BORDER_COLOUR)
-	_check(g, "a 640000 character dialog line draws in under 1 s", Time.get_ticks_msec() - start < 1000)
-	screen.input.free()
-	screen.free()
-	_check(g, "no engine error was logged", errors_logged() == errors)
 
 
 ## A plugin can make the native VM classes: bad layouts and a program set

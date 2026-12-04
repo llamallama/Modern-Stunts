@@ -17,6 +17,10 @@ const LINK := 1 << 30
 ## A block of zlib's holds at least 16383 bytes, bar the last: this is looser.
 const BLOCK_BYTES := 4096
 
+## Blocks, symbols and copied bytes the last run took, which the broken-file
+## tests compare.
+static var steps := 0
+
 var _in := PackedByteArray()
 var _at := 0
 var _buf := 0
@@ -28,6 +32,7 @@ var _fixed_tables: Array = []
 ## The stream's `size` bytes of output, or an empty array when it is damaged,
 ## ends before `size` bytes or holds more.
 static func run(data: PackedByteArray, size: int) -> PackedByteArray:
+	steps = 0
 	var d := Inflate.new()
 	d._in = data
 	var out := PackedByteArray()
@@ -162,6 +167,7 @@ func _blocks(out: PackedByteArray) -> int:
 	var last := 0
 	var blocks := out.size() / BLOCK_BYTES + 4
 	while last == 0:
+		steps += 1
 		blocks -= 1
 		if blocks < 0:
 			return -1
@@ -178,6 +184,7 @@ func _blocks(out: PackedByteArray) -> int:
 			var n := _in.decode_u16(_at)
 			if _in.decode_u16(_at + 2) != (n ^ 0xFFFF) or _at + 4 + n > _in.size() or o + n > out.size():
 				return -1
+			steps += n
 			for i in n:
 				out[o + i] = _in[_at + 4 + i]
 			o += n
@@ -228,6 +235,7 @@ func _dynamic() -> Array:
 	all.resize(nlen + ndist)
 	var at := 0
 	while at < nlen + ndist:
+		steps += 1
 		var sym := _decode(code_table)
 		if sym < 0:
 			return []
@@ -248,6 +256,7 @@ func _dynamic() -> Array:
 			rep = 11 + _bits(7)
 		if not _ok or at + rep > nlen + ndist:
 			return []
+		steps += rep
 		for i in rep:
 			all[at + i] = prev
 		at += rep
@@ -264,6 +273,7 @@ func _codes(out: PackedByteArray, from: int, lit: PackedInt32Array, dist: Packed
 	var o := from
 	var cap := out.size()
 	while true:
+		steps += 1
 		var sym := _decode(lit)
 		if sym < 0:
 			return -1
@@ -285,6 +295,7 @@ func _codes(out: PackedByteArray, from: int, lit: PackedInt32Array, dist: Packed
 			var d := DIST_BASE[ds] + _bits(DIST_EXTRA[ds])
 			if not _ok or d > o or o + n > cap:
 				return -1
+			steps += n
 			for i in n:
 				out[o + i] = out[o + i - d]
 			o += n

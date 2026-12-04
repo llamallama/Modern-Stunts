@@ -11,7 +11,6 @@ source tools/xvfb.sh  # xvfb SIZE
 JOBS=1
 cap_game_threads
 SIZE=1920x1440
-rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
@@ -28,6 +27,8 @@ STEPS=(
   "08_options|click 283 140;screen options"
   "09_menu_back|key Escape;screen main_menu"
 )
+# no picture of an earlier run may stand in for this run's; logs are rewritten
+for s in "${STEPS[@]}"; do rm -f "$OUT/${s%%|*}.png"; done
 CMDS="$OUT/commands.txt"
 : > "$CMDS"
 for s in "${STEPS[@]}"; do
