@@ -489,7 +489,7 @@ These files serve the tools above. You do not run them directly.
 | `tools/drv_listing.py` | Disassembles a sound driver, for `gen_bto.py`. |
 | `game/tools/headless_tool.gd` | `HeadlessTool`, the base of every headless tool. |
 | `game/tools/plugin_test_base.gd` | What `test_plugins.gd` and `test_shipped_plugins.gd` share. |
-| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd` uses. |
+| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd`, `test_attacks.gd` and `test_pack.gd` use, and the cost check. |
 | `game/tools/car_state_bridge.gd` | `CarStateBridge`: writes the port car's fields into the translated routines' memory, for the diff tests. |
 
 ## Headless tools (game/tools/)
@@ -614,7 +614,7 @@ The test prints each case before it runs, so after a hang the last case printed 
 
 ### game/tools/test_attacks.gd
 
-This test builds hostile files in a temporary folder. The game must refuse each one with a message, without an error or a crash. The cases include these:
+This test builds hostile files in a temporary folder. The game must refuse each one with a message, without an error or a crash. Good files built beside them must still read. The cases include these:
 
 - plugin manifests, `.pck` archives, and zips
 - packed game files and sidecars that cost too much memory or time
@@ -625,7 +625,9 @@ This test builds hostile files in a temporary folder. The game must refuse each 
 
 It also plays songs on both sound machines. They must write the same card ports, and a song's fade must end by the frame clock.
 
-A hostile input that both tests use runs in `test_bad_files.gd` only.
+A hostile input that both tests use runs in `test_bad_files.gd` only. Both tests use the 10-second limit of `test_bad_files.gd` to catch a hang. A damaged sound driver gets 30 seconds, because its step cap alone takes about 10 seconds.
+
+Both tests check that a hostile input costs no more than a benign one. They give the same reader a benign input of the same size, and the hostile input may take at most 20 times as long. Each input gets up to three runs, and the fastest run counts. A busy machine then does not fail the test.
 
 ### game/tools/test_camera_diff.gd
 
