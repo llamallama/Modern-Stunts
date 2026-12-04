@@ -51,6 +51,16 @@ func errors_logged() -> int:
 	return _errors.count()
 
 
+## True once an error was logged, after ending the tool with 1; loops that
+## never yield a frame call it each tick, since _process cannot run.
+func stop_on_error() -> bool:
+	if _finished or _errors.count() == 0:
+		return _finished
+	print("stopped after an error")
+	finish(1)
+	return true
+
+
 ## Ends the tool with `code`, or with 1 when it was 0 and an error was logged.
 func finish(code := 0) -> void:
 	var errors := _errors.count()
