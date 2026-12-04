@@ -478,7 +478,7 @@ These files serve the tools above. You do not run them directly.
 
 | File | Role |
 | --- | --- |
-| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. It fails when Xvfb does not report its display within 30 seconds. |
+| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. It fails as soon as Xvfb exits without reporting its display, or after 30 seconds without a report. |
 | `tools/track_table.py` | Reads the object table from `game/sim/track_objects.gd`, for the track generators, `render_check.sh`, and `run_tests.sh`. |
 | `tools/trk_file.py` | The `.trk` layout that `gen_test_tracks.py`, `gen_validation_tracks.py`, and `editor_compare/gen_tracks.py` share. |
 | `tools/test_cells.py` | The 3x3 cells of the test tracks, for `gen_test_tracks.py` and `render_check.sh`. |
