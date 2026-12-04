@@ -324,13 +324,9 @@ func _copy_masked(dst: PackedByteArray, src: PackedByteArray, mask: Image) -> Pa
 	return image.get_data()
 
 
-## The pass's pixels of `src` (as big as `hires`) copied into `hires`; the
-## library takes its RGBA8 bytes as four mask bytes a pixel.
+## The pass's pixels of `src` (as big as `hires`) copied into `hires`: its
+## RGBA8 bytes, under a mask four bytes wide a pixel.
 func _dissolve_hires(src: Image, pass_index: int) -> void:
-	if not _native:
-		var blocks := _dissolve_mask(width, height, pass_index, Vector2i(HIRES, HIRES))
-		hires.blit_rect_mask(src, blocks, Rect2i(Vector2i.ZERO, hires.get_size()), Vector2i.ZERO)
-		return
 	var bytes := _dissolve_mask(width, height, pass_index, Vector2i(HIRES * 4, HIRES))
 	var data := _copy_masked(hires.get_data(), src.get_data(), bytes)
 	hires.set_data(hires.get_width(), hires.get_height(), false, Image.FORMAT_RGBA8, data)

@@ -42,9 +42,10 @@ var _far: Array[PackedByteArray] = []
 ## The distinct rotations of the placed drawings, and each one's turn.
 var _rotations := PackedInt32Array()
 var _turns: Array[Basis] = []
-## Per rotation index: its far drawings' view sector (NEAR before the first),
-## its far batches' polygon meshes, and its far line meshes -> their masks.
-var _far_sectors := PackedInt32Array()
+## Per look, per rotation index: its far drawings' view sector (NEAR before
+## the first). Per rotation index: its far batches' polygon meshes, and its far
+## line meshes -> their masks.
+var _far_sectors: Array[PackedInt32Array] = []
 var _far_polygons: Array[Dictionary] = []
 var _far_lines: Array[Dictionary] = []
 ## Plugin models get no view sectors or animated paint (not in `placed`).
@@ -60,6 +61,7 @@ func _init(parent: Node3D) -> void:
 	_parent = parent
 	for look: int in Look.values():
 		_far.append(PackedByteArray())
+		_far_sectors.append(PackedInt32Array())
 	_batches = TrackBatches.new(parent, Look.size())
 	_sign_batches = TrackBatches.new(parent)
 
@@ -268,7 +270,8 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
 		_turns.append(Basis(Vector3.UP, -TAU * float(rotation) / 1024.0))
-		_far_sectors.append(NEAR)
+		for sectors in _far_sectors:
+			sectors.append(NEAR)
 		_far_polygons.append({})
 		_far_lines.append({})
 	_rotation_index.append(_rotations.find(rotation))
@@ -299,7 +302,8 @@ func clear() -> void:
 		far.clear()
 	_rotations.clear()
 	_turns.clear()
-	_far_sectors.clear()
+	for sectors in _far_sectors:
+		sectors.clear()
 	_far_polygons.clear()
 	_far_lines.clear()
 	_drawings.clear()
@@ -319,17 +323,18 @@ func _batch(index: int, look: int) -> void:
 		var id := [mesh, r]
 		if _batches.add(id, mesh, index, entry.floats, look) and far:
 			_far_polygons[r][mesh] = true
-			var material := _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r])
-			for each: int in Look.values():
-				_batches.set_material(id, material, each)
+			var base := mesh.surface_get_material(0)
+			_batches.set_materials(id, _far_sectors.map(func(sectors: PackedInt32Array) -> Material:
+				return _meshes.sector_material(base, sectors[r])))
 		batched.append(id)
 	for group: Array in entry.lines:
 		var id := [group[1], r]
 		if _batches.add(id, group[1], index, entry.floats, look):
 			if far:
 				_far_lines[r][group[1]] = group[0]
-			for each: int in Look.values():
-				_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR), each)
+			var mask: int = group[0]
+			_batches.set_shown_looks(id, _far_sectors.map(func(sectors: PackedInt32Array) -> bool:
+				return _line_shown(mask, sectors[r] if far else NEAR)))
 		batched.append(id)
 
 
@@ -346,11 +351,11 @@ static func _line_shown(mask: int, sector: int) -> bool:
 
 
 ## Gives rotation r's far batches in `look` the materials and lines of
-## `sector`. A new look always brings a new sector: the looks' sectors differ.
+## `sector`.
 func _set_far_sector(r: int, sector: int, look: int) -> void:
-	if sector == _far_sectors[r]:
+	if sector == _far_sectors[look][r]:
 		return
-	_far_sectors[r] = sector
+	_far_sectors[look][r] = sector
 	for mesh: ArrayMesh in _far_polygons[r]:
 		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
 	var lines: Dictionary = _far_lines[r]

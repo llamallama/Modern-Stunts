@@ -8,7 +8,7 @@ const DISTANCE := 5.0
 
 var _eye := Camera3D.new()
 ## True once the one picture is asked for; no sample joins after that.
-var drawn := false
+var _drawn := false
 
 
 ## A viewport of `world` that draws nothing until draw().
@@ -22,7 +22,7 @@ func _init(world: World3D) -> void:
 ## `node` in the picture, freed with it: a Node3D in front of the camera on
 ## LAYER_WARM_UP, a CanvasItem in the viewport's 2D. False after draw().
 func hold(node: Node) -> bool:
-	if drawn:
+	if _drawn:
 		return false
 	if node is Node3D:
 		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_WARM_UP)
@@ -39,7 +39,7 @@ func draw(nodes: Array[Node3D]) -> void:
 	for node in nodes:
 		for shown in _drawn_under(node):
 			hold(_copy(shown))
-	drawn = true
+	_drawn = true
 	_eye.current = true
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	RenderingServer.frame_post_draw.connect(queue_free, CONNECT_ONE_SHOT)
