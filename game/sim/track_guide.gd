@@ -1,7 +1,7 @@
 class_name TrackGuide
 extends RefCounted
-## player_op from loc_172CB (seg001.asm), label by label: the glue between
-## detect_penalty and sub_18D60 (in BtoVm): path piece, guide point, penalty.
+## player_op from loc_172CB (seg001.asm), with its labels in the comments. It
+## joins detect_penalty and sub_18D60 (BtoVm): path piece, guide point, penalty.
 
 const NONE := -1
 ## detect_penalty's tile words (own_tile).
@@ -189,212 +189,172 @@ func tail(sim: CarSim) -> void:
 	# mat_rot_zxy(vz, vy, vx, 1): world to car axes
 	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.heading_units, 1)
 	var old45b := state45b
-	var piece := piece_now
 	if own_tile:
 		_put_words(tile)
-	var found := vm.detect_penalty(lx, lz, piece)
+	var found := vm.detect_penalty(lx, lz, piece_now)
 	if own_tile:
 		tile = _words()
 	if _map.pieces != null:
 		_map.pieces.guide(found, lx, lz)
-	piece = found.piece
-	var counter: int = found.counter
-	var fps := sim.state.fps
-	var depth := 0  # si
-	var v32z := 0
-	var v28 := Vector3i.ZERO
-	var best := 0  # var_3A
-	var step_i := 0  # var_2C
-	var done := 0  # var_2A
-	var label := 0x172CB if found.found != 0 else 0x173B3
-	while true:
-		match label:
-			0x172CB:
-				if counter == -2:
-					state45b = 1
-					label = 0x172E4
-				else:
-					label = 0x172D8
-			0x172D8:
-				if state45b == 1:
-					state45b = 0
-					label = 0x172E4
-				else:
-					label = 0x172E9
-			0x172E4:
-				state45c = 0
-				label = 0x172E9
-			0x172E9:
-				label = 0x173AD if state45b != 0 else 0x172F3
-			0x172F3:
-				if piece == 0 and piece_prev != 0:
-					crossings += 1
-					label = 0x1737B
-				else:
-					label = 0x17308
-			0x17308:
-				if counter >= 0 and counter < 3:
-					state45c = 0
-					piece_now = piece
-					label = 0x173AD
-				else:
-					label = 0x17322
-			0x17322:
-				if counter == -1:
-					label = 0x1732E
-				elif counter <= 3:
-					label = 0x173AD
-				else:
-					label = 0x1732E
-			0x1732E:
-				if vm.path_link("td01_track_file_cpy", piece_prev) == piece or vm.path_link("td02_penalty_related", piece_prev) == piece:
-					state45c += 1
-				else:
-					if vm.path_link("td01_track_file_cpy", piece) == piece_prev or vm.path_link("td02_penalty_related", piece) == piece_prev:
-						state45b = 2
-					state45c = 1
-				label = 0x17374
-			0x17374:
-				label = 0x173AD if state45c < 3 else 0x1737B
-			0x1737B:
-				piece_now = piece
-				state45c = 0
-				if counter > 0:
-					penalty_time = counter * fps * 3
-					show_penalty = (fps << 2) & 0xFF
-					penalty += penalty_time
-					if not sim.is_opponent:  # a driven opponent's stays its own
-						sim.state.penalty = penalty  # state.game_penalty
-				label = 0x173AD
-			0x173AD:
-				piece_prev = piece
-				label = 0x173B3
-			0x173B3:
-				state45d = 0
-				if state45b == 1:
-					return
-				if state45b == 2:
-					if sim.crash_state == 0:
-						state45d = 3
-					piece = piece_prev
-					label = 0x174C9
-				else:
-					label = 0x173F6
-			0x173F6:
-				if path_index == NONE:
-					depth = 0
-					label = 0x174B3
-				elif old45b != 0 and state45b == 0:
-					label = 0x17431
-				else:
-					label = 0x1740F
-			0x1740F:
-				if path_index == piece_now or vm.path_link("td01_track_file_cpy", piece_now) == path_index or vm.path_link("td02_penalty_related", piece_now) == path_index:
-					label = 0x1743A
-				else:
-					label = 0x17431
-			0x17431:
-				path_index = NONE
-				depth = 0
-				label = 0x174B3
-			0x1743A:
-				var d := point - car
+	if found.found != 0:
+		_pass_piece(sim, found.piece, found.counter)
+	state45d = 0  # loc_173B3
+	if state45b == 1:
+		return
+	var aim := true
+	if state45b == 2:
+		if sim.crash_state == 0:
+			state45d = 3
+		aim = _scan_piece(sim, piece_prev, car, to_car)
+	else:
+		var depth := 0  # si
+		if path_index != NONE:
+			if not (old45b != 0 and state45b == 0) and (path_index == piece_now \
+					or _next(piece_now) == path_index or _fork(piece_now) == path_index):
+				var d := point - car  # loc_1743A
 				d.y = 0 if point.y == NONE else point.y - car.y
-				v32z = Mat14.mul_vector(d, to_car).z
-				depth = v32z
-				label = 0x174B3
-			0x174B3:
-				if depth >= 0x113:
-					label = 0x17699
-				elif path_index != NONE:
-					label = 0x1764C
-				else:
-					piece = piece_now
-					label = 0x174C9
-			0x174C9:
-				label = 0x17771 if vm.path_link("td02_penalty_related", piece) != NONE else 0x174DD
-			0x174DD:
-				done = 0
-				step_i = 0
-				label = 0x174E5
-			0x174E5:
-				var g := vm.guide_point(piece, step_i)
-				done = g.done
-				point = g.point
-				point_piece = piece
-				point_index = step_i
-				field_b6 = g.word12
-				v28 = point - car
-				v28.y = -car.y if point.y == NONE else point.y - car.y
-				var z := Mat14.mul_vector(v28, to_car).z
-				if step_i == 0 or (z < v32z and z > 0):
-					best = step_i
-					v32z = z
-				step_i = (step_i + 1) & 0xFF
-				label = 0x174E5 if done == 0 else 0x175A5
-			0x175A5:
-				label = 0x175AF if state45b == 2 else 0x17640
-			0x175AF:
-				var a: Vector3i
-				var b: Vector3i
-				if best == 0:
-					a = vm.guide_point(piece, 0).point
-					b = vm.guide_point(piece, 1).point
-				else:
-					a = vm.guide_point(piece, best - 1).point
-					b = vm.guide_point(piece, best).point
-				var along := BtoVm.polar_angle(a.x - b.x, b.z - a.z) & 0x3FF
-				depth = (-sim.heading_units - along) & 0x3FF  # car_rotate.x is minus the heading
-				label = 0x17631 if (depth > 0x380 or depth < 0x80) else 0x1764C
-			0x17631:
-				state45b = 0
+				depth = Mat14.mul_vector(d, to_car).z
+			else:
+				path_index = NONE  # loc_17431
+		if depth < 0x113:  # loc_174B3
+			if path_index != NONE:
+				_next_point()
+			else:
+				aim = _scan_piece(sim, piece_now, car, to_car)
+	if aim:
+		_aim(sim, car, to_car)
+	# loc_17771: update_crash_state(3) at the start line after a lap
+	if sim.plugins == null:
+		sim._finish_check()
+	else:
+		sim.plugins.finish_check.call(sim)
+
+
+## loc_172CB to loc_173AD. The car is on path piece `piece`. Counts start line
+## crossings, the pieces passed in order and penalties.
+func _pass_piece(sim: CarSim, piece: int, counter: int) -> void:
+	if counter == -2:
+		state45b = 1
+		state45c = 0  # loc_172E4
+	elif state45b == 1:
+		state45b = 0
+		state45c = 0
+	if state45b == 0:  # loc_172E9
+		var counts := false  # it reaches loc_1737B
+		if piece == 0 and piece_prev != 0:
+			crossings += 1
+			counts = true
+		elif counter >= 0 and counter < 3:  # loc_17308
+			state45c = 0
+			piece_now = piece
+		elif counter == -1 or counter > 3:  # loc_17322
+			if _next(piece_prev) == piece or _fork(piece_prev) == piece:  # loc_1732E
+				state45c += 1
+			else:
+				if _next(piece) == piece_prev or _fork(piece) == piece_prev:
+					state45b = 2
 				state45c = 1
-				path_index = piece
-				label = 0x17643
-			0x17640:
-				path_index = piece_now
-				label = 0x17643
-			0x17643:
-				point_step = best & 0xFF
-				label = 0x1764C
-			0x1764C:
-				var g2 := vm.guide_point(path_index, point_step)
-				point_piece = path_index
-				point_index = point_step
-				point_step = (point_step + 1) & 0xFF
-				point = g2.point
-				field_b6 = g2.word12
-				if g2.done != 0:
-					if vm.path_link("td02_penalty_related", piece_now) != NONE:
-						path_index = NONE
-					else:
-						path_index = vm.path_link("td01_track_file_cpy", piece_now)
-					point_step = 0
-				label = 0x17699
-			0x17699:
-				if path_index == NONE or state45b != 0:
-					label = 0x17771
-				else:
-					var e := point - car
-					e.y = 0 if point.y == NONE else point.y - car.y
-					var v := Mat14.mul_vector(e, to_car)
-					direction = BtoVm.polar_angle(-v.x, v.z) & 0x3FF
-					if sim.crash_state == 0:
-						var octant := ((direction + 0x80) & 0x3FF) >> 8
-						if octant == 1:
-							state45d = 1
-						elif octant == 3 and field_b6 == 0:
-							state45d = 2
-						else:
-							state45d = 0
-					label = 0x17771
-			0x17771:
-				# update_crash_state(3) at the start line after a lap
-				if sim.plugins == null:
-					sim._finish_check()
-				else:
-					sim.plugins.finish_check.call(sim)
-				return
-			_:
-				push_error("TrackGuide: bad label %x" % label)
-				return
+			counts = state45c >= 3  # loc_17374
+		if counts:  # loc_1737B
+			piece_now = piece
+			state45c = 0
+			if counter > 0:
+				var fps := sim.state.fps
+				penalty_time = counter * fps * 3
+				show_penalty = (fps << 2) & 0xFF
+				penalty += penalty_time
+				if not sim.is_opponent:  # a driven opponent's stays its own
+					sim.state.penalty = penalty  # state.game_penalty
+	piece_prev = piece  # loc_173AD
+
+
+## loc_174C9 to loc_1764C. Picks the guide point of `piece` nearest ahead of the
+## car. False when the piece forks, and then nothing aims this tick.
+func _scan_piece(sim: CarSim, piece: int, car: Vector3i, to_car: PackedInt32Array) -> bool:
+	if _fork(piece) != NONE:
+		return false
+	var vm := _map.vm
+	var best := 0  # var_3A
+	var nearest := 0  # var_32's z
+	var step_i := 0  # var_2C
+	while true:  # loc_174E5
+		var g := vm.guide_point(piece, step_i)
+		point = g.point
+		point_piece = piece
+		point_index = step_i
+		field_b6 = g.word12
+		var v28 := point - car
+		v28.y = -car.y if point.y == NONE else point.y - car.y
+		var z := Mat14.mul_vector(v28, to_car).z
+		if step_i == 0 or (z < nearest and z > 0):
+			best = step_i
+			nearest = z
+		step_i = (step_i + 1) & 0xFF
+		if g.done != 0:
+			break
+	if state45b == 2:  # loc_175AF
+		var a: Vector3i
+		var b: Vector3i
+		if best == 0:
+			a = vm.guide_point(piece, 0).point
+			b = vm.guide_point(piece, 1).point
+		else:
+			a = vm.guide_point(piece, best - 1).point
+			b = vm.guide_point(piece, best).point
+		var along := BtoVm.polar_angle(a.x - b.x, b.z - a.z) & 0x3FF
+		var turn := (-sim.heading_units - along) & 0x3FF  # car_rotate.x is minus the heading
+		if turn > 0x380 or turn < 0x80:
+			state45b = 0  # loc_17631
+			state45c = 1
+			path_index = piece
+			point_step = best & 0xFF  # loc_17643
+	else:
+		path_index = piece_now  # loc_17640
+		point_step = best & 0xFF
+	_next_point()
+	return true
+
+
+## loc_1764C. Steps to the next guide point along path_index. After its last
+## point, it goes on to the next piece.
+func _next_point() -> void:
+	var g := _map.vm.guide_point(path_index, point_step)
+	point_piece = path_index
+	point_index = point_step
+	point_step = (point_step + 1) & 0xFF
+	point = g.point
+	field_b6 = g.word12
+	if g.done != 0:
+		if _fork(piece_now) != NONE:
+			path_index = NONE
+		else:
+			path_index = _next(piece_now)
+		point_step = 0
+
+
+## loc_17699. Sets the guide point's direction from the car and the arrow.
+func _aim(sim: CarSim, car: Vector3i, to_car: PackedInt32Array) -> void:
+	if path_index == NONE or state45b != 0:
+		return
+	var e := point - car
+	e.y = 0 if point.y == NONE else point.y - car.y
+	var v := Mat14.mul_vector(e, to_car)
+	direction = BtoVm.polar_angle(-v.x, v.z) & 0x3FF
+	if sim.crash_state == 0:
+		var octant := ((direction + 0x80) & 0x3FF) >> 8
+		if octant == 1:
+			state45d = 1
+		elif octant == 3 and field_b6 == 0:
+			state45d = 2
+		else:
+			state45d = 0
+
+
+## The path piece after `piece` (td01_track_file_cpy).
+func _next(piece: int) -> int:
+	return _map.vm.path_link("td01_track_file_cpy", piece)
+
+
+## The other piece after `piece` at a fork (td02_penalty_related), else NONE.
+func _fork(piece: int) -> int:
+	return _map.vm.path_link("td02_penalty_related", piece)
