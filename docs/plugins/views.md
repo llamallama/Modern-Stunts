@@ -1,4 +1,4 @@
-Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/shader_warm_up.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/shader_warm_up.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/track_decals.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras, and the HUD
 
@@ -50,6 +50,9 @@ These rules hold for every call:
 | `add_shader_global(global_id, type, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `set_shader_global(global_id, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `remove_shader_global(global_id)` | `drawing_shading` | [Shader globals](#shader-globals) |
+| `add_track_decals(frame, decal_id, decals)` | `track_decals` | [Decals on the track](#decals-on-the-track) |
+| `remove_track_decals(frame, decal_id)` | `track_decals` | [Decals on the track](#decals-on-the-track) |
+| `set_track_decals_shown(frame, decal_id, shown)` | `track_decals` | [Decals on the track](#decals-on-the-track) |
 | `set_race_container(make)` | `race_container` | [Race containers and seat views](#race-containers-and-seat-views) |
 
 ## Layers of the picture
@@ -700,6 +703,49 @@ To make a depth camera:
 Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit channel,
 codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Store depth only in codes
 56 to 255.
+
+## Decals on the track
+
+A decal is a flat polygon in one colour that lies on a face of a track drawing, or on the ground.
+The game draws it just above its face, below the face's markings, and hides it whenever it hides
+the face. `game/plugins/baked_shadows/` draws the track's shadows as decals.
+
+```gdscript
+var decals := [{"drawing": 12, "face": 3, "polygon": corners, "colour": shadow}]
+views.add_track_decals(frame, "shadows", decals)   # feature "track_decals"
+views.set_track_decals_shown(frame, "shadows", false)
+views.remove_track_decals(frame, "shadows")
+```
+
+`frame` is a `race_frame` or `seat_frame` frame. Each view has its own decals, and the view frees
+them when it goes. Switch-off removes them too.
+
+Each decal is a Dictionary:
+
+| Key | Value |
+|---|---|
+| `drawing` | The drawing's index in the frame's `track_drawings`, or -1 for the ground |
+| `face` | The index of the polygon in the drawing's `shape.prims`. Not used for the ground |
+| `polygon` | A PackedVector3Array of at least three corners on the face, in the scene. The game moves each corner onto the face as it draws the face, so a marking's decal lies on the marking |
+| `colour` | A Color. A dithered face keeps its dither pattern |
+
+The game draws a polygon as a fan from its first corner, so give convex polygons. A concave one
+comes out wrong.
+
+The ground's decals show only where no drawing covers the ground, and below the horizon. Use them
+for what lies on the grass beyond the track's own drawings.
+
+| Call | Refused for |
+|---|---|
+| `views.add_track_decals(frame, decal_id, decals)` | A frame that is not a race view's, an empty id, an id that any plugin already has in that view, and a decal that has the wrong keys, fewer than three corners, a drawing that is not there or is animated (its `animated` is true), or a face that the game does not draw |
+| `views.remove_track_decals(frame, decal_id)` | A set that this plugin did not add in that view |
+| `views.set_track_decals_shown(frame, decal_id, shown)` | A set that this plugin did not add in that view |
+
+A refused `add_track_decals` adds none of the set's decals. A set is drawn in up to three draw
+calls: one for plain faces, one for dithered faces, and one for the ground. Add many decals in one
+set rather than many sets.
+
+Decals are on layer 1, so depth cameras leave them out, and they cast no shadow.
 
 ## Race containers and seat views
 

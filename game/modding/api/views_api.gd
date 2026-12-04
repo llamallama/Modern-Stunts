@@ -7,11 +7,14 @@ const RaceViewApi := preload("race_view_api.gd")
 ## The nodes that add_overlay, add_node and warm_up put in a view.
 ## Untyped, because some may be freed already.
 var _nodes := []
+## The views' TrackDecals that hold this plugin's decal sets, as WeakRefs.
+var _decal_views: Array[WeakRef] = []
 
 
 func _init(record: PluginRecord) -> void:
 	super(record, "views")
 	record.add(_free_nodes)
+	record.add(_remove_decals)
 
 
 ## Entry `entry_name` (view-entries.md) made by `make`(args, below).
@@ -125,6 +128,55 @@ func add_node(frame: Dictionary, node: Node) -> bool:
 		return false
 	var root := _frame_root("add_node", frame, node)
 	return root != null and _keep(root, node)
+
+
+## Decal set `decal_id` on the track of `frame`'s view: each decal a
+## Dictionary (views.md). False for a bad decal, or an empty or taken id.
+func add_track_decals(frame: Dictionary, decal_id: String, decals: Array) -> bool:
+	if _off("add_track_decals"):
+		return false
+	var track_decals := _frame_decals("add_track_decals", frame)
+	if track_decals == null:
+		return false
+	if decal_id.is_empty():
+		return _refuse("add_track_decals", "a decal id is empty")
+	if track_decals.has(decal_id):
+		return _refuse("add_track_decals", "decal set %s is taken" % decal_id)
+	var drawings: Array = frame.get("track_drawings", [])
+	var meshes := track_decals.meshes()
+	var faces := {}
+	for i in decals.size():
+		var problem := _decal_problem(decals[i], drawings, meshes, faces)
+		if problem != "":
+			return _refuse("add_track_decals", "decal %d %s" % [i, problem])
+	track_decals.add(decal_id, _id(), decals)
+	if not _decal_views.any(func(held: WeakRef) -> bool: return held.get_ref() == track_decals):
+		_decal_views.append(weakref(track_decals))
+	return true
+
+
+## Takes out decal set `decal_id` of `frame`'s view. False for a set this
+## plugin did not add there.
+func remove_track_decals(frame: Dictionary, decal_id: String) -> bool:
+	if _off("remove_track_decals"):
+		return false
+	var track_decals := _own_decals("remove_track_decals", frame, decal_id)
+	if track_decals == null:
+		return false
+	track_decals.remove(decal_id)
+	return true
+
+
+## Shows or hides decal set `decal_id` of `frame`'s view. False as
+## remove_track_decals.
+func set_track_decals_shown(frame: Dictionary, decal_id: String, shown: bool) -> bool:
+	if _off("set_track_decals_shown"):
+		return false
+	var track_decals := _own_decals("set_track_decals_shown", frame, decal_id)
+	if track_decals == null:
+		return false
+	track_decals.set_shown(decal_id, shown)
+	return true
 
 
 ## `node` drawn once, unseen, as `frame`'s view loads, then freed (views.md).
@@ -260,6 +312,61 @@ func _frame_root(call_name: String, frame: Dictionary, node: Node) -> FrameRoot:
 		_refuse(call_name, "the node is null or has a parent")
 		return null
 	return root
+
+
+## The track decals of `frame`'s view, null with a warning for a frame that
+## is not a race view's.
+func _frame_decals(call_name: String, frame: Dictionary) -> TrackDecals:
+	var root: Variant = frame.get("root")
+	if not is_instance_valid(root) or not (root is FrameRoot) or (root as FrameRoot).decals == null:
+		_refuse(call_name, "the frame is not a race view's frame")
+		return null
+	return (root as FrameRoot).decals
+
+
+func _own_decals(call_name: String, frame: Dictionary, decal_id: String) -> TrackDecals:
+	var track_decals := _frame_decals(call_name, frame)
+	if track_decals != null and track_decals.owner_of(decal_id) != _id():
+		_refuse(call_name, "this plugin has no decal set %s in this view" % decal_id)
+		return null
+	return track_decals
+
+
+## Why `decal` can't go on the track, "" when it can; `faces` keeps the
+## faces found drawn, as Vector2i(drawing, face).
+static func _decal_problem(decal: Variant, drawings: Array, meshes: TrackMesh, faces: Dictionary) -> String:
+	if not decal is Dictionary:
+		return "is not a Dictionary"
+	if not (decal.get("drawing") is int) or not (decal.get("polygon") is PackedVector3Array) or not (decal.get("colour") is Color):
+		return "needs drawing (an int), polygon (a PackedVector3Array) and colour (a Color)"
+	var index: int = decal["drawing"]
+	if (decal["polygon"] as PackedVector3Array).size() < 3:
+		return "has fewer than three corners"
+	if index == TrackDecals.GROUND:
+		return ""
+	if index < 0 or index >= drawings.size():
+		return "names no drawing: %d" % index
+	if not (decal.get("face") is int):
+		return "needs face (an int)"
+	var key := Vector2i(index, decal["face"])
+	if faces.has(key):
+		return ""
+	var drawing: Dictionary = drawings[index]
+	if drawing["animated"]:
+		return "is on an animated drawing"
+	if not meshes.draws_face(drawing["shape_name"], drawing["paint"], key.y):
+		return "names no drawn face of its drawing"
+	faces[key] = true
+	return ""
+
+
+## Switch-off: every view's decal sets of this plugin.
+func _remove_decals() -> void:
+	for view_decals: WeakRef in _decal_views:
+		var track_decals: TrackDecals = view_decals.get_ref()
+		if track_decals != null:
+			track_decals.remove_owner(_id())
+	_decal_views.clear()
 
 
 func _keep(parent: Node, node: Node) -> bool:

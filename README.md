@@ -165,6 +165,10 @@ C goes through the cameras. F2 picks near, and F3 picks medium. The chase camera
 
 Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours. Some GPUs store the numbers behind the shadows too coarsely. On those, Shadows switches itself off and leaves the Plugins page.
 
+### Baked shadows
+
+The handheld build has Baked shadows for GPUs that can't run Shadows. It casts the same shadows. The first race on a track takes a few seconds longer while it works out that track's shadows. It keeps them for the next race. It is off until you switch it on.
+
 ### Respawn
 
 Respawn puts you back on the road when you are lost. The respawn key moves your car back to the last road tile you reached and stops it there. Before a jump, a loop, or a corkscrew, your car goes 3 tiles further back, so it has room to speed up.
