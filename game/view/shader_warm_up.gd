@@ -33,8 +33,8 @@ func hold(node: Node) -> bool:
 	return true
 
 
-## Draws copies of the meshes under `nodes` and the held samples once, then
-## frees the viewport.
+## Draws copies of what is drawn under `nodes` and the held samples once,
+## then frees the viewport on the next frame, which comes after the draw.
 func draw(nodes: Array[Node3D]) -> void:
 	for node in nodes:
 		for shown in _drawn_under(node):
@@ -42,22 +42,24 @@ func draw(nodes: Array[Node3D]) -> void:
 	_drawn = true
 	_eye.current = true
 	render_target_update_mode = SubViewport.UPDATE_ONCE
-	RenderingServer.frame_post_draw.connect(queue_free, CONNECT_ONE_SHOT)
+	await NextFrame.of(get_tree())
+	queue_free()
 
 
-static func _copy(shown: MeshInstance3D) -> MeshInstance3D:
-	var copy := MeshInstance3D.new()
-	copy.mesh = shown.mesh
-	copy.material_override = shown.material_override
-	copy.material_overlay = shown.material_overlay
-	for i in shown.get_surface_override_material_count():
-		copy.set_surface_override_material(i, shown.get_surface_override_material(i))
+## `shown` with its materials and settings, without its children and script;
+## shown even when hidden, as a hidden part may show later in the race.
+static func _copy(shown: GeometryInstance3D) -> GeometryInstance3D:
+	var copy := shown.duplicate(0) as GeometryInstance3D
+	for child in copy.get_children():
+		child.free()
+	copy.transform = Transform3D.IDENTITY
+	copy.visible = true
 	return copy
 
 
-static func _drawn_under(node: Node) -> Array[MeshInstance3D]:
-	var out: Array[MeshInstance3D] = []
-	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+static func _drawn_under(node: Node) -> Array[GeometryInstance3D]:
+	var out: Array[GeometryInstance3D] = []
+	if node is GeometryInstance3D:
 		out.append(node)
 	for child in node.get_children():
 		out.append_array(_drawn_under(child))
