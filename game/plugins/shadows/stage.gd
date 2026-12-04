@@ -47,7 +47,8 @@ const GRID_SIZE := "shadows_grid_size"
 const TRACK_MAP := "shadows_track_map"
 const TRACK_MAP_PLACE := "shadows_track_map_place"
 const TRACK_MAP_SIZE := "shadows_track_map_size"
-## The track map's number for a texel that a triangle's edge crosses.
+## The track map's number for a texel that a triangle's edge crosses, or that
+## an animated element touches in any pose.
 const EDGE := DIGITS * DIGITS * DIGITS - 1
 ## The paint the animated elements show now (frame animated_paint).
 const POSE := "shadows_pose"
@@ -240,7 +241,12 @@ bool exact_track_shadow(vec3 world) {
 	int first = int(cell.x);
 	int count = int(cell.y);
 	for (int k = 0; k < count; k++) {
-		int t = 3 * int(texelFetch({refs}, texel_at(first + k), 0).r);
+		// the entry's plane first: most triangles lie farther from the sun
+		vec4 ref = texelFetch({refs}, texel_at(first + k), 0);
+		vec3 plane = ref.yzw;
+		if (!(plane.x * q.x + plane.y * q.y + plane.z > depth + {eps}))
+			continue;
+		int t = 3 * int(ref.x);
 		vec4 ab = texelFetch({triangles}, texel_at(t), 0);
 		vec4 c = texelFetch({triangles}, texel_at(t + 1), 0);
 		if (texelFetch({signs}, ivec2(int(c.z), 0), 0).r < 0.5)
@@ -251,15 +257,12 @@ bool exact_track_shadow(vec3 world) {
 		float e1 = cross2(c.xy - ab.zw, q - ab.zw);
 		float e2 = cross2(ab.xy - c.xy, q - c.xy);
 		bool inside = (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0);
-		if (!inside)
-			continue;
-		vec3 plane = texelFetch({triangles}, texel_at(t + 2), 0).xyz;
-		if (plane.x * q.x + plane.y * q.y + plane.z > depth + {eps})
+		if (inside)
 			return true;
 	}
 	return false;
 }
-// the map's triangle at the point, unless an edge crosses the point's texel
+// the map's triangle at the point, unless its texel is EDGE (track_map.gd)
 bool track_shadow(vec3 world) {
 	vec2 q = vec2(dot(world, SUN_X), dot(world, SUN_Y));
 	ivec2 at = ivec2(floor(vec2(q.x - {map_place}.x, {map_place}.y - q.y) * {map_place}.z));

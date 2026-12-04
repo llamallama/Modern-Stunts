@@ -19,7 +19,7 @@ const FILTER := "filter"
 const HOOKS := {
 	"menus_ready": {"kind": AWAIT, "args": "menus: MenusApi", "doc": "Once, after the menus are made and before the title screen. A plugin that is switched on later gets it at switch-on. `menus` adds menu entries, screens, and main menu parts, shows messages, and reads the race setup."},
 	"game_quit": {"kind": CALL, "args": "", "doc": "Once, just before the game quits, from Exit to DOS or by closing the window. Save here."},
-	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node and views.add_overlay), `camera`, and `cars` (the number of cars)."},
+	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node, views.add_overlay, and views.warm_up), `camera`, and `cars` (the number of cars)."},
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each time a race picture is drawn. `frame` is read-only and holds the cars as drawn, the camera, and the root. Use it only for drawing."},
 	"seat_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each time a seat view's picture is drawn (RaceViewApi.add_seat_view). `frame` has race_frame's keys, with the seat view's camera and root. Use it only for drawing."},
 	"car_menu_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each picture of the turning car on the car menu. `frame` holds `root`, `camera`, `car` (the turning Node3D), `seat` (ViewRegistry.MENU_VIEW), and `palette`. Nodes go under `root` with views.add_node, and views.add_overlay layers go behind the car. Use it only for drawing."},
@@ -58,7 +58,8 @@ const FEATURES := {
 	"renderers": "The track_mesh and shape_mesh view entries. Track models per element id and per terrain id (views.set_element_model and views.set_terrain_model).",
 	"lighting": "The lighting view entry, which sets the race's environment, lights, and default drawings' materials.",
 	"race_frame": "The race_scene, race_frame, and seat_frame hooks. Plugin nodes in the race's 3D scene, and 2D overlays over it (views.add_node and views.add_overlay), in a seat view too. In the frame, the race time, each car's wheels, rear, front, and last respawn tick, and the dashboard's steering wheel, picture, and gear box state.",
-	"tile_drawings": "The frame's tile_drawings, which gives the original's drawings (node, shape, and paint) of a tile's element and overlay, per view.",
+	"warm_up": "views.warm_up, which draws a plugin's node once as a race view loads, where no camera of the race sees it, so that Godot compiles its shaders before the race.",
+	"tile_drawings": "The frame's tile_drawings, which gives the original's drawings (transform, shape, and paint) of a tile's element and overlay, per view.",
 	"ground": "The frame's ground, which gives the height of the ground or road under a point from the original's track probe.",
 	"track_path": "The frame's path (the path pieces, their tiles, and their links), and each car's piece, next_piece, arrow, and going_back. sim.path, sim.guide_points (the computer driver's line through a piece), and sim.element_at (the track element under a place). SimCar's path_piece, lap, and guide_target.",
 	"view_events": "The camera_changed, race_pause, and replay_jump hooks, and the camera_mode filter.",
@@ -96,9 +97,10 @@ const FEATURES := {
 	"race_options": "Options that change the race. A replay's sidecar file records them and plays them back. A piece plugin's options for a track's races are in the track's .TRX. Neither changes the player's settings.",
 	"opponent_driver": "race.set_opponent_driver, which lets the plugin's input drive the opponent's car on the player's rules (SimCar.human). It has an entry of its own on the opponent menu. input.set_route gives it a controller of its own.",
 	"car_menu_frame": "The car_menu_frame hook. It gives the car menu's car, camera, and world for plugin nodes, an overlay behind the car, and the shading stage on that car.",
-	"drawing_shading": "views.set_shading, which splices GLSL into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT). Render layers per kind of drawing, and the sky's ground. In the frame, the moving drawings, track changes, track drawings, animated paint, and palette.",
+	"drawing_shading": "views.set_shading, which splices GLSL into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT). Render layers per kind of drawing, and the sky's ground. In the frame, the moving drawings, track changes, track drawings, which signs stand, animated paint, and palette.",
 	"race_container": "views.set_race_container, which puts the race's picture in a Control of the plugin's (RaceViewApi.put_in). A seat view of the same race from the opponent's car (add_seat_view), with its own camera (camera and set_camera).",
 	"respawn": "sim.respawn, which puts a car back at rest at a point that sim.respawn_point gave earlier. It undoes the car's crash and the race end that the crash began. sim.set_respawns holds the race's end while a crashed car waits.",
+	"unavailable": "unavailable(why), which takes the plugin out as fail does, for a device it does not suit, until the next launch. Only the log shows why, and the Plugins page leaves the plugin out.",
 	"sim_queries": "sim.set_grip, set_power, and set_brakes, which scale a car's grip, engine, and brakes and are kept through rewinds. sim.surface_at, body_height, and mount_point. Entity owners and ignore_owner, a kind's update callable, and the frame's entities.",
 }
 ## Underscore methods of a plugin that are not hooks.
@@ -254,7 +256,7 @@ func load_enabled() -> void:
 			var info: PluginInfo = pool[id]
 			for dep in info.depends:
 				if not pool.has(dep):
-					_skip(info, "needs plugin %s, %s" % [dep, "which is not loading" if _find(dep) != null else "which is not there"], true)
+					_skip(info, _needs(dep, "which is not loading"), true)
 					pool.erase(id)
 					changed = true
 					break
@@ -483,9 +485,9 @@ func switch_problem(info: PluginInfo) -> String:
 
 
 ## Switches `info` on or off now and in settings.cfg, unless switch_problem
-## objects. Steps: docs/plugins/lifecycle.md.
+## objects or it is unavailable. Steps: docs/plugins/lifecycle.md.
 func switch(info: PluginInfo, on: bool) -> void:
-	if not switch_problem(info).is_empty() or info.id.is_empty():
+	if not switch_problem(info).is_empty() or info.id.is_empty() or (on and info.unavailable):
 		return
 	settings.set_plugin_enabled(info.id, on)
 	info.was_on = on
@@ -520,14 +522,14 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, _starts_on(info)) and (info in wanted or info.waiting_on_dependency):
+			if info.plugin == null and info.problem.is_empty() and not info.unavailable and settings.plugin_enabled(info.id, _starts_on(info)) and (info in wanted or info.waiting_on_dependency):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]
 			for dep in info.depends:
 				var d := _find(dep)
 				if (d == null or d.plugin == null or not d.failed.is_empty()) and not pool.has(dep):
-					info.skipped = "needs plugin %s, %s" % [dep, "which is not loading" if d != null else "which is not there"]
+					info.skipped = _needs(dep, "which is not loading")
 					info.waiting_on_dependency = true
 					pool.erase(id)
 					break
@@ -843,6 +845,30 @@ func fail(info: PluginInfo, why: String) -> void:
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
+	_take_out(info)
+
+
+## Takes out `info` as fail does, for a device it does not suit: `why` goes
+## only to the log, and the Plugins page leaves it out.
+func make_unavailable(info: PluginInfo, why: String) -> void:
+	if not info.failed.is_empty():
+		return
+	info.failed = why if why != "" else "unavailable"
+	info.unavailable = true
+	print("[%s] unavailable on this device: %s." % [info.id, info.failed])
+	_take_out(info)
+
+
+## The found plugins the Plugins page lists: all but the unavailable ones.
+func listed() -> Array[PluginInfo]:
+	var out: Array[PluginInfo] = []
+	for info in found:
+		if not info.unavailable:
+			out.append(info)
+	return out
+
+
+func _take_out(info: PluginInfo) -> void:
 	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)
@@ -852,6 +878,8 @@ func fail(info: PluginInfo, why: String) -> void:
 	if info.plugin != null:
 		info.plugin._record.release()
 	_restore_card_and_song(song_changed)
+	if game != null:
+		game.plugins_changed()
 
 
 ## Hooks, services, menu changes and the views, sounds, input, controllers and
@@ -1312,11 +1340,22 @@ func _reaches(preds: Dictionary, waiting: Dictionary, from: String, to: String) 
 	return false
 
 
+## A skip reason for a plugin that needs `dep`; `usual` when `dep` is there
+## and this device can run it.
+func _needs(dep: String, usual: String) -> String:
+	var d := _find(dep)
+	if d == null:
+		return "needs plugin %s, which is not there" % dep
+	if d.unavailable:
+		return "needs plugin %s, which this device can't run" % dep
+	return "needs plugin %s, %s" % [dep, usual]
+
+
 func _instantiate(info: PluginInfo) -> void:
 	for dep in info.depends:
 		var d := _find(dep)
 		if d == null or d.plugin == null or not d.failed.is_empty():
-			_skip(info, "needs plugin %s, which did not load" % dep, true)
+			_skip(info, _needs(dep, "which did not load"), true)
 			return
 	# an exported script is compiled behind a remap, which ResourceLoader finds
 	if not plugin_file_exists(info.entry_path()):
@@ -1395,26 +1434,34 @@ func _nearest_hook(hook_name: String) -> String:
 	var best := ""
 	var best_d := 3
 	for hook: String in HOOKS:
-		var d := _distance(hook_name, hook)
-		if d < best_d and d < hook.length() / 3.0:
+		var limit := mini(best_d, ceili(hook.length() / 3.0))  # under a third of it
+		var d := _distance(hook_name, hook, limit)
+		if d < limit:
 			best = hook
 			best_d = d
 	return best
 
 
-## The edit distance of `a` and `b` (Levenshtein).
-static func _distance(a: String, b: String) -> int:
+## The edit distance of `a` and `b` (Levenshtein), or `limit` as soon as it
+## cannot be less.
+static func _distance(a: String, b: String, limit: int) -> int:
+	if absi(a.length() - b.length()) >= limit:
+		return limit
 	var row := PackedInt32Array()
 	for j in b.length() + 1:
 		row.append(j)
 	for i in a.length():
 		var prev := row[0]
 		row[0] = i + 1
+		var least := row[0]
 		for j in b.length():
 			var cur := row[j + 1]
 			row[j + 1] = mini(mini(row[j + 1] + 1, row[j] + 1), prev + (0 if a[i] == b[j] else 1))
+			least = mini(least, row[j + 1])
 			prev = cur
-	return row[b.length()]
+		if least >= limit:  # no later row has a smaller entry
+			return limit
+	return mini(row[b.length()], limit)
 
 
 ## `info` not loaded for `why`; `waiting`: until a dependency loads.

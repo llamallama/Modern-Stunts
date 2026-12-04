@@ -10,31 +10,60 @@ const HILL_HEIGHT := 450.0
 const FILLER_MIN := 0xFD
 ## byte_3C0C6: animated elements' paint per game frame (mod 16).
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+## A near drawing's sector, and the rotation index in its batches' ids.
+const NEAR := -1
+## DOWN: the camera looks down or level. UP: it looks up, and drawings below
+## the eye stay near. Each drawing keeps a near or far state for both looks.
+enum Look { DOWN, UP }
 
 var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
-var _sign_nodes: Array[MeshInstance3D] = []
+var _batches: TrackBatches
+var _sign_batches: TrackBatches
 var _sign_shapes := PackedStringArray()
+var _sign_places: Array[Transform3D] = []
+var _signs_standing: Array[bool] = []
 ## How many times a sign has fallen or stood up again.
 var changes := 0
-## Paint -1 elements (windmill, highway lights, Joe's neon).
-var _animated: Array[Dictionary] = []
+## `placed` indexes of paint -1 elements (windmill, highway lights, Joe's neon).
+var _animated := PackedInt32Array()
 ## The paint the animated elements show now (ANIMATED_PAINT).
 var shown_paint := 0
-## {node, name, rotation, unk, groups: [[line mask, node]], sector}; sector -1
-## near, -2 none yet.
+## {name, paint, transform, floats, surfaces, lines: [[mask, mesh]], shown,
+## batched: per Look, [batch ids]}; the arrays below follow its indexes.
 var placed: Array[Dictionary] = []
+## Per placed drawing: its position in original units, 2 * ts_unk, its
+## rotation's index in _rotations, and per Look whether it is far (1) or near.
+var _positions := PackedVector3Array()
+var _limits := PackedInt32Array()
+var _rotation_index := PackedInt32Array()
+var _far: Array[PackedByteArray] = []
+## The distinct rotations of the placed drawings, and each one's turn.
+var _rotations := PackedInt32Array()
+var _turns: Array[Basis] = []
+## Per look, per rotation index: its far drawings' view sector (NEAR before
+## the first). Per rotation index: its far batches' polygon meshes, and its far
+## line meshes -> their masks.
+var _far_sectors: Array[PackedInt32Array] = []
+var _far_polygons: Array[Dictionary] = []
+var _far_lines: Array[Dictionary] = []
 ## Plugin models get no view sectors or animated paint (not in `placed`).
 var models: ViewRegistry
 ## Null without plugin pieces.
 var pieces: PieceMap
-## Row * Track.SIZE + col -> [{node, shape_name, paint}] of that tile's element.
+## Row * Track.SIZE + col -> [{transform, shape_name, paint}] of that tile's
+## element.
 var _drawings := {}
 
 
 func _init(parent: Node3D) -> void:
 	_parent = parent
+	for look: int in Look.values():
+		_far.append(PackedByteArray())
+		_far_sectors.append(PackedInt32Array())
+	_batches = TrackBatches.new(parent, Look.size())
+	_sign_batches = TrackBatches.new(parent)
 
 
 func setup(track_data: Track, meshes: TrackMesh) -> void:
@@ -46,6 +75,7 @@ func build() -> void:
 	_build_terrain()
 	_build_fences()
 	_build_items()
+	_batches.flush()
 
 
 func terrain_at(col: int, row: int) -> int:
@@ -174,24 +204,27 @@ func _element_tiles(span: int, col: int, row: int) -> Array[Vector2i]:
 	return tiles
 
 
-## Every drawing placed: terrain, fences, elements and signs, as {node,
+## Every drawing placed: terrain, fences, elements and signs, as {transform,
 ## shape_name, paint, animated, sign}; `sign`: the sign's index, else -1.
 func drawings() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var animated := {}
-	for entry in _animated:
-		animated[entry.node] = true
-	for entry in placed:
-		out.append({"node": entry.node, "shape_name": entry.name, "paint": entry.paint, "animated": animated.has(entry.node), "sign": -1})
-	for i in _sign_nodes.size():
-		out.append({"node": _sign_nodes[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
+	for index in placed.size():
+		var entry := placed[index]
+		out.append({"transform": entry.transform, "shape_name": entry.name, "paint": entry.paint, "animated": index in _animated, "sign": -1})
+	for i in _sign_shapes.size():
+		out.append({"transform": _sign_places[i], "shape_name": _sign_shapes[i], "paint": 0, "animated": false, "sign": i})
 	return out
 
 
 ## The original's drawings of the element on a tile and its overlay, as
-## read-only {node, shape_name, paint}; [] for none or a plugin's model.
+## read-only {transform, shape_name, paint}; [] for none or a plugin's model.
 func tile_drawings(col: int, row: int) -> Array:
 	return _drawings.get(row * Track.SIZE + col, [])
+
+
+## Per sign, by its index in drawings: whether it stands now.
+func signs_standing() -> Array[bool]:
+	return _signs_standing.duplicate()
 
 
 func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vector2i] = []) -> void:
@@ -204,12 +237,12 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		x += 0.5
 	if span & 1:
 		z -= 0.5
-	var node := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
-	if node == null:
+	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
+	if index < 0:
 		return
 	if obj[3] < 0:
-		_animated.append(placed[-1])
-	var drawing := {"node": node, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
+		_animated.append(index)
+	var drawing := {"transform": placed[index].transform, "shape_name": obj[0], "paint": maxi(obj[3], 0)}
 	drawing.make_read_only()
 	for tile in tiles:
 		if tile.x < 0 or tile.x >= Track.SIZE or tile.y < 0 or tile.y >= Track.SIZE:
@@ -220,26 +253,114 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		_drawings[key].append(drawing)
 
 
-## Height in original units. `unk`: ts_unk for the view sectors; 0 takes
-## frame.c's 0x400 for a multi-tile element, else 0x800.
-func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> MeshInstance3D:
-	var mesh := _meshes.get_mesh(shape_name, paint)
-	if mesh == null:
-		return null
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
-	node.rotation.y = -TAU * float(rotation) / 1024.0
-	_parent.add_child(node)
-	var groups := []
+## Height in original units; `unk`: ts_unk, 0 for frame.c's 0x400 (multi-tile)
+## or 0x800. -1 without polygons, else its index; it shows at the next flush.
+func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> int:
+	var surfaces := _meshes.surface_meshes(shape_name, paint)
+	if surfaces.is_empty():
+		return -1
+	var p := Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
+	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
+	placed.append({"name": shape_name, "paint": paint, "transform": at,
+		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
+		"lines": _line_meshes(shape_name, paint), "shown": true,
+		"batched": Look.values().map(func(_look: int) -> Array: return [])})
+	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
+	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
+	if not _rotations.has(rotation):
+		_rotations.append(rotation)
+		_turns.append(Basis(Vector3.UP, -TAU * float(rotation) / 1024.0))
+		for sectors in _far_sectors:
+			sectors.append(NEAR)
+		_far_polygons.append({})
+		_far_lines.append({})
+	_rotation_index.append(_rotations.find(rotation))
+	var index := placed.size() - 1
+	for look: int in Look.values():
+		_far[look].append(0)
+		_batch(index, look)
+	return index
+
+
+func _line_meshes(shape_name: String, paint: int) -> Array:
+	var lines := []
 	for mask in _meshes.line_masks(shape_name):
-		var lines := MeshInstance3D.new()
-		lines.mesh = _meshes.line_mesh(shape_name, paint, mask)
-		node.add_child(lines)
-		groups.append([mask, lines])
-	ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-	placed.append({"node": node, "name": shape_name, "paint": paint, "rotation": rotation, "unk": unk if unk != 0 else (0x400 if multi_tile else 0x800), "groups": groups, "sector": -2})
-	return node
+		lines.append([mask, _meshes.line_mesh(shape_name, paint, mask)])
+	return lines
+
+
+## Frees every batch's node and forgets every drawing and sign.
+func clear() -> void:
+	_batches.clear()
+	_sign_batches.clear()
+	placed.clear()
+	_animated.clear()
+	_positions.clear()
+	_limits.clear()
+	_rotation_index.clear()
+	for far in _far:
+		far.clear()
+	_rotations.clear()
+	_turns.clear()
+	for sectors in _far_sectors:
+		sectors.clear()
+	_far_polygons.clear()
+	_far_lines.clear()
+	_drawings.clear()
+	_sign_shapes.clear()
+	_sign_places.clear()
+	_signs_standing.clear()
+
+
+## Puts drawing `index` in the batches of its rotation when far in `look`, else
+## in the near ones. A far batch made here takes its rotation's sector.
+func _batch(index: int, look: int) -> void:
+	var entry := placed[index]
+	var batched: Array = entry.batched[look]
+	var far := _far[look][index] == 1
+	var r := _rotation_index[index] if far else NEAR
+	for mesh: ArrayMesh in entry.surfaces:
+		var id := [mesh, r]
+		if _batches.add(id, mesh, index, entry.floats, look) and far:
+			_far_polygons[r][mesh] = true
+			var base := mesh.surface_get_material(0)
+			_batches.set_materials(id, _far_sectors.map(func(sectors: PackedInt32Array) -> Material:
+				return _meshes.sector_material(base, sectors[r])))
+		batched.append(id)
+	for group: Array in entry.lines:
+		var id := [group[1], r]
+		if _batches.add(id, group[1], index, entry.floats, look):
+			if far:
+				_far_lines[r][group[1]] = group[0]
+			var mask: int = group[0]
+			_batches.set_shown_looks(id, _far_sectors.map(func(sectors: PackedInt32Array) -> bool:
+				return _line_shown(mask, sectors[r] if far else NEAR)))
+		batched.append(id)
+
+
+func _unbatch(index: int, look: int) -> void:
+	var batched: Array = placed[index].batched[look]
+	for id: Array in batched:
+		_batches.remove(id, index, look)
+	batched.clear()
+
+
+## A line group shows near, and far when its mask has the sector's bit.
+static func _line_shown(mask: int, sector: int) -> bool:
+	return (mask & (0xFFFFFFFF if sector == NEAR else 0x80000000 >> sector)) != 0
+
+
+## Gives rotation r's far batches in `look` the materials and lines of
+## `sector`.
+func _set_far_sector(r: int, sector: int, look: int) -> void:
+	if sector == _far_sectors[look][r]:
+		return
+	_far_sectors[look][r] = sector
+	for mesh: ArrayMesh in _far_polygons[r]:
+		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
+	var lines: Dictionary = _far_lines[r]
+	for mesh: ArrayMesh in lines:
+		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector), look)
 
 
 func update_animated(frame: int) -> void:
@@ -247,14 +368,18 @@ func update_animated(frame: int) -> void:
 	if paint == shown_paint:
 		return
 	shown_paint = paint
-	for entry in _animated:
-		var mesh: ArrayMesh = _meshes.get_mesh(entry.name, paint)
-		entry.node.visible = mesh != null
-		if mesh != null:
-			entry.node.mesh = mesh
-			entry.sector = -2
-		for group in entry.groups:
-			group[1].mesh = _meshes.line_mesh(entry.name, paint, group[0])
+	for index in _animated:
+		var entry := placed[index]
+		for look: int in Look.values():
+			_unbatch(index, look)
+		var surfaces := _meshes.surface_meshes(entry.name, paint)
+		entry.lines = _line_meshes(entry.name, paint)
+		entry.shown = not surfaces.is_empty()
+		if entry.shown:
+			entry.surfaces = surfaces
+			for look: int in Look.values():
+				_batch(index, look)
+	_batches.flush()
 
 
 ## transformed_shape_op: beyond 2 * unk only lines with the sector's mask bit
@@ -264,25 +389,31 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var eye := Vector3(view.origin.x, view.origin.y, -view.origin.z) / ShapeMesh.SCALE
 	var right := Vector3(view.basis.x.x, view.basis.x.y, -view.basis.x.z)
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
-	var by_rotation := {}  # the camera's forward per shape rotation
-	for object in placed:
-		var p: Vector3 = object.node.position
-		var relative := Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE - eye
-		var limit: int = object.unk * 2
-		if not by_rotation.has(object.rotation):
-			by_rotation[object.rotation] = (Basis(Vector3.UP, -TAU * float(object.rotation) / 1024.0) * forward * 4096.0).floor()
-		var in_object: Vector3 = by_rotation[object.rotation]
-		var sector := -1
-		if (in_object.y <= 0.0 or relative.y >= 0.0) and (limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))):
-			sector = _view_sector(in_object)
-		var mask := 0xFFFFFFFF if sector < 0 else 0x80000000 >> sector
-		for group in object.groups:
-			group[1].visible = (group[0] & mask) != 0
-		if sector != object.sector and object.node.mesh != null:
-			object.sector = sector
-			var node: MeshInstance3D = object.node
-			for i in node.mesh.get_surface_count():
-				node.set_surface_override_material(i, _meshes.sector_material(node.mesh.surface_get_material(i), sector))
+	# per rotation, the camera's forward in the shape's frame gives the sector;
+	# a turn about the vertical keeps its y, so the look is the same for all
+	var look := Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP
+	for r in _rotations.size():
+		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()), look)
+	var far_down := _far[Look.DOWN]
+	var far_up := _far[Look.UP]
+	for i in _positions.size():
+		var relative := _positions[i] - eye
+		var limit := _limits[i]
+		var outside := limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))
+		if int(outside) != far_down[i]:
+			_move(i, Look.DOWN, outside)
+		var above := relative.y >= 0.0
+		if int(outside and above) != far_up[i]:
+			_move(i, Look.UP, outside and above)
+	_batches.show_look(look)
+	_batches.flush()
+
+
+func _move(index: int, look: int, far: bool) -> void:
+	_far[look][index] = int(far)
+	_unbatch(index, look)
+	if placed[index].shown:
+		_batch(index, look)
 
 
 ## vector_op_unk2: the 0-31 sector of a view direction.
@@ -334,22 +465,32 @@ func build_labels() -> void:
 			_parent.add_child(label)
 
 
-## frame.c draws element 212 + type where track_setup placed a sign.
+## frame.c draws element 212 + type where track_setup placed a sign, without
+## its lines or view sectors.
 func build_signs(signs: Array[Dictionary]) -> void:
 	for sign_data in signs:
 		var shape_name: String = TrackObjects.TABLE[212 + sign_data.type][0]
-		var node := MeshInstance3D.new()
-		node.mesh = _meshes.get_mesh(shape_name, 0)
-		node.position = Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
-		node.rotation.y = -TAU * float(sign_data.rotation) / 1024.0
-		_parent.add_child(node)
-		ViewRegistry.put_on_layer(node, ViewRegistry.LAYER_TRACK)
-		_sign_nodes.append(node)
+		var p := Vector3(sign_data.pos.x, sign_data.pos.y, -sign_data.pos.z) * ShapeMesh.SCALE
+		_sign_places.append(Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(sign_data.rotation) / 1024.0, 0.0)), p))
 		_sign_shapes.append(shape_name)
+		_signs_standing.append(true)
+		_batch_sign(_sign_shapes.size() - 1, true)
+	_sign_batches.flush()
 
 
 func update_signs(signs_hit: Array[bool]) -> void:
-	for i in _sign_nodes.size():
-		if _sign_nodes[i].visible == signs_hit[i]:
-			_sign_nodes[i].visible = not signs_hit[i]
+	for i in _sign_shapes.size():
+		if _signs_standing[i] == signs_hit[i]:
+			_signs_standing[i] = not signs_hit[i]
+			_batch_sign(i, _signs_standing[i])
 			changes += 1
+	_sign_batches.flush()
+
+
+func _batch_sign(index: int, standing: bool) -> void:
+	var floats := TrackBatches.floats_of(_sign_places[index])
+	for mesh: ArrayMesh in _meshes.surface_meshes(_sign_shapes[index], 0):
+		if standing:
+			_sign_batches.add([mesh], mesh, index, floats)
+		else:
+			_sign_batches.remove([mesh], index)

@@ -1,4 +1,4 @@
-Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/shader_warm_up.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras, and the HUD
 
@@ -45,6 +45,7 @@ These rules hold for every call:
 | `set_picture(original, image)` | `pictures` | [Sharper pictures](#sharper-pictures) |
 | `add_overlay(frame, node, order := 0)` | `race_frame` | [Adding nodes](#adding-nodes) |
 | `add_node(frame, node)` | `race_frame` | [Adding nodes](#adding-nodes) |
+| `warm_up(frame, node)` | `warm_up` | [Warming up shaders](#warming-up-shaders) |
 | `set_shading(stage)` | `drawing_shading` | [Shading the race's drawings](#shading-the-races-drawings) |
 | `add_shader_global(global_id, type, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `set_shader_global(global_id, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
@@ -106,10 +107,15 @@ switched off, the entry is built again from the game's own, with the other plugi
 | `own_sky() -> bool` | Return true to leave out the original's horizon and clouds |
 | `finish(root: Node3D, world_env: WorldEnvironment)` | Runs once the race's scene under `root` is built. Add lights here |
 
-The game's drawings are unshaded, so your lights reach only your own materials. To light the game's
-drawings, give them materials with `RaceLighting.each_mesh(root, fn)`. The meshes change while the
-race runs, so only `material_overlay` and `material_override` last. Both lose `TrackMesh`'s shader
-culling of sectors, one-sided faces, and z-bias children.
+The game's drawings are unshaded, so your lights reach only your own materials. To light the cars,
+the crash pieces, the start truck, and the clouds, give them materials with
+`RaceLighting.each_mesh(root, fn)`. The meshes change while the race runs, so only
+`material_overlay` and `material_override` last. Both replace the game's shader. On a track shape,
+such as a cloud, that drops `TrackMesh`'s culling of sectors, one-sided faces, and z-bias children.
+
+`each_mesh` doesn't reach the track. The game draws the track in batches, many drawings to a node.
+To change the track's colours, use a shading stage
+([Shading the race's drawings](#shading-the-races-drawings)).
 
 ### The car_view entry
 
@@ -399,6 +405,25 @@ Both calls are refused for a dictionary that is not a view's frame, and for a no
 has a parent. The view frees the nodes when it goes, and switch-off frees them too. A plugin may free
 them sooner itself.
 
+### Warming up shaders
+
+Godot's Compatibility renderer compiles a shader the first time a picture draws it. An effect that
+first shows in the middle of a race makes that picture late. `views.warm_up(frame, node)` does that
+compile while the race loads:
+
+1. In `race_scene`, build a node as the effect will draw. Use the same kind of node and the same
+   Shader resources. Godot compiles each Shader resource on its own, so a copy of the code compiles
+   again.
+2. Call `views.warm_up(scene, node)`. The view draws the node once, where no camera of the race sees
+   it, and then frees it.
+
+A Node3D goes in front of the warm-up's camera, on `LAYER_WARM_UP`. A CanvasItem goes in the
+warm-up's 2D picture, so a Control needs a size. A hidden node draws nothing. The kind of node
+matters: a MultiMesh or particles draw with another program than a single mesh.
+
+The call is refused as `add_node` is, for a node that is neither a Node3D nor a CanvasItem, and once
+the view has loaded. Only `race_scene` comes before that. `game/plugins/boost/` warms up its blur.
+
 ### The frame
 
 The frame is read-only. It has these keys:
@@ -427,7 +452,8 @@ The frame is read-only. It has these keys:
 | `steering_wheel` | The cockpit's wheel ([The steering wheel](#the-steering-wheel)) |
 | `moving` | The crash pieces and the start truck shown now, as Node3D |
 | `track_changes` | The number of times a sign has fallen or stood up again. It changes when the track's drawings change |
-| `track_drawings` | Every drawing of the track: terrain, fences, elements, and signs. Each read-only Dictionary has `node`, `shape_name`, `shape`, `paint`, `animated` (true when its drawing changes as it turns), and `sign` (the sign's index, or -1) |
+| `track_drawings` | Every drawing of the track: terrain, fences, elements, and signs. Each read-only Dictionary has `transform` (the drawing's Transform3D in the scene), `shape_name`, `shape`, `paint`, `animated` (true when its drawing changes as it turns), and `sign` (the sign's index, or -1) |
+| `signs_standing` | A read-only Array of bool: whether each sign stands now, indexed by a drawing's `sign` |
 | `animated_paint` | The paint that the animated elements show now, one of `TrackScenery.ANIMATED_PAINT` |
 | `palette` | The game's 256 colours (`SDMAIN.PVS`, chunk `!pal`) that the drawings use |
 | `entities`, `attachments` | Read-only copies of the race's entities and of each car's attachments, with their nodes ([simulation.md](simulation.md)). Empty without race plugins |
@@ -510,7 +536,7 @@ Each entry is a read-only Dictionary:
 
 | Key | Value |
 |---|---|
-| `node` | The drawing's MeshInstance3D, with its transform in the scene |
+| `transform` | The drawing's Transform3D in the scene |
 | `shape_name` | The shape's four-character name |
 | `paint` | The paint the drawing uses (0 for an animated one) |
 | `shape` | The `StuntsShape`, to build a mesh from its polygons |
@@ -520,7 +546,7 @@ Dictionary with `type`, `flags`, `materials` (one per paint job), and `indices` 
 
 A multi-tile element answers on each tile it covers. The array is empty for a tile without an element,
 and for an element that a plugin's model replaces. To draw over a road, build a mesh and add it with
-`views.add_node`, with the drawing's `node.transform`. `game/plugins/path_indicator/` does this.
+`views.add_node`, with the drawing's `transform`. `game/plugins/path_indicator/` does this.
 
 ### Pause and jump notifications
 
@@ -640,7 +666,8 @@ behind the car.
 
 ### Render layers
 
-Each kind of drawing is on its own render layer. The race's camera sees every layer.
+Each kind of drawing is on its own render layer. The race's camera sees every layer except
+`LAYER_WARM_UP`.
 
 | Layer | Drawings |
 |---|---|
@@ -648,6 +675,7 @@ Each kind of drawing is on its own render layer. The race's camera sees every la
 | `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
 | `ViewRegistry.LAYER_CAR` (3) | Car 0 with its wheels and lines. Car 1 is on layer 4 |
 | `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
+| `ViewRegistry.LAYER_WARM_UP` (19) | Copies of the cars and the plugins' [warm-up](#warming-up-shaders) nodes, drawn once as the race loads, so that Godot compiles their shaders then. A camera that draws the picture leaves this layer out |
 | `ViewRegistry.LAYER_DEPTH` (20) | No drawing. It marks a depth camera |
 
 ### Depth cameras

@@ -8,7 +8,7 @@ The game starts at the title when it gets only these flags:
 
 - `--data-dir`, `--sound`, and `--window`
 - `--settings` and `--plugins-dir`
-- `--record`, `--rpl`, `--rpl-play`, and `--input-script`
+- `--record`, `--rpl`, `--rpl-play`, `--input-script`, and `--remote-input`
 
 Any other flag starts a race at once, the direct race. The direct race reads no settings file and loads no plugins.
 
@@ -59,6 +59,7 @@ As a result, `tools/input.sh` and `tools/render_check.sh` never depend on the us
 | Flag | Meaning |
 |---|---|
 | `--input-script=FILE` | *Debug.* Keyboard and mouse input from a command file (`game/input_script.gd`). `tools/input.sh start`, `send`, and `stop` drive it. |
+| `--remote-input=FILE` | *Debug.* The same commands from FILE, in a launch that stays normal: the user's settings, plugins and game controllers work as without it. For driving a played session from outside, such as a handheld over SSH. |
 | `--rpl=FILE` | *Debug.* Opens that replay as Load Replay does. |
 | `--rpl-play` | *Debug.* With `--rpl`: plays the replay from its start at once. |
 
@@ -66,7 +67,7 @@ As a result, `tools/input.sh` and `tools/render_check.sh` never depend on the us
 
 The game keeps reading the file while it runs, so lines added later also run. After each line, the game writes the number of lines run so far to `FILE.ack`. `tools/input.sh` waits on that file. Each command, `log` text, and error goes to `FILE.log` at once.
 
-The file has one command per line, and `#` starts a comment. Times are milliseconds of frame time, which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Escape`, `Space`, `F1`, `A`, and `Shift`.
+The file has one command per line, and `#` starts a comment. Times are milliseconds of frame time, which `--fixed-fps` fixes. When `screen` or `changed` waits more than 60 seconds of real time, the game logs an error and quits with exit code 1. Key names are Godot's, for example `Up`, `Enter`, `Escape`, `Space`, `F1`, `A`, and `Shift`.
 
 | Command | Action |
 |---|---|
@@ -78,6 +79,8 @@ The file has one command per line, and `#` starts a comment. Times are milliseco
 | `click [left\|right] [X Y] [MS]` | Move to X Y (320x200 pixels), then press and release. The button is held MS milliseconds, default 100. |
 | `mouse_down [left\|right]`, `mouse_up [left\|right]` | Hold or release a button. |
 | `wait MS`, `frames N` | Let time pass. |
+| `screen ID` | Wait until ID waits for input with its picture drawn: `prod`, `titl`, `main_menu`, a screen id such as `options` (`Menus.screens`), or `race`, a race from the menus that takes Escape. |
+| `changed` | Wait until the window's picture differs from the last `shot`. |
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
 | `menu_shot FILE` | Save the menu screen as the original draws it, a 320x200 PNG with the pointer when it shows, after the next frame. `tools/editor_compare` uses it. |
 | `log TEXT` | Write TEXT to `FILE.log`. |
@@ -115,7 +118,7 @@ All of these flags are *debug*.
 | `--cloud-random=N` | Seeds the cloud placement, to see the same clouds again. |
 | `--record=FILE` | Writes the session's flags, the input changes per tick, the plugin actions' bits, and the events to FILE. See [Recording a session](#recording-a-session). |
 | `--replay=FILE` | Plays a `--record` file back. See [Recording a session](#recording-a-session). |
-| `--perf-log` | Prints the frame rate to the log once a second. Each line also gives the average frame time, the slowest frame's process time, the main window's rendering time on the CPU and the GPU, and the draw calls, objects, and primitives per frame in every viewport. Godot can't time the GPU on OpenGL ES, so there the line says so. The first line names the GPU and gives the window's size. |
+| `--perf-log` | Prints the frame rate to the log once a second. Each line also gives the average frame time, the slowest frame's process time, the main window's rendering time on the CPU and the GPU, the time spent running game code and the time spent drawing and waiting for the screen, and the draw calls, objects, and primitives per frame in every viewport. Godot can't time the GPU on OpenGL ES, so there the line says so. The first line names the GPU and gives the window's size. |
 
 ### Recording a session
 

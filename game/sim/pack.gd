@@ -1,7 +1,7 @@
 class_name Pack
 extends RefCounted
 ## Stunts packed files, multi-pass RLE / variable-length (docs/formats.md).
-## Ports file_decomp.
+## Ports file_decomp; NativePack runs the same in C++ when the library is there.
 
 
 ## A stated size above DOS's 640 KB, which the original could never allocate.
@@ -15,9 +15,27 @@ const MAX_WORK := MAX_SIZE * 2
 const MAX_SEQ_WORK := MAX_SIZE * 4
 
 
+static var _cache := UnpackCache.new()
+static var _native := ClassDB.class_exists("NativePack")
+
+
+## Empty on failure; each file's bytes unpack once a run.
+static func unpack(src: PackedByteArray) -> PackedByteArray:
+	if src.is_empty():
+		return src
+	return _cache.fetch([src], func() -> PackedByteArray: return unpack_uncached(src))
+
+
+## NativePack's unpack when the library has it, else unpack_gd.
+static func unpack_uncached(src: PackedByteArray) -> PackedByteArray:
+	if _native:
+		return ClassDB.class_call_static("NativePack", "unpack", src, MAX_SIZE, MAX_WORK, MAX_SEQ_WORK)
+	return unpack_gd(src)
+
+
 ## Empty on failure: every empty return below is input the original would read
 ## past the end of, which no valid file does.
-static func unpack(src: PackedByteArray) -> PackedByteArray:
+static func unpack_gd(src: PackedByteArray) -> PackedByteArray:
 	if src.is_empty():
 		return src
 	var passes := 1

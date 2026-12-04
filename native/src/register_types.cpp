@@ -3,6 +3,8 @@
 #include <godot_cpp/godot.hpp>
 
 #include "app_location.h"
+#include "native_bitmap.h"
+#include "native_pack.h"
 #include "native_sound.h"
 #include "native_track.h"
 #include "opl2.h"
@@ -17,6 +19,8 @@ static void initialize(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(NativeSoundPlayback);
 		GDREGISTER_CLASS(NativeSoundStream);
 		GDREGISTER_CLASS(NativeTrack);
+		GDREGISTER_CLASS(NativePack);
+		GDREGISTER_CLASS(NativeBitmap);
 	}
 }
 

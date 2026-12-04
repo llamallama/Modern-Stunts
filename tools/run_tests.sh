@@ -56,6 +56,7 @@ job core_names check_core_names.gd
 job frame_waits check_frame_waits.gd
 job bad_files test_bad_files.gd
 job attacks test_attacks.gd
+job pack test_pack.gd
 job aero test_aero.gd
 if [ ${#CORPUS[@]} -gt 0 ]; then
   job replay_corpus replay_corpus.gd COUNT=5 RPLS=/rpls.zip BINS=/oracles/BINs.zip

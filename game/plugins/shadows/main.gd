@@ -8,14 +8,16 @@ var _rig_script: GDScript
 var _casters_script: GDScript
 var _track_map_script: GDScript
 var _menu_script: GDScript
+var _probe_script: GDScript
+## The GPU's float texture test (float_probe.gd).
+var _probe: RefCounted
 ## The car menu's shadows (menu_shadow.gd), and that menu's plugin root.
 var _menu: RefCounted
 var _menu_root: Node
 ## The race's track triangles (track_casters.gd), built for seat 0's view.
 var _casters: RefCounted
-## Seat 0's map of the standing track (track_map.gd), and the pose it shows.
+## Seat 0's map of the standing track (track_map.gd).
 var _track_map: RefCounted
-var _map_pose := 0
 ## The frame's track_changes when the signs were last read.
 var _track_changes := 0
 ## Whether this plugin holds the shading stage.
@@ -38,8 +40,24 @@ func _plugin_loaded() -> void:
 	_casters_script = files.load_script("track_casters.gd")
 	_track_map_script = files.load_script("track_map.gd")
 	_menu_script = files.load_script("menu_shadow.gd")
+	_probe_script = files.load_script("float_probe.gd")
+	_probe = _probe_script.new(_floats_tested)
 	_add_globals()
 	_take_stage()
+
+
+func _plugin_unloading() -> void:
+	_probe.stop()
+
+
+## Off where the GPU rounds float textures, which bends every shadow.
+func _floats_tested(answer: int) -> void:
+	if answer == _probe_script.Answer.ROUNDED:
+		unavailable("the GPU rounds float textures to 16 bits")
+	elif answer == _probe_script.Answer.EXACT:
+		log_info("the GPU keeps float textures whole")
+	else:
+		log_warning("the float texture test read nothing back")
 
 
 func _race_frame(frame: Dictionary) -> void:
@@ -74,18 +92,15 @@ func _draw(frame: Dictionary) -> void:
 		views.set_shader_global(_stage.POSE, float(frame["animated_paint"]))
 	if seat == 0 and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
-		_casters.update_signs()
-		_track_map.draw(_casters.standing, _map_pose)
-	if seat == 0 and _track_map.animated and frame["animated_paint"] != _map_pose:
-		_map_pose = frame["animated_paint"]
-		_track_map.draw(_casters.standing, _map_pose)
+		_casters.update_signs(frame["signs_standing"])
+		_track_map.draw(_casters.standing)
 	_rigs[seat].update(frame)
 
 
 ## The track's triangles for this race, handed to the stage's globals; false
 ## when the view refused the track map.
 func _build_casters(frame: Dictionary) -> bool:
-	_casters = _casters_script.new(frame["track_drawings"], _stage.sun_axes(), _stage.ROW)
+	_casters = _casters_script.new(frame["track_drawings"], frame["signs_standing"], _stage.sun_axes(), _stage.ROW)
 	_track_changes = frame["track_changes"]
 	var values := {
 		_stage.TRIANGLES: _casters.triangles, _stage.CELLS: _casters.cells,
@@ -98,8 +113,7 @@ func _build_casters(frame: Dictionary) -> bool:
 	if not _track_map.placed:
 		_track_map = null
 		return false
-	_map_pose = frame["animated_paint"]
-	_track_map.draw(_casters.standing, _map_pose)
+	_track_map.draw(_casters.standing)
 	values[_stage.TRACK_MAP] = _track_map.texture
 	values[_stage.TRACK_MAP_PLACE] = _track_map.place
 	values[_stage.TRACK_MAP_SIZE] = _track_map.size
@@ -157,9 +171,12 @@ func _build_table(palette: PackedColorArray) -> void:
 			var factor: float = lerpf(_stage.SHADE, 1.0, float(level) / (levels - 1))
 			var target: Vector3 = _stage.lab(Vector3(colour.r, colour.g, colour.b) * factor)
 			var best := 0
+			var best_distance := shades[0].distance_squared_to(target)
 			for i in shades.size():
-				if shades[i].distance_squared_to(target) < shades[best].distance_squared_to(target):
+				var distance := shades[i].distance_squared_to(target)
+				if distance < best_distance:
 					best = i
+					best_distance = distance
 			image.set_pixel(cell.x, cell.y + 512 * level, Color(best / 255.0, 0.0, 0.0))
 	_table.set_image(image)
 	var colours := Image.create(palette.size(), 1, false, Image.FORMAT_RGBAF)

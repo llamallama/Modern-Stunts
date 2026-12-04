@@ -16,6 +16,9 @@ const LAYER_HIRES := 2
 const LAYER_SCENE_HIRES := 3
 ## How much sharper `hires` is than the picture, across and down.
 const HIRES := 2
+## NativeBitmap makes the rectangle and masked copies when the library is
+## there; else they go pixel by pixel here, or through Image.
+static var _native := ClassDB.class_exists("NativeBitmap")
 ## The sharper picture (not in the original; RGBA8, HIRES times the size),
 ## shown where `layer` is LAYER_HIRES; null until a shape with one is drawn.
 var hires: Image
@@ -49,6 +52,11 @@ func clear(color: int) -> void:
 func fill(x: int, y: int, w: int, h: int, color: int) -> void:
 	var r := Rect2i(x, y, w, h).intersection(clip)
 	var has_layer := not layer.is_empty()
+	if _native:
+		pixels = ClassDB.class_call_static("NativeBitmap", "fill", pixels, width, r, color)
+		if has_layer:
+			layer = ClassDB.class_call_static("NativeBitmap", "fill", layer, width, r, 0)
+		return
 	for py in range(r.position.y, r.end.y):
 		var row := py * width
 		for px in range(r.position.x, r.end.x):
@@ -156,17 +164,54 @@ func read_shape(shape: StuntsSprite, x: int, y: int) -> void:
 
 func _opaque(shape: StuntsSprite, x: int, y: int, keep: Rect2i) -> void:
 	var mark := _draw_hires(shape, x, y, keep, false)
+	var r := Rect2i(x, y, shape.width, shape.height).intersection(keep)
+	if not _native:
+		_opaque_pixels(shape, x, y, r, mark)
+		return
+	var from := Rect2i(r.position - Vector2i(x, y), r.size)
+	pixels = ClassDB.class_call_static("NativeBitmap", "copy", pixels, width, shape.pixels, shape.width, from, r.position)
+	if not layer.is_empty():
+		layer = ClassDB.class_call_static("NativeBitmap", "fill", layer, width, r, mark)
+
+
+## The shape's part in `r` (inside the picture) copied pixel by pixel.
+func _opaque_pixels(shape: StuntsSprite, x: int, y: int, r: Rect2i, mark: int) -> void:
 	var has_layer := not layer.is_empty()
-	for py in shape.height:
-		var ty := y + py
-		if ty < keep.position.y or ty >= keep.end.y:
-			continue
-		for px in shape.width:
-			var tx := x + px
-			if tx >= keep.position.x and tx < keep.end.x:
-				pixels[ty * width + tx] = shape.pixels[py * shape.width + px]
+	for ty in range(r.position.y, r.end.y):
+		for tx in range(r.position.x, r.end.x):
+			pixels[ty * width + tx] = shape.pixels[(ty - y) * shape.width + tx - x]
+			if has_layer:
+				layer[ty * width + tx] = mark
+
+
+static func _block(size: Vector2i, value: int) -> PackedByteArray:
+	var bytes := PackedByteArray()
+	bytes.resize(size.x * size.y)
+	bytes.fill(value)
+	return bytes
+
+
+## `src` (R8) copied in at `to` where `mask` (LA8, same size) is opaque, kept
+## to the picture; there the 3D layer is covered.
+func put_masked(src: Image, mask: Image, to: Vector2i) -> void:
+	var bytes := src.get_data()
+	var shown := mask.get_data()
+	var w := src.get_width()
+	var has_layer := not layer.is_empty()
+	if _native:
+		pixels = ClassDB.class_call_static("NativeBitmap", "copy_masked", pixels, width, bytes, w, shown, to)
+		if has_layer:
+			var zeros := _block(src.get_size(), 0)
+			layer = ClassDB.class_call_static("NativeBitmap", "copy_masked", layer, width, zeros, w, shown, to)
+		return
+	var r := Rect2i(to, src.get_size()).intersection(Rect2i(0, 0, width, height))
+	for ty in range(r.position.y, r.end.y):
+		for tx in range(r.position.x, r.end.x):
+			var i := (ty - to.y) * w + tx - to.x
+			if shown[i * 2 + 1] != 0:
+				pixels[ty * width + tx] = bytes[i]
 				if has_layer:
-					layer[ty * width + tx] = mark
+					layer[ty * width + tx] = 0
 
 
 ## sub_34526: the shape at its own position, 0xFF transparent (incnums maps
@@ -246,17 +291,73 @@ const _DISSOLVE_STEP := [3, 1, 4, 2]
 
 ## sprite_1_unk3(src, pass): pass 0-3 of sprite_blit_to_video's dissolve,
 ## every 12th row in _DISSOLVE_ROWS order, a quarter of each row from `src`.
+## Both pictures have the same size.
 func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
-	var layers := not (layer.is_empty() and src.layer.is_empty())
-	if layers and layer.is_empty():
+	var mask := _dissolve_mask(width, height, pass_index, Vector2i.ONE)
+	pixels = _copy_masked(pixels, src.pixels, mask)
+	if layer.is_empty() and src.layer.is_empty():
+		return
+	if layer.is_empty():
 		layer.resize(width * height)
-	var src_layer := not src.layer.is_empty()
+	var zeros := _block(Vector2i(width, height), 0)
+	if src.layer.is_empty():
+		layer = _copy_masked(layer, zeros, mask)
+		return
+	layer = _copy_masked(layer, src.layer, mask)
+	# hires is shown only where layer says so, so copying it at every passed
+	# pixel shows the same picture as copying it at the hires ones
+	var passed := _copy_masked(zeros, src.layer, mask)
+	if passed.has(LAYER_HIRES) or passed.has(LAYER_SCENE_HIRES):
+		ensure_hires()
+		_dissolve_hires(src.hires, pass_index)
+		hires_rev = next_rev()
+
+
+## `src` copied into `dst` where `mask` (LA8, a pixel for each byte) is opaque.
+func _copy_masked(dst: PackedByteArray, src: PackedByteArray, mask: Image) -> PackedByteArray:
+	var w := mask.get_width()
+	if _native:
+		return ClassDB.class_call_static("NativeBitmap", "copy_masked", dst, w, src, w, mask.get_data(), Vector2i.ZERO)
+	var h := mask.get_height()
+	var image := Image.create_from_data(w, h, false, Image.FORMAT_R8, dst)
+	image.blit_rect_mask(Image.create_from_data(w, h, false, Image.FORMAT_R8, src), mask, Rect2i(0, 0, w, h), Vector2i.ZERO)
+	return image.get_data()
+
+
+## The pass's pixels of `src` (as big as `hires`) copied into `hires`: its
+## RGBA8 bytes, under a mask four bytes wide a pixel.
+func _dissolve_hires(src: Image, pass_index: int) -> void:
+	var bytes := _dissolve_mask(width, height, pass_index, Vector2i(HIRES * 4, HIRES))
+	var data := _copy_masked(hires.get_data(), src.get_data(), bytes)
+	hires.set_data(hires.get_width(), hires.get_height(), false, Image.FORMAT_RGBA8, data)
+
+
+static var _dissolve_masks := {}
+
+
+## The pixels a dissolve pass copies, opaque in an LA8 image `scale` times
+## the w by h picture's size.
+static func _dissolve_mask(w: int, h: int, pass_index: int, scale: Vector2i) -> Image:
+	var key := [w, h, pass_index, scale]
+	if not _dissolve_masks.has(key):
+		var bytes := _block(Vector2i(w * 2, h), 0)
+		for at in _dissolve_points(w, h, pass_index):
+			bytes[(at.y * w + at.x) * 2 + 1] = 0xFF
+		var image := Image.create_from_data(w, h, false, Image.FORMAT_LA8, bytes)
+		image.resize(w * scale.x, h * scale.y, Image.INTERPOLATE_NEAREST)
+		_dissolve_masks[key] = image
+	return _dissolve_masks[key]
+
+
+## The points sprite_1_unk3's pass visits, in a w by h picture.
+static func _dissolve_points(w: int, h: int, pass_index: int) -> Array[Vector2i]:
+	var points: Array[Vector2i] = []
 	var start := pass_index
 	for e in range(11, -1, -1):
 		var y: int = _DISSOLVE_ROWS[e]
 		var row_phase := start
-		while y < src.height:
-			var left := src.width
+		while y < h:
+			var left := w
 			var x := 0
 			var b := row_phase
 			while true:
@@ -266,14 +367,7 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 				if left <= 0:
 					break
 				x += skip
-				pixels[y * width + x] = src.pixels[y * src.width + x]
-				if layers:
-					var v := src.layer[y * src.width + x] if src_layer else 0
-					layer[y * width + x] = v
-					if v == LAYER_HIRES or v == LAYER_SCENE_HIRES:
-						ensure_hires()
-						hires.blit_rect(src.hires, Rect2i(x * HIRES, y * HIRES, HIRES, HIRES), Vector2i(x, y) * HIRES)
-						hires_rev = next_rev()
+				points.append(Vector2i(x, y))
 				var step: int = _DISSOLVE_STEP[b]
 				x += step
 				left -= step
@@ -281,6 +375,7 @@ func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
 			row_phase += 1
 			y += 12
 		start += 1
+	return points
 
 
 ## font_draw_text: set bits in `fg`, the rest left alone; with `bg`,

@@ -24,8 +24,7 @@ static func take(race: Race) -> StateCopy:
 		c._objects.append([o, _vars(o)])
 	if race.map != null:
 		var at: int = BtoData.SYMBOLS[VM_FROM]
-		race.map.vm.sync()
-		c._vm_bytes = race.map.vm.mem.slice(at, BtoData.SYMBOLS[VM_TO] + 1)
+		c._vm_bytes = race.map.vm.read_bytes(at, BtoData.SYMBOLS[VM_TO] + 1 - at)
 	return c
 
 

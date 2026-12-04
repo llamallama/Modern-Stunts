@@ -111,6 +111,7 @@ func run(config: Dictionary) -> void:
 	_td15 = track.terrain.duplicate()
 	_td15.append(track.tail)
 	_vm = BtoVm.new()
+	_vm.attach_native()
 	_track_setup()  # run_tracks_menu's, before the editor
 	if not _load_resources():
 		return

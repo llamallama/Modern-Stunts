@@ -83,7 +83,7 @@ static func _track_box(shadow_map: GDScript, drawings: Array) -> PackedVector3Ar
 	var top := 0.0
 	var corners := PackedVector3Array()
 	for drawing: Dictionary in drawings:
-		shadow_map.box_corners(drawing["node"], corners)
+		shadow_map.drawing_corners(drawing, corners)
 	for p in corners:
 		top = maxf(top, p.y)
 	var width := Track.SIZE * TrackView.TILE

@@ -46,7 +46,7 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
-The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, and the track probe.
+The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, the unpacker for packed game files, and `NativeBitmap`'s rectangle copies for menu and dashboard pictures.
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
 
@@ -111,6 +111,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `frame_waits` | `check_frame_waits.gd` | Frame waits outside `NextFrame.of`. |
 | `bad_files` | `test_bad_files.gd` | Damaged files. |
 | `attacks` | `test_attacks.gd` | Hostile files. |
+| `pack` | `test_pack.gd` | The C++ unpacker against the GDScript one. |
 | `aero` | `test_aero.gd` | The cars' aero tables. |
 | `replay_corpus` | `replay_corpus.gd`, `COUNT=5` | The first 5 corpus replays. |
 
@@ -262,6 +263,8 @@ It splits the pictures into four shards per job. Each ffmpeg decodes one picture
 This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`, and the script deletes it first.
 
 One window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--fixed-fps 20`. At each step, the script saves the window's real picture. That is the viewport's texture, not the menu's own pixels.
+
+No step waits a set time. Each waits with the input script's `screen` command until the next screen waits for input, or with `changed` until the picture changes. A wait that passes 60 seconds of real time quits the game with exit code 1, and the check fails.
 
 The steps:
 
@@ -702,6 +705,12 @@ This test compares CarSim's wheel move and object hits with the original's `upda
 | `SPEED` | 60 | With `ELEMENTS` or `TERRAIN`: the speed in mph. |
 | `TERRAIN_ITEMS` | `0,4,5` | With `TERRAIN`: the items to put on the terrain. |
 
+### game/tools/test_pack.gd
+
+This test unpacks the same inputs with `NativePack` and with `Pack.unpack_gd`, and both must give the same bytes. The inputs are every file in the game folder, truncated copies of the packed ones, random bytes, and the hostile inputs of `HostileFiles`. It also checks that the unpack caches give the same bytes as a fresh unpack, even after a caller writes to its input or to a result.
+
+It fails when the native library has no `NativePack`. It needs the game folder in `STUNTS_DIR` and reads no other environment variables.
+
 ### game/tools/test_plugins.gd
 
 This test checks the plugin API through a test plugin: each call, its refusals, and switching the plugin off. Once the plugin is off, nothing in the host, the registries, or the game may still hold its id or its object. The test also switches each example in `docs/plugin_examples/` on and off.
@@ -731,4 +740,4 @@ This test checks BtoVm itself:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VM` | Not set | `native`: runs the instruction and jump checks in the C++ interpreter. It also compares its maths helpers with those of BtoVm, and compares track probes through BtoVm and NativeTrack. |
+| `VM` | Not set | `native`: runs the instruction and jump checks in the C++ interpreter. It also compares its maths helpers with those of BtoVm. It runs the track routines through BtoVm and through NativeTrack and compares their results and memory. |

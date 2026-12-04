@@ -10,13 +10,16 @@ const SCOPE_BOTH := "both"
 const SCOPE_RACE := "race"
 const SCOPE_MENUS := "menus"
 const SCOPES := [SCOPE_BOTH, SCOPE_RACE, SCOPE_MENUS]
-## Render layers (1 to 20) of the race's drawings; cameras see them all, and
-## plugin nodes stay on layer 1.
+## Render layers (1 to 20) of the race's drawings; cameras see them all but
+## LAYER_WARM_UP, and plugin nodes stay on layer 1.
 const LAYER_TRACK := 2
 ## Car 0's drawing with its wheels and lines; car 1 is on the next layer.
 const LAYER_CAR := 3
 ## Crash pieces and the start truck.
 const LAYER_MOVING := 5
+## Car copies and plugins' samples that a race view draws once as it loads
+## (ShaderWarmUp).
+const LAYER_WARM_UP := 19
 ## The view number (STAGE_SEAT) the car menu's car takes the shading stage
 ## with; a race's views are 0 and 1 (TrackView.seat).
 const MENU_VIEW := 2

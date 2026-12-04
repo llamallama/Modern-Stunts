@@ -17,16 +17,17 @@ var grid := Vector4.ZERO
 var grid_size := Vector2.ZERO
 ## 12 floats a triangle, as the triangles texture holds them (_add_polygon).
 var _data := PackedFloat32Array()
-## Sign index + 1 -> its node; slot 0 is every drawing that is no sign.
-var _sign_nodes := {}
+## The frame's signs_standing; sign slot = sign index + 1, slot 0 no sign.
+var _signs_standing: Array = []
 ## Texels per texture row (stage.gd ROW).
 var _row := 1
 
 
-## From the frame's track_drawings; `axes` x and y cross the rays, z points
-## at the sun.
-func _init(drawings: Array, axes: Basis, row: int) -> void:
+## From the frame's track_drawings and signs_standing; `axes` x and y cross
+## the rays, z points at the sun.
+func _init(drawings: Array, signs_standing: Array, axes: Basis, row: int) -> void:
 	_row = row
+	_signs_standing = signs_standing
 	var boxes: Array[Rect2] = []
 	var poses := []
 	for paint: int in TrackScenery.ANIMATED_PAINT:
@@ -34,12 +35,10 @@ func _init(drawings: Array, axes: Basis, row: int) -> void:
 			poses.append(paint)
 	for drawing: Dictionary in drawings:
 		var slot: int = drawing["sign"] + 1
-		if slot > 0:
-			_sign_nodes[slot] = drawing["node"]
 		var shape: StuntsShape = drawing["shape"]
 		if shape == null:
 			continue
-		var at: Transform3D = (drawing["node"] as Node3D).global_transform
+		var at: Transform3D = drawing["transform"]
 		# an animated element casts each pose, tagged with its paint + 1
 		for paint: int in poses if drawing["animated"] else [drawing["paint"]]:
 			var tag: int = paint + 1 if drawing["animated"] else 0
@@ -84,8 +83,8 @@ static func _add_polygon(shape: StuntsShape, prim: Dictionary, at: Transform3D, 
 		boxes.append(Rect2(low, high - low))
 
 
-## Every triangle listed in each cell its box touches; per cell its first
-## list entry and its count.
+## Lists each triangle with its plane in every cell its box touches, and per
+## cell its first entry and count; the shader tests depth before the triangle.
 func _build_grid(boxes: Array[Rect2]) -> void:
 	var bounds := Rect2()
 	for i in boxes.size():
@@ -107,12 +106,16 @@ func _build_grid(boxes: Array[Rect2]) -> void:
 				counts[y * columns + x] += 1
 	var starts := PackedInt32Array()
 	starts.resize(counts.size())
+	var cell_data := PackedFloat32Array()
+	cell_data.resize(counts.size() * 2)
 	var total := 0
 	for i in counts.size():
 		starts[i] = total
+		cell_data[i * 2] = total
+		cell_data[i * 2 + 1] = counts[i]
 		total += counts[i]
 	var list := PackedFloat32Array()
-	list.resize(total)
+	list.resize(total * 4)
 	var filled := PackedInt32Array()
 	filled.resize(counts.size())
 	for t in spans.size():
@@ -120,25 +123,23 @@ func _build_grid(boxes: Array[Rect2]) -> void:
 		for y in range(span.position.y, span.end.y + 1):
 			for x in range(span.position.x, span.end.x + 1):
 				var cell := y * columns + x
-				list[starts[cell] + filled[cell]] = t
+				var entry := (starts[cell] + filled[cell]) * 4
+				list[entry] = t
+				list[entry + 1] = _data[t * 12 + 8]
+				list[entry + 2] = _data[t * 12 + 9]
+				list[entry + 3] = _data[t * 12 + 10]
 				filled[cell] += 1
-	var cell_data := PackedFloat32Array()
-	cell_data.resize(counts.size() * 2)
-	for i in counts.size():
-		cell_data[i * 2] = starts[i]
-		cell_data[i * 2 + 1] = counts[i]
 	cells = _texture(cell_data, 2, Image.FORMAT_RGF)
-	refs = _texture(list, 1, Image.FORMAT_RF)
+	refs = _texture(list, 4, Image.FORMAT_RGBAF)
 
 
-## Slot 0 always stands; each sign's slot stands while its node shows.
+## Slot 0 always stands; each sign's slot as signs_standing says.
 func _build_signs() -> void:
-	var standing := PackedFloat32Array()
-	standing.resize(_sign_nodes.size() + 1)
-	standing[0] = 1.0
-	for slot: int in _sign_nodes:
-		standing[slot] = 1.0 if (_sign_nodes[slot] as Node3D).visible else 0.0
-	var image := Image.create_from_data(standing.size(), 1, false, Image.FORMAT_RF, standing.to_byte_array())
+	var slots := PackedFloat32Array()
+	slots.resize(_signs_standing.size() + 1)
+	for slot in slots.size():
+		slots[slot] = 1.0 if standing(slot) else 0.0
+	var image := Image.create_from_data(slots.size(), 1, false, Image.FORMAT_RF, slots.to_byte_array())
 	if signs == null:
 		signs = ImageTexture.create_from_image(image)
 	else:
@@ -146,7 +147,8 @@ func _build_signs() -> void:
 
 
 ## Called when the frame's track_changes moves: a sign fell or stood up.
-func update_signs() -> void:
+func update_signs(signs_standing: Array) -> void:
+	_signs_standing = signs_standing
 	_build_signs()
 
 
@@ -154,11 +156,17 @@ func triangle_count() -> int:
 	return _data.size() / 12
 
 
-## Corner `k` of triangle `t` as (x, y, depth towards the sun).
-func corner(t: int, k: int) -> Vector3:
-	var x := _data[t * 12 + k * 2]
-	var y := _data[t * 12 + k * 2 + 1]
-	return Vector3(x, y, _data[t * 12 + 8] * x + _data[t * 12 + 9] * y + _data[t * 12 + 10])
+## Every triangle's three corners in turn, as (x, y, depth towards the sun).
+func corners() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(triangle_count() * 3)
+	for t in triangle_count():
+		var at := t * 12
+		for k in 3:
+			var x := _data[at + k * 2]
+			var y := _data[at + k * 2 + 1]
+			out[t * 3 + k] = Vector3(x, y, _data[at + 8] * x + _data[at + 9] * y + _data[at + 10])
+	return out
 
 
 ## Triangle `t`'s sign slot and pose tag (_init).
@@ -168,7 +176,7 @@ func slot_tag(t: int) -> Vector2i:
 
 ## Whether sign slot `slot`'s triangles stand now; slot 0 always does.
 func standing(slot: int) -> bool:
-	return slot == 0 or (_sign_nodes[slot] as Node3D).visible
+	return slot == 0 or bool(_signs_standing[slot - 1])
 
 
 ## `values` in rows of `_row` texels of `channels` floats each.

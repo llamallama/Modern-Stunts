@@ -72,6 +72,10 @@ var mouse_buttons := 0
 var kbjoyflags := 0
 var _mouse_old := Vector3i(-1, -1, 0)
 var _input_framecount := 0
+## The process frame of the last input_checking: the screen waits for input.
+var polled_frame := -1
+## blit_to_video's dissolve is under way: the picture is not all drawn.
+var dissolving := false
 var _input_framecount2 := 0
 var _input_framecounter := 0
 var _mousebut_code := 0
@@ -330,6 +334,7 @@ func kb_flags() -> int:
 ## input_checking(delta): the next key; the mouse shows its pointer until 500
 ## ticks idle; left gives Space, right Enter, every 20 ticks while held.
 func input_checking(delta: int) -> int:
+	polled_frame = Engine.get_process_frames()
 	_input_framecount += delta
 	if _input_framecount > 20000:
 		_input_framecount -= 10000
@@ -429,13 +434,16 @@ func blit_to_video(wnd: Bitmap8, mode: int) -> int:
 	if mode == -2:
 		video.copy_from(wnd)
 		return 0
+	dissolving = true
 	for i in 4:
 		var key := input_checking(timer_get_delta())
 		if key != 0:
 			video.copy_from(wnd)
+			dissolving = false
 			return key
 		video.dissolve_pass(wnd, i)
 		await frame()
+	dissolving = false
 	return 0
 
 

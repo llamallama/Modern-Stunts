@@ -7,6 +7,9 @@ const MATRIX_B := 0xE020
 const MATRIX_OUT := 0xE040
 const VEC_IN := 0xE060
 const VEC_OUT := 0xE070
+## _track_routines' tracks. DEFAULT.TRK comes last because the other routines
+## run on it after track_setup.
+const TRACKS := ["ACHTER.TRK", "B2.TRK", "BURP.TRK", "DARE.TRK", "DEFAULT.TRK"]
 
 var _vm := BtoVm.new()
 var _fail := 0
@@ -21,7 +24,7 @@ func _init() -> void:
 		_instructions()
 		_jumps()
 		_native_helpers(shim.native)
-		_track_probe()
+		_track_routines()
 		_expect("native set_program of the shim's runs", shim.refused, "")
 	else:
 		_opcode_numbers()
@@ -511,19 +514,33 @@ func _native_helpers(native: Object) -> void:
 			_expect("%s %s" % [name, str(w)], [native.reg(0), native.reg(2), native.reg(4)], [gd.regs[0], gd.regs[2], gd.regs[4]])
 
 
-## build_track_object through BtoVm and through NativeTrack, on one track and
-## a grid of wheel moves: the same results, and the same memory afterwards.
-func _track_probe() -> void:
+## Runs BtoVm.NATIVE_ROUTINES in GDScript and in NativeTrack, track_setup on
+## TRACKS and the rest on DEFAULT.TRK, and expects the same results and memory.
+func _track_routines() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
-	var track := Track.load_file(dir + "DEFAULT.TRK")
 	var pre := ResFile.load_file(dir + "GAME.PRE")
-	_expect("DEFAULT.TRK and GAME.PRE load", track != null and pre != null, true)
-	if track == null or pre == null:
+	_expect("GAME.PRE loads", pre != null, true)
+	if pre == null:
 		return
-	var with_native := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]).vm
-	var gd_only := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"]).vm
-	gd_only.native_track = null
-	_expect("NativeTrack attached", with_native.native_track != null, true)
+	var with_native: BtoVm
+	var gd_only: BtoVm
+	for name in TRACKS:
+		var track := Track.load_file(dir + name)
+		_expect(name + " loads", track != null, true)
+		if track == null:
+			return
+		var native_map := TrackMap.create(track, pre.chunks["wall"], pre.chunks["plan"])
+		with_native = native_map.vm
+		_expect("NativeTrack attached", with_native.native_track != null, true)
+		# the reference, TrackMap.create's steps on a BtoVm without NativeTrack
+		gd_only = BtoVm.new()
+		gd_only.planes = native_map.planes
+		gd_only.load_planes(pre.chunks["plan"])
+		gd_only.load_track(native_map.items, native_map.terrain, native_map.walls)
+		_expect(name + " track_setup", native_map.setup_error, gd_only.track_setup())
+		gd_only.set_byte("state.game_inputmode", 1)
+		with_native.sync()
+		_expect(name + " memory after track_setup", with_native.mem == gd_only.mem, true)
 	var spacing := 1531
 	for x in range(0, Track.SIZE * 1024, spacing):
 		for z in range(0, Track.SIZE * 1024, spacing):
@@ -531,5 +548,18 @@ func _track_probe() -> void:
 				var pos := Vector3i(x, y, z)
 				var prev := pos - Vector3i(13, -5, 29)
 				_expect("probe %s" % str(pos), with_native.probe_track_object(pos, prev), gd_only.probe_track_object(pos, prev))
+			var piece := (x + z) % maxi(1, gd_only.get_var("track_pieces_counter"))
+			_expect("detect_penalty %d %d" % [x, z], with_native.detect_penalty(x, z, piece), gd_only.detect_penalty(x, z, piece))
+	for col in Track.SIZE:
+		for row in Track.SIZE:
+			_expect("auxiliary_objects %d %d" % [col, row], with_native.auxiliary_objects(col, row), gd_only.auxiliary_objects(col, row))
+	for piece in gd_only.get_var("track_pieces_counter"):
+		_expect("guide_points %d" % piece, with_native.guide_points(piece), gd_only.guide_points(piece))
+	for index in 8:
+		for step in 4:
+			_expect("opponent_point %d %d" % [index, step], with_native.opponent_point(index, step), gd_only.opponent_point(index, step))
+	for terrain in 18:
+		for element in 256:
+			_expect("subst_hillroad_track %d %d" % [terrain, element], with_native.substitute_hill_road(terrain, element), gd_only.substitute_hill_road(terrain, element))
 	with_native.sync()
-	_expect("memory after the probes", with_native.mem == gd_only.mem, true)
+	_expect("memory after the routines", with_native.mem == gd_only.mem, true)

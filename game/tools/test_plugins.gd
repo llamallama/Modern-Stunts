@@ -70,6 +70,21 @@ func _setting_changed(key: String, value: Variant) -> void:
 	heard.append([key, value])
 """
 
+## A plugin that calls unavailable; it depends on api_other, so that
+## plugin's switch-off unloads it.
+const GONE_ID := "api_gone"
+const GONE_CFG := """[plugin]
+id="api_gone"
+name="API gone"
+version="1.0"
+api=1
+entry="main.gd"
+depends=["api_other"]
+default_on=false
+"""
+const GONE_MAIN := """extends StuntsPlugin
+"""
+
 ## The plugins in docs/plugin_examples, one for each group and the menus.
 const EXAMPLE_IDS := ["race_tips", "race_counter", "gold_car", "helicopter", "crash_bell", "horn",
 	"nitro", "greeting"]
@@ -143,6 +158,7 @@ func _run() -> void:
 	await _check_basics(info)
 	await _check_after_off(info)
 	await _check_fail(info)
+	await _check_unavailable(info, _found(GONE_ID), _found(OTHER_ID))
 	await _check_settings(info, _found(OTHER_ID))
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
@@ -215,6 +231,10 @@ func _write_test_plugin() -> String:
 	DirAccess.make_dir_absolute(other)
 	FileAccess.open(other.path_join("plugin.cfg"), FileAccess.WRITE).store_string(OTHER_CFG)
 	FileAccess.open(other.path_join("main.gd"), FileAccess.WRITE).store_string(OTHER_MAIN)
+	var gone := base.path_join(GONE_ID)
+	DirAccess.make_dir_absolute(gone)
+	FileAccess.open(gone.path_join("plugin.cfg"), FileAccess.WRITE).store_string(GONE_CFG)
+	FileAccess.open(gone.path_join("main.gd"), FileAccess.WRITE).store_string(GONE_MAIN)
 	return base
 
 
@@ -292,6 +312,38 @@ func _check_fail(info: PluginInfo) -> void:
 	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
 		"fail: \"%s\", undo ran %s, left in %s" % [info.failed, undone == [true], left])
 	await _host.switch(info, false)
+
+
+## unavailable takes the plugin out as fail does, with no warning, and off the
+## Plugins page's list for the launch; after switch-off it warns.
+func _check_unavailable(info: PluginInfo, gone: PluginInfo, other: PluginInfo) -> void:
+	await _host.switch(other, true)
+	await _host.switch(gone, true)
+	var plugin := gone.plugin
+	var undone := []
+	plugin._record.add(func() -> void: undone.append(true))
+	plugin.race.add_entity_kind("api_gone.kind", {})
+	_warnings.take()
+	plugin.unavailable("a device test")
+	var left := _holders(gone.id, plugin)
+	var warned := _warnings.take().size()
+	_expect(gone.failed == "a device test" and gone.unavailable and undone == [true] and left.is_empty()
+		and warned == 0 and not gone in _host.listed() and gone in _host.found,
+		"unavailable: \"%s\", undo ran %s, left in %s, %d warnings" % [gone.failed, undone == [true], left, warned])
+	await _host.switch(other, false)
+	await _host.switch(other, true)
+	_expect(gone.unavailable and gone.plugin == null and not gone in _host.listed(),
+		"another plugin switched; the unavailable one stays unlisted and unloaded")
+	await _host.switch(gone, true)
+	_expect(gone.plugin == null and not gone in _host.listed(), "an unavailable plugin does not switch on again")
+	var why := _host._needs(GONE_ID, "which is not loading")
+	_expect(why == "needs plugin api_gone, which this device can't run", "its dependents' reason: %s" % why)
+	await _host.switch(other, false)
+	await _host.switch(info, true)
+	plugin = info.plugin
+	await _off(info)
+	plugin.unavailable("late")
+	_expect(not info.unavailable and _warnings.take().size() == 1, "unavailable after switch-off warns")
 
 
 ## settings: options and other settings, refusals with one warning each, the
@@ -505,6 +557,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	var other := other_info.plugin.views
 	var reg := _game.views
 	var view := TrackView.new()
+	view.warm_up = ShaderWarmUp.new(World3D.new())
+	view.add_child(view.warm_up)
 	var frame := {"root": PluginViews.new(view, _host, reg).root()}
 	var picture := PackedByteArray()
 	picture.resize(18)
@@ -520,18 +574,22 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	var node := Node3D.new()
 	var stray := Control.new()
 	var not_a_root := Node3D.new()
+	var warm_3d := MeshInstance3D.new()
+	var warm_2d := ColorRect.new()
+	var plain := Node.new()
 	_warnings.take()
 	var got := [views.set_view_entry("hud", wrap), views.set_view_entry("hud", wrap), reg._layers["hud"].size(),
 		views.add_camera("api_test.cam", {"place": model}), views.add_pass("api_test.pass", material, 0, "race"),
 		views.set_picture(picture, image), views.set_picture(picture, image), reg._pictures[hash(picture)].size(),
 		views.set_element_model(1, model), views.set_terrain_model(1, model),
 		views.add_overlay(frame, overlay, 2), overlay.get_parent() is Control, views.add_node(frame, node),
-		node.get_parent() == frame["root"],
+		node.get_parent() == frame["root"], views.warm_up(frame, warm_3d), warm_3d.get_parent() != null,
+		views.warm_up(frame, warm_2d),
 		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
 		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
 		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make)]
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
-		true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+		true, true, true, true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
 		views.add_pass("", material), other.add_pass("api_test.pass", material),
@@ -539,6 +597,7 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_picture(PackedByteArray([1, 2]), image), views.set_picture(picture, odd_image),
 		views.set_element_model(-1, model), views.set_terrain_model(999, model),
 		views.add_overlay({}, stray), views.add_overlay(frame, overlay), views.add_node({"root": not_a_root}, stray),
+		views.warm_up({}, stray), views.warm_up(frame, plain), views.warm_up(frame, warm_3d),
 		views.add_shader_global("", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
@@ -546,6 +605,10 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
+	var no_nodes: Array[Node3D] = []
+	view.warm_up.draw(no_nodes)
+	_expect(not views.warm_up(frame, stray) and _warnings.take().size() == 1,
+		"views.warm_up refuses once the view has drawn its warm-up")
 	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),
 		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
 		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
@@ -563,17 +626,19 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	await _off(info)
 	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
 		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
-		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place]
-	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}],
+		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place,
+		warm_3d.is_queued_for_deletion(), warm_2d.is_queued_for_deletion()]
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}, true, true],
 		"switch-off removes everything views added %s" % [got])
 	_warnings.take()
 	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),
-		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass")]
-	_expect(got == [false, false, false, false] and _warnings.take().size() == got.size(),
+		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass"), views.warm_up(frame, plain)]
+	_expect(got == [false, false, false, false, false] and _warnings.take().size() == got.size(),
 		"views after switch-off %s" % [got])
 	await _host.switch(other_info, false)
 	stray.free()
 	not_a_root.free()
+	plain.free()
 	view.free()
 
 
@@ -1155,7 +1220,7 @@ func _check_rumble_feel() -> void:
 
 
 ## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its
-## drawings, a bare tile has none.
+## drawings with their transforms, a bare tile has none; signs_standing.
 func _check_drawings() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
 	if not FileAccess.file_exists(dir.path_join("DEFAULT.TRK")):
@@ -1174,10 +1239,17 @@ func _check_drawings() -> void:
 			var id := scenery.item_at(col, row)
 			if id != 0 and id < TrackScenery.FILLER_MIN and not drawings.is_empty():
 				var first: Dictionary = drawings[0]
-				found += 1 if first["node"] is MeshInstance3D and data.shapes.has(first["shape_name"]) else 0
+				found += 1 if first["transform"] is Transform3D and data.shapes.has(first["shape_name"]) else 0
 			elif id == 0 and drawings.is_empty():
 				bare += 1
 	_expect(found > 0 and bare > 0, "tile_drawings: %d element tiles, %d bare" % [found, bare])
+	var signs: Array[Dictionary] = [{"type": 0, "pos": Vector3(15 * 1024, 0, 15 * 1024), "rotation": 0}]
+	scenery.build_signs(signs)
+	var before := scenery.signs_standing()
+	scenery.update_signs([true] as Array[bool])
+	var listed := scenery.drawings().filter(func(d: Dictionary) -> bool: return d["sign"] == 0)
+	_expect(before == [true] and scenery.signs_standing() == [false] and scenery.changes == 1 and listed.size() == 1 and listed[0]["transform"] is Transform3D,
+		"signs_standing: %s, then %s after a hit, %d changes" % [before, scenery.signs_standing(), scenery.changes])
 	parent.free()
 
 

@@ -26,9 +26,10 @@ inline godot::PackedByteArray get_memory(const BtoCore &core) {
 // BtoVm's constants by name (NativeProgram.layout); "" when taken, else why
 // not (a key missing or not an int, or a layout BtoVm never makes)
 inline godot::String set_layout(BtoCore &core, const godot::Dictionary &values) {
-	int64_t fields[8];
-	const char *keys[8] = {"end", "stack_top", "interrupt_gap", "far_target", "code_seg", "driver_seg", "heap_seg", "record"};
-	for (int i = 0; i < 8; i++) {
+	int64_t fields[10];
+	const char *keys[10] = {"end", "stack_top", "interrupt_gap", "far_target", "code_seg", "driver_seg", "heap_seg",
+		"record", "tcomp_offset", "far_segment"};
+	for (int i = 0; i < 10; i++) {
 		godot::Variant v = values.get(keys[i], godot::Variant());
 		if (v.get_type() != godot::Variant::INT) {
 			return godot::String(keys[i]) + " must be an int";
@@ -44,6 +45,8 @@ inline godot::String set_layout(BtoCore &core, const godot::Dictionary &values) 
 	layout.driver_seg = fields[5];
 	layout.heap_seg = fields[6];
 	layout.record = fields[7];
+	layout.tcomp_offset = fields[8];
+	layout.far_segment = fields[9];
 	std::string problem = BtoCore::layout_problem(layout);
 	if (!problem.empty()) {
 		return problem.c_str();

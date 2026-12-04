@@ -13,12 +13,13 @@ enum Op {
 	CALLNEAR, ROL, REPMOVSB,
 };
 
-// the natives the sound code calls (BtoVm._call), and the easy maths ones
+// the natives the sound code and track_setup call (BtoVm._call), and the easy
+// maths ones
 enum Native {
 	N_UNKNOWN, N_SIN, N_COS, N_POLAR_ANGLE, N_POLAR_RADIUS, N_LMUL, N_LDIV, N_ULDIV, N_COMPARE_DS_SS,
 	N_TIMER_REG, N_TIMER_REMOVE, N_NOTHING, N_REPLAY_UNK2, N_FATAL, N_TOUPPER, N_MAKE_FILENAME,
 	N_LOAD_BINARY, N_LOAD_DECOMP, N_LOCATE_FATAL, N_LOCATE_NOFATAL, N_MULTIPLY_AND_SCALE, N_TIMER_COPY,
-	N_TIMER_WAIT,
+	N_TIMER_WAIT, N_ALLOC_TCOMP,
 };
 
 const std::unordered_map<std::string, int> NATIVES = {
@@ -31,6 +32,7 @@ const std::unordered_map<std::string, int> NATIVES = {
 	{"audio_make_filename", N_MAKE_FILENAME}, {"file_load_binary_nofatal", N_LOAD_BINARY},
 	{"file_decomp_nofatal", N_LOAD_DECOMP}, {"locate_shape_fatal", N_LOCATE_FATAL},
 	{"locate_shape_nofatal", N_LOCATE_NOFATAL}, {"multiply_and_scale", N_MULTIPLY_AND_SCALE},
+	{"mmgr_alloc_resbytes", N_ALLOC_TCOMP},
 };
 
 inline int64_t mask_of(int bits) {
@@ -53,7 +55,8 @@ std::string BtoCore::layout_problem(const Layout &values) {
 		return "record must be " + std::to_string(RECORD);
 	}
 	// pcs, offsets and segments are 16 bits; the far pointer takes 4 bytes
-	for (int64_t v : {values.end, values.stack_top, values.code_seg, values.driver_seg, values.heap_seg}) {
+	for (int64_t v : {values.end, values.stack_top, values.code_seg, values.driver_seg, values.heap_seg,
+			values.tcomp_offset, values.far_segment}) {
 		if (v < 0 || v > 0xFFFF) {
 			return "an address or segment is outside 0..65535";
 		}
@@ -708,6 +711,10 @@ void BtoCore::call(const BtoOperand &target) {
 		}
 		case N_COMPARE_DS_SS:
 			regs[0] = 1;
+			break;
+		case N_ALLOC_TCOMP:
+			regs[0] = layout.tcomp_offset;
+			regs[2] = layout.far_segment;
 			break;
 		case N_TIMER_REG:
 			if (timer_callbacks.size() < 5) {

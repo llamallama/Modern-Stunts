@@ -436,9 +436,26 @@ func _blur_effect(seat: int, frame: Dictionary, strength: float) -> void:
 	material.set_shader_parameter("strength", strength)
 
 
+## The blur shows first in mid-race, so the race draws it once as it loads.
+func _race_scene(scene: Dictionary) -> void:
+	var sample := _quad()
+	if not views.warm_up(scene, sample):
+		sample.free()
+
+
 ## The blur's quad in `frame`'s 3D world, never culled; null when the view
 ## refuses it.
 func _new_quad(frame: Dictionary) -> MeshInstance3D:
+	var quad := _quad()
+	quad.visible = false
+	if not views.add_node(frame, quad):
+		quad.free()
+		return null
+	RenderingServer.instance_set_ignore_culling(quad.get_instance(), true)
+	return quad
+
+
+func _quad() -> MeshInstance3D:
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(2.0, 2.0)
 	var material := ShaderMaterial.new()
@@ -449,11 +466,6 @@ func _new_quad(frame: Dictionary) -> MeshInstance3D:
 	quad.mesh = mesh
 	quad.material_override = material
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	quad.visible = false
-	if not views.add_node(frame, quad):
-		quad.free()
-		return null
-	RenderingServer.instance_set_ignore_culling(quad.get_instance(), true)
 	return quad
 
 

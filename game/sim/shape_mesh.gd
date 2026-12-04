@@ -17,6 +17,11 @@ const H_STRETCH := "(%s / abs(PROJECTION_MATRIX[1][1]))" % [STRETCH]
 const WHEEL_SIDE := 0x393E / 16384.0
 const WHEEL_DIAGONAL := 0x2D41 / 16384.0
 const WHEEL_HUB := 0x2500 / 16384.0
+const WHEEL_POINTS := 16
+## Corners of a wheel quad's two triangles.
+const QUAD_CORNERS: Array[int] = [0, 1, 2, 0, 2, 3]
+## The engine's smallest surface box side (CMP_EPSILON).
+const BOUNDS_EPSILON := 0.00001
 ## HyperVision is per-pixel depth, so only decals and wheel parts get ranks,
 ## each nearer by RANK_EPSILON (about 17 FLT_EPSILON) of depth.
 const RANK_EPSILON := 2.0e-6
@@ -42,6 +47,11 @@ uniform sampler2D parent_tex : filter_nearest;
 uniform float project = 1.0;
 varying vec3 on_plane;
 varying flat float parent_row;
+// float c of entry k in its row, from the RGBA8 texel holding its bytes
+float parent_value(int k, int c, int row) {
+	uvec4 b = uvec4(round(texelFetch(parent_tex, ivec2(4 * k + c, row), 0) * 255.0));
+	return uintBitsToFloat(b.r | (b.g << 8u) | (b.b << 16u) | (b.a << 24u));
+}
 void vertex() {
 	vec3 cam = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
 	vec4 pp = CUSTOM0;
@@ -70,12 +80,13 @@ void fragment() {
 //SHADE_DEPTH
 	if (project > 0.5) {
 		int row = int(round(parent_row));
-		int count = int(texelFetch(parent_tex, ivec2(0, row), 0).x);
+		int count = int(parent_value(0, 0, row));
 		for (int i = 0; i < %s; i++) {
 			if (i >= count) {
 				break;
 			}
-			vec4 e = texelFetch(parent_tex, ivec2(i + 1, row), 0);
+			vec4 e = vec4(parent_value(i + 1, 0, row), parent_value(i + 1, 1, row),
+				parent_value(i + 1, 2, row), parent_value(i + 1, 3, row));
 			if (dot(e.xyz, on_plane) + e.w < -0.0002) {
 				discard;
 			}
@@ -171,6 +182,7 @@ void fragment() {
 var _data: StuntsData
 ## Plugins' colours of materials past the original's list (CarPaint).
 static var plugin_colors := {}
+static var _wheel_corners := _wheel_quad_corners()
 var _material := ShaderMaterial.new()
 var _decal_code: String
 var _blend_material := ShaderMaterial.new()
@@ -351,29 +363,47 @@ func wheel_facing(shape: StuntsShape, car: Transform3D, camera: Camera3D) -> int
 	return mask
 
 
+## The wheels seen from `facing`. An empty mesh is built with its colours;
+## later calls move its vertices only, so clear it for another shape or paint.
 func update_wheels(mesh: ArrayMesh, shape: StuntsShape, paint: int, facing: int) -> void:
+	var points := PackedVector3Array()
 	var verts := PackedVector3Array()
-	var colors := PackedColorArray()
-	var uvs := PackedVector2Array()
-	var wheel := 0
-	for prim_index in shape.prims.size():
-		var prim: Dictionary = shape.prims[prim_index]
+	var materials := PackedInt32Array()
+	for prim in shape.prims:
 		if prim.type != StuntsShape.PRIM_WHEEL:
 			continue
-		var materials: PackedByteArray = prim.materials
-		_add_wheel(shape, prim.indices, (materials[mini(paint, materials.size() - 1)] if materials.size() > 0 else 0), (facing >> wheel) & 1 == 1, verts, colors, uvs)
-		wheel += 1
-	mesh.clear_surfaces()
+		var own: PackedByteArray = prim.materials
+		materials.append(own[mini(paint, own.size() - 1)] if own.size() > 0 else 0)
+		var first := points.size()
+		_add_wheel_points(shape, prim.indices, (facing >> (materials.size() - 1)) & 1 == 1, points)
+		for corner in _wheel_corners:
+			verts.append(points[first + corner])
 	if verts.is_empty():
+		mesh.clear_surfaces()
 		return
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	# hires_draw_wheel: per-vertex depth, tread, rim, hub, the later winning ties
-	mesh.surface_set_material(0, _material)
+	if mesh.get_surface_count() == 0:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		_paint_wheels(materials, arrays)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		# hires_draw_wheel: per-vertex depth, tread, rim, hub, the later winning ties
+		mesh.surface_set_material(0, _material)
+	else:
+		# without normals the vertex stream holds only the positions
+		mesh.surface_update_vertex_region(0, 0, verts.to_byte_array())
+	mesh.custom_aabb = _bounds(points)
+
+
+## The box the engine gives a surface whose corners are `points` (each is
+## one), which a vertex update leaves as it was.
+static func _bounds(points: PackedVector3Array) -> AABB:
+	var low := points[0]
+	var high := points[0]
+	for v in points:
+		low = low.min(v)
+		high = high.max(v)
+	return AABB(low, (high - low).max(Vector3.ONE * BOUNDS_EPSILON))
 
 
 func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
@@ -497,14 +527,7 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 	_add_surface(mesh, blend_verts, blend_colors, blend_uvs, _blend_material)
 	_add_surface(mesh, oneblend_verts, oneblend_colors, oneblend_uvs, _blend_material_cull)
 	if not d_verts.is_empty():
-		var tex_image := Image.create(MAX_PARENT_EDGES + 1, maxi(parent_edges.size(), 1), false, Image.FORMAT_RGBAF)
-		for row in parent_edges.size():
-			var edges: Array = parent_edges[row]
-			tex_image.set_pixel(0, row, Color(edges.size(), 0, 0, 0))
-			for i in mini(edges.size(), MAX_PARENT_EDGES):
-				var e: Vector4 = edges[i]
-				tex_image.set_pixel(i + 1, row, Color(e.x, e.y, e.z, e.w))
-		var tex := ImageTexture.create_from_image(tex_image)
+		var tex := ImageTexture.create_from_image(_parent_image(parent_edges))
 		var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 		var format := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
 		# on the parent's plane (project 1), then on its own geometry (0)
@@ -536,6 +559,23 @@ func _build(shape: StuntsShape, paint: int, backlight := 0x2E) -> ArrayMesh:
 	return mesh
 
 
+## Per parent a row of its edge count, then its edges; each float32 value's
+## four bytes fill an RGBA8 texel, which GLES 3 keeps exact.
+func _parent_image(parent_edges: Array) -> Image:
+	var row_size := (MAX_PARENT_EDGES + 1) * 4
+	var rows := maxi(parent_edges.size(), 1)
+	var values := PackedFloat32Array()
+	values.resize(row_size * rows)
+	for row in parent_edges.size():
+		var edges: Array = parent_edges[row]
+		values[row * row_size] = edges.size()
+		for i in mini(edges.size(), MAX_PARENT_EDGES):
+			var e: Vector4 = edges[i]
+			for c in 4:
+				values[row * row_size + (i + 1) * 4 + c] = e[c]
+	return Image.create_from_data(row_size, rows, false, Image.FORMAT_RGBA8, values.to_byte_array())
+
+
 func _add_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array, material: ShaderMaterial) -> void:
 	if verts.is_empty():
 		return
@@ -548,10 +588,9 @@ func _add_surface(mesh: ArrayMesh, verts: PackedVector3Array, colors: PackedColo
 	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
-## preRender_wheel: tread, then the nearer cap's ring and hub in the next two
-## colours, each a rank nearer; per-vertex depth. The far cap is not drawn.
-func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_near: bool, verts: PackedVector3Array, colors: PackedColorArray, uvs: PackedVector2Array) -> void:
-	const POINTS := 16
+## preRender_wheel's points: the near cap's centre, its ring, the tread's far
+## ring and the hub ring. The far cap is not drawn.
+func _add_wheel_points(shape: StuntsShape, idx: PackedInt32Array, first_near: bool, points: PackedVector3Array) -> void:
 	var near := 0 if first_near else 3
 	var center := shape.verts[idx[near]]
 	var a := shape.verts[idx[near + 1]] - center
@@ -559,18 +598,44 @@ func _add_wheel(shape: StuntsShape, idx: PackedInt32Array, material: int, first_
 	var to_far := shape.verts[idx[3 - near]] - center
 	var outer := _wheel_ring(center, a, b)
 	var inner := _wheel_ring(center, a * WHEEL_HUB, b * WHEEL_HUB)
-	var quads := []
-	for i in POINTS:
-		var j := (i + 1) % POINTS
-		quads.append([[outer[i], outer[j], outer[j] + to_far, outer[i] + to_far], material, 0.0])
-		quads.append([[outer[i], outer[j], inner[j], inner[i]], material + 1, 1.0])
-		quads.append([[center, inner[i], inner[j], inner[j]], material + 2, 2.0])
-	for quad in quads:
-		var color := material_color(quad[1])
-		for n in [0, 1, 2, 0, 2, 3]:
-			verts.append(to_scene(quad[0][n]))
-			colors.append(color)
-			uvs.append(Vector2(quad[2], 0.0))
+	points.append(to_scene(center))
+	for v in outer:
+		points.append(to_scene(v))
+	for v in outer:
+		points.append(to_scene(v + to_far))
+	for v in inner:
+		points.append(to_scene(v))
+
+
+## preRender_wheel's quads as corners into a wheel's points: tread, then rim
+## and hub, each a rank nearer (_paint_wheels); per-vertex depth.
+static func _wheel_quad_corners() -> PackedInt32Array:
+	var rim := 1
+	var tread := rim + WHEEL_POINTS
+	var hub := tread + WHEEL_POINTS
+	var corners := PackedInt32Array()
+	for i in WHEEL_POINTS:
+		var j := (i + 1) % WHEEL_POINTS
+		for quad in [[rim + i, rim + j, tread + j, tread + i], [rim + i, rim + j, hub + j, hub + i], [0, hub + i, hub + j, hub + j]]:
+			for n in QUAD_CORNERS:
+				corners.append(quad[n])
+	return corners
+
+
+## Colours and ranks of the wheels' quads: tread, rim and hub in a wheel's
+## material and the next two.
+func _paint_wheels(materials: PackedInt32Array, arrays: Array) -> void:
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	for material in materials:
+		for i in WHEEL_POINTS:
+			for part in 3:
+				var color := material_color(material + part)
+				for n in QUAD_CORNERS.size():
+					colors.append(color)
+					uvs.append(Vector2(part, 0.0))
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 
 
 ## preRender_wheel_helper3: 16 points around `center`, not quite a true circle.

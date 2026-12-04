@@ -14,6 +14,8 @@ const MARKING_LIFT := 0.5
 ## Real markings are at most 10.8 units off their surface; the next distance,
 ## 40, is polygons that merely carry the z-bias flag.
 const MARKING_SNAP_RANGE := 12.0
+## vector_op_unk2's view sectors, 0-31.
+const VIEW_SECTORS := 32
 ## Terrain under roads and buildings in its plane, one layer back; the track
 ## preview uses hig1-hig3 for multi-tile elements.
 const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
@@ -111,6 +113,7 @@ var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
+## Per base material: its copy for each view sector, null until asked for.
 var _sector_materials := {}
 var _materials := DrawingShading.Materials.new()
 var _plain_materials := {}
@@ -160,6 +163,24 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 		mesh = _build(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
 	_cache[key] = mesh
 	return mesh
+
+
+## get_mesh's surfaces as one mesh each, so each takes its own material.
+func surface_meshes(shape_name: String, paint: int) -> Array[ArrayMesh]:
+	var key := "%s/%d/surfaces" % [shape_name, paint]
+	if _cache.has(key):
+		return _cache[key]
+	var meshes: Array[ArrayMesh] = []
+	var shape: StuntsShape = _data.shapes.get(shape_name)
+	if shape != null:
+		var surfaces := _surfaces(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
+		for i in surfaces.size():
+			if not surfaces[i].verts.is_empty():
+				var mesh := ArrayMesh.new()
+				_add_surface(mesh, surfaces[i], _hatch_material if i == 1 else _material)
+				meshes.append(mesh)
+	_cache[key] = meshes
+	return meshes
 
 
 ## The distinct view sector masks of a shape's lines, one mesh each.
@@ -349,6 +370,17 @@ static func _side(prim: Dictionary, poly: PackedVector3Array) -> Vector4:
 
 
 func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
+	var surfaces := _surfaces(shape, paint, base_layer)
+	if surfaces[0].verts.is_empty() and surfaces[1].verts.is_empty():
+		return null
+	var mesh := ArrayMesh.new()
+	_add_surface(mesh, surfaces[0], _material)
+	_add_surface(mesh, surfaces[1], _hatch_material)
+	return mesh
+
+
+## The polygons' vertex arrays: [opaque, hatch].
+func _surfaces(shape: StuntsShape, paint: int, base_layer: int) -> Array[Dictionary]:
 	var opaque := {"verts": PackedVector3Array(), "colors": PackedColorArray(), "uvs": PackedVector2Array(), "uv2s": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "c2": PackedFloat32Array(), "c3": PackedFloat32Array()}
 	var hatch := opaque.duplicate(true)
 	var layers := Coplanar.analyze(shape)
@@ -402,12 +434,7 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 			out.c1.append_array(c1)
 			out.c2.append_array(c2)
 			out.c3.append_array(c3)
-	if opaque.verts.is_empty() and hatch.verts.is_empty():
-		return null
-	var mesh := ArrayMesh.new()
-	_add_surface(mesh, opaque, _material)
-	_add_surface(mesh, hatch, _hatch_material)
-	return mesh
+	return [opaque, hatch]
 
 
 func _add_surface(mesh: ArrayMesh, data: Dictionary, material: ShaderMaterial) -> void:
@@ -435,10 +462,14 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, material: ShaderMaterial) -
 func sector_material(base: Material, sector: int) -> Material:
 	if sector < 0 or not base is ShaderMaterial:
 		return null
-	var key := "%d/%d" % [base.get_instance_id(), sector]
-	if not _sector_materials.has(key):
+	if not _sector_materials.has(base):
+		var by_sector: Array[Material] = []
+		by_sector.resize(VIEW_SECTORS)
+		_sector_materials[base] = by_sector
+	var copies: Array[Material] = _sector_materials[base]
+	if copies[sector] == null:
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
 		_materials.keep_like(m, base)
-		_sector_materials[key] = m
-	return _sector_materials[key]
+		copies[sector] = m
+	return copies[sector]

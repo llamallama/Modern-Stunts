@@ -33,6 +33,9 @@ public:
 		int64_t driver_seg = 0;
 		int64_t heap_seg = 0;
 		int64_t record = 0;  // ints per packed instruction
+		// mmgr_alloc_resbytes' block, track_setup's scratch in the far segment
+		int64_t tcomp_offset = 0;
+		int64_t far_segment = 0;
 	} layout;
 	// the ints in a packed instruction: opcode, bits, dest and source of 5 each
 	static constexpr int RECORD = 12;
