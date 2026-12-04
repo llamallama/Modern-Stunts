@@ -43,11 +43,11 @@ job vm test_vm.gd
 job vm_native test_vm.gd VM=native
 job camera test_camera_diff.gd
 job guide_default test_guide_diff.gd
-job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK
-job physics_default test_physics_diff.gd
-job physics_extra test_physics_diff.gd EXTRA=1
-job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150
-job physics_opponent test_physics_diff.gd OPP=1 TICKS=600
+job guide_v01 test_guide_diff.gd TRACK=validation/V01ROAD.TRK "NEED=arrow left,arrow right,wrong way,penalty,show penalty,crossing,finish,45b=1,45b=2"
+job physics_default test_physics_diff.gd "NEED=moved,stale angle"
+job physics_extra test_physics_diff.gd EXTRA=1 "NEED=moved,crash,five passes,stale angle"
+job physics_elements test_physics_diff.gd ELEMENTS=85,52,36,34 LANES=0,-150,150 NEED=moved,crash
+job physics_opponent test_physics_diff.gd OPP=1 TICKS=600 NEED=moved,contact
 job opponent_intro test_opponent_diff.gd MODE=intro TICKS=460 "NEED=new piece,lap,braking,shift"
 job leaks test_leaks.gd
 job plugins test_plugins.gd

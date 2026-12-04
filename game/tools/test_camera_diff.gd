@@ -63,6 +63,8 @@ func _init() -> void:
 					if pose_bad[mode] <= 3:
 						print("tick %d mode %d: asm pos %s h %d p %d, port pos %s h %d p %d" % [ticks, mode, asm.pos, asm.heading, asm.pitch, port.pos, port.heading, port.pitch])
 			race.camera.mode = 0
+			if stop_on_error():
+				return
 	print("%d ticks: sub_2298C differs on %d; pose differs on modes 1/2/3: %d / %d / %d (worst %d / %d / %d)" % [ticks, follow_bad, pose_bad[1], pose_bad[2], pose_bad[3], pose_worst[1], pose_worst[2], pose_worst[3]])
 	finish(0 if follow_bad == 0 and pose_bad[1] + pose_bad[2] + pose_bad[3] == 0 else 1)
 
