@@ -28,6 +28,8 @@ var _roots: Array = [null, null]
 var _track_changes: Array = [-1, -1]
 var _paints: Array = [-1, -1]
 var _table := ImageTexture.new()
+## TEST ONLY: F9 cycles 0 all, 1 no track-on-car, 2 no car maps, 3 no decals.
+var _test_mode := 0
 var _palette := ImageTexture.new()
 ## The palette in CIELAB, for the car menu's turntable (menu_shadow.gd).
 var _palette_lab := ImageTexture.new()
@@ -44,6 +46,20 @@ func _plugin_loaded() -> void:
 	_menu_script = files.load_script("menu_shadow.gd")
 	_add_globals()
 	_take_stage()
+	input.add_action("baked_shadows.test_parts", {"label": "Shadow parts", "keys": ["F9"], "cosmetic": true})
+
+
+func _action_pressed(action_id: String) -> void:
+	if action_id != "baked_shadows.test_parts":
+		return
+	_test_mode = (_test_mode + 1) % 4
+	log_info("TEST mode %d" % _test_mode)
+	for car: int in _stage.CARS:
+		views.set_shader_global(_stage.near_name(car) + "_box", Vector4.ZERO)
+	for seat in _rigs.size():
+		if _rigs[seat] != null:
+			for map: RefCounted in _rigs[seat]._fitted:
+				map.hide()
 
 
 func _race_frame(frame: Dictionary) -> void:
@@ -72,9 +88,10 @@ func _draw(frame: Dictionary) -> void:
 	if _rigs[seat] == null:
 		return
 	_show_sets(frame)
-	if seat == 0:
+	if seat == 0 and _test_mode < 1:
 		_near.update(frame["cars"], frame["signs_standing"], frame["animated_paint"])
-	_rigs[seat].update(frame)
+	if _test_mode < 2:
+		_rigs[seat].update(frame)
 
 
 ## The track's shadows on the view of `frame`, baked first for a new track;
@@ -98,6 +115,14 @@ func _add_decals(frame: Dictionary) -> bool:
 func _show_sets(frame: Dictionary) -> void:
 	var seat: int = frame["seat"]
 	var standing: Array = frame["signs_standing"]
+	if _test_mode == 3:
+		if _track_changes[seat] != -2:
+			_track_changes[seat] = -2
+			for set_id: String in _bake.sets:
+				views.set_track_decals_shown(frame, set_id, false)
+		return
+	if _track_changes[seat] == -2:
+		views.set_track_decals_shown(frame, "standing", true)
 	if frame["track_changes"] != _track_changes[seat]:
 		_track_changes[seat] = frame["track_changes"]
 		for sign in standing.size():
