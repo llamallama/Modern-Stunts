@@ -217,14 +217,14 @@ func menu_frame() -> Image:
 	return _screen.raw_frame() if _screen != null else null
 
 
-## What waits for input now: "race", the menu screen (Menus.shown) that
-## polled input last frame with its picture drawn, else "".
+## What waits for input now: "race", the menu screen (Menus.running_screen)
+## that polled input this frame with its picture drawn, else "".
 func waiting_screen() -> String:
 	if _race != null and _race.takes_escape():
 		return "race"
-	if _menus == null or _screen.dissolving or _screen.polled_frame < Engine.get_process_frames() - 1:
+	if _menus == null or _screen.dissolving or _screen.polled_frame != Engine.get_process_frames():
 		return ""
-	return _menus.shown
+	return _menus.running_screen
 
 
 ## SDMAIN.PVS "!pal", a plugin's once its game files are there.

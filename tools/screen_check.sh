@@ -59,7 +59,7 @@ for c in "${CLOSES[@]}"; do
   name=${c%%|*}
   echo "${c#*|}" | tr ';' '\n' > "$OUT/close_$name.txt"
   echo close >> "$OUT/close_$name.txt"
-  game "$OUT/close_$name.txt" "$OUT/close_$name.log" || { echo "FAIL closed on $name: the game exited with $? (see $OUT/close_$name.txt.log)"; bad=1; }
+  game "$OUT/close_$name.txt" "$OUT/close_$name.log" || { echo "FAIL closed on $name: the game exited with $? (see $OUT/close_$name.log)"; bad=1; }
   grep -q "SCRIPT ERROR" "$OUT/close_$name.log" && { echo "FAIL closed on $name: script errors in $OUT/close_$name.log"; bad=1; }
 done
 prev=""
