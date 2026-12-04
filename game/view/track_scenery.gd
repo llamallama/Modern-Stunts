@@ -39,8 +39,9 @@ var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
 var _far: Array[PackedByteArray] = []
-## The distinct rotations of the placed drawings.
+## The distinct rotations of the placed drawings, and each one's turn.
 var _rotations := PackedInt32Array()
+var _turns: Array[Basis] = []
 ## Per rotation index: its far drawings' view sector (NEAR before the first),
 ## its far batches' polygon meshes, and its far line meshes -> their masks.
 var _far_sectors := PackedInt32Array()
@@ -266,6 +267,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
+		_turns.append(Basis(Vector3.UP, -TAU * float(rotation) / 1024.0))
 		_far_sectors.append(NEAR)
 		_far_polygons.append({})
 		_far_lines.append({})
@@ -296,6 +298,7 @@ func clear() -> void:
 	for far in _far:
 		far.clear()
 	_rotations.clear()
+	_turns.clear()
 	_far_sectors.clear()
 	_far_polygons.clear()
 	_far_lines.clear()
@@ -381,16 +384,17 @@ func update_view_sectors(camera: Camera3D) -> void:
 	# per rotation, the camera's forward in the shape's frame gives the sector;
 	# a turn about the vertical keeps its y, so the look is the same for all
 	for r in _rotations.size():
-		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
-		_set_far_sector(r, _view_sector((turn * forward * 4096.0).floor()))
+		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()))
+	var far_down := _far[Look.DOWN]
+	var far_up := _far[Look.UP]
 	for i in _positions.size():
 		var relative := _positions[i] - eye
 		var limit := _limits[i]
 		var outside := limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))
-		if int(outside) != _far[Look.DOWN][i]:
+		if int(outside) != far_down[i]:
 			_move(i, Look.DOWN, outside)
 		var above := relative.y >= 0.0
-		if int(outside and above) != _far[Look.UP][i]:
+		if int(outside and above) != far_up[i]:
 			_move(i, Look.UP, outside and above)
 	_batches.flush()
 	_batches.show_look(Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP)

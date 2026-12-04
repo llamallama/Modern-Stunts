@@ -14,6 +14,8 @@ const MARKING_LIFT := 0.5
 ## Real markings are at most 10.8 units off their surface; the next distance,
 ## 40, is polygons that merely carry the z-bias flag.
 const MARKING_SNAP_RANGE := 12.0
+## vector_op_unk2's view sectors, 0-31.
+const VIEW_SECTORS := 32
 ## Terrain under roads and buildings in its plane, one layer back; the track
 ## preview uses hig1-hig3 for multi-tile elements.
 const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
@@ -111,6 +113,7 @@ var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
+## Per base material: its copy for each view sector, null until asked for.
 var _sector_materials := {}
 var _materials := DrawingShading.Materials.new()
 var _plain_materials := {}
@@ -459,10 +462,14 @@ func _add_surface(mesh: ArrayMesh, data: Dictionary, material: ShaderMaterial) -
 func sector_material(base: Material, sector: int) -> Material:
 	if sector < 0 or not base is ShaderMaterial:
 		return null
-	var key := "%d/%d" % [base.get_instance_id(), sector]
-	if not _sector_materials.has(key):
+	if not _sector_materials.has(base):
+		var by_sector: Array[Material] = []
+		by_sector.resize(VIEW_SECTORS)
+		_sector_materials[base] = by_sector
+	var copies: Array[Material] = _sector_materials[base]
+	if copies[sector] == null:
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
 		_materials.keep_like(m, base)
-		_sector_materials[key] = m
-	return _sector_materials[key]
+		copies[sector] = m
+	return copies[sector]
