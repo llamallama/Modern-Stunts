@@ -186,6 +186,7 @@ func _ready() -> void:
 	camera.fov = ShapeMesh.CAMERA_FOV
 	camera.near = float(flags.get("near", 0.5)) if Debug.ENABLED else 0.5  # drive views reset it
 	camera.far = 1500.0
+	camera.cull_mask &= ~ViewRegistry.layer_bit(ViewRegistry.LAYER_WARM_UP)
 	add_child(camera)
 	free_camera.camera = camera
 	_sky = views.make("sky_view", [self]) as SkyView
@@ -416,6 +417,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 				_carry(replay_carry)
 	plugin_views.scene_ready()
 	_update_drive_view(1.0)
+	ShaderWarmUp.draw_once(self, camera, _car_nodes())
 	free_camera.help.visible = false
 
 
@@ -480,6 +482,7 @@ func _setup_second(dir: String, car_id: String) -> void:
 		drive_camera.set_mode(demo_camera if demo else 0)
 	plugin_views.scene_ready()
 	_update_drive_view(1.0)
+	ShaderWarmUp.draw_once(self, camera, _car_nodes())
 	free_camera.help.visible = false
 
 
@@ -617,6 +620,13 @@ func _apply_shading() -> void:
 func _setup_car(view: CarView, index: int, shape: StuntsShape, paint: int) -> void:
 	view.setup(self, shape, meshes, paint)
 	ViewRegistry.put_on_layer(view.node, ViewRegistry.LAYER_CAR + index)
+
+
+func _car_nodes() -> Array[Node3D]:
+	var nodes: Array[Node3D] = [car_view.node]
+	if opponent_view != null:
+		nodes.append(opponent_view.node)
+	return nodes
 
 
 ## The crash pieces and the start truck shown now (LAYER_MOVING).

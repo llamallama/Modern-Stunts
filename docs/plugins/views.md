@@ -646,7 +646,8 @@ behind the car.
 
 ### Render layers
 
-Each kind of drawing is on its own render layer. The race's camera sees every layer.
+Each kind of drawing is on its own render layer. The race's camera sees every layer except
+`LAYER_WARM_UP`.
 
 | Layer | Drawings |
 |---|---|
@@ -654,6 +655,7 @@ Each kind of drawing is on its own render layer. The race's camera sees every la
 | `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
 | `ViewRegistry.LAYER_CAR` (3) | Car 0 with its wheels and lines. Car 1 is on layer 4 |
 | `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
+| `ViewRegistry.LAYER_WARM_UP` (19) | Copies of the cars, drawn once as the race loads, so that Godot compiles their shaders then. A camera that draws the picture leaves this layer out |
 | `ViewRegistry.LAYER_DEPTH` (20) | No drawing. It marks a depth camera |
 
 ### Depth cameras
