@@ -8,9 +8,6 @@ var _rig_script: GDScript
 var _casters_script: GDScript
 var _track_map_script: GDScript
 var _menu_script: GDScript
-var _probe_script: GDScript
-## The GPU's float texture test (float_probe.gd).
-var _probe: RefCounted
 ## The car menu's shadows (menu_shadow.gd), and that menu's plugin root.
 var _menu: RefCounted
 var _menu_root: Node
@@ -40,24 +37,8 @@ func _plugin_loaded() -> void:
 	_casters_script = files.load_script("track_casters.gd")
 	_track_map_script = files.load_script("track_map.gd")
 	_menu_script = files.load_script("menu_shadow.gd")
-	_probe_script = files.load_script("float_probe.gd")
-	_probe = _probe_script.new(_floats_tested)
 	_add_globals()
 	_take_stage()
-
-
-func _plugin_unloading() -> void:
-	_probe.stop()
-
-
-## Off where the GPU rounds float textures, which bends every shadow.
-func _floats_tested(answer: int) -> void:
-	if answer == _probe_script.Answer.ROUNDED:
-		unavailable("the GPU rounds float textures to 16 bits")
-	elif answer == _probe_script.Answer.EXACT:
-		log_info("the GPU keeps float textures whole")
-	else:
-		log_warning("the float texture test read nothing back")
 
 
 func _race_frame(frame: Dictionary) -> void:

@@ -254,20 +254,28 @@ When a race or track plugin fails during a race, these rules apply:
 
 ## Unavailable on this device
 
-A plugin that does not suit the device calls `unavailable(why)`. For example, the screen may be too
-narrow for it, or the GPU may lack something that it needs:
+A plugin may not suit the device. For example, the screen may be too narrow for it, or the GPU may
+lack something that it needs. The plugin tests the device with a script that `device_check` in
+`plugin.cfg` names. The game runs it once at launch, whether the plugin is on or off. A plugin from
+outside the game runs it only after the player has agreed to outside plugins.
+
+The script extends `RefCounted`. Its `_init` gets `done`, which it calls once, then or later, with
+`""` when the device suits the plugin, or with why it does not:
 
 ```gdscript
-func _plugin_loaded() -> void:
-	if DisplayServer.get_screen_count() == 0:
-		unavailable("no screen")
-		return
+extends RefCounted
+
+func _init(done: Callable) -> void:
+	done.call("no screen" if DisplayServer.get_screen_count() == 0 else "")
 ```
 
-The plugin can call it in `_plugin_loaded` or later, for example when a test on the GPU answers a
-frame later. `unavailable` removes what `fail` removes, with the same rules during a race. Other
-code treats the plugin as failed: `has_plugin` returns false, the plugins that depend on it do not
-load, and replays record its version with " failed".
+The game keeps the object until it calls `done`. The script gets no entry object, so it uses Godot
+alone. A check that is missing, does not compile or start, or answers with no String counts as a
+no, and the log warns. A loaded plugin that finds out later calls `unavailable(why)` instead.
+
+A plugin that is off only leaves the Plugins page. A loaded plugin loses what `fail` removes, with
+the same rules during a race. Other code treats the plugin as failed: `has_plugin` returns false,
+the plugins that depend on it do not load, and replays record its version with " failed".
 
 These things differ from `fail`:
 
@@ -277,10 +285,7 @@ These things differ from `fail`:
 - A plugin that depends on it gives the reason "needs plugin <id>, which this device can't run".
 - The plugin stays out until the next launch. It does not load again in this launch, even when a
   plugin that it depends on switches off and on again.
-- Its On or Off in `settings.cfg` stays. A plugin that is on loads at each launch and tests the
-  device again.
-- A plugin that is off runs no code, so it cannot test the device. The Plugins page lists it until
-  the player switches it on.
+- Its On or Off in `settings.cfg` stays. The device is tested again at each launch.
 
 Use `fail` for a real error, so that the player and the plugin's author see it on the Plugins page.
 

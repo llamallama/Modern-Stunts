@@ -8,6 +8,9 @@ var name := ""
 var version := ""
 var api := 0
 var entry := ""
+## A script in its folder that tests the device at launch, on or off; "" for
+## none (docs/plugins/lifecycle.md).
+var device_check := ""
 var layers := PackedStringArray()
 var depends := PackedStringArray()
 var after := PackedStringArray()
@@ -43,11 +46,11 @@ var problem := ""
 var skipped := ""
 ## Whether skipped is a dependency not loading, which loading it ends.
 var waiting_on_dependency := false
-## Why it took itself out after loading (StuntsPlugin.fail or unavailable);
-## "" when not.
+## Why it failed or became unavailable (StuntsPlugin.fail, unavailable, or a
+## device check's no); "" when not.
 var failed := ""
-## It took itself out with StuntsPlugin.unavailable: off the Plugins page and
-## not loaded again until the next launch.
+## Its device check said no, or it called StuntsPlugin.unavailable: off the
+## Plugins page and not loaded again until the next launch.
 var unavailable := false
 ## On in the settings at start, or as last switched on the Plugins page.
 var was_on := false
@@ -127,6 +130,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 	info.name = str(_plain(cfg, "name", info.id)).left(MAX_NAME)
 	info.version = str(_plain(cfg, "version", "")).left(MAX_VERSION)
 	info.entry = str(_plain(cfg, "entry", ""))
+	info.device_check = str(_plain(cfg, "device_check", ""))
 	info.description = str(_plain(cfg, "description", "")).left(MAX_DESCRIPTION)
 	var on: Variant = _plain(cfg, "default_on", true)
 	info.default_on = not (on is bool and not on)
@@ -149,6 +153,8 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 		info.problem = "made for plugin API %d, the game has %d" % [info.api, PluginHost.API_VERSION]
 	elif info.entry.is_empty() or info.entry.get_extension() != "gd":
 		info.problem = "no entry script (.gd) in plugin.cfg"
+	elif not info.device_check.is_empty() and info.device_check.get_extension() != "gd":
+		info.problem = "its device_check in plugin.cfg is not a .gd script"
 	elif _clean_folders(info.data) == null or _clean_folders(info.data_below) == null:
 		info.problem = "a data folder in plugin.cfg is not a plain relative path"
 	else:
@@ -165,7 +171,7 @@ static func read(cfg_path: String, from: String, default := false) -> PluginInfo
 
 
 ## The fields read() sets from plugin.cfg, which refresh() copies.
-const MANIFEST_FIELDS := ["name", "version", "api", "entry", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]
+const MANIFEST_FIELDS := ["name", "version", "api", "entry", "device_check", "layers", "depends", "after", "before", "requires", "description", "default_on", "data", "data_below", "options", "manifest_options", "problem"]
 
 
 ## plugin.cfg read again before switching on, only while not loaded; a changed
@@ -319,6 +325,11 @@ static func _clean_folders(folders: PackedStringArray) -> Variant:
 ## The entry script's path.
 func entry_path() -> String:
 	return dir.path_join(entry)
+
+
+## The device check script's path.
+func device_check_path() -> String:
+	return dir.path_join(device_check)
 
 
 ## "name version" as the Plugins page shows it.
