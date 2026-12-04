@@ -97,7 +97,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
   - Input: plugin actions and analog values, recorded in replays; plugins can see and change the input
   - Pictures: a game file's 2D shape drawn sharper from a bigger image, in the menus and on the horizon
-  - Views: renderers, HUD, dashboard, scenery, lighting; models per tile; 3D and overlay nodes in races; post-processing
+  - Views: renderers, HUD, dashboard, scenery, lighting; models per tile; 3D and overlay nodes in races, drawn once unseen as a race loads; post-processing
   - Plugin cameras after the original's four or in their places, never recorded; the original's camera picks changeable; race views turned and widened
   - A plugin can drive the opponent's car and lay out the race's views, with a second view from that car
   - Sound: plugin sound cards, sound events and listeners, streams, music that follows the music switch, notes on the card's voices, menu songs replaced

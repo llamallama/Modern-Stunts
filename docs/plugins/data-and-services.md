@@ -321,7 +321,7 @@ The steering step is in [simulation.md](simulation.md#the-steering-step).
 | `ViewRegistry.layer_bit(layer)` | A render layer (1 to 20) as a cull mask or `layers` bit |
 | `ViewRegistry.LAYER_CAR` | Car 0's render layer. Car 1 is on the next layer. |
 | `ViewRegistry.LAYER_MOVING` | The render layer of crash pieces and the start truck |
-| `ViewRegistry.LAYER_WARM_UP` | The render layer of the car copies that the race draws once as it loads. A camera that draws the picture leaves it out. |
+| `ViewRegistry.LAYER_WARM_UP` | The render layer of the car copies and warm-up nodes that the race draws once as it loads. A camera that draws the picture leaves it out. |
 | `ViewRegistry.LAYER_DEPTH` | A camera that sees this layer, but not layer 1, makes the drawings write the shading's depth color |
 | `ViewRegistry.MENU_VIEW` | The `seat` of a car menu's frame. A race's views are 0 and 1. |
 | `ViewRegistry.original_rect(size)` | Where the original's 320x200 picture lies in a view of that size |

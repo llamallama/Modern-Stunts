@@ -40,6 +40,8 @@ func root() -> FrameRoot:
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(holder)
 		_root = FrameRoot.new(holder)
+		if is_instance_valid(_view.warm_up):
+			_root.warm_up = _view.warm_up
 		_view.add_child(_root)
 	return _root
 
