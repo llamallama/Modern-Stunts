@@ -54,6 +54,12 @@ Called once the groups are set. Check your files here.
 
 Called at switch-off, while the groups still work. Save here.
 
+### unavailable
+
+`func unavailable(why: String) -> void`
+
+Takes this plugin out as fail does, for a device it does not suit. Only the log shows `why`; the Plugins page leaves the plugin out.
+
 ### own_id
 
 `func own_id() -> String`

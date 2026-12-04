@@ -45,6 +45,8 @@ var skipped := ""
 var waiting_on_dependency := false
 ## Why it took itself out after loading (StuntsPlugin.fail); "" when not.
 var failed := ""
+## It took itself out with StuntsPlugin.unavailable: off the Plugins page.
+var unavailable := false
 ## On in the settings at start, or as last switched on the Plugins page.
 var was_on := false
 ## Its entry script's object, kept when it fails (its registry entries still
@@ -180,6 +182,7 @@ func refresh() -> void:
 ## What a launch gave it, cleared once it is switched off.
 func reset_runtime() -> void:
 	failed = ""
+	unavailable = false
 	skipped = ""
 	waiting_on_dependency = false
 	sim_reason = ""

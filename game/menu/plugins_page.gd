@@ -29,8 +29,10 @@ func run(config: Dictionary) -> Variant:
 	var page := 0
 	var initial := -1
 	while true:
-		var infos := Dialog.page_slice(host.found, page, PER_PAGE)
-		var pages := Dialog.page_count(host.found.size(), PER_PAGE)
+		var listed := host.listed()
+		var pages := Dialog.page_count(listed.size(), PER_PAGE)
+		page = mini(page, pages - 1)  # a plugin may have left the list
+		var infos := Dialog.page_slice(listed, page, PER_PAGE)
 		var text := "Plugins]}"
 		var greyed := []
 		for info in infos:

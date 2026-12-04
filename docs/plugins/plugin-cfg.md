@@ -81,6 +81,7 @@ The Plugins page shows why a plugin does not load:
 | Problem | Its `api` is out of range. Its `entry` is not a `.gd` file. A `data` folder is not a relative path inside the plugin. A `requires` feature is missing. Its id is taken. | Greyed, with the reason. It never loads. |
 | Not loaded | A `depends` plugin is not loading. Its load order goes round in a circle. Its entry script is missing, does not compile, or does not extend `StuntsPlugin`. | "On, not loaded" and the reason |
 | Failed | It took itself out with `fail(why)` ([lifecycle.md](lifecycle.md#failing)). | "failed" and the reason |
+| Unavailable | It took itself out with `unavailable(why)` ([lifecycle.md](lifecycle.md#unavailable-on-this-device)). | Not listed. The log gives the reason. |
 
 An unreadable plugin or one with a problem also gets a warning in the log, unless it is switched
 off. A plugin that is not loaded always gets a warning.

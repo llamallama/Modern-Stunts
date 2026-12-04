@@ -1,4 +1,4 @@
-Covers: game/modding/plugin_host.gd, game/modding/stunts_plugin.gd, game/modding/api/plugin_record.gd, game/menu/menus.gd (remove_owner), game/menu/plugins_page.gd (agree_outside), game/main.gd (launch order, race notifications)
+Covers: game/modding/plugin_host.gd, game/modding/stunts_plugin.gd, game/modding/api/plugin_record.gd, game/menu/menus.gd (remove_owner), game/menu/plugins_page.gd (agree_outside, the listed plugins), game/main.gd (launch order, race notifications)
 
 # Lifecycle
 
@@ -251,6 +251,34 @@ When a race or track plugin fails during a race, these rules apply:
 - From the failure on, its actions read as not held and its tick values read 0.
 - It still counts as a race plugin, so its races get no high scores.
 - Replays record its version with " failed" after it.
+
+## Unavailable on this device
+
+A plugin that does not suit the device calls `unavailable(why)`. For example, the screen may be too
+narrow for it, or the GPU may lack something that it needs:
+
+```gdscript
+func _plugin_loaded() -> void:
+	if DisplayServer.get_screen_count() == 0:
+		unavailable("no screen")
+		return
+```
+
+The plugin can call it in `_plugin_loaded` or later, for example when a test on the GPU answers a
+frame later. `unavailable` removes what `fail` removes, with the same rules during a race. Other
+code treats the plugin as failed: `has_plugin` returns false, the plugins that depend on it do not
+load, and replays record its version with " failed".
+
+These things differ from `fail`:
+
+- The log gets an info line instead of a warning: `[<id>] unavailable on this device: <why>.`
+- The Plugins page leaves the plugin out, and so its settings screen too.
+- Its On or Off in `settings.cfg` stays. A plugin that is on loads at each launch and tests the
+  device again.
+- A plugin that is off runs no code, so it cannot test the device. The Plugins page lists it until
+  the player switches it on.
+
+Use `fail` for a real error, so that the player and the plugin's author see it on the Plugins page.
 
 ## Notifications about races
 
