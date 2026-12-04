@@ -201,6 +201,8 @@ func _ready() -> void:
 	if not (flags.has("labels") or flags.has("free") or flags.has("cams") or flags.has("sequence") or flags.has("gallery")):
 		_setup_drive(dir, flags.get("car", "COUN"))
 	_lighting.finish(self, _world_env)
+	if _drive:
+		ShaderWarmUp.draw_once(self, camera, _car_nodes())
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false
 	if Debug.ENABLED and flags.has("gallery"):
@@ -417,7 +419,6 @@ func _setup_drive(dir: String, car_id: String) -> void:
 				_carry(replay_carry)
 	plugin_views.scene_ready()
 	_update_drive_view(1.0)
-	ShaderWarmUp.draw_once(self, camera, _car_nodes())
 	free_camera.help.visible = false
 
 
@@ -482,7 +483,6 @@ func _setup_second(dir: String, car_id: String) -> void:
 		drive_camera.set_mode(demo_camera if demo else 0)
 	plugin_views.scene_ready()
 	_update_drive_view(1.0)
-	ShaderWarmUp.draw_once(self, camera, _car_nodes())
 	free_camera.help.visible = false
 
 

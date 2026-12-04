@@ -21,6 +21,7 @@ static func draw_once(parent: Node, camera: Camera3D, nodes: Array[Node3D]) -> v
 			var copy := MeshInstance3D.new()
 			copy.mesh = drawn.mesh
 			copy.material_override = drawn.material_override
+			copy.material_overlay = drawn.material_overlay
 			for i in drawn.get_surface_override_material_count():
 				copy.set_surface_override_material(i, drawn.get_surface_override_material(i))
 			copy.layers = eye.cull_mask
