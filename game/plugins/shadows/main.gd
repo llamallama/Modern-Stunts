@@ -53,8 +53,7 @@ func _plugin_unloading() -> void:
 ## Off where the GPU rounds float textures, which bends every shadow.
 func _floats_tested(answer: int) -> void:
 	if answer == _probe_script.Answer.ROUNDED:
-		log_info("the GPU rounds float textures to 16 bits")
-		fail("GPU unfit")
+		unavailable("the GPU rounds float textures to 16 bits")
 	elif answer == _probe_script.Answer.EXACT:
 		log_info("the GPU keeps float textures whole")
 	else:

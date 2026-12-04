@@ -99,6 +99,7 @@ const FEATURES := {
 	"drawing_shading": "views.set_shading, which splices GLSL into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT). Render layers per kind of drawing, and the sky's ground. In the frame, the moving drawings, track changes, track drawings, which signs stand, animated paint, and palette.",
 	"race_container": "views.set_race_container, which puts the race's picture in a Control of the plugin's (RaceViewApi.put_in). A seat view of the same race from the opponent's car (add_seat_view), with its own camera (camera and set_camera).",
 	"respawn": "sim.respawn, which puts a car back at rest at a point that sim.respawn_point gave earlier. It undoes the car's crash and the race end that the crash began. sim.set_respawns holds the race's end while a crashed car waits.",
+	"unavailable": "unavailable(why), which takes the plugin out as fail does, for a device it does not suit. Only the log shows why, and the Plugins page leaves the plugin out.",
 	"sim_queries": "sim.set_grip, set_power, and set_brakes, which scale a car's grip, engine, and brakes and are kept through rewinds. sim.surface_at, body_height, and mount_point. Entity owners and ignore_owner, a kind's update callable, and the frame's entities.",
 }
 ## Underscore methods of a plugin that are not hooks.
@@ -495,6 +496,7 @@ func switch(info: PluginInfo, on: bool) -> void:
 			info.skipped = ""
 			info.waiting_on_dependency = false
 			info.failed = ""
+			info.unavailable = false
 			if not info.problem.is_empty():
 				_skip(info, info.problem)
 			else:
@@ -843,6 +845,30 @@ func fail(info: PluginInfo, why: String) -> void:
 		return
 	info.failed = why if why != "" else "failed"
 	push_warning("[%s] failed: %s." % [info.id, info.failed])
+	_take_out(info)
+
+
+## Takes out `info` as fail does, for a device it does not suit: `why` goes
+## only to the log, and the Plugins page leaves it out.
+func make_unavailable(info: PluginInfo, why: String) -> void:
+	if not info.failed.is_empty():
+		return
+	info.failed = why if why != "" else "unavailable"
+	info.unavailable = true
+	print("[%s] unavailable on this device: %s." % [info.id, info.failed])
+	_take_out(info)
+
+
+## The found plugins the Plugins page lists: all but the unavailable ones.
+func listed() -> Array[PluginInfo]:
+	var out: Array[PluginInfo] = []
+	for info in found:
+		if not info.unavailable:
+			out.append(info)
+	return out
+
+
+func _take_out(info: PluginInfo) -> void:
 	var song_changed := _changes_song(info)
 	_drop_entries(info)
 	sim.remove_owner(info.id)

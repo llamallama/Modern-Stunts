@@ -70,6 +70,14 @@ func _plugin_unloading() -> void:
 	pass
 
 
+## Takes this plugin out as fail does, for a device it does not suit. Only
+## the log shows `why`; the Plugins page leaves the plugin out.
+func unavailable(why: String) -> void:
+	if _switched_off("unavailable"):
+		return
+	_record.host.make_unavailable(_record.info, why)
+
+
 ## This plugin's id from plugin.cfg.
 func own_id() -> String:
 	return _record.info.id if _record != null else ""

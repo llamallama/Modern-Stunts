@@ -143,6 +143,7 @@ func _run() -> void:
 	await _check_basics(info)
 	await _check_after_off(info)
 	await _check_fail(info)
+	await _check_unavailable(info)
 	await _check_settings(info, _found(OTHER_ID))
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
@@ -292,6 +293,30 @@ func _check_fail(info: PluginInfo) -> void:
 	_expect(info.failed == "a test" and undone == [true] and left.is_empty(),
 		"fail: \"%s\", undo ran %s, left in %s" % [info.failed, undone == [true], left])
 	await _host.switch(info, false)
+
+
+## unavailable takes the plugin out as fail does, with no warning, and off the
+## Plugins page's list until it switches on again; after switch-off it warns.
+func _check_unavailable(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var plugin := info.plugin
+	var undone := []
+	plugin._record.add(func() -> void: undone.append(true))
+	plugin.race.add_entity_kind("api_test.kind", {})
+	_warnings.take()
+	plugin.unavailable("a device test")
+	var left := _holders(info.id, plugin)
+	var warned := _warnings.take().size()
+	_expect(info.failed == "a device test" and info.unavailable and undone == [true] and left.is_empty()
+		and warned == 0 and not info in _host.listed() and info in _host.found,
+		"unavailable: \"%s\", undo ran %s, left in %s, %d warnings" % [info.failed, undone == [true], left, warned])
+	await _host.switch(info, false)
+	await _host.switch(info, true)
+	_expect(not info.unavailable and info in _host.listed(), "switched on again, the plugin is listed")
+	plugin = info.plugin
+	await _off(info)
+	plugin.unavailable("late")
+	_expect(not info.unavailable and _warnings.take().size() == 1, "unavailable after switch-off warns")
 
 
 ## settings: options and other settings, refusals with one warning each, the

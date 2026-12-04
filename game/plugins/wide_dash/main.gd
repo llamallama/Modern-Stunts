@@ -117,8 +117,7 @@ func _cycle(key: String) -> void:
 
 func _plugin_loaded() -> void:
 	if not _wide_screen_here():
-		log_info("every screen is 4:3 or narrower")
-		fail("narrow")
+		unavailable("every screen is 4:3 or narrower")
 		return
 	_place_dashboard()
 
