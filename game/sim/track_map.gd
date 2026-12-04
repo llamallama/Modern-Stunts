@@ -57,6 +57,7 @@ class TrackPlane:
 	var matrix := PackedInt32Array()  # the original's 9 words, plane axes to world axes (Mat14)
 
 
+## A probe's results. CarWheels refills its own three at every probe.
 class Hit:
 	extends RefCounted
 	var surface := GRASS
@@ -214,16 +215,21 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same in 3D, filling `into` if given. `hooks` false skips the pieces' point
+## Same in 3D, in a new Hit.
+func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
+	var hit := Hit.new()
+	probe_into(hit, pos, prev, hooks)
+	return hit
+
+
+## Fills `hit` with the probe's results. `hooks` false skips the pieces' point
 ## callables and track_point (SimPlugins.surface_at) for the stand-in's results.
-func probe3(pos: Vector3i, prev: Vector3i, hooks := true, into: Hit = null) -> Hit:
-	var hit := into if into != null else Hit.new()
+func probe_into(hit: Hit, pos: Vector3i, prev: Vector3i, hooks := true) -> void:
 	hit.read_probe(vm.probe_track_object(pos, prev), walls.size())
 	if pieces != null and hooks:
 		pieces.point(hit, pos, prev)
 	if plugins != null and hooks:
 		plugins.track_point(hit, pos, prev)
-	return hit
 
 
 ## [element id (0 if none), Vector2 centre]: fillers resolve to their anchor,
