@@ -116,7 +116,22 @@ func _cycle(key: String) -> void:
 
 
 func _plugin_loaded() -> void:
+	if not _wide_screen_here():
+		log_info("every screen is 4:3 or narrower")
+		fail("narrow")
+		return
 	_place_dashboard()
+
+
+## False when every screen is 4:3 or narrower, where a full-screen view has
+## no sides; true without screens to ask (headless).
+static func _wide_screen_here() -> bool:
+	var count := DisplayServer.get_screen_count()
+	for screen in count:
+		var size := DisplayServer.screen_get_size(screen)
+		if size.x * 3 > size.y * 4:
+			return true
+	return count == 0
 
 
 func _setting_changed(key: String, _value: Variant) -> void:

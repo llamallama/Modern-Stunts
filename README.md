@@ -102,7 +102,7 @@ The game ships with eleven plugins. Analog controls, Boost, Respawn and Split sc
 
 ### Wide dashboard
 
-Wide dashboard fills the window's sides beside the cockpit dashboard. The in-race **Display Options** pick how it fills them, or turn it off.
+Wide dashboard fills the window's sides beside the cockpit dashboard. The in-race **Display Options** pick how it fills them, or turn it off. When every screen is 4:3 or narrower, it switches itself off, and the Plugins page shows "failed, narrow".
 
 ### Minimap
 
@@ -163,7 +163,7 @@ C goes through the cameras. F2 picks near, and F3 picks medium. The chase camera
 
 ### Shadows
 
-Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours.
+Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours. Some GPUs store the numbers behind the shadows too coarsely. On those, Shadows switches itself off, and the Plugins page shows "failed, GPU unfit".
 
 ### Respawn
 
