@@ -17,7 +17,6 @@
           <span class="logo__stunts">Stunts</span>
         </a>
       </h1>
-      <p>In glorious HD. Make it yours. Bring a friend.</p>
     </header>
 
     <main class="game">
@@ -33,8 +32,8 @@
           <h2 id="home-title">The 1990 classic, rebuilt</h2>
           <p>Ported to Godot 4.7 from the original game's machine code.</p>
           <ul class="news">
-            <li class="news--red">Split-screen multiplayer, a first for Stunts</li>
-            <li class="news--green">Plugins that change anything</li>
+            <li class="news--red">Split-screen multiplayer</li>
+            <li class="news--green">Plugins</li>
             <li class="news--blue">Controller support with rumble</li>
             <li class="news--orange">Analog steering, throttle and brake</li>
           </ul>
@@ -44,39 +43,19 @@
       <section class="screen" id="download" aria-labelledby="download-title">
         <div class="screen__box">
           <h2 id="download-title">Download</h2>
-          <table class="systems">
-            <thead>
-              <tr>
-                <td></td>
-                <th scope="col">Your folders</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-appimage.tar.gz">Linux <small>AppImage</small></a></td>
-                <td>in the <code>Modern Stunts</code> folder, beside the <code>.AppImage</code> file</td>
-              </tr>
-              <tr>
-                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a></td>
-                <td>in the <code>Modern Stunts</code> folder, beside <code>modern-stunts</code></td>
-              </tr>
-              <tr>
-                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a></td>
-                <td>in the <code>Modern Stunts</code> folder, beside <code>Modern Stunts.app</code></td>
-              </tr>
-              <tr>
-                <td><a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a></td>
-                <td>in the <code>Modern Stunts</code> folder, beside <code>modern-stunts.exe</code></td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="downloads">
+            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-appimage.tar.gz">Linux <small>AppImage</small></a>
+            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-linux.tar.gz">Linux <small>.tar.gz</small></a>
+            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-macos.zip">macOS <small>.zip</small></a>
+            <a class="game-button" href="https://github.com/llamallama/Modern-Stunts/releases/latest/download/stunts-windows.zip">Windows <small>.zip</small></a>
+          </div>
           <p class="signing-note" role="note">
             <strong>Windows warning</strong>
             The Windows version isn't signed yet, so Windows may warn you the
             first time you run it. Click
             <b>More info</b>, then <b>Run anyway</b>.
           </p>
-          <h3 class="divided">What goes in each folder</h3>
+          <h3 class="divided">In a <code>Modern Stunts</code> folder beside the game</h3>
           <dl class="contents">
             <div><dt>stunts</dt><dd>the files from your own copy of Stunts 1.1, and any extra cars and tracks</dd></div>
             <div>
@@ -105,16 +84,10 @@
         <img class="screen__picture screen__picture--options" src="shots/plugins-page.webp" width="1040" height="924"
              alt="The Plugins page, with Analog controls, Boost, Respawn and Split screen off and the other plugins on.">
         <div class="screen__box">
-          <h2 id="mods-title">Mod anything</h2>
+          <h2 id="mods-title">Mods</h2>
           <p>
-            Faster cars. Grippier tyres. New track pieces. Plugins are plain
-            GDScript, and eleven ship with the game.
-          </p>
-          <p>
-            Four of them change the race, so the game saves no high score while
-            one is on. Those four start off. The <b>Plugins</b> page under
-            <b>Options</b> switches them on. The other seven change only what you
-            see and hear. They start on.
+            Plugins are plain GDScript, and eleven ship with the game. The
+            <b>Plugins</b> page under <b>Options</b> switches them.
           </p>
           <table class="plugin-list">
             <thead>
@@ -149,20 +122,18 @@
         <img class="screen__picture" src="shots/split-screen.webp" width="1280" height="720"
              alt="A split screen: a blue car on the left and a red car on the right, each with its own minimap.">
         <div class="screen__box">
-          <h2 id="two-players-title">Two players, one screen</h2>
+          <h2 id="two-players-title">Two player split screen</h2>
           <p>
-            A first in Stunts history. Pick Player 2 on the opponent menu and
-            go. Each of you gets your own car, camera, dashboard and
-            controller. Walls, landings, skids, grass, crashes, water and the finish
-            all rumble.
+            Pick Player 2 on the opponent menu. Each of you gets your own car,
+            camera, dashboard and controller.
           </p>
         </div>
       </section>
 
       <section class="screen" id="compete" aria-labelledby="compete-title">
         <div class="screen__box">
-          <h2 id="compete-title">Competition ready</h2>
-          <p>Vanilla mode is the original game, tick for tick.</p>
+          <h2 id="compete-title">Compete</h2>
+          <p>Vanilla mode is fully compatible with the original game.</p>
           <dl class="credits">
             <div>
               <dt>Tested</dt>
@@ -175,15 +146,14 @@
               <dt>Replays</dt>
               <dd>
                 Replays from DOS Stunts play here. Modern Stunts saves standard
-                <code>.RPL</code> files, and DOS Stunts opens them. Bring your old ones.
+                <code>.RPL</code> files, and DOS Stunts opens them.
               </dd>
             </div>
             <div>
               <dt>Scores</dt>
               <dd>
-                The game saves no high score while a plugin that changes the race
-                is on. It saves none on a track with plugin pieces either.
-                <a href="#mods">Mods</a> lists which plugins change the race.
+                None are saved with a plugin that changes the race, listed in
+                <a href="#mods">Mods</a>, or on a track with plugin pieces.
               </dd>
             </div>
           </dl>
@@ -203,7 +173,6 @@
               <dd>
                 <a href="https://commonloon102.github.io/restunts-bb11/">Chocolate Stunts</a>
                 by CommonLoon102 made the menu art and every other AI-upscaled 2D picture.
-                Its method draws the horizon at any tilt.
               </dd>
             </div>
             <div>
