@@ -4,6 +4,9 @@ extends RefCounted
 
 ## Design choice: the box reaches this far (world units) past the car.
 const MARGIN := 0.1
+## A car's box reaches at most this far from its centre, about twice the
+## original cars' 0.52, so a huge car shape can't take in the whole track.
+const MAX_HALF := 1.0
 
 var _stage: GDScript
 var _shadow_map: GDScript
@@ -46,7 +49,7 @@ func update(cars: Array, standing: Array, pose: int) -> void:
 			low = low.min(p)
 			high = high.max(p)
 		var centre := (low + high) * 0.5
-		var half := maxf(high.x - low.x, high.y - low.y) * 0.5 + MARGIN
+		var half := minf(maxf(high.x - low.x, high.y - low.y) * 0.5 + MARGIN, MAX_HALF)
 		var data := _triangles(Rect2(centre.x - half, centre.y - half, 2.0 * half, 2.0 * half), centre, low.z - MARGIN, standing, pose)
 		var count := data.size() / 12
 		_upload(car, data)

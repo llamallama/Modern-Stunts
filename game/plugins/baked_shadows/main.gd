@@ -3,7 +3,10 @@ extends StuntsPlugin
 ## decals, and the moving things' through shadow maps; for weak GPUs.
 
 ## The bake's cache files change with it: raise this when bake.gd changes.
-const BAKE_VERSION := 5
+const BAKE_VERSION := 6
+## A cache file that unpacks past this many bytes is taken as damaged, and
+## the track bakes again.
+const MAX_CACHE_BYTES := 1 << 28
 
 var _stage: GDScript
 var _shadow_map: GDScript
@@ -140,7 +143,7 @@ func _show_sets(frame: Dictionary) -> void:
 func _load_bake(frame: Dictionary) -> RefCounted:
 	var name := "bake_%s.bin" % _bake_key(frame)
 	if files.has(name, FilesApi.DATA):
-		var data: Variant = bytes_to_var(files.read_bytes(name, FilesApi.DATA).decompress_dynamic(-1, FileAccess.COMPRESSION_ZSTD))
+		var data: Variant = _read_cache(files.read_bytes(name, FilesApi.DATA))
 		if data is Dictionary:
 			return _bake_script.from_data(_bake_script, data)
 		log_warning("unreadable cache %s: baking again" % name)
@@ -155,8 +158,20 @@ func _load_bake(frame: Dictionary) -> RefCounted:
 		return colours[material]
 	var bake: RefCounted = _bake_script.new(frame["track_drawings"], _stage.sun_axes(), shade)
 	log_info("baked %d casters in %d ms" % [bake.slots.size(), (Time.get_ticks_usec() - start) / 1000])
-	files.write_bytes(name, var_to_bytes(bake.to_data()).compress(FileAccess.COMPRESSION_ZSTD))
+	var raw := var_to_bytes(bake.to_data())
+	files.write_bytes(name, var_to_bytes([raw.size(), raw.compress(FileAccess.COMPRESSION_ZSTD)]))
 	return bake
+
+
+## A cache file's bake data, or null for a damaged one: its size, then its
+## bytes packed, since Godot unpacks zstd only to a known size.
+static func _read_cache(file: PackedByteArray) -> Variant:
+	var stored: Variant = bytes_to_var(file)
+	if not (stored is Array and stored.size() == 2 and stored[0] is int and stored[1] is PackedByteArray):
+		return null
+	if stored[0] <= 0 or stored[0] > MAX_CACHE_BYTES:
+		return null
+	return bytes_to_var((stored[1] as PackedByteArray).decompress(stored[0], FileAccess.COMPRESSION_ZSTD))
 
 
 ## What a bake depends on: its version, the sun and shade, the palette, and
