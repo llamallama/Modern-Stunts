@@ -57,22 +57,53 @@ class TrackPlane:
 	var matrix := PackedInt32Array()  # the original's 9 words, plane axes to world axes (Mat14)
 
 
+## A probe's results. CarWheels refills its own three at every probe.
 class Hit:
 	extends RefCounted
-	var surface := GRASS
-	var wall := NO_WALL
-	var wall_height := DEFAULT_WALL_HEIGHT
-	var wall_start := Vector2.ZERO
-	var wall_orientation := 0
+	var surface: int
+	var wall: int
+	var wall_height: int
+	var wall_start: Vector2
+	var wall_orientation: int
 	## (wall_min, wall_height): heights above the plane where walls act.
-	var wall_min := -1000
+	var wall_min: int
 	## Final plane index (4 per plane, one per rotation) and ground level shift.
-	var plane := 0
-	var terrain_height := 0
+	var plane: int
+	var terrain_height: int
 	## Center of the element the plane origin is relative to (original coordinates).
-	var center := Vector2.ZERO
+	var center: Vector2
 	## byte_4392C: false on the upper part of a ramp or on an elevated deck.
-	var low_flag := true
+	var low_flag: bool
+
+	func _init() -> void:
+		reset()
+
+	## Grass, no wall, plane 0: what a new Hit holds.
+	func reset() -> void:
+		surface = GRASS
+		wall = NO_WALL
+		wall_height = DEFAULT_WALL_HEIGHT
+		wall_start = Vector2.ZERO
+		wall_orientation = 0
+		wall_min = -1000
+		plane = 0
+		terrain_height = 0
+		center = Vector2.ZERO
+		low_flag = true
+
+	## Fills the fields from BtoVm.PROBE_RESULTS' values. A wall index past
+	## `wall_count` means no wall.
+	func read_probe(r: PackedInt32Array, wall_count: int) -> void:
+		surface = r[0]
+		plane = r[1] & 0xFFFF
+		wall = r[2] if r[2] >= 0 and r[2] < wall_count else NO_WALL
+		wall_height = r[3]
+		wall_min = r[4]
+		terrain_height = r[5]
+		center = Vector2(r[6], r[7])
+		low_flag = r[8] != 0
+		wall_orientation = r[9] & 0x3FF
+		wall_start = Vector2(r[10], r[11])
 
 
 static func create(track: Track, wall_chunk: PackedByteArray, plane_chunk := PackedByteArray()) -> TrackMap:
@@ -165,12 +196,14 @@ func height_above(hit: Hit, x: int, y: int, z: int, plane := -1) -> int:
 ## plane_origin_op (seg001.asm): height above plane `p` along its normal, origin
 ## relative to element centre (`cx`, `cz`); planes 0-3 compare heights.
 static func plane_origin_op(p: TrackPlane, idx: int, terrain_height: int, cx: int, cz: int, x: int, y: int, z: int) -> int:
-	var oy := p.origin.y + terrain_height
+	var origin := p.origin
+	var oy := origin.y + terrain_height
 	if idx < 4:
 		return y - oy
-	var dx := x - (p.origin.x + cx)
-	var dz := z - (p.origin.z + cz)
-	var sum := p.normal.x * dx + p.normal.z * dz + p.normal.y * (y - oy)
+	var normal := p.normal
+	var dx := x - (origin.x + cx)
+	var dz := z - (origin.z + cz)
+	var sum := normal.x * dx + normal.z * dz + normal.y * (y - oy)
 	return int(sum / 0x2000)  # truncates toward zero like the original
 
 
@@ -198,27 +231,21 @@ func probe(pos: Vector2, prev: Vector2, y := 0.0) -> Hit:
 	return probe3(Vector3i(floori(pos.x), iy, floori(pos.y)), Vector3i(floori(prev.x), iy, floori(prev.y)))
 
 
-## Same in 3D; `hooks` false skips the pieces' point callables and track_point
-## (SimPlugins.surface_at), giving the stand-in's results.
+## Same in 3D, in a new Hit.
 func probe3(pos: Vector3i, prev: Vector3i, hooks := true) -> Hit:
-	var r := vm.probe_track_object(pos, prev)  # BtoVm.PROBE_RESULTS
 	var hit := Hit.new()
-	hit.surface = r[0]
-	hit.plane = r[1] & 0xFFFF
-	var wall := r[2]
-	hit.wall = wall if wall >= 0 and wall < walls.size() else NO_WALL
-	hit.wall_height = r[3]
-	hit.wall_min = r[4]
-	hit.terrain_height = r[5]
-	hit.center = Vector2(r[6], r[7])
-	hit.low_flag = r[8] != 0
-	hit.wall_orientation = r[9] & 0x3FF
-	hit.wall_start = Vector2(r[10], r[11])
+	probe_into(hit, pos, prev, hooks)
+	return hit
+
+
+## Fills `hit` with the probe's results. `hooks` false skips the pieces' point
+## callables and track_point (SimPlugins.surface_at) for the stand-in's results.
+func probe_into(hit: Hit, pos: Vector3i, prev: Vector3i, hooks := true) -> void:
+	hit.read_probe(vm.probe_track_object(pos, prev), walls.size())
 	if pieces != null and hooks:
 		pieces.point(hit, pos, prev)
 	if plugins != null and hooks:
 		plugins.track_point(hit, pos, prev)
-	return hit
 
 
 ## [element id (0 if none), Vector2 centre]: fillers resolve to their anchor,

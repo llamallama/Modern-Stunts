@@ -28,46 +28,36 @@ static func rot_z(angle: int) -> PackedInt32Array:
 	return PackedInt32Array([c, s, 0, -s, c, 0, 0, 0, ONE])
 
 
-static func _term(a: int, b: int) -> int:
-	return (a * b) >> 14
-
-
-## mat_multiply(right, left): left times right.
+## mat_multiply(right, left): left times right, each product floored by >> 14.
 static func multiply(left: PackedInt32Array, right: PackedInt32Array) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	out.resize(9)
 	for col in 3:
+		var r0 := right[col * 3]
+		var r1 := right[col * 3 + 1]
+		var r2 := right[col * 3 + 2]
 		for row in 3:
-			var sum := 0
-			for k in 3:
-				sum += _term(left[k * 3 + row], right[col * 3 + k])
-			out[col * 3 + row] = sum
+			out[col * 3 + row] = ((left[row] * r0) >> 14) + ((left[3 + row] * r1) >> 14) + ((left[6 + row] * r2) >> 14)
 	return out
 
 
 ## mat_rot_zxy (seg006): flag 0 is Y*(X*Z), 1 is Z*(X*Y), whole turns left out;
 ## products are floored, so the grouping matters to the last bit.
 static func rot_zxy(z: int, x: int, y: int, flag := 0) -> PackedInt32Array:
-	var has_z := z & 0x3FF != 0
-	var has_x := x & 0x3FF != 0
-	var has_y := y & 0x3FF != 0
-	var mz := rot_z(z) if has_z else identity()
-	var mx := rot_x(x) if has_x else identity()
-	var my := rot_y(y & 0x3FF) if has_y else identity()
-	var order1 := (flag & 1) != 0
-	if has_z and has_x and has_y:
-		return multiply(mz, multiply(mx, my)) if order1 else multiply(my, multiply(mx, mz))
-	if has_x and has_y:
-		return multiply(mx, my) if order1 else multiply(my, mx)
-	if has_z and has_y:
-		return multiply(mz, my) if order1 else multiply(my, mz)
-	if has_z and has_x:
-		return multiply(mz, mx) if order1 else multiply(mx, mz)
-	if has_z:
-		return mz
-	if has_x:
-		return mx
-	return my
+	var mz := rot_z(z) if z & 0x3FF != 0 else PackedInt32Array()
+	var mx := rot_x(x) if x & 0x3FF != 0 else PackedInt32Array()
+	var my := rot_y(y & 0x3FF) if y & 0x3FF != 0 else PackedInt32Array()
+	var m := _times(mz, _times(mx, my)) if flag & 1 != 0 else _times(my, _times(mx, mz))
+	return m if not m.is_empty() else identity()
+
+
+## multiply(left, right). An empty matrix stands for a whole turn, left out.
+static func _times(left: PackedInt32Array, right: PackedInt32Array) -> PackedInt32Array:
+	if left.is_empty():
+		return right
+	if right.is_empty():
+		return left
+	return multiply(left, right)
 
 
 ## AX after mat_mul_vector: the last imul word shifted twice, else _33.
@@ -79,10 +69,13 @@ static func mul_vector_ax(v: Vector3i, m: PackedInt32Array) -> int:
 
 ## mat_mul_vector: out.x = _11 x + _12 y + _13 z, each product floored.
 static func mul_vector(v: Vector3i, m: PackedInt32Array) -> Vector3i:
+	var x := v.x
+	var y := v.y
+	var z := v.z
 	return Vector3i(
-		_term(m[0], v.x) + _term(m[3], v.y) + _term(m[6], v.z),
-		_term(m[1], v.x) + _term(m[4], v.y) + _term(m[7], v.z),
-		_term(m[2], v.x) + _term(m[5], v.y) + _term(m[8], v.z))
+		((m[0] * x) >> 14) + ((m[3] * y) >> 14) + ((m[6] * z) >> 14),
+		((m[1] * x) >> 14) + ((m[4] * y) >> 14) + ((m[7] * z) >> 14),
+		((m[2] * x) >> 14) + ((m[5] * y) >> 14) + ((m[8] * z) >> 14))
 
 
 ## mat_invert (seg012.asm): the transpose, a rotation's inverse.

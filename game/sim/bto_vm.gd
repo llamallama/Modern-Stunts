@@ -185,6 +185,10 @@ var _native_writes := false
 const NATIVE_ROUTINES := ["track_setup", "build_track_object", "detect_penalty", "sub_18D60", "bto_auxiliary1", "subst_hillroad_track"]
 static var _native_entries := {}  # NATIVE_ROUTINES' pcs
 static var _probe_spec := PackedInt32Array()
+const BUILD_TRACK_OBJECT: int = BtoData.ENTRY["build_track_object"]
+const POS_LX: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lx"]
+const POS_LZ: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lz"]
+var _probe_at := PackedInt32Array([0, 0, 0, 0, 0, 0])  # pos and prev
 ## probe_track_object's results: [variable, unsigned byte (else signed word)].
 const PROBE_RESULTS := [
 	["current_surf_type", true], ["planindex", false], ["wallindex", false], ["wallHeight", false],
@@ -280,7 +284,8 @@ func _load16(at: int) -> int:
 
 
 func _load16s(at: int) -> int:
-	return _to_signed(_load16(at), 16)
+	var v := _load16(at)
+	return v - 0x10000 if v >= 0x8000 else v
 
 
 func _store8(at: int, value: int) -> void:
@@ -310,7 +315,13 @@ func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
 		return out
 	_native_take()
 	_native_writes = true
-	return native_track.build_track_object(BtoData.ENTRY["build_track_object"], ARGS, PackedInt32Array([pos.x, pos.y, pos.z, prev.x, prev.y, prev.z]))
+	_probe_at[0] = pos.x
+	_probe_at[1] = pos.y
+	_probe_at[2] = pos.z
+	_probe_at[3] = prev.x
+	_probe_at[4] = prev.y
+	_probe_at[5] = prev.z
+	return native_track.build_track_object(BUILD_TRACK_OBJECT, ARGS, _probe_at)
 
 
 ## Copies a track in, as the original's maps: `items` in file order, `terrain`
@@ -350,12 +361,10 @@ func track_setup() -> int:
 ## detect_penalty (seg001.asm) at car_posWorld1's lx, lz; "counter" -2: off map.
 ## It also updates state.game_startcol/2 and game_startrow/2.
 func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
-	var at := _sym("state.playerstate.car_posWorld1.lx")
-	_store16(at, lx)
-	_store16(at + 2, lx >> 16)
-	at = _sym("state.playerstate.car_posWorld1.lz")
-	_store16(at, lz)
-	_store16(at + 2, lz >> 16)
+	_store16(POS_LX, lx)
+	_store16(POS_LX + 2, lx >> 16)
+	_store16(POS_LZ, lz)
+	_store16(POS_LZ + 2, lz >> 16)
 	_store16(PENALTY_ARGS, piece)
 	_store16(PENALTY_ARGS + 2, 0)
 	_start("detect_penalty", [PENALTY_ARGS, PENALTY_ARGS + 2])
@@ -1296,29 +1305,44 @@ static func multiply_and_scale(a: int, b: int) -> int:
 
 
 static func cos_fast(angle: int) -> int:
-	return sin_fast(angle + 0x100)
+	return _sin_turn[(angle + 0x100) & 0x3FF]
 
 
 static func sin_fast(angle: int) -> int:
-	var s := angle & 0xFFFF
-	var c := s & 0xFF
-	match (s >> 8) & 3:
-		0:
-			return _sintab[c]
-		1:
-			return _sintab[0x100 - c]
-		2:
-			return -_sintab[c]
-	return -_sintab[0x100 - c]
+	return _sin_turn[angle & 0x3FF]
+
+
+## sin_fast's quarter table, unfolded to a whole turn of 1024 entries.
+static func _whole_turn() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(0x400)
+	for angle in 0x400:
+		var c := angle & 0xFF
+		match angle >> 8:
+			0:
+				out[angle] = SINTAB[c]
+			1:
+				out[angle] = SINTAB[0x100 - c]
+			2:
+				out[angle] = -SINTAB[c]
+			3:
+				out[angle] = -SINTAB[0x100 - c]
+	return out
 
 
 static var _atan_table := PackedByteArray()
-static var _sintab := PackedInt32Array(SINTAB)  # packed: safe from the sound's thread
+static var _sin_turn := _whole_turn()  # packed: safe from the sound's thread
 
 
 static func _load_atan_table(image: PackedByteArray) -> void:
 	var at: int = BtoData.SYMBOLS["atantable"]
 	_atan_table = image.slice(at, at + 257)
+
+
+## off_2EA9B, polarAngle's jump table by its flags: the table angle's sign, then
+## what is added.
+const _OCTANT_SIGN := [1, -1, -1, 1, -1, 1, 1, -1]
+const _OCTANT_ADD := [0, 0x100, 0x200, 0x100, 0, -0x100, -0x200, -0x100]
 
 
 ## polarAngle (seg012.asm). Arguments in the original's order: x or z first,
@@ -1347,15 +1371,7 @@ static func polar_angle(z: int, y: int) -> int:
 			flags |= 2
 		var q := (a << 16) / b
 		result = _atan_table[(q >> 8) + (1 if (q & 0xFF) >= 0x80 else 0)]
-	match flags:
-		0: return result
-		2: return -result + 0x100
-		4: return -result + 0x200
-		6: return result + 0x100
-		8: return -result
-		10: return result - 0x100
-		12: return result - 0x200
-	return -(result + 0x100)
+	return _OCTANT_SIGN[flags >> 1] * result + _OCTANT_ADD[flags >> 1]
 
 
 ## polarRadius2D (seg012.asm).
