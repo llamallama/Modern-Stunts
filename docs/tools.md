@@ -106,6 +106,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `opponent` | `test_opponent_diff.gd`, `OPP=1 TICKS=500` | Driver 1 for 500 ticks. |
 | `leaks` | `test_leaks.gd` | Objects left over after races. |
 | `plugins` | `test_plugins.gd` | The plugin API. |
+| `core` | `test_core.gd` | Core cases with no plugin: car scales, rumble, scenery drawings, the circle button. |
 | `shipped_plugins` | `test_shipped_plugins.gd` | The game's own plugins. |
 | `core_names` | `check_core_names.gd` | Core code that names a shipped plugin. |
 | `frame_waits` | `check_frame_waits.gd` | Frame waits outside `NextFrame.of`. |
@@ -631,6 +632,12 @@ A hostile input that both tests use runs in `test_bad_files.gd` only.
 
 This test runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`. It compares them tick by tick. The original's code is `sub_2298C`, and the camera part of `update_frame` for modes 1 to 3.
 
+### game/tools/test_core.gd
+
+This test checks core code that needs no plugin: timed and lasting car scales, the car's rumble, controller rumble profiles, the scenery's drawings on `DEFAULT.TRK`, and the default bindings of the circle button. The rumble cases test rules, not strengths. Each kind rumbles and goes quiet when switched off, a crash stops all rumble, a wall beats grass, and a landing lasts `LANDING_TICKS`. A profile's dead zone gives 0 and its gain scales the output. The test stops at the first failed case.
+
+It needs `DEFAULT.TRK` in `STUNTS_DIR` for the drawings case and reads no other environment variables.
+
 ### game/tools/test_guide_diff.gd
 
 This test compares `TrackGuide.tail` with the tail of the original's `player_op`, tick by tick. It runs these drives:
@@ -713,7 +720,7 @@ It fails when the native library has no `NativePack`. It needs the game folder i
 
 ### game/tools/test_plugins.gd
 
-This test checks the plugin API through a test plugin: each call, its refusals, and switching the plugin off. Once the plugin is off, nothing in the host, the registries, or the game may still hold its id or its object. The test also switches each example in `docs/plugin_examples/` on and off.
+This test checks the plugin API through a test plugin: each call, its refusals, and switching the plugin off. Once the plugin is off, nothing may still hold its id or its object. The search covers the host's hooks and services, `GameFiles`, and every registry in `PluginHost.owner_registries`, the same list that switching off clears. The test also switches each example in `docs/plugin_examples/` on and off.
 
 It needs the game folder in `STUNTS_DIR`. Without it, the file and race checks fail. It reads no other environment variables.
 
