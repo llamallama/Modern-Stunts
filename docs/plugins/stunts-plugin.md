@@ -58,7 +58,7 @@ Called at switch-off, while the groups still work. Save here.
 
 `func unavailable(why: String) -> void`
 
-Takes this plugin out as fail does, for a device it does not suit. Only the log shows `why`; the Plugins page leaves the plugin out.
+Takes this plugin out as fail does, for a device it does not suit, until the next launch. Only the log shows `why`; the Plugins page leaves it out.
 
 ### own_id
 

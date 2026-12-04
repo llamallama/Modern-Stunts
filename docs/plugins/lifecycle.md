@@ -273,6 +273,8 @@ These things differ from `fail`:
 
 - The log gets an info line instead of a warning: `[<id>] unavailable on this device: <why>.`
 - The Plugins page leaves the plugin out, and so its settings screen too.
+- The plugin stays out until the next launch. It does not load again in this launch, even when a
+  plugin that it depends on switches off and on again.
 - Its On or Off in `settings.cfg` stays. A plugin that is on loads at each launch and tests the
   device again.
 - A plugin that is off runs no code, so it cannot test the device. The Plugins page lists it until

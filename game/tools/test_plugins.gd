@@ -70,6 +70,21 @@ func _setting_changed(key: String, value: Variant) -> void:
 	heard.append([key, value])
 """
 
+## A plugin that calls unavailable; it depends on api_other, so that
+## plugin's switch-off unloads it.
+const GONE_ID := "api_gone"
+const GONE_CFG := """[plugin]
+id="api_gone"
+name="API gone"
+version="1.0"
+api=1
+entry="main.gd"
+depends=["api_other"]
+default_on=false
+"""
+const GONE_MAIN := """extends StuntsPlugin
+"""
+
 ## The plugins in docs/plugin_examples, one for each group and the menus.
 const EXAMPLE_IDS := ["race_tips", "race_counter", "gold_car", "helicopter", "crash_bell", "horn",
 	"nitro", "greeting"]
@@ -143,7 +158,7 @@ func _run() -> void:
 	await _check_basics(info)
 	await _check_after_off(info)
 	await _check_fail(info)
-	await _check_unavailable(info)
+	await _check_unavailable(info, _found(GONE_ID), _found(OTHER_ID))
 	await _check_settings(info, _found(OTHER_ID))
 	await _check_sound(info, _found(OTHER_ID))
 	await _check_input(info, _found(OTHER_ID))
@@ -216,6 +231,10 @@ func _write_test_plugin() -> String:
 	DirAccess.make_dir_absolute(other)
 	FileAccess.open(other.path_join("plugin.cfg"), FileAccess.WRITE).store_string(OTHER_CFG)
 	FileAccess.open(other.path_join("main.gd"), FileAccess.WRITE).store_string(OTHER_MAIN)
+	var gone := base.path_join(GONE_ID)
+	DirAccess.make_dir_absolute(gone)
+	FileAccess.open(gone.path_join("plugin.cfg"), FileAccess.WRITE).store_string(GONE_CFG)
+	FileAccess.open(gone.path_join("main.gd"), FileAccess.WRITE).store_string(GONE_MAIN)
 	return base
 
 
@@ -296,23 +315,29 @@ func _check_fail(info: PluginInfo) -> void:
 
 
 ## unavailable takes the plugin out as fail does, with no warning, and off the
-## Plugins page's list until it switches on again; after switch-off it warns.
-func _check_unavailable(info: PluginInfo) -> void:
-	await _host.switch(info, true)
-	var plugin := info.plugin
+## Plugins page's list for the launch; after switch-off it warns.
+func _check_unavailable(info: PluginInfo, gone: PluginInfo, other: PluginInfo) -> void:
+	await _host.switch(other, true)
+	await _host.switch(gone, true)
+	var plugin := gone.plugin
 	var undone := []
 	plugin._record.add(func() -> void: undone.append(true))
-	plugin.race.add_entity_kind("api_test.kind", {})
+	plugin.race.add_entity_kind("api_gone.kind", {})
 	_warnings.take()
 	plugin.unavailable("a device test")
-	var left := _holders(info.id, plugin)
+	var left := _holders(gone.id, plugin)
 	var warned := _warnings.take().size()
-	_expect(info.failed == "a device test" and info.unavailable and undone == [true] and left.is_empty()
-		and warned == 0 and not info in _host.listed() and info in _host.found,
-		"unavailable: \"%s\", undo ran %s, left in %s, %d warnings" % [info.failed, undone == [true], left, warned])
-	await _host.switch(info, false)
+	_expect(gone.failed == "a device test" and gone.unavailable and undone == [true] and left.is_empty()
+		and warned == 0 and not gone in _host.listed() and gone in _host.found,
+		"unavailable: \"%s\", undo ran %s, left in %s, %d warnings" % [gone.failed, undone == [true], left, warned])
+	await _host.switch(other, false)
+	await _host.switch(other, true)
+	_expect(gone.unavailable and gone.plugin == null and not gone in _host.listed(),
+		"another plugin switched; the unavailable one stays unlisted and unloaded")
+	await _host.switch(gone, true)
+	_expect(gone.plugin == null and not gone in _host.listed(), "an unavailable plugin does not switch on again")
+	await _host.switch(other, false)
 	await _host.switch(info, true)
-	_expect(not info.unavailable and info in _host.listed(), "switched on again, the plugin is listed")
 	plugin = info.plugin
 	await _off(info)
 	plugin.unavailable("late")
