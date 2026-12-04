@@ -117,7 +117,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Jukebox plugin: new menu songs and a race radio, one song looped per race; the radio plays your MP3 and Ogg files, which also replace its menu songs
   - Path indicator plugin: after a spin, a crash, or a wrong turn, the next road tile glows under a small arrow until reached
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable, in the palette's own darker colours
-  - Baked shadows plugin: the same shadows for handhelds and other weak GPUs, worked out once per track and kept for its next race
+  - Baked shadows plugin: the same shadows in the handheld build, worked out once per track and kept for its next race
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras in drives
   - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
