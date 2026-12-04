@@ -484,9 +484,9 @@ func switch_problem(info: PluginInfo) -> String:
 
 
 ## Switches `info` on or off now and in settings.cfg, unless switch_problem
-## objects. Steps: docs/plugins/lifecycle.md.
+## objects or it is unavailable. Steps: docs/plugins/lifecycle.md.
 func switch(info: PluginInfo, on: bool) -> void:
-	if not switch_problem(info).is_empty() or info.id.is_empty():
+	if not switch_problem(info).is_empty() or info.id.is_empty() or (on and info.unavailable):
 		return
 	settings.set_plugin_enabled(info.id, on)
 	info.was_on = on
@@ -496,7 +496,6 @@ func switch(info: PluginInfo, on: bool) -> void:
 			info.skipped = ""
 			info.waiting_on_dependency = false
 			info.failed = ""
-			info.unavailable = false
 			if not info.problem.is_empty():
 				_skip(info, info.problem)
 			else:
@@ -522,7 +521,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 		changed = false
 		var pool := {}
 		for info in found:
-			if info.plugin == null and info.problem.is_empty() and settings.plugin_enabled(info.id, _starts_on(info)) and (info in wanted or info.waiting_on_dependency):
+			if info.plugin == null and info.problem.is_empty() and not info.unavailable and settings.plugin_enabled(info.id, _starts_on(info)) and (info in wanted or info.waiting_on_dependency):
 				pool[info.id] = info
 		for id in pool.keys():
 			var info: PluginInfo = pool[id]

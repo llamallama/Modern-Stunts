@@ -45,7 +45,8 @@ var skipped := ""
 var waiting_on_dependency := false
 ## Why it took itself out after loading (StuntsPlugin.fail); "" when not.
 var failed := ""
-## It took itself out with StuntsPlugin.unavailable: off the Plugins page.
+## It took itself out with StuntsPlugin.unavailable: off the Plugins page and
+## not loaded again until the next launch.
 var unavailable := false
 ## On in the settings at start, or as last switched on the Plugins page.
 var was_on := false
@@ -179,10 +180,9 @@ func refresh() -> void:
 		set(field, again.get(field))
 
 
-## What a launch gave it, cleared once it is switched off.
+## What a launch gave it, cleared once it is switched off; unavailable stays.
 func reset_runtime() -> void:
 	failed = ""
-	unavailable = false
 	skipped = ""
 	waiting_on_dependency = false
 	sim_reason = ""
