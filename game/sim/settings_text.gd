@@ -36,6 +36,10 @@ const FORM_SET := {
 ## Element types of a typed Array[...] or Dictionary[...] besides the forms.
 const SCALARS := ["int", "float", "bool", "String", "Variant"]
 
+## The last load's decoding steps and parse work, or the last parse's work,
+## which the broken-file tests compare.
+static var steps := 0
+
 var _s := ""
 var _bad_char := ""
 var _n := 0
@@ -60,6 +64,7 @@ var _vtags := PackedStringArray()
 ## {section: {key: value}} in file order, the last of a repeated key winning;
 ## null when unreadable, its cause appended to `why`; a bad value drops its key.
 static func load(path: String, why: Array[String] = []) -> Variant:
+	steps = 0
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		why.append("cannot be opened")
@@ -75,7 +80,10 @@ static func load(path: String, why: Array[String] = []) -> Variant:
 	if dec == null:
 		why.append("cannot be decoded")
 		return null
-	return parse(dec[0], dec[1])
+	var decoded := steps
+	var out: Variant = parse(dec[0], dec[1])
+	steps += decoded
+	return out
 
 
 ## `bad` is the character that stands for an invalid sequence in `text`.
@@ -86,7 +94,9 @@ static func parse(text: String, bad := "") -> Variant:
 	r._n = text.length()
 	if text.begins_with(char(0xFEFF)):
 		r._i = 1
-	return r._file()
+	var out: Variant = r._file()
+	steps = r._work
+	return out
 
 
 func _file() -> Variant:
@@ -156,6 +166,7 @@ static func _decode(b: PackedByteArray) -> Variant:
 	var i := 0
 	var n := b.size()
 	while i < n:
+		steps += 1
 		var c := b[i]
 		if c < 0x80 and c != 0:
 			i += 1
@@ -174,6 +185,7 @@ static func _decode(b: PackedByteArray) -> Variant:
 		var mark := char(code)
 		var out := PackedByteArray()
 		var start := 0
+		steps += cuts.size()
 		for at in cuts:
 			out.append_array(b.slice(start, at))
 			out.append_array(mark.to_utf8_buffer())

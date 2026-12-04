@@ -1,34 +1,23 @@
 class_name HostileFiles
 extends RefCounted
-## Hostile inputs that the bad_files, attacks and pack tests use, and a cost
-## check that compares a reader's hostile input with a benign one.
+## Hostile inputs that the bad_files, attacks and pack tests use, and a check
+## of the steps a reader counts on a hostile input against a benign one.
 
-## The most a hostile input may cost, as a multiple of a benign one's cost.
-const COST_FACTOR := 20
-## Runs of each input; the least counts, so a busy machine's pauses drop out.
-const COST_TRIES := 3
+## The most steps a hostile input may take, as a multiple of a benign one's.
+const STEP_FACTOR := 4
 
 
-## True when `hostile` costs at most COST_FACTOR times `benign`: the same
-## reader on a benign input of the same size, so the machine's load cancels out.
-static func costs_like(hostile: Callable, benign: Callable) -> bool:
-	var least_hostile := 0
-	var least_benign := 0
-	for i in COST_TRIES:
-		var h := _usec(hostile)
-		var b := _usec(benign)
-		least_hostile = h if i == 0 else mini(least_hostile, h)
-		least_benign = b if i == 0 else mini(least_benign, b)
-		if least_hostile <= COST_FACTOR * least_benign:
-			return true
-	print("hostile %d us, benign %d us" % [least_hostile, least_benign])
-	return false
+## True when the reader takes at most STEP_FACTOR times as many steps on
+## `hostile` as on `benign`; `steps` returns the count of the last call.
+static func steps_like(hostile: Callable, benign: Callable, steps: Callable) -> bool:
+	hostile.call()
+	var taken: int = steps.call()
+	benign.call()
+	var allowed: int = STEP_FACTOR * steps.call()
+	if taken > allowed:
+		print("hostile %d steps, allowed %d" % [taken, allowed])
+	return taken <= allowed
 
-
-static func _usec(fn: Callable) -> int:
-	var start := Time.get_ticks_usec()
-	fn.call()
-	return Time.get_ticks_usec() - start
 
 ## One RLE pass with the sequence stage on that saves nothing.
 static func plain_rle(size: int) -> PackedByteArray:

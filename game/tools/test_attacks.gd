@@ -104,8 +104,9 @@ func _reader_cases() -> void:
 	var over := _empty_seq_file(Pack.MAX_SIZE + 256)  # a pass over MAX_SIZE
 	var limit := HostileFiles.plain_rle(Pack.MAX_SIZE)
 	_check("readers", "Pack: a sequence pass over MAX_SIZE", Pack.unpack(over).is_empty())
-	_check("readers", "Pack: that pass costs no more than one at MAX_SIZE", HostileFiles.costs_like(
-			func() -> void: Pack.unpack(over), func() -> void: Pack.unpack(limit)))
+	_check("readers", "Pack: that pass costs no more than one at MAX_SIZE", HostileFiles.steps_like(
+			func() -> void: Pack.unpack_gd(over), func() -> void: Pack.unpack_gd(limit),
+			func() -> int: return Pack.steps))
 	var many := PackedByteArray()
 	many.resize(100)
 	many.encode_u32(0, 100)
@@ -957,8 +958,9 @@ func _sprite_and_number_cases() -> void:
 	var noise := noisy.slice(0, 2 * bomb.size())  # compresses to about the bomb's size
 	var like := noise.compress(FileAccess.COMPRESSION_DEFLATE)
 	_check(g, "100000 empty blocks before a stored one", _quiet(func() -> bool: return Inflate.run(bomb, 8).is_empty()))
-	_check(g, "100000 empty blocks cost no more than noisy bits", HostileFiles.costs_like(
-			func() -> void: Inflate.run(bomb, 8), func() -> void: Inflate.run(like, noise.size())))
+	_check(g, "100000 empty blocks cost no more than noisy bits", HostileFiles.steps_like(
+			func() -> void: Inflate.run(bomb, 8), func() -> void: Inflate.run(like, noise.size()),
+			func() -> int: return Inflate.steps))
 	_check(g, "100000 empty blocks in a sidecar", _quiet(func() -> bool:
 		var r := _replay_of(head + "[ticks]\ncount=1\nbits=\"%s\"\n" % Marshalls.raw_to_base64(bomb), "bits_bomb")
 		return r.plugins.get("?", "") == "unreadable tick bits"))
@@ -967,8 +969,9 @@ func _sprite_and_number_cases() -> void:
 	for case: Array in [["15-bit literals", 15, 0], ["10-bit literals", 10, 0], ["15-bit length-3 matches", 15, 1]]:
 		var made := _slow_stream(case[1], case[2] == 1)
 		_check(g, "a valid stream of %s decodes" % case[0], Inflate.run(made[0], made[1].size()) == made[1])
-		_check(g, "%s cost no more than noisy bits" % case[0], HostileFiles.costs_like(
-				func() -> void: Inflate.run(made[0], made[1].size()), func() -> void: Inflate.run(packed, noisy.size())))
+		_check(g, "%s cost no more than noisy bits" % case[0], HostileFiles.steps_like(
+				func() -> void: Inflate.run(made[0], made[1].size()), func() -> void: Inflate.run(packed, noisy.size()),
+				func() -> int: return Inflate.steps))
 
 	var cfg := _root.path_join("num.cfg")
 	var head_cfg := "[plugin]\nid=\"p\"\nentry=\"a.gd\"\n"
@@ -1694,8 +1697,9 @@ func _settings_damage_cases(g: String) -> void:
 	mw.close()
 	var vp := _root.path_join("utf8_valid.cfg")  # as many bytes, all valid
 	_write(vp, "[plugin.a]\nk=\"" + "\u00e9".repeat(many.size() / 2 - 1) + "\"\n")
-	_check(g, "masses of invalid bytes cost no more than valid ones", HostileFiles.costs_like(
-			func() -> void: SettingsText.load(mp), func() -> void: SettingsText.load(vp)))
+	_check(g, "masses of invalid bytes cost no more than valid ones", HostileFiles.steps_like(
+			func() -> void: SettingsText.load(mp), func() -> void: SettingsText.load(vp),
+			func() -> int: return SettingsText.steps))
 	var ms := GameSettings.new()
 	ms.path = mp
 	ms.load_file()
@@ -1880,10 +1884,11 @@ func _sidecar_and_size_cases() -> void:
 				and errors_logged() == errors)
 	var hostile := _root.path_join("NAMES.RPL")
 	_write(ReplayFile.sidecar_path(hostile), names[0] % ", ".join(many))
-	var benign := _root.path_join("UNREAD.RPL")  # the same list where no names are read
-	_write(ReplayFile.sidecar_path(benign), (names[0] % ", ".join(many)).replace("[actions]", "[unread]"))
-	_check(g, "90000 action names cost no more than an unread list", HostileFiles.costs_like(
-			func() -> void: ReplayFile.new().read_sidecar(hostile), func() -> void: ReplayFile.new().read_sidecar(benign)))
+	var benign := _root.path_join("KEPT.RPL")  # as many names as there are bits
+	_write(ReplayFile.sidecar_path(benign), names[0] % ", ".join(many.slice(0, InputRouter.PLUGIN_BITS)))
+	_check(g, "90000 action names cost no more than a full list", HostileFiles.steps_like(
+			func() -> void: ReplayFile.new().read_sidecar(hostile), func() -> void: ReplayFile.new().read_sidecar(benign),
+			func() -> int: return ReplayFile.steps))
 	var ok := FileAccess.open(ReplayFile.sidecar_path(rpl), FileAccess.WRITE)
 	ok.store_string(names[0] % ", ".join(many.slice(0, 63)))
 	ok.close()

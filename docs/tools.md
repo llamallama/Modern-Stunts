@@ -514,7 +514,7 @@ These files serve the tools above. You do not run them directly.
 | `tools/drv_listing.py` | Disassembles a sound driver, for `gen_bto.py`. |
 | `game/tools/headless_tool.gd` | `HeadlessTool`, the base of every headless tool. |
 | `game/tools/plugin_test_base.gd` | What `test_plugins.gd` and `test_shipped_plugins.gd` share. |
-| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd`, `test_attacks.gd` and `test_pack.gd` use, and the cost check. |
+| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd`, `test_attacks.gd` and `test_pack.gd` use, and the check that compares the loop steps a reader counts on a hostile and a benign input. |
 | `game/tools/car_state_bridge.gd` | `CarStateBridge`: writes the port car's fields into the translated routines' memory, for the diff tests. |
 
 ## Headless tools (game/tools/)
@@ -652,7 +652,7 @@ It also plays songs on both sound machines. They must write the same card ports,
 
 A hostile input that both tests use runs in `test_bad_files.gd` only. Both tests use the 10-second limit of `test_bad_files.gd` to catch a hang. A damaged sound driver gets 30 seconds, because its step cap alone takes about 10 seconds.
 
-Both tests check that a hostile input costs no more than a benign one. They give the same reader a benign input of the same size, and the hostile input may take at most 20 times as long. Each input gets up to three runs, and the fastest run counts. A busy machine then does not fail the test.
+Both tests check that a hostile input costs no more than a benign one. They count the reader's work instead of timing it, so a busy machine cannot fail them. `Pack`, `PackLayout`, `Inflate`, `SettingsText`, `ReplayFile` and `EvalScreen` count their loop steps in `steps`. The test runs the reader on the hostile input, then on a benign input of the same size. The hostile input may take at most `HostileFiles.STEP_FACTOR` (4) times the benign input's steps. For a replay's action names, the benign input is a list of 63 names, the most a replay keeps. The tests unpack with `Pack.unpack_gd`, and `test_pack.gd` checks that `NativePack` gives the same bytes.
 
 ### game/tools/test_camera_diff.gd
 

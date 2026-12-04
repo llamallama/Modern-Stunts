@@ -510,10 +510,12 @@ func _amplifier_cases() -> void:
 	var empty_seq := PackedByteArray([1, 0xFF, 0xFF, 0x09, empties.size() & 0xFF, (empties.size() >> 8) & 0xFF, empties.size() >> 16, 0, 2, 0xAA, 0xBB])
 	empty_seq.append_array(empties)
 	var plain := HostileFiles.plain_rle(empty_seq.size())
-	_expect("Pack: 100000 empty sequences cost no more than plain bytes", HostileFiles.costs_like(
-			func() -> void: Pack.unpack(empty_seq), func() -> void: Pack.unpack(plain)))
-	_expect("PackLayout: 100000 empty sequences cost no more than plain bytes", HostileFiles.costs_like(
-			func() -> void: PackLayout.unpack_with_tail(empty_seq, 0), func() -> void: PackLayout.unpack_with_tail(plain, 0)))
+	_expect("Pack: 100000 empty sequences cost no more than plain bytes", HostileFiles.steps_like(
+			func() -> void: Pack.unpack_gd(empty_seq), func() -> void: Pack.unpack_gd(plain),
+			func() -> int: return Pack.steps))
+	_expect("PackLayout: 100000 empty sequences cost no more than plain bytes", HostileFiles.steps_like(
+			func() -> void: PackLayout.unpack_with_tail_uncached(empty_seq, 0),
+			func() -> void: PackLayout.unpack_with_tail_uncached(plain, 0), func() -> int: return PackLayout.steps))
 
 
 ## A full 30x30 track's sidecar, written by Track, reads back whole.
@@ -1056,9 +1058,9 @@ func _long_texts() -> void:
 	_case("EvalScreen", "a 640000 character opponent word", func() -> Variant: return EvalScreen.wrap_words([word, word, word], font, 200), Expect.EITHER)
 	var lines := EvalScreen.wrap_words([word, word, word], font, 200)
 	_expect("EvalScreen: a long word is cut", lines.size() > 0 and lines[0].length() <= EvalScreen.MAX_SAID)
-	_expect("EvalScreen: a long word costs no more than short words", HostileFiles.costs_like(
+	_expect("EvalScreen: a long word costs no more than short words", HostileFiles.steps_like(
 			func() -> void: EvalScreen.wrap_words([word, word, word], font, 200),
-			func() -> void: EvalScreen.wrap_words([words, words, words], font, 200)))
+			func() -> void: EvalScreen.wrap_words([words, words, words], font, 200), func() -> int: return EvalScreen.steps))
 	_expect("EvalScreen: a short text stays a line", EvalScreen.wrap_words(["Hello there"], font, 1000) == PackedStringArray(["Hello there"]))
 	_expect("EvalScreen: a narrow width puts each word on its line", EvalScreen.wrap_words(["Hello there"], font, 1) == PackedStringArray(["", "Hello", "there"]))
 	_case("Menus", "a 640000 character description", func() -> Variant: return Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)), Expect.EITHER)

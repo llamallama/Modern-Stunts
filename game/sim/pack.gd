@@ -17,6 +17,8 @@ const MAX_SEQ_WORK := MAX_SIZE * 4
 
 static var _cache := UnpackCache.new()
 static var _native := ClassDB.class_exists("NativePack")
+## Loop steps the last unpack_gd took, which the broken-file tests compare.
+static var steps := 0
 
 
 ## Empty on failure; each file's bytes unpack once a run.
@@ -36,6 +38,7 @@ static func unpack_uncached(src: PackedByteArray) -> PackedByteArray:
 ## Empty on failure: every empty return below is input the original would read
 ## past the end of, which no valid file does.
 static func unpack_gd(src: PackedByteArray) -> PackedByteArray:
+	steps = 0
 	if src.is_empty():
 		return src
 	var passes := 1
@@ -98,6 +101,7 @@ static func _rle(data: PackedByteArray, work: Array) -> PackedByteArray:
 	out.resize(length)
 	var o := 0
 	while o < length:
+		steps += 1
 		var cur := _at(src, pos)
 		pos += 1
 		var kind := lookup[cur]
@@ -119,6 +123,7 @@ static func _rle(data: PackedByteArray, work: Array) -> PackedByteArray:
 		if rep == 0 and pos > src.size():  # zero count past the input: no progress
 			return PackedByteArray()
 		for _r in rep:
+			steps += 1
 			if o >= length:
 				break
 			out[o] = value
@@ -133,6 +138,7 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 	if srclen > MAX_SIZE or end > data.size():  # past DOS's memory or the input
 		return PackedByteArray()
 	while pos < end:
+		steps += 1
 		var cur := data[pos]
 		pos += 1
 		if cur != esc:
@@ -140,6 +146,7 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 			continue
 		var seqstart := pos
 		while pos < data.size() and data[pos] != esc:
+			steps += 1
 			out.append(data[pos])
 			pos += 1
 		var seqend_esc := pos
@@ -156,6 +163,7 @@ static func _rle_seq(data: PackedByteArray, start: int, srclen: int, esc: int) -
 		if seq.is_empty():  # nothing to repeat: skip the 256 empty passes
 			continue
 		for _r in rep:
+			steps += 1
 			if out.size() + seq.size() > MAX_SIZE:  # refuse before it grows
 				return PackedByteArray()
 			out.append_array(seq)
@@ -228,6 +236,7 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 	out.resize(length + 1)
 	var o := 0
 	while o < length + 1:
+		steps += 1
 		var code := curword >> 8
 		var nextwdt := wdth[code]
 		if nextwdt > 8:
@@ -235,6 +244,7 @@ static func _vle(data: PackedByteArray) -> PackedByteArray:
 			curword >>= 8
 			var k := 7
 			while true:
+				steps += 1
 				if curwdt == 0:
 					code = _at(data, pos)
 					pos += 1
