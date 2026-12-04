@@ -1,4 +1,4 @@
-Covers: game/modding/api/files_api.gd, game/modding/api/game_files_api.gd (add_file, add_chunk, read_bytes, load_res), game/modding/api/api_group.gd (name_problem), game/modding/stunts_plugin.gd (provide, service, has_plugin, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/shape.gd (is_polygon, PRIM_FLAG_*, prims, verts), game/sim/stunts_sprite.gd (parse, TRANSPARENT, members), game/sim/res_file.gd (chunks), game/menu/bitmap8.gd (put_shape_transparent, put_transparent_at), game/sim/track.gd (SIZE), game/sim/track_map.gd (SIZE, TILE, ROAD, ICE), game/sim/track_guide.gd (NONE), game/sim/track_mesh.gd (the depth and width constants, triangulate, material_of), game/view/track_scenery.gd (ANIMATED_PAINT), game/sim/game_font.gd (format_time, pad_int), game/sim/car_sim.gd (INPUT_*, Z_OFFSET), game/track_view.gd (TILE), game/modding/view_registry.gd (layer_bit, LAYER_*, MENU_VIEW, original_rect), game/modding/car_paint.gd (FIRST_NEW), game/input/controllers.gd (RUMBLE_KINDS), game/menu/controls_menu.gd (rumble_sample, edit, fit), game/menu/eval_screen.gd (outcome_of, time_texts, stat_texts), game/modding/binding_source.gd, game/sim/dashboard.gd (update, car), game/view/hud.gd (finish_at_once), game/next_frame.gd
+Covers: game/modding/api/files_api.gd, game/modding/api/game_files_api.gd (add_file, add_chunk, read_bytes, load_res), game/modding/api/api_group.gd (name_problem), game/modding/stunts_plugin.gd (provide, service, has_plugin, log_*, fail), game/sim/game_files.gd, game/modding/plugin_host.gd (services, data folders), game/sim/bto_vm.gd (polar_angle), game/sim/coplanar.gd, game/sim/material_colors.gd, game/sim/shape_mesh.gd, game/sim/shape.gd (is_polygon, PRIM_FLAG_*, prims, verts), game/sim/stunts_sprite.gd (parse, TRANSPARENT, members), game/sim/res_file.gd (chunks), game/menu/bitmap8.gd (put_shape_transparent, put_transparent_at), game/sim/track.gd (SIZE), game/sim/track_map.gd (SIZE, TILE, ROAD, ICE), game/sim/track_guide.gd (NONE), game/sim/track_mesh.gd (the depth and width constants, triangulate, snap_marking, material_of), game/view/track_scenery.gd (ANIMATED_PAINT), game/sim/game_font.gd (format_time, pad_int), game/sim/car_sim.gd (INPUT_*, Z_OFFSET), game/track_view.gd (TILE), game/modding/view_registry.gd (layer_bit, LAYER_*, MENU_VIEW, original_rect), game/modding/car_paint.gd (FIRST_NEW), game/input/controllers.gd (RUMBLE_KINDS), game/menu/controls_menu.gd (rumble_sample, edit, fit), game/menu/eval_screen.gd (outcome_of, time_texts, stat_texts), game/modding/binding_source.gd, game/sim/dashboard.gd (update, car), game/view/hud.gd (finish_at_once), game/next_frame.gd
 
 # Data files and services
 
@@ -267,6 +267,7 @@ These core classes are public for plugins. The game keeps their names and signat
 | `StuntsSprite.parse(bytes)` | A sprite from a 2D shape's bytes, such as a `ResFile` chunk |
 | `StuntsSprite.TRANSPARENT` | The palette index that a sprite leaves undrawn, 0xFF |
 | `MaterialColors.PALETTE_INDEX` | Each material's palette color |
+| `MaterialColors.GROUND` | The material of the ground below the horizon |
 | `MaterialColors.PATTERN` | Each material's dither flag |
 | `MaterialColors.PATTERN_MASK` | Each material's 4x4 pixel mask, where 0 is invisible |
 | `Coplanar.analyze(shape)` | The depth layer of each primitive, for polygons in one plane. Lines and points get 0. |
@@ -281,7 +282,8 @@ differ. A shader uses the values of the mesh that it draws next to.
 | Member | What it is |
 |---|---|
 | `TrackMesh.LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` | The depth values that a shader matches to the drawn track |
-| `TrackMesh.triangulate(poly)` | The triangle indices of a polygon's corners. Concave outlines come out as the original fills them. |
+| `TrackMesh.triangulate(poly)` | The triangle indices of a polygon's corners, given in shape units. Concave outlines come out as the original fills them. |
+| `TrackMesh.snap_marking(shape, corners)` | A road marking's corners, in shape units, where the track draws them: on the surface under it |
 | `TrackMesh.material_of(prim, paint)` | The material that a paint job gives a polygon, as the track draws it |
 | `ShapeMesh.SCALE` | The original's units in Godot's, 0.01. Z is negated. |
 | `ShapeMesh.LAYER_DEPTH_PUSH`, `LAYER_DEPTH_BIAS` | The depth values that a shader matches to the drawn shapes |

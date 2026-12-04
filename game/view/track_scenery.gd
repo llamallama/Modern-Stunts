@@ -20,6 +20,8 @@ var track: Track
 var _parent: Node3D
 var _meshes: TrackMesh
 var _batches: TrackBatches
+## Plugins' decals on the drawings and the ground (views.add_track_decals).
+var decals: TrackDecals
 var _sign_batches: TrackBatches
 var _sign_shapes := PackedStringArray()
 var _sign_places: Array[Transform3D] = []
@@ -64,6 +66,7 @@ func _init(parent: Node3D) -> void:
 		_far_sectors.append(PackedInt32Array())
 	_batches = TrackBatches.new(parent, Look.size())
 	_sign_batches = TrackBatches.new(parent)
+	decals = TrackDecals.new(parent, self)
 
 
 func setup(track_data: Track, meshes: TrackMesh) -> void:
@@ -216,6 +219,28 @@ func drawings() -> Array[Dictionary]:
 	return out
 
 
+## How the view culls drawing `index` (as in drawings), for its decals: far
+## looking down, far looking up, drawn (each 0 or 1), its rotation's index.
+func decal_state(index: int) -> Vector4i:
+	if index >= placed.size():
+		return Vector4i(0, 0, int(_signs_standing[index - placed.size()]), 0)
+	return Vector4i(_far[Look.DOWN][index], _far[Look.UP][index], int(placed[index].shown), _rotation_index[index])
+
+
+func rotation_count() -> int:
+	return _rotations.size()
+
+
+## The view sector rotation r's far drawings cull for in `look`, NEAR before
+## the first.
+func far_sector(r: int, look: int) -> int:
+	return _far_sectors[look][r]
+
+
+func meshes() -> TrackMesh:
+	return _meshes
+
+
 ## The original's drawings of the element on a tile and its overlay, as
 ## read-only {transform, shape_name, paint}; [] for none or a plugin's model.
 func tile_drawings(col: int, row: int) -> Array:
@@ -293,6 +318,7 @@ func _line_meshes(shape_name: String, paint: int) -> Array:
 func clear() -> void:
 	_batches.clear()
 	_sign_batches.clear()
+	decals.clear()
 	placed.clear()
 	_animated.clear()
 	_positions.clear()
@@ -356,6 +382,7 @@ func _set_far_sector(r: int, sector: int, look: int) -> void:
 	if sector == _far_sectors[look][r]:
 		return
 	_far_sectors[look][r] = sector
+	decals.set_sector(r, sector, look)
 	for mesh: ArrayMesh in _far_polygons[r]:
 		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
 	var lines: Dictionary = _far_lines[r]
@@ -407,6 +434,8 @@ func update_view_sectors(camera: Camera3D) -> void:
 			_move(i, Look.UP, outside and above)
 	_batches.show_look(look)
 	_batches.flush()
+	decals.show_look(look)
+	decals.flush()
 
 
 func _move(index: int, look: int, far: bool) -> void:
@@ -414,6 +443,7 @@ func _move(index: int, look: int, far: bool) -> void:
 	_unbatch(index, look)
 	if placed[index].shown:
 		_batch(index, look)
+	decals.moved(index)
 
 
 ## vector_op_unk2: the 0-31 sector of a view direction.
@@ -483,8 +513,10 @@ func update_signs(signs_hit: Array[bool]) -> void:
 		if _signs_standing[i] == signs_hit[i]:
 			_signs_standing[i] = not signs_hit[i]
 			_batch_sign(i, _signs_standing[i])
+			decals.moved(placed.size() + i)
 			changes += 1
 	_sign_batches.flush()
+	decals.flush()
 
 
 func _batch_sign(index: int, standing: bool) -> void:

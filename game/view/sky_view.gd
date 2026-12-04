@@ -144,6 +144,7 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 		_cloud_random = _view.leader._sky._cloud_random
 	if Debug.ENABLED and flags.has("cloud-random"):
 		_cloud_random = int(flags["cloud-random"])
+	_view.scenery.decals.ground_material.set_shader_parameter("horizon_known", true)
 	RenderingServer.frame_pre_draw.connect(_update)
 
 
@@ -167,7 +168,8 @@ func _update() -> void:
 	var size := _view.get_viewport().get_visible_rect().size
 	var pixel := ViewRegistry.original_pixel(size)
 	var t := Horizon.tilted(cam_y, heading, pitch, roll, rows)
-	var materials: Array[ShaderMaterial] = [_sky_material]
+	# plugins' ground decals end at the same horizon line (TrackDecals)
+	var materials: Array[ShaderMaterial] = [_sky_material, _view.scenery.decals.ground_material]
 	if _shaded_ground:
 		materials.append(_ground_material)
 	for material in materials:
@@ -224,10 +226,10 @@ func set_shading(stage: Dictionary) -> void:
 
 
 ## On layer 1 only, so the plugins' depth cameras never draw it; opaque, so
-## that screen-reading shaders see it, and never culled.
+## that screen-reading shaders see it; never culled; before ground decals.
 func _build_ground_quad() -> void:
 	_ground_material = ShaderMaterial.new()
-	_ground_material.render_priority = Material.RENDER_PRIORITY_MAX
+	_ground_material.render_priority = Material.RENDER_PRIORITY_MAX - 1
 	_ground_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)

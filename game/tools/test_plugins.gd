@@ -173,6 +173,7 @@ func _run() -> void:
 		await _check_examples()
 		_close_game_folder()
 		await _check_race(info, _found(OTHER_ID))
+		await _check_decals(info, _found(OTHER_ID))
 	else:
 		_expect(false, "the files and race checks need the game folder in STUNTS_DIR")
 	await _check_music(info)
@@ -1183,6 +1184,67 @@ func _check_rumble_switch(info: PluginInfo) -> void:
 	pads._devices.clear()
 	pads.quit()
 	_expect(got == [false, true, false, true, false, false], "rumble switch: %s" % [got])
+
+
+## views' track decals on DEFAULT.TRK's drawings: added, refused, shown,
+## taken out, and gone at switch-off.
+func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	await _host.switch(other_info, true)
+	var views := info.plugin.views
+	var other := other_info.plugin.views
+	var dir := OS.get_environment("STUNTS_DIR")
+	var parent := Node3D.new()
+	var scenery := TrackScenery.new(parent)
+	var data := StuntsData.load_dir(dir)
+	var meshes := TrackMesh.new(data)
+	scenery.setup(Track.load_file(dir.path_join("DEFAULT.TRK")), meshes)
+	scenery.build()
+	var drawings := []
+	var face := Vector2i(-1, -1)
+	for drawing: Dictionary in scenery.drawings():
+		drawing["shape"] = data.shapes.get(drawing["shape_name"])
+		drawings.append(drawing)
+		for prim in (drawing["shape"] as StuntsShape).prims.size() if face.x < 0 and not drawing["animated"] else 0:
+			if face.x < 0 and meshes.draws_face(drawing["shape_name"], drawing["paint"], prim):
+				face = Vector2i(drawings.size() - 1, prim)
+	var holder := Control.new()
+	var root := FrameRoot.new(holder)
+	root.decals = scenery.decals
+	parent.add_child(root)
+	var frame := {"root": root, "track_drawings": drawings}
+	var corners := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
+	var on_face := {"drawing": face.x, "face": face.y, "polygon": corners, "colour": Color.BLACK}
+	var on_ground := {"drawing": TrackDecals.GROUND, "polygon": corners, "colour": Color.BLACK}
+	_warnings.take()
+	var got := [views.add_track_decals(frame, "api_test.d", [on_face, on_ground]), scenery.decals.has("api_test.d"),
+		views.set_track_decals_shown(frame, "api_test.d", false), views.remove_track_decals(frame, "api_test.d"),
+		scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.d", [on_face])]
+	_expect(got == [true, true, true, true, false, true] and _warnings.take().is_empty(),
+		"track decals added, hidden and taken out %s" % [got])
+	var off_face := on_face.duplicate()
+	off_face["face"] = 9999
+	var no_drawing := on_face.duplicate()
+	no_drawing["drawing"] = drawings.size()
+	var two_corners := on_face.duplicate()
+	two_corners["polygon"] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT])
+	var stray := Node3D.new()
+	got = [views.add_track_decals({"root": stray}, "api_test.e", [on_face]),
+		views.add_track_decals(frame, "", [on_face]), other.add_track_decals(frame, "api_test.d", [on_face]),
+		views.add_track_decals(frame, "api_test.e", [off_face]), views.add_track_decals(frame, "api_test.e", [no_drawing]),
+		views.add_track_decals(frame, "api_test.e", [two_corners]), views.add_track_decals(frame, "api_test.e", [5]),
+		other.remove_track_decals(frame, "api_test.d"), other.set_track_decals_shown(frame, "api_test.d", true),
+		scenery.decals.has("api_test.e")]
+	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size() - 1,
+		"track decal refusals %s" % [got])
+	await _off(info)
+	_warnings.take()
+	got = [scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.f", [on_face])]
+	_expect(got == [false, false] and _warnings.take().size() == 1, "switch-off removes track decals %s" % [got])
+	await _host.switch(other_info, false)
+	stray.free()
+	holder.free()
+	parent.free()
 
 
 ## TrackMap.path and CarSim.path_piece, next_path_piece on DEFAULT.TRK: the

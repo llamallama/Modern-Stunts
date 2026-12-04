@@ -6,6 +6,8 @@ extends Node3D
 ## The Control that holds the layers; the view frees it.
 var _holder: Control
 var _layers := {}
+## The view's track decals (views.add_track_decals); null outside a race.
+var decals: TrackDecals
 ## The view's warm-up (views.warm_up), freed once it has drawn; null for
 ## a root made after that.
 var warm_up: ShaderWarmUp
