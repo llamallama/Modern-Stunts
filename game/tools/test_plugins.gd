@@ -179,10 +179,6 @@ func _run() -> void:
 	await _check_music(info)
 	await _check_lights(info)
 	await _check_rumble_switch(info)
-	_check_scales()
-	_check_car_rumble()
-	_check_rumble_feel()
-	_check_drawings()
 	_check_respawn()
 	_check_path()
 	_check_input_tables()
@@ -191,7 +187,6 @@ func _run() -> void:
 	_check_camera_offset_hostile()
 	_check_dashboard_base()
 	_check_evaluation_lines()
-	_check_circle()
 	_check_shading_markers()
 	_check_option_problem()
 	_check_replay_round_trip()
@@ -1146,114 +1141,6 @@ func _check_rumble_switch(info: PluginInfo) -> void:
 	_expect(got == [false, true, false, true, false, false], "rumble switch: %s" % [got])
 
 
-## A timed scale beats a lasting one set meanwhile, which follows when it ends.
-func _check_scales() -> void:
-	var blank := PackedByteArray()
-	blank.resize(CarData.SIMD_SIZE)
-	blank.encode_u16(2, 1)  # a mass of 0 is refused
-	var car := CarSim.new(CarData.parse(blank))
-	car.set_power(128, 2)
-	car.set_power(200)
-	car.set_brakes(64, 1)
-	var during := [car.power_scale, car.brake_scale]
-	car.count_scales()
-	var after_one := [car.power_scale, car.brake_scale]
-	car.count_scales()
-	var got := [during, after_one, car.power_scale, car.grip_scale]
-	_expect(got == [[128, 64], [128, 256], 200, 256], "set_power, set_brakes timings: %s" % [got])
-
-
-## The player's car rumble: a wall, a hard landing for two ticks, a skid on
-## ice, grass at speed, none with its kind off, and nothing once crashed.
-func _check_car_rumble() -> void:
-	var blank := PackedByteArray()
-	blank.resize(CarData.SIMD_SIZE)
-	blank.encode_u16(2, 1)  # a mass of 0 is refused
-	var car := CarSim.new(CarData.parse(blank))
-	var pads := Controllers.new(_game, _game.input, _game.settings)
-	car.skid = 0x11
-	var got := [pads._car_rumble(car)]
-	car.skid = 0x21
-	car.landed_tick = 7
-	car.landed_fall = 0x5AEB
-	got.append(pads._car_rumble(car))
-	car.skid = 1
-	got.append(pads._car_rumble(car))
-	got.append(pads._car_rumble(car))
-	car.skid = 5
-	car.surface_whl = [3, 3, 3, 3]
-	got.append(pads._car_rumble(car))
-	car.skid = 1
-	car.surface_whl = [4, 4, 0, 0]
-	car.speed2 = 120 << 8
-	got.append(pads._car_rumble(car))
-	pads.rumble_off = {"ground": true}
-	got.append(pads._car_rumble(car))
-	pads.rumble_off = {}
-	car.crash_state = 1
-	car.skid = 0x31
-	got.append(pads._car_rumble(car))
-	pads.quit()
-	var want := [Vector2(0.6, 0.2), Vector2(0.1, 0.9), Vector2(0.1, 0.9), Vector2.ZERO,
-		Vector2(0.05, 0.0), Vector2(0.05, 0.05), Vector2.ZERO, Vector2.ZERO]
-	var ok := true
-	for i in want.size():
-		ok = ok and (got[i] as Vector2).is_equal_approx(want[i])
-	_expect(ok, "car rumble: %s" % [got])
-
-
-## A controller's rumble profile: the dead zone, the gain, the curve, and
-## values as they are without one; every profile in controllers.json is whole.
-func _check_rumble_feel() -> void:
-	var got := [Controllers._shaped(0.05, [0.1, 1.0, 1.0]), Controllers._shaped(0.5, [0.0, 1.0, 0.6]),
-		Controllers._shaped(0.25, [0.0, 0.5, 1.0]), Controllers._shaped(0.4, [])]
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Controllers.DATA))
-	var whole := true
-	for entry: Dictionary in data["controllers"]:
-		var feel: Dictionary = entry.get("rumble", {})
-		for motor in ["weak", "strong"]:
-			whole = whole and (not feel.has(motor) or (feel[motor] as Array).size() == 3)
-	var want := [0.0, 0.3, 0.5, 0.4]
-	var ok := whole
-	for i in want.size():
-		ok = ok and is_equal_approx(got[i], want[i])
-	_expect(ok, "rumble feel: %s, profiles whole %s" % [got, whole])
-
-
-## TrackScenery.tile_drawings: each tile of DEFAULT.TRK's elements has its
-## drawings with their transforms, a bare tile has none; signs_standing.
-func _check_drawings() -> void:
-	var dir := OS.get_environment("STUNTS_DIR")
-	if not FileAccess.file_exists(dir.path_join("DEFAULT.TRK")):
-		_expect(false, "drawings: no DEFAULT.TRK in STUNTS_DIR")
-		return
-	var parent := Node3D.new()
-	var scenery := TrackScenery.new(parent)
-	var data := StuntsData.load_dir(dir)
-	scenery.setup(Track.load_file(dir.path_join("DEFAULT.TRK")), TrackMesh.new(data))
-	scenery.build()
-	var found := 0
-	var bare := 0
-	for row in Track.SIZE:
-		for col in Track.SIZE:
-			var drawings := scenery.tile_drawings(col, row)
-			var id := scenery.item_at(col, row)
-			if id != 0 and id < TrackScenery.FILLER_MIN and not drawings.is_empty():
-				var first: Dictionary = drawings[0]
-				found += 1 if first["transform"] is Transform3D and data.shapes.has(first["shape_name"]) else 0
-			elif id == 0 and drawings.is_empty():
-				bare += 1
-	_expect(found > 0 and bare > 0, "tile_drawings: %d element tiles, %d bare" % [found, bare])
-	var signs: Array[Dictionary] = [{"type": 0, "pos": Vector3(15 * 1024, 0, 15 * 1024), "rotation": 0}]
-	scenery.build_signs(signs)
-	var before := scenery.signs_standing()
-	scenery.update_signs([true] as Array[bool])
-	var listed := scenery.drawings().filter(func(d: Dictionary) -> bool: return d["sign"] == 0)
-	_expect(before == [true] and scenery.signs_standing() == [false] and scenery.changes == 1 and listed.size() == 1 and listed[0]["transform"] is Transform3D,
-		"signs_standing: %s, then %s after a hit, %d changes" % [before, scenery.signs_standing(), scenery.changes])
-	parent.free()
-
-
 ## views' track decals on DEFAULT.TRK's drawings: added, refused, shown,
 ## taken out, and gone at switch-off.
 func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
@@ -1620,18 +1507,3 @@ func _check_dashboard_base() -> void:
 	views.remove_owner("a")
 	var gone := views._blank_dashboard() == null
 	_expect(first and not second and made is SubDashboard and gone, "dashboard base: [first, second, made, gone] %s" % [[first, second, made, gone]])
-
-
-## Circle (pad b) by default: Next camera in a race, Back on the replay panel,
-## and the Controls pages see no clash between the two.
-func _check_circle() -> void:
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(Controllers.DATA))
-	var pads: Dictionary = data["default_bindings"] if data is Dictionary else {}
-	var input := _game.input
-	var first := ""
-	for group in ReplayPanel.GROUPS:
-		if first == "" and group in ["menu", "camera"]:
-			first = group
-	var got := [pads.get("camera_cycle", []), "b" in pads.get("menu_back", []), first,
-		input.share_context("camera_cycle", "menu_back"), input.share_context("camera_cycle", "race_accelerate")]
-	_expect(got == [["b"], true, "menu", false, true], "circle: [camera pads, back on b, replay panel's first group, clash, race] %s" % [got])

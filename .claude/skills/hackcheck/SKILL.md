@@ -34,8 +34,13 @@ behind its own findings.
 When all agents are done, merge their findings and drop any duplicates.
 Then assess each finding yourself, once, must fix and advice alike. Read
 the code that it rests on, and mark it confirmed, not confirmed, or already
-on main. Drop advice that does not hold. Report the rest with those marks. The review only reports. Fix nothing
-unless the user asks.
+on main. Drop advice that does not hold. Report the rest with those marks.
+The review only reports. Fix nothing unless the user asks.
+
+Run two rounds at most. The first round reviews the whole diff. After the
+user's fixes, a second round reviews only the lines that the fixes changed.
+Stop when a round finds no must-fix item. Advice alone never starts another
+round.
 
 ## Rules
 

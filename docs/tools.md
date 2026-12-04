@@ -59,13 +59,13 @@ Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build ne
 Every tool that runs jobs in parallel uses this file, so all of them follow one rule. Together they leave `HEADROOM` threads free for the rest of the machine.
 
 - The shell tools source it.
-- `tools/editor_compare/runner.py` runs it and reads `LOAD_MAX` and `SETTLE` from its output.
-- `tools/gallery.py` runs it and reads `LOAD_MAX` only.
+- `tools/editor_compare/runner.py` and `tools/gallery.py` run it. Run alone, it prints `LOAD_MAX`.
 
-A tool starts a new job only when all of these hold:
+Before a tool starts a new job, it waits until the job it started last runs. A job runs once its command has started or it has ended. When that takes longer than `START_LIMIT`, the tool stops with exit code 2.
+
+Then the tool starts the new job only when both of these hold:
 
 - Fewer than `JOBS` of its jobs are running.
-- The last job started at least `SETTLE` seconds ago, so that its threads count.
 - The system is less busy than `LOAD_MAX`.
 
 When none of the tool's jobs is running, it starts the next one anyway. A tool therefore never waits forever behind other work.
@@ -78,7 +78,7 @@ Game windows render in software, with Mesa's llvmpipe. Each of the `JOBS` window
 | --- | --- | --- |
 | `HEADROOM` | A quarter of the threads, at least 2 | The threads to leave free. |
 | `LOAD_MAX` | Computed, not read | The number of threads less `HEADROOM`, at least 1. |
-| `SETTLE` | 3 | The seconds between two job starts. |
+| `START_LIMIT` | 30 | The seconds a job has to start running. |
 
 ## Checks
 
@@ -87,6 +87,8 @@ Game windows render in software, with Mesa's llvmpipe. Each of the `JOBS` window
 `[ONLY=regex] tools/run_tests.sh [full]`
 
 This script runs the headless checks against the original's code. All jobs run in one container, which starts and imports the project once. The default run takes minutes. A `full` run takes hours.
+
+Before any job, the script checks the native library, `game/bin/libstunts_native.linux.x86_64.so`. It stops with exit code 2 when the library is missing or older than a file under `native/src/`. Every comparison with the original fails on an old library, so rebuild it with `native/build.sh`.
 
 Each job runs one script of `game/tools/` with the settings shown. These are the jobs of every run:
 
@@ -106,6 +108,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `opponent` | `test_opponent_diff.gd`, `OPP=1 TICKS=500` | Driver 1 for 500 ticks. |
 | `leaks` | `test_leaks.gd` | Objects left over after races. |
 | `plugins` | `test_plugins.gd` | The plugin API. |
+| `core` | `test_core.gd` | Core cases with no plugin: car scales, rumble, scenery drawings, the circle button. |
 | `shipped_plugins` | `test_shipped_plugins.gd` | The game's own plugins. |
 | `core_names` | `check_core_names.gd` | Core code that names a shipped plugin. |
 | `frame_waits` | `check_frame_waits.gd` | Frame waits outside `NextFrame.of`. |
@@ -113,6 +116,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `attacks` | `test_attacks.gd` | Hostile files. |
 | `pack` | `test_pack.gd` | The C++ unpacker against the GDScript one. |
 | `aero` | `test_aero.gd` | The cars' aero tables. |
+| `scripts` | `check_scripts.gd` | Every script of the project compiles. |
 | `replay_corpus` | `replay_corpus.gd`, `COUNT=5` | The first 5 corpus replays. |
 
 The `replay_corpus` job runs only when `tools/replay_corpus.sh` has set up the replays and state dumps. Otherwise the script prints a `SKIP` line for it.
@@ -128,15 +132,17 @@ A `full` run replaces the `opponent` job and adds these jobs:
 | `random_default` | `test_physics_diff.gd`, `RANDOM=2500 SEED=1` | A random drive on the default track. |
 | `random_NAME` | `test_physics_diff.gd`, `RANDOM=2500 SEED=1` | A random drive on each validation track. |
 
-The opponent jobs also set `NEED`, the cases that each drive must reach.
+The opponent, guide, and physics jobs also set `NEED`, the cases that each drive must reach.
 
-A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Parse Error` line. A job fails when it runs longer than `TIME_LIMIT`.
+A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Parse Error` line. A job fails when it runs longer than `TIME_LIMIT`. The run stops with exit code 2 when the image build runs longer than `BUILD_LIMIT` or the project import runs longer than `IMPORT_LIMIT`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ONLY` | All jobs | A regular expression. Only the jobs whose names match run, for example `ONLY="physics|camera"`. |
 | `JOBS` | `LOAD_MAX` | The jobs that run at once. |
 | `TIME_LIMIT` | 1800, or 14400 with `full` | The seconds per job. |
+| `BUILD_LIMIT` | 1800 | The seconds for the image build. |
+| `IMPORT_LIMIT` | 600 | The seconds for the project import. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
 Exit codes:
@@ -145,9 +151,9 @@ Exit codes:
 | --- | --- |
 | 0 | Every job passed. |
 | 1 | A job failed. |
-| 2 | No job ran, for example when `ONLY` matches no name. |
+| 2 | No job ran: the library is missing or old, the image build or the import failed or ran over its limit, or `ONLY` matches no name. |
 
-Output: `scratch/tests/NAME.txt` for each job, and `scratch/tests/results.log` with one `PASS` or `FAIL` line per job.
+Output: `scratch/tests/NAME.txt` for each job, `scratch/tests/import.txt` for the import, and `scratch/tests/results.log` with one `PASS` or `FAIL` line per job.
 
 ### tools/replay_corpus.sh
 
@@ -164,7 +170,7 @@ What it needs:
 
 The replays are the original's, so the script never switches a plugin on. With `PLUGINS=path`, the race runs through the plugin code with no plugin registered.
 
-The script splits the replays into four shards per job. It prints a progress line every 10 seconds.
+The script splits the replays into four shards per job. It prints a progress line each time a shard ends. A shard fails when it runs longer than `REPLAY_LIMIT` seconds for each of its replays. The run stops with exit code 2 when the image build runs longer than `BUILD_LIMIT` or the project import runs longer than `IMPORT_LIMIT`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -172,6 +178,9 @@ The script splits the replays into four shards per job. It prints a progress lin
 | `NAMES` | All | Only these replays. |
 | `PLUGINS` | Vanilla | `path`: the plugin code, with nothing registered. |
 | `JOBS` | `LOAD_MAX` | The shards that run at once. |
+| `REPLAY_LIMIT` | 60 | A shard's seconds for each of its replays. |
+| `BUILD_LIMIT` | 1800 | The seconds for the image build. |
+| `IMPORT_LIMIT` | 600 | The seconds for the project import. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
 Output in `scratch/replay_corpus/`:
@@ -182,20 +191,22 @@ Output in `scratch/replay_corpus/`:
 | `differs.txt` | The replays that differ. |
 | `skipped.txt` | The replays that could not run, with the reason. |
 | `errors.txt` | The replays during which the port logged script errors. |
+| `timeouts.txt` | The shards that ran over their time limit. |
+| `import.txt` | The output of the project import. |
 
 Exit codes:
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Every replay ran and matched, with no script errors. |
-| 1 | Anything else, including skipped replays and shards that died. |
-| 2 | The Chocolate clone is missing, the download failed, or a script does not parse. |
+| 1 | Anything else, including skipped replays and shards that died or ran over their limit. |
+| 2 | The Chocolate clone is missing, the download failed, the image build or the import failed or ran over its limit, or a script does not parse. |
 
 ### tools/render_check.sh
 
 `[ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR`
 
-This script renders a fixed set of pictures with one debug build. It deletes `OUTDIR` first. Run it before and after a change that must not alter the output. Then compare the two folders with `tools/compare_pictures.sh`.
+This script renders a fixed set of pictures with one debug build. First it deletes the files that it writes in `OUTDIR`, for every run. It leaves other files there. Run it before and after a change that must not alter the output. Then compare the two folders with `tools/compare_pictures.sh`.
 
 The runs:
 
@@ -219,7 +230,13 @@ Each window has its own Xvfb display, the size of the window. The windows render
 
 The replay runs alone after the others, because it writes an `override.cfg` beside the build.
 
-A run fails when it takes more than 300 seconds, crashes, or ends without its pictures at the right size.
+A run fails when any of these happens:
+
+- It takes more than 300 seconds, or it crashes.
+- A picture is missing, or its size is wrong.
+- A picture has one colour only, or ImageMagick cannot read it.
+
+A pass means that every picture was rendered. It does not mean that any picture is right. Only a comparison with `tools/compare_pictures.sh`, or a look at the pictures, can tell that.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -227,7 +244,7 @@ A run fails when it takes more than 300 seconds, crashes, or ends without its pi
 | `JOBS` | Half the threads, at most `LOAD_MAX` | The game windows at once. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
-It exits 1 when a run fails or a log shows a script error.
+It prints `PASS` and exits 0 when every run passes. It exits 1 when a run fails or a log shows a script error. It needs ImageMagick.
 
 Output: `OUTDIR/RUN/*.png` and `OUTDIR/log_RUN.txt`.
 
@@ -242,25 +259,26 @@ This script compares every `.png` under `A` with the file at the same path under
 | `MISSING` | The picture is not in `B`. |
 | `SIZE` | The two pictures differ in size. |
 | `DIFF` | The pixels differ, or ffmpeg cannot read a picture. |
+| `TIMEOUT` | ffmpeg ran longer than `PICTURE_LIMIT` on one of the two pictures. |
 
 It splits the pictures into four shards per job. Each ffmpeg decodes one picture on one thread.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `JOBS` | `LOAD_MAX` | The shards that run at once. |
-| `SETTLE` | 0 | As in `tools/headroom.sh`. It is 0 here because one comparison takes a fraction of a second. |
+| `PICTURE_LIMIT` | 60 | The seconds for ffmpeg to read one picture. |
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Every picture matches. |
-| 1 | A picture is missing or differs. |
+| 1 | A picture is missing, differs, or ran over `PICTURE_LIMIT`. |
 | 2 | `A` holds no pictures. |
 
 ### tools/screen_check.sh
 
 `tools/screen_check.sh BUILD [OUTDIR]`
 
-This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`, and the script deletes it first.
+This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`. First the script deletes the step pictures that it writes there. It leaves other files there.
 
 One window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--fixed-fps 20`. At each step, the script saves the window's real picture. That is the viewport's texture, not the menu's own pixels.
 
@@ -311,12 +329,14 @@ With car ids as arguments, it renders only those cars. Without them, it picks 20
 - Four 3SH cars of the project's `cars/` folder.
 - Random cars for the rest.
 
+ffmpeg joins each car's eight views into one picture. When ffmpeg fails or takes more than 60 seconds for a car, the script exits 1 and does not open Loupe.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ALL` | 0 | `1`: every car. |
 | `COUNT` | 20 | The number of cars. |
 | `JOBS` | Half the threads, at most `LOAD_MAX` | The cars that render at once. |
-| `INSPECTION_OUT` | `scratch/inspection` | The output folder. Each car's picture is `ID.png`. |
+| `INSPECTION_OUT` | `scratch/inspection` | The output folder. Each car's picture is `ID.png`. Without car ids, the script first deletes the files that it wrote there for earlier cars. |
 | `INSPECTION_BIN` | `./build/linux/modern-stunts` | The build, for before and after comparisons. |
 | `INSPECTION_FLAGS` | None | Extra game flags. `--cloud-random=5` fixes the clouds, so runs repeat. |
 | `INSPECTION_NO_VIEW` | 0 | `1`: does not open Loupe. |
@@ -324,7 +344,7 @@ With car ids as arguments, it renders only those cars. Without them, it picks 20
 
 ### tools/editor_compare/
 
-These scripts run the track editor's scenarios (`scenarios.txt`) in the original under DOSBox and in ours. Each side runs many scenarios at once on its own Xvfb displays, on the same schedule. The docstring of `runner.py` lists the scenario steps.
+These scripts run the track editor's scenarios (`scenarios.txt`) in the original under DOSBox and in ours. Each side runs many scenarios at once on its own Xvfb displays. The docstring of `runner.py` lists the scenario steps.
 
 | Command | What it does |
 | --- | --- |
@@ -351,11 +371,21 @@ When you run some scenarios again, their results replace the earlier ones. The o
 | `GODOT_BUILD` | `build/linux/modern-stunts` | Our build, a debug build. |
 | `NO_OPEN` | Not set | When set, `compare.py` does not open the page in the browser. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
-| `HEADROOM`, `SETTLE` | | As in `tools/headroom.sh`. |
+| `HEADROOM` | | As in `tools/headroom.sh`. |
 
 The scripts need Xvfb, xdotool, xwd, and ImageMagick. They never write to `STUNTS_DIR`. Each scenario runs on a fresh copy.
 
-Each Xvfb display and each DOSBox window must be ready within a time limit. A timeout stops the run with an error.
+Every wait in `runner.py` is for an event and has a timeout. A timeout is an error. The waits are these:
+
+- A screen is up. DOSBox shows the screen's signature, or ours reports the screen through the input script's `screen` command.
+- The picture is still. For 0.7 seconds it shows at most two pictures, so a blinking cursor or button frame still counts as still. Every shot waits for this first.
+- The picture has changed. It shows a picture that the last still picture did not include.
+- DOSBox has written every capture in full.
+- Ours has run every input script command sent so far. The runner sends our commands one step at a time and looks at `menu_shot` pictures between steps.
+
+Ours runs at `--fixed-fps 60 --max-fps 60`, so its clock keeps to real time while the runner waits, as DOSBox's clock does.
+
+A new scenario starts only after the scenario started before it is running, and only when the system is less busy than `LOAD_MAX`. The tool reads `LOAD_MAX` from `tools/headroom.sh`.
 
 ## Driving the game
 
@@ -460,9 +490,16 @@ This script builds the review gallery in `DIR`, default `gallery/`. It runs `./b
 
 The gallery has shapes, cars, the validation tracks, and a few sequences. `DIR/index.html` lists every picture with the view it shows. `--index-only` only rewrites the index.
 
-It drops pictures that are almost all ground and sky. The game writes the ground and sky colors to `DIR/ground_sky.txt`. It keeps a picture that ffmpeg cannot read. It runs at most `LOAD_MAX` ffmpeg processes at once.
+It drops pictures that are almost all ground and sky. The game writes the ground and sky colors to `DIR/ground_sky.txt`. It prints each picture it drops and lists it in `DIR/dropped.txt` and in the index. It runs at most `LOAD_MAX` ffmpeg processes at once.
 
-It exits 1 when the game fails.
+The game runs in the script's own 1920x1440 Xvfb display with the Dummy audio driver, so the desktop never changes a picture's size. Each run of the game writes its output to `DIR/logs/NAME.log`.
+
+It stops with exit code 1 at the first of these:
+
+- Xvfb reports no display within 30 seconds.
+- The game exits with an error, runs past an hour, or logs a `SCRIPT ERROR` or `Parse Error` line.
+- The game does not write a picture that the run asked for.
+- ffmpeg cannot read a picture or runs past a minute on it.
 
 ## Shared helpers
 
@@ -470,14 +507,14 @@ These files serve the tools above. You do not run them directly.
 
 | File | Role |
 | --- | --- |
-| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. |
+| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. It fails as soon as Xvfb exits without reporting its display, or after 30 seconds without a report. |
 | `tools/track_table.py` | Reads the object table from `game/sim/track_objects.gd`, for the track generators, `render_check.sh`, and `run_tests.sh`. |
 | `tools/trk_file.py` | The `.trk` layout that `gen_test_tracks.py`, `gen_validation_tracks.py`, and `editor_compare/gen_tracks.py` share. |
 | `tools/test_cells.py` | The 3x3 cells of the test tracks, for `gen_test_tracks.py` and `render_check.sh`. |
 | `tools/drv_listing.py` | Disassembles a sound driver, for `gen_bto.py`. |
 | `game/tools/headless_tool.gd` | `HeadlessTool`, the base of every headless tool. |
 | `game/tools/plugin_test_base.gd` | What `test_plugins.gd` and `test_shipped_plugins.gd` share. |
-| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd` uses. |
+| `game/tools/hostile_files.gd` | The hostile inputs that `test_bad_files.gd`, `test_attacks.gd` and `test_pack.gd` use, and the check that compares the loop steps a reader counts on a hostile and a benign input. |
 | `game/tools/car_state_bridge.gd` | `CarStateBridge`: writes the port car's fields into the translated routines' memory, for the diff tests. |
 
 ## Headless tools (game/tools/)
@@ -520,23 +557,11 @@ It prints each hit and `frame waits: N outside NextFrame.of`. It reads no enviro
 
 This check compiles every script of the project. The export does not do that. Parse and type errors show up as `SCRIPT ERROR` lines.
 
-It prints `scripts: N loaded, M failed`. It reads no environment variables. `run_tests.sh` does not run it.
+It prints `scripts: N loaded, M failed`. It reads no environment variables. `run_tests.sh` runs it as the `scripts` job.
 
 ### game/tools/check_tracks.gd
 
 This check runs the original's `track_setup` on every `.TRK` file in `tracks/validation/`. It prints each track's verdict and its sign count. The game would refuse a track that does not print `ok`.
-
-### game/tools/check_walls.gd
-
-This tool reports the walls of each element. It places each element alone on an empty map. It probes a grid over the element's tiles through `build_track_object` in BtoVm and prints the wall indexes found. Then it does the same for each terrain id alone.
-
-At the end, it compares the indexes with the numbers that `build_track_object` in `seg004.asm` writes to `wallindex`. It prints the result and does not fail on it. `run_tests.sh` does not run it.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `IDS` | Every element | Only these elements, for example `64,65`, and no terrain pass. |
-| `STEP` | 32 | The grid step in units. |
-| `HEIGHTS` | 0 | The probe heights, for example `0,60`. |
 
 ### game/tools/plugin_docs.gd
 
@@ -574,7 +599,7 @@ It prints one line per replay: `ok`, `DIFFERS` with the first differing tick, or
 
 ### game/tools/sound_wav.gd
 
-This tool exercises the sound engine and drivers. It drives the COUN car at full throttle from tick 20, with the original's sound running. It writes what it plays and what it sends to the card. `run_tests.sh` does not run it.
+This diagnostic tool exercises the sound engine and drivers. It is not a check. It drives the COUN car at full throttle from tick 20, with the original's sound running. It writes what it plays and what it sends to the card. It exits 2 when the sound driver does not load. `run_tests.sh` does not run it.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -614,7 +639,7 @@ The test prints each case before it runs, so after a hang the last case printed 
 
 ### game/tools/test_attacks.gd
 
-This test builds hostile files in a temporary folder. The game must refuse each one with a message, without an error or a crash. The cases include these:
+This test builds hostile files in a temporary folder. The game must refuse each one with a message, without an error or a crash. Good files built beside them must still read. The cases include these:
 
 - plugin manifests, `.pck` archives, and zips
 - packed game files and sidecars that cost too much memory or time
@@ -625,11 +650,19 @@ This test builds hostile files in a temporary folder. The game must refuse each 
 
 It also plays songs on both sound machines. They must write the same card ports, and a song's fade must end by the frame clock.
 
-A hostile input that both tests use runs in `test_bad_files.gd` only.
+A hostile input that both tests use runs in `test_bad_files.gd` only. Both tests use the 10-second limit of `test_bad_files.gd` to catch a hang. A damaged sound driver gets 30 seconds, because its step cap alone takes about 10 seconds.
+
+Both tests check that a hostile input costs no more than a benign one. They count the reader's work instead of timing it, so a busy machine cannot fail them. `Pack`, `PackLayout`, `Inflate`, `SettingsText`, `ReplayFile` and `EvalScreen` count their loop steps in `steps`. The test runs the reader on the hostile input, then on a benign input of the same size. The hostile input may take at most `HostileFiles.STEP_FACTOR` (4) times the benign input's steps. For a replay's action names, the benign input is a list of 63 names, the most a replay keeps. The tests unpack with `Pack.unpack_gd`, and `test_pack.gd` checks that `NativePack` gives the same bytes.
 
 ### game/tools/test_camera_diff.gd
 
-This test runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`. It compares them tick by tick. The original's code is `sub_2298C`, and the camera part of `update_frame` for modes 1 to 3.
+This test runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`. It compares them tick by tick. The original's code is `sub_2298C`, and the camera part of `update_frame` for modes 1 to 3. It stops at the first engine or script error.
+
+### game/tools/test_core.gd
+
+This test checks core code that needs no plugin: timed and lasting car scales, the car's rumble, controller rumble profiles, the scenery's drawings on `DEFAULT.TRK`, and the default bindings of the circle button. The rumble cases test rules, not strengths. Each kind rumbles and goes quiet when switched off, a crash stops all rumble, a wall beats grass, and a landing lasts `LANDING_TICKS`. A profile's dead zone gives 0 and its gain scales the output. The test stops at the first failed case.
+
+It needs `DEFAULT.TRK` in `STUNTS_DIR` for the drawings case and reads no other environment variables.
 
 ### game/tools/test_guide_diff.gd
 
@@ -640,11 +673,12 @@ This test compares `TrackGuide.tail` with the tail of the original's `player_op`
 3. The same autopilot, with the start heading reversed.
 4. Random drives from random places and headings near the start line.
 
-On `DEFAULT.TRK`, every case must come up. On other tracks, the test only reports a missing case.
+The cases it counts are `arrow left`, `arrow right`, `wrong way`, `penalty`, `show penalty`, `crossing`, `finish`, `45b=1`, `45b=2`, and `no path`. On `DEFAULT.TRK`, every case must come up. On other tracks, only the cases in `NEED` must come up. The test stops at the first engine or script error.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRACK` | The game's `DEFAULT.TRK` | A file in `tracks/`. |
+| `NEED` | None | With `TRACK`: cases that the run must reach, or it fails, for example `crossing,penalty`. |
 | `RANDOM` | 40 | The number of random drives. |
 | `SHOW` | 10 | The differences printed. |
 | `DEBUG` | Not set | When set, prints the autopilot's progress and crashes. |
@@ -666,7 +700,7 @@ This test compares `CarSim.opponent_op` with the original's `opponent_op` after 
 - In the `chase` drive, the player chases the opponent.
 - In the `alone` drive, the opponent races alone while the player waits at the start.
 
-The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `new piece`, `lap`, `braking`, and `shift`. Without `NEED`, the test only lists the cases that never came up.
+The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `new piece`, `lap`, `braking`, and `shift`. Without `NEED`, the test only lists the cases that never came up. The test stops at the first engine or script error.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -682,13 +716,18 @@ The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `n
 
 ### game/tools/test_physics_diff.gd
 
-This test compares CarSim's wheel move and object hits with the original's `update_player_state` after every tick. By default, it runs a scripted drive from the start line. The variables below choose other drives.
+This test compares CarSim's wheel move and object hits with the original's `update_player_state` after every tick. By default, it runs a scripted drive from the start line. The variables below choose other drives. The test stops at the first engine or script error.
+
+For a stopped car, the original's routine reads wheel angles that earlier calls left on the stack. The test writes the angles that the port used into that stack slot, so both routines read the same values.
+
+The cases it counts are `moved`, `crash`, `opponent crash`, `contact`, `five passes`, and `stale angle`. `stale angle` counts the ticks where a stopped car used those leftover angles. Without `NEED`, the test only prints the counts. With `ELEMENTS` or `TERRAIN`, each element or terrain id must reach every case in `NEED`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRACK` | The game's `DEFAULT.TRK` | A file in `tracks/`. |
 | `SCRIPT` | A built-in drive | The scripted drive's inputs, as `ticks:input,...`. Input bits: 1 accelerate, 2 brake, 4 right, 8 left. |
 | `SHOW` | 10 | The differences printed in full. |
+| `NEED` | None | Cases that the run must reach, or it fails, for example `moved,crash`. |
 | `OPP` | None | Driver N races too, in the same car, to test the car against car collision. The player chases the opponent. |
 | `TICKS` | 3000 | With `OPP`: the ticks of the chase. |
 | `RPL` | None | A replay's drive, as a path or a name in the game folder. |
@@ -713,7 +752,7 @@ It fails when the native library has no `NativePack`. It needs the game folder i
 
 ### game/tools/test_plugins.gd
 
-This test checks the plugin API through a test plugin: each call, its refusals, and switching the plugin off. Once the plugin is off, nothing in the host, the registries, or the game may still hold its id or its object. The test also switches each example in `docs/plugin_examples/` on and off.
+This test checks the plugin API through a test plugin: each call, its refusals, and switching the plugin off. Once the plugin is off, nothing may still hold its id or its object. The search covers the host's hooks and services, `GameFiles`, and every registry in `PluginHost.owner_registries`, the same list that switching off clears. The test also switches each example in `docs/plugin_examples/` on and off.
 
 It needs the game folder in `STUNTS_DIR`. Without it, the file and race checks fail. It reads no other environment variables.
 

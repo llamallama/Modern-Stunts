@@ -12,6 +12,9 @@ OUT=scratch/replay_corpus
 source tools/headroom.sh  # LOAD_MAX, wait_slot
 JOBS=${JOBS:-$LOAD_MAX}
 SHARDS=$(( JOBS * 4 ))  # short shards, so a busy system holds back the next ones
+BUILD_LIMIT=${BUILD_LIMIT:-1800}
+IMPORT_LIMIT=${IMPORT_LIMIT:-600}
+REPLAY_LIMIT=${REPLAY_LIMIT:-60}  # seconds per replay of a shard
 [ -f "$RPLS" ] || { echo "missing $RPLS (the Chocolate clone)"; exit 2; }
 [ -d game/bin ] || echo "warning: no game/bin (the native library): about 15 times slower"
 mkdir -p "$ORACLES" "$OUT"
@@ -32,28 +35,22 @@ if [ ! -d "$ORACLES/cars" ]; then
   done
   mv "$ORACLES/cars.part" "$ORACLES/cars"
 fi
-rm -f "$OUT"/shard_*.txt
+TOTAL=${COUNT:-6907}
+[ "$TOTAL" -gt 6907 ] && TOTAL=6907
+[ -n "${NAMES:-}" ] && TOTAL=$(echo "$NAMES" | tr , '\n' | wc -l)
+rm -f "$OUT"/shard_*.txt "$OUT/timeouts.txt"
 mkdir -p cars  # mount point (git-ignored) for the custom car folder res://../cars
 CONTAINER="stunts-corpus-$$"
-podman build -q -t "$IMAGE" export > /dev/null || exit 2
+timeout -k 10 "$BUILD_LIMIT" podman build -q -t "$IMAGE" export > /dev/null \
+  || { echo "podman build failed or ran over ${BUILD_LIMIT} s"; exit 2; }
 podman run -d --rm --name "$CONTAINER" -e STUNTS_DIR=/data/ -v "$DATA":/data:Z -v "$PWD":/work:Z \
   -v "$ORACLES":/oracles:Z -v "$ORACLES/cars":/work/cars:Z -v "$RPLS":/rpls.zip:ro,Z -w /work/game "$IMAGE" \
   sleep infinity > /dev/null
 trap 'podman stop -t 0 "$CONTAINER" > /dev/null 2>&1' EXIT
-podman exec "$CONTAINER" godot --headless --import > /dev/null 2>&1
-TOTAL=${COUNT:-6907}
-[ "$TOTAL" -gt 6907 ] && TOTAL=6907
-[ -n "${NAMES:-}" ] && TOTAL=$(echo "$NAMES" | tr , '\n' | wc -l)
+podman exec "$CONTAINER" timeout -k 10 "$IMPORT_LIMIT" godot --headless --import \
+  > "$OUT/import.txt" 2>&1 || { echo "the import failed or ran over ${IMPORT_LIMIT} s: $OUT/import.txt"; exit 2; }
+TIME_LIMIT=$(( (TOTAL + SHARDS - 1) / SHARDS * REPLAY_LIMIT ))
 START=$(date +%s)
-(
-  for k in $(seq 0 $((SHARDS - 1))); do
-    wait_slot
-    podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD=$k -e SHARDS=$SHARDS \
-      -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" -e PLUGINS="${PLUGINS:-}" "$CONTAINER" \
-      godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$k.txt" 2>&1 &
-  done
-  wait
-) &
 lines() { cat "$OUT"/shard_*.txt 2>/dev/null | grep -E "^[^ ]+ (ok|DIFFERS|skipped)"; }
 progress() {
   local all ok differ skip
@@ -61,7 +58,17 @@ progress() {
   ok=$(grep -c " ok:" <<< "$all"); differ=$(grep -c " DIFFERS:" <<< "$all"); skip=$(grep -c " skipped:" <<< "$all")
   echo "$(( $(date +%s) - START )) s: $((ok + differ + skip)) of $TOTAL done, $ok ok, $differ differ, $skip skipped"
 }
-while [ -n "$(jobs -rp)" ]; do sleep 10; progress; done
+shard() {  # K: one shard, then the progress line
+  podman exec -e RPLS=/rpls.zip -e BINS=/oracles/BINs.zip -e SHARD="$1" -e SHARDS="$SHARDS" \
+    -e COUNT="${COUNT:-}" -e NAMES="${NAMES:-}" -e PLUGINS="${PLUGINS:-}" "$CONTAINER" \
+    timeout -k 10 "$TIME_LIMIT" godot --headless --script res://tools/replay_corpus.gd > "$OUT/shard_$1.txt" 2>&1
+  local code=$?
+  if [ $code -eq 124 ] || [ $code -eq 137 ]; then
+    echo "shard $1 ran over the ${TIME_LIMIT} s time limit" | tee -a "$OUT/timeouts.txt"
+  fi
+  progress
+}
+for k in $(seq 0 $((SHARDS - 1))); do wait_slot; shard "$k" & done
 wait
 lines | grep " DIFFERS:" | sort > "$OUT/differs.txt"
 lines | grep " skipped:" | sort > "$OUT/skipped.txt"
@@ -74,4 +81,4 @@ done | sort > "$OUT/errors.txt"
 progress
 echo "$(wc -l < "$OUT/errors.txt") with script errors; in $OUT/: differs.txt, skipped.txt, errors.txt, shard_*.txt"
 done_ok=$(lines | grep -c " ok:")
-[ ! -s "$OUT/differs.txt" ] && [ ! -s "$OUT/errors.txt" ] && [ "$done_ok" -eq "$TOTAL" ]
+[ ! -s "$OUT/differs.txt" ] && [ ! -s "$OUT/errors.txt" ] && [ ! -s "$OUT/timeouts.txt" ] && [ "$done_ok" -eq "$TOTAL" ]

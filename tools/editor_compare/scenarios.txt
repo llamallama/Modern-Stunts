@@ -79,8 +79,7 @@ shot
 type c
 shot
 key Escape
-wait 5
-shot
+shot   # settles once the path walk stops
 
 == 10 C on a valid track
 editor
@@ -157,7 +156,7 @@ shot
 edit i 10 7 0   # a straight on the path (the tile scenario 9 clears)
 menu
 key Return
-wait 3
+screen editor
 shot
 
 == 18 Insert switches between map and box
@@ -205,11 +204,7 @@ keep pointer
 editor
 move 100 100
 shot
-wait 3
-shot
-wait 3
-shot
-wait 3
+changed   # the pointer hides
 shot
 
 == 23 A long path walk: where it stops
@@ -218,8 +213,7 @@ editor
 type c
 shot
 key Escape
-wait 20
-shot
+shot   # settles once the path walk stops
 
 == 24 A key during the walk ends it
 edit i 4 7 0
@@ -227,7 +221,7 @@ editor
 type c
 settle
 key Escape
-wait 0.5
+changed   # the box is gone: the walk runs
 key Right
 shot
 

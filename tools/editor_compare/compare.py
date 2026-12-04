@@ -15,13 +15,15 @@ import html, json, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "scratch", "editor_compare", "out")
 POINTER = (-1, -1, 17, 20)  # the pointer's rectangle around its hot spot (x, y, w, h)
+MAGICK_TIMEOUT = 30  # seconds for one convert or compare call
 
 
 def masked(path, mouse, tmp):
     if not mouse:
         return path
     x, y = mouse[0] + POINTER[0], mouse[1] + POINTER[1]
-    subprocess.run(["convert", path, "-fill", "black", "-draw", f"rectangle {x},{y} {x + POINTER[2]},{y + POINTER[3]}", tmp])
+    subprocess.run(["convert", path, "-fill", "black", "-draw", f"rectangle {x},{y} {x + POINTER[2]},{y + POINTER[3]}", tmp],
+                   check=True, timeout=MAGICK_TIMEOUT)
     return tmp
 
 
@@ -29,7 +31,7 @@ def diff(a, b, out, mouse, tmpdir):
     a = masked(a, mouse, os.path.join(tmpdir, "mask_a.png"))
     b = masked(b, mouse, os.path.join(tmpdir, "mask_b.png"))
     p = subprocess.run(["compare", "-metric", "AE", "-highlight-color", "red", "-lowlight-color", "#202020",
-                        a, b, out], capture_output=True, text=True)
+                        a, b, out], capture_output=True, text=True, timeout=MAGICK_TIMEOUT)
     try:
         return int(float(p.stderr.split()[0]))
     except (ValueError, IndexError):

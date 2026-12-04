@@ -1,6 +1,23 @@
 class_name HostileFiles
 extends RefCounted
-## Hostile inputs that the bad_files test uses.
+## Hostile inputs that the bad_files, attacks and pack tests use, and a check
+## of the steps a reader counts on a hostile input against a benign one.
+
+## The most steps a hostile input may take, as a multiple of a benign one's.
+const STEP_FACTOR := 4
+
+
+## True when the reader takes at most STEP_FACTOR times as many steps on
+## `hostile` as on `benign`; `steps` returns the count of the last call.
+static func steps_like(hostile: Callable, benign: Callable, steps: Callable) -> bool:
+	hostile.call()
+	var taken: int = steps.call()
+	benign.call()
+	var allowed: int = STEP_FACTOR * steps.call()
+	if taken > allowed:
+		print("hostile %d steps, allowed %d" % [taken, allowed])
+	return taken <= allowed
+
 
 ## One RLE pass with the sequence stage on that saves nothing.
 static func plain_rle(size: int) -> PackedByteArray:
