@@ -190,7 +190,7 @@ func _readers3_cases() -> void:
 		print("FAIL Pack: five small nested passes do not unpack")
 		_bad += 1
 	var crack := HostileFiles.far_crack()
-	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK), 10000)
+	_timed("WindscreenCrack", "1000 lines from -30000 to 30000", func() -> void: crack.render(1000, 0, 200, Color.WHITE, Color.BLACK))
 	_cases += 1
 	if HostileFiles.line_pixels(-30000, -30000, 30000, 30000) != 200 or HostileFiles.line_pixels(-9000, 50, 9000, 60) != 320 or HostileFiles.line_pixels(160, -5000, 170, 5000) != 200:
 		print("FAIL WindscreenCrack: a far line is not cut to the picture")
@@ -206,7 +206,7 @@ func _readers3_cases() -> void:
 		var over := HostileFiles.screen_font(shape[0], shape[1], shape[2])
 		_case("GameFont", "a %d row font with %d byte rows" % [shape[0], shape[1]], func() -> Variant: return true if over._valid() else null, Expect.MUST_FAIL)
 	var cracked := WindscreenCrack.parse(HostileFiles.crack_records(), HostileFiles.crack_header())
-	_timed("WindscreenCrack", "32767 lines across the picture", func() -> void: cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK), 10000)
+	_timed("WindscreenCrack", "32767 lines across the picture", func() -> void: cracked.render(cracked.line_count(0, 20), 0, 200, Color.WHITE, Color.BLACK))
 	_cases += 1
 	if cracked.lines.size() != WindscreenCrack.MAX_LINES:
 		print("FAIL WindscreenCrack: 32767 lines are not capped")
@@ -509,8 +509,11 @@ func _amplifier_cases() -> void:
 		empties.append_array(PackedByteArray([0xBB, 0xBB, 1]))
 	var empty_seq := PackedByteArray([1, 0xFF, 0xFF, 0x09, empties.size() & 0xFF, (empties.size() >> 8) & 0xFF, empties.size() >> 16, 0, 2, 0xAA, 0xBB])
 	empty_seq.append_array(empties)
-	_timed("Pack", "100000 empty sequences", func() -> Variant: return Pack.unpack(empty_seq))
-	_timed("PackLayout", "100000 empty sequences", func() -> Variant: return PackLayout.unpack_with_tail(empty_seq, 0))
+	var plain := HostileFiles.plain_rle(empty_seq.size())
+	_expect("Pack: 100000 empty sequences cost no more than plain bytes", HostileFiles.costs_like(
+			func() -> void: Pack.unpack(empty_seq), func() -> void: Pack.unpack(plain)))
+	_expect("PackLayout: 100000 empty sequences cost no more than plain bytes", HostileFiles.costs_like(
+			func() -> void: PackLayout.unpack_with_tail(empty_seq, 0), func() -> void: PackLayout.unpack_with_tail(plain, 0)))
 
 
 ## A full 30x30 track's sidecar, written by Track, reads back whole.
@@ -546,13 +549,13 @@ func _written_replay_sidecar() -> void:
 	ReplayFile.write_sidecar(path, {}, PackedStringArray(), PackedInt64Array(), 0)
 
 
-## Must return within `limit_ms` whatever it returns.
-func _timed(reader: String, what: String, fn: Callable, limit_ms := 1000) -> void:
+## Must return within LIMIT_MS whatever it returns.
+func _timed(reader: String, what: String, fn: Callable) -> void:
 	_cases += 1
 	var start := Time.get_ticks_msec()
 	fn.call()
-	if Time.get_ticks_msec() - start > limit_ms:
-		print("FAIL %s, %s: over %d ms" % [reader, what, limit_ms])
+	if Time.get_ticks_msec() - start > LIMIT_MS:
+		print("FAIL %s, %s: over %d ms" % [reader, what, LIMIT_MS])
 		_bad += 1
 
 
@@ -1045,12 +1048,22 @@ func _info_of(body: String, tail := "") -> Variant:
 
 
 ## A 640 KB text through the opponent wrap, the description lines, a dialog and
-## a plugin.cfg choice list: each returns within LIMIT_MS.
+## a plugin.cfg choice list: each returns within LIMIT_MS and is cut.
 func _long_texts() -> void:
 	var font := GameFont.load_file(OS.get_environment("STUNTS_DIR").path_join("FONTN.FNT"))
 	var word := "w".repeat(Pack.MAX_SIZE)
+	var words := "ab ".repeat(Pack.MAX_SIZE / 3)
 	_case("EvalScreen", "a 640000 character opponent word", func() -> Variant: return EvalScreen.wrap_words([word, word, word], font, 200), Expect.EITHER)
+	var lines := EvalScreen.wrap_words([word, word, word], font, 200)
+	_expect("EvalScreen: a long word is cut", lines.size() > 0 and lines[0].length() <= EvalScreen.MAX_SAID)
+	_expect("EvalScreen: a long word costs no more than short words", HostileFiles.costs_like(
+			func() -> void: EvalScreen.wrap_words([word, word, word], font, 200),
+			func() -> void: EvalScreen.wrap_words([words, words, words], font, 200)))
+	_expect("EvalScreen: a short text stays a line", EvalScreen.wrap_words(["Hello there"], font, 1000) == PackedStringArray(["Hello there"]))
+	_expect("EvalScreen: a narrow width puts each word on its line", EvalScreen.wrap_words(["Hello there"], font, 1) == PackedStringArray(["", "Hello", "there"]))
 	_case("Menus", "a 640000 character description", func() -> Variant: return Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)), Expect.EITHER)
+	_expect("Menus: a long description is cut to its lines", Menus.bracket_lines("x]".repeat(Pack.MAX_SIZE / 2)).size() <= Menus.MAX_DESCRIPTION)
+	_expect("Menus: text after the last bracket is not a line", Menus.bracket_lines("a]b]c") == PackedStringArray(["a", "b"]))
 	var start := Time.get_ticks_msec()
 	await _dialog_of(font, word)
 	_cases += 1
