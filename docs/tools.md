@@ -526,18 +526,6 @@ It prints `scripts: N loaded, M failed`. It reads no environment variables. `run
 
 This check runs the original's `track_setup` on every `.TRK` file in `tracks/validation/`. It prints each track's verdict and its sign count. The game would refuse a track that does not print `ok`.
 
-### game/tools/check_walls.gd
-
-This tool reports the walls of each element. It places each element alone on an empty map. It probes a grid over the element's tiles through `build_track_object` in BtoVm and prints the wall indexes found. Then it does the same for each terrain id alone.
-
-At the end, it compares the indexes with the numbers that `build_track_object` in `seg004.asm` writes to `wallindex`. It prints the result and does not fail on it. `run_tests.sh` does not run it.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `IDS` | Every element | Only these elements, for example `64,65`, and no terrain pass. |
-| `STEP` | 32 | The grid step in units. |
-| `HEIGHTS` | 0 | The probe heights, for example `0,60`. |
-
 ### game/tools/plugin_docs.gd
 
 This tool writes the generated pages of `docs/plugins/` from the code's tables:
@@ -574,7 +562,7 @@ It prints one line per replay: `ok`, `DIFFERS` with the first differing tick, or
 
 ### game/tools/sound_wav.gd
 
-This tool exercises the sound engine and drivers. It drives the COUN car at full throttle from tick 20, with the original's sound running. It writes what it plays and what it sends to the card. `run_tests.sh` does not run it.
+This diagnostic tool exercises the sound engine and drivers. It is not a check. It drives the COUN car at full throttle from tick 20, with the original's sound running. It writes what it plays and what it sends to the card. It exits 2 when the sound driver does not load. `run_tests.sh` does not run it.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

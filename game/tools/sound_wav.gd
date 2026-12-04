@@ -1,6 +1,6 @@
 extends HeadlessTool
-## Drives a car at full throttle with the original's sound running, writing what
-## it plays to a WAV and every byte it sends to the card to a port log.
+## A diagnostic tool, not a check. It drives a car at full throttle with the
+## original's sound on, writing a WAV and a log of its port bytes.
 
 func _init() -> void:
 	var dir := OS.get_environment("STUNTS_DIR")
@@ -25,7 +25,11 @@ func _init() -> void:
 	var ports := OS.get_environment("PORTS")
 	var card := OS.get_environment("CARD") if OS.get_environment("CARD") != "" else "ad"
 	var sound := Sound.new(dir, Sound.GD if backend == "gd" else Sound.NATIVE, ports != "", card)
-	print("driver ok: ", sound.ok, " in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
+	if not sound.ok:
+		print("the sound driver did not load")
+		finish(2)
+		return
+	print("driver loaded in ", (Time.get_ticks_usec() - t0) / 1000, " ms")
 	sound.begin_race(race)
 	var song := OS.get_environment("SONG")
 	if song != "":
@@ -42,6 +46,8 @@ func _init() -> void:
 	var in_tick := 0
 	var in_render := 0
 	for t in ticks:
+		if stop_on_error():
+			return
 		var steer := int(steer_env) if steer_env != "" and t >= 60 else 0
 		race.step((CarSim.INPUT_ACCELERATE if t >= 20 else 0) | steer)
 		if crash_env != "" and t == int(crash_env):
