@@ -460,9 +460,16 @@ This script builds the review gallery in `DIR`, default `gallery/`. It runs `./b
 
 The gallery has shapes, cars, the validation tracks, and a few sequences. `DIR/index.html` lists every picture with the view it shows. `--index-only` only rewrites the index.
 
-It drops pictures that are almost all ground and sky. The game writes the ground and sky colors to `DIR/ground_sky.txt`. It keeps a picture that ffmpeg cannot read. It runs at most `LOAD_MAX` ffmpeg processes at once.
+It drops pictures that are almost all ground and sky. The game writes the ground and sky colors to `DIR/ground_sky.txt`. It prints each picture it drops and lists it in `DIR/dropped.txt` and in the index. It runs at most `LOAD_MAX` ffmpeg processes at once.
 
-It exits 1 when the game fails.
+The game runs in the script's own 1920x1440 Xvfb display with the Dummy audio driver, so the desktop never changes a picture's size. Each run of the game writes its output to `DIR/logs/NAME.log`.
+
+It stops with exit code 1 at the first of these:
+
+- Xvfb reports no display within 30 seconds.
+- The game exits with an error, runs past an hour, or logs a `SCRIPT ERROR` or `Parse Error` line.
+- The game does not write a picture that the run asked for.
+- ffmpeg cannot read a picture or runs past a minute on it.
 
 ## Shared helpers
 
