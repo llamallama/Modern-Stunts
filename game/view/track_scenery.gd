@@ -319,14 +319,17 @@ func _batch(index: int, look: int) -> void:
 		var id := [mesh, r]
 		if _batches.add(id, mesh, index, entry.floats, look) and far:
 			_far_polygons[r][mesh] = true
-			_batches.set_material(id, _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r]))
+			var material := _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r])
+			for each: int in Look.values():
+				_batches.set_material(id, material, each)
 		batched.append(id)
 	for group: Array in entry.lines:
 		var id := [group[1], r]
 		if _batches.add(id, group[1], index, entry.floats, look):
 			if far:
 				_far_lines[r][group[1]] = group[0]
-			_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR))
+			for each: int in Look.values():
+				_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR), each)
 		batched.append(id)
 
 
@@ -342,17 +345,17 @@ static func _line_shown(mask: int, sector: int) -> bool:
 	return (mask & (0xFFFFFFFF if sector == NEAR else 0x80000000 >> sector)) != 0
 
 
-## Gives rotation r's far batches the materials and lines of `sector`; their
-## drawings stay where they are.
-func _set_far_sector(r: int, sector: int) -> void:
+## Gives rotation r's far batches in `look` the materials and lines of
+## `sector`. A new look always brings a new sector: the looks' sectors differ.
+func _set_far_sector(r: int, sector: int, look: int) -> void:
 	if sector == _far_sectors[r]:
 		return
 	_far_sectors[r] = sector
 	for mesh: ArrayMesh in _far_polygons[r]:
-		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector))
+		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
 	var lines: Dictionary = _far_lines[r]
 	for mesh: ArrayMesh in lines:
-		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector))
+		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector), look)
 
 
 func update_animated(frame: int) -> void:
@@ -383,8 +386,9 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
 	# per rotation, the camera's forward in the shape's frame gives the sector;
 	# a turn about the vertical keeps its y, so the look is the same for all
+	var look := Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP
 	for r in _rotations.size():
-		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()))
+		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()), look)
 	var far_down := _far[Look.DOWN]
 	var far_up := _far[Look.UP]
 	for i in _positions.size():
@@ -396,8 +400,8 @@ func update_view_sectors(camera: Camera3D) -> void:
 		var above := relative.y >= 0.0
 		if int(outside and above) != far_up[i]:
 			_move(i, Look.UP, outside and above)
+	_batches.show_look(look)
 	_batches.flush()
-	_batches.show_look(Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP)
 
 
 func _move(index: int, look: int, far: bool) -> void:
