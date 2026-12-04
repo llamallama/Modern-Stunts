@@ -31,9 +31,10 @@
   /* Every height but the picture's is fixed, so the picture's is known. */
   --page-padding: 1.5rem;
   --title-height: 4.5rem;
+  --footer-height: 2rem;
   --frame: 6px;
   --picture-height: calc(100vh - 2 * var(--page-padding) - var(--title-height)
-    - 2 * var(--frame) - var(--box-height));
+    - 2 * var(--frame) - var(--box-height) - var(--footer-height));
   /* A 16:9 picture that tall shows the whole video with no bars. */
   --window-width: max(40rem, min(100rem, calc(var(--picture-height) * 16 / 9 + 2 * var(--frame))));
 }
@@ -497,6 +498,16 @@ body:has(#download:target, #compete:target, #credits:target) {
   white-space: nowrap;
 }
 
+/* The disclaimer under the window, small and quiet in the game's lettering. */
+.footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--footer-height);
+  color: var(--grey);
+  font-size: 1rem;
+}
+
 /* Mods: the picture as tall as on other screens, and a box below it that
    grows with the plugin table, so the page scrolls. */
 body:has(#mods:target) {
@@ -556,6 +567,12 @@ body:has(#mods:target) {
   body {
     height: auto;
     padding: 0.75rem;
+  }
+
+  .footer {
+    height: auto;
+    margin-top: 0.75rem;
+    text-align: center;
   }
 
   .title {
