@@ -39,8 +39,9 @@ var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
 var _far: Array[PackedByteArray] = []
-## The distinct rotations of the placed drawings.
+## The distinct rotations of the placed drawings, and each one's turn.
 var _rotations := PackedInt32Array()
+var _turns: Array[Basis] = []
 ## Per rotation index: its far drawings' view sector (NEAR before the first),
 ## its far batches' polygon meshes, and its far line meshes -> their masks.
 var _far_sectors := PackedInt32Array()
@@ -266,6 +267,7 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
+		_turns.append(Basis(Vector3.UP, -TAU * float(rotation) / 1024.0))
 		_far_sectors.append(NEAR)
 		_far_polygons.append({})
 		_far_lines.append({})
@@ -296,6 +298,7 @@ func clear() -> void:
 	for far in _far:
 		far.clear()
 	_rotations.clear()
+	_turns.clear()
 	_far_sectors.clear()
 	_far_polygons.clear()
 	_far_lines.clear()
@@ -316,14 +319,17 @@ func _batch(index: int, look: int) -> void:
 		var id := [mesh, r]
 		if _batches.add(id, mesh, index, entry.floats, look) and far:
 			_far_polygons[r][mesh] = true
-			_batches.set_material(id, _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r]))
+			var material := _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r])
+			for each: int in Look.values():
+				_batches.set_material(id, material, each)
 		batched.append(id)
 	for group: Array in entry.lines:
 		var id := [group[1], r]
 		if _batches.add(id, group[1], index, entry.floats, look):
 			if far:
 				_far_lines[r][group[1]] = group[0]
-			_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR))
+			for each: int in Look.values():
+				_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR), each)
 		batched.append(id)
 
 
@@ -339,17 +345,17 @@ static func _line_shown(mask: int, sector: int) -> bool:
 	return (mask & (0xFFFFFFFF if sector == NEAR else 0x80000000 >> sector)) != 0
 
 
-## Gives rotation r's far batches the materials and lines of `sector`; their
-## drawings stay where they are.
-func _set_far_sector(r: int, sector: int) -> void:
+## Gives rotation r's far batches in `look` the materials and lines of
+## `sector`. A new look always brings a new sector: the looks' sectors differ.
+func _set_far_sector(r: int, sector: int, look: int) -> void:
 	if sector == _far_sectors[r]:
 		return
 	_far_sectors[r] = sector
 	for mesh: ArrayMesh in _far_polygons[r]:
-		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector))
+		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
 	var lines: Dictionary = _far_lines[r]
 	for mesh: ArrayMesh in lines:
-		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector))
+		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector), look)
 
 
 func update_animated(frame: int) -> void:
@@ -380,20 +386,22 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
 	# per rotation, the camera's forward in the shape's frame gives the sector;
 	# a turn about the vertical keeps its y, so the look is the same for all
+	var look := Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP
 	for r in _rotations.size():
-		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
-		_set_far_sector(r, _view_sector((turn * forward * 4096.0).floor()))
+		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()), look)
+	var far_down := _far[Look.DOWN]
+	var far_up := _far[Look.UP]
 	for i in _positions.size():
 		var relative := _positions[i] - eye
 		var limit := _limits[i]
 		var outside := limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))
-		if int(outside) != _far[Look.DOWN][i]:
+		if int(outside) != far_down[i]:
 			_move(i, Look.DOWN, outside)
 		var above := relative.y >= 0.0
-		if int(outside and above) != _far[Look.UP][i]:
+		if int(outside and above) != far_up[i]:
 			_move(i, Look.UP, outside and above)
+	_batches.show_look(look)
 	_batches.flush()
-	_batches.show_look(Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP)
 
 
 func _move(index: int, look: int, far: bool) -> void:
