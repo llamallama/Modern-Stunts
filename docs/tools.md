@@ -59,13 +59,13 @@ Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build ne
 Every tool that runs jobs in parallel uses this file, so all of them follow one rule. Together they leave `HEADROOM` threads free for the rest of the machine.
 
 - The shell tools source it.
-- `tools/editor_compare/runner.py` runs it and reads `LOAD_MAX` and `SETTLE` from its output.
-- `tools/gallery.py` runs it and reads `LOAD_MAX` only.
+- `tools/editor_compare/runner.py` and `tools/gallery.py` run it. Run alone, it prints `LOAD_MAX`.
 
-A tool starts a new job only when all of these hold:
+Before a tool starts a new job, it waits until the job it started last runs. A job runs once its command has started or it has ended. When that takes longer than `START_LIMIT`, the tool stops with exit code 2.
+
+Then the tool starts the new job only when both of these hold:
 
 - Fewer than `JOBS` of its jobs are running.
-- The last job started at least `SETTLE` seconds ago, so that its threads count.
 - The system is less busy than `LOAD_MAX`.
 
 When none of the tool's jobs is running, it starts the next one anyway. A tool therefore never waits forever behind other work.
@@ -78,7 +78,7 @@ Game windows render in software, with Mesa's llvmpipe. Each of the `JOBS` window
 | --- | --- | --- |
 | `HEADROOM` | A quarter of the threads, at least 2 | The threads to leave free. |
 | `LOAD_MAX` | Computed, not read | The number of threads less `HEADROOM`, at least 1. |
-| `SETTLE` | 3 | The seconds between two job starts. |
+| `START_LIMIT` | 30 | The seconds a job has to start running. |
 
 ## Checks
 
@@ -87,6 +87,8 @@ Game windows render in software, with Mesa's llvmpipe. Each of the `JOBS` window
 `[ONLY=regex] tools/run_tests.sh [full]`
 
 This script runs the headless checks against the original's code. All jobs run in one container, which starts and imports the project once. The default run takes minutes. A `full` run takes hours.
+
+Before any job, the script checks the native library, `game/bin/libstunts_native.linux.x86_64.so`. It stops with exit code 2 when the library is missing or older than a file under `native/src/`. Every comparison with the original fails on an old library, so rebuild it with `native/build.sh`.
 
 Each job runs one script of `game/tools/` with the settings shown. These are the jobs of every run:
 
@@ -113,6 +115,7 @@ Each job runs one script of `game/tools/` with the settings shown. These are the
 | `attacks` | `test_attacks.gd` | Hostile files. |
 | `pack` | `test_pack.gd` | The C++ unpacker against the GDScript one. |
 | `aero` | `test_aero.gd` | The cars' aero tables. |
+| `scripts` | `check_scripts.gd` | Every script of the project compiles. |
 | `replay_corpus` | `replay_corpus.gd`, `COUNT=5` | The first 5 corpus replays. |
 
 The `replay_corpus` job runs only when `tools/replay_corpus.sh` has set up the replays and state dumps. Otherwise the script prints a `SKIP` line for it.
@@ -130,13 +133,15 @@ A `full` run replaces the `opponent` job and adds these jobs:
 
 The opponent jobs also set `NEED`, the cases that each drive must reach.
 
-A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Parse Error` line. A job fails when it runs longer than `TIME_LIMIT`.
+A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Parse Error` line. A job fails when it runs longer than `TIME_LIMIT`. The run stops with exit code 2 when the image build runs longer than `BUILD_LIMIT` or the project import runs longer than `IMPORT_LIMIT`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ONLY` | All jobs | A regular expression. Only the jobs whose names match run, for example `ONLY="physics|camera"`. |
 | `JOBS` | `LOAD_MAX` | The jobs that run at once. |
 | `TIME_LIMIT` | 1800, or 14400 with `full` | The seconds per job. |
+| `BUILD_LIMIT` | 1800 | The seconds for the image build. |
+| `IMPORT_LIMIT` | 600 | The seconds for the project import. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
 Exit codes:
@@ -145,9 +150,9 @@ Exit codes:
 | --- | --- |
 | 0 | Every job passed. |
 | 1 | A job failed. |
-| 2 | No job ran, for example when `ONLY` matches no name. |
+| 2 | No job ran: the library is missing or old, the image build or the import failed or ran over its limit, or `ONLY` matches no name. |
 
-Output: `scratch/tests/NAME.txt` for each job, and `scratch/tests/results.log` with one `PASS` or `FAIL` line per job.
+Output: `scratch/tests/NAME.txt` for each job, `scratch/tests/import.txt` for the import, and `scratch/tests/results.log` with one `PASS` or `FAIL` line per job.
 
 ### tools/replay_corpus.sh
 
@@ -164,7 +169,7 @@ What it needs:
 
 The replays are the original's, so the script never switches a plugin on. With `PLUGINS=path`, the race runs through the plugin code with no plugin registered.
 
-The script splits the replays into four shards per job. It prints a progress line every 10 seconds.
+The script splits the replays into four shards per job. It prints a progress line each time a shard ends. A shard fails when it runs longer than `REPLAY_LIMIT` seconds for each of its replays. The run stops with exit code 2 when the image build runs longer than `BUILD_LIMIT` or the project import runs longer than `IMPORT_LIMIT`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -172,6 +177,9 @@ The script splits the replays into four shards per job. It prints a progress lin
 | `NAMES` | All | Only these replays. |
 | `PLUGINS` | Vanilla | `path`: the plugin code, with nothing registered. |
 | `JOBS` | `LOAD_MAX` | The shards that run at once. |
+| `REPLAY_LIMIT` | 60 | A shard's seconds for each of its replays. |
+| `BUILD_LIMIT` | 1800 | The seconds for the image build. |
+| `IMPORT_LIMIT` | 600 | The seconds for the project import. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
 Output in `scratch/replay_corpus/`:
@@ -182,14 +190,16 @@ Output in `scratch/replay_corpus/`:
 | `differs.txt` | The replays that differ. |
 | `skipped.txt` | The replays that could not run, with the reason. |
 | `errors.txt` | The replays during which the port logged script errors. |
+| `timeouts.txt` | The shards that ran over their time limit. |
+| `import.txt` | The output of the project import. |
 
 Exit codes:
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Every replay ran and matched, with no script errors. |
-| 1 | Anything else, including skipped replays and shards that died. |
-| 2 | The Chocolate clone is missing, the download failed, or a script does not parse. |
+| 1 | Anything else, including skipped replays and shards that died or ran over their limit. |
+| 2 | The Chocolate clone is missing, the download failed, the image build or the import failed or ran over its limit, or a script does not parse. |
 
 ### tools/render_check.sh
 
@@ -242,18 +252,19 @@ This script compares every `.png` under `A` with the file at the same path under
 | `MISSING` | The picture is not in `B`. |
 | `SIZE` | The two pictures differ in size. |
 | `DIFF` | The pixels differ, or ffmpeg cannot read a picture. |
+| `TIMEOUT` | ffmpeg ran longer than `PICTURE_LIMIT` on one of the two pictures. |
 
 It splits the pictures into four shards per job. Each ffmpeg decodes one picture on one thread.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `JOBS` | `LOAD_MAX` | The shards that run at once. |
-| `SETTLE` | 0 | As in `tools/headroom.sh`. It is 0 here because one comparison takes a fraction of a second. |
+| `PICTURE_LIMIT` | 60 | The seconds for ffmpeg to read one picture. |
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Every picture matches. |
-| 1 | A picture is missing or differs. |
+| 1 | A picture is missing, differs, or ran over `PICTURE_LIMIT`. |
 | 2 | `A` holds no pictures. |
 
 ### tools/screen_check.sh
@@ -520,7 +531,7 @@ It prints each hit and `frame waits: N outside NextFrame.of`. It reads no enviro
 
 This check compiles every script of the project. The export does not do that. Parse and type errors show up as `SCRIPT ERROR` lines.
 
-It prints `scripts: N loaded, M failed`. It reads no environment variables. `run_tests.sh` does not run it.
+It prints `scripts: N loaded, M failed`. It reads no environment variables. `run_tests.sh` runs it as the `scripts` job.
 
 ### game/tools/check_tracks.gd
 
