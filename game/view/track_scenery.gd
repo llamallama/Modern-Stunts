@@ -12,8 +12,8 @@ const FILLER_MIN := 0xFD
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## A near drawing's sector, and the rotation index in its batches' ids.
 const NEAR := -1
-## DOWN: the camera looks down or level. UP: drawings below the eye are near.
-## Each drawing keeps a near or far state for both looks.
+## DOWN: the camera looks down or level. UP: it looks up, and drawings below
+## the eye stay near. Each drawing keeps a near or far state for both looks.
 enum Look { DOWN, UP }
 
 var track: Track
@@ -38,7 +38,7 @@ var placed: Array[Dictionary] = []
 var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
-var _far: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
+var _far: Array[PackedByteArray] = []
 ## The distinct rotations of the placed drawings.
 var _rotations := PackedInt32Array()
 ## Per rotation index: its far drawings' view sector (NEAR before the first),
@@ -57,6 +57,8 @@ var _drawings := {}
 
 func _init(parent: Node3D) -> void:
 	_parent = parent
+	for look: int in Look.values():
+		_far.append(PackedByteArray())
 	_batches = TrackBatches.new(parent, Look.size())
 	_sign_batches = TrackBatches.new(parent)
 
@@ -258,7 +260,8 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
 	placed.append({"name": shape_name, "paint": paint, "transform": at,
 		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
-		"lines": _line_meshes(shape_name, paint), "shown": true, "batched": [[], []]})
+		"lines": _line_meshes(shape_name, paint), "shown": true,
+		"batched": Look.values().map(func(_look: int) -> Array: return [])})
 	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
@@ -380,16 +383,14 @@ func update_view_sectors(camera: Camera3D) -> void:
 	for r in _rotations.size():
 		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
 		_set_far_sector(r, _view_sector((turn * forward * 4096.0).floor()))
-	var far_down := _far[Look.DOWN]
-	var far_up := _far[Look.UP]
 	for i in _positions.size():
 		var relative := _positions[i] - eye
 		var limit := _limits[i]
 		var outside := limit <= absf(relative.dot(right)) or limit <= absf(relative.dot(forward))
-		if int(outside) != far_down[i]:
+		if int(outside) != _far[Look.DOWN][i]:
 			_move(i, Look.DOWN, outside)
 		var above := relative.y >= 0.0
-		if int(outside and above) != far_up[i]:
+		if int(outside and above) != _far[Look.UP][i]:
 			_move(i, Look.UP, outside and above)
 	_batches.flush()
 	_batches.show_look(Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP)
