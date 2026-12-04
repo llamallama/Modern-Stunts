@@ -17,7 +17,8 @@ const LAYER_TRACK := 2
 const LAYER_CAR := 3
 ## Crash pieces and the start truck.
 const LAYER_MOVING := 5
-## Copies of the cars that the race draws once as it loads (ShaderWarmUp).
+## Car copies and plugins' samples that a race view draws once as it loads
+## (ShaderWarmUp).
 const LAYER_WARM_UP := 19
 ## The view number (STAGE_SEAT) the car menu's car takes the shading stage
 ## with; a race's views are 0 and 1 (TrackView.seat).

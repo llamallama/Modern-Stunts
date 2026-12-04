@@ -16,7 +16,7 @@ You need podman. You don't need a local Godot install.
 | `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/modern-stunts`, and the same game as an AppImage in `build/release/stunts-appimage.tar.gz` |
 | `native/build.sh [linux\|linux-arm64\|windows\|macos]` | Only the native library, in `game/bin/`. Linux is the default. |
 
-The native library holds the sound machine, the AdLib chip, the MT-32, and the C++ interpreter. Each export puts it beside the executable.
+The native library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter, the track probe, the unpacker for packed game files, and the rectangle copies for menu and dashboard pictures. Each export puts it beside the executable.
 
 A debug export has the debug keys and flags. A release export leaves them out. When `stunts/`, `roms/`, `music/`, or `plugins/` is missing beside a debug export, the export uses the project root's folder. A debug export also loads the project root's `cars/`.
 
@@ -61,6 +61,14 @@ Each `Modern Stunts/` folder also holds the player's empty folders: `stunts`, `r
 ### Driving a running game
 
 `tools/input.sh start|send|stop` drives a running game with the keyboard and mouse. It also takes screenshots. [flags.md](flags.md) lists its commands.
+
+### Testing on a handheld
+
+1. Run `./build.sh PortMaster`, and copy the contents of `build/portmaster/` to the device's `ports/` folder.
+2. In `Modern Stunts.sh` on the device, add `-- --perf-log --remote-input=FILE` to the end of the game's command line.
+3. Start the port from PortMaster.
+
+`--perf-log` writes the frame rate and frame times once a second to `log.txt` in the port folder. `--remote-input` runs each command that you append to FILE over SSH, with the player's settings, plugins, and controller still in use. Both flags work only in a debug build, which `./build.sh PortMaster` makes.
 
 ## Tests and regression checks
 

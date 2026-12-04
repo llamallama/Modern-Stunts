@@ -4,6 +4,8 @@ extends Node
 ## followed command file, as real input; commands in docs/flags.md.
 
 const HOLD_MS := 100
+## Real time that `screen` and `changed` wait before the game quits with 1.
+const TIMEOUT_MS := 60000
 
 var _path := ""
 var _offset := 0
@@ -13,6 +15,7 @@ var _busy := false
 var _mouse := Vector2.ZERO
 var _buttons := 0
 var _held := {}
+var _last_shot: Image
 var _log: FileAccess
 
 
@@ -123,12 +126,20 @@ func _run(line: String) -> void:
 			_button(button, cmd == "mouse_down")
 		"wait":
 			await _wait_ms(int(f[1]) if f.size() > 1 else 0)
+		"screen":
+			await _until(func() -> bool: return (get_parent() as Game).waiting_screen() == rest, line)
+		"changed":
+			if _last_shot == null:
+				_error("changed before any shot")
+			else:
+				await _until(func() -> bool: return _window_image().get_data() != _last_shot.get_data(), line)
 		"frames":
 			for n in (int(f[1]) if f.size() > 1 else 1):
 				await NextFrame.of(get_tree())
 		"shot":
 			await RenderingServer.frame_post_draw
-			var img := get_viewport().get_texture().get_image()
+			var img := _window_image()
+			_last_shot = img
 			var file := LaunchFlags.from_start_dir(rest)
 			var dir := file.get_base_dir()
 			if dir != "":
@@ -154,6 +165,21 @@ func _run(line: String) -> void:
 			get_tree().quit()
 		_:
 			_error("unknown command: %s" % line)
+
+
+func _window_image() -> Image:
+	return get_viewport().get_texture().get_image()
+
+
+## Frames until `done`; past TIMEOUT_MS the game quits with 1, and the frame
+## wait never returns.
+func _until(done: Callable, what: String) -> void:
+	var end := Time.get_ticks_msec() + TIMEOUT_MS
+	while not done.call():
+		if Time.get_ticks_msec() >= end:
+			_error("%s: timed out after %d ms" % [what, TIMEOUT_MS])
+			get_tree().quit(1)
+		await NextFrame.of(get_tree())
 
 
 func _wait_ms(ms: int) -> void:

@@ -12,8 +12,8 @@ const FILLER_MIN := 0xFD
 const ANIMATED_PAINT := [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 ## A near drawing's sector, and the rotation index in its batches' ids.
 const NEAR := -1
-## DOWN: the camera looks down or level. UP: drawings below the eye are near.
-## Each drawing keeps a near or far state for both looks.
+## DOWN: the camera looks down or level. UP: it looks up, and drawings below
+## the eye stay near. Each drawing keeps a near or far state for both looks.
 enum Look { DOWN, UP }
 
 var track: Track
@@ -40,12 +40,14 @@ var placed: Array[Dictionary] = []
 var _positions := PackedVector3Array()
 var _limits := PackedInt32Array()
 var _rotation_index := PackedInt32Array()
-var _far: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
-## The distinct rotations of the placed drawings.
+var _far: Array[PackedByteArray] = []
+## The distinct rotations of the placed drawings, and each one's turn.
 var _rotations := PackedInt32Array()
-## Per rotation index: its far drawings' view sector (NEAR before the first),
-## its far batches' polygon meshes, and its far line meshes -> their masks.
-var _far_sectors := PackedInt32Array()
+var _turns: Array[Basis] = []
+## Per look, per rotation index: its far drawings' view sector (NEAR before
+## the first). Per rotation index: its far batches' polygon meshes, and its far
+## line meshes -> their masks.
+var _far_sectors: Array[PackedInt32Array] = []
 var _far_polygons: Array[Dictionary] = []
 var _far_lines: Array[Dictionary] = []
 ## Plugin models get no view sectors or animated paint (not in `placed`).
@@ -59,6 +61,9 @@ var _drawings := {}
 
 func _init(parent: Node3D) -> void:
 	_parent = parent
+	for look: int in Look.values():
+		_far.append(PackedByteArray())
+		_far_sectors.append(PackedInt32Array())
 	_batches = TrackBatches.new(parent, Look.size())
 	_sign_batches = TrackBatches.new(parent)
 	decals = TrackDecals.new(parent, self)
@@ -226,9 +231,10 @@ func rotation_count() -> int:
 	return _rotations.size()
 
 
-## The view sector rotation r's far drawings cull for, NEAR before the first.
-func far_sector(r: int) -> int:
-	return _far_sectors[r]
+## The view sector rotation r's far drawings cull for in `look`, NEAR before
+## the first.
+func far_sector(r: int, look: int) -> int:
+	return _far_sectors[look][r]
 
 
 func meshes() -> TrackMesh:
@@ -282,12 +288,15 @@ func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_ro
 	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
 	placed.append({"name": shape_name, "paint": paint, "transform": at,
 		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
-		"lines": _line_meshes(shape_name, paint), "shown": true, "batched": [[], []]})
+		"lines": _line_meshes(shape_name, paint), "shown": true,
+		"batched": Look.values().map(func(_look: int) -> Array: return [])})
 	_positions.append(Vector3(p.x, p.y, -p.z) / ShapeMesh.SCALE)
 	_limits.append(2 * (unk if unk != 0 else (0x400 if multi_tile else 0x800)))
 	if not _rotations.has(rotation):
 		_rotations.append(rotation)
-		_far_sectors.append(NEAR)
+		_turns.append(Basis(Vector3.UP, -TAU * float(rotation) / 1024.0))
+		for sectors in _far_sectors:
+			sectors.append(NEAR)
 		_far_polygons.append({})
 		_far_lines.append({})
 	_rotation_index.append(_rotations.find(rotation))
@@ -318,7 +327,9 @@ func clear() -> void:
 	for far in _far:
 		far.clear()
 	_rotations.clear()
-	_far_sectors.clear()
+	_turns.clear()
+	for sectors in _far_sectors:
+		sectors.clear()
 	_far_polygons.clear()
 	_far_lines.clear()
 	_drawings.clear()
@@ -338,14 +349,18 @@ func _batch(index: int, look: int) -> void:
 		var id := [mesh, r]
 		if _batches.add(id, mesh, index, entry.floats, look) and far:
 			_far_polygons[r][mesh] = true
-			_batches.set_material(id, _meshes.sector_material(mesh.surface_get_material(0), _far_sectors[r]))
+			var base := mesh.surface_get_material(0)
+			_batches.set_materials(id, _far_sectors.map(func(sectors: PackedInt32Array) -> Material:
+				return _meshes.sector_material(base, sectors[r])))
 		batched.append(id)
 	for group: Array in entry.lines:
 		var id := [group[1], r]
 		if _batches.add(id, group[1], index, entry.floats, look):
 			if far:
 				_far_lines[r][group[1]] = group[0]
-			_batches.set_shown(id, _line_shown(group[0], _far_sectors[r] if far else NEAR))
+			var mask: int = group[0]
+			_batches.set_shown_looks(id, _far_sectors.map(func(sectors: PackedInt32Array) -> bool:
+				return _line_shown(mask, sectors[r] if far else NEAR)))
 		batched.append(id)
 
 
@@ -361,18 +376,18 @@ static func _line_shown(mask: int, sector: int) -> bool:
 	return (mask & (0xFFFFFFFF if sector == NEAR else 0x80000000 >> sector)) != 0
 
 
-## Gives rotation r's far batches the materials and lines of `sector`; their
-## drawings stay where they are.
-func _set_far_sector(r: int, sector: int) -> void:
-	if sector == _far_sectors[r]:
+## Gives rotation r's far batches in `look` the materials and lines of
+## `sector`.
+func _set_far_sector(r: int, sector: int, look: int) -> void:
+	if sector == _far_sectors[look][r]:
 		return
-	_far_sectors[r] = sector
-	decals.set_sector(r, sector)
+	_far_sectors[look][r] = sector
+	decals.set_sector(r, sector, look)
 	for mesh: ArrayMesh in _far_polygons[r]:
-		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector))
+		_batches.set_material([mesh, r], _meshes.sector_material(mesh.surface_get_material(0), sector), look)
 	var lines: Dictionary = _far_lines[r]
 	for mesh: ArrayMesh in lines:
-		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector))
+		_batches.set_shown([mesh, r], _line_shown(lines[mesh], sector), look)
 
 
 func update_animated(frame: int) -> void:
@@ -403,9 +418,9 @@ func update_view_sectors(camera: Camera3D) -> void:
 	var forward := Vector3(-view.basis.z.x, -view.basis.z.y, view.basis.z.z)
 	# per rotation, the camera's forward in the shape's frame gives the sector;
 	# a turn about the vertical keeps its y, so the look is the same for all
+	var look := Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP
 	for r in _rotations.size():
-		var turn := Basis(Vector3.UP, -TAU * float(_rotations[r]) / 1024.0)
-		_set_far_sector(r, _view_sector((turn * forward * 4096.0).floor()))
+		_set_far_sector(r, _view_sector((_turns[r] * forward * 4096.0).floor()), look)
 	var far_down := _far[Look.DOWN]
 	var far_up := _far[Look.UP]
 	for i in _positions.size():
@@ -417,11 +432,10 @@ func update_view_sectors(camera: Camera3D) -> void:
 		var above := relative.y >= 0.0
 		if int(outside and above) != far_up[i]:
 			_move(i, Look.UP, outside and above)
-	_batches.flush()
-	decals.flush()
-	var look := Look.DOWN if floorf(forward.y * 4096.0) <= 0.0 else Look.UP
 	_batches.show_look(look)
+	_batches.flush()
 	decals.show_look(look)
+	decals.flush()
 
 
 func _move(index: int, look: int, far: bool) -> void:

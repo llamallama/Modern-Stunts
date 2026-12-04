@@ -12,6 +12,7 @@ const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 const SCRIPTED_ENGINE_ARGS := ["--write-movie", "--fixed-fps"]
 
 var _screen: MenuScreen
+var _menus: Menus
 var _race: TrackView
 ## A plugin's race container holding _race; null while the race is alone.
 var _container: Control
@@ -145,6 +146,7 @@ func _ready() -> void:
 	_sync_files()
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
+	_menus = menus
 	menus.config["music"] = music
 	menus.config["sound_effects"] = effects
 	var saved_card := settings.sound_backend()
@@ -215,6 +217,16 @@ func menu_frame() -> Image:
 	return _screen.raw_frame() if _screen != null else null
 
 
+## What waits for input now: "race", the menu screen (Menus.shown) that
+## polled input last frame with its picture drawn, else "".
+func waiting_screen() -> String:
+	if _race != null and _race.takes_escape():
+		return "race"
+	if _menus == null or _screen.dissolving or _screen.polled_frame < Engine.get_process_frames() - 1:
+		return ""
+	return _menus.shown
+
+
 ## SDMAIN.PVS "!pal", a plugin's once its game files are there.
 func palette() -> PackedColorArray:
 	_sync_files()
@@ -249,12 +261,15 @@ func plugins_changed() -> void:
 		menus.config["opp_paint"] = 0
 
 
-## Plugins above Exit to DOS when any plugin is found; Extras before it while
-## Menus.extras or options_overflow has an entry.
+## Plugins above Exit to DOS while the Plugins page lists any plugin; Extras
+## before it while Menus.extras or options_overflow has an entry.
 func _plugin_buttons(menus: Menus) -> void:
 	var at := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "plugins" and not b.has("run"))
-	if at < 0 and not plugins.found.is_empty() and menus.screens.has("plugins"):
+	var listed := not plugins.listed().is_empty() and menus.screens.has("plugins")
+	if listed and at < 0:
 		menus.add_option({"id": "plugins"}, "dos")
+	elif not listed and at >= 0:
+		menus.options_buttons.remove_at(at)
 	var extras := menus.options_buttons.find_custom(func(b: Dictionary) -> bool: return b.get("id", "") == "extras" and b.get("core", false))
 	var want := not menus.extras_entries().is_empty() and menus.screens.has("extras")
 	if want and extras < 0:

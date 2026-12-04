@@ -46,7 +46,7 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
-The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, and the unpacker for packed game files.
+The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, the unpacker for packed game files, and `NativeBitmap`'s rectangle copies for menu and dashboard pictures.
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
 
@@ -263,6 +263,8 @@ It splits the pictures into four shards per job. Each ffmpeg decodes one picture
 This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`, and the script deletes it first.
 
 One window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--fixed-fps 20`. At each step, the script saves the window's real picture. That is the viewport's texture, not the menu's own pixels.
+
+No step waits a set time. Each waits with the input script's `screen` command until the next screen waits for input, or with `changed` until the picture changes. A wait that passes 60 seconds of real time quits the game with exit code 1, and the check fails.
 
 The steps:
 

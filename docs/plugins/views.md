@@ -1,4 +1,4 @@
-Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/track_decals.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
+Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/modding/view_registry.gd, game/view/plugin_views.gd, game/view/frame_root.gd, game/view/shader_warm_up.gd, game/view/drive_camera.gd, game/view/track_scenery.gd (tile_drawings), game/view/race_lighting.gd, game/view/car_view.gd, game/view/drawing_shading.gd, game/view/track_decals.gd, game/view/sky_view.gd (ground shading), game/menu/menu_car.gd (car_menu_frame), game/sim/dashboard.gd (update, wheel_centre), game/view/hud.gd (finish_at_once), game/sim/track_map.gd (path), game/sim/car_sim.gd (path_piece, next_path_piece, arrow, going_back, respawn_tick)
 
 # Views, cameras, and the HUD
 
@@ -45,6 +45,7 @@ These rules hold for every call:
 | `set_picture(original, image)` | `pictures` | [Sharper pictures](#sharper-pictures) |
 | `add_overlay(frame, node, order := 0)` | `race_frame` | [Adding nodes](#adding-nodes) |
 | `add_node(frame, node)` | `race_frame` | [Adding nodes](#adding-nodes) |
+| `warm_up(frame, node)` | `warm_up` | [Warming up shaders](#warming-up-shaders) |
 | `set_shading(stage)` | `drawing_shading` | [Shading the race's drawings](#shading-the-races-drawings) |
 | `add_shader_global(global_id, type, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `set_shader_global(global_id, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
@@ -407,6 +408,25 @@ Both calls are refused for a dictionary that is not a view's frame, and for a no
 has a parent. The view frees the nodes when it goes, and switch-off frees them too. A plugin may free
 them sooner itself.
 
+### Warming up shaders
+
+Godot's Compatibility renderer compiles a shader the first time a picture draws it. An effect that
+first shows in the middle of a race makes that picture late. `views.warm_up(frame, node)` does that
+compile while the race loads:
+
+1. In `race_scene`, build a node as the effect will draw. Use the same kind of node and the same
+   Shader resources. Godot compiles each Shader resource on its own, so a copy of the code compiles
+   again.
+2. Call `views.warm_up(scene, node)`. The view draws the node once, where no camera of the race sees
+   it, and then frees it.
+
+A Node3D goes in front of the warm-up's camera, on `LAYER_WARM_UP`. A CanvasItem goes in the
+warm-up's 2D picture, so a Control needs a size. A hidden node draws nothing. The kind of node
+matters: a MultiMesh or particles draw with another program than a single mesh.
+
+The call is refused as `add_node` is, for a node that is neither a Node3D nor a CanvasItem, and once
+the view has loaded. Only `race_scene` comes before that. `game/plugins/boost/` warms up its blur.
+
 ### The frame
 
 The frame is read-only. It has these keys:
@@ -658,7 +678,7 @@ Each kind of drawing is on its own render layer. The race's camera sees every la
 | `ViewRegistry.LAYER_TRACK` (2) | The track's drawings and signs |
 | `ViewRegistry.LAYER_CAR` (3) | Car 0 with its wheels and lines. Car 1 is on layer 4 |
 | `ViewRegistry.LAYER_MOVING` (5) | The crash pieces and the start truck |
-| `ViewRegistry.LAYER_WARM_UP` (19) | Copies of the cars, drawn once as the race loads, so that Godot compiles their shaders then. A camera that draws the picture leaves this layer out |
+| `ViewRegistry.LAYER_WARM_UP` (19) | Copies of the cars and the plugins' [warm-up](#warming-up-shaders) nodes, drawn once as the race loads, so that Godot compiles their shaders then. A camera that draws the picture leaves this layer out |
 | `ViewRegistry.LAYER_DEPTH` (20) | No drawing. It marks a depth camera |
 
 ### Depth cameras

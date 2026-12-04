@@ -54,6 +54,12 @@ Called once the groups are set. Check your files here.
 
 Called at switch-off, while the groups still work. Save here.
 
+### unavailable
+
+`func unavailable(why: String) -> void`
+
+Takes this plugin out as fail does, for a device it does not suit, until the next launch. Only the log shows `why`; the Plugins page leaves it out.
+
 ### own_id
 
 `func own_id() -> String`
@@ -302,7 +308,7 @@ New material colors. The first new material number, -1 for an empty array or whe
 
 ## views (ViewsApi)
 
-The entry object's `views`: view entries, cameras, passes, pictures, models, nodes, shader globals, and the race's places. Switch-off undoes all.
+The entry object's `views`: view entries, cameras, passes, pictures, models, nodes, warm-ups, shader globals and the race's places. Switch-off undoes all.
 
 ### set_view_entry
 
@@ -375,6 +381,12 @@ Takes out decal set `decal_id` of `frame`'s view. False for a set this plugin di
 `func set_track_decals_shown(frame: Dictionary, decal_id: String, shown: bool) -> bool`
 
 Shows or hides decal set `decal_id` of `frame`'s view. False as remove_track_decals.
+
+### warm_up
+
+`func warm_up(frame: Dictionary, node: Node) -> bool`
+
+`node` drawn once, unseen, as `frame`'s view loads, then freed (views.md). False as add_node, for a node not 3D or 2D, or once the view has loaded.
 
 ### add_shader_global
 

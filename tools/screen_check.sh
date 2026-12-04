@@ -15,17 +15,18 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-# step name|commands before its picture (frame time)
+# step name|commands before its picture; `screen` and `changed` wait, with
+# a timeout (docs/flags.md)
 STEPS=(
-  "01_prod|wait 2500"
-  "02_titl|wait 5000"
-  "03_intro|wait 5000"
-  "04_intro|wait 500"
-  "05_intro|wait 500"
-  "06_menu|key Enter;wait 2500"
-  "07_menu_option|mouse 283 140;wait 500"
-  "08_options|click 283 140;wait 2500"
-  "09_menu_back|key Escape;wait 2500"
+  "01_prod|screen prod"
+  "02_titl|screen titl"
+  "03_intro|screen intro"
+  "04_intro|changed"
+  "05_intro|changed"
+  "06_menu|key Enter;screen main_menu"
+  "07_menu_option|mouse 283 140;changed"
+  "08_options|click 283 140;screen options"
+  "09_menu_back|key Escape;screen main_menu"
 )
 CMDS="$OUT/commands.txt"
 : > "$CMDS"
@@ -50,15 +51,15 @@ bad=0
 grep -q "SCRIPT ERROR" "$OUT/log.txt" && { echo "FAIL script errors in $OUT/log.txt"; bad=1; }
 # closed as the window's close button does, on each screen: no script errors
 CLOSES=(
-  "intro|wait 3000"
-  "options|wait 12500;key Enter;wait 2500;click 283 140;wait 2500"
-  "replay_menu|wait 12500;key Enter;wait 2500;click 160 165;wait 8000;key Escape;wait 2500"
+  "intro|screen intro"
+  "options|screen intro;key Enter;screen main_menu;click 283 140;screen options"
+  "replay_menu|screen intro;key Enter;screen main_menu;click 160 165;screen race;key Escape;screen replay"
 )
 for c in "${CLOSES[@]}"; do
   name=${c%%|*}
   echo "${c#*|}" | tr ';' '\n' > "$OUT/close_$name.txt"
   echo close >> "$OUT/close_$name.txt"
-  game "$OUT/close_$name.txt" "$OUT/close_$name.log"
+  game "$OUT/close_$name.txt" "$OUT/close_$name.log" || { echo "FAIL closed on $name: the game exited with $? (see $OUT/close_$name.txt.log)"; bad=1; }
   grep -q "SCRIPT ERROR" "$OUT/close_$name.log" && { echo "FAIL closed on $name: script errors in $OUT/close_$name.log"; bad=1; }
 done
 prev=""

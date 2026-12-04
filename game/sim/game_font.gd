@@ -131,6 +131,8 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 	var pen := x
 	var right := x
 	for c in text.to_ascii_buffer():
+		if pen >= bitmap.width:
+			break
 		if _word(0x16 + c * 2) == 0:
 			continue
 		var cell: Array = _cell(c, fg, bg)
@@ -138,7 +140,8 @@ func draw_indexed(bitmap: Bitmap8, text: String, x: int, y: int, fg: int, bg: in
 			cells.append([pen] + cell)
 			right = maxi(right, pen + (cell[0] as Image).get_width())
 		pen += cell[2]
-	if cells.is_empty():
+	right = mini(right, bitmap.width)
+	if cells.is_empty() or right <= x:
 		return
 	var line := Image.create(right - x, _word(0x0E), false, Image.FORMAT_R8)
 	var line_mask := Image.create(right - x, _word(0x0E), false, Image.FORMAT_LA8)

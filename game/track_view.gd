@@ -38,6 +38,8 @@ var _debris: DebrisView
 var _sky: SkyView
 var _world_env: WorldEnvironment
 var _lighting: RaceLighting
+## Draws the cars and plugins' samples once as the view loads; then freed.
+var warm_up: ShaderWarmUp
 ## The last tick whose sound events went to plugins (SoundRegistry.after_tick).
 var _sounds_tick := -1
 
@@ -188,6 +190,8 @@ func _ready() -> void:
 	camera.far = 1500.0
 	camera.cull_mask &= ~ViewRegistry.layer_bit(ViewRegistry.LAYER_WARM_UP)
 	add_child(camera)
+	warm_up = ShaderWarmUp.new(camera.get_world_3d())
+	add_child(warm_up)
 	free_camera.camera = camera
 	_sky = views.make("sky_view", [self]) as SkyView
 	if not _lighting.own_sky():
@@ -202,7 +206,9 @@ func _ready() -> void:
 		_setup_drive(dir, flags.get("car", "COUN"))
 	_lighting.finish(self, _world_env)
 	if _drive:
-		ShaderWarmUp.draw_once(self, camera, _car_nodes())
+		warm_up.draw(_car_nodes())
+	else:
+		warm_up.queue_free()
 	if Debug.ENABLED and flags.has("out"):
 		free_camera.help.visible = false
 	if Debug.ENABLED and flags.has("gallery"):
@@ -1114,6 +1120,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_race_action(router.key_action(event), event.keycode)
 
 
+## Esc goes to the replay panel: a race from the menus, driven now.
+func takes_escape() -> bool:
+	return from_menu and not halted and race != null and not race.state.replaying
+
+
 ## "" for a key without a race action, which may end the start sequence.
 func _race_action(action: String, keycode: Key) -> void:
 	match action:
@@ -1130,7 +1141,7 @@ func _race_action(action: String, keycode: Key) -> void:
 				drive_camera.key(code)
 		"race_escape":
 			# handle_ingame_kb_shortcuts: Esc is update_crash_state(4, 0), not in the intro
-			if from_menu and not halted and race != null and not race.state.replaying:
+			if takes_escape():
 				if not race.state.intro_active:
 					race.leave()
 				_escape_to_replay()

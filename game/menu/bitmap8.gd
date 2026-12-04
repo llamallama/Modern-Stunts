@@ -16,8 +16,8 @@ const LAYER_HIRES := 2
 const LAYER_SCENE_HIRES := 3
 ## How much sharper `hires` is than the picture, across and down.
 const HIRES := 2
-## NativeBitmap makes the rectangle copies when the library is there; else
-## they go pixel by pixel here.
+## NativeBitmap makes the rectangle and masked copies when the library is
+## there; else they go pixel by pixel here, or through Image.
 static var _native := ClassDB.class_exists("NativeBitmap")
 ## The sharper picture (not in the original; RGBA8, HIRES times the size),
 ## shown where `layer` is LAYER_HIRES; null until a shape with one is drawn.
@@ -293,30 +293,43 @@ const _DISSOLVE_STEP := [3, 1, 4, 2]
 ## every 12th row in _DISSOLVE_ROWS order, a quarter of each row from `src`.
 ## Both pictures have the same size.
 func dissolve_pass(src: Bitmap8, pass_index: int) -> void:
-	var mask := _dissolve_mask(width, height, pass_index, 1)
-	var whole := Rect2i(0, 0, width, height)
-	pixels = _blit_masked(pixels, src.pixels, mask, whole)
+	var mask := _dissolve_mask(width, height, pass_index, Vector2i.ONE)
+	pixels = _copy_masked(pixels, src.pixels, mask)
 	if layer.is_empty() and src.layer.is_empty():
 		return
 	if layer.is_empty():
 		layer.resize(width * height)
-	var from := src.layer if not src.layer.is_empty() else _block(whole.size, 0)
-	layer = _blit_masked(layer, from, mask, whole)
+	var zeros := _block(Vector2i(width, height), 0)
+	if src.layer.is_empty():
+		layer = _copy_masked(layer, zeros, mask)
+		return
+	layer = _copy_masked(layer, src.layer, mask)
 	# hires is shown only where layer says so, so copying it at every passed
 	# pixel shows the same picture as copying it at the hires ones
-	var passed := _blit_masked(_block(Vector2i(width, height), 0), from, mask, whole)
+	var passed := _copy_masked(zeros, src.layer, mask)
 	if passed.has(LAYER_HIRES) or passed.has(LAYER_SCENE_HIRES):
 		ensure_hires()
-		var blocks := _dissolve_mask(width, height, pass_index, HIRES)
-		hires.blit_rect_mask(src.hires, blocks, Rect2i(Vector2i.ZERO, hires.get_size()), Vector2i.ZERO)
+		_dissolve_hires(src.hires, pass_index)
 		hires_rev = next_rev()
 
 
-## `src` copied into `dst` (both picture-sized) where `mask` is opaque.
-func _blit_masked(dst: PackedByteArray, src: PackedByteArray, mask: Image, area: Rect2i) -> PackedByteArray:
-	var image := Image.create_from_data(width, height, false, Image.FORMAT_R8, dst)
-	image.blit_rect_mask(Image.create_from_data(width, height, false, Image.FORMAT_R8, src), mask, area, area.position)
+## `src` copied into `dst` where `mask` (LA8, a pixel for each byte) is opaque.
+func _copy_masked(dst: PackedByteArray, src: PackedByteArray, mask: Image) -> PackedByteArray:
+	var w := mask.get_width()
+	if _native:
+		return ClassDB.class_call_static("NativeBitmap", "copy_masked", dst, w, src, w, mask.get_data(), Vector2i.ZERO)
+	var h := mask.get_height()
+	var image := Image.create_from_data(w, h, false, Image.FORMAT_R8, dst)
+	image.blit_rect_mask(Image.create_from_data(w, h, false, Image.FORMAT_R8, src), mask, Rect2i(0, 0, w, h), Vector2i.ZERO)
 	return image.get_data()
+
+
+## The pass's pixels of `src` (as big as `hires`) copied into `hires`: its
+## RGBA8 bytes, under a mask four bytes wide a pixel.
+func _dissolve_hires(src: Image, pass_index: int) -> void:
+	var bytes := _dissolve_mask(width, height, pass_index, Vector2i(HIRES * 4, HIRES))
+	var data := _copy_masked(hires.get_data(), src.get_data(), bytes)
+	hires.set_data(hires.get_width(), hires.get_height(), false, Image.FORMAT_RGBA8, data)
 
 
 static var _dissolve_masks := {}
@@ -324,14 +337,14 @@ static var _dissolve_masks := {}
 
 ## The pixels a dissolve pass copies, opaque in an LA8 image `scale` times
 ## the w by h picture's size.
-static func _dissolve_mask(w: int, h: int, pass_index: int, scale: int) -> Image:
+static func _dissolve_mask(w: int, h: int, pass_index: int, scale: Vector2i) -> Image:
 	var key := [w, h, pass_index, scale]
 	if not _dissolve_masks.has(key):
 		var bytes := _block(Vector2i(w * 2, h), 0)
 		for at in _dissolve_points(w, h, pass_index):
 			bytes[(at.y * w + at.x) * 2 + 1] = 0xFF
 		var image := Image.create_from_data(w, h, false, Image.FORMAT_LA8, bytes)
-		image.resize(w * scale, h * scale, Image.INTERPOLATE_NEAREST)
+		image.resize(w * scale.x, h * scale.y, Image.INTERPOLATE_NEAREST)
 		_dissolve_masks[key] = image
 	return _dissolve_masks[key]
 

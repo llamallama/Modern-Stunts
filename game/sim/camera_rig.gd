@@ -88,9 +88,10 @@ func _step_car(sim: CarSim, i: int) -> void:
 	if sim.state.game_frame % (sim.state.fps >> 1) == 0:
 		var best := 10000
 		var vm := _map.vm
+		var cameras := vm.far_table("trackdata9")
 		for k in vm.get_byte("byte_4616E"):
-			var px := vm.far_s16("trackdata9", k * 6)
-			var pz := vm.far_s16("trackdata9", k * 6 + 4)
+			var px := cameras.decode_s16(k * 6)
+			var pz := cameras.decode_s16(k * 6 + 4)
 			var dx := px - car.x
 			var dz := pz - car.z
 			if absi(dx) < best and absi(dz) < best:

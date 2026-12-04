@@ -16,6 +16,8 @@ const MARKING_LIFT := 0.5
 const MARKING_SNAP_RANGE := 12.0
 ## A decal lies between its face's layer and the layer above (markings).
 const DECAL_LAYER := 0.5
+## vector_op_unk2's view sectors, 0-31.
+const VIEW_SECTORS := 32
 ## Terrain under roads and buildings in its plane, one layer back; the track
 ## preview uses hig1-hig3 for multi-tile elements.
 const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
@@ -75,7 +77,7 @@ ivec4 state_at(ivec2 at) {
 }""", "SECTOR_READ\n": """	int drawing = int(CUSTOM1.w) >> 1;
 	int width = textureSize(drawing_state, 0).x;
 	ivec4 state = state_at(ivec2(drawing % width, drawing / width));
-	int view_sector = (look == 0 ? state.r : state.g) == 1 ? state_at(ivec2(state.a, sectors_row)).r - 1 : -1;
+	int view_sector = (look == 0 ? state.r : state.g) == 1 ? state_at(ivec2(state.a, sectors_row + look)).r - 1 : -1;
 """, "HIDDEN_TEST": "state.b == 0 || ", "PARENT_TEST": "(int(CUSTOM1.w) & 1) == 1"}
 
 ## Deviation: lines are quads 1/864 of the view high along the minor axis;
@@ -130,6 +132,7 @@ var _cache := {}
 var _line_material := ShaderMaterial.new()
 var _material := ShaderMaterial.new()
 var _hatch_material := ShaderMaterial.new()
+## Per base material: its copy for each view sector, null until asked for.
 var _sector_materials := {}
 var _materials := DrawingShading.Materials.new()
 var _plain_materials := {}
@@ -538,10 +541,14 @@ static func add_surface(mesh: ArrayMesh, data: Dictionary, material: Material) -
 func sector_material(base: Material, sector: int) -> Material:
 	if sector < 0 or not base is ShaderMaterial:
 		return null
-	var key := "%d/%d" % [base.get_instance_id(), sector]
-	if not _sector_materials.has(key):
+	if not _sector_materials.has(base):
+		var by_sector: Array[Material] = []
+		by_sector.resize(VIEW_SECTORS)
+		_sector_materials[base] = by_sector
+	var copies: Array[Material] = _sector_materials[base]
+	if copies[sector] == null:
 		var m: ShaderMaterial = base.duplicate()
 		m.set_shader_parameter("view_sector", sector)
 		_materials.keep_like(m, base)
-		_sector_materials[key] = m
-	return _sector_materials[key]
+		copies[sector] = m
+	return copies[sector]

@@ -29,7 +29,7 @@ Start with these pages:
 |---|---|
 | [getting-started.md](getting-started.md) | A tutorial that builds a small plugin step by step |
 | [plugin-cfg.md](plugin-cfg.md) | Every key of `plugin.cfg`, load order, and why a plugin does not load |
-| [lifecycle.md](lifecycle.md) | When plugin code runs, hooks, switching on and off, and failing |
+| [lifecycle.md](lifecycle.md) | When plugin code runs, hooks, switching on and off, failing, and unavailable plugins |
 | [options.md](options.md) | The `settings` group, the settings screen, and race options in `.RPX` and `.TRX` files |
 
 Topic pages:
@@ -81,14 +81,14 @@ The plugins in `game/plugins/` ship with the game and use the same API:
 | `split_screen` | The opponent driver, a race container, seat views, binding pages, and car rumble |
 | `boost` | Routine wraps, overlays, 3D nodes, a dashboard base, and rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, engine and brake scales per car, and the `race_input` filter |
-| `wide_dash` | Overlays, the dashboard place, and Display Options entries |
+| `wide_dash` | Overlays, the dashboard place, Display Options entries, and `unavailable` when every screen is 4:3 or narrower |
 | `minimap` | Overlays on each seat view, the track's path, and options |
 | `quiet_intro` | A game file layer made from code, with the menu song played again |
 | `jukebox` | Streams for the menu songs, music, cosmetic actions, and the data folder |
 | `path_indicator` | The track's path and progress, a tile's drawings, and plugin nodes in the race's scene |
 | `chase_cam` | Cameras in place of original modes. They stay out of replays, and each has its own dashboard switch. |
 | `respawner` | Race hooks, plugin actions in the race, respawning, and the path and progress |
-| `shadows` | A shading stage, depth cameras on render layers, shader globals, and both seat views |
+| `shadows` | A shading stage, depth cameras on render layers, shader globals, both seat views, and `unavailable` when a GPU test finds rounded float textures |
 
 ## Where plugins live
 

@@ -90,6 +90,7 @@ All of it must follow these rules.
 | Changes through `sim` | Change the race only through `sim`. A routine wrap may also change its routine's own arguments. |
 | No scene tree | Use no nodes, no timers, and no `get_tree()`. The view does the drawing. |
 | Race state | Keep the values that you need between ticks in race state ([below](#race-state)), not in plain variables. Then rewinds, replay jumps, and Restart put them back. |
+| Probe results | The game fills a car's `TrackMap.Hit` again at its next probe. Copy the values that you keep. |
 
 `sim` gives no clock, no controller, and no node, so the simplest code follows these rules. Where
 your numbers are per tick, check `sim.fps()`. For example, `game/plugins/boost/` adds 2 meter units

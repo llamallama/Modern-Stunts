@@ -34,7 +34,7 @@ void fragment() {
 var _sets := {}
 var ground_material := ShaderMaterial.new()
 ## Per drawing a texel (far looking down, far looking up, drawn, rotation),
-## then a row of each rotation's far sector + 1, as DECAL_CULLING reads.
+## then per look a row of each rotation's far sector + 1 (DECAL_CULLING).
 var _materials: Array[ShaderMaterial] = []
 var _state: Image
 var _state_texture := ImageTexture.new()
@@ -138,11 +138,11 @@ func moved(index: int) -> void:
 	_state_changed = true
 
 
-## Rotation r's far drawings now cull for view sector `sector`.
-func set_sector(r: int, sector: int) -> void:
+## Rotation r's far drawings in `look` now cull for view sector `sector`.
+func set_sector(r: int, sector: int, look: int) -> void:
 	if _state == null:
 		return
-	_state.set_pixel(r, _sectors_row, Color8(sector + 1, 0, 0))
+	_state.set_pixel(r, _sectors_row + look, Color8(sector + 1, 0, 0))
 	_state_changed = true
 
 
@@ -168,11 +168,12 @@ func clear() -> void:
 func _build_state() -> void:
 	var count := _scenery.drawings().size()
 	_sectors_row = (count + STATE_WIDTH - 1) / STATE_WIDTH
-	_state = Image.create(STATE_WIDTH, _sectors_row + 1, false, Image.FORMAT_RGBA8)
+	_state = Image.create(STATE_WIDTH, _sectors_row + TrackScenery.Look.size(), false, Image.FORMAT_RGBA8)
 	for index in count:
 		moved(index)
 	for r in _scenery.rotation_count():
-		set_sector(r, _scenery.far_sector(r))
+		for look: int in TrackScenery.Look.values():
+			set_sector(r, _scenery.far_sector(r, look), look)
 	_state_texture.set_image(_state)
 	_state_changed = false
 	for material in _materials:

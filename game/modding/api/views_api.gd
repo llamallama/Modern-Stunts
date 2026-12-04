@@ -1,10 +1,10 @@
 extends "api_group.gd"
-## The entry object's `views`: view entries, cameras, passes, pictures,
-## models, nodes, shader globals, and the race's places. Switch-off undoes all.
+## The entry object's `views`: view entries, cameras, passes, pictures, models,
+## nodes, warm-ups, shader globals and the race's places. Switch-off undoes all.
 
 const RaceViewApi := preload("race_view_api.gd")
 
-## The nodes that add_overlay and add_node put in a view.
+## The nodes that add_overlay, add_node and warm_up put in a view.
 ## Untyped, because some may be freed already.
 var _nodes := []
 ## The views' TrackDecals that hold this plugin's decal sets, as WeakRefs.
@@ -176,6 +176,22 @@ func set_track_decals_shown(frame: Dictionary, decal_id: String, shown: bool) ->
 	if track_decals == null:
 		return false
 	track_decals.set_shown(decal_id, shown)
+	return true
+
+
+## `node` drawn once, unseen, as `frame`'s view loads, then freed (views.md).
+## False as add_node, for a node not 3D or 2D, or once the view has loaded.
+func warm_up(frame: Dictionary, node: Node) -> bool:
+	if _off("warm_up"):
+		return false
+	var root := _frame_root("warm_up", frame, node)
+	if root == null:
+		return false
+	if not (node is Node3D or node is CanvasItem):
+		return _refuse("warm_up", "the node is neither a Node3D nor a CanvasItem")
+	if not is_instance_valid(root.warm_up) or not root.warm_up.hold(node):
+		return _refuse("warm_up", "the frame's view draws no more warm-ups")
+	_track(node)
 	return true
 
 
@@ -354,10 +370,14 @@ func _remove_decals() -> void:
 
 
 func _keep(parent: Node, node: Node) -> bool:
-	_nodes = _nodes.filter(func(n: Variant) -> bool: return is_instance_valid(n))
 	parent.add_child(node)
-	_nodes.append(node)
+	_track(node)
 	return true
+
+
+func _track(node: Node) -> void:
+	_nodes = _nodes.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	_nodes.append(node)
 
 
 func _free_nodes() -> void:
