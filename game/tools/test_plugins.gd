@@ -336,6 +336,8 @@ func _check_unavailable(info: PluginInfo, gone: PluginInfo, other: PluginInfo) -
 		"another plugin switched; the unavailable one stays unlisted and unloaded")
 	await _host.switch(gone, true)
 	_expect(gone.plugin == null and not gone in _host.listed(), "an unavailable plugin does not switch on again")
+	var why := _host._needs(GONE_ID, "which is not loading")
+	_expect(why == "needs plugin api_gone, which this device can't run", "its dependents' reason: %s" % why)
 	await _host.switch(other, false)
 	await _host.switch(info, true)
 	plugin = info.plugin
@@ -603,7 +605,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
-	view.warm_up.drawn = true
+	var no_nodes: Array[Node3D] = []
+	view.warm_up.draw(no_nodes)
 	_expect(not views.warm_up(frame, stray) and _warnings.take().size() == 1,
 		"views.warm_up refuses once the view has drawn its warm-up")
 	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),

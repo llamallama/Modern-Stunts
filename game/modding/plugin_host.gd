@@ -100,7 +100,7 @@ const FEATURES := {
 	"drawing_shading": "views.set_shading, which splices GLSL into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT). Render layers per kind of drawing, and the sky's ground. In the frame, the moving drawings, track changes, track drawings, which signs stand, animated paint, and palette.",
 	"race_container": "views.set_race_container, which puts the race's picture in a Control of the plugin's (RaceViewApi.put_in). A seat view of the same race from the opponent's car (add_seat_view), with its own camera (camera and set_camera).",
 	"respawn": "sim.respawn, which puts a car back at rest at a point that sim.respawn_point gave earlier. It undoes the car's crash and the race end that the crash began. sim.set_respawns holds the race's end while a crashed car waits.",
-	"unavailable": "unavailable(why), which takes the plugin out as fail does, for a device it does not suit. Only the log shows why, and the Plugins page leaves the plugin out.",
+	"unavailable": "unavailable(why), which takes the plugin out as fail does, for a device it does not suit, until the next launch. Only the log shows why, and the Plugins page leaves the plugin out.",
 	"sim_queries": "sim.set_grip, set_power, and set_brakes, which scale a car's grip, engine, and brakes and are kept through rewinds. sim.surface_at, body_height, and mount_point. Entity owners and ignore_owner, a kind's update callable, and the frame's entities.",
 }
 ## Underscore methods of a plugin that are not hooks.
@@ -256,7 +256,7 @@ func load_enabled() -> void:
 			var info: PluginInfo = pool[id]
 			for dep in info.depends:
 				if not pool.has(dep):
-					_skip(info, "needs plugin %s, %s" % [dep, "which is not loading" if _find(dep) != null else "which is not there"], true)
+					_skip(info, _needs(dep, "which is not loading"), true)
 					pool.erase(id)
 					changed = true
 					break
@@ -529,7 +529,7 @@ func load_waiting(wanted: Array[PluginInfo]) -> void:
 			for dep in info.depends:
 				var d := _find(dep)
 				if (d == null or d.plugin == null or not d.failed.is_empty()) and not pool.has(dep):
-					info.skipped = "needs plugin %s, %s" % [dep, "which is not loading" if d != null else "which is not there"]
+					info.skipped = _needs(dep, "which is not loading")
 					info.waiting_on_dependency = true
 					pool.erase(id)
 					break
@@ -878,6 +878,8 @@ func _take_out(info: PluginInfo) -> void:
 	if info.plugin != null:
 		info.plugin._record.release()
 	_restore_card_and_song(song_changed)
+	if game != null:
+		game.plugins_changed()
 
 
 ## Hooks, services, menu changes and the views, sounds, input, controllers and
@@ -1338,11 +1340,22 @@ func _reaches(preds: Dictionary, waiting: Dictionary, from: String, to: String) 
 	return false
 
 
+## A skip reason for a plugin that needs `dep`; `usual` when `dep` is there
+## and this device can run it.
+func _needs(dep: String, usual: String) -> String:
+	var d := _find(dep)
+	if d == null:
+		return "needs plugin %s, which is not there" % dep
+	if d.unavailable:
+		return "needs plugin %s, which this device can't run" % dep
+	return "needs plugin %s, %s" % [dep, usual]
+
+
 func _instantiate(info: PluginInfo) -> void:
 	for dep in info.depends:
 		var d := _find(dep)
 		if d == null or d.plugin == null or not d.failed.is_empty():
-			_skip(info, "needs plugin %s, which did not load" % dep, true)
+			_skip(info, _needs(dep, "which did not load"), true)
 			return
 	# an exported script is compiled behind a remap, which ResourceLoader finds
 	if not plugin_file_exists(info.entry_path()):

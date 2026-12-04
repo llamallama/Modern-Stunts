@@ -83,6 +83,18 @@ func set_shown(id: Array, shown: bool, look := 0) -> void:
 	_show(batch, look)
 
 
+## materials[look] for each look; null draws the mesh's own material.
+func set_materials(id: Array, materials: Array) -> void:
+	for look in _looks:
+		set_material(id, materials[look], look)
+
+
+## shown[look] for each look.
+func set_shown_looks(id: Array, shown: Array) -> void:
+	for look in _looks:
+		set_shown(id, shown[look], look)
+
+
 ## Hands the shown look's drawings that changed since the last flush to the
 ## renderer.
 func flush() -> void:
