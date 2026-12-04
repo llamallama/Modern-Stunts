@@ -195,7 +195,7 @@ Exit codes:
 
 `[ONLY=regex] [JOBS=N] tools/render_check.sh BUILD OUTDIR`
 
-This script renders a fixed set of pictures with one debug build. It deletes `OUTDIR` first. Run it before and after a change that must not alter the output. Then compare the two folders with `tools/compare_pictures.sh`.
+This script renders a fixed set of pictures with one debug build. First it deletes the files that it writes in `OUTDIR`, for every run. It leaves other files there. Run it before and after a change that must not alter the output. Then compare the two folders with `tools/compare_pictures.sh`.
 
 The runs:
 
@@ -219,7 +219,13 @@ Each window has its own Xvfb display, the size of the window. The windows render
 
 The replay runs alone after the others, because it writes an `override.cfg` beside the build.
 
-A run fails when it takes more than 300 seconds, crashes, or ends without its pictures at the right size.
+A run fails when any of these happens:
+
+- It takes more than 300 seconds, or it crashes.
+- A picture is missing, or its size is wrong.
+- A picture has one colour only, or ImageMagick cannot read it.
+
+A pass means that every picture was rendered. It does not mean that any picture is right. Only a comparison with `tools/compare_pictures.sh`, or a look at the pictures, can tell that.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -227,7 +233,7 @@ A run fails when it takes more than 300 seconds, crashes, or ends without its pi
 | `JOBS` | Half the threads, at most `LOAD_MAX` | The game windows at once. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
 
-It exits 1 when a run fails or a log shows a script error.
+It prints `PASS` and exits 0 when every run passes. It exits 1 when a run fails or a log shows a script error. It needs ImageMagick.
 
 Output: `OUTDIR/RUN/*.png` and `OUTDIR/log_RUN.txt`.
 
@@ -260,7 +266,7 @@ It splits the pictures into four shards per job. Each ffmpeg decodes one picture
 
 `tools/screen_check.sh BUILD [OUTDIR]`
 
-This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`, and the script deletes it first.
+This script drives a debug build through the title pictures, the 3D intro, and a few menus. The default `OUTDIR` is `scratch/screen_check`. First the script deletes the step pictures that it writes there. It leaves other files there.
 
 One window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--fixed-fps 20`. At each step, the script saves the window's real picture. That is the viewport's texture, not the menu's own pixels.
 
@@ -311,12 +317,14 @@ With car ids as arguments, it renders only those cars. Without them, it picks 20
 - Four 3SH cars of the project's `cars/` folder.
 - Random cars for the rest.
 
+ffmpeg joins each car's eight views into one picture. When ffmpeg fails or takes more than 60 seconds for a car, the script exits 1 and does not open Loupe.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ALL` | 0 | `1`: every car. |
 | `COUNT` | 20 | The number of cars. |
 | `JOBS` | Half the threads, at most `LOAD_MAX` | The cars that render at once. |
-| `INSPECTION_OUT` | `scratch/inspection` | The output folder. Each car's picture is `ID.png`. |
+| `INSPECTION_OUT` | `scratch/inspection` | The output folder. Each car's picture is `ID.png`. Without car ids, the script first deletes the files that it wrote there for earlier cars. |
 | `INSPECTION_BIN` | `./build/linux/modern-stunts` | The build, for before and after comparisons. |
 | `INSPECTION_FLAGS` | None | Extra game flags. `--cloud-random=5` fixes the clouds, so runs repeat. |
 | `INSPECTION_NO_VIEW` | 0 | `1`: does not open Loupe. |
@@ -470,7 +478,7 @@ These files serve the tools above. You do not run them directly.
 
 | File | Role |
 | --- | --- |
-| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. |
+| `tools/xvfb.sh` | Starts an Xvfb display, for `render_check.sh` and `screen_check.sh`. It fails when Xvfb does not report its display within 30 seconds. |
 | `tools/track_table.py` | Reads the object table from `game/sim/track_objects.gd`, for the track generators, `render_check.sh`, and `run_tests.sh`. |
 | `tools/trk_file.py` | The `.trk` layout that `gen_test_tracks.py`, `gen_validation_tracks.py`, and `editor_compare/gen_tracks.py` share. |
 | `tools/test_cells.py` | The 3x3 cells of the test tracks, for `gen_test_tracks.py` and `render_check.sh`. |
