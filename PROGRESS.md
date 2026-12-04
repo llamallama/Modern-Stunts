@@ -92,6 +92,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Plugins page from the Options menu: each plugin switched on or off live and saved; one with settings asks Switch, Settings, or Back
   - Plugins from outside the game start off; the Plugins page warns once, the first time the player switches one on
   - Live switching: everything a plugin registered or changed taken back when it goes off; sim and track plugins switch only outside a race
+  - A plugin that does not suit the device leaves the Plugins page until the next launch
   - Plugin settings screen: switches, choices, and number ranges, saved; race options kept in replays and .TRX sidecars
   - Menus: Options buttons, Extras menu, in-race Display Options entries, the main menu's picture and hit areas, the evaluation's statistics
   - Game files: plugin data folders above or below the original's; shapes, pictures, texts, fonts, songs, cars (copied, repainted, new colours), drivers
@@ -122,7 +123,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Releases
   - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
   - The game's own icon on its window and on the Linux, macOS and Windows apps
-  - PortMaster port for ARM Linux handhelds, such as the Anbernic RG35XX Pro on muOS, not yet tried on a device
+  - PortMaster port for ARM Linux handhelds, played on the Anbernic RG35XX Pro on muOS
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check
