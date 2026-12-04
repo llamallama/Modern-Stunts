@@ -264,6 +264,8 @@ This script drives a debug build through the title pictures, the 3D intro, and a
 
 One window runs at 1920x1440 on its own Xvfb display, with `--input-script` and `--fixed-fps 20`. At each step, the script saves the window's real picture. That is the viewport's texture, not the menu's own pixels.
 
+No step waits a set time. Each waits with the input script's `screen` command until the next screen waits for input, or with `changed` until the picture changes. A wait that passes 60 seconds of real time quits the game with exit code 1, and the check fails.
+
 The steps:
 
 1. The "prod" picture.

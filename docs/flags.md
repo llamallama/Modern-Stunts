@@ -67,7 +67,7 @@ As a result, `tools/input.sh` and `tools/render_check.sh` never depend on the us
 
 The game keeps reading the file while it runs, so lines added later also run. After each line, the game writes the number of lines run so far to `FILE.ack`. `tools/input.sh` waits on that file. Each command, `log` text, and error goes to `FILE.log` at once.
 
-The file has one command per line, and `#` starts a comment. Times are milliseconds of frame time, which `--fixed-fps` fixes. Key names are Godot's, for example `Up`, `Enter`, `Escape`, `Space`, `F1`, `A`, and `Shift`.
+The file has one command per line, and `#` starts a comment. Times are milliseconds of frame time, which `--fixed-fps` fixes. When `screen` or `changed` waits more than 60 seconds of real time, the game logs an error and quits with exit code 1. Key names are Godot's, for example `Up`, `Enter`, `Escape`, `Space`, `F1`, `A`, and `Shift`.
 
 | Command | Action |
 |---|---|
@@ -79,6 +79,8 @@ The file has one command per line, and `#` starts a comment. Times are milliseco
 | `click [left\|right] [X Y] [MS]` | Move to X Y (320x200 pixels), then press and release. The button is held MS milliseconds, default 100. |
 | `mouse_down [left\|right]`, `mouse_up [left\|right]` | Hold or release a button. |
 | `wait MS`, `frames N` | Let time pass. |
+| `screen ID` | Wait until ID waits for input with its picture drawn: `prod`, `titl`, `main_menu`, a screen id such as `options` (`Menus.screens`), or `race`, a race from the menus that takes Escape. |
+| `changed` | Wait until the window's picture differs from the last `shot`. |
 | `shot FILE` | Save the window's picture as PNG after the next frame is drawn. A relative FILE starts at `PWD`, as a path flag does. |
 | `menu_shot FILE` | Save the menu screen as the original draws it, a 320x200 PNG with the pointer when it shows, after the next frame. `tools/editor_compare` uses it. |
 | `log TEXT` | Write TEXT to `FILE.log`. |

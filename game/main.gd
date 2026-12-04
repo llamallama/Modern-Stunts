@@ -12,6 +12,7 @@ const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 const SCRIPTED_ENGINE_ARGS := ["--write-movie", "--fixed-fps"]
 
 var _screen: MenuScreen
+var _menus: Menus
 var _race: TrackView
 ## A plugin's race container holding _race; null while the race is alone.
 var _container: Control
@@ -145,6 +146,7 @@ func _ready() -> void:
 	_sync_files()
 	_show_menus(true)
 	var menus := Menus.new(_screen, self)
+	_menus = menus
 	menus.config["music"] = music
 	menus.config["sound_effects"] = effects
 	var saved_card := settings.sound_backend()
@@ -213,6 +215,16 @@ func data_dir() -> String:
 ## The menu screen's raw 320x200 frame (debug captures); null without a screen.
 func menu_frame() -> Image:
 	return _screen.raw_frame() if _screen != null else null
+
+
+## What waits for input now: "race", the menu screen (Menus.shown) that
+## polled input last frame with its picture drawn, else "".
+func waiting_screen() -> String:
+	if _race != null and _race.takes_escape():
+		return "race"
+	if _menus == null or _screen.dissolving or _screen.polled_frame < Engine.get_process_frames() - 1:
+		return ""
+	return _menus.shown
 
 
 ## SDMAIN.PVS "!pal", a plugin's once its game files are there.
