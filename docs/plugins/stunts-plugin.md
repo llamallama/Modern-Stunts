@@ -358,6 +358,24 @@ Terrain `terrain_id` drawn by `make`(info) -> Node3D. Callable() takes it out. F
 
 `node` under the root of `frame`'s world. Freed with it. False as add_overlay.
 
+### add_track_decals
+
+`func add_track_decals(frame: Dictionary, decal_id: String, decals: Array) -> bool`
+
+Decal set `decal_id` on the track of `frame`'s view: each decal a Dictionary (views.md). False for a bad decal, or an empty or taken id.
+
+### remove_track_decals
+
+`func remove_track_decals(frame: Dictionary, decal_id: String) -> bool`
+
+Takes out decal set `decal_id` of `frame`'s view. False for a set this plugin did not add there.
+
+### set_track_decals_shown
+
+`func set_track_decals_shown(frame: Dictionary, decal_id: String, shown: bool) -> bool`
+
+Shows or hides decal set `decal_id` of `frame`'s view. False as remove_track_decals.
+
 ### add_shader_global
 
 `func add_shader_global(global_id: String, type: RenderingServer.GlobalShaderParameterType, value: Variant) -> bool`

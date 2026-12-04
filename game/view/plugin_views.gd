@@ -40,6 +40,7 @@ func root() -> FrameRoot:
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(holder)
 		_root = FrameRoot.new(holder)
+		_root.decals = _view.scenery.decals if _view.scenery != null else null
 		_view.add_child(_root)
 	return _root
 

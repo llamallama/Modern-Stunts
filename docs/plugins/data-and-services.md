@@ -267,6 +267,7 @@ These core classes are public for plugins. The game keeps their names and signat
 | `StuntsSprite.parse(bytes)` | A sprite from a 2D shape's bytes, such as a `ResFile` chunk |
 | `StuntsSprite.TRANSPARENT` | The palette index that a sprite leaves undrawn, 0xFF |
 | `MaterialColors.PALETTE_INDEX` | Each material's palette color |
+| `MaterialColors.GROUND` | The material of the ground below the horizon |
 | `MaterialColors.PATTERN` | Each material's dither flag |
 | `MaterialColors.PATTERN_MASK` | Each material's 4x4 pixel mask, where 0 is invisible |
 | `Coplanar.analyze(shape)` | The depth layer of each primitive, for polygons in one plane. Lines and points get 0. |

@@ -6,6 +6,8 @@ extends Node3D
 ## The Control that holds the layers; the view frees it.
 var _holder: Control
 var _layers := {}
+## The view's track decals (views.add_track_decals); null outside a race.
+var decals: TrackDecals
 
 
 func _init(holder: Control) -> void:
