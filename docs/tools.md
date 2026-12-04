@@ -344,7 +344,7 @@ ffmpeg joins each car's eight views into one picture. When ffmpeg fails or takes
 
 ### tools/editor_compare/
 
-These scripts run the track editor's scenarios (`scenarios.txt`) in the original under DOSBox and in ours. Each side runs many scenarios at once on its own Xvfb displays, on the same schedule. The docstring of `runner.py` lists the scenario steps.
+These scripts run the track editor's scenarios (`scenarios.txt`) in the original under DOSBox and in ours. Each side runs many scenarios at once on its own Xvfb displays. The docstring of `runner.py` lists the scenario steps.
 
 | Command | What it does |
 | --- | --- |
@@ -371,11 +371,21 @@ When you run some scenarios again, their results replace the earlier ones. The o
 | `GODOT_BUILD` | `build/linux/modern-stunts` | Our build, a debug build. |
 | `NO_OPEN` | Not set | When set, `compare.py` does not open the page in the browser. |
 | `STUNTS_DIR` | `~/Downloads/stunts` | The game folder. |
-| `HEADROOM`, `SETTLE` | | As in `tools/headroom.sh`. |
+| `HEADROOM` | | As in `tools/headroom.sh`. |
 
 The scripts need Xvfb, xdotool, xwd, and ImageMagick. They never write to `STUNTS_DIR`. Each scenario runs on a fresh copy.
 
-Each Xvfb display and each DOSBox window must be ready within a time limit. A timeout stops the run with an error.
+Every wait in `runner.py` is for an event and has a timeout. A timeout is an error. The waits are these:
+
+- A screen is up. DOSBox shows the screen's signature, or ours reports the screen through the input script's `screen` command.
+- The picture is still. For 0.7 seconds it shows at most two pictures, so a blinking cursor or button frame still counts as still. Every shot waits for this first.
+- The picture has changed. It shows a picture that the last still picture did not include.
+- DOSBox has written every capture in full.
+- Ours has run every input script command sent so far. The runner sends our commands one step at a time and looks at `menu_shot` pictures between steps.
+
+Ours runs at `--fixed-fps 60 --max-fps 60`, so its clock keeps to real time while the runner waits, as DOSBox's clock does.
+
+A new scenario starts only after the scenario started before it is running, and only when the system is less busy than `LOAD_MAX`. The tool reads `LOAD_MAX` from `tools/headroom.sh`.
 
 ## Driving the game
 
