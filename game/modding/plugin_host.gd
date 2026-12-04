@@ -19,7 +19,7 @@ const FILTER := "filter"
 const HOOKS := {
 	"menus_ready": {"kind": AWAIT, "args": "menus: MenusApi", "doc": "Once, after the menus are made and before the title screen. A plugin that is switched on later gets it at switch-on. `menus` adds menu entries, screens, and main menu parts, shows messages, and reads the race setup."},
 	"game_quit": {"kind": CALL, "args": "", "doc": "Once, just before the game quits, from Exit to DOS or by closing the window. Save here."},
-	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node and views.add_overlay), `camera`, and `cars` (the number of cars)."},
+	"race_scene": {"kind": CALL, "args": "scene: Dictionary", "doc": "When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node, views.add_overlay, and views.warm_up), `camera`, and `cars` (the number of cars)."},
 	"race_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each time a race picture is drawn. `frame` is read-only and holds the cars as drawn, the camera, and the root. Use it only for drawing."},
 	"seat_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each time a seat view's picture is drawn (RaceViewApi.add_seat_view). `frame` has race_frame's keys, with the seat view's camera and root. Use it only for drawing."},
 	"car_menu_frame": {"kind": CALL, "args": "frame: Dictionary", "doc": "Each picture of the turning car on the car menu. `frame` holds `root`, `camera`, `car` (the turning Node3D), `seat` (ViewRegistry.MENU_VIEW), and `palette`. Nodes go under `root` with views.add_node, and views.add_overlay layers go behind the car. Use it only for drawing."},
@@ -58,6 +58,7 @@ const FEATURES := {
 	"renderers": "The track_mesh and shape_mesh view entries. Track models per element id and per terrain id (views.set_element_model and views.set_terrain_model).",
 	"lighting": "The lighting view entry, which sets the race's environment, lights, and default drawings' materials.",
 	"race_frame": "The race_scene, race_frame, and seat_frame hooks. Plugin nodes in the race's 3D scene, and 2D overlays over it (views.add_node and views.add_overlay), in a seat view too. In the frame, the race time, each car's wheels, rear, front, and last respawn tick, and the dashboard's steering wheel, picture, and gear box state.",
+	"warm_up": "views.warm_up, which draws a plugin's node once as a race view loads, where no camera of the race sees it, so that Godot compiles its shaders before the race.",
 	"tile_drawings": "The frame's tile_drawings, which gives the original's drawings (transform, shape, and paint) of a tile's element and overlay, per view.",
 	"ground": "The frame's ground, which gives the height of the ground or road under a point from the original's track probe.",
 	"track_path": "The frame's path (the path pieces, their tiles, and their links), and each car's piece, next_piece, arrow, and going_back. sim.path, sim.guide_points (the computer driver's line through a piece), and sim.element_at (the track element under a place). SimCar's path_piece, lap, and guide_target.",

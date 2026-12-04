@@ -16,6 +16,7 @@ Features come and go without a new API version. The API version is 1 (`PluginHos
 | `renderers` | The track_mesh and shape_mesh view entries. Track models per element id and per terrain id (views.set_element_model and views.set_terrain_model). |
 | `lighting` | The lighting view entry, which sets the race's environment, lights, and default drawings' materials. |
 | `race_frame` | The race_scene, race_frame, and seat_frame hooks. Plugin nodes in the race's 3D scene, and 2D overlays over it (views.add_node and views.add_overlay), in a seat view too. In the frame, the race time, each car's wheels, rear, front, and last respawn tick, and the dashboard's steering wheel, picture, and gear box state. |
+| `warm_up` | views.warm_up, which draws a plugin's node once as a race view loads, where no camera of the race sees it, so that Godot compiles its shaders before the race. |
 | `tile_drawings` | The frame's tile_drawings, which gives the original's drawings (transform, shape, and paint) of a tile's element and overlay, per view. |
 | `ground` | The frame's ground, which gives the height of the ground or road under a point from the original's track probe. |
 | `track_path` | The frame's path (the path pieces, their tiles, and their links), and each car's piece, next_piece, arrow, and going_back. sim.path, sim.guide_points (the computer driver's line through a piece), and sim.element_at (the track element under a place). SimCar's path_piece, lap, and guide_target. |

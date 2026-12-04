@@ -74,6 +74,15 @@ func _plugin_unloading() -> void:
 	_meshes.clear()
 
 
+## The tint shows first in mid-race, so the race draws it once as it loads.
+func _race_scene(scene: Dictionary) -> void:
+	var sample := MeshInstance3D.new()
+	sample.mesh = QuadMesh.new()
+	sample.material_override = _material()
+	if not views.warm_up(scene, sample):
+		sample.free()
+
+
 func _race_frame(frame: Dictionary) -> void:
 	_draw(_seats[0], frame)
 

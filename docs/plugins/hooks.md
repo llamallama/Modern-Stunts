@@ -99,7 +99,7 @@ Once, just before the game quits, from Exit to DOS or by closing the window. Sav
 
 `func _race_scene(scene: Dictionary) -> void`
 
-When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node and views.add_overlay), `camera`, and `cars` (the number of cars).
+When a race's scene is built, for a drive or a replay. `scene` holds `root` (for views.add_node, views.add_overlay, and views.warm_up), `camera`, and `cars` (the number of cars).
 
 - Kind: call
 - Arguments: `scene: Dictionary`

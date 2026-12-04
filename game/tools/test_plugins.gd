@@ -555,6 +555,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	var other := other_info.plugin.views
 	var reg := _game.views
 	var view := TrackView.new()
+	view.warm_up = ShaderWarmUp.new(World3D.new())
+	view.add_child(view.warm_up)
 	var frame := {"root": PluginViews.new(view, _host, reg).root()}
 	var picture := PackedByteArray()
 	picture.resize(18)
@@ -570,18 +572,22 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	var node := Node3D.new()
 	var stray := Control.new()
 	var not_a_root := Node3D.new()
+	var warm_3d := MeshInstance3D.new()
+	var warm_2d := ColorRect.new()
+	var plain := Node.new()
 	_warnings.take()
 	var got := [views.set_view_entry("hud", wrap), views.set_view_entry("hud", wrap), reg._layers["hud"].size(),
 		views.add_camera("api_test.cam", {"place": model}), views.add_pass("api_test.pass", material, 0, "race"),
 		views.set_picture(picture, image), views.set_picture(picture, image), reg._pictures[hash(picture)].size(),
 		views.set_element_model(1, model), views.set_terrain_model(1, model),
 		views.add_overlay(frame, overlay, 2), overlay.get_parent() is Control, views.add_node(frame, node),
-		node.get_parent() == frame["root"],
+		node.get_parent() == frame["root"], views.warm_up(frame, warm_3d), warm_3d.get_parent() != null,
+		views.warm_up(frame, warm_2d),
 		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
 		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
 		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make)]
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
-		true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+		true, true, true, true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
 		views.add_pass("", material), other.add_pass("api_test.pass", material),
@@ -589,6 +595,7 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_picture(PackedByteArray([1, 2]), image), views.set_picture(picture, odd_image),
 		views.set_element_model(-1, model), views.set_terrain_model(999, model),
 		views.add_overlay({}, stray), views.add_overlay(frame, overlay), views.add_node({"root": not_a_root}, stray),
+		views.warm_up({}, stray), views.warm_up(frame, plain), views.warm_up(frame, warm_3d),
 		views.add_shader_global("", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
@@ -596,6 +603,9 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
+	view.warm_up.drawn = true
+	_expect(not views.warm_up(frame, stray) and _warnings.take().size() == 1,
+		"views.warm_up refuses once the view has drawn its warm-up")
 	got = [views.set_view_entry("hud", Callable()), reg.replaced("hud"), views.set_picture(picture, null),
 		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
 		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
@@ -613,17 +623,19 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	await _off(info)
 	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
 		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
-		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place]
-	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}],
+		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place,
+		warm_3d.is_queued_for_deletion(), warm_2d.is_queued_for_deletion()]
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}, true, true],
 		"switch-off removes everything views added %s" % [got])
 	_warnings.take()
 	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),
-		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass")]
-	_expect(got == [false, false, false, false] and _warnings.take().size() == got.size(),
+		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass"), views.warm_up(frame, plain)]
+	_expect(got == [false, false, false, false, false] and _warnings.take().size() == got.size(),
 		"views after switch-off %s" % [got])
 	await _host.switch(other_info, false)
 	stray.free()
 	not_a_root.free()
+	plain.free()
 	view.free()
 
 

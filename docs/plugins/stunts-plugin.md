@@ -308,7 +308,7 @@ New material colors. The first new material number, -1 for an empty array or whe
 
 ## views (ViewsApi)
 
-The entry object's `views`: view entries, cameras, passes, pictures, models, nodes, shader globals, and the race's places. Switch-off undoes all.
+The entry object's `views`: view entries, cameras, passes, pictures, models, nodes, warm-ups, shader globals and the race's places. Switch-off undoes all.
 
 ### set_view_entry
 
@@ -363,6 +363,12 @@ Terrain `terrain_id` drawn by `make`(info) -> Node3D. Callable() takes it out. F
 `func add_node(frame: Dictionary, node: Node) -> bool`
 
 `node` under the root of `frame`'s world. Freed with it. False as add_overlay.
+
+### warm_up
+
+`func warm_up(frame: Dictionary, node: Node) -> bool`
+
+`node` drawn once, unseen, as `frame`'s view loads, then freed (views.md). False as add_node, for a node not 3D or 2D, or once the view has loaded.
 
 ### add_shader_global
 
