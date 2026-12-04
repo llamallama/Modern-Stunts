@@ -275,13 +275,12 @@ func _native_take() -> void:
 		_native_stale = false
 
 
-# The loads and stores test _native_holds() themselves, since they run often.
 func _load8(at: int) -> int:
-	return native_track.peek(at) if native_track != null and not _native_stale else mem[at]
+	return native_track.peek(at) if _native_holds() else mem[at]
 
 
 func _load16(at: int) -> int:
-	return native_track.r16(at) if native_track != null and not _native_stale else _r16(at)
+	return native_track.r16(at) if _native_holds() else _r16(at)
 
 
 func _load16s(at: int) -> int:
@@ -290,7 +289,7 @@ func _load16s(at: int) -> int:
 
 
 func _store8(at: int, value: int) -> void:
-	if native_track != null and not _native_stale:
+	if _native_holds():
 		native_track.poke(at, value & 0xFF)
 		_native_writes = true
 	else:
@@ -298,7 +297,7 @@ func _store8(at: int, value: int) -> void:
 
 
 func _store16(at: int, value: int) -> void:
-	if native_track != null and not _native_stale:
+	if _native_holds():
 		native_track.w16(at, value & 0xFFFF)
 		_native_writes = true
 	else:
@@ -1341,6 +1340,12 @@ static func _load_atan_table(image: PackedByteArray) -> void:
 	_atan_table = image.slice(at, at + 257)
 
 
+## off_2EA9B, polarAngle's jump table by its flags: the table angle's sign, then
+## what is added.
+const _OCTANT_SIGN := [1, -1, -1, 1, -1, 1, 1, -1]
+const _OCTANT_ADD := [0, 0x100, 0x200, 0x100, 0, -0x100, -0x200, -0x100]
+
+
 ## polarAngle (seg012.asm). Arguments in the original's order: x or z first,
 ## then the other axis.
 static func polar_angle(z: int, y: int) -> int:
@@ -1367,15 +1372,7 @@ static func polar_angle(z: int, y: int) -> int:
 			flags |= 2
 		var q := (a << 16) / b
 		result = _atan_table[(q >> 8) + (1 if (q & 0xFF) >= 0x80 else 0)]
-	match flags:
-		0: return result
-		2: return -result + 0x100
-		4: return -result + 0x200
-		6: return result + 0x100
-		8: return -result
-		10: return result - 0x100
-		12: return result - 0x200
-	return -(result + 0x100)
+	return _OCTANT_SIGN[flags >> 1] * result + _OCTANT_ADD[flags >> 1]
 
 
 ## polarRadius2D (seg012.asm).
