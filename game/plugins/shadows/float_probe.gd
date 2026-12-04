@@ -73,7 +73,7 @@ func stop() -> void:
 	_material = null
 
 
-## Static: a RefCounted's own methods can't be called in its PREDELETE.
+## Static: `self` is null in a RefCounted's PREDELETE, so no method runs.
 static func _free_rids(rids: Array) -> void:
 	for rid: RID in rids:
 		if rid.is_valid():

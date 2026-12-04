@@ -46,11 +46,11 @@ var problem := ""
 var skipped := ""
 ## Whether skipped is a dependency not loading, which loading it ends.
 var waiting_on_dependency := false
-## Why it took itself out after loading (StuntsPlugin.fail or unavailable);
-## "" when not.
+## Why it failed or became unavailable (StuntsPlugin.fail, unavailable, or a
+## device check's no); "" when not.
 var failed := ""
-## It took itself out with StuntsPlugin.unavailable: off the Plugins page and
-## not loaded again until the next launch.
+## Its device check said no, or it called StuntsPlugin.unavailable: off the
+## Plugins page and not loaded again until the next launch.
 var unavailable := false
 ## On in the settings at start, or as last switched on the Plugins page.
 var was_on := false

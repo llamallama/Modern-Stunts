@@ -1074,7 +1074,8 @@ func _check_device_check() -> void:
 		"api_check_late": ["late.gd", "extends RefCounted\nvar done: Callable\nfunc _init(d: Callable) -> void:\n\tdone = d\n", true],
 		"api_check_bad": ["late.txt", "", false],
 		"api_check_on": ["no.gd", "extends RefCounted\nfunc _init(done: Callable) -> void:\n\tdone.call(\"no device\")\n", true],
-		"api_check_gone": ["missing.gd", null, false]}
+		"api_check_gone": ["missing.gd", null, false],
+		"api_check_number": ["number.gd", "extends RefCounted\nfunc _init(done: Callable) -> void:\n\tdone.call(1)\n", false]}
 	for id: String in checks:
 		DirAccess.make_dir_absolute(base.path_join(id))
 		FileAccess.open(base.path_join(id).path_join("plugin.cfg"), FileAccess.WRITE).store_string(
@@ -1090,9 +1091,11 @@ func _check_device_check() -> void:
 	_expect(not plain.info_of("api_check_bad").problem.is_empty(), "a device_check that is not .gd is a problem")
 	_warnings.take()
 	plain.agree_to_outside()
-	var gone := plain.info_of("api_check_gone")
-	_expect(gone.unavailable and not gone in plain.listed() and _warnings.take().size() == 1,
-		"a missing device check counts as a no, with one warning")
+	var broken := ["api_check_gone", "api_check_number"].filter(func(id: String) -> bool:
+		return plain.info_of(id).unavailable and not plain.info_of(id) in plain.listed())
+	var warned := _warnings.take().size()
+	_expect(broken.size() == 2 and warned == 2,
+		"a missing or non-String check is a no and warns: %s, %d warnings" % [broken, warned])
 	var late := plain.info_of("api_check_late")
 	_expect(no.unavailable and not no in plain.listed() and late in plain.listed() and plain._running_checks.has("api_check_late"),
 		"once agreed: a \"no\" hides the off plugin; a late check waits")

@@ -289,8 +289,8 @@ func _device_answer(why: Variant, info: PluginInfo) -> void:
 
 ## A device check that could not answer counts as a no, with a warning.
 func _check_broke(info: PluginInfo, why: String) -> void:
-	push_warning("[%s] %s; it counts as unavailable." % [info.id, why])
-	make_unavailable(info, why)
+	push_warning("[%s] %s." % [info.id, why])
+	make_unavailable(info, "its device check broke")
 
 
 ## Loads the plugins that are on, in order.
