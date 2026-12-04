@@ -34,6 +34,7 @@ The file has two sections:
 | `version` | No | `""` | Any text. Replays and `.TRX` tracks made with a race or track plugin record it, and play only with that version. |
 | `api` | Yes | | The plugin API version the plugin was written for, as a whole number or a string of one, such as `"1"` ([index.md](index.md#api-version-and-features)) |
 | `entry` | Yes | | The entry script, a `.gd` file relative to the folder of `plugin.cfg`. It must extend `StuntsPlugin`. |
+| `device_check` | No | `""` | A `.gd` script, relative to the folder of `plugin.cfg`, that tests the device at launch, whether the plugin is on or off ([lifecycle.md](lifecycle.md#unavailable-on-this-device)) |
 | `layers` | No | `[]` | What the plugin touches ([Layers](#layers)) |
 | `requires` | No | `[]` | The features the plugin needs ([features.md](features.md)). A game without one of them does not load the plugin, whatever its `api`. |
 | `depends` | No | `[]` | The ids of plugins this plugin needs. It loads after them, and does not load without them. Switching one of them off switches this plugin off first. |
@@ -81,7 +82,7 @@ The Plugins page shows why a plugin does not load:
 | Problem | Its `api` is out of range. Its `entry` is not a `.gd` file. A `data` folder is not a relative path inside the plugin. A `requires` feature is missing. Its id is taken. | Greyed, with the reason. It never loads. |
 | Not loaded | A `depends` plugin is not loading. Its load order goes round in a circle. Its entry script is missing, does not compile, or does not extend `StuntsPlugin`. | "On, not loaded" and the reason |
 | Failed | It took itself out with `fail(why)` ([lifecycle.md](lifecycle.md#failing)). | "failed" and the reason |
-| Unavailable | It took itself out with `unavailable(why)` ([lifecycle.md](lifecycle.md#unavailable-on-this-device)). | Not listed until the next launch. The log gives the reason. |
+| Unavailable | Its `device_check` said no, or it took itself out with `unavailable(why)` ([lifecycle.md](lifecycle.md#unavailable-on-this-device)). | Not listed until the next launch. The log gives the reason. |
 
 An unreadable plugin or one with a problem also gets a warning in the log, unless it is switched
 off. A plugin that is not loaded always gets a warning.

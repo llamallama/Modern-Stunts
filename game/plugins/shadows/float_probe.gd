@@ -1,11 +1,10 @@
 extends RefCounted
-## Asks the GPU whether float textures keep 32 bits: Godot halves them on
+## The device check that plugin.cfg names. Godot halves float textures on
 ## OpenGL ES without GL_OES_texture_float_linear, which bends the shadows.
 
 ## The first whole number past 2048, which a half float can't hold.
 const VALUE := 2049.0
 const SIZE := Vector2i(4, 4)
-enum Answer { EXACT, ROUNDED, UNREAD }
 const SHADER := """shader_type canvas_item;
 uniform sampler2D probe : filter_nearest;
 void fragment() {
@@ -14,17 +13,16 @@ void fragment() {
 }
 """
 
-var _answer: Callable
+var _done: Callable
 var _viewport := RenderingServer.viewport_create()
 var _canvas := RID()
 var _item := RID()
 var _material: ShaderMaterial
 
 
-## Calls `answer`(Answer) after the next frame; no call where nothing draws
-## (headless).
-func _init(answer: Callable) -> void:
-	_answer = answer
+## Calls `done` after the next frame; no call where nothing draws (headless).
+func _init(done: Callable) -> void:
+	_done = done
 	RenderingServer.viewport_set_size(_viewport, SIZE.x, SIZE.y)
 	if not RenderingServer.viewport_get_texture(_viewport).is_valid():
 		stop()
@@ -50,9 +48,12 @@ func _read() -> void:
 	var image := RenderingServer.texture_2d_get(RenderingServer.viewport_get_texture(_viewport))
 	stop()
 	if image == null or image.is_empty():
-		_answer.call(Answer.UNREAD)
+		push_warning("[shadows] the float texture test read nothing back.")
+		_done.call("")
+	elif image.get_pixel(0, 0).g > 0.5:
+		_done.call("the GPU rounds float textures to 16 bits")
 	else:
-		_answer.call(Answer.ROUNDED if image.get_pixel(0, 0).g > 0.5 else Answer.EXACT)
+		_done.call("")
 
 
 ## Frees the probe; it calls nothing after this.

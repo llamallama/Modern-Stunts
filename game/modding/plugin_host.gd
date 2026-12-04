@@ -100,6 +100,7 @@ const FEATURES := {
 	"drawing_shading": "views.set_shading, which splices GLSL into the race's drawings for their colour and for depth cameras, compiled per view (STAGE_SEAT). Render layers per kind of drawing, and the sky's ground. In the frame, the moving drawings, track changes, track drawings, which signs stand, animated paint, and palette.",
 	"race_container": "views.set_race_container, which puts the race's picture in a Control of the plugin's (RaceViewApi.put_in). A seat view of the same race from the opponent's car (add_seat_view), with its own camera (camera and set_camera).",
 	"respawn": "sim.respawn, which puts a car back at rest at a point that sim.respawn_point gave earlier. It undoes the car's crash and the race end that the crash began. sim.set_respawns holds the race's end while a crashed car waits.",
+	"device_check": "plugin.cfg's device_check, a script that tests the device at launch, whether the plugin is on or off. A plugin that does not suit the device leaves the Plugins page as with unavailable.",
 	"unavailable": "unavailable(why), which takes the plugin out as fail does, for a device it does not suit, until the next launch. Only the log shows why, and the Plugins page leaves the plugin out.",
 	"sim_queries": "sim.set_grip, set_power, and set_brakes, which scale a car's grip, engine, and brakes and are kept through rewinds. sim.surface_at, body_height, and mount_point. Entity owners and ignore_owner, a kind's update callable, and the frame's entities.",
 }
@@ -155,6 +156,10 @@ var menus: Menus
 var _dirs := PackedStringArray()
 ## The plugins in discover's folders count as agreed to (PluginInfo.agreed).
 var _dirs_agreed := false
+## Each running device check's object by plugin id, null while it starts.
+var _checks := {}
+## The ids whose device check has run this launch.
+var _checked := {}
 var _archives := {}
 
 
@@ -179,6 +184,7 @@ func discover(dirs: PackedStringArray, agreed := false) -> void:
 			_add(DEFAULT_DIR.path_join(folder).path_join("plugin.cfg"), DEFAULT_DIR.path_join(folder), true)
 	for base in dirs:
 		_scan(base, false)
+	_check_devices()
 
 
 ## `base`'s plugin folders, then its archives, added and mounted; only_new
@@ -212,6 +218,7 @@ func discover_new() -> Array[PluginInfo]:
 		if not info.problem.is_empty():
 			_skip(info, info.problem)
 		out.append(info)
+	_check_devices()
 	return out
 
 
@@ -234,6 +241,43 @@ func asks_first(info: PluginInfo) -> bool:
 ## The player took the outside-plugin warning; it never shows again.
 func agree_to_outside() -> void:
 	settings.set_outside_plugins_agreed()
+	_check_devices()
+
+
+## Runs each found plugin's device check once, but no outside plugin's code
+## before the player agrees to outside plugins.
+func _check_devices() -> void:
+	for info in found:
+		if info.problem.is_empty() and not info.device_check.is_empty() and not _checked.has(info.id) and not asks_first(info):
+			_checked[info.id] = true
+			_start_check(info)
+
+
+## Starts `info`'s device check, which calls back _device_answer.
+func _start_check(info: PluginInfo) -> void:
+	var path := info.device_check_path()
+	var script: GDScript = load(path) if plugin_file_exists(path) else null
+	if script == null or not script.can_instantiate():
+		push_warning("[%s] its device check %s is not there or did not compile." % [info.id, path])
+		return
+	_checks[info.id] = null
+	var check: Variant = call_as(info.id, script.new, [_device_answer.bind(info)])
+	if not (check is RefCounted):
+		if check is Object:
+			(check as Object).free()
+		_checks.erase(info.id)
+		push_warning("[%s] its device check %s does not extend RefCounted." % [info.id, path])
+	elif _checks.has(info.id):
+		_checks[info.id] = check
+
+
+## A device check's answer: "" when the device suits `info`, else why not.
+func _device_answer(why: Variant, info: PluginInfo) -> void:
+	if not _checks.has(info.id):
+		return
+	_checks.erase(info.id)
+	if str(why) != "":
+		make_unavailable(info, str(why))
 
 
 ## Loads the plugins that are on, in order.
@@ -854,7 +898,10 @@ func make_unavailable(info: PluginInfo, why: String) -> void:
 	info.failed = why if why != "" else "unavailable"
 	info.unavailable = true
 	print("[%s] unavailable on this device: %s." % [info.id, info.failed])
-	_take_out(info)
+	if info in loaded:
+		_take_out(info)
+	elif game != null:
+		game.plugins_changed()
 
 
 ## The found plugins the Plugins page lists: all but the unavailable ones.
@@ -916,6 +963,7 @@ func _restore_card_and_song(song_changed: bool) -> void:
 ## (it and the host hold each other), the temporary data folder removed.
 func shutdown() -> void:
 	_hooks = {}
+	_checks = {}
 	sim.clear()
 	track.clear()
 	_services = {}
