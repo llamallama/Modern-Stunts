@@ -12,7 +12,6 @@ JOBS=${JOBS:-$(( NPROC / 2 < LOAD_MAX ? NPROC / 2 : LOAD_MAX ))}
 cap_game_threads
 W=1920x1440
 GALLERY_SIZE=$(sed -n 's/^const SIZE := Vector2i(\([0-9]*\), \([0-9]*\)).*/\1x\2/p' game/gallery.gd)  # the pictures' size
-rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # name|expected picture size|game flags (after --data-dir)
@@ -87,6 +86,16 @@ RUNS+=("replay|960x720|@replay")
 # the review gallery (game/gallery.gd): shapes with lines, paints, animation
 for shape in fini wind loop barn tenn sigl; do RUNS+=("gallery_$shape|$GALLERY_SIZE|@gallery $shape"); done
 
+clear_run() {  # NAME: deletes the files a run writes, then its empty folders
+  rm -f "$OUT/log_$1.txt"
+  [ -d "$OUT/$1" ] || return 0
+  find "$OUT/$1" -type f \( -name '*.png' -o -name '*.wav' -o -name .failed \
+    -o -name ground_sky.txt \) -delete
+  find "$OUT/$1" -depth -type d -empty -delete
+}
+for r in "${RUNS[@]}"; do clear_run "${r%%|*}"; done
+rm -f "$OUT/replay.txt"
+
 # The replay: accelerate, steer, brake, every camera key, dashboard, restart.
 REPLAY="$OUT/replay.txt"
 cat > "$REPLAY" <<EOF
@@ -123,7 +132,7 @@ run() {  # one entry of RUNS
   local name size flags names dir i XPID
   IFS='|' read -r name size flags names <<< "$1"
   dir="$OUT/$name"
-  rm -rf "$dir"; mkdir -p "$dir"
+  mkdir -p "$dir"
   xvfb "$size" || return 1
   if [ "${flags%% *}" = "@gallery" ]; then
     GALLERY_ONLY=${flags#* } game_run "$BIN" --audio-driver Dummy --windowed --resolution "$size" --fixed-fps 20 -- --data-dir="$DATA" --cloud-random=5 --gallery="$dir" --track=tracks/gallery_empty.trk > "$OUT/log_$name.txt" 2>&1
@@ -153,8 +162,8 @@ run() {  # one entry of RUNS
     done
   fi
 }
-size_ok() {  # the run ended, the named pictures exist, all have the expected size
-  local name size names f n=0
+rendered() {  # the run ended and its pictures exist, at its size, not one colour
+  local name size names f colours n=0
   IFS='|' read -r name size _ names <<< "$1"
   [ -e "$OUT/$name/.failed" ] && return 1
   for f in ${names//,/ }; do [ -f "$OUT/$name/$f.png" ] || return 1; done
@@ -162,6 +171,8 @@ size_ok() {  # the run ended, the named pictures exist, all have the expected si
     [ -f "$f" ] || return 1
     [ "${f##*/}" = sheet.png ] && continue  # the sequence's contact sheet has its own size
     file "$f" | grep -q "${size/x/ x }," || return 1
+    colours=$(identify -format %k "$f" 2> /dev/null)
+    [ "${colours:-0}" -gt 1 ] || { echo "one colour or unreadable: $f"; return 1; }
     n=$((n + 1))
   done
   [ $n -gt 0 ]
@@ -174,9 +185,13 @@ for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && continue; wait_slot; run
 wait
 for r in "${TODO[@]}"; do [ "${r##*|}" = "@replay" ] && run "$r"; done  # alone: override.cfg
 FAILED=()
-for r in "${TODO[@]}"; do size_ok "$r" || FAILED+=("$r"); done
+for r in "${TODO[@]}"; do rendered "$r" || FAILED+=("$r"); done
 TODO=("${FAILED[@]}")
 for r in "${TODO[@]}"; do echo "FAILED ${r%%|*} (see $OUT/log_${r%%|*}.txt)"; done
 grep -l "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null | sed 's/^/script errors in /'
 echo "$(find "$OUT" -name '*.png' | wc -l) pictures in $OUT"
-[ ${#TODO[@]} -eq 0 ] && ! grep -lq "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null
+if [ ${#TODO[@]} -eq 0 ] && ! grep -lq "SCRIPT ERROR\|Parse Error" "$OUT"/log_*.txt 2>/dev/null; then
+  echo "PASS: every picture was rendered; this does not say that any is right"
+else
+  exit 1
+fi
