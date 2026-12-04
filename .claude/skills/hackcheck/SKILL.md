@@ -35,6 +35,11 @@ When all agents are done, merge their findings, drop any duplicates, and
 report them to the user as the agents sorted them. The review only reports.
 Fix nothing unless the user asks.
 
+Run two rounds at most. The first round reviews the whole diff. After the
+user's fixes, a second round reviews only the lines that the fixes changed.
+Stop when a round finds no must-fix item. Advice alone never starts another
+round.
+
 ## Rules
 
 These come from CLAUDE.md:

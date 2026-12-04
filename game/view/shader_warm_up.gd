@@ -34,20 +34,25 @@ func hold(node: Node) -> bool:
 
 
 ## Draws copies of what is drawn under `nodes` and the held samples once,
-## then frees the viewport on the next frame, which comes after the draw.
+## then frees the viewport; outside the tree nothing draws, so it goes at once.
 func draw(nodes: Array[Node3D]) -> void:
 	for node in nodes:
 		for shown in _drawn_under(node):
 			hold(_copy(shown))
 	_drawn = true
+	if not is_inside_tree():
+		queue_free()
+		return
 	_eye.current = true
 	render_target_update_mode = SubViewport.UPDATE_ONCE
+	# not frame_post_draw, never sent headless; a minimized window skips the
+	# draw, and the shaders then compile when the race first shows them
 	await NextFrame.of(get_tree())
 	queue_free()
 
 
-## `shown` with its materials and settings, without its children and script;
-## shown even when hidden, as a hidden part may show later in the race.
+## `shown` without its script, shown even if hidden; duplicate() always copies
+## the children, which _drawn_under copies on their own, so they go.
 static func _copy(shown: GeometryInstance3D) -> GeometryInstance3D:
 	var copy := shown.duplicate(0) as GeometryInstance3D
 	for child in copy.get_children():

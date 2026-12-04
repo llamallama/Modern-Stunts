@@ -171,14 +171,14 @@ func _window_image() -> Image:
 	return get_viewport().get_texture().get_image()
 
 
-## Frames until `done`; past TIMEOUT_MS the game quits with 1, and the frame
-## wait never returns.
+## Frames until `done`; past TIMEOUT_MS the game quits with 1.
 func _until(done: Callable, what: String) -> void:
 	var end := Time.get_ticks_msec() + TIMEOUT_MS
 	while not done.call():
 		if Time.get_ticks_msec() >= end:
 			_error("%s: timed out after %d ms" % [what, TIMEOUT_MS])
 			get_tree().quit(1)
+			return
 		await NextFrame.of(get_tree())
 
 

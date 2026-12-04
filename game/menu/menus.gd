@@ -104,8 +104,12 @@ var idle_counter := 0
 var idle_expired := 0
 ## Set by exit_to_dos: run() returns and the program ends.
 var quitting := false
-## The screen running now: prod, titl, main_menu or a `screens` id.
-var shown := ""
+## The screen running now: prod, titl, main_menu or a `screens` id; a new one
+## has not polled input yet.
+var running_screen := "":
+	set(id):
+		running_screen = id
+		screen.polled_frame = -1
 ## The last file_load_audiores's song, voices, part, restarted on a card switch.
 var song := PackedStringArray()
 ## The race just over (its last picture still shown), for the evaluation screen.
@@ -365,12 +369,12 @@ func open(id: String, cfg: Dictionary) -> Variant:
 func with_screen(id: String, use: Callable) -> Variant:
 	var made: Object = _screen_maker(id).call()
 	var was := PluginHost.acting
-	var was_shown := shown
+	var was_running := running_screen
 	PluginHost.acting = _screen_owner(id)
-	shown = id
+	running_screen = id
 	var out: Variant = await use.call(made)
 	PluginHost.acting = was
-	shown = was_shown
+	running_screen = was_running
 	return out
 
 
@@ -812,7 +816,7 @@ func _run_intro_screen(intro: Object) -> int:
 ## run_intro: the screen cleared, "prod" and "titl" each dissolved in for 400
 ## ticks; a key ends it and is returned.
 func run_intro(res: ResFile, wnd: Bitmap8) -> int:
-	shown = "prod"
+	running_screen = "prod"
 	screen.video.reset_clip()
 	screen.video.clear(0)
 	wnd.clear(0)
@@ -829,7 +833,7 @@ func run_intro(res: ResFile, wnd: Bitmap8) -> int:
 		return key
 	wnd.clear(0)
 	waitflag = 0xB4
-	shown = "titl"
+	running_screen = "titl"
 	var titl := StuntsSprite.parse(res.chunks["titl"])
 	if titl != null:
 		wnd.put_shape(titl)
@@ -845,7 +849,7 @@ func run_menu() -> int:
 	var drawn_mode := -1
 	var selected := 0
 	var drawn := 0xFF
-	shown = "main_menu"
+	running_screen = "main_menu"
 	show_waiting()
 	waitflag = 0xB4
 	var wnd := Bitmap8.new()
