@@ -60,20 +60,36 @@ class TrackPlane:
 ## A probe's results. CarWheels refills its own three at every probe.
 class Hit:
 	extends RefCounted
-	var surface := GRASS
-	var wall := NO_WALL
-	var wall_height := DEFAULT_WALL_HEIGHT
-	var wall_start := Vector2.ZERO
-	var wall_orientation := 0
+	var surface: int
+	var wall: int
+	var wall_height: int
+	var wall_start: Vector2
+	var wall_orientation: int
 	## (wall_min, wall_height): heights above the plane where walls act.
-	var wall_min := -1000
+	var wall_min: int
 	## Final plane index (4 per plane, one per rotation) and ground level shift.
-	var plane := 0
-	var terrain_height := 0
+	var plane: int
+	var terrain_height: int
 	## Center of the element the plane origin is relative to (original coordinates).
-	var center := Vector2.ZERO
+	var center: Vector2
 	## byte_4392C: false on the upper part of a ramp or on an elevated deck.
-	var low_flag := true
+	var low_flag: bool
+
+	func _init() -> void:
+		reset()
+
+	## Grass, no wall, plane 0: what a new Hit holds.
+	func reset() -> void:
+		surface = GRASS
+		wall = NO_WALL
+		wall_height = DEFAULT_WALL_HEIGHT
+		wall_start = Vector2.ZERO
+		wall_orientation = 0
+		wall_min = -1000
+		plane = 0
+		terrain_height = 0
+		center = Vector2.ZERO
+		low_flag = true
 
 	## Fills the fields from BtoVm.PROBE_RESULTS' values. A wall index past
 	## `wall_count` means no wall.

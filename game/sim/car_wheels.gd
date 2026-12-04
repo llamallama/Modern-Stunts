@@ -45,9 +45,6 @@ var _rot_z2 := 0
 var _hit := TrackMap.Hit.new()
 var _top_hit := TrackMap.Hit.new()
 var _top_hit2 := TrackMap.Hit.new()
-## The intro's probe result (loc_15D94), in BtoVm.PROBE_RESULTS' order: tarmac,
-## plane 0 and no wall.
-static var _no_tile := PackedInt32Array([TrackMap.ROAD, 0, TrackMap.NO_WALL, TrackMap.DEFAULT_WALL_HEIGHT, -1000, 0, 0, 0, 1, 0, 0, 0])
 
 
 func _init(owner: CarSim) -> void:
@@ -145,7 +142,9 @@ func move(other: CarSim = null) -> void:
 	else:
 		s.pseudo_gravity = 0
 	var use_z := (s.angle_z & 0x3FF) != 0
-	var mat_z := _mat(0, 0, -s.angle_z) if use_z else PackedInt32Array()
+	var mat_z: PackedInt32Array  # read only with use_z
+	if use_z:
+		mat_z = _mat(0, 0, -s.angle_z)
 	# Upside down: stick to the surface above while fast enough.
 	var up_y := _imul(_mat_unk, Vector3(0, 0x7530, 0)).y
 	_f0 = 0
@@ -402,11 +401,14 @@ func _wheel_pass(i: int) -> bool:
 	return false
 
 
-## The wheel's tile (build_track_object) into `hit`; in input mode 2 (the intro)
-## none. Mirrored in a swapped start sequence.
+## The wheel's tile (build_track_object) into `hit`; in input mode 2 (the intro,
+## loc_15D94) none. Mirrored in a swapped start sequence.
 func _probe(hit: TrackMap.Hit, pos: Vector3i, prev: Vector3i) -> void:
 	if sim.state.input_mode == 2:
-		hit.read_probe(_no_tile, 0)
+		hit.reset()
+		hit.wall = TrackMap.NO_WALL
+		hit.surface = TrackMap.ROAD  # tarmac
+		hit.plane = 0
 	elif sim.state.intro_mirrored:
 		var map := sim.track_map
 		map.probe_into(hit, map.mirror_at_start(pos), map.mirror_at_start(prev))

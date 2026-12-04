@@ -185,9 +185,9 @@ var _native_writes := false
 const NATIVE_ROUTINES := ["track_setup", "build_track_object", "detect_penalty", "sub_18D60", "bto_auxiliary1", "subst_hillroad_track"]
 static var _native_entries := {}  # NATIVE_ROUTINES' pcs
 static var _probe_spec := PackedInt32Array()
-static var _build_track_object: int = BtoData.ENTRY["build_track_object"]
-static var _POS_LX: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lx"]
-static var _POS_LZ: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lz"]
+const BUILD_TRACK_OBJECT: int = BtoData.ENTRY["build_track_object"]
+const POS_LX: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lx"]
+const POS_LZ: int = BtoData.SYMBOLS["state.playerstate.car_posWorld1.lz"]
 var _probe_at := PackedInt32Array([0, 0, 0, 0, 0, 0])  # pos and prev
 ## probe_track_object's results: [variable, unsigned byte (else signed word)].
 const PROBE_RESULTS := [
@@ -313,8 +313,7 @@ func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
 		for r in PROBE_RESULTS:
 			out.append(mem[_sym(r[0])] if r[1] else _r16s(_sym(r[0])))
 		return out
-	if _native_stale:
-		_native_take()
+	_native_take()
 	_native_writes = true
 	_probe_at[0] = pos.x
 	_probe_at[1] = pos.y
@@ -322,7 +321,7 @@ func probe_track_object(pos: Vector3i, prev: Vector3i) -> PackedInt32Array:
 	_probe_at[3] = prev.x
 	_probe_at[4] = prev.y
 	_probe_at[5] = prev.z
-	return native_track.build_track_object(_build_track_object, ARGS, _probe_at)
+	return native_track.build_track_object(BUILD_TRACK_OBJECT, ARGS, _probe_at)
 
 
 ## Copies a track in, as the original's maps: `items` in file order, `terrain`
@@ -362,10 +361,10 @@ func track_setup() -> int:
 ## detect_penalty (seg001.asm) at car_posWorld1's lx, lz; "counter" -2: off map.
 ## It also updates state.game_startcol/2 and game_startrow/2.
 func detect_penalty(lx: int, lz: int, piece: int) -> Dictionary:
-	_store16(_POS_LX, lx)
-	_store16(_POS_LX + 2, lx >> 16)
-	_store16(_POS_LZ, lz)
-	_store16(_POS_LZ + 2, lz >> 16)
+	_store16(POS_LX, lx)
+	_store16(POS_LX + 2, lx >> 16)
+	_store16(POS_LZ, lz)
+	_store16(POS_LZ + 2, lz >> 16)
 	_store16(PENALTY_ARGS, piece)
 	_store16(PENALTY_ARGS + 2, 0)
 	_start("detect_penalty", [PENALTY_ARGS, PENALTY_ARGS + 2])

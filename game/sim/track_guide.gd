@@ -209,8 +209,11 @@ func tail(sim: CarSim) -> void:
 	else:
 		var depth := 0  # si
 		if path_index != NONE:
-			if not (old45b != 0 and state45b == 0) and (path_index == piece_now \
-					or _next(piece_now) == path_index or _fork(piece_now) == path_index):
+			var still_on_path := false
+			if not (old45b != 0 and state45b == 0):  # loc_173F6
+				still_on_path = path_index == piece_now or _next(piece_now) == path_index \
+						or _fork(piece_now) == path_index  # loc_1740F
+			if still_on_path:
 				var d := point - car  # loc_1743A
 				d.y = 0 if point.y == NONE else point.y - car.y
 				depth = Mat14.mul_vector(d, to_car).z
