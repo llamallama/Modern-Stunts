@@ -1066,30 +1066,37 @@ func _check_outside_start() -> void:
 
 
 ## Device checks: none runs for an outside plugin before the player agrees; a
-## "no" hides a plugin that is off and takes out one that is loaded.
+## "no" or a broken check hides a plugin, and takes out or skips one that is on.
 func _check_device_check() -> void:
 	var temp := DirAccess.create_temp("stunts_device_check")
 	var base := temp.get_current_dir()
 	var checks := {"api_check_no": ["no.gd", "extends RefCounted\nfunc _init(done: Callable) -> void:\n\tdone.call(\"no device\")\n", false],
 		"api_check_late": ["late.gd", "extends RefCounted\nvar done: Callable\nfunc _init(d: Callable) -> void:\n\tdone = d\n", true],
-		"api_check_bad": ["late.txt", "", false]}
+		"api_check_bad": ["late.txt", "", false],
+		"api_check_on": ["no.gd", "extends RefCounted\nfunc _init(done: Callable) -> void:\n\tdone.call(\"no device\")\n", true],
+		"api_check_gone": ["missing.gd", null, false]}
 	for id: String in checks:
 		DirAccess.make_dir_absolute(base.path_join(id))
 		FileAccess.open(base.path_join(id).path_join("plugin.cfg"), FileAccess.WRITE).store_string(
 			"[plugin]\nid=\"%s\"\napi=1\nentry=\"main.gd\"\ndevice_check=\"%s\"\ndefault_on=%s\n" % [id, checks[id][0], checks[id][2]])
 		FileAccess.open(base.path_join(id).path_join("main.gd"), FileAccess.WRITE).store_string("extends StuntsPlugin\n")
-		FileAccess.open(base.path_join(id).path_join(checks[id][0]), FileAccess.WRITE).store_string(checks[id][1])
+		if checks[id][1] != null:
+			FileAccess.open(base.path_join(id).path_join(checks[id][0]), FileAccess.WRITE).store_string(checks[id][1])
 	var plain := PluginHost.new(_game, GameSettings.new())
 	plain.settings.path = ""
 	plain.discover(PackedStringArray([base]))
 	var no := plain.info_of("api_check_no")
-	_expect(not plain._checked.has("api_check_no") and no in plain.listed(), "no outside device check runs before the player agrees")
+	_expect(not plain._checks_started.has("api_check_no") and no in plain.listed(), "no outside device check runs before the player agrees")
 	_expect(not plain.info_of("api_check_bad").problem.is_empty(), "a device_check that is not .gd is a problem")
+	_warnings.take()
 	plain.agree_to_outside()
+	var gone := plain.info_of("api_check_gone")
+	_expect(gone.unavailable and not gone in plain.listed() and _warnings.take().size() == 1,
+		"a missing device check counts as a no, with one warning")
 	var late := plain.info_of("api_check_late")
-	_expect(no.unavailable and not no in plain.listed() and late in plain.listed() and plain._checks.has("api_check_late"),
+	_expect(no.unavailable and not no in plain.listed() and late in plain.listed() and plain._running_checks.has("api_check_late"),
 		"once agreed: a \"no\" hides the off plugin; a late check waits")
-	var check: RefCounted = plain._checks["api_check_late"]
+	var check: RefCounted = plain._running_checks["api_check_late"]
 	check.done.call("")
 	check.done.call("ignored")
 	_expect(not late.unavailable and late in plain.listed(), "\"\" keeps the plugin listed; a second answer is ignored")
@@ -1100,9 +1107,12 @@ func _check_device_check() -> void:
 		if info.is_default:
 			flagged.settings.set_plugin_enabled(info.id, false)
 	flagged.load_enabled()
+	var on := flagged.info_of("api_check_on")
+	_expect(on.unavailable and on.plugin == null and not on in flagged.loaded,
+		"a plugin that is on but answered no at once never loads")
 	late = flagged.info_of("api_check_late")
 	var loaded_first := late in flagged.loaded
-	flagged._checks["api_check_late"].done.call("a late no")
+	flagged._running_checks["api_check_late"].done.call("a late no")
 	_expect(loaded_first and not late in flagged.loaded and late.unavailable and not late in flagged.listed(),
 		"a late \"no\" takes out a loaded plugin")
 	flagged.shutdown()

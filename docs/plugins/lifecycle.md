@@ -270,7 +270,8 @@ func _init(done: Callable) -> void:
 ```
 
 The game keeps the object until it calls `done`. The script gets no entry object, so it uses Godot
-alone. A loaded plugin that finds out later calls `unavailable(why)` instead.
+alone. A check that is missing, does not compile or start, or answers with no String counts as a
+no, and the log warns. A loaded plugin that finds out later calls `unavailable(why)` instead.
 
 A plugin that is off only leaves the Plugins page. A loaded plugin loses what `fail` removes, with
 the same rules during a race. Other code treats the plugin as failed: `has_plugin` returns false,

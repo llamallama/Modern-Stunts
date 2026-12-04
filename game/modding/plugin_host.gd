@@ -157,10 +157,11 @@ var menus: Menus
 var _dirs := PackedStringArray()
 ## The plugins in discover's folders count as agreed to (PluginInfo.agreed).
 var _dirs_agreed := false
-## Each running device check's object by plugin id, null while it starts.
-var _checks := {}
-## The ids whose device check has run this launch.
-var _checked := {}
+## Each running device check's object by plugin id. Null while its _init
+## runs, which may already answer.
+var _running_checks := {}
+## The ids whose device check has started this launch.
+var _checks_started := {}
 var _archives := {}
 
 
@@ -249,8 +250,8 @@ func agree_to_outside() -> void:
 ## before the player agrees to outside plugins.
 func _check_devices() -> void:
 	for info in found:
-		if info.problem.is_empty() and not info.device_check.is_empty() and not _checked.has(info.id) and not asks_first(info):
-			_checked[info.id] = true
+		if info.problem.is_empty() and not info.device_check.is_empty() and not _checks_started.has(info.id) and not asks_first(info):
+			_checks_started[info.id] = true
 			_start_check(info)
 
 
@@ -259,26 +260,37 @@ func _start_check(info: PluginInfo) -> void:
 	var path := info.device_check_path()
 	var script: GDScript = load(path) if plugin_file_exists(path) else null
 	if script == null or not script.can_instantiate():
-		push_warning("[%s] its device check %s is not there or did not compile." % [info.id, path])
+		_check_broke(info, "its device check %s is not there or did not compile" % path)
 		return
-	_checks[info.id] = null
+	_running_checks[info.id] = null
 	var check: Variant = call_as(info.id, script.new, [_device_answer.bind(info)])
-	if not (check is RefCounted):
+	if check == null:
+		_running_checks.erase(info.id)
+		_check_broke(info, "its device check %s did not start (see the error above)" % path)
+	elif not (check is RefCounted):
 		if check is Object:
 			(check as Object).free()
-		_checks.erase(info.id)
-		push_warning("[%s] its device check %s does not extend RefCounted." % [info.id, path])
-	elif _checks.has(info.id):
-		_checks[info.id] = check
+		_running_checks.erase(info.id)
+		_check_broke(info, "its device check %s does not extend RefCounted" % path)
+	elif _running_checks.has(info.id):
+		_running_checks[info.id] = check
 
 
 ## A device check's answer: "" when the device suits `info`, else why not.
 func _device_answer(why: Variant, info: PluginInfo) -> void:
-	if not _checks.has(info.id):
+	if not _running_checks.has(info.id):
 		return
-	_checks.erase(info.id)
-	if str(why) != "":
-		make_unavailable(info, str(why))
+	_running_checks.erase(info.id)
+	if not (why is String):
+		_check_broke(info, "its device check answered %s, not a String" % type_string(typeof(why)))
+	elif why != "":
+		make_unavailable(info, why)
+
+
+## A device check that could not answer counts as a no, with a warning.
+func _check_broke(info: PluginInfo, why: String) -> void:
+	push_warning("[%s] %s; it counts as unavailable." % [info.id, why])
+	make_unavailable(info, why)
 
 
 ## Loads the plugins that are on, in order.
@@ -291,7 +303,7 @@ func load_enabled() -> void:
 				_skip(info, info.problem)
 			else:
 				info.skipped = info.problem
-		elif info.was_on:
+		elif info.was_on and not info.unavailable:
 			pool[info.id] = info
 	# drop those whose depends are not loading, until none drops
 	var changed := true
@@ -892,13 +904,15 @@ func fail(info: PluginInfo, why: String) -> void:
 
 
 ## Takes out `info` as fail does, for a device it does not suit: `why` goes
-## only to the log, and the Plugins page leaves it out.
+## only to the log, and the Plugins page leaves it out, failed or not.
 func make_unavailable(info: PluginInfo, why: String) -> void:
-	if not info.failed.is_empty():
+	if info.unavailable:
 		return
-	info.failed = why if why != "" else "unavailable"
 	info.unavailable = true
-	print("[%s] unavailable on this device: %s." % [info.id, info.failed])
+	why = why if why != "" else "unavailable"
+	if info.failed.is_empty():
+		info.failed = why
+	print("[%s] unavailable on this device: %s." % [info.id, why])
 	if info in loaded:
 		_take_out(info)
 	elif game != null:
@@ -964,7 +978,7 @@ func _restore_card_and_song(song_changed: bool) -> void:
 ## (it and the host hold each other), the temporary data folder removed.
 func shutdown() -> void:
 	_hooks = {}
-	_checks = {}
+	_running_checks = {}
 	sim.clear()
 	track.clear()
 	_services = {}

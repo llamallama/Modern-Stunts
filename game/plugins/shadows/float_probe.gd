@@ -56,14 +56,25 @@ func _read() -> void:
 		_done.call("")
 
 
+## The game let go of the check before it answered (it quit first).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_free_rids([_item, _canvas, _viewport])
+
+
 ## Frees the probe; it calls nothing after this.
 func stop() -> void:
 	if RenderingServer.frame_post_draw.is_connected(_read):
 		RenderingServer.frame_post_draw.disconnect(_read)
-	for rid in [_item, _canvas, _viewport]:
-		if rid.is_valid():
-			RenderingServer.free_rid(rid)
+	_free_rids([_item, _canvas, _viewport])
 	_item = RID()
 	_canvas = RID()
 	_viewport = RID()
 	_material = null
+
+
+## Static: a RefCounted's own methods can't be called in its PREDELETE.
+static func _free_rids(rids: Array) -> void:
+	for rid: RID in rids:
+		if rid.is_valid():
+			RenderingServer.free_rid(rid)
