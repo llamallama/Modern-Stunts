@@ -3,7 +3,7 @@ extends StuntsPlugin
 ## decals, and the moving things' through shadow maps; for weak GPUs.
 
 ## The bake's cache files change with it: raise this when bake.gd changes.
-const BAKE_VERSION := 1
+const BAKE_VERSION := 5
 
 var _stage: GDScript
 var _shadow_map: GDScript

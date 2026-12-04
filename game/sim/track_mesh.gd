@@ -218,14 +218,16 @@ func draws_face(shape_name: String, paint: int, prim_index: int) -> bool:
 
 
 ## Prim `prim_index` as drawn, for a decal on it, in the drawing's space:
-## its plane, a layer above, its attributes, a dithered face's COLOR.a.
+## its normal, its triangles (_add_face), a layer above, its attributes.
 func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:
 	var face: Dictionary = _faces_of(shape_name, paint)[prim_index]
 	var drawn := PackedVector3Array()
 	for corner: Vector3 in face.corners:
 		drawn.append(_to_godot(corner))
-	var normal := Coplanar.poly_normal(drawn)
-	return {"normal": normal, "offset": normal.dot(drawn[0]), "dithered": face.dithered,
+	var triangles := PackedVector3Array()
+	for i in triangulate(face.corners):
+		triangles.append(drawn[i])
+	return {"normal": Coplanar.poly_normal(drawn), "triangles": triangles, "dithered": face.dithered,
 		"alpha": face.color.a if face.dithered else 1.0, "uv": Vector2(face.layer + DECAL_LAYER, face.uv_y),
 		"uv2": face.uv2, "c0": face.c0, "c1": face.c1, "c2": face.c2, "c3": face.c3}
 
@@ -293,9 +295,9 @@ func _build_lines(shape: StuntsShape, paint: int, mask: int) -> ArrayMesh:
 	return mesh
 
 
-## Each vertex onto the nearest flat-ish polygon's plane within range, a hair
-## above it.
-func _snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVector3Array:
+## A marking's corners (shape units) as the track draws them: each onto the
+## nearest flat-ish polygon's plane within range, a hair above it.
+static func snap_marking(shape: StuntsShape, marking: PackedVector3Array) -> PackedVector3Array:
 	if marking.size() < 3 or absf(Coplanar.poly_normal(marking).y) < 0.5:
 		return marking
 	var center := Vector3.ZERO
@@ -342,16 +344,21 @@ static func material_of(prim: Dictionary, paint: int) -> int:
 	return 0x2E if mat == 0x2D else mat
 
 
+## Two axes across `normal` and the normal itself, as a basis's x, y and z.
+static func axes_across(normal: Vector3) -> Basis:
+	var side := (Vector3.UP if absf(normal.y) < 0.9 else Vector3.RIGHT).cross(normal).normalized()
+	return Basis(side, normal.cross(side), normal)
+
+
 ## Concave outlines (sofl, sofr) are ear-clipped: the original fills the
 ## outline by scanline, which a fan from the first corner would not match.
 static func triangulate(poly: PackedVector3Array) -> PackedInt32Array:
 	var tris := PackedInt32Array()
 	var n := Coplanar.poly_normal(poly)
-	var u := (Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).cross(n).normalized()
-	var w := n.cross(u)
+	var axes := axes_across(n)
 	var pts := PackedVector2Array()
 	for p in poly:
-		pts.append(Vector2(p.dot(u), p.dot(w)))
+		pts.append(Vector2(p.dot(axes.x), p.dot(axes.y)))
 	var convex := true
 	for i in pts.size():
 		var a := pts[i]
@@ -479,7 +486,7 @@ func _faces(shape: StuntsShape, paint: int, base_layer: int) -> Array:
 		for idx in prim.indices:
 			shape_poly.append(shape.verts[idx])
 		if zbias:
-			shape_poly = _snap_marking(shape, shape_poly)
+			shape_poly = snap_marking(shape, shape_poly)
 		var has_parent := not own_parent.is_empty()
 		var p_vertex: Vector3 = own_parent[0] if has_parent else Vector3.ZERO
 		var p_side: Vector4 = own_parent[1] if has_parent else Vector4.ZERO

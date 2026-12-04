@@ -114,11 +114,14 @@ func _add_casters(drawings: Array) -> void:
 			var pose: int = paint if drawing["animated"] else -1
 			for prim in shape.prims:
 				if casts(prim, paint):
-					_add_caster(_in_sun(shape, prim, drawing["transform"]), drawing["sign"] + 1, pose)
+					_add_caster(_corners(shape, prim), drawing["transform"], drawing["sign"] + 1, pose)
 
 
-func _add_caster(poly: PackedVector3Array, slot: int, pose: int) -> void:
-	var triangles := TrackMesh.triangulate(poly)
+## A polygon's triangles as the track draws them, from its corners in shape
+## units, since TrackMesh.triangulate's tolerances are in those.
+func _add_caster(shape_corners: PackedVector3Array, at: Transform3D, slot: int, pose: int) -> void:
+	var poly := _in_sun(shape_corners, at)
+	var triangles := TrackMesh.triangulate(shape_corners)
 	for k in range(0, triangles.size(), 3):
 		var a := poly[triangles[k]]
 		var b := poly[triangles[k + 1]]
@@ -168,95 +171,73 @@ func _add_face_decals(drawings: Array, index: int) -> void:
 	var shape: StuntsShape = drawing["shape"]
 	if shape == null or drawing["animated"]:
 		return
-	var parent := PackedVector3Array()
 	for prim_index in shape.prims.size():
 		var prim: Dictionary = shape.prims[prim_index]
-		var marking: bool = prim.flags & StuntsShape.PRIM_FLAG_ZBIAS
-		if StuntsShape.is_polygon(prim.type) and not marking:
-			parent = _in_scene(shape, prim, drawing["transform"])
 		if not receives(prim, drawing["paint"]):
 			continue
-		var scene := _in_scene(shape, prim, drawing["transform"])
-		if marking:
-			scene = _onto(scene, parent)
-		var face := Transform3D(_axes.transposed(), Vector3.ZERO) * scene
-		# the normal on the sun's side: the other side is all shadow colour
-		var normal := Coplanar.poly_normal(face)
-		if normal.z < 0.0:
-			normal = -normal
-		if normal.z < MIN_FACING:
-			continue
+		var corners := _corners(shape, prim)
+		if prim.flags & StuntsShape.PRIM_FLAG_ZBIAS:
+			corners = TrackMesh.snap_marking(shape, corners)
+		var face := _in_sun(corners, drawing["transform"])
 		var colour: Color = _shade.call(TrackMesh.material_of(prim, drawing["paint"]))
-		var outline := PackedVector2Array()
-		for p in face:
-			outline.append(Vector2(p.x, p.y))
-		var low := Vector2(INF, INF)
-		var high := Vector2(-INF, -INF)
-		for p in outline:
-			low = low.min(p)
-			high = high.max(p)
-		var area := Rect2(low, high - low)
-		_face_count += 1
-		var casts := {}
-		var first := cell_at(low)
-		var last := cell_at(high)
-		for y in range(first.y, last.y + 1):
-			for x in range(first.x, last.x + 1):
-				for t in cells[y * grid_size.x + x]:
-					if _seen[t] == _face_count or not area.intersects(_box(t)):
-						continue
-					_seen[t] = _face_count
-					var cast := _part_above(t, normal, normal.dot(face[0]))
-					if cast.size() < 3:
-						continue
-					var set_id := set_of(slots[t], poses[t])
-					if not casts.has(set_id):
-						casts[set_id] = []
-					casts[set_id].append(cast)
-		for set_id: String in casts:
-			var parts := _shadow_parts(outline, _union(casts[set_id]))
-			# a merged outline too thin to split: each cast on its own instead
-			if parts.is_empty():
-				parts = _shadow_parts(outline, casts[set_id])
-			for part in parts:
-				_add_decal(set_id, index, prim_index, _lift(part, normal, normal.dot(face[0])), colour)
+		var triangles := TrackMesh.triangulate(corners)
+		for k in range(0, triangles.size(), 3):
+			var triangle := PackedVector3Array([face[triangles[k]], face[triangles[k + 1]], face[triangles[k + 2]]])
+			_add_shadows_on(triangle, index, prim_index, colour)
 
 
-## `shadows` on `outline` in convex parts; empty when one won't split.
-static func _shadow_parts(outline: PackedVector2Array, shadows: Array) -> Array[PackedVector2Array]:
-	var parts: Array[PackedVector2Array] = []
-	for shadow: PackedVector2Array in shadows:
-		for piece in Geometry2D.intersect_polygons(outline, shadow):
-			var split := _convex_parts(piece)
-			if split.is_empty():
-				return []
-			parts.append_array(split)
-	return parts
+## The shadowed parts of `triangle` (sun space), one that drawing `index`'s
+## face `prim_index` is drawn in (TrackMesh), if the sun lights it.
+func _add_shadows_on(triangle: PackedVector3Array, index: int, prim_index: int, colour: Color) -> void:
+	# the normal on the sun's side: the other side is all shadow colour
+	var normal := Coplanar.poly_normal(triangle)
+	if normal.z < 0.0:
+		normal = -normal
+	if normal.z < MIN_FACING:
+		return
+	var offset := normal.dot(triangle[0])
+	var outline := PackedVector2Array()
+	for p in triangle:
+		outline.append(Vector2(p.x, p.y))
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for p in outline:
+		low = low.min(p)
+		high = high.max(p)
+	var area := Rect2(low, high - low)
+	_face_count += 1
+	var parts := {}
+	var first := cell_at(low)
+	var last := cell_at(high)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			for t in cells[y * grid_size.x + x]:
+				if _seen[t] == _face_count or not area.intersects(_box(t)):
+					continue
+				_seen[t] = _face_count
+				var cast := _part_above(t, normal, offset)
+				if cast.size() < 3:
+					continue
+				var set_id := set_of(slots[t], poses[t])
+				if not parts.has(set_id):
+					parts[set_id] = []
+				# both convex, so each part is too: a decal is drawn as a fan
+				parts[set_id].append_array(Geometry2D.intersect_polygons(outline, cast))
+	for set_id: String in parts:
+		for part in _merged(parts[set_id]):
+			_add_decal(set_id, index, prim_index, _lift(part, normal, offset), colour)
 
 
-## `piece` in convex parts, since a decal is drawn as a fan from its first
-## corner: a concave one in triangles; empty when Godot can't split it.
-static func _convex_parts(piece: PackedVector2Array) -> Array[PackedVector2Array]:
-	var parts: Array[PackedVector2Array] = []
-	if _is_convex(piece):
-		parts.append(piece)
-		return parts
-	var corners := Geometry2D.triangulate_polygon(piece)
-	for k in range(0, corners.size(), 3):
-		parts.append(PackedVector2Array([piece[corners[k]], piece[corners[k + 1]], piece[corners[k + 2]]]))
-	return parts
-
-
-## `polygons` merged where they overlap or touch; a merge that would leave a
-## hole keeps its two polygons apart, since a decal has no holes.
-static func _union(polygons: Array) -> Array[PackedVector2Array]:
+## Convex `parts` merged wherever two make one convex polygon, for fewer
+## decals.
+static func _merged(parts: Array) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
-	for polygon: PackedVector2Array in polygons:
-		var current := polygon
+	for part: PackedVector2Array in parts:
+		var current := part
 		var i := 0
 		while i < out.size():
 			var merged := Geometry2D.merge_polygons(out[i], current)
-			if merged.size() == 1:
+			if merged.size() == 1 and _is_convex(merged[0]):
 				current = merged[0]
 				out.remove_at(i)
 				i = 0
@@ -327,27 +308,18 @@ func _add_decal(set_id: String, index: int, face: int, polygon: PackedVector3Arr
 	sets[set_id].append({"drawing": index, "face": face, "polygon": polygon, "colour": colour})
 
 
-## A primitive's corners in sun space.
-func _in_sun(shape: StuntsShape, prim: Dictionary, at: Transform3D) -> PackedVector3Array:
-	return Transform3D(_axes.transposed(), Vector3.ZERO) * _in_scene(shape, prim, at)
-
-
-static func _in_scene(shape: StuntsShape, prim: Dictionary, at: Transform3D) -> PackedVector3Array:
-	var poly := PackedVector3Array()
-	for index in prim.indices:
-		var v: Vector3 = shape.verts[index]
-		poly.append(at * (Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE))
-	return poly
-
-
-## A marking's corners moved straight up or down onto the flat-ish face it
-## marks, where the track draws it (TrackMesh._snap_marking).
-static func _onto(marking: PackedVector3Array, face: PackedVector3Array) -> PackedVector3Array:
-	var normal := Coplanar.poly_normal(face)
-	if face.size() < 3 or absf(normal.y) < 0.5:
-		return marking
+## A primitive's corners in shape units.
+static func _corners(shape: StuntsShape, prim: Dictionary) -> PackedVector3Array:
 	var out := PackedVector3Array()
-	for v in marking:
-		var dy := (normal.x * (v.x - face[0].x) + normal.z * (v.z - face[0].z)) / normal.y
-		out.append(Vector3(v.x, face[0].y - dy, v.z))
+	for i in prim.indices:
+		out.append(shape.verts[i])
 	return out
+
+
+## Corners in shape units, placed by `at`, in sun space.
+func _in_sun(shape_corners: PackedVector3Array, at: Transform3D) -> PackedVector3Array:
+	var poly := PackedVector3Array()
+	for v in shape_corners:
+		poly.append(at * (Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE))
+	return Transform3D(_axes.transposed(), Vector3.ZERO) * poly
+

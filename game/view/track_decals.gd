@@ -7,21 +7,18 @@ extends RefCounted
 const GROUND := -1
 ## The state texture's texels per row.
 const STATE_WIDTH := 256
-## The ground's decals one depth step in front of the far plane (depth 0 in
-## the Compatibility renderer), so any drawing covers them; a design choice.
-const GROUND_DEPTH := 1.0 / 1048576.0
-
-## The ground's decals where no drawing covers the ground and below the
-## horizon line, as the sky's ground (SkyView); `horizon_known` once it draws.
+## The ground's decals where no drawing covers the ground, below the horizon
+## line as the sky's ground (SkyView); `horizon_known` once that draws.
 const GROUND_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform bool horizon_known = false;
 %s
 void vertex() {
 	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
 	POSITION.x *= %s;
-	POSITION.z = (2.0 * %s - 1.0) * POSITION.w;
+	// depth 0, the far plane: the depth test passes only where nothing drew
+	POSITION.z = -POSITION.w;
 }
 void fragment() {
 	if (horizon_known && horizon_above(horizon_offset(FRAGCOORD.xy)) > 0.0)
@@ -41,13 +38,16 @@ var _state_texture := ImageTexture.new()
 var _state_changed := false
 var _sectors_row := 0
 var _parent: Node3D
-var _scenery: TrackScenery
+## The scenery that holds these decals, weak so that both can be freed.
+var _scenery_ref: WeakRef
 
 
 func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	_parent = parent
-	_scenery = scenery
-	ground_material.shader = DrawingShading.shader(GROUND_SHADER % [SkyView.HORIZON_CODE, ShapeMesh.H_STRETCH, str(GROUND_DEPTH)])
+	_scenery_ref = weakref(scenery)
+	ground_material.shader = DrawingShading.shader(GROUND_SHADER % [SkyView.HORIZON_CODE, ShapeMesh.H_STRETCH])
+	# the opaque drawings draw by priority: these last, after the sky's ground
+	ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	for dithered in [false, true]:
 		var material := ShaderMaterial.new()
 		material.shader = DrawingShading.shader(TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING))
@@ -59,7 +59,11 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 
 ## The renderer that draws the faces the decals lie on.
 func meshes() -> TrackMesh:
-	return _scenery.meshes()
+	return _scenery().meshes()
+
+
+func _scenery() -> TrackScenery:
+	return _scenery_ref.get_ref()
 
 
 func has(decal_id: String) -> bool:
@@ -75,7 +79,7 @@ func owner_of(decal_id: String) -> String:
 func add(decal_id: String, owner: String, decals: Array) -> void:
 	if _state == null:
 		_build_state()
-	var drawings := _scenery.drawings()
+	var drawings := _scenery().drawings()
 	var faces := {}
 	var arrays: Array[Dictionary] = [TrackMesh.empty_arrays(), TrackMesh.empty_arrays()]
 	var ground := {"verts": PackedVector3Array(), "colors": PackedColorArray()}
@@ -133,7 +137,7 @@ func remove_owner(owner: String) -> void:
 func moved(index: int) -> void:
 	if _state == null:
 		return
-	var state := _scenery.decal_state(index)
+	var state := _scenery().decal_state(index)
 	_state.set_pixel(index % STATE_WIDTH, index / STATE_WIDTH, Color8(state.x, state.y, state.z, state.w))
 	_state_changed = true
 
@@ -166,14 +170,15 @@ func clear() -> void:
 
 ## Every drawing's culling state and every rotation's far sector, now.
 func _build_state() -> void:
-	var count := _scenery.drawings().size()
+	var scenery := _scenery()
+	var count := scenery.drawings().size()
 	_sectors_row = (count + STATE_WIDTH - 1) / STATE_WIDTH
 	_state = Image.create(STATE_WIDTH, _sectors_row + TrackScenery.Look.size(), false, Image.FORMAT_RGBA8)
 	for index in count:
 		moved(index)
-	for r in _scenery.rotation_count():
+	for r in scenery.rotation_count():
 		for look: int in TrackScenery.Look.values():
-			set_sector(r, _scenery.far_sector(r, look), look)
+			set_sector(r, scenery.far_sector(r, look), look)
 	_state_texture.set_image(_state)
 	_state_changed = false
 	for material in _materials:
@@ -192,15 +197,36 @@ func _new_node(material: Material) -> MeshInstance3D:
 	return node
 
 
-## A decal's triangles, fanned from its first corner and moved onto `face`
-## as drawn (_scene_face), into the [plain, hatched] arrays.
+## A decal cut by each triangle that `face` is drawn in (_scene_face), each
+## part moved onto its triangle and fanned, into the [plain, hatched] arrays.
 static func _add_fan(pair: Array[Dictionary], face: Dictionary, polygon: PackedVector3Array, colour: Color) -> void:
 	var arrays: Dictionary = pair[1 if face.dithered else 0]
 	colour.a = face.alpha
 	var normal: Vector3 = face.normal
-	var on_face := PackedVector3Array()
+	var across: Basis = face.across
+	var flat := PackedVector2Array()
 	for p in polygon:
-		on_face.append(p - normal * (normal.dot(p) - face.offset))
+		flat.append(_across(across, p))
+	var triangles: PackedVector3Array = face.triangles
+	for k in range(0, triangles.size(), 3):
+		var plane := Plane(triangles[k], triangles[k + 1], triangles[k + 2])
+		var outline := PackedVector2Array([_across(across, triangles[k]),
+			_across(across, triangles[k + 1]), _across(across, triangles[k + 2])])
+		for piece in Geometry2D.intersect_polygons(flat, outline):
+			var on_face := PackedVector3Array()
+			for q in piece:
+				var point := across.x * q.x + across.y * q.y
+				on_face.append(point + normal * (plane.d - plane.normal.dot(point)) / plane.normal.dot(normal))
+			_add_piece(arrays, face, on_face, colour)
+
+
+## `p` across `across`'s normal (its z), in its x and y.
+static func _across(across: Basis, p: Vector3) -> Vector2:
+	return Vector2(across.x.dot(p), across.y.dot(p))
+
+
+## A convex piece on a face's triangle, fanned from its first corner.
+static func _add_piece(arrays: Dictionary, face: Dictionary, on_face: PackedVector3Array, colour: Color) -> void:
 	for k in range(1, on_face.size() - 1):
 		arrays.verts.append_array([on_face[0], on_face[k], on_face[k + 1]])
 	var corners := 3 * (on_face.size() - 2)
@@ -235,7 +261,7 @@ static func _repeated(face: Dictionary, corners: int) -> Dictionary:
 
 
 ## TrackMesh.decal_face's face of drawing `index` moved into the scene by
-## `at`: its planes, and its parent's corner and side, as DECAL_CULLING reads.
+## `at`: its triangles, planes, and parent's corner and side (DECAL_CULLING).
 static func _scene_face(local: Dictionary, at: Transform3D, index: int) -> Dictionary:
 	var normals := at.basis.inverse().transposed()
 	var normal: Vector3 = local.normal
@@ -249,7 +275,10 @@ static func _scene_face(local: Dictionary, at: Transform3D, index: int) -> Dicti
 	var on_plane := side * uv2.y / side.length_squared() if side != Vector3.ZERO else Vector3.ZERO
 	var scene_side := normals * side
 	var scene_normal := (normals * normal).normalized()
-	return {"normal": scene_normal, "offset": scene_normal.dot(at * (normal * local.offset)),
+	var triangles := PackedVector3Array()
+	for p: Vector3 in local.triangles:
+		triangles.append(at * p)
+	return {"normal": scene_normal, "triangles": triangles, "across": TrackMesh.axes_across(scene_normal),
 		"dithered": local.dithered, "alpha": local.alpha, "uv": local.uv,
 		"uv2": Vector2(uv2.x, scene_side.dot(at * on_plane)),
 		"c0": PackedFloat32Array([scene_side.x, scene_side.y, scene_side.z, c0[3]]),

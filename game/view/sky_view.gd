@@ -226,10 +226,10 @@ func set_shading(stage: Dictionary) -> void:
 
 
 ## On layer 1 only, so the plugins' depth cameras never draw it; opaque, so
-## that screen-reading shaders see it, and never culled.
+## that screen-reading shaders see it; never culled; before ground decals.
 func _build_ground_quad() -> void:
 	_ground_material = ShaderMaterial.new()
-	_ground_material.render_priority = Material.RENDER_PRIORITY_MAX
+	_ground_material.render_priority = Material.RENDER_PRIORITY_MAX - 1
 	_ground_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)
