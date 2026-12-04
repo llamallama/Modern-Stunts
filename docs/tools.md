@@ -132,7 +132,7 @@ A `full` run replaces the `opponent` job and adds these jobs:
 | `random_default` | `test_physics_diff.gd`, `RANDOM=2500 SEED=1` | A random drive on the default track. |
 | `random_NAME` | `test_physics_diff.gd`, `RANDOM=2500 SEED=1` | A random drive on each validation track. |
 
-The opponent jobs also set `NEED`, the cases that each drive must reach.
+The opponent, guide, and physics jobs also set `NEED`, the cases that each drive must reach.
 
 A job passes when its script exits 0 and its output has no `SCRIPT ERROR` or `Parse Error` line. A job fails when it runs longer than `TIME_LIMIT`. The run stops with exit code 2 when the image build runs longer than `BUILD_LIMIT` or the project import runs longer than `IMPORT_LIMIT`.
 
@@ -638,7 +638,7 @@ Both tests check that a hostile input costs no more than a benign one. They give
 
 ### game/tools/test_camera_diff.gd
 
-This test runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`. It compares them tick by tick. The original's code is `sub_2298C`, and the camera part of `update_frame` for modes 1 to 3.
+This test runs the original's camera code beside `CameraRig` on a scripted drive on `DEFAULT.TRK`. It compares them tick by tick. The original's code is `sub_2298C`, and the camera part of `update_frame` for modes 1 to 3. It stops at the first engine or script error.
 
 ### game/tools/test_core.gd
 
@@ -655,11 +655,12 @@ This test compares `TrackGuide.tail` with the tail of the original's `player_op`
 3. The same autopilot, with the start heading reversed.
 4. Random drives from random places and headings near the start line.
 
-On `DEFAULT.TRK`, every case must come up. On other tracks, the test only reports a missing case.
+The cases it counts are `arrow left`, `arrow right`, `wrong way`, `penalty`, `show penalty`, `crossing`, `finish`, `45b=1`, `45b=2`, and `no path`. On `DEFAULT.TRK`, every case must come up. On other tracks, only the cases in `NEED` must come up. The test stops at the first engine or script error.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRACK` | The game's `DEFAULT.TRK` | A file in `tracks/`. |
+| `NEED` | None | With `TRACK`: cases that the run must reach, or it fails, for example `crossing,penalty`. |
 | `RANDOM` | 40 | The number of random drives. |
 | `SHOW` | 10 | The differences printed. |
 | `DEBUG` | Not set | When set, prints the autopilot's progress and crashes. |
@@ -681,7 +682,7 @@ This test compares `CarSim.opponent_op` with the original's `opponent_op` after 
 - In the `chase` drive, the player chases the opponent.
 - In the `alone` drive, the opponent races alone while the player waits at the start.
 
-The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `new piece`, `lap`, `braking`, and `shift`. Without `NEED`, the test only lists the cases that never came up.
+The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `new piece`, `lap`, `braking`, and `shift`. Without `NEED`, the test only lists the cases that never came up. The test stops at the first engine or script error.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -697,13 +698,18 @@ The cases it counts are `near 1`, `near 2`, `contact`, `car crash`, `finish`, `n
 
 ### game/tools/test_physics_diff.gd
 
-This test compares CarSim's wheel move and object hits with the original's `update_player_state` after every tick. By default, it runs a scripted drive from the start line. The variables below choose other drives.
+This test compares CarSim's wheel move and object hits with the original's `update_player_state` after every tick. By default, it runs a scripted drive from the start line. The variables below choose other drives. The test stops at the first engine or script error.
+
+For a stopped car, the original's routine reads wheel angles that earlier calls left on the stack. The test writes the angles that the port used into that stack slot, so both routines read the same values.
+
+The cases it counts are `moved`, `crash`, `opponent crash`, `contact`, `five passes`, and `stale angle`. `stale angle` counts the ticks where a stopped car used those leftover angles. Without `NEED`, the test only prints the counts. With `ELEMENTS` or `TERRAIN`, each element or terrain id must reach every case in `NEED`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRACK` | The game's `DEFAULT.TRK` | A file in `tracks/`. |
 | `SCRIPT` | A built-in drive | The scripted drive's inputs, as `ticks:input,...`. Input bits: 1 accelerate, 2 brake, 4 right, 8 left. |
 | `SHOW` | 10 | The differences printed in full. |
+| `NEED` | None | Cases that the run must reach, or it fails, for example `moved,crash`. |
 | `OPP` | None | Driver N races too, in the same car, to test the car against car collision. The player chases the opponent. |
 | `TICKS` | 3000 | With `OPP`: the ticks of the chase. |
 | `RPL` | None | A replay's drive, as a path or a name in the game folder. |

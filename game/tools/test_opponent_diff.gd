@@ -81,6 +81,8 @@ func _init() -> void:
 				_context = "opp %d %s t%d" % [n, mode, t]
 				_tick = t
 				_race.step(_chase() if mode == "chase" else (1 if t == 0 else 0))
+				if stop_on_error():
+					return
 				if _race.opponent.crash_state == 3 and not finished:
 					finished = true
 					_seen["finish"] += 1
@@ -122,6 +124,8 @@ func _run_intro(dir: String, ticks: int) -> void:
 		_hook(0)
 		drive.step()
 		_hook(1)
+		if stop_on_error():
+			return
 	var at := drive.car_position()
 	print("intro: %d ticks compared, %d differ; fields %s; car at %s heading %d, route %d, laps %d" % [_compared, _bad, str(_fields_bad), str(at), drive.car.heading_units, drive.car.guide.path_index, drive.car.guide.crossings])
 	_finish_run()
@@ -205,6 +209,8 @@ func _run_rpl(dir: String) -> void:
 		_context = "rpl t%d" % t
 		_tick = t
 		_race.step_replay()
+		if stop_on_error():
+			return
 	var p := _race.player
 	print("end: frame %d, crash %d %s, finish frame %d" % [_race.state.game_frame, p.crash_state, p.crash_why, p.finish_frame])
 	print("%d ticks compared, %d differ; fields %s" % [_compared, _bad, str(_fields_bad)])
