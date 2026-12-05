@@ -422,6 +422,8 @@ until the race resets. Outside `sim_reset`, the call refuses, because a rewind w
 
 `upd_statef20_from_steer_input` takes its step with these two. A plugin that steers by other means,
 such as a stick, wraps that routine and takes the same steps (`game/plugins/analog_controls/`).
+A car whose `crash_state` is not 0 has crashed or finished, and the race gives it only the brake.
+A wrap that reads its own input calls the original unchanged for that car.
 
 ## Events
 
