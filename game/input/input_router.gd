@@ -108,6 +108,8 @@ var menus_on := false
 var menu_groups := PackedStringArray(MENU_GROUPS)
 ## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
+## The last press came from a controller, not the keyboard (ReadLine).
+var last_press_from_controller := false
 ## With its modifiers, for a page that waits for a key to bind.
 var last_key := 0
 ## plugin_bits at the last tick_input.
@@ -525,6 +527,7 @@ func menu_code(event: InputEventKey) -> int:
 	var b := event_binding(event)
 	if event.pressed and not event.echo:
 		last_key = b
+		last_press_from_controller = false
 	if text_entry:
 		return raw
 	var found := _lookup(b, _menu_lookup())

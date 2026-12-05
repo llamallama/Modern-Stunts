@@ -82,7 +82,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Full screen on or off from the Options menu's Graphics page or with F11, which can be rebound
   - Frames-per-second counter in a corner of races and menus, off unless switched on in the Options menu's Graphics page
   - Every key, mouse button, and controller input is a named action you can rebind; the defaults are the original's keys
-  - Game controllers: PlayStation, Xbox, Switch, Joy-Con, Steam Deck, Stadia, Luna, Shield; menus, editor, rumble, lights in car colour
+  - Game controllers: PlayStation, Xbox, Switch, Joy-Con, Steam Deck, Stadia, Luna, Shield; menus, editor, name typing, rumble, lights in car colour
   - Scripted and headless launches: default settings in memory and no plugins, unless the launch names them
 - Plugins
   - Plugin host, API version 1: a manifest and an entry script per plugin, named features, mistakes warned about at load

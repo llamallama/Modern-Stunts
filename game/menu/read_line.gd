@@ -1,10 +1,13 @@
 class_name ReadLine
 extends RefCounted
 ## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
-## field; read_line's time-out and idle callback are not ported.
+## field; read_line's time-out and idle callback are not ported. Not in the
+## original: after a controller press, up and down step the letter at the cursor.
 
 # set_add_value(4) on the 20 Hz counter, which counts 5 hundredths a step
 const BLINK_TICKS := 4 * 5
+# A design choice: names first, then the rest of what read_line accepts
+const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`"
 
 
 ## Returns [key, text].
@@ -87,6 +90,18 @@ class _Line:
 			if max_width - w > 0:
 				screen.video.fill(w + x, y, max_width - w, font.height(), bg)
 
+	## The letter at the cursor moved `step` places in LETTERS.
+	func _step_letter(step: int) -> void:
+		if cursor >= max_len:
+			return
+		_cursor()
+		if b[cursor] == 0:
+			b[cursor + 1] = 0
+		var at := maxi(LETTERS.find(char(b[cursor])), 0)
+		b[cursor] = LETTERS.unicode_at(posmod(at + step, LETTERS.length()))
+		_draw()
+		_cursor()
+
 	func loop() -> int:
 		_draw()
 		shown = true
@@ -108,6 +123,10 @@ class _Line:
 					shown = not was
 				continue
 			match key:
+				MenuScreen.KEY_UP_CODE when screen.input.last_press_from_controller:
+					_step_letter(1)
+				MenuScreen.KEY_DOWN_CODE when screen.input.last_press_from_controller:
+					_step_letter(-1)
 				MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE, 0x09:
 					_cursor()
 					return key
