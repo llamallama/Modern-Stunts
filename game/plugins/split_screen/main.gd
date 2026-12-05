@@ -27,10 +27,10 @@ const NOT_P1 := ["camera_1", "camera_2", "camera_3", "camera_4"]
 ## Player 2's picture: background (nearest palette colour) and ink index.
 const HUMAN_BACK := Color(0.42, 0.0, 0.0)
 const HUMAN_INK := 0
-## The evaluation's two panels' tops, and each player's first line below one.
-const UPPER_TOP := 0
-const LOWER_TOP := 0x65
-const LINES_DOWN := 0x0C
+## Each player's first evaluation line: player 1's a design choice, player
+## 2's the row where the original starts its statistics.
+const P1_Y := 0x0C
+const P2_Y := 0x6B
 ## The figure's shares of the picture's inner width and height; a design
 ## choice that makes a head and shoulders silhouette.
 const HEAD_Y := 0.37
@@ -354,8 +354,8 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 		"top_speed": _shown["p_top"], "jump_count": stats.get("jump_count", 0)}
 	var p2 := {"trav_dist": _shown["o_trav"], "impact_speed": _shown["o_impact"],
 		"top_speed": _shown["o_top"], "jump_count": _shown["o_jumps"]}
-	_player_lines(lines, about, UPPER_TOP + LINES_DOWN, 1, outcome == 0, total, int(stats.get("penalty", 0)), int(stats.get("p_end_frame", 0)), p1)
-	_player_lines(lines, about, LOWER_TOP + LINES_DOWN, 2, outcome == 1, field_144, int(_shown["o_penalty"]), int(stats.get("o_end_frame", 0)), p2)
+	_player_lines(lines, about, P1_Y, 1, outcome == 0, total, int(stats.get("penalty", 0)), int(stats.get("p_end_frame", 0)), p1)
+	_player_lines(lines, about, P2_Y, 2, outcome == 1, field_144, int(_shown["o_penalty"]), int(stats.get("o_end_frame", 0)), p2)
 	shown["lines"] = lines
 	shown["outcome"] = outcome
 	shown["driver"] = false
