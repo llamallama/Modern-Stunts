@@ -9,6 +9,8 @@ const BLINK_TICKS := 4 * 5
 const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`"
 # A design choice: dark grey for the faint letter
 const FAINT_COLOUR := 8
+# A design choice: the faint letter of an empty field
+const FIRST_LETTER := "A"
 
 
 ## Returns [key, text]. Without `next_field`, a controller's Tab does nothing.
@@ -110,11 +112,11 @@ class _Line:
 			screen.video.text(screen.font, ghost, at, y, FAINT_COLOUR)
 
 	## With a controller, in an unstepped box past the text: the last letter,
-	## else "A". Up and down step from it, and right keeps it.
+	## else FIRST_LETTER. Up and down step from it, and right keeps it.
 	func _ghost() -> String:
 		if not controller or stepped or cursor >= max_len or cursor < _text_end():
 			return ""
-		return char(b[_text_end() - 1]) if _text_end() > 0 else "A"
+		return char(b[_text_end() - 1]) if _text_end() > 0 else FIRST_LETTER
 
 	## One past the last letter that is not a space.
 	func _text_end() -> int:
@@ -123,7 +125,8 @@ class _Line:
 			end -= 1
 		return end
 
-	## The cursor a block with a controller or in insert mode, else a line.
+	## The mode of the key just read; the cursor a block with a controller or in
+	## insert mode, else a line.
 	func _set_controller(now: bool) -> void:
 		if now == controller:
 			return
@@ -147,6 +150,7 @@ class _Line:
 			return
 		_cursor()
 		var ghost := _ghost()
+		# a letter LETTERS lacks, from the starting text, steps as the space
 		var at := maxi(LETTERS.find(ghost if ghost != "" else char(b[cursor])), 0)
 		_set_letter(LETTERS.unicode_at(posmod(at + step, LETTERS.length())))
 		stepped = true
@@ -240,8 +244,8 @@ class _Line:
 						_cursor()
 				0x08:
 					_backspace()
-				0x20 when controller:
-					_backspace()  # menu_select from a controller
+				MenuScreen.KEY_SPACE_CODE when controller:
+					_backspace()  # a controller's menu_select
 				_:
 					if key >= 0x20 and key <= 0x7A and max_len > cursor:
 						_cursor()
