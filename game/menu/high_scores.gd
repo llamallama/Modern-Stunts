@@ -34,7 +34,7 @@ static func file_for(data_dir: String, track_dir: String, track: String, ext := 
 
 
 ## The `ext` file beside the track (any case), else "".
-static func existing_file(data_dir: String, track_dir: String, track: String, ext := PLAIN) -> String:
+static func existing_file(data_dir: String, track_dir: String, track: String, ext: String) -> String:
 	return FileSelect.file_path(data_dir, track_dir, track, ext.to_lower())
 
 

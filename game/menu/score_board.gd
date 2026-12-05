@@ -11,7 +11,7 @@ const LEGEND := PLUGIN_COLOUR_NAME + ": raced with plugins"
 var plain := HighScores.new()
 var plugin := HighScores.new()
 ## Whether load read the .HIG.
-var plain_found := false
+var _plain_found := false
 
 
 ## Both files read; a missing or short one is empty, and nothing is written.
@@ -20,14 +20,14 @@ func load(data_dir: String, track_dir: String, track: String) -> void:
 	if not plugin.load(hix):
 		plugin.clear(hix)
 	var hig := HighScores.file_for(data_dir, track_dir, track)
-	plain_found = plain.load(hig)
-	if not plain_found:
+	_plain_found = plain.load(hig)
+	if not _plain_found:
 		plain.clear(hig)
 
 
 ## highscore_write_a(1) on a .HIG that load did not read; false if it fails.
 func ensure_plain_file() -> bool:
-	return plain_found or plain.write_empty(plain.path)
+	return _plain_found or plain.write_empty(plain.path)
 
 
 ## The rows shown as [table, row]: each .HIX row before the first .HIG row

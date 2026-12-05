@@ -277,13 +277,17 @@ func _run(config: Dictionary) -> int:
 	return 2
 
 
-## Under the statistics, the legend when a pink row is shown and it fits.
+## The legend's row under the statistics, when free: cleared, then the
+## legend drawn if a pink row is shown.
 func _draw_legend(wnd: Bitmap8) -> void:
-	if _free_y <= LEGEND_Y and _board.shows_plugin_rows():
+	if _free_y > LEGEND_Y:
+		return
+	wnd.fill(8, LEGEND_Y, 0x130, _fontn.height(), CarMenu.FACE)  # as the buttons' row
+	if _board.shows_plugin_rows():
 		_board.draw_legend(wnd, _fontn, LEGEND_Y)
 
 
-## A line of the statistics: outlined, centred, 10 rows down for the next.
+## A line of the statistics: outlined, centred, LINE_STEP down for the next.
 func _line(wnd: Bitmap8, text: String, y: int) -> int:
 	Menus.draw_outlined(wnd, _font, text, Dialog.centre_x(_font, text), y, Dialog.DIALOG_FNT_COLOUR, 0)
 	return y + LINE_STEP
