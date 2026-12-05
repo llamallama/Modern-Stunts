@@ -3,7 +3,8 @@ extends RefCounted
 ## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
 ## field; read_line's time-out and idle callback are not ported. Not in the
 ## original: after a controller press, up and down step the letter at the cursor,
-## which shows as a block, and past the text the last letter shows faint.
+## which shows as a block; past the text the last letter shows faint, and right
+## keeps it; menu_select deletes.
 
 # set_add_value(4) on the 20 Hz counter, which counts 5 hundredths a step
 const BLINK_TICKS := 4 * 5
@@ -136,12 +137,26 @@ class _Line:
 		var from := char(b[cursor])
 		if cursor >= _text_end() and _text_end() > 0:
 			from = char(b[_text_end() - 1])
-		if b[cursor] == 0:
-			b[cursor + 1] = 0
 		var at := maxi(LETTERS.find(from), 0)
-		b[cursor] = LETTERS.unicode_at(posmod(at + step, LETTERS.length()))
+		_set_letter(LETTERS.unicode_at(posmod(at + step, LETTERS.length())))
 		_draw()
 		_cursor()
+
+	func _set_letter(code: int) -> void:
+		if b[cursor] == 0:
+			b[cursor + 1] = 0
+		b[cursor] = code
+
+	## The letter before the cursor taken out, the rest moved left.
+	func _backspace() -> void:
+		if cursor != 0:
+			_cursor()
+			cursor -= 1
+			for i in range(cursor, max_len):
+				b[i] = b[i + 1]
+			b[max_len - 1] = 0x20
+			_draw()
+			_cursor()
 
 	func loop() -> int:
 		controller = screen.input.last_press_from_controller
@@ -175,6 +190,9 @@ class _Line:
 					return key
 				MenuScreen.KEY_RIGHT_CODE:
 					_cursor()
+					var ghost := _ghost()
+					if ghost != "":
+						_set_letter(ghost.unicode_at(0))  # the faint letter kept
 					if max_len > cursor:
 						cursor += 1
 					_draw()  # the faint letter moves with the cursor
@@ -209,14 +227,9 @@ class _Line:
 						_draw()
 						_cursor()
 				0x08:
-					if cursor != 0:
-						_cursor()
-						cursor -= 1
-						for i in range(cursor, max_len):
-							b[i] = b[i + 1]
-						b[max_len - 1] = 0x20
-						_draw()
-						_cursor()
+					_backspace()
+				0x20 when controller:
+					_backspace()  # menu_select, Space on the keyboard
 				_:
 					if key >= 0x20 and key <= 0x7A and max_len > cursor:
 						_cursor()
