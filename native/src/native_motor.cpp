@@ -23,7 +23,7 @@ using Clock = std::chrono::steady_clock;
 using Seconds = std::chrono::duration<double>;
 // longer than any beat; each beat plays the effect anew
 constexpr uint16_t EFFECT_MS = 1000;
-// the beats and lengths pulse() takes; a shorter beat would only spin the CPU
+// the beats and lengths pulse() keeps a plugin's values within
 constexpr double MIN_PERIOD = 0.001;
 constexpr double MAX_PERIOD = 0.5;
 constexpr double MAX_SECONDS = 60.0;
