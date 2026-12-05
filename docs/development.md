@@ -24,7 +24,7 @@ Every export runs Godot's official editor and templates in the `localhost/stunts
 
 The macOS build runs on Linux too. The native library is compiled with Zig, whose Clang comes with macOS headers, so the build needs no Xcode. The export signs the app ad hoc. With `MACOS_SIGNING` set to a folder that holds the Developer ID certificate and the App Store Connect key, a release build also signs and notarizes it ([tools.md](tools.md#buildsh)).
 
-The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS, and Windows, one job each. It keeps four files:
+The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh` for Linux, macOS, Windows, and PortMaster, one job each. It keeps five files:
 
 | File | What it holds |
 |---|---|
@@ -32,8 +32,9 @@ The GitHub workflow, `.github/workflows/release.yml`, runs `RELEASE=1 ./build.sh
 | `stunts-linux.tar.gz` | The Linux export in a `Modern Stunts/` folder |
 | `stunts-macos.zip` | `Modern Stunts.app` in a `Modern Stunts/` folder |
 | `stunts-windows.zip` | The Windows export in a `Modern Stunts/` folder |
+| `stunts-portmaster.zip` | `Modern Stunts.sh`, and the arm64 export in a `modernstunts/` folder |
 
-Each `Modern Stunts/` folder also holds the player's empty folders: `stunts`, `roms`, `music/menus`, `music/radio`, and `plugins`. Beside them, `README.TXT` (from `export/README.TXT`) says what goes in each folder, and `THIRD-PARTY-NOTICES.txt` lists the licenses. The workflow runs on demand and on each `v*` tag. The macOS job signs and notarizes the app with the repository's secrets `MACOS_P12`, `MACOS_P12_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A run on a tag publishes the four files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
+Each `Modern Stunts/` or `modernstunts/` folder also holds the player's empty folders: `stunts`, `roms`, `music/menus`, `music/radio`, and `plugins`. Beside them, `README.TXT` (from `export/README.TXT`) says what goes in each folder, and `THIRD-PARTY-NOTICES.txt` lists the licenses. The workflow runs on demand and on each `v*` tag. The macOS job signs and notarizes the app with the repository's secrets `MACOS_P12`, `MACOS_P12_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A run on a tag publishes the five files as a GitHub release. A tag with a hyphen, such as `v1.0-rc1`, publishes a prerelease. Each job keeps the native library's object files in the Actions cache, so the next run recompiles only the sources that changed.
 
 ## Debugging in debug builds
 
