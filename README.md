@@ -28,6 +28,7 @@ Download the file for your system from the [releases page](https://github.com/ll
 | Linux | `stunts-linux.tar.gz` | in the `Modern Stunts` folder | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
 | macOS | `stunts-macos.zip` | in the `Modern Stunts` folder | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
 | Windows | `stunts-windows.zip` | in the `Modern Stunts` folder | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
+| ARM handheld | `stunts-portmaster.zip` | in the `modernstunts` folder | Extract it. Put `modernstunts` in the handheld's `ports` folder. Put `Modern Stunts.sh` in the folder that the Ports menu lists, which is `ROMS/Ports` on muOS. Start it from Ports. It needs PortMaster, and it is tested only on muOS. |
 
 ## Accuracy
 
@@ -204,6 +205,7 @@ Download the file for your system from the [releases page](https://github.com/ll
 | Linux | `stunts-linux.tar.gz` | Extract it and run `modern-stunts` in the `Modern Stunts` folder. |
 | macOS | `stunts-macos.zip` | Unzip it and open `Modern Stunts.app` in the `Modern Stunts` folder. |
 | Windows | `stunts-windows.zip` | Extract it and run `modern-stunts.exe` in the `Modern Stunts` folder. |
+| ARM handheld | `stunts-portmaster.zip` | Extract it. Put `modernstunts` in the handheld's `ports` folder. Put `Modern Stunts.sh` in the folder that the Ports menu lists, which is `ROMS/Ports` on muOS. Start it from Ports. It needs PortMaster, and it is tested only on muOS. |
 
 To build the game yourself, follow [docs/development.md](docs/development.md).
 
