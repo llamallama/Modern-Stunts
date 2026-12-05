@@ -21,7 +21,7 @@ mkdir -p "$ORACLES" "$OUT"
 if [ ! -f "$ORACLES/BINs.zip" ]; then
   echo "downloading BINs.zip (1.35 GB)"
   curl --fail -L -sS --retry 3 -o "$ORACLES/BINs.zip.part" \
-    https://github.com/CommonLoon102/restunts4d-oracles/releases/download/v1.0.5/BINs.zip || exit 2
+    https://github.com/llamallama/Modern-Stunts/releases/download/oracles-1/BINs.zip || exit 2
   mv "$ORACLES/BINs.zip.part" "$ORACLES/BINs.zip"
 fi
 if [ ! -d "$ORACLES/cars" ]; then
