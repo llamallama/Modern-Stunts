@@ -3,8 +3,8 @@ extends RefCounted
 ## A handheld's motor that only switches on and off, given by --rumble-fd,
 ## pulsed for a controller's two motors; NativeMotor runs the pulses.
 
-## The beat runs from a buzz for the weak motor alone to a low rumble for the
-## strong one alone. Design choices, from feel tests on an RG35XX Pro.
+## The stronger motor picks the beat: a buzz for the weak one, a low rumble
+## for the strong one. Design choices, from feel tests on an RG35XX Pro.
 const WEAK_PERIOD := 0.01
 const STRONG_PERIOD := 0.02
 ## The share of a beat the motor runs, from the lowest level to full. Design
@@ -39,7 +39,7 @@ func rumble(weak: float, strong: float, seconds: float) -> void:
 	if level <= 0.0:
 		_motor.stop()
 		return
-	var period := lerpf(WEAK_PERIOD, STRONG_PERIOD, strong / (weak + strong))
+	var period := STRONG_PERIOD if strong >= weak else WEAK_PERIOD
 	_motor.pulse(period, lerpf(MIN_DUTY, MAX_DUTY, level), seconds)
 
 
