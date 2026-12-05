@@ -191,7 +191,6 @@ func frame(delta: float) -> void:
 			var on := binding_on(device, binding)
 			if on and not state.get(binding, false):
 				last_device = device
-				input.last_press_from_controller = true
 				input.press_first(bound, "joy%d" % device)
 				timer[binding] = float(data.get("repeat_delay", 0.4))
 			elif on and input.menus_on:

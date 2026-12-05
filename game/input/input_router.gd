@@ -51,6 +51,7 @@ const ACTIONS := {
 	"menu_accept": {"group": "menu", "label": "Enter", "keys": ["Enter", "Kp Enter"], "code": 0x0D},
 	"menu_select": {"group": "menu", "label": "Space", "keys": ["Space"], "code": 0x20},
 	"menu_back": {"group": "menu", "label": "Esc", "keys": ["Escape"], "code": 0x1B},
+	"menu_next_field": {"group": "menu", "label": "Tab", "keys": ["Tab"], "code": 0x09},
 	"menu_home": {"group": "menu", "label": "Home", "keys": ["Home"], "code": 0x4700},
 	"menu_end": {"group": "menu", "label": "End", "keys": ["End"], "code": 0x4F00},
 	"editor_up": {"group": "editor", "label": "Cursor up", "keys": ["Up"], "code": 0x4800},
@@ -108,8 +109,6 @@ var menus_on := false
 var menu_groups := PackedStringArray(MENU_GROUPS)
 ## ReadLine: each key gives its own code and presses no action.
 var text_entry := false
-## The last press came from a controller, not the keyboard (ReadLine).
-var last_press_from_controller := false
 ## With its modifiers, for a page that waits for a key to bind.
 var last_key := 0
 ## plugin_bits at the last tick_input.
@@ -527,7 +526,6 @@ func menu_code(event: InputEventKey) -> int:
 	var b := event_binding(event)
 	if event.pressed and not event.echo:
 		last_key = b
-		last_press_from_controller = false
 	if text_entry:
 		return raw
 	var found := _lookup(b, _menu_lookup())

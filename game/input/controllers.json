@@ -26,6 +26,7 @@
 		"menu_accept": ["a", "start"],
 		"menu_select": ["x"],
 		"menu_back": ["b"],
+		"menu_next_field": ["y"],
 		"editor_up": ["dpup", "lefty-"],
 		"editor_down": ["dpdown", "lefty+"],
 		"editor_left": ["dpleft", "leftx-"],

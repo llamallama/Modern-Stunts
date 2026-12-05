@@ -80,6 +80,10 @@ var _input_framecount2 := 0
 var _input_framecounter := 0
 var _mousebut_code := 0
 var _keys: Array[int] = []
+## Per entry of _keys: true for a keyboard key, false for a device's press.
+var _typed: Array[bool] = []
+## The last key read came from the keyboard, not a device's action press.
+var last_key_typed := true
 
 ## The frame clock in microseconds (process time: --fixed-fps keeps timing).
 var _clock_usec := 0
@@ -296,6 +300,7 @@ func _input(event: InputEvent) -> void:
 		var code := input.menu_code(event)
 		if code != 0:
 			_keys.append(code)
+			_typed.append(true)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		_update_mouse(event.position)
@@ -316,8 +321,19 @@ func _update_mouse(pos: Vector2) -> void:
 ## kb_call_readchar_callback: the next key (devices' presses after the keys),
 ## or 0 (no mouse, no pointer).
 func read_key() -> int:
-	_keys.append_array(input.take_codes())
-	return _keys.pop_front() if not _keys.is_empty() else 0
+	_take_device_codes()
+	return _next_key() if not _keys.is_empty() else 0
+
+
+func _take_device_codes() -> void:
+	for code in input.take_codes():
+		_keys.append(code)
+		_typed.append(false)
+
+
+func _next_key() -> int:
+	last_key_typed = _typed.pop_front()
+	return _keys.pop_front()
 
 
 ## get_kb_or_joy_flags: 0x10 Space (menu_select), 0x20 Enter (menu_accept);
@@ -340,9 +356,9 @@ func input_checking(delta: int) -> int:
 		_input_framecount -= 10000
 		_input_framecount2 -= 10000
 	var si := 0
-	_keys.append_array(input.take_codes())
+	_take_device_codes()
 	if not _keys.is_empty():
-		si = _keys.pop_front()
+		si = _next_key()
 		kbormouse = false
 	# mouse_get_state: the buttons held now (a release during a race counts);
 	# a device's pointer moves come on top

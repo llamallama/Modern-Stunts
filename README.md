@@ -59,7 +59,7 @@ These controllers work without setup:
 
 Other controllers work as a plain controller.
 
-To type a name with a controller, press up or down to change the letter, and left or right to move between letters. A new letter starts from the faint copy of the last one, and right keeps that copy. Square deletes the letter before the cursor.
+To type a name with a controller, press up or down to change the letter, and left or right to move between letters. A new letter starts from the faint copy of the last one, and right keeps that copy. Square deletes the letter before the cursor, and Triangle moves to the next box.
 
 A controller rumbles at walls, hard landings, skids, dirt and grass, crashes, water, and the finish. The **Controls** page switches each kind on or off. On a PortMaster handheld whose motor can only switch on and off, the game switches the motor on and off quickly, at a different beat and strength for each kind of rumble. A PlayStation controller's light shows your car's colour in races and on the car menu.
 
