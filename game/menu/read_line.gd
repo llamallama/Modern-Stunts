@@ -10,7 +10,7 @@ const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345678
 # A design choice: dark grey for the faint letter
 const FAINT_COLOUR := 8
 # A design choice: the faint letter of an empty field
-const FIRST_LETTER := "A"
+const EMPTY_FIELD_LETTER := "A"
 
 
 ## Returns [key, text]. Without `next_field`, a controller's Tab does nothing.
@@ -112,11 +112,11 @@ class _Line:
 			screen.video.text(screen.font, ghost, at, y, FAINT_COLOUR)
 
 	## With a controller, in an unstepped box past the text: the last letter,
-	## else FIRST_LETTER. Up and down step from it, and right keeps it.
+	## else EMPTY_FIELD_LETTER. Up and down step from it, and right keeps it.
 	func _ghost() -> String:
 		if not controller or stepped or cursor >= max_len or cursor < _text_end():
 			return ""
-		return char(b[_text_end() - 1]) if _text_end() > 0 else FIRST_LETTER
+		return char(b[_text_end() - 1]) if _text_end() > 0 else EMPTY_FIELD_LETTER
 
 	## One past the last letter that is not a space.
 	func _text_end() -> int:

@@ -23,8 +23,12 @@ static func page_title(router: InputRouter) -> String:
 	return label + " controls" if label != "" else "Keys and buttons"
 
 
+## Without controllers, no action that only buttons can bind.
 func actions_in(group: String) -> PackedStringArray:
-	return keys.actions_in(group)
+	var out := keys.actions_in(group)
+	if pads == null:
+		out = PackedStringArray(Array(out).filter(keys.router.takes_keys))
+	return out
 
 
 func bound(action: String) -> Array:
@@ -79,7 +83,10 @@ func clashes_on(a: String, b: String, binding: String) -> bool:
 ## "" for Esc or nothing in time; a button returns once let go.
 func capture(menu: ControlsMenu, action: String) -> String:
 	var screen := menu.screen
-	var ask := "Press a key or a button." if pads != null else "Press a key."
+	var takes_keys := keys.router.takes_keys(action)
+	var ask := "Press a key or a button." if takes_keys else "Press a button."
+	if pads == null:
+		ask = "Press a key."
 	await Dialog.show(screen, 0, true, "%s]}%s]Pressed again: taken off.]Esc or %d seconds: as it was.]" % [menu.fit(menu.input.label(action)), ask, int(ControlsMenu.WAIT_SECONDS)], -1, -1, Dialog.BORDER_COLOUR)
 	var state := ControlsMenu.KeyBindings.begin_capture(menu)
 	var before := pads.begin_capture() if pads != null else {}
@@ -96,7 +103,8 @@ func capture(menu: ControlsMenu, action: String) -> String:
 		if key != 0:
 			if (key & KEY_CODE_MASK) == KEY_ESCAPE:
 				break
-			got = KEY + InputRouter.binding_name(key)
+			if takes_keys:
+				got = KEY + InputRouter.binding_name(key)
 		elif pads != null:
 			pressed = pads.poll_capture(before)
 			if not pressed.is_empty():

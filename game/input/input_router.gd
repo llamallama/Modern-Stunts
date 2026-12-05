@@ -51,7 +51,8 @@ const ACTIONS := {
 	"menu_accept": {"group": "menu", "label": "Enter", "keys": ["Enter", "Kp Enter"], "code": 0x0D},
 	"menu_select": {"group": "menu", "label": "Space", "keys": ["Space"], "code": 0x20},
 	"menu_back": {"group": "menu", "label": "Esc", "keys": ["Escape"], "code": 0x1B},
-	"menu_next_field": {"group": "menu", "label": "Next field (controller)", "keys": [], "code": 0x09},
+	# a text field reads each key as itself (text_entry), so no key can bind it
+	"menu_next_field": {"group": "menu", "label": "Next field", "keys": [], "code": 0x09, "buttons_only": true},
 	"menu_home": {"group": "menu", "label": "Home", "keys": ["Home"], "code": 0x4700},
 	"menu_end": {"group": "menu", "label": "End", "keys": ["End"], "code": 0x4F00},
 	"editor_up": {"group": "editor", "label": "Cursor up", "keys": ["Up"], "code": 0x4800},
@@ -113,7 +114,8 @@ var text_entry := false
 var last_key := 0
 ## plugin_bits at the last tick_input.
 var tick_plugin_bits := 0
-## Name -> {group, label, keys (defaults), code, bit, default, bound}.
+## Name -> {group, label, keys (defaults), code, bit, buttons_only, default,
+## bound}.
 var actions := {}
 var order := PackedStringArray()
 ## Index = plugin bit; "" a bit freed by a switched-off plugin, so the others
@@ -251,6 +253,11 @@ func route_owner(source: String) -> String:
 func _context_action(action: String) -> String:
 	var of := str(actions[action].get("mirrors", ""))
 	return of if actions.has(of) else action
+
+
+## False for an action only device buttons can bind.
+func takes_keys(action: String) -> bool:
+	return actions.has(action) and not actions[action].get("buttons_only", false)
 
 
 func is_mirror(action: String) -> bool:
