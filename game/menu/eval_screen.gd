@@ -18,7 +18,8 @@ const FRAME_TICKS := 0x1E
 ## The statistics' first row, and the rows between lines.
 const STATS_Y := 0x6B
 const LINE_STEP := 10
-## The lower panel's inside, between its bevels, as the buttons' row clears it.
+## The x span sprite_set_1_size clears under the buttons; the legend's row
+## clear uses it too.
 const PANEL_LEFT := 8
 const PANEL_RIGHT := 0x138
 ## Not in the original: the plugin times legend, on the statistics' sixth
