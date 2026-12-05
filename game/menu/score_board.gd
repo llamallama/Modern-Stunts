@@ -3,31 +3,35 @@ extends RefCounted
 ## Not in the original: a track's .HIG and .HIX merged into one table, the
 ## COUNT fastest rows; with no .HIX times it is the .HIG's table.
 
-## A plugin race's row, in the menus' pink; a design choice.
+## A plugin race's row, in the menus' pink, and its name; a design choice.
 const PLUGIN_COLOUR := Menus.FRAME_COLOUR_A
-const LEGEND := "Pink: raced with plugins"
+const PLUGIN_COLOUR_NAME := "Pink"
+const LEGEND := PLUGIN_COLOUR_NAME + ": raced with plugins"
 
 var plain := HighScores.new()
 var plugin := HighScores.new()
+## Whether load read the .HIG.
+var plain_found := false
 
 
-## Both files read; a missing or short one is empty. With `create_plain`
-## such a .HIG is written empty (highscore_write_a(1)); false if that fails.
-func load(data_dir: String, track_dir: String, track: String, create_plain := false) -> bool:
+## Both files read; a missing or short one is empty, and nothing is written.
+func load(data_dir: String, track_dir: String, track: String) -> void:
 	var hix := HighScores.file_for(data_dir, track_dir, track, HighScores.PLUGIN)
 	if not plugin.load(hix):
 		plugin.clear(hix)
 	var hig := HighScores.file_for(data_dir, track_dir, track)
-	if plain.load(hig):
-		return true
-	if create_plain:
-		return plain.write_empty(hig)
-	plain.clear(hig)
-	return true
+	plain_found = plain.load(hig)
+	if not plain_found:
+		plain.clear(hig)
 
 
-## The rows shown, fastest first, as [table, row]. A .HIX row goes before the
-## first .HIG row with a longer time, so a tie shows the .HIG's first.
+## highscore_write_a(1) on a .HIG that load did not read; false if it fails.
+func ensure_plain_file() -> bool:
+	return plain_found or plain.write_empty(plain.path)
+
+
+## The rows shown as [table, row]: each .HIX row before the first .HIG row
+## with a longer time. Both files are sorted, as write() stores them.
 func rows() -> Array:
 	var shown := []
 	var next := 0

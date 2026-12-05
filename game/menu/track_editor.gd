@@ -694,7 +694,7 @@ func _save() -> void:
 ## Not in the original: a saved track's plugin race times emptied, as its
 ## .HIG is; a track without a .HIX gets none.
 func _empty_plugin_scores(track_dir: String, track: String) -> void:
-	var hix := FileSelect.file_path(screen.data_dir, track_dir, track, HighScores.PLUGIN.to_lower())
+	var hix := HighScores.existing_file(screen.data_dir, track_dir, track, HighScores.PLUGIN)
 	if hix != "":
 		HighScores.new().write_empty(hix)
 

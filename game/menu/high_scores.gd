@@ -27,10 +27,15 @@ var path := ""
 
 ## The `ext` file beside the track (any case), else a new one named after it.
 static func file_for(data_dir: String, track_dir: String, track: String, ext := PLAIN) -> String:
-	var found := FileSelect.file_path(data_dir, track_dir, track, ext.to_lower())
+	var found := existing_file(data_dir, track_dir, track, ext)
 	if found != "":
 		return found
 	return FileSelect.folder(data_dir, track_dir).path_join(track + ext)
+
+
+## The `ext` file beside the track (any case), else "".
+static func existing_file(data_dir: String, track_dir: String, track: String, ext := PLAIN) -> String:
+	return FileSelect.file_path(data_dir, track_dir, track, ext.to_lower())
 
 
 ## The first FILE_SIZE bytes, as the original reads a longer file; empty when
@@ -63,7 +68,7 @@ func write_empty(file: String) -> bool:
 	return _write(entries)
 
 
-## write_empty without the write.
+## Every entry emptied in memory; nothing written.
 func clear(file: String) -> void:
 	highlight = 0xFF
 	order = [0, 1, 2, 3, 4, 5, 6]

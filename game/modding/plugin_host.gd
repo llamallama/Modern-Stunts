@@ -326,8 +326,8 @@ func load_enabled() -> void:
 		print("Plugins: ", ", ".join(titles))
 
 
-## Not vanilla (times go in the .HIX): a sim plugin loaded or failed, a sim_reason
-## (game files, hooks), or a race_input filter changed the input.
+## Not vanilla (times go in the .HIX): a sim plugin loaded or failed, a
+## sim_reason (game files, hooks), or a race_input filter changed the input.
 func any_sim_plugin_on() -> bool:
 	if input_changed:
 		return true
