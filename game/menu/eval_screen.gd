@@ -151,8 +151,6 @@ func _run(config: Dictionary) -> int:
 		_board.load(screen.data_dir, str(config["track_dir"]), str(config["track"]))
 		if not with_plugins and not _board.ensure_plain_file():
 			table = 0xFF
-	if table != 0xFF and bool(shown["table"]):
-		_draw_legend(wnd)
 	_own = _board.plugin if with_plugins else _board.plain
 	var new_time := 0  # var_88
 	# loc_139E1's test byte_43966, 6: no entry after a replay from here or a
@@ -172,7 +170,7 @@ func _run(config: Dictionary) -> int:
 		var selected := 1
 		if with_opponent != 0 and table == 2:
 			table = 0
-			_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+			_draw_table(wnd, config)
 			showing_table = true
 		elif with_opponent != 0:
 			_draw_opponent(wnd, outcome, letter)
@@ -217,7 +215,7 @@ func _run(config: Dictionary) -> int:
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog.centre_x(_font, na), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
 			elif bool(shown["table"]):
-				_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+				_draw_table(wnd, config)
 		# loc_13FDA: the buttons
 		var drawn := 1
 		_blink.reset()
@@ -283,13 +281,19 @@ func _run(config: Dictionary) -> int:
 	return 2
 
 
+## The high score table, with the legend under the statistics.
+func _draw_table(wnd: Bitmap8, config: Dictionary) -> void:
+	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	_draw_legend(wnd, true)
+
+
 ## The legend's row under the statistics, when free: cleared, then the
-## legend drawn if a pink row is shown.
-func _draw_legend(wnd: Bitmap8) -> void:
+## legend drawn if the table is up with a pink row.
+func _draw_legend(wnd: Bitmap8, table_up: bool) -> void:
 	if _free_y > LEGEND_Y:
 		return
 	wnd.fill(PANEL_LEFT, LEGEND_Y, PANEL_RIGHT - PANEL_LEFT, _fontn.height(), CarMenu.FACE)
-	if _board.shows_plugin_rows():
+	if table_up and _board.shows_plugin_rows():
 		_board.draw_legend(wnd, _fontn, LEGEND_Y)
 
 
@@ -392,6 +396,7 @@ func _pick_texts(outcome: int, total: int) -> void:
 
 ## The opponent framed at the right of the upper panel, its words at the left.
 func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
+	_draw_legend(wnd, false)
 	var first := StuntsSprite.parse(_pictures.chunks["op01"])
 	_pic_x = 0x138 - first.width
 	_pic_y = (0x63 - first.height) >> 1
@@ -497,8 +502,7 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 			_put(e, 0x2A, " ")
 		e.encode_u16(HighScores.TIME, time)
 		_own.insert(time, e)
-		_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
-		_draw_legend(wnd)
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
 		var fields := [0, 0]
 		await Dialog.show(screen, 3, false, _t("inh"), -1, -1, Dialog.BORDER_COLOUR, fields)
@@ -507,12 +511,11 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		menus.last_name = typed[1]
 		_put(e, 0, menus.last_name)
 		_own.entries[6] = e
-		_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
-		_draw_legend(wnd)
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
 		if not _own.write():
 			push_warning("The high scores file could not be written")
-	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	_draw_table(wnd, config)
 
 
 ## A car's resource text (gnam: its full name, gsna: its short one).
