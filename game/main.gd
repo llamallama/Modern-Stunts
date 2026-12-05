@@ -5,7 +5,7 @@ extends Node
 
 const TRACK_VIEW := preload("res://track_view.tscn")
 const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "remote-input", "sound", "settings",
-		"plugins-dir", "record", "perf-log"]
+		"plugins-dir", "record", "perf-log", "rumble-fd"]
 ## No user settings, no plugins.
 const SCRIPTED_FLAGS := ["input-script", "rpl", "rpl-play"]
 ## Godot's own options that make a launch scripted (captures).
@@ -117,6 +117,8 @@ func _ready() -> void:
 	if not scripted:
 		controllers = Controllers.new(self, input, settings)
 		input.controllers = controllers
+		if flags.has("rumble-fd"):
+			controllers.motor = PulseMotor.open(str(flags["rumble-fd"]))
 	_screen = MenuScreen.new()
 	_screen.input = input
 	add_child(_screen)
