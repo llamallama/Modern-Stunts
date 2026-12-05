@@ -120,10 +120,10 @@ static func _tick_value(sim: SimApi, ids: Array, car: CarSim) -> int:
 
 
 ## Steps the wheel to the target as a held key does (CarSim.steer_pull and
-## steer_clamp); no stick leaves the tick to the original.
+## steer_clamp); no stick, or a car out of the race, leaves the original.
 func _analog_steer(sim: SimApi, car: CarSim, steer: int, original: Callable) -> void:
 	var raw := _tick_value(sim, STEER, car)
-	if raw == 0 or raw == 128:
+	if raw == 0 or raw == 128 or car.crash_state != 0:
 		original.call(car, steer)
 		return
 	_steer_toward(car, (raw - 128) * 0xF0 / 127)
@@ -140,10 +140,11 @@ static func _steer_toward(car: CarSim, target: int) -> void:
 
 ## A pedal part way down scales the engine or brakes for this tick. A pedal
 ## fully up leaves its key's bit. Accelerate beats brake, as with the keys.
+## A crashed or finished car keeps the brake that player_op forces.
 func _pedals(sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
 	var throttle_down := _tick_value(sim, THROTTLE, car)
 	var brake_down := _tick_value(sim, BRAKE, car)
-	if throttle_down == 0 and brake_down == 0:
+	if (throttle_down == 0 and brake_down == 0) or car.crash_state != 0:
 		original.call(car, keys)
 		return
 	var throttle := _scale(throttle_down, keys & CarSim.INPUT_ACCELERATE != 0)
