@@ -29,7 +29,7 @@ The host records the first reason in `PluginInfo.sim_reason`.
 | Has a `car_data` filter that only reads | No |
 | Has game files that change race data from the game folder: a car's `simd`, GAME.PRE's `wall` or `plan`, or a driver's OPP files | Yes |
 | Has game files that add a new car or a new driver | No |
-| Has a `race_input` filter that changes a tick's input byte | No. Races still count as plugin races in the high scores until every plugin that joined `race_input` is switched off |
+| Has a `race_input` filter that changes a tick's input byte | No. Race times still go in the `.HIX` until every plugin that joined `race_input` is switched off |
 | Joins only `sim_event` | No. That hook only listens |
 | Calls `race.add_piece` | No. It makes a track plugin ([track-pieces.md](track-pieces.md)) |
 

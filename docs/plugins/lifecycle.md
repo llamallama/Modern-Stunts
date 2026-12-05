@@ -217,9 +217,8 @@ Both kinds change races:
   "switches only outside a race".
 
 A race plugin's times go in the track's `.HIX`, never its `.HIG`. The high score table shows the
-seven fastest times of both files, plugin times in another colour. Once a `race_input` filter
-changes the input, races count as plugin races until every plugin that joined `race_input` is
-switched off.
+seven fastest times from both files, with `.HIX` times in pink. Once a `race_input` filter changes
+the input, race times go in the `.HIX` until every plugin that joined `race_input` is switched off.
 
 A replay can name race or track plugins other than the ones running. When each plugin that the
 replay names is there at its recorded version, the game offers to switch the plugins. It saves the switch in

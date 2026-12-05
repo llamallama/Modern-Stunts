@@ -198,7 +198,7 @@ The high score file is beside the track. It holds 7 entries of 0x34 bytes, in th
 
 ### Plugin race times (`.HIX`)
 
-A `.HIX` beside the track holds the times of races run with sim plugins or plugin pieces, in the `.HIG`'s format. The original never reads it. `ScoreBoard` shows the 7 fastest entries of both files; a tie shows the `.HIG`'s first. A race enters only when it beats that table's last time. Its entry goes in its own kind's file. The track editor empties an existing `.HIX` when it saves the track, as it does the `.HIG`.
+A `.HIX` beside the track holds the times of races run with sim plugins or plugin pieces, in the `.HIG`'s format. The original never reads it. `ScoreBoard` shows the 7 fastest entries from both files. In a tie, the `.HIG` entry comes first. A race enters only when it beats the last time that `ScoreBoard` shows. A plain race's entry goes in the `.HIG`, and a plugin race's entry goes in the `.HIX`. The track editor empties an existing `.HIX` when it saves the track, as it does the `.HIG`.
 
 ### Replay (`.RPL`)
 

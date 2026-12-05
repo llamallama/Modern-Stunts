@@ -270,7 +270,7 @@ When an action is let go this frame. Not while a text box takes typing.
 
 `func _race_input(keys: int, sim: SimView) -> int`
 
-Each race tick, with the player's input byte. Its bits are the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, and 0x20 Enter. Return it changed or as it was. `sim` reads this tick's recorded values. A filter that changes the byte marks races as plugin races in the high score tables until every plugin that joined `race_input` is switched off.
+Each race tick, with the player's input byte. Its bits are the .RPL's: 1 accelerate, 2 brake, 4 right, 8 left, 0x10 Space, and 0x20 Enter. Return it changed or as it was. `sim` reads this tick's recorded values. A filter that changes the byte sends race times to the `.HIX` until every plugin that joined `race_input` is switched off.
 
 - Kind: filter (if changed)
 - Arguments: `keys: int, sim: SimView`

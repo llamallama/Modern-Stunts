@@ -142,8 +142,8 @@ byte for each tick and returns it. `sim` gives this tick's recorded values throu
 | 0x10 | Shift up |
 | 0x20 | Shift down |
 
-A filter that returns the byte unchanged changes nothing. A filter that returns another byte makes
-races plugin races in the high scores until every plugin that joined `race_input` is switched off. The
+A filter that returns the byte unchanged changes nothing. A filter that returns another byte sends
+race times to the `.HIX` until every plugin that joined `race_input` is switched off. The
 filter does not make a race plugin.
 
 ## Devices
