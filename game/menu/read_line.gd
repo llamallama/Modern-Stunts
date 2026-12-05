@@ -1,7 +1,7 @@
 class_name ReadLine
 extends RefCounted
 ## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
-## field, without the time-out and idle callback; controllers step letters.
+## field without the time-out and idle callback. Controllers step letters.
 
 # set_add_value(4) on the 20 Hz counter, which counts 5 hundredths a step
 const BLINK_TICKS := 4 * 5
@@ -45,7 +45,7 @@ class _Line:
 	var insert := false
 	## The last key came from a device's action press, not the keyboard.
 	var controller := false
-	## Up or down changed the box at the cursor since it moved there.
+	## Up or down changed the letter at the cursor since the cursor moved there.
 	var stepped := false
 	## The dialog has another field for Tab to move to.
 	var next_field := true
@@ -111,7 +111,7 @@ class _Line:
 			var at := screen.font.text_width(_text(cursor)) + x
 			screen.video.text(screen.font, ghost, at, y, FAINT_COLOUR)
 
-	## With a controller, in an unstepped box past the text: the last letter,
+	## With a controller, at an unstepped cursor past the text: the last letter,
 	## else EMPTY_FIELD_LETTER. Up and down step from it, and right keeps it.
 	func _ghost() -> String:
 		if not controller or stepped or cursor >= max_len or cursor < _text_end():
@@ -125,7 +125,7 @@ class _Line:
 			end -= 1
 		return end
 
-	## The mode of the key just read; the cursor a block with a controller or in
+	## Switches to the key's mode. The cursor is a block with a controller or in
 	## insert mode, else a line.
 	func _set_controller(now: bool) -> void:
 		if now == controller:
@@ -150,7 +150,7 @@ class _Line:
 			return
 		_cursor()
 		var ghost := _ghost()
-		# a letter LETTERS lacks, from the starting text, steps as the space
+		# a letter missing from LETTERS (only in the starting text) counts as a space
 		var at := maxi(LETTERS.find(ghost if ghost != "" else char(b[cursor])), 0)
 		_set_letter(LETTERS.unicode_at(posmod(at + step, LETTERS.length())))
 		stepped = true

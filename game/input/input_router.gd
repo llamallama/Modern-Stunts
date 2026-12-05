@@ -255,7 +255,7 @@ func _context_action(action: String) -> String:
 	return of if actions.has(of) else action
 
 
-## False for an action only device buttons can bind.
+## False for an action that only controller buttons can bind.
 func takes_keys(action: String) -> bool:
 	return actions.has(action) and not actions[action].get("buttons_only", false)
 

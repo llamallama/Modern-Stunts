@@ -23,7 +23,7 @@ static func page_title(router: InputRouter) -> String:
 	return label + " controls" if label != "" else "Keys and buttons"
 
 
-## Without controllers, no action that only buttons can bind.
+## The group's actions. Without controllers, it leaves out button-only ones.
 func actions_in(group: String) -> PackedStringArray:
 	var out := keys.actions_in(group)
 	if pads == null:
