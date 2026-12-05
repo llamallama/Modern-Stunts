@@ -5,6 +5,7 @@ extends RefCounted
 
 ## Palette index of a plugin race's row; a design choice (the graph's blue).
 const PLUGIN_COLOUR := 1
+const LEGEND := "Blue: raced with plugins"
 
 var plain := HighScores.new()
 var plugin := HighScores.new()
@@ -36,6 +37,16 @@ func rows() -> Array:
 			next += 1
 		shown.append([plain, row])
 	return shown.slice(0, HighScores.COUNT)
+
+
+## Whether a .HIX row is among those shown.
+func shows_plugin_rows() -> bool:
+	return rows().any(func(shown: Array) -> bool: return shown[0] == plugin)
+
+
+## LEGEND centred at `y`, in PLUGIN_COLOUR.
+func draw_legend(b: Bitmap8, fontn: GameFont, y: int) -> void:
+	b.text(fontn, LEGEND, Dialog.centre_x(fontn, LEGEND), y, PLUGIN_COLOUR)
 
 
 ## The time a new entry must beat: the last row's.

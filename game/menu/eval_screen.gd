@@ -15,6 +15,9 @@ const REPEAT_3 := [2, 0, 1]
 const REPEAT_4 := [1, 0, 3, 2]
 const BEVEL_DARK := 8  # word_407D2
 const FRAME_TICKS := 0x1E
+## Not in the original: the plugin times legend, one FONTN line above the
+## buttons; a design choice.
+const LEGEND_Y := 0xA3
 
 ## Characters scanned and measured by the last wrap_words, which the
 ## broken-file tests compare.
@@ -37,6 +40,8 @@ var _pic_y := 0  # var_90
 var _board := ScoreBoard.new()
 ## The file a new entry goes in: the board's .HIG, or its .HIX for a plugin race.
 var _own: HighScores
+## The row under the statistics; the legend shows when it is at most LEGEND_Y.
+var _free_y := 0
 
 
 func _init(owner: Menus) -> void:
@@ -73,10 +78,11 @@ func _run(config: Dictionary) -> int:
 	# the statistics, or the evaluation filter's lines (not in the original)
 	var shown := _evaluation(view, stats, fps, opponent)
 	var outcome := 2  # var_18: 0 the player won, 1 the opponent, 2 neither
+	_free_y = 0x6B
 	if not (shown["lines"] as Array).is_empty():
 		outcome = clampi(int(shown["outcome"]), 0, 2)
 		for line: Variant in shown["lines"]:
-			_line(wnd, str(line[1]), int(line[0]))
+			_free_y = maxi(_free_y, _line(wnd, str(line[1]), int(line[0])))
 	else:
 		var y := 0x6B
 		# loc_13281: a continued race says so
@@ -91,6 +97,7 @@ func _run(config: Dictionary) -> int:
 			y = _line(wnd, text, y)
 		for row in stat_texts(_t, p_end, stats):
 			y = _line(wnd, row, y)
+		_free_y = y
 	if outcome == 0:
 		menus.file_load_audiores("skidvict", "skidms", "VICT")
 	else:
@@ -151,7 +158,7 @@ func _run(config: Dictionary) -> int:
 		var selected := 1
 		if with_opponent != 0 and table == 2:
 			table = 0
-			_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+			_draw_table(wnd, config)
 			showing_table = true
 		elif with_opponent != 0:
 			_draw_opponent(wnd, outcome, letter)
@@ -196,7 +203,7 @@ func _run(config: Dictionary) -> int:
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog.centre_x(_font, na), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
 			elif bool(shown["table"]):
-				_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+				_draw_table(wnd, config)
 		# loc_13FDA: the buttons
 		var drawn := 1
 		_blink.reset()
@@ -260,6 +267,14 @@ func _run(config: Dictionary) -> int:
 					else:
 						selected = 1 if three else 0
 	return 2
+
+
+## The high score table, and under the statistics the legend if a row is blue
+## and it fits.
+func _draw_table(wnd: Bitmap8, config: Dictionary) -> void:
+	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	if _free_y <= LEGEND_Y and _board.shows_plugin_rows():
+		_board.draw_legend(wnd, _fontn, LEGEND_Y)
 
 
 ## A line of the statistics: outlined, centred, 10 rows down for the next.
@@ -466,7 +481,7 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 			_put(e, 0x2A, " ")
 		e.encode_u16(HighScores.TIME, time)
 		_own.insert(time, e)
-		_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
 		var fields := [0, 0]
 		await Dialog.show(screen, 3, false, _t("inh"), -1, -1, Dialog.BORDER_COLOUR, fields)
@@ -475,11 +490,11 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		menus.last_name = typed[1]
 		_put(e, 0, menus.last_name)
 		_own.entries[6] = e
-		_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
 		if not _own.write():
 			push_warning("The high scores file could not be written")
-	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	_draw_table(wnd, config)
 
 
 ## A car's resource text (gnam: its full name, gsna: its short one).
