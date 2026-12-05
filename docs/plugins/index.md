@@ -19,7 +19,7 @@ instead. The entry object records everything that the plugin makes through it. S
 switch the plugin off while the game runs, and only its data folder and its saved settings stay.
 
 With no plugin on, the game is the original. No hook runs, races run no plugin code, and replays and
-high scores are the original's.
+the `.HIG` high score files are the original's.
 
 ## Pages in this guide
 

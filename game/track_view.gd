@@ -88,7 +88,7 @@ var replay_recorded := 0
 var race_plugins := {}
 ## Their race-changing option values, as its replay's sidecar records them.
 var race_options := {}
-## Null for a track without plugin pieces; with them no .HIG table is entered.
+## Null for a track without plugin pieces; with them times go in the .HIX.
 var piece_map: PieceMap
 var replaybar_toggle := true
 var replay_ended := false

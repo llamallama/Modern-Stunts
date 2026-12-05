@@ -4,7 +4,7 @@ Covers: game/modding/api/views_api.gd, game/modding/api/race_view_api.gd, game/m
 
 This page is the reference for the `views` group and the view hooks. They change only the picture.
 The picture is drawn outside the simulation, so nothing here can change a race or a replay. A call
-in the `views` group never makes a plugin a race plugin. Its races stay in the high score tables, and
+in the `views` group never makes a plugin a race plugin. Its races' times stay in the `.HIG`, and
 it writes no replay sidecar.
 
 [`docs/plugin_examples/views/`](../plugin_examples/views/) is a complete plugin. It adds a camera and

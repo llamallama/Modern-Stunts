@@ -65,7 +65,7 @@ A race plugin or a track plugin changes races:
 - Its options are race options, unless an option says otherwise.
 - It switches on and off only outside a race.
 
-A race plugin's races never enter the high score tables.
+A race plugin's times go in the track's `.HIX`, never its `.HIG`.
 
 A plugin can also become a race or track plugin by what it does, whatever its layers
 ([lifecycle.md](lifecycle.md#plugins-that-change-races)). The log warns when a plugin becomes one

@@ -105,7 +105,7 @@ func _hooks() -> String:
 		"## Race hooks\n\n" +
 		"The Sim column marks the hooks that can change races:\n\n" +
 		"- **sim**: the hook runs in the race's fixed tick. Joining it makes the plugin a " +
-		"[race plugin](lifecycle.md#plugins-that-change-races): replays record the plugin, and its races get no high scores.\n" +
+		"[race plugin](lifecycle.md#plugins-that-change-races): replays record the plugin, and its times go in the `.HIX`.\n" +
 		"- **if changed**: joining the hook changes nothing. A filter that returns another value makes the plugin, or the launch, change races.\n\n" +
 		"A racing tick is a tick after the race has started. The race starts after the start sequence, with the first input.\n\n" +
 		"## Dictionary arguments\n\n" +

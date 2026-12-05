@@ -684,10 +684,19 @@ func _save() -> void:
 					continue
 				_config["track_file"] = path
 				HighScores.new().write_empty(HighScores.file_for(screen.data_dir, str(r["path"]), str(r["name"])))
+				_empty_plugin_scores(str(r["path"]), str(r["name"]))
 				_modified = 0
 			else:
 				await Dialog.show(screen, 1, true, Menus.text(menus.main_res, "ser"), -1, -1, GRAPH_COLOUR)
 				state = 0
+
+
+## Not in the original: a saved track's plugin race times emptied, as its
+## .HIG is; a track without a .HIX gets none.
+func _empty_plugin_scores(track_dir: String, track: String) -> void:
+	var hix := FileSelect.file_path(screen.data_dir, track_dir, track, HighScores.PLUGIN.to_lower())
+	if hix != "":
+		HighScores.new().write_empty(hix)
 
 
 # Not in the original: a file longer than a track is never read or replaced.

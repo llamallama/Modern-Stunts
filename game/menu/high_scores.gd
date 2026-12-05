@@ -1,7 +1,8 @@
 class_name HighScores
 extends RefCounted
 ## td11_highscores, a track's .HIG (docs/formats.md): highscore_write_a/b,
-## print_highscore_entry, highscore_text_unk, enter_hiscore (seg000.asm).
+## print_highscore_entry, enter_hiscore (seg000.asm). A .HIX (plugin races)
+## has the same format.
 
 const COUNT := 7
 const ENTRY_SIZE := 0x34
@@ -12,6 +13,9 @@ const TIME := 0x32
 const FPS := 20
 ## The columns of the table and of the track menu's best entry.
 const COLUMNS := [0x10, 0x78, 0xE0, 0x110]
+const PLAIN := ".HIG"
+## Not in the original: the times of races with plugins on.
+const PLUGIN := ".HIX"
 
 var entries: Array[PackedByteArray] = []
 ## word_46170: the entries in the order shown.
@@ -21,12 +25,12 @@ var highlight := 0xFF
 var path := ""
 
 
-## The .HIG beside the track (any case), else a new one named after the track.
-static func file_for(data_dir: String, track_dir: String, track: String) -> String:
-	var found := FileSelect.file_path(data_dir, track_dir, track, ".hig")
+## The `ext` file beside the track (any case), else a new one named after it.
+static func file_for(data_dir: String, track_dir: String, track: String, ext := PLAIN) -> String:
+	var found := FileSelect.file_path(data_dir, track_dir, track, ext.to_lower())
 	if found != "":
 		return found
-	return FileSelect.folder(data_dir, track_dir).path_join(track + ".HIG")
+	return FileSelect.folder(data_dir, track_dir).path_join(track + ext)
 
 
 ## The first FILE_SIZE bytes, as the original reads a longer file; empty when
@@ -55,6 +59,12 @@ func load(file: String) -> bool:
 ## highscore_write_a(1): every entry emptied (dots, "../....", no time) and
 ## written; false when it cannot be.
 func write_empty(file: String) -> bool:
+	clear(file)
+	return _write(entries)
+
+
+## write_empty without the write.
+func clear(file: String) -> void:
 	highlight = 0xFF
 	order = [0, 1, 2, 3, 4, 5, 6]
 	path = file
@@ -73,11 +83,15 @@ func write_empty(file: String) -> bool:
 		e[0x31] = 0
 		e.encode_u16(TIME, 0xFFFF)
 		entries.append(e)
-	return _write(entries)
 
 
 func time_of(slot: int) -> int:
 	return entries[slot].decode_u16(TIME)
+
+
+## The time of the entry shown in `row`.
+func row_time(row: int) -> int:
+	return entries[order[row]].decode_u16(TIME)
 
 
 ## print_highscore_entry(row): name, car, opponent ("(..)" if it won), time.
@@ -88,21 +102,6 @@ func columns(row: int) -> PackedStringArray:
 		opponent = "(" + opponent + ")"
 	var time := e.decode_u16(TIME)
 	return PackedStringArray([_cstr(e, 0), _cstr(e, 0x11), opponent, GameFont.format_time(0 if time == 0xFFFF else time, FPS, true)])
-
-
-## highscore_text_unk into `b`: title at row 5, headers at 15 (outlined), the
-## 7 rows in FONTN from 0x19, 10 apart, the new one in dialogarg2.
-func draw_table(b: Bitmap8, font: GameFont, fontn: GameFont, main_res: ResFile, track: String) -> void:
-	var title := Menus.text(main_res, "hs1") + " '" + track + "'"
-	Menus.draw_outlined(b, font, title, Dialog.centre_x(font, title), 5, Dialog.DIALOG_FNT_COLOUR, 0)
-	var heads := ["hs2", "hs3", "hs5", "hs4"]
-	for i in 4:
-		Menus.draw_outlined(b, font, Menus.text(main_res, heads[i]), COLUMNS[i], 0x0F, Dialog.DIALOG_FNT_COLOUR, 0)
-	for row in COUNT:
-		var colour := Dialog.BORDER_COLOUR if row == highlight else 0
-		var cols := columns(row)
-		for i in 4:
-			b.text(fontn, cols[i], COLUMNS[i], row * 10 + 0x19, colour)
 
 
 ## enter_hiscore's first half: the new entry (0x34 bytes) into slot 6, shown

@@ -29,7 +29,7 @@ The host records the first reason in `PluginInfo.sim_reason`.
 | Has a `car_data` filter that only reads | No |
 | Has game files that change race data from the game folder: a car's `simd`, GAME.PRE's `wall` or `plan`, or a driver's OPP files | Yes |
 | Has game files that add a new car or a new driver | No |
-| Has a `race_input` filter that changes a tick's input byte | No. Races still stay out of the high scores until every plugin that joined `race_input` is switched off |
+| Has a `race_input` filter that changes a tick's input byte | No. Races still count as plugin races in the high scores until every plugin that joined `race_input` is switched off |
 | Joins only `sim_event` | No. That hook only listens |
 | Calls `race.add_piece` | No. It makes a track plugin ([track-pieces.md](track-pieces.md)) |
 
@@ -37,7 +37,7 @@ The host records the first reason in `PluginInfo.sim_reason`.
 
 | Rule | Detail |
 |---|---|
-| High scores | Its races never enter the high score tables. |
+| High scores | Its races' times go in the `.HIX`, never the `.HIG`. |
 | Replays | A replay made with it gets a `.RPX` sidecar. The sidecar names the plugin and its version, and records its plugin action bits and race options. The game refuses the replay when the plugin is missing, runs another version, or cannot take a recorded option value ([options.md](options.md)). |
 | Options | Its options are race options, except an option with `"race": false`. |
 | Switching | It switches off only outside a race. No plugin switches on during a race. |
@@ -548,7 +548,7 @@ gets a race's car values as loaded, before any tick and with no `sim`. `role` is
 
 A filter that changes the values makes its plugin a race plugin. Joining the hook alone does not, so
 [hooks.md](hooks.md) does not mark it **sim**. A filter that only reads the values keeps the race's
-high scores.
+times in the `.HIG`.
 
 ## The track_point hook
 

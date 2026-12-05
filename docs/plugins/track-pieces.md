@@ -98,7 +98,7 @@ category.
 
 ## Races on a track with plugin pieces
 
-A race on a track with plugin pieces never enters a high score table. Its replay's `.RPX` records
+A race on a track with plugin pieces saves its time in the `.HIX`, never the `.HIG`. Its replay's `.RPX` records
 the pieces' plugins and their race options.
 
 ### Race options
