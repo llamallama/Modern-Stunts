@@ -18,7 +18,7 @@ public:
 	// FF_RUMBLE, to close it in close(); false, leaving `fd`, when it cannot
 	bool open(int fd);
 	// runs the motor for `duty` (0 to 1) of every `period` seconds, for
-	// `seconds`; a new call replaces the last
+	// `seconds`; a new call replaces the last, one not finite is dropped
 	void pulse(double period, double duty, double seconds);
 	void stop();
 	// stops the thread and lets go of the device

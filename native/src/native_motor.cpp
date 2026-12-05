@@ -7,7 +7,9 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <condition_variable>
 #include <mutex>
@@ -21,6 +23,10 @@ using Clock = std::chrono::steady_clock;
 using Seconds = std::chrono::duration<double>;
 // longer than any beat; each beat plays the effect anew
 constexpr uint16_t EFFECT_MS = 1000;
+// the beats and lengths pulse() takes; a shorter beat would only spin the CPU
+constexpr double MIN_PERIOD = 0.001;
+constexpr double MAX_PERIOD = 0.5;
+constexpr double MAX_SECONDS = 60.0;
 
 // One full-strength rumble effect, played and stopped for each pulse
 struct NativeMotor::Worker {
@@ -43,6 +49,11 @@ struct NativeMotor::Worker {
 		(void)!write(fd, &ev, sizeof(ev));
 	}
 
+	// waits out one phase of a beat; only close() cuts it short
+	void wait(std::unique_lock<std::mutex> &held, double seconds) {
+		wake.wait_for(held, Seconds(seconds), [this] { return quit; });
+	}
+
 	void run() {
 		std::unique_lock<std::mutex> held(lock);
 		while (!quit) {
@@ -53,14 +64,12 @@ struct NativeMotor::Worker {
 			}
 			const double p = period;
 			const double d = duty;
-			held.unlock();
 			play(true);
-			std::this_thread::sleep_for(Seconds(p * d));
+			wait(held, p * d);
 			if (d < 1.0) {
 				play(false);
-				std::this_thread::sleep_for(Seconds(p * (1.0 - d)));
+				wait(held, p * (1.0 - d));
 			}
-			held.lock();
 		}
 		play(false);
 	}
@@ -99,14 +108,15 @@ bool NativeMotor::open(int fd) {
 
 void NativeMotor::pulse(double period, double duty, double seconds) {
 #ifdef __linux__
-	if (!worker || period <= 0.0) {
+	if (!worker || !std::isfinite(period) || !std::isfinite(duty) || !std::isfinite(seconds)) {
 		return;
 	}
 	{
 		std::lock_guard<std::mutex> held(worker->lock);
-		worker->period = period;
-		worker->duty = duty < 0.0 ? 0.0 : (duty > 1.0 ? 1.0 : duty);
-		worker->until = Clock::now() + std::chrono::duration_cast<Clock::duration>(Seconds(seconds));
+		worker->period = std::clamp(period, MIN_PERIOD, MAX_PERIOD);
+		worker->duty = std::clamp(duty, 0.0, 1.0);
+		const Seconds length(std::clamp(seconds, 0.0, MAX_SECONDS));
+		worker->until = Clock::now() + std::chrono::duration_cast<Clock::duration>(length);
 	}
 	worker->wake.notify_one();
 #endif
