@@ -104,6 +104,8 @@ var _light_overrides := {}
 var _rumble_switches := {}
 var _car_lights := {}
 var _quit := false
+## Player 1's motor that only switches on and off (--rumble-fd); null without.
+var motor: PulseMotor
 
 
 func _init(owner: Game, router: InputRouter, game_settings: GameSettings) -> void:
@@ -146,6 +148,8 @@ func quit() -> void:
 	if Input.joy_connection_changed.is_connected(_on_joy_changed):
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 	stop_rumble()
+	if motor != null:
+		motor.close()
 	_quit = true
 	for device: int in _devices:
 		_show_light(device, default_light(device))
@@ -395,7 +399,15 @@ func rumble(weak: float, strong: float, seconds: float, device := -1) -> Array:
 		var feel: Dictionary = _devices[d]["entry"].get("rumble", {})
 		var s := maxf(strong, weak * float(feel.get("blend", 0.0)))
 		Input.start_joy_vibration(d, _shaped(weak, feel.get("weak", [])), _shaped(s, feel.get("strong", [])), seconds)
+	if motor != null and _player_one(targets).any(rumble_on_for):
+		motor.rumble(weak, strong, seconds)
 	return targets
+
+
+## The devices of `targets` that are player 1's, whose rumble the motor shares.
+func _player_one(targets: Array) -> Array:
+	var own := seat_devices(0)
+	return targets.filter(func(d: int) -> bool: return own.has(d))
 
 
 ## One motor through a controller's [dead zone, curve, gain] (controllers.json).
@@ -412,6 +424,8 @@ func stop_rumble(device := -1) -> Array:
 	var targets := _targets(device)
 	for d in targets:
 		Input.stop_joy_vibration(d)
+	if motor != null and not _player_one(targets).is_empty():
+		motor.stop()
 	return targets
 
 

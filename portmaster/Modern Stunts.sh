@@ -41,6 +41,20 @@ if [[ "$PM_CAN_MOUNT" != "N" ]]; then
 fi
 $ESUDO mount "$controlfolder/libs/${weston_runtime}.squashfs" "$weston_dir"
 
+# Westonpack stops the game opening the device's own pad, so pass it open:
+# the first pad with FF_RUMBLE, bit 16 of its second-to-last 64-bit word
+rumble_flag=
+for ev in /sys/class/input/event*; do
+  dev=/dev/input/${ev##*/}
+  read -ra ff < "$ev/device/capabilities/ff" && [ -w "$dev" ] || continue
+  n=${#ff[@]}
+  if (( n >= 2 && (0x${ff[n-2]} >> 16) & 1 )); then
+    exec {rumble_fd}<>"$dev"
+    rumble_flag="--rumble-fd=$rumble_fd"
+    break
+  fi
+done
+
 $GPTOKEYB2 "$GAME" -x > /dev/null 2>&1 &
 pm_platform_helper "$GAMEDIR/$GAME"
 
@@ -51,7 +65,7 @@ $ESUDO env CRUSTY_BLOCK_INPUT=1 \
   $weston_dir/westonwrap.sh headless noop kiosk crusty_x11egl \
   XDG_DATA_HOME="$CONFDIR" "$GAMEDIR/$GAME" \
   --resolution ${DISPLAY_WIDTH}x$DISPLAY_HEIGHT -f \
-  --rendering-driver opengl3_es --audio-driver ALSA
+  --rendering-driver opengl3_es --audio-driver ALSA -- $rumble_flag
 
 $ESUDO $weston_dir/westonwrap.sh cleanup
 if [[ "$PM_CAN_MOUNT" != "N" ]]; then

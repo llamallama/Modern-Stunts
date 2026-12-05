@@ -260,6 +260,7 @@ These rules apply:
 - Give the values for a PS4 controller. A controller with a `rumble` entry in
   `game/input/controllers.json` gets them changed for its motors.
 - Nothing happens while the Controls page's **Rumble** is off.
+- On a handheld with `--rumble-fd`, a rumble for player 1's controller also pulses the built-in motor.
 
 The game rumbles seat 0's controllers for these kinds (`Controllers.RUMBLE_KINDS`):
 

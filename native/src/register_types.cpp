@@ -4,6 +4,7 @@
 
 #include "app_location.h"
 #include "native_bitmap.h"
+#include "native_motor.h"
 #include "native_pack.h"
 #include "native_sound.h"
 #include "native_track.h"
@@ -21,6 +22,7 @@ static void initialize(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(NativeTrack);
 		GDREGISTER_CLASS(NativePack);
 		GDREGISTER_CLASS(NativeBitmap);
+		GDREGISTER_CLASS(NativeMotor);
 	}
 }
 

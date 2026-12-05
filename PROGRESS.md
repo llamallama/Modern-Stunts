@@ -125,6 +125,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
   - The game's own icon on its window and on the Linux, macOS and Windows apps
   - PortMaster port for ARM Linux handhelds, played on the Anbernic RG35XX Pro on muOS
+  - Handheld rumble: a built-in motor that only switches on and off pulses at a different beat and strength for each kind
 - Debug
   - Debug exports only, left out of release exports: free camera (F), car reset (Backspace), debug flags
   - Drive recorder and its replay, picture captures, headless checks that fail on any engine error, the screen check
