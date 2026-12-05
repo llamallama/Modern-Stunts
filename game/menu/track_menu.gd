@@ -11,8 +11,6 @@ const BUTTONS_Y2 := [197, 197, 197]
 ## draw_button's places for TEDIT's bmt, bet, bmm.
 const BUTTON_LEFT := [0x11, 0x71, 0xD1]
 const BUTTON_TEXTS := ["bmt", "bet", "bmm"]
-## Not in the original: the plugin times legend, a row under the fastest time.
-const LEGEND_Y := 0x28
 
 var screen: MenuScreen
 var menus: Menus
@@ -60,8 +58,6 @@ func run(config: Dictionary, entry := 0) -> void:
 			var cols := table.columns(best[1])
 			for i in 4:
 				wnd.text(fontn, cols[i], HighScores.COLUMNS[i], 0x1E, board.colour(table, best[1]))
-			if table == board.plugin:
-				board.draw_legend(wnd, fontn, LEGEND_Y)
 		for i in 3:
 			CarMenu.draw_button(wnd, screen.font, Menus.text(tedit, BUTTON_TEXTS[i]) if tedit != null else "", BUTTON_LEFT[i], 0xAC, 0x5E, 0x18, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 		_blink.reset()
