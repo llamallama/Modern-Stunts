@@ -1,5 +1,5 @@
-// A rumble motor that only switches on and off, such as a handheld's, pulsed
-// on its own thread so that the share of time it runs sets its strength
+// Platform workaround for a rumble motor that only switches on and off, as on
+// handhelds: pulsed on a thread so the share of time it runs sets its strength
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>

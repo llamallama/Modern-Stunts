@@ -41,8 +41,8 @@ if [[ "$PM_CAN_MOUNT" != "N" ]]; then
 fi
 $ESUDO mount "$controlfolder/libs/${weston_runtime}.squashfs" "$weston_dir"
 
-# Westonpack stops the game opening the device's own pad, so pass it open:
-# the first pad with FF_RUMBLE, bit 16 of its second-to-last 64-bit word
+# Platform workaround: gptokeyb2's pad drops rumble and Westonpack blocks the
+# real pad, so pass the first with FF_RUMBLE (bit 16, second-last word) open
 rumble_flag=
 for ev in /sys/class/input/event*; do
   dev=/dev/input/${ev##*/}

@@ -1,7 +1,7 @@
 class_name PulseMotor
 extends RefCounted
-## A handheld's motor that only switches on and off, given by --rumble-fd,
-## pulsed for a controller's two motors; NativeMotor runs the pulses.
+## Platform workaround: a handheld motor that only switches on and off
+## (--rumble-fd), pulsed for a controller's two motors by NativeMotor.
 
 ## The stronger motor picks the beat: a buzz for the weak one, a low rumble
 ## for the strong one. Design choices, from feel tests on an RG35XX Pro.
