@@ -11,10 +11,11 @@ const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345678
 const FAINT_COLOUR := 8
 
 
-## Returns [key, text].
-static func run(screen: MenuScreen, text: String, max_len: int, x: int, y: int, fg: int, bg: int) -> Array:
+## Returns [key, text]. Without `next_field`, a controller's Tab does nothing.
+static func run(screen: MenuScreen, text: String, max_len: int, x: int, y: int, fg: int, bg: int, next_field := true) -> Array:
 	screen.pointer_hidden = true
 	var line := _Line.new(screen, text, max_len, x, y, fg, bg)
+	line.next_field = next_field
 	var was := screen.input.text_entry
 	screen.input.text_entry = true  # every key gives its own code (InputRouter)
 	var key := await line.loop()
@@ -44,6 +45,8 @@ class _Line:
 	var controller := false
 	## Up or down changed the box at the cursor since it moved there.
 	var stepped := false
+	## The dialog has another field for Tab to move to.
+	var next_field := true
 
 	func _init(s: MenuScreen, text: String, length: int, px: int, py: int, f: int, k: int) -> void:
 		screen = s
@@ -194,6 +197,8 @@ class _Line:
 					_step_letter(1)
 				MenuScreen.KEY_DOWN_CODE when controller:
 					_step_letter(-1)
+				0x09 when controller and not next_field:
+					pass
 				MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE, 0x09:
 					_cursor()
 					if controller:

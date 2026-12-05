@@ -466,7 +466,7 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		var fields := [0, 0]
 		await Dialog.show(screen, 3, false, _t("inh"), -1, -1, Dialog.BORDER_COLOUR, fields)
 		await screen.check_input()
-		var typed := await ReadLine.run(screen, menus.last_name, 0x10, fields[0], fields[1], Dialog.DIALOG_FNT_COLOUR, Dialog.BACK_COLOUR)
+		var typed := await ReadLine.run(screen, menus.last_name, 0x10, fields[0], fields[1], Dialog.DIALOG_FNT_COLOUR, Dialog.BACK_COLOUR, false)
 		menus.last_name = typed[1]
 		_put(e, 0, menus.last_name)
 		_hs.entries[6] = e
