@@ -16,7 +16,7 @@ session's id).
 
 `/secaudit diff BRANCH [DURATION TOKENS]` audits the commits that one branch
 adds to main. The user runs it. Without DURATION and TOKENS, the limits are
-20 minutes and 5M tokens.
+20 minutes and 20M tokens.
 
 1. Find the commits to audit. Walk `git rev-list BRANCH` from the tip for the
    newest commit with a stamp in `$(git rev-parse --git-common-dir)/secaudit/`.
