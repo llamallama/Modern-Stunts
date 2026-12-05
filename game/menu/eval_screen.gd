@@ -15,9 +15,9 @@ const REPEAT_3 := [2, 0, 1]
 const REPEAT_4 := [1, 0, 3, 2]
 const BEVEL_DARK := 8  # word_407D2
 const FRAME_TICKS := 0x1E
-## Not in the original: the plugin times legend, one FONTN line above the
-## buttons; a design choice.
-const LEGEND_Y := 0xA3
+## Not in the original: the plugin times legend, on the statistics' sixth
+## row; a design choice.
+const LEGEND_Y := 0x6B + 5 * 10
 
 ## Characters scanned and measured by the last wrap_words, which the
 ## broken-file tests compare.
