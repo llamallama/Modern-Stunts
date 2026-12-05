@@ -112,18 +112,19 @@ func _race_input(keys: int, sim: SimView) -> int:
 	return keys
 
 
-## This tick's value of `ids` for `car`'s player; 0 for the computer driver.
+## This tick's value of `ids` for `car`'s player; 0 for the computer driver
+## and for a crashed or finished car, which player_op only brakes.
 static func _tick_value(sim: SimApi, ids: Array, car: CarSim) -> int:
-	if car.is_opponent and not car.human:
+	if (car.is_opponent and not car.human) or car.crash_state != 0:
 		return 0
 	return sim.tick_value(ids[1 if car.is_opponent else 0])
 
 
 ## Steps the wheel to the target as a held key does (CarSim.steer_pull and
-## steer_clamp); no stick, or a car out of the race, leaves the original.
+## steer_clamp); no stick leaves the tick to the original.
 func _analog_steer(sim: SimApi, car: CarSim, steer: int, original: Callable) -> void:
 	var raw := _tick_value(sim, STEER, car)
-	if raw == 0 or raw == 128 or car.crash_state != 0:
+	if raw == 0 or raw == 128:
 		original.call(car, steer)
 		return
 	_steer_toward(car, (raw - 128) * 0xF0 / 127)
@@ -140,11 +141,10 @@ static func _steer_toward(car: CarSim, target: int) -> void:
 
 ## A pedal part way down scales the engine or brakes for this tick. A pedal
 ## fully up leaves its key's bit. Accelerate beats brake, as with the keys.
-## A crashed or finished car keeps the brake that player_op forces.
 func _pedals(sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
 	var throttle_down := _tick_value(sim, THROTTLE, car)
 	var brake_down := _tick_value(sim, BRAKE, car)
-	if (throttle_down == 0 and brake_down == 0) or car.crash_state != 0:
+	if throttle_down == 0 and brake_down == 0:
 		original.call(car, keys)
 		return
 	var throttle := _scale(throttle_down, keys & CarSim.INPUT_ACCELERATE != 0)
