@@ -112,9 +112,10 @@ func _race_input(keys: int, sim: SimView) -> int:
 	return keys
 
 
-## This tick's value of `ids` for `car`'s player; 0 for the computer driver.
+## This tick's value of `ids` for `car`'s player; 0 for the computer driver
+## and for a crashed or finished car, which player_op only brakes.
 static func _tick_value(sim: SimApi, ids: Array, car: CarSim) -> int:
-	if car.is_opponent and not car.human:
+	if (car.is_opponent and not car.human) or car.crash_state != 0:
 		return 0
 	return sim.tick_value(ids[1 if car.is_opponent else 0])
 
