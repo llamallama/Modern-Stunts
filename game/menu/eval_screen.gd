@@ -18,6 +18,9 @@ const FRAME_TICKS := 0x1E
 ## The statistics' first row, and the rows between lines.
 const STATS_Y := 0x6B
 const LINE_STEP := 10
+## The lower panel's inside, between its bevels, as the buttons' row clears it.
+const PANEL_LEFT := 8
+const PANEL_RIGHT := 0x138
 ## Not in the original: the plugin times legend, on the statistics' sixth
 ## row; a design choice.
 const LEGEND_Y := STATS_Y + 5 * LINE_STEP
@@ -194,7 +197,7 @@ func _run(config: Dictionary) -> int:
 					if key == MenuScreen.KEY_ENTER_CODE or key == MenuScreen.KEY_SPACE_CODE or key == MenuScreen.KEY_ESC_CODE:
 						waiting = false
 				CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-				wnd.set_clip(8, 0x138, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
+				wnd.set_clip(PANEL_LEFT, PANEL_RIGHT, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
 				wnd.clear(CarMenu.FACE)
 				wnd.reset_clip()
 				await _enter_hiscore(wnd, config, new_time, outcome)
@@ -282,7 +285,7 @@ func _run(config: Dictionary) -> int:
 func _draw_legend(wnd: Bitmap8) -> void:
 	if _free_y > LEGEND_Y:
 		return
-	wnd.fill(8, LEGEND_Y, 0x130, _fontn.height(), CarMenu.FACE)  # as the buttons' row
+	wnd.fill(PANEL_LEFT, LEGEND_Y, PANEL_RIGHT - PANEL_LEFT, _fontn.height(), CarMenu.FACE)
 	if _board.shows_plugin_rows():
 		_board.draw_legend(wnd, _fontn, LEGEND_Y)
 
@@ -492,6 +495,7 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		e.encode_u16(HighScores.TIME, time)
 		_own.insert(time, e)
 		_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+		_draw_legend(wnd)
 		await screen.blit_to_video(wnd, -1)
 		var fields := [0, 0]
 		await Dialog.show(screen, 3, false, _t("inh"), -1, -1, Dialog.BORDER_COLOUR, fields)
