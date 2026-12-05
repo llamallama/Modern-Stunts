@@ -231,7 +231,7 @@ class _Line:
 						for i in range(cursor, max_len):
 							b[i] = b[i + 1]
 						b[max_len - 1] = 0x20
-						_draw()
+						_refresh()
 						_cursor()
 				0x08:
 					_backspace()
@@ -252,7 +252,8 @@ class _Line:
 						b[cursor] = key
 						if max_len > cursor:
 							cursor += 1
-						_draw()
+						stepped = false
+						_refresh()
 						_cursor()
 			first = false
 		return 0

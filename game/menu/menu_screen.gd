@@ -82,7 +82,7 @@ var _mousebut_code := 0
 var _keys: Array[int] = []
 ## Per entry of _keys: true for a keyboard key, false for a device's press.
 var _typed: Array[bool] = []
-## The last key read came from the keyboard, not a device's action press.
+## The last key read came from the keyboard or mouse, not an action press.
 var last_key_typed := true
 
 ## The frame clock in microseconds (process time: --fixed-fps keeps timing).
@@ -401,6 +401,7 @@ func input_checking(delta: int) -> int:
 			kbjoyflags |= 0x10
 	if si == 0 and _mousebut_code != 0:
 		si = _mousebut_code
+		last_key_typed = true
 		_mousebut_code = 0
 	return si
 

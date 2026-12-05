@@ -50,7 +50,7 @@ The groups, in the order of the Controls pages: `race`, `camera`, `replay`, `men
 | `menu_accept` | menu | Enter | `Enter`, `Kp Enter` |  | 0xD |
 | `menu_select` | menu | Space | `Space` |  | 0x20 |
 | `menu_back` | menu | Esc | `Escape` |  | 0x1B |
-| `menu_next_field` | menu | Tab | `Tab` |  | 0x9 |
+| `menu_next_field` | menu | Next field |  |  | 0x9 |
 | `menu_home` | menu | Home | `Home` |  | 0x4700 |
 | `menu_end` | menu | End | `End` |  | 0x4F00 |
 | `editor_up` | editor | Cursor up | `Up` |  | 0x4800 |

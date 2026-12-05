@@ -51,7 +51,7 @@ const ACTIONS := {
 	"menu_accept": {"group": "menu", "label": "Enter", "keys": ["Enter", "Kp Enter"], "code": 0x0D},
 	"menu_select": {"group": "menu", "label": "Space", "keys": ["Space"], "code": 0x20},
 	"menu_back": {"group": "menu", "label": "Esc", "keys": ["Escape"], "code": 0x1B},
-	"menu_next_field": {"group": "menu", "label": "Tab", "keys": ["Tab"], "code": 0x09},
+	"menu_next_field": {"group": "menu", "label": "Next field", "keys": [], "code": 0x09},
 	"menu_home": {"group": "menu", "label": "Home", "keys": ["Home"], "code": 0x4700},
 	"menu_end": {"group": "menu", "label": "End", "keys": ["End"], "code": 0x4F00},
 	"editor_up": {"group": "editor", "label": "Cursor up", "keys": ["Up"], "code": 0x4800},
