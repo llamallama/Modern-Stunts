@@ -2,12 +2,15 @@ class_name ReadLine
 extends RefCounted
 ## call_read_line (seg008.asm) with read_line (seg032.asm), flags 2: a text
 ## field; read_line's time-out and idle callback are not ported. Not in the
-## original: after a controller press, up and down step the letter at the cursor.
+## original: after a controller press, up and down step the letter at the cursor,
+## which shows as a block, and past the text the last letter shows faint.
 
 # set_add_value(4) on the 20 Hz counter, which counts 5 hundredths a step
 const BLINK_TICKS := 4 * 5
 # A design choice: names first, then the rest of what read_line accepts
 const LETTERS := " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`"
+# A design choice: dark grey for the faint letter
+const FAINT_COLOUR := 8
 
 
 ## Returns [key, text].
@@ -38,6 +41,9 @@ class _Line:
 	var cursor := 0  # word_42A22
 	var cursor_rows := 1  # word_42A16
 	var shown := true  # word_42A1C
+	var insert := false
+	## The last press came from a controller (read at each frame).
+	var controller := false
 
 	func _init(s: MenuScreen, text: String, length: int, px: int, py: int, f: int, k: int) -> void:
 		screen = s
@@ -71,7 +77,9 @@ class _Line:
 			return
 		cursor = mini(cursor, strlen())
 		var font := screen.font
-		var w := font.text_width(char(b[cursor])) if b[cursor] != 0 else font.text_width(" ")
+		var ghost := _ghost()
+		var under := ghost if ghost != "" else char(b[cursor]) if b[cursor] != 0 else " "
+		var w := font.text_width(under)
 		var cx := font.text_width(_text(cursor)) + x
 		var cy := font.height() + y - cursor_rows
 		screen.video.xor_fill(cx, cy, w, cursor_rows, fg)
@@ -89,29 +97,64 @@ class _Line:
 			var w := font.text_width(shown_text)
 			if max_width - w > 0:
 				screen.video.fill(w + x, y, max_width - w, font.height(), bg)
+		var ghost := _ghost()
+		if ghost != "":
+			screen.video.text(font, ghost, font.text_width(_text(cursor)) + x, y, FAINT_COLOUR)
+
+	## With a controller, past the end of the text: the last letter, else "A"
+	## (what up gives in an empty field).
+	func _ghost() -> String:
+		if not controller or cursor >= max_len or cursor < _text_end():
+			return ""
+		var last := _text_end() - 1
+		return char(b[last]) if last >= 0 else "A"
+
+	## One past the last letter that is not a space.
+	func _text_end() -> int:
+		var end := strlen()
+		while end > 0 and b[end - 1] == 0x20:
+			end -= 1
+		return end
+
+	## The cursor a block with a controller or in insert mode, else a line.
+	func _sync_controller() -> void:
+		var now := screen.input.last_press_from_controller
+		if now == controller:
+			return
+		_cursor()
+		controller = now
+		cursor_rows = 8 if insert or controller else 1
+		_draw()
+		_cursor()
 
 	## The letter at the cursor moved `step` places in LETTERS.
 	func _step_letter(step: int) -> void:
 		if cursor >= max_len:
 			return
 		_cursor()
+		# past the text, from the last letter (the faint one) or the space
+		var from := char(b[cursor])
+		if cursor >= _text_end() and _text_end() > 0:
+			from = char(b[_text_end() - 1])
 		if b[cursor] == 0:
 			b[cursor + 1] = 0
-		var at := maxi(LETTERS.find(char(b[cursor])), 0)
+		var at := maxi(LETTERS.find(from), 0)
 		b[cursor] = LETTERS.unicode_at(posmod(at + step, LETTERS.length()))
 		_draw()
 		_cursor()
 
 	func loop() -> int:
+		controller = screen.input.last_press_from_controller
+		cursor_rows = 8 if controller else 1
 		_draw()
 		shown = true
 		_cursor()
-		var insert := false
 		var first := true
 		var blink := 0
 		screen.timer_get_delta()
 		while true:
 			await screen.frame()
+			_sync_controller()
 			var key := screen.read_key()
 			if key == 0:
 				blink += screen.timer_get_delta()
@@ -123,9 +166,9 @@ class _Line:
 					shown = not was
 				continue
 			match key:
-				MenuScreen.KEY_UP_CODE when screen.input.last_press_from_controller:
+				MenuScreen.KEY_UP_CODE when controller:
 					_step_letter(1)
-				MenuScreen.KEY_DOWN_CODE when screen.input.last_press_from_controller:
+				MenuScreen.KEY_DOWN_CODE when controller:
 					_step_letter(-1)
 				MenuScreen.KEY_ENTER_CODE, MenuScreen.KEY_ESC_CODE, MenuScreen.KEY_UP_CODE, MenuScreen.KEY_DOWN_CODE, 0x09:
 					_cursor()
@@ -134,24 +177,28 @@ class _Line:
 					_cursor()
 					if max_len > cursor:
 						cursor += 1
+					_draw()  # the faint letter moves with the cursor
 					_cursor()
 				MenuScreen.KEY_LEFT_CODE:
 					_cursor()
 					if cursor != 0:
 						cursor -= 1
+					_draw()
 					_cursor()
 				MenuScreen.KEY_HOME_CODE:
 					_cursor()
 					cursor = 0
+					_draw()
 					_cursor()
 				MenuScreen.KEY_END_CODE:
 					_cursor()
 					cursor = strlen()
+					_draw()
 					_cursor()
 				MenuScreen.KEY_INSERT_CODE:
 					_cursor()
 					insert = not insert
-					cursor_rows = 8 if insert else 1
+					cursor_rows = 8 if insert or controller else 1
 					_cursor()
 				MenuScreen.KEY_DELETE_CODE:
 					if max_len > cursor and b[cursor] != 0:
