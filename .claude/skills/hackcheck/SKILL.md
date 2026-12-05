@@ -37,8 +37,9 @@ the code that it rests on, and mark it confirmed, not confirmed, or already
 on main. Drop advice that does not hold. Report the rest with those marks.
 The review only reports. Fix nothing unless the user asks.
 
-Run two rounds at most. The first round reviews the whole diff. After the
-user's fixes, a second round reviews only the lines that the fixes changed.
+Run two rounds at most. The first round reviews the whole diff. When the
+user asks for fixes, make them, then start the second round at once without
+waiting to be asked. It reviews only the lines that the fixes changed.
 Stop when a round finds no must-fix item. Advice alone never starts another
 round.
 
