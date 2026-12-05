@@ -3,9 +3,9 @@ extends RefCounted
 ## Not in the original: a track's .HIG and .HIX merged into one table, the
 ## COUNT fastest rows; with no .HIX times it is the .HIG's table.
 
-## A plugin race's row, in the grass's dark green; a design choice.
-const PLUGIN_COLOUR: int = MaterialColors.PALETTE_INDEX[MaterialColors.GROUND]
-const LEGEND := "Green: raced with plugins"
+## A plugin race's row, in the menus' pink; a design choice.
+const PLUGIN_COLOUR := Menus.FRAME_COLOUR_A
+const LEGEND := "Pink: raced with plugins"
 
 var plain := HighScores.new()
 var plugin := HighScores.new()

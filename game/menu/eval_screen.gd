@@ -269,7 +269,7 @@ func _run(config: Dictionary) -> int:
 	return 2
 
 
-## The high score table, and under the statistics the legend if a row is green
+## The high score table, and under the statistics the legend if a row is pink
 ## and it fits.
 func _draw_table(wnd: Bitmap8, config: Dictionary) -> void:
 	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
