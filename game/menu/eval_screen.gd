@@ -144,6 +144,8 @@ func _run(config: Dictionary) -> int:
 			on_disk = on_disk_track(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
 		table = 0xFF
+	if not bool(shown["table"]):
+		table = 0xFF  # not in the original: a hidden table takes no new time
 	var with_plugins := _plugin_race(view)
 	if table != 0xFF:
 		_board.load(screen.data_dir, str(config["track_dir"]), str(config["track"]))
