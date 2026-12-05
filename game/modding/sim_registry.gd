@@ -302,7 +302,8 @@ func active() -> bool:
 	return changes_race() or (host != null and host.joined("sim_event"))
 
 
-## Not sim_event, which only notifies. EvalScreen enters no high score then.
+## Not sim_event, which only notifies. With a change, EvalScreen saves the
+## time in the .HIX.
 func changes_race() -> bool:
 	if routines_changed() or not entity_kinds.is_empty() or not attachment_kinds.is_empty() or not states.is_empty() or drives_opponent():
 		return true

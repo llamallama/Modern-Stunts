@@ -216,9 +216,9 @@ Both kinds change races:
 - They switch on and off only outside a race. During a race, the Plugins page greys them with
   "switches only outside a race".
 
-A race plugin's races never enter the high score tables. Once a `race_input` filter changes the
-input, races stay out of the tables until every plugin that joined `race_input` is switched
-off.
+A race plugin's times go in the track's `.HIX`, never its `.HIG`. The high score table shows the
+seven fastest times from both files, with `.HIX` times in pink. Once a `race_input` filter changes
+the input, race times go in the `.HIX` until every plugin that joined `race_input` is switched off.
 
 A replay can name race or track plugins other than the ones running. When each plugin that the
 replay names is there at its recorded version, the game offers to switch the plugins. It saves the switch in
@@ -249,7 +249,7 @@ When a race or track plugin fails during a race, these rules apply:
 
 - Its race code keeps running until the race ends.
 - From the failure on, its actions read as not held and its tick values read 0.
-- It still counts as a race plugin, so its races get no high scores.
+- It still counts as a race plugin, so its times go in the `.HIX`.
 - Replays record its version with " failed" after it.
 
 ## Unavailable on this device

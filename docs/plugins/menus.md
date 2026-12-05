@@ -297,7 +297,7 @@ func _evaluation(shown: Dictionary, about: Dictionary) -> Dictionary:
 | `lines` | `[[y, text], ...]`. Each line is drawn outlined and centred at row y, in place of the original's statistics. It is empty for the original's. |
 | `outcome` | 0 when the player won, 1 when the opponent won, 2 for neither. The game reads it only when `lines` has lines. |
 | `driver` | False hides the opponent's animation and words. |
-| `table` | False hides the high score table. |
+| `table` | False hides the high score table, and the race saves no time. |
 
 A key left out of the result keeps its value.
 

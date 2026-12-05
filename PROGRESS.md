@@ -107,7 +107,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Replays with sim or track plugins get an .RPX sidecar; a replay that needs other plugins offers to switch them, or is refused
   - Track pieces: stand-ins in the .TRK and a .TRX sidecar, so DOS Stunts still opens the track; their own physics, models, and editor pages
   - A track whose .TRX cannot be met is refused with a dialog
-  - No .HIG entry while any sim plugin is on or on a track with plugin pieces
+  - Times raced with sim plugins or plugin pieces go in their own file and show in pink in the high score table
   - Analog controls plugin (sim plugin): the stick steers and the triggers press accelerator and brake part way, each with its own switch
   - Boost plugin (sim plugin): stunts fill a meter; boosting widens and shakes the view, blurs its edges, pegs the needle, and rumbles
   - Split screen plugin (sim plugin): race a friend side by side, each with a car, camera, dashboard, keys, and controller

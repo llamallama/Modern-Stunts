@@ -18,8 +18,8 @@ No call takes the plugin's own id. No call takes or returns a file path. Calls t
 instead. The entry object records everything that the plugin makes through it. So the player can
 switch the plugin off while the game runs, and only its data folder and its saved settings stay.
 
-With no plugin on, the game is the original. No hook runs, races run no plugin code, and replays and
-high scores are the original's.
+With no plugin on, the game is the original. No hook runs, and races run no plugin code. Replays and
+`.HIG` high score files are the original's.
 
 ## Pages in this guide
 

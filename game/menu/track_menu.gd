@@ -48,12 +48,16 @@ func run(config: Dictionary, entry := 0) -> void:
 		preview.draw(wnd, track, screen.data_dir)
 		var title := "'" + str(config["track"]) + "'"
 		Menus.draw_shadowed(wnd, screen.font, title, Dialog.centre_x(screen.font, title), 6, Dialog.DIALOG_FNT_COLOUR, 0)
-		var best := _best_entry(config)
-		if not best.is_empty() and fontn != null:
+		var board := ScoreBoard.new()
+		board.load(screen.data_dir, str(config["track_dir"]), str(config["track"]))
+		var best: Array = board.rows()[0]
+		var table: HighScores = best[0]
+		if table.row_time(best[1]) != 0xFFFF and fontn != null:
 			var fastest := Menus.text(menus.main_res, "hs0")
 			Menus.draw_shadowed(wnd, screen.font, fastest, Dialog.centre_x(screen.font, fastest), 0x12, Dialog.DIALOG_FNT_COLOUR, 0)
+			var cols := table.columns(best[1])
 			for i in 4:
-				wnd.text(fontn, best[i], HighScores.COLUMNS[i], 0x1E, 0)
+				wnd.text(fontn, cols[i], HighScores.COLUMNS[i], 0x1E, board.colour(table, best[1]))
 		for i in 3:
 			CarMenu.draw_button(wnd, screen.font, Menus.text(tedit, BUTTON_TEXTS[i]) if tedit != null else "", BUTTON_LEFT[i], 0xAC, 0x5E, 0x18, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
 		_blink.reset()
@@ -125,18 +129,6 @@ func _edit(config: Dictionary) -> void:
 	menus.waitflag = 0x82
 	if menus.screens.has("track_editor"):
 		await menus.open("track_editor", config)
-
-
-## highscore_write_a(0) and print_highscore_entry(0): the best entry's four
-## columns, or [] when the .HIG is missing or has no time.
-func _best_entry(config: Dictionary) -> PackedStringArray:
-	var path := FileSelect.file_path(screen.data_dir, str(config["track_dir"]), str(config["track"]), ".hig")
-	if path == "":
-		return PackedStringArray()
-	var scores := HighScores.new()
-	if not scores.load(path) or scores.time_of(0) == 0xFFFF:
-		return PackedStringArray()
-	return scores.columns(0)
 
 
 ## mouse_timer_sprite_unk on the track menu's buttons.

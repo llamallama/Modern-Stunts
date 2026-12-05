@@ -15,6 +15,16 @@ const REPEAT_3 := [2, 0, 1]
 const REPEAT_4 := [1, 0, 3, 2]
 const BEVEL_DARK := 8  # word_407D2
 const FRAME_TICKS := 0x1E
+## The statistics' first row, and the rows between lines.
+const STATS_Y := 0x6B
+const LINE_STEP := 10
+## The x span sprite_set_1_size clears under the buttons; the legend's row
+## clear uses it too.
+const PANEL_LEFT := 8
+const PANEL_RIGHT := 0x138
+## Not in the original: the plugin times legend, on the statistics' sixth
+## row; a design choice.
+const LEGEND_Y := STATS_Y + 5 * LINE_STEP
 
 ## Characters scanned and measured by the last wrap_words, which the
 ## broken-file tests compare.
@@ -34,7 +44,12 @@ var _shown := 0  # var_6C
 var _anim_time := FRAME_TICKS  # var_42
 var _pic_x := 0  # var_8C
 var _pic_y := 0  # var_90
-var _hs := HighScores.new()
+var _board := ScoreBoard.new()
+## The file a new entry goes in: the board's .HIG, or for a plugin race
+## its .HIX.
+var _own: HighScores
+## The row under the statistics; the legend shows when it is at most LEGEND_Y.
+var _free_y := 0
 
 
 func _init(owner: Menus) -> void:
@@ -71,12 +86,13 @@ func _run(config: Dictionary) -> int:
 	# the statistics, or the evaluation filter's lines (not in the original)
 	var shown := _evaluation(view, stats, fps, opponent)
 	var outcome := 2  # var_18: 0 the player won, 1 the opponent, 2 neither
+	_free_y = STATS_Y
 	if not (shown["lines"] as Array).is_empty():
 		outcome = clampi(int(shown["outcome"]), 0, 2)
 		for line: Variant in shown["lines"]:
-			_line(wnd, str(line[1]), int(line[0]))
+			_free_y = maxi(_free_y, _line(wnd, str(line[1]), int(line[0])))
 	else:
-		var y := 0x6B
+		var y := STATS_Y
 		# loc_13281: a continued race says so
 		var continued: bool = total != 0 and view.race.state.continued
 		for row in time_texts(_t, fps, total, penalty, _t("con") if continued else ""):
@@ -89,6 +105,7 @@ func _run(config: Dictionary) -> int:
 			y = _line(wnd, text, y)
 		for row in stat_texts(_t, p_end, stats):
 			y = _line(wnd, row, y)
+		_free_y = y
 	if outcome == 0:
 		menus.file_load_audiores("skidvict", "skidms", "VICT")
 	else:
@@ -127,24 +144,21 @@ func _run(config: Dictionary) -> int:
 			on_disk = on_disk_track(trk)
 	if on_disk.size() < 0x385 or view == null or not _same_track(on_disk, view.track):
 		table = 0xFF
-	# not in the original: a race with a sim plugin on never enters a .HIG table
-	if menus.game != null and menus.game.plugins != null and menus.game.plugins.any_sim_plugin_on():
-		table = 0xFF
-	if view != null and view.race != null and view.race.plugins != null and view.race.plugins.registry.changes_race():
-		table = 0xFF  # a registration no plugin owns (owner "") still changed this race
-	if view != null and view.piece_map != null:
-		table = 0xFF  # a track with plugin pieces (TrackRegistry)
+	if not bool(shown["table"]):
+		table = 0xFF  # not in the original: a hidden table takes no new time
+	var with_plugins := _plugin_race(view)
 	if table != 0xFF:
-		var hig := HighScores.file_for(screen.data_dir, str(config["track_dir"]), str(config["track"]))
-		if not _hs.load(hig) and not _hs.write_empty(hig):
+		_board.load(screen.data_dir, str(config["track_dir"]), str(config["track"]))
+		if not with_plugins and not _board.ensure_plain_file():
 			table = 0xFF
+	_own = _board.plugin if with_plugins else _board.plain
 	var new_time := 0  # var_88
 	# loc_139E1's test byte_43966, 6: no entry after a replay from here or a
 	# continued race
 	var replayed: bool = view != null and view.race != null and (view.race.state.eval_replay or view.race.state.continued)
 	if table == 0 and total != 0 and not replayed:
 		new_time = total
-		if _hs.time_of(6) > total:
+		if _board.last_time() > total:
 			table = 1
 	_frame = 0
 	_anim_time = FRAME_TICKS
@@ -156,7 +170,7 @@ func _run(config: Dictionary) -> int:
 		var selected := 1
 		if with_opponent != 0 and table == 2:
 			table = 0
-			_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+			_draw_table(wnd, config)
 			showing_table = true
 		elif with_opponent != 0:
 			_draw_opponent(wnd, outcome, letter)
@@ -184,7 +198,7 @@ func _run(config: Dictionary) -> int:
 					if key == MenuScreen.KEY_ENTER_CODE or key == MenuScreen.KEY_SPACE_CODE or key == MenuScreen.KEY_ESC_CODE:
 						waiting = false
 				CarMenu.draw_button(wnd, null, "", 0, 0, 0x140, 0x64, CarMenu.LIGHT, CarMenu.DARK, CarMenu.FACE, 0)
-				wnd.set_clip(8, 0x138, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
+				wnd.set_clip(PANEL_LEFT, PANEL_RIGHT, BUTTONS_Y1[0], BUTTONS_Y2[0] + 1)
 				wnd.clear(CarMenu.FACE)
 				wnd.reset_clip()
 				await _enter_hiscore(wnd, config, new_time, outcome)
@@ -201,7 +215,7 @@ func _run(config: Dictionary) -> int:
 				var na := _t("hna")
 				Menus.draw_outlined(wnd, _font, na, Dialog.centre_x(_font, na), 0x32, Dialog.DIALOG_FNT_COLOUR, 0)
 			elif bool(shown["table"]):
-				_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+				_draw_table(wnd, config)
 		# loc_13FDA: the buttons
 		var drawn := 1
 		_blink.reset()
@@ -267,10 +281,36 @@ func _run(config: Dictionary) -> int:
 	return 2
 
 
-## A line of the statistics: outlined, centred, 10 rows down for the next.
+## The high score table, with the legend under the statistics.
+func _draw_table(wnd: Bitmap8, config: Dictionary) -> void:
+	_board.draw(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	_draw_legend(wnd, true)
+
+
+## The legend's row under the statistics, when free: cleared, then the
+## legend drawn if the table is up with a pink row.
+func _draw_legend(wnd: Bitmap8, table_up: bool) -> void:
+	if _free_y > LEGEND_Y:
+		return
+	wnd.fill(PANEL_LEFT, LEGEND_Y, PANEL_RIGHT - PANEL_LEFT, _fontn.height(), CarMenu.FACE)
+	if table_up and _board.shows_plugin_rows():
+		_board.draw_legend(wnd, _fontn, LEGEND_Y)
+
+
+## A line of the statistics: outlined, centred, LINE_STEP down for the next.
 func _line(wnd: Bitmap8, text: String, y: int) -> int:
 	Menus.draw_outlined(wnd, _font, text, Dialog.centre_x(_font, text), y, Dialog.DIALOG_FNT_COLOUR, 0)
-	return y + 10
+	return y + LINE_STEP
+
+
+## Not in the original: whether a plugin changed the race, so that its time
+## goes in the .HIX.
+func _plugin_race(view: TrackView) -> bool:
+	if menus.game != null and menus.game.plugins != null and menus.game.plugins.any_sim_plugin_on():
+		return true
+	if view != null and view.race != null and view.race.plugins != null and view.race.plugins.registry.changes_race():
+		return true  # a registration no plugin owns (owner "") still changed this race
+	return view != null and view.piece_map != null  # plugin pieces (TrackRegistry)
 
 
 ## The plugins' evaluation filter's `shown` (docs/plugins/menus.md); without
@@ -356,6 +396,7 @@ func _pick_texts(outcome: int, total: int) -> void:
 
 ## The opponent framed at the right of the upper panel, its words at the left.
 func _draw_opponent(wnd: Bitmap8, outcome: int, letter: String) -> void:
+	_draw_legend(wnd, false)
 	var first := StuntsSprite.parse(_pictures.chunks["op01"])
 	_pic_x = 0x138 - first.width
 	_pic_y = (0x63 - first.height) >> 1
@@ -441,12 +482,12 @@ func _animate(delta: int) -> void:
 
 
 ## enter_hiscore: when `time` beats the table's last, the new entry shown in
-## place, "inh" asks for the name (read_line, 16 characters), the .HIG written.
+## place, "inh" asks for the name (read_line, 16 characters), its file written.
 func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -> void:
 	var view: TrackView = menus.race_view
 	if view != null and view.race != null and view.race.state.fps == 10:
 		time <<= 1  # the table keeps 20ths of a second
-	if _hs.time_of(6) > time:
+	if _board.last_time() > time:
 		var e := PackedByteArray()
 		e.resize(HighScores.ENTRY_SIZE)
 		_put(e, 0x11, _car_name(str(config["car"]), "gnam"))
@@ -460,8 +501,8 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		else:
 			_put(e, 0x2A, " ")
 		e.encode_u16(HighScores.TIME, time)
-		_hs.insert(time, e)
-		_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+		_own.insert(time, e)
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
 		var fields := [0, 0]
 		await Dialog.show(screen, 3, false, _t("inh"), -1, -1, Dialog.BORDER_COLOUR, fields)
@@ -469,12 +510,12 @@ func _enter_hiscore(wnd: Bitmap8, config: Dictionary, time: int, outcome: int) -
 		var typed := await ReadLine.run(screen, menus.last_name, 0x10, fields[0], fields[1], Dialog.DIALOG_FNT_COLOUR, Dialog.BACK_COLOUR, false)
 		menus.last_name = typed[1]
 		_put(e, 0, menus.last_name)
-		_hs.entries[6] = e
-		_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+		_own.entries[6] = e
+		_draw_table(wnd, config)
 		await screen.blit_to_video(wnd, -1)
-		if not _hs.write():
+		if not _own.write():
 			push_warning("The high scores file could not be written")
-	_hs.draw_table(wnd, _font, _fontn, menus.main_res, str(config["track"]))
+	_draw_table(wnd, config)
 
 
 ## A car's resource text (gnam: its full name, gsna: its short one).
