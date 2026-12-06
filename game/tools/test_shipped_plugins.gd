@@ -374,7 +374,8 @@ func _check_lost_rules() -> void:
 	await _host.switch(info, false)
 
 
-## Boost pays a bounce as one jump once it settles, and a fall pays nothing.
+## Boost pays a bounce as one jump once it settles, a long drop pays, and a
+## short one does not.
 ## A respawn takes back the fills after its point.
 func _check_boost_once() -> void:
 	var boost: GDScript = load("res://plugins/boost/main.gd")
@@ -400,7 +401,12 @@ func _check_boost_once() -> void:
 	hop.call(fall, 30, -4)
 	for t in 15:
 		boost.call("_jump_tick", fall, car_state, 1)
-	_expect(fall.get("meter") == 0, "boost: a fall pays nothing (meter %d)" % fall.get("meter"))
+	_expect(fall.get("meter") == 30 * 15 / 4 + 75, "boost: a long drop pays (meter %d)" % fall.get("meter"))
+	var step: Object = state_class.new()
+	hop.call(step, 10, -4)
+	for t in 15:
+		boost.call("_jump_tick", step, car_state, 1)
+	_expect(step.get("meter") == 0, "boost: a short drop pays nothing (meter %d)" % step.get("meter"))
 	var back: Object = state_class.new()
 	back.set("meter", 350)
 	back.set("entered", {Vector2i(0, 3): 1, Vector2i(0, 9): 2, Vector2i(0, 5): 3})

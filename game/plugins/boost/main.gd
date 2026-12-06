@@ -12,14 +12,12 @@ const SECOND := 200
 const REWARDS := {"Low": 50, "Normal": 100, "High": 150, "Huge": 200}
 ## Payouts at 100 %.
 const FLIP_FILL := 150
-## Meter for every 4 units in the air.
+## Meter for every 4 units in the air, and the units a hop or drop needs.
 const AIR_FILL := 15
 const BIG_AIR := 15
 ## Units on the ground, uncrashed, before a jump or flip pays.
 const CLEAN := 10
 const CLEAN_FILL := 75
-## World units a hop must climb above its take-off to be a jump, not a fall.
-const RISE := 16
 ## Flip pieces: loops, corkscrews, pipes and half pipes.
 const FLIP_KINDS := ["loop", "lco0", "rco0", "pipe", "pip2", "spip", "hpip", "vcor"]
 const NO_PIECE := Vector2i(-1, -1)
@@ -81,10 +79,8 @@ class BoostState:
 	extends RefCounted
 	var meter := 0
 	var boosting := false
-	## This hop's units in the air, its take-off and highest body height.
+	## This hop's units in the air.
 	var air := 0
-	var takeoff_y := 0
-	var peak_y := 0
 	## The jump's air over all its hops, whether a hop was big air, and its
 	## units on the ground since the last touchdown. -1 means no jump.
 	var jump_air := 0
@@ -209,18 +205,13 @@ func _car_tick(sim: SimApi, car: SimCar, s: BoostState) -> void:
 
 
 ## Hops are one jump until the car has CLEAN units on the ground. The jump
-## pays once if one hop was big air that climbed RISE above its take-off.
+## pays once if one hop or drop was big air.
 static func _jump_tick(s: BoostState, car: SimCar, unit: int) -> void:
-	var y := floori(car.body.y) >> 6
 	if not car.on_ground:
-		if s.air == 0:
-			s.takeoff_y = y
-			s.peak_y = y
 		s.air += unit
 		s.jump_air += unit
-		s.peak_y = maxi(s.peak_y, y)
 	elif s.air > 0:
-		if s.air >= BIG_AIR and s.peak_y - s.takeoff_y >= RISE:
+		if s.air >= BIG_AIR:
 			s.big = true
 		s.air = 0
 		s.settled = 0
