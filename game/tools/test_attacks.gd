@@ -25,6 +25,7 @@ func _init() -> void:
 	_endless_song_cases()
 	_twin_song_cases()
 	_idle_fade_cases()
+	await _stopped_clock_cases()
 	_silenced_chip_cases()
 	_refusal_cases()
 	_sidecar_and_size_cases()
@@ -1305,6 +1306,47 @@ func _idle_fade_cases() -> void:
 			frames += 1
 		_check(g, "%s the fade ends by the frame clock (%d frames)" % [kind, frames], frames > 0 and frames < 600)
 		_check(g, "%s the driver still runs" % kind, not sound._m.stopped())
+
+
+## A stopped driver freezes the race clock's counter: the race must step by
+## frame time (-1) even while the audio stream is still pulled.
+func _stopped_clock_cases() -> void:
+	var g := "sound7"
+	var data := OS.get_environment("STUNTS_DIR")
+	var dir := _root.path_join("sound7")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name in ["AD15.DRV", "ADENG1.VCE", "GEENG.SFX", "ADSKIDMS.VCE"]:
+		_put_bytes(dir.path_join(name), FileAccess.get_file_as_bytes(data.path_join(name)))
+	var whole := FileAccess.get_file_as_bytes(data.path_join("SKIDVICT.KMS"))
+	_put_bytes(dir.path_join("SKIDVICT.KMS"), whole.slice(0, 2344))
+	var kinds: Array[String] = [Sound.GD]
+	if ClassDB.class_exists("NativeSound"):
+		kinds.append(Sound.NATIVE)
+	for kind in kinds:
+		var sound := Sound.new(dir, kind)
+		_start_engine(sound)
+		sound.play_song("skidvict", "skidms", "VICT")
+		for tick in 20:
+			sound.render(500)
+		_check(g, "%s the cut song stopped the driver" % kind, sound.ok and sound._m.stopped())
+		sound._racing = true
+		sound._race_ref = Race.new(null, CarData.load_car(data, "COUN"))
+		var player: AudioStreamPlayer = null
+		if kind == Sound.NATIVE:
+			player = AudioStreamPlayer.new()
+			player.stream = sound.stream()
+			await process_frame  # the tree is not running inside _init
+			root.add_child(player)
+			player.play()
+			var waited := 0
+			while not sound._m.is_pulled() and waited < 600:
+				await process_frame
+				waited += 1
+			_check(g, "%s the stopped driver's stream is pulled" % kind, sound._m.is_pulled())
+		_check(g, "%s a stopped driver gives no race clock" % kind, sound.tick_clock() == -1)
+		if player != null:
+			player.stop()
+			player.free()
 
 
 ## begin_race's engine setup, without a race.
