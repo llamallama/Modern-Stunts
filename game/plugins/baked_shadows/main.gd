@@ -93,16 +93,20 @@ func _draw(frame: Dictionary) -> void:
 
 
 ## Adds or takes out the track's shadows on the view of `frame` as the
-## scenery option says; false when the view refused them or one set.
+## scenery option says; false when the view refused them. A set the view
+## refuses to take out is not this plugin's there, so the rig stays.
 func _match_scenery(frame: Dictionary) -> bool:
 	var seat: int = frame["seat"]
 	var scenery: bool = settings.value("scenery")
 	if scenery == _has_decals[seat]:
 		return true
-	var matched: bool = _add_decals(frame) if scenery else _remove_sets(frame, _bake.sets.keys())
-	if matched:
-		_has_decals[seat] = scenery
-	return matched
+	if scenery:
+		_has_decals[seat] = _add_decals(frame)
+		return _has_decals[seat]
+	if not _remove_sets(frame, _bake.sets.keys()):
+		log_warning("the view refused to take out a decal set")
+	_has_decals[seat] = false
+	return true
 
 
 ## Takes decal sets `set_ids` out of the view of `frame`; false when the
