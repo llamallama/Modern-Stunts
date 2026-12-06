@@ -22,14 +22,16 @@ var _menu_root: Node
 var _bake: RefCounted
 var _baked_from: Array = []
 var _near: RefCounted
-## Whether this plugin holds the shading stage.
+## Whether this plugin holds the shading stage, and has every global the
+## stage declares.
 var _staged := false
+var _globals_added := false
 ## Per seat: the rig of that race view, the view's plugin root, whether it
 ## holds the decal sets, and the frame's track_changes and animated_paint
 ## when they were shown.
 var _rigs: Array = [null, null]
 var _roots: Array = [null, null]
-var _decals: Array = [false, false]
+var _has_decals: Array = [false, false]
 var _track_changes: Array = [-1, -1]
 var _paints: Array = [-1, -1]
 var _table := ImageTexture.new()
@@ -47,7 +49,9 @@ func _plugin_loaded() -> void:
 	_bake_script = files.load_script("bake.gd")
 	_near_script = files.load_script("near_casters.gd")
 	_menu_script = files.load_script("menu_shadow.gd")
-	_add_globals()
+	_globals_added = _add_globals()
+	if not _globals_added:
+		log_warning("a shader global was refused: no shadows")
 	_take_stage()
 
 
@@ -71,7 +75,7 @@ func _draw(frame: Dictionary) -> void:
 			if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 				_build_table(frame["palette"])
 			_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
-			_decals[seat] = false
+			_has_decals[seat] = false
 			if not _rigs[seat].placed:
 				_drop_rig(seat)
 				_roots[seat] = frame["root"]  # refused once: not again in this view
@@ -81,7 +85,7 @@ func _draw(frame: Dictionary) -> void:
 		_drop_rig(seat)
 		_roots[seat] = frame["root"]
 		return
-	if _decals[seat]:
+	if _has_decals[seat]:
 		_show_sets(frame)
 		if seat == 0:
 			_near.update(frame["cars"], frame["signs_standing"], frame["animated_paint"])
@@ -89,18 +93,26 @@ func _draw(frame: Dictionary) -> void:
 
 
 ## Adds or takes out the track's shadows on the view of `frame` as the
-## scenery option says; false when the view refused them.
+## scenery option says; false when the view refused them or one set.
 func _match_scenery(frame: Dictionary) -> bool:
 	var seat: int = frame["seat"]
 	var scenery: bool = settings.value("scenery")
-	if scenery == _decals[seat]:
+	if scenery == _has_decals[seat]:
 		return true
-	_decals[seat] = scenery
-	if scenery:
-		return _add_decals(frame)
-	for set_id: String in _bake.sets:
-		views.remove_track_decals(frame, set_id)
-	return true
+	var matched: bool = _add_decals(frame) if scenery else _remove_sets(frame, _bake.sets.keys())
+	if matched:
+		_has_decals[seat] = scenery
+	return matched
+
+
+## Takes decal sets `set_ids` out of the view of `frame`; false when the
+## view refused one of them.
+func _remove_sets(frame: Dictionary, set_ids: Array) -> bool:
+	var removed := true
+	for set_id: String in set_ids:
+		if not views.remove_track_decals(frame, set_id):
+			removed = false
+	return removed
 
 
 ## The track's shadows on the view of `frame`, baked first for a new track;
@@ -114,9 +126,13 @@ func _add_decals(frame: Dictionary) -> bool:
 	var seat: int = frame["seat"]
 	_track_changes[seat] = -1
 	_paints[seat] = -1
+	var added := []
 	for set_id: String in _bake.sets:
 		if not views.add_track_decals(frame, set_id, _bake.sets[set_id]):
+			if not _remove_sets(frame, added):
+				log_warning("refused decal sets were left in the view")
 			return false
+		added.append(set_id)
 	return true
 
 
@@ -233,6 +249,8 @@ func _setting_changed(key: String, _value: Variant) -> void:
 
 
 func _take_stage() -> void:
+	if not _globals_added:
+		return
 	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
@@ -278,8 +296,10 @@ func _build_table(palette: PackedColorArray) -> void:
 	_table_extras = ShapeMesh.plugin_colors.duplicate()
 
 
-func _add_globals() -> void:
+## False when the views refused one of the globals.
+func _add_globals() -> bool:
 	var empty := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var added := true
 	for global in _globals():
 		var value: Variant = global[2]
 		if global[0] == _stage.TABLE:
@@ -288,7 +308,9 @@ func _add_globals() -> void:
 			value = _palette
 		elif global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D:
 			value = empty
-		views.add_shader_global(global[0], global[1], value)
+		if not views.add_shader_global(global[0], global[1], value):
+			added = false
+	return added
 
 
 ## [name, type, value] of every global uniform the stage declares.

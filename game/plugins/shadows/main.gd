@@ -17,8 +17,10 @@ var _casters: RefCounted
 var _track_map: RefCounted
 ## The frame's track_changes when the signs were last read.
 var _track_changes := 0
-## Whether this plugin holds the shading stage.
+## Whether this plugin holds the shading stage, and has every global the
+## stage declares.
 var _staged := false
+var _globals_added := false
 ## Per seat: the rig of that race view, and the view's plugin root.
 var _rigs: Array = [null, null]
 var _roots: Array = [null, null]
@@ -37,7 +39,9 @@ func _plugin_loaded() -> void:
 	_casters_script = files.load_script("track_casters.gd")
 	_track_map_script = files.load_script("track_map.gd")
 	_menu_script = files.load_script("menu_shadow.gd")
-	_add_globals()
+	_globals_added = _add_globals()
+	if not _globals_added:
+		log_warning("a shader global was refused: no shadows")
 	_take_stage()
 
 
@@ -91,15 +95,17 @@ func _match_scenery(frame: Dictionary) -> bool:
 	return true
 
 
+## Frees the track map and zeroes its size, so track_shadow finds nothing.
 func _drop_casters() -> void:
 	if _track_map != null:
 		_track_map.free_map()
 	_track_map = null
 	_casters = null
+	views.set_shader_global(_stage.TRACK_MAP_SIZE, Vector2.ZERO)
 
 
 ## The track's triangles for this race, handed to the stage's globals; false
-## when the view refused the track map.
+## when the view refused the track map, and the caller then drops them.
 func _build_casters(frame: Dictionary) -> bool:
 	_casters = _casters_script.new(frame["track_drawings"], frame["signs_standing"], _stage.sun_axes(), _stage.ROW)
 	_track_changes = frame["track_changes"]
@@ -110,7 +116,6 @@ func _build_casters(frame: Dictionary) -> bool:
 	}
 	_track_map = _track_map_script.new(_casters, views, frame, _stage)
 	if not _track_map.placed:
-		_drop_casters()
 		return false
 	_track_map.draw(_casters.standing)
 	values[_stage.TRACK_MAP] = _track_map.texture
@@ -155,6 +160,8 @@ func _setting_changed(key: String, _value: Variant) -> void:
 
 
 func _take_stage() -> void:
+	if not _globals_added:
+		return
 	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
@@ -198,8 +205,10 @@ func _build_table(palette: PackedColorArray) -> void:
 	_table_extras = ShapeMesh.plugin_colors.duplicate()
 
 
-func _add_globals() -> void:
+## False when the views refused one of the globals.
+func _add_globals() -> bool:
 	var empty := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var added := true
 	for global in _globals():
 		var value: Variant = global[2]
 		if global[0] == _stage.TABLE:
@@ -208,7 +217,9 @@ func _add_globals() -> void:
 			value = _palette
 		elif global[1] == RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D:
 			value = empty
-		views.add_shader_global(global[0], global[1], value)
+		if not views.add_shader_global(global[0], global[1], value):
+			added = false
+	return added
 
 
 ## [name, type, value] of every global uniform the stage declares.
