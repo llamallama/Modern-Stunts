@@ -235,12 +235,13 @@ func tick(race: Race) -> void:
 
 
 ## frame_callback's word_46468: it counts the tick times that move run_game's
-## elapsed_time2; -1 while no audio output runs the timer or the race is over.
+## elapsed_time2; -1 while no audio output runs the timer, the driver is
+## stopped or the race is over.
 func tick_clock() -> int:
 	if not ok or not _racing or _race_ref.state.race_over:
 		return -1
 	_m.lock()
-	var count: int = _m.r16(_sym("word_46468")) if _m.is_pulled() else -1
+	var count: int = _m.r16(_sym("word_46468")) if _m.is_pulled() and not _m.stopped() else -1
 	_m.unlock()
 	return count
 
