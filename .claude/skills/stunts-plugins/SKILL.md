@@ -11,6 +11,7 @@ put about 1,330 lines of its own behaviour into 31 core scripts.
 
 ## Before you write code
 
+0. Load the `plugin-api-design` skill now, with the Skill tool.
 1. Read the guide page for the area: `docs/plugins/index.md` lists them.
 2. Read the example for the group in `docs/plugin_examples/`. Each folder there
    is one small plugin for one group, plus one for the menus object. The race
