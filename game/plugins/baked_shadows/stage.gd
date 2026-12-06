@@ -99,7 +99,9 @@ static func map_names(seat: int) -> PackedStringArray:
 	return names
 
 
-static func code() -> String:
+## The stage's GLSL; without `scenery` the track casts nothing and no face
+## darkens as it turns from the sun.
+static func code(scenery: bool) -> String:
 	var sun := sun_axes()
 	var names := {
 		"sun": _vec(sun.z), "sun_x": _vec(sun.x), "sun_y": _vec(sun.y), "table": TABLE,
@@ -115,11 +117,11 @@ static func code() -> String:
 	var track := _track_code(names)
 	for seat: int in VIEWS:
 		out.append("#if STAGE_SEAT == %d" % seat)
-		if seat != ViewRegistry.MENU_VIEW:
+		if scenery and seat != ViewRegistry.MENU_VIEW:
 			out.append(track)
-		out.append(_seat_code(seat))
+		out.append(_seat_code(seat, scenery))
 		out.append("#endif")
-	out.append(SHADE_CODE)
+	out.append(SHADE_CODE if scenery else CAST_ONLY_CODE)
 	return "\n".join(out)
 
 
@@ -142,7 +144,7 @@ static func _track_code(names: Dictionary) -> String:
 
 ## The view's maps and the functions that read them; the car menu has no
 ## track.
-static func _seat_code(seat: int) -> String:
+static func _seat_code(seat: int, scenery: bool) -> String:
 	var out := PackedStringArray(["global uniform vec2 %s;" % depth_name(seat)])
 	var tests := PackedStringArray()
 	for map in map_names(seat):
@@ -151,7 +153,7 @@ static func _seat_code(seat: int) -> String:
 		out.append("global uniform vec2 %s_texel;" % map)
 		tests.append("\tif (map_test(%s, %s_from, %s_texel, %s, world, facing) == 1) return true;" % [map, map, map, depth_name(seat)])
 	out.append("vec3 stage_depth(vec3 world) {\n\treturn depth_colour(world, %s);\n}" % depth_name(seat))
-	var last := "false" if seat == ViewRegistry.MENU_VIEW else "track_shadow(world)"
+	var last := "track_shadow(world)" if scenery and seat != ViewRegistry.MENU_VIEW else "false"
 	out.append("bool in_shadow(vec3 world, vec3 facing) {\n%s\n\treturn %s;\n}" % ["\n".join(tests), last])
 	return "\n".join(out)
 
@@ -236,5 +238,13 @@ vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
 	if (light > 0.0 && in_shadow(world, facing))
 		light = 0.0;
 	return lit_colour(colour, light);
+}
+"""
+
+## Only the maps' shadows, on faces towards the sun; every other colour stays.
+const CAST_ONLY_CODE := """
+vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
+	bool sunlit = dot(facing, facing) == 0.0 || dot(facing, TO_SUN) > 0.0;
+	return sunlit && in_shadow(world, facing) ? lit_colour(colour, 0.0) : colour;
 }
 """

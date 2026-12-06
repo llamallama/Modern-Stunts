@@ -166,11 +166,11 @@ C goes through the cameras. F2 picks near, and F3 picks medium. The chase camera
 
 ### Shadows
 
-Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours. Some GPUs store the numbers behind the shadows too coarsely. On those, Shadows switches itself off and leaves the Plugins page.
+Shadows casts hard shadows from a fixed sun onto the track, the cars, and the grass. It also casts them on the car menu's turntable. Shadowed parts take the game's own darker colours. Some GPUs store the numbers behind the shadows too coarsely. On those, Shadows switches itself off and leaves the Plugins page. Switch off its Scenery shadows setting to keep only the shadows of the cars and crash pieces. The scenery then keeps the game's own colours.
 
 ### Baked shadows
 
-The handheld build has Baked shadows for GPUs that can't run Shadows. It casts the same shadows. The first race on a track takes a few seconds longer while it works out that track's shadows. It keeps them for the next race. It is off until you switch it on.
+The handheld build has Baked shadows for GPUs that can't run Shadows. It casts the same shadows. The first race on a track takes a few seconds longer while it works out that track's shadows. It keeps them for the next race. It has the same Scenery shadows setting. With that setting off, the first race on a track takes no longer. It is off until you switch it on.
 
 ### Respawn
 
