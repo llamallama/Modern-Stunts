@@ -48,6 +48,8 @@ var _drive := false
 var _free := false
 ## Seconds not stepped yet.
 var _accum := 0.0
+## The sound's tick_clock when last read; -1 makes the next read start afresh.
+var _clock_seen := -1
 ## Each car's pose the tick before, to interpolate; _prev_body is frame.c's
 ## car_posWorld1 >> 6.
 var _prev_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -546,7 +548,7 @@ func _reset_car(intro := false, sound := true) -> void:
 	if replay == null and not race.state.replaying:
 		race.clear_recording()  # init_game_state(-1)
 	_remember_pose()
-	_accum = 0.0
+	_restart_clock()
 	game_frame = 0
 	race.camera.start_game()
 	if Debug.ENABLED:
@@ -695,18 +697,19 @@ func _process_drive(delta: float) -> void:
 		return
 	var input := _keyboard_input()
 	var tick := 1.0 / race.state.fps
-	_accum += delta
+	var due := _ticks_due(delta, tick)
 	if _recorder.replaying and _recorder.tick >= _recorder.replay_inputs.size():
 		_recorder.replay_end_frames += 1
 		if _recorder.replay_end_frames > 20:  # a moment of the last picture
 			get_tree().quit()
-		_accum = 0.0
-	while _accum >= tick:
+		_restart_clock()
+		due = 0
+	while due > 0:
+		due -= 1
 		var tick_input := input
 		var tick_bits := router.tick_plugin_bits
 		if _recorder.replaying:
 			if _recorder.tick >= _recorder.replay_inputs.size():
-				_accum = 0.0
 				break
 			tick_input = _recorder.replay_inputs[_recorder.tick]
 			tick_bits = _recorder.replay_bits[_recorder.tick]
@@ -715,6 +718,7 @@ func _process_drive(delta: float) -> void:
 					continue
 				if code == "r":
 					_reset_car()
+					due = 0  # this tick runs on the fresh race; the rest wait
 				elif code == "s":
 					race.skip_intro()
 					_after_step()
@@ -733,7 +737,7 @@ func _process_drive(delta: float) -> void:
 			# replay_unk2: the tick's input into the replay buffer, 0 in the intro
 			var r := race.record(0 if intro else tick_input, 0 if intro else tick_bits)
 			if r == 1:
-				_accum = 0.0
+				_restart_clock()
 				if from_menu:
 					# byte_46467: run_game asks "rbf" before the next tick
 					buffer_full = true
@@ -752,7 +756,6 @@ func _process_drive(delta: float) -> void:
 		_remember_pose()
 		race.step(tick_input, tick_bits)
 		game_frame += 1
-		_accum -= tick
 		_after_step()
 		if from_menu and race.state.race_over:
 			# run_game: a finish or crash leaves for the evaluation screen
@@ -762,13 +765,34 @@ func _process_drive(delta: float) -> void:
 	_update_drive_view(_accum / tick)
 
 
+## Ticks to run now: the original's sound clock moves since the last read,
+## else frame time's. Leaves in _accum the time since the last tick.
+func _ticks_due(delta: float, tick: float) -> int:
+	var sound := race.sound as Sound
+	var count := sound.tick_clock() if sound != null else -1
+	if count >= 0 and _clock_seen >= 0:
+		var moved := posmod(count - _clock_seen, 0x10000)
+		_clock_seen = count
+		_accum = 0.0 if moved > 0 else minf(_accum + delta, tick)
+		return moved
+	_clock_seen = count
+	_accum += delta
+	var whole := floori(_accum / tick)
+	_accum -= whole * tick
+	return whole
+
+
+## Drops the time and ticks counted so far, as after a pause.
+func _restart_clock() -> void:
+	_accum = 0.0
+	_clock_seen = -1
+
+
 ## frame_callback's replay_unk2 moves elapsed_time2 a tick per tick time (two
 ## in fast play); update_gamestate catches up, then draws.
 func _process_replay(delta: float) -> void:
 	var tick := 1.0 / race.state.fps
-	_accum += delta
-	while _accum >= tick:
-		_accum -= tick
+	for i in _ticks_due(delta, tick):
 		if replay_stopped:
 			continue
 		for n in (2 if replay_fast else 1):
@@ -778,7 +802,7 @@ func _process_replay(delta: float) -> void:
 				set_replay_stopped(true)
 				replay_ended = true
 	if replay_stopped:
-		_accum = 0.0
+		_restart_clock()
 	var moved := race.state.game_frame != replay_target
 	_replay_catch_up(replay_target)
 	if moved or not replay_stopped or replay_redraw:
@@ -814,7 +838,7 @@ func set_replay_stopped(on: bool) -> void:
 ## byte_449E6 0 (play) or 3 (fast play), is_in_replay 0.
 func replay_play(fast: bool) -> void:
 	replay_fast = fast
-	_accum = 0.0
+	_restart_clock()
 	set_replay_stopped(false)
 
 
@@ -961,7 +985,7 @@ func answer_buffer_full(stop: bool) -> void:
 		return
 	if race.sound != null:
 		race.sound.set_stopped(false)
-	_accum = 0.0
+	_restart_clock()
 	halted = false
 	set_process_unhandled_input(true)
 
@@ -1056,7 +1080,7 @@ func resume_drive(restart: bool) -> void:
 		follower.rig.dashboard_on = true
 		follower._follow_other = false
 		follower.drive_camera.set_mode(0)
-	_accum = 0.0
+	_restart_clock()
 	escaped = false
 	halted = false
 	set_process_unhandled_input(true)
@@ -1068,11 +1092,12 @@ func _process(delta: float) -> void:
 		return
 	if plugin_views != null:
 		plugin_views.watch()  # while halted too
-	if _scripted or halted:
-		return
-	if _drive and not _free:
+	var running := not (_scripted or halted)
+	if running and _drive and not _free:
 		_process_drive(delta)
-	else:
+		return
+	_clock_seen = -1  # the sound's clock runs on while the race waits
+	if running:
 		_process_free(delta)
 
 
