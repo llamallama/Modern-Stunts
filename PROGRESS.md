@@ -120,7 +120,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Baked shadows plugin: the same shadows in the handheld build, worked out once per track and kept for its next race
   - Respawn plugin (sim plugin): a button puts a lost car back on its last road tile, standing still; crashed cars respawn
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras in drives
-  - Plugin guide (docs/plugins/, its reference pages generated from the code) and a small example plugin for each part of the API
+  - Plugin guide with reference pages generated from the code, and small example plugins
 - Releases
   - Downloads for Linux (AppImage or folder), macOS (one app for Apple silicon and Intel) and Windows, built on GitHub for each version tag
   - The game's own icon on its window and on the Linux, macOS and Windows apps

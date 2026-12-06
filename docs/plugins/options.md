@@ -155,12 +155,11 @@ the reasons in a dialog. `PluginHost.race_option_problem` holds the rules.
 
 Read race options in race code: in `_sim_reset`, a routine wrap, or a race hook. Keep what the race
 needs in plugin race state ([simulation.md](simulation.md)).
-[docs/plugin_examples/race/](../plugin_examples/race/) does this with its Grip option:
+The `boost` plugin does this with its Full meter option:
 
 ```gdscript
-# docs/plugin_examples/race/main.gd, shortened
-func _sim_reset(sim: SimApi) -> void:
-	var grip := int(settings.value("grip")) * 256 / 100
-	for car in 2:
-		sim.set_grip(car, grip)
+# game/plugins/boost/main.gd, shortened
+func _sim_reset(_sim: SimApi) -> void:
+	for s in states:
+		s.full = int(settings.value("seconds")) * SECOND
 ```

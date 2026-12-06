@@ -47,6 +47,7 @@ Features come and go without a new API version. The API version is 1 (`PluginHos
 | `options` | plugin.cfg's [options] and settings.add, which give bool, choice, and int settings on the plugin's settings screen. Key bindings are actions, bound on the Controls pages, and not options. |
 | `display_options` | menus.add_entry("display"), which adds buttons after the in-race Display Options' own. They run over the race. |
 | `extras_menu` | menus.add_entry("extras"), which adds entries to the Extras menu. The Options menu shows an Extras button while the Extras menu has an entry. |
+| `input_read_in` | The read_in key of input.add_action, which names the contexts in which the plugin reads an action. The Controls pages warn about a shared key only within those contexts. |
 | `controllers` | The input group's controller calls for devices, rumble, a car's rumble on a controller (input.set_car_rumble), sticks (input.stick), and the Controls pages' capture (input.capturing). Also the car that a car menu shows (menus.shown_car). A scripted launch has no controllers. |
 | `controls_menu` | menus.add_entry("controls"), which adds entries to the Controls page, or to a seat's page with the "seat" key. ControlsMenu.edit shows Controls pages for a BindingSource. |
 | `main_menu` | menus.set_main_picture, set_main_areas, and add_main_button, which set the main menu's picture and click areas, and add buttons of the plugin's own. |

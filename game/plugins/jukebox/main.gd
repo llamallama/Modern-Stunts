@@ -6,8 +6,10 @@ extends StuntsPlugin
 const MENU_FILES := {"TITL": "title", "SLCT": "menu", "VICT": "victory", "OVER": "gameover"}
 const EXTENSIONS := ["mp3", "ogg"]
 const ACTIONS := {
-	"jukebox.next": {"label": "Radio: next track", "keys": ["N"], "pad": ["right_stick_right"], "cosmetic": true},
-	"jukebox.previous": {"label": "Radio: track before", "keys": ["B"], "pad": ["right_stick_left"], "cosmetic": true},
+	"jukebox.next": {"label": "Radio: next track", "keys": ["N"], "pad": ["right_stick_right"], "cosmetic": true,
+		"read_in": ["race", "replay panel"]},
+	"jukebox.previous": {"label": "Radio: track before", "keys": ["B"], "pad": ["right_stick_left"], "cosmetic": true,
+		"read_in": ["race", "replay panel"]},
 }
 
 ## The radio's sound handle, -1 for none.

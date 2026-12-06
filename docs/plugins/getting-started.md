@@ -213,4 +213,4 @@ file name, never a path. To read the file back in code, call
 | Read files beside `main.gd`, such as images, sounds, and glTF models. Use the `files` loaders, never `load()`. | [data-and-services.md](data-and-services.md) |
 | Change the race, such as its physics, its entities, or a second driver. Race code has rules of its own. | [simulation.md](simulation.md) |
 | Add keys and controller buttons. These are actions, not options. | [input.md](input.md) |
-| See one small plugin for each group, each a few dozen lines | [docs/plugin_examples/](../plugin_examples/) ([index.md](index.md#examples)) |
+| See one small plugin for each group but `race`, each a few dozen lines | [docs/plugin_examples/](../plugin_examples/) ([index.md](index.md#examples)) |

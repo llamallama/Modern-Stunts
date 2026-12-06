@@ -9,8 +9,8 @@ A race plugin sets up its race parts outside a race, with the entry object's `ra
 race, its race code gets a `sim` object and changes the race only through it. This page says how to
 do that and keep replays working.
 
-`docs/plugin_examples/race/` is a small race plugin. Hold X for more engine power, five seconds a
-race.
+The shipped `boost` plugin in `game/plugins/boost/` is a race plugin. Stunts fill a meter, and
+holding Boost spends it to push the car past top speed.
 
 ## Race plugins
 
@@ -192,14 +192,16 @@ original's behaviour.
 arguments and what each one reads and writes.
 
 ```gdscript
-# docs/plugin_examples/race/main.gd
+# game/plugins/boost/main.gd, shortened
 race.wrap_routine("update_car_speed", _speed)
 
 func _speed(sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
-	if car.number == 0 and _tank.ticks_left > 0 and sim.held(ACTION):
-		_tank.ticks_left -= 1
-		sim.set_power(0, POWER, 1)
 	original.call(car, keys)
+	var s := states[car.number]
+	if s.meter <= 0 or not sim.held(ACTION):
+		return
+	var unit := _unit(sim.fps())
+	car.speed = mini(car.speed + _car_push(car.car) * unit, 0xF500)
 ```
 
 | Call or rule | Detail |
@@ -218,15 +220,16 @@ A race keeps copies of its state. Replay jumps, rewinds, and Restart put them ba
 that the race depends on must go into those copies too:
 
 ```gdscript
-# docs/plugin_examples/race/main.gd
-class Tank:
+# game/plugins/boost/main.gd, shortened
+class BoostState:
 	extends RefCounted
-	var ticks_left := 0
+	var meter := 0
 
-var _tank := Tank.new()
+var states: Array[BoostState] = [BoostState.new(), BoostState.new()]
 
 func _plugin_loaded() -> void:
-	race.add_state(_tank)
+	for s in states:
+		race.add_state(s)
 ```
 
 `race.add_state(object)` keeps the object's script variables beside the race's own. They must be
@@ -443,9 +446,9 @@ keys. Then a replay plays it back. Each tick, the race records the plugin action
 `sim.held` reads the replay's recorded bits.
 
 ```gdscript
-# docs/plugin_examples/race/main.gd
-input.add_action(ACTION, {"label": "Nitro", "keys": ["X"], "pad": ["face_right"]})  # in _plugin_loaded
-if car.number == 0 and _tank.ticks_left > 0 and sim.held(ACTION):
+# game/plugins/boost/main.gd, shortened
+input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"], "read_in": ["race"]})
+if s.meter <= 0 or not sim.held(ACTION):
 ```
 
 For an analog value, such as a stick's position, use a tick value ([input.md](input.md#tick-values)):
