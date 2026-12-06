@@ -45,6 +45,7 @@ The spec takes these keys:
 | `cosmetic` | True for an action that changes nothing in the race, such as a horn. It gets no per-tick bit, and replays never record it. |
 | `pad` | The default controller buttons, by place, such as `"face_top"`, `"dpad_up"`, or `"left_stick_left"` ([input-actions.md](input-actions.md#controller-buttons)). |
 | `mirrors` | The action that this one is another player's copy of, such as `"race_accelerate"`. See [Seats and binding pages](#seats-and-binding-pages). |
+| `read_in` | The contexts in which the plugin reads the action: `"race"`, `"replay panel"`, `"menus"`, or `"track editor"`. The default is all four. The game leaves out an unknown name, and uses the default when no valid name is left. A mirror is read where its action is. The Controls pages warn about a shared key only when both actions are read in the same context. |
 
 ### Menu codes
 

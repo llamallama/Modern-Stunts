@@ -88,3 +88,5 @@ Sort each finding as must fix or advice:
 
 Each finding says where it is (file and line), what is
 wrong, and the clean way.
+
+No word salad for the report.

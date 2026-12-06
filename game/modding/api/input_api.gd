@@ -3,7 +3,7 @@ extends "api_group.gd"
 ## label, and the controllers. Switch-off removes them and stops its rumble.
 
 ## The keys of an action's spec that input.md lists.
-const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]
+const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code", "read_in"]
 ## InputRouter numbers its players from 1, so seat 0 is player 1.
 const _SEAT_0_PLAYER := 1
 

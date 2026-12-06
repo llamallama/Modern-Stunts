@@ -26,7 +26,7 @@ const PRESS_WAIT := 1
 
 
 func _plugin_loaded() -> void:
-	var added := input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"]})
+	var added := input.add_action(ACTION, {"label": "Respawn", "keys": ["Tab"], "pad": ["face_top"], "read_in": ["race"]})
 	added = input.add_action(P2_ACTION, {"label": "Player 2: respawn", "keys": ["H"], "pad": ["face_top"], "mirrors": ACTION}) and added
 	if not added:
 		fail("a respawn action name is taken or the plugin bits are used up")

@@ -58,7 +58,8 @@ Topic pages:
 
 ## Examples
 
-Each example is one small plugin for one group. The examples are in no search folder. To try one,
+Each example is one small plugin for one group. The `race` group has none: read the shipped `boost`
+plugin in `game/plugins/boost/`. The examples are in no search folder. To try one,
 copy it to a search folder. To load them all, launch with `--plugins-dir=docs/plugin_examples`.
 
 | Example | Group | What the player sees |
@@ -69,7 +70,6 @@ copy it to a search folder. To load them all, launch with `--plugins-dir=docs/pl
 | [views/](../plugin_examples/views/) | `views` | A helicopter camera on the camera key, and a pass that darkens the picture's corners |
 | [sound/](../plugin_examples/sound/) | `sound` | A falling bell on each crash, from a sound listener |
 | [input/](../plugin_examples/input/) | `input` | A horn on a key that the Controls pages can change, with controller rumble |
-| [race/](../plugin_examples/race/) | `race` | Nitro on a key, with a routine wrap, race state, and a race option |
 | [menus/](../plugin_examples/menus/) | menus object | An Extras entry that asks a question and shows a message |
 
 ## Shipped plugins
@@ -79,7 +79,7 @@ The plugins in `game/plugins/` ship with the game and use the same API:
 | Plugin | What it uses |
 |---|---|
 | `split_screen` | The opponent driver, a race container, seat views, binding pages, and car rumble |
-| `boost` | Routine wraps, overlays, 3D nodes, a dashboard base, and rumble |
+| `boost` | Routine wraps, race state, race options, plugin actions in the race, overlays, 3D nodes, a dashboard base, and rumble |
 | `analog_controls` | Tick values, controller sticks and triggers, engine and brake scales per car, and the `race_input` filter |
 | `wide_dash` | Overlays, the dashboard place, Display Options entries, and a `device_check` that hides it when every screen is 4:3 or narrower |
 | `minimap` | Overlays on each seat view, the track's path, and options |

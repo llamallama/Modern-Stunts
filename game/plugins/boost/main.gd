@@ -142,7 +142,7 @@ var _blur_shader: Shader
 
 
 func _plugin_loaded() -> void:
-	var added := input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"]})
+	var added := input.add_action(ACTION, {"label": "Boost", "keys": ["Shift"], "pad": ["face_bottom"], "read_in": ["race"]})
 	added = input.add_action(P2_ACTION, {"label": "Player 2: boost", "keys": ["M"], "pad": ["face_bottom"], "mirrors": ACTION}) and added
 	if not added:
 		fail("a boost action name is taken or the plugin bits are used up")

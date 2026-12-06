@@ -542,7 +542,7 @@ The entry object's `input`: actions, tick values, routes, the Controls label, an
 
 ### SPEC_KEYS
 
-`const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code"]`
+`const SPEC_KEYS := ["label", "keys", "group", "cosmetic", "pad", "mirrors", "code", "read_in"]`
 
 The keys of an action's spec that input.md lists.
 

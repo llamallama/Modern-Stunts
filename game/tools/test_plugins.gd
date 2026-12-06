@@ -85,9 +85,10 @@ default_on=false
 const GONE_MAIN := """extends StuntsPlugin
 """
 
-## The plugins in docs/plugin_examples, one for each group and the menus.
+## The plugins in docs/plugin_examples: one for each group and the menus;
+## Boost covers race.
 const EXAMPLE_IDS := ["race_tips", "race_counter", "gold_car", "helicopter", "crash_bell", "horn",
-	"nitro", "greeting"]
+	"greeting"]
 
 const HELPER := """extends RefCounted
 
@@ -497,6 +498,17 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 		true, true, true, 1, true, "Test", true, TEST_ID, [5, 6], [5], [6], [], true, Vector2(0.5, 0.5), false,
 		Color.WHITE, true]
 	_expect(got == want and _warnings.take().is_empty(), "input adds, reads and routes %s" % [got])
+	got = [input.add_action("api_test.race", {"keys": ["Enter"], "read_in": ["race"]}),
+		router.share_context("api_test.race", "menu_accept"), router.share_context("api_test.race", "race_brake"),
+		router.share_context("api_test.go", "menu_accept"), input.spec_of("api_test.race")["read_in"],
+		input.add_action("api_test.odd", {"cosmetic": true, "read_in": ["nowhere"]}),
+		input.add_action("api_test.word", {"cosmetic": true, "read_in": "race"}),
+		input.add_action("api_test.copy", {"cosmetic": true, "read_in": ["menus"], "mirrors": "api_test.race"}),
+		router.share_context("api_test.odd", "menu_accept"), router.share_context("api_test.word", "menu_accept"),
+		router.share_context("api_test.copy", "menu_accept"), input.spec_of("api_test.copy").has("read_in"),
+		_warnings.take().size()]
+	_expect(got == [true, false, true, true, PackedStringArray(["race"]), true, true, true, true, true, false, false, 3],
+		"read_in narrows where an action clashes %s" % [got])
 	plugin.holds = ["api_test.go", "no_such_action"]
 	_host.input_frame(0.0)
 	plugin.holds = []

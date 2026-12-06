@@ -115,7 +115,7 @@ var last_key := 0
 ## plugin_bits at the last tick_input.
 var tick_plugin_bits := 0
 ## Name -> {group, label, keys (defaults), code, bit, buttons_only, default,
-## bound}.
+## bound, read_in}.
 var actions := {}
 var order := PackedStringArray()
 ## Index = plugin bit; "" a bit freed by a switched-off plugin, so the others
@@ -171,6 +171,12 @@ func add_action(action: String, spec := {}) -> bool:
 		else:
 			push_warning("InputRouter: action %s: no controller button named %s." % [action, button])
 	entry["pad"] = pad
+	if entry.has("read_in"):
+		var read_in := _contexts_of(action, entry)
+		if read_in.is_empty():
+			entry.erase("read_in")
+		else:
+			entry["read_in"] = read_in
 	entry["owner"] = PluginHost.owner_or(str(spec.get("owner", "")))
 	_add(action, entry)
 	if not bool(spec.get("cosmetic", false)):
@@ -181,6 +187,24 @@ func add_action(action: String, spec := {}) -> bool:
 			plugin_actions.append(action)
 		_slot_cache.clear()
 	return true
+
+
+## The spec's valid read_in contexts, warning of the rest; empty for a mirror
+## (read where its action is) or a value that is not a list.
+func _contexts_of(action: String, entry: Dictionary) -> PackedStringArray:
+	var read_in := PackedStringArray()
+	if actions.has(str(entry.get("mirrors", ""))):
+		push_warning("InputRouter: action %s: a mirror takes read_in from its action." % action)
+		return read_in
+	if not (entry["read_in"] is Array or entry["read_in"] is PackedStringArray):
+		push_warning("InputRouter: action %s: read_in is not a list." % action)
+		return read_in
+	for context in entry["read_in"]:
+		if CONTEXTS.has(str(context)):
+			read_in.append(str(context))
+		else:
+			push_warning("InputRouter: action %s: no context named %s." % [action, context])
+	return read_in
 
 
 ## Frees their bits, the others' kept; their saved keys stay for when the
@@ -371,17 +395,22 @@ func actions_in(group: String) -> PackedStringArray:
 	return out
 
 
-## Read at the same time somewhere (CONTEXTS); a mirror is read where its
-## action is.
+## Read at the same time somewhere (CONTEXTS, narrowed by read_in); a mirror
+## is read where its action is.
 func share_context(a: String, b: String) -> bool:
 	if not actions.has(a) or not actions.has(b):
 		return false
-	var ga: String = actions[_context_action(a)]["group"]
-	var gb: String = actions[_context_action(b)]["group"]
-	for groups: Array in CONTEXTS.values():
-		if ga in groups and gb in groups:
+	for context: String in CONTEXTS:
+		if _read_in(a, context) and _read_in(b, context):
 			return true
 	return false
+
+
+func _read_in(action: String, context: String) -> bool:
+	var entry: Dictionary = actions[_context_action(action)]
+	if entry.has("read_in") and not context in (entry["read_in"] as PackedStringArray):
+		return false
+	return entry["group"] in CONTEXTS[context]
 
 
 func label(action: String) -> String:

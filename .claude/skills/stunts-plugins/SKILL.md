@@ -13,7 +13,8 @@ put about 1,330 lines of its own behaviour into 31 core scripts.
 
 1. Read the guide page for the area: `docs/plugins/index.md` lists them.
 2. Read the example for the group in `docs/plugin_examples/`. Each folder there
-   is one small plugin for one group, plus one for the menus object.
+   is one small plugin for one group, plus one for the menus object. The race
+   group has none: read `game/plugins/boost/`.
 3. Look for an existing call or hook that does the job.
    `docs/plugins/stunts-plugin.md`, `hooks.md`, and `features.md` list them all.
 4. If nothing fits, stop and tell the user which API is missing and why.
