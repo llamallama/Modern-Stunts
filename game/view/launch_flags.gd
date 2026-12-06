@@ -95,7 +95,7 @@ static func read() -> Dictionary:
 ## The flags a recording may set; output, path and plugin flags never come
 ## from a file.
 const REPLAY_FLAGS := ["track", "car", "paint", "transmission", "opponent", "opp-car", "opp-paint",
-		"human-opponent", "place", "camera", "dash", "no-intro", "cloud-random"]
+		"opp-transmission", "human-opponent", "place", "camera", "dash", "no-intro", "cloud-random"]
 
 
 ## With `--replay=FILE` the recording loads into `recorder`, and its session's

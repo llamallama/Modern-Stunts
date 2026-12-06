@@ -383,6 +383,9 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	# game_playermaterial and game_playertransmission (1 automatic)
 	var paint := int(flags.get("paint", "0"))
 	sim.automatic = str(flags.get("transmission", "1")) != "0"
+	# the AI's car is always automatic (init_game_state); a player picks theirs
+	if race.opponent != null and race.human_opponent:
+		race.opponent.automatic = str(flags.get("opp-transmission", "1")) != "0"
 	if sound != null:
 		race.sound = sound
 	elif not from_menu and not _flags().has("out"):  # captures stay silent

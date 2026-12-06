@@ -269,12 +269,10 @@ func _p2_rumble() -> void:
 		input.set_car_rumble(pad, 1 if mine else -1, off)
 
 
-## Each start: Player 2's gearbox (a race option), the counts cleared.
+## Each start: the counts cleared.
 func _sim_reset(sim: SimApi) -> void:
 	var opponent := sim.car_state(1)
 	_stats.two = opponent != null and opponent.human
-	if _stats.two:
-		sim.set_automatic(1, str(settings.value("gears")) != "Manual")
 	_stats.p_top = 0
 	_stats.o_trav = 0
 	_stats.o_impact = 0

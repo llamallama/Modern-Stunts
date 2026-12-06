@@ -125,7 +125,7 @@ With Analog controls, the wheel follows the stick. The triggers press the accele
 
 ### Split screen
 
-Split screen lets you race a friend side by side. Pick **Player 2** on the opponent menu. Player 2 drives with the keys in [Plugin keys](#plugin-keys) or with a second controller. A setting picks Player 2's gears. Each player can switch each kind of rumble on the **Controls** page.
+Split screen lets you race a friend side by side. Pick **Player 2** on the opponent menu. Player 2 drives with the keys in [Plugin keys](#plugin-keys) or with a second controller. Player 2's gears are the ones picked with the opponent's car. Each player can switch each kind of rumble on the **Controls** page.
 
 ### Quiet intro
 
