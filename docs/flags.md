@@ -102,6 +102,7 @@ These flags start the direct race. The menus start a race with the same flags, s
 | `--opponent=N` | The opponent from `OPPn.RES`, or from `OPPn.PRE` when there is no `OPPn.RES`. On the command line, it works only in a debug build. |
 | `--opp-car=ID` | The opponent's car. Default: the player's car. |
 | `--opp-paint=N` | The opponent's paint. Default: the player's paint with its low bit flipped when the car has more than one paint, else 0. |
+| `--opp-transmission=0\|1` | The opponent's gearbox when a player drives it: 0 is manual, and 1 is automatic, the default. The game's own opponent always drives an automatic. |
 | `--human-opponent` | A plugin's opponent driver (`race.set_opponent_driver`) drives the opponent's car, as with the opponent menu's second player (`Race.human_opponent`). The direct race loads no plugins. |
 
 ## Debug flags
@@ -134,7 +135,7 @@ It writes the file every 20 ticks and when the race closes. A replay plays at mo
 `--replay` takes only the file's race flags, unless the command line gives them again:
 
 - `--track`, `--car`, `--paint`, and `--transmission`
-- `--opponent`, `--opp-car`, `--opp-paint`, and `--human-opponent`
+- `--opponent`, `--opp-car`, `--opp-paint`, `--opp-transmission`, and `--human-opponent`
 - `--place`, `--camera`, `--dash`, `--no-intro`, and `--cloud-random`
 
 The game ignores the file's other flags with a warning, so a recording never sets a path or an output.

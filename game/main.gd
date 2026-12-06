@@ -404,7 +404,7 @@ func _new_race() -> void:
 
 
 ## The launch flags that pick a race's cars (the opponent's only with one).
-func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: int, opp_car: Variant, opp_paint: Variant, human: bool) -> Dictionary:
+func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: int, opp_car: Variant, opp_paint: Variant, opp_transmission: Variant, human: bool) -> Dictionary:
 	var flags := {
 		"data-dir": _screen.data_dir,
 		"car": car,
@@ -415,6 +415,7 @@ func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: 
 		flags["opponent"] = str(opponent)
 		flags["opp-car"] = opp_car
 		flags["opp-paint"] = str(opp_paint)
+		flags["opp-transmission"] = str(opp_transmission)
 		if human:
 			flags["human-opponent"] = "1"  # the opponent menu's second player
 	return flags
@@ -424,7 +425,7 @@ func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: 
 ## original's screen still shows it, until free_race.
 func run_game(config: Dictionary) -> TrackView:
 	_new_race()
-	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), bool(config.get("human_opponent", false)))
+	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), config["opp_transmission"], bool(config.get("human_opponent", false)))
 	_race.launch_flags["track"] = _track_file(config)
 	if _record_file != "":
 		_race.launch_flags["record"] = _record_file
@@ -471,7 +472,7 @@ func run_demo(replay: ReplayFile, camera_mode: int) -> TrackView:
 func _new_replay_race(replay: ReplayFile) -> void:
 	_new_race()
 	_race.replay = replay
-	_race.launch_flags = _race_flags(replay.player_car, replay.player_paint, replay.player_transmission, replay.opponent, replay.opponent_car, replay.opponent_paint, replay.human_opponent)
+	_race.launch_flags = _race_flags(replay.player_car, replay.player_paint, replay.player_transmission, replay.opponent, replay.opponent_car, replay.opponent_paint, replay.opponent_transmission, replay.human_opponent)
 	_give_tables(_race)
 	_race_about = {
 		"track": replay.track_name, "track_file": "", "car": replay.player_car, "opponent": replay.opponent,

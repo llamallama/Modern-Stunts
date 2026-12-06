@@ -101,7 +101,7 @@ func run(config: Dictionary) -> void:
 							if str(config["opp_car"]) == "":
 								config["opp_car"] = config["car"]
 								config["opp_paint"] = (int(config["paint"]) & 1) ^ 1
-								config["opp_transmission"] = 0
+								config["opp_transmission"] = int(bool(config["human_opponent"]))
 						else:
 							config["opp_car"] = ""
 						break
@@ -116,8 +116,10 @@ func run(config: Dictionary) -> void:
 
 
 ## Entry `slot` picked: the clock (0), a driver (1-6) or the second player
-## (HUMAN; config's opponent becomes its stand-in).
+## (HUMAN; config's opponent becomes its stand-in, its gearbox automatic).
 static func _pick(config: Dictionary, slot: int, entry: Dictionary) -> void:
+	if slot == HUMAN and not bool(config["human_opponent"]):
+		config["opp_transmission"] = 1
 	config["human_opponent"] = slot == HUMAN
 	config["opponent"] = int(entry["stand_in"]) if slot == HUMAN else slot
 
