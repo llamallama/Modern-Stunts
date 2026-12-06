@@ -164,7 +164,7 @@ This script plays the 6907 replays of Chocolate Stunts through `game/tools/repla
 What it needs:
 
 - The Chocolate clone, `scratch/chocolate/repo`, with its `replays.zip` and car packs, in the `scratch/` folder of the main checkout.
-- The state dumps, `scratch/oracles/BINs.zip`. When they are missing, the script downloads them: `BINs.zip` of github.com/CommonLoon102/restunts4d-oracles v1.0.5, 1.35 GB.
+- The state dumps, `scratch/oracles/BINs.zip`. When they are missing, the script downloads them, 1.35 GB, from this repository's `oracles-1` release. That release is a copy of `BINs.zip` from github.com/CommonLoon102/restunts4d-oracles v1.0.5.
 - The cars, in `scratch/oracles/cars/`. The first run makes this folder. It copies the main checkout's `cars/` and Chocolate's car packs into it, with upper-case file names.
 - The native library in `game/bin/`. Without it, the script runs about 15 times slower.
 
