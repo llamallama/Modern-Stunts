@@ -68,7 +68,8 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	if not _map.placed:
 		return
 	var shader := Shader.new()
-	shader.code = OVERLAY % [seat, _stage.code(), str(_stage.SHADE)]
+	# the car menu shows no scenery, so the option changes nothing here
+	shader.code = OVERLAY % [seat, _stage.code(true), str(_stage.SHADE)]
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("palette", palette_tex)

@@ -11,9 +11,9 @@ var _menu_script: GDScript
 ## The car menu's shadows (menu_shadow.gd), and that menu's plugin root.
 var _menu: RefCounted
 var _menu_root: Node
-## The race's track triangles (track_casters.gd), built for seat 0's view.
+## The race's track triangles (track_casters.gd), built for seat 0's view,
+## and its map of the standing track (track_map.gd); null without scenery.
 var _casters: RefCounted
-## Seat 0's map of the standing track (track_map.gd).
 var _track_map: RefCounted
 ## The frame's track_changes when the signs were last read.
 var _track_changes := 0
@@ -64,18 +64,38 @@ func _draw(frame: Dictionary) -> void:
 			if not _rigs[seat].placed:
 				_drop_rig(seat)
 				_roots[seat] = frame["root"]  # refused once: not again in this view
-			elif seat == 0 and not _build_casters(frame):
-				_drop_rig(seat)
-				_roots[seat] = frame["root"]
 	if _rigs[seat] == null:
+		return
+	if seat == 0 and not _match_scenery(frame):
+		_drop_rig(seat)
+		_roots[seat] = frame["root"]
 		return
 	if seat == 0:
 		views.set_shader_global(_stage.POSE, float(frame["animated_paint"]))
-	if seat == 0 and frame["track_changes"] != _track_changes:
+	if seat == 0 and _casters != null and frame["track_changes"] != _track_changes:
 		_track_changes = frame["track_changes"]
 		_casters.update_signs(frame["signs_standing"])
 		_track_map.draw(_casters.standing)
 	_rigs[seat].update(frame)
+
+
+## Builds or drops the track's casters as the scenery option says; false
+## when the view refused the track map.
+func _match_scenery(frame: Dictionary) -> bool:
+	var scenery: bool = settings.value("scenery")
+	if scenery == (_casters != null):
+		return true
+	if scenery:
+		return _build_casters(frame)
+	_drop_casters()
+	return true
+
+
+func _drop_casters() -> void:
+	if _track_map != null:
+		_track_map.free_map()
+	_track_map = null
+	_casters = null
 
 
 ## The track's triangles for this race, handed to the stage's globals; false
@@ -88,11 +108,9 @@ func _build_casters(frame: Dictionary) -> bool:
 		_stage.REFS: _casters.refs, _stage.SIGNS: _casters.signs,
 		_stage.GRID: _casters.grid, _stage.GRID_SIZE: _casters.grid_size,
 	}
-	if _track_map != null:
-		_track_map.free_map()
 	_track_map = _track_map_script.new(_casters, views, frame, _stage)
 	if not _track_map.placed:
-		_track_map = null
+		_drop_casters()
 		return false
 	_track_map.draw(_casters.standing)
 	values[_stage.TRACK_MAP] = _track_map.texture
@@ -125,10 +143,19 @@ func _drop_rig(seat: int) -> void:
 		_rigs[seat].free_maps()
 	_rigs[seat] = null
 	_roots[seat] = null
+	if seat == 0:
+		_drop_casters()
+
+
+## The stage's code changes with the scenery option; the casters follow in
+## the next picture (_match_scenery).
+func _setting_changed(key: String, _value: Variant) -> void:
+	if key == "scenery" and _staged:
+		_take_stage()
 
 
 func _take_stage() -> void:
-	_staged = views.set_shading({"code": _stage.code(), "ground": true})
+	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
 

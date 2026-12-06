@@ -24,10 +24,12 @@ var _baked_from: Array = []
 var _near: RefCounted
 ## Whether this plugin holds the shading stage.
 var _staged := false
-## Per seat: the rig of that race view, the view's plugin root, and the
-## frame's track_changes and animated_paint when its decal sets were shown.
+## Per seat: the rig of that race view, the view's plugin root, whether it
+## holds the decal sets, and the frame's track_changes and animated_paint
+## when they were shown.
 var _rigs: Array = [null, null]
 var _roots: Array = [null, null]
+var _decals: Array = [false, false]
 var _track_changes: Array = [-1, -1]
 var _paints: Array = [-1, -1]
 var _table := ImageTexture.new()
@@ -69,15 +71,36 @@ func _draw(frame: Dictionary) -> void:
 			if _table_extras == null or ShapeMesh.plugin_colors != _table_extras:
 				_build_table(frame["palette"])
 			_rigs[seat] = _rig_script.new(_stage, _shadow_map, views, frame)
-			if not _rigs[seat].placed or not _add_decals(frame):
+			_decals[seat] = false
+			if not _rigs[seat].placed:
 				_drop_rig(seat)
 				_roots[seat] = frame["root"]  # refused once: not again in this view
 	if _rigs[seat] == null:
 		return
-	_show_sets(frame)
-	if seat == 0:
-		_near.update(frame["cars"], frame["signs_standing"], frame["animated_paint"])
+	if not _match_scenery(frame):
+		_drop_rig(seat)
+		_roots[seat] = frame["root"]
+		return
+	if _decals[seat]:
+		_show_sets(frame)
+		if seat == 0:
+			_near.update(frame["cars"], frame["signs_standing"], frame["animated_paint"])
 	_rigs[seat].update(frame)
+
+
+## Adds or takes out the track's shadows on the view of `frame` as the
+## scenery option says; false when the view refused them.
+func _match_scenery(frame: Dictionary) -> bool:
+	var seat: int = frame["seat"]
+	var scenery: bool = settings.value("scenery")
+	if scenery == _decals[seat]:
+		return true
+	_decals[seat] = scenery
+	if scenery:
+		return _add_decals(frame)
+	for set_id: String in _bake.sets:
+		views.remove_track_decals(frame, set_id)
+	return true
 
 
 ## The track's shadows on the view of `frame`, baked first for a new track;
@@ -202,8 +225,15 @@ func _drop_rig(seat: int) -> void:
 	_roots[seat] = null
 
 
+## The stage's code changes with the scenery option; the decals follow in
+## the next picture (_match_scenery).
+func _setting_changed(key: String, _value: Variant) -> void:
+	if key == "scenery" and _staged:
+		_take_stage()
+
+
 func _take_stage() -> void:
-	_staged = views.set_shading({"code": _stage.code(), "ground": true})
+	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
 
