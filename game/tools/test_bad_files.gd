@@ -80,6 +80,11 @@ func _init() -> void:
 	_case("SafeWrite", "a high score file that is a link", func() -> Variant: return null if SafeWrite.is_link(base.path_join("MY.HIG")) else true, Expect.MUST_FAIL)
 	_case("HighScores", "writing through a link", func() -> Variant: return null if not HighScores.new().write_empty(base.path_join("MY.HIG")) else true, Expect.MUST_FAIL)
 	_case("ReplayFile", "writing through a link", func() -> Variant: return null if ReplayFile.write_file(base.path_join("MY.HIG"), {}, Track.new(), PackedByteArray(), 20, 0) != 0 else true, Expect.MUST_FAIL)
+	var track := Track.load_file(dir + "DEFAULT.TRK")
+	for fps: int in [20, ReplayFile.MAX_FPS, ReplayFile.MAX_FPS + 1, 127]:
+		var rpl := base.path_join("FPS%d.RPL" % fps)
+		ReplayFile.write_file(rpl, {}, track, PackedByteArray(), fps, 0)
+		_case("ReplayFile", "%d ticks a second" % fps, func() -> Variant: return ReplayFile.load_file(rpl), Expect.MUST_FAIL if fps > ReplayFile.MAX_FPS else Expect.MUST_READ)
 	_sound_reader()
 	_sound_driver()
 	_sound_mt32_fallbacks()

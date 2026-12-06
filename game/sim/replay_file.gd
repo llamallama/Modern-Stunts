@@ -9,6 +9,8 @@ const MAX_FILE_SIZE := HEADER_SIZE + Track.FILE_SIZE + 0xFFFF
 const BUFFER_SIZE := 0x2EE0  # td16_rpl_buffer
 ## Format 2 has [options.<id>] sections; a sidecar without them is written as 1.
 const SIDECAR_FORMAT := 2
+## The sound timer's rate: begin_race's word_4499C is 100 / fps, 0 above it.
+const MAX_FPS := 100
 ## Action names the last read_sidecar checked, which the broken-file tests
 ## compare.
 static var steps := 0
@@ -258,7 +260,7 @@ static func from_bytes(bytes: PackedByteArray) -> ReplayFile:
 	r.opponent_transmission = bytes[12]
 	r.track_name = _cstr(bytes, 13, 9)
 	r.fps = bytes.decode_s8(0x16)  # game_framespersec / cbw (seg005.asm)
-	if r.fps < 2:
+	if r.fps < 2 or r.fps > MAX_FPS:
 		return null  # fps and fps >> 1 are divisors (the original faults)
 	r.frames = bytes.decode_u16(0x18)
 	r.track = Track.from_bytes(bytes.slice(HEADER_SIZE, HEADER_SIZE + Track.FILE_SIZE))
