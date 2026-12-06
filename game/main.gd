@@ -425,7 +425,7 @@ func _race_flags(car: Variant, paint: Variant, transmission: Variant, opponent: 
 ## original's screen still shows it, until free_race.
 func run_game(config: Dictionary) -> TrackView:
 	_new_race()
-	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), config.get("opp_transmission", 0), bool(config.get("human_opponent", false)))
+	_race.launch_flags = _race_flags(config["car"], config["paint"], config["transmission"], int(config["opponent"]), config.get("opp_car"), config.get("opp_paint"), config["opp_transmission"], bool(config.get("human_opponent", false)))
 	_race.launch_flags["track"] = _track_file(config)
 	if _record_file != "":
 		_race.launch_flags["record"] = _record_file
