@@ -156,7 +156,7 @@ func move(other: CarSim = null) -> void:
 		else:
 			_f0 = -192
 
-	# Stage 1: wheels at the body's pose, moved along its forward direction.
+	# Stage 1: wheels at the body's pose, moved the way the car travels.
 	for i in 4:
 		var local := _wheel_local(i, rc2[i])
 		if _f0 < 0:
@@ -284,15 +284,21 @@ func undo_pose() -> void:
 	_publish()
 
 
-## plane_rotate_op: a movement of `length` (1/64 units) along the ground in the
-## car's direction, bent onto plane `plane` (-1 for none: the car's own tilt).
+## word_3BD72's gravity step for wheel i: the leading pair falls faster, the
+## front, or the rear for a car that travels backwards.
+func _fall_step(i: int) -> int:
+	return FALL[i ^ 2] if sim.backwards else FALL[i]
+
+
+## plane_rotate_op: a movement of `length` (1/64 units) along the ground the
+## car travels, bent onto plane `plane` (-1 for none: the car's own tilt).
 func _plane_move(plane: int, length: int, wheel_angle: int) -> Vector3:
 	var v := Vector3(0, 0, length)
 	var map := sim.track_map
 	if plane < 0:
 		if wheel_angle != 0:
 			v = _imul(Mat14.rot_y(-wheel_angle), v)
-		return _imul(_mat_unk, v)
+		return _along_travel(_imul(_mat_unk, v))
 	var p: TrackMap.TrackPlane = map.planes[plane]
 	var yaw: int
 	if p.xy == _rot_x2 and p.yz == _rot_z2:
@@ -304,7 +310,12 @@ func _plane_move(plane: int, length: int, wheel_angle: int) -> Vector3:
 	yaw += wheel_angle
 	if yaw != 0:
 		v = _imul(Mat14.rot_y(-yaw), v)
-	return _imul(p.matrix, v)
+	return _along_travel(_imul(p.matrix, v))
+
+
+## A forward move, turned round for a car that travels backwards.
+func _along_travel(move: Vector3) -> Vector3:
+	return -move if sim.backwards else move
 
 
 ## Tests wheel i; true when a wall changed the move and the pass must restart.
@@ -329,10 +340,10 @@ func _wheel_pass(i: int) -> bool:
 				_wp[i] += _e4
 				_ip[i] = ip
 				return false
-			s.wheel_fall[i] += FALL[i]
+			s.wheel_fall[i] += _fall_step(i)
 			_wp[i].y -= s.wheel_fall[i]
 			if s.state.fps == 10:  # twice the fall in a tick twice as long
-				s.wheel_fall[i] += FALL[i]
+				s.wheel_fall[i] += _fall_step(i)
 				_wp[i].y -= s.wheel_fall[i]
 			pos = _w(_wp[i])
 			ip = _height(hit, pos)  # loc_156D6
@@ -506,7 +517,8 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		var cross := _vector_op_unk(n, c)
 		f2 = _crossing_length(n, cross)
 		f4 = CarSim._s16(speed - f2)
-	var along := (s.heading_units - hit.wall_orientation) & 0x3FF
+	var travel := s.travel_heading()
+	var along := (travel - hit.wall_orientation) & 0x3FF
 	var slide := Vector3i(0, 0, f2)
 	var wall_dir := hit.wall_orientation
 	if along < 0x100 or along > 0x300:
@@ -518,7 +530,7 @@ func _wall(hit: TrackMap.Hit, i: int) -> bool:
 		slide.x = -slide.x
 	var wall_mat := Mat14.rot_zxy(-rot_z, -rot_x, wall_dir, 0)
 	var push := Mat14.mul_vector(slide, wall_mat)
-	var angle := (s.heading_units - wall_dir) & 0x3FF
+	var angle := (travel - wall_dir) & 0x3FF
 	var negative := false
 	if angle > 0x100:
 		angle = 0x400 - angle

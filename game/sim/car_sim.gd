@@ -130,6 +130,9 @@ var power_back := 256
 var brake_scale := 256
 var brake_ticks := 0
 var brake_back := 256
+## A plugin's (set_backwards): the car travels against its heading until a
+## reset or respawn, or the plugin sets it off; never in a vanilla race.
+var backwards := false
 
 # Pose in the original's left-handed axes: world units, +X east, +Y up, +Z north
 # heading_units: 1/1024 turns, 0 north, positive turns right.
@@ -290,6 +293,7 @@ func _stand_still() -> void:
 	grip_sum = 0x3E8
 	slip = 0
 	skid = 1
+	backwards = false
 
 
 ## init_carstate_from_simd: wheels at hillHeightConsts[hillFlag], unprobed;
@@ -339,6 +343,11 @@ func set_power(scale: int, ticks := 0) -> void:
 ## The brakes times `scale` / 256, timed as set_grip is.
 func set_brakes(scale: int, ticks := 0) -> void:
 	_set_scale("brake", scale, ticks)
+
+
+## The heading the car travels along: its own, turned half round backwards.
+func travel_heading() -> int:
+	return (heading_units + 0x200) & 0x3FF if backwards else heading_units
 
 
 func _set_scale(scale_name: String, scale: int, ticks: int) -> void:
@@ -647,7 +656,9 @@ func _update_grip() -> void:
 	if grass > 0:
 		speed2 = _grass_slowed(speed2, grass)
 		speed = speed2
-	var initial := _s16(steering_angle + wheel_angle36)
+	# backwards a steer yaws the car the other way, so the slide angle mirrors
+	var slide := -wheel_angle36 if backwards else wheel_angle36
+	var initial := _s16(steering_angle + slide)
 	var wheel := initial  # var_C
 	var speed8 := speed >> 8
 	var turn := _s16(absi(wheel)) >> 3
@@ -688,11 +699,14 @@ func _update_grip() -> void:
 			el = track_map.vm.far_byte("td14_elem_map_main", row * 30 + col)
 			if el >= 0x34 and el <= 0x37:
 				front_wheel_angle = _s16(front_wheel_angle + int(wheels.rot_z / 5))
+		var swing := int(_s16(wheel - initial) / 14)
+		if backwards:
+			swing = -swing
 		if _s16(combined + 0x3E8) < _s16(demanded):
-			angle_z = _s16(angle_z + int(_s16(wheel - initial) / 14))
+			angle_z = _s16(angle_z + swing)
 			angle_z = int(angle_z / 2)
 		elif angle_z != 0:
-			angle_z = _s16(angle_z + int(_s16(wheel - initial) / 14))
+			angle_z = _s16(angle_z + swing)
 			angle_z = int(angle_z / 2)
 			if angle_z == 0:
 				var c := BtoVm.cos_fast(wheel_angle36)
@@ -805,7 +819,7 @@ func _hit_objects(other: CarSim = null) -> void:
 		if (_collides(p, TrackMap.SIGN_BOX, track_map.signs[index].pos) if plugins == null else plugins.collides.call(self, p, TrackMap.SIGN_BOX, track_map.signs[index].pos)):
 			state.signs_hit[index] = true
 			# state_op_unk(sign + 2, -car_rotate.x, ...); our heading is -car_rotate.x
-			state.debris.spawn(index + 2, heading_units, (speed2 * 0x580) / 0x3C00)
+			state.debris.spawn(index + 2, travel_heading(), (speed2 * 0x580) / 0x3C00)
 	if Vector2i(col, tile_south) == track_map.gate_tile():
 		for post in track_map.gate_posts():
 			if (_collides(p, TrackMap.GATE_BOX, post) if plugins == null else plugins.collides.call(self, p, TrackMap.GATE_BOX, post)):
@@ -862,8 +876,8 @@ static func _corners_in(pa: Vector3i, ra: Vector3i, a: Vector4, pb: Vector3i, rb
 func _car_car_speed_adjust(other: CarSim) -> bool:
 	touching = true
 	other.touching = true
-	var a_rot := -heading_units  # car_rotate.vx
-	var b_rot := -other.heading_units
+	var a_rot := -travel_heading()  # car_rotate.vx
+	var b_rot := -other.travel_heading()
 	var ax := BtoVm.multiply_and_scale(speed2 >> 8, BtoVm.sin_fast(a_rot))
 	var bx := BtoVm.multiply_and_scale(other.speed2 >> 8, BtoVm.sin_fast(b_rot))
 	var az := BtoVm.multiply_and_scale(speed2 >> 8, BtoVm.cos_fast(a_rot))
@@ -1061,7 +1075,8 @@ func _update_speed(input: int) -> void:
 		gear_timer -= 1
 
 	var updated := speed
-	var delta := _s16(pseudo_gravity - car.aero_table[updated >> 10])
+	var slope := -pseudo_gravity if backwards else pseudo_gravity  # along travel
+	var delta := _s16(slope - car.aero_table[updated >> 10])
 	if currpm > car.max_rpm:
 		currpm = car.max_rpm - 1
 		delta = _s16(delta - car.braking_eff)
@@ -1154,7 +1169,7 @@ func _update_speed(input: int) -> void:
 			engine_limiter_timer = 0xA
 			speed2 = (speed2 - 0x500) & 0xFFFF
 	# loc_17FBF: game_topSpeed, for either car
-	if speed2 > state.top_speed:
+	if speed2 > state.top_speed and not backwards:
 		state.top_speed = speed2
 
 
@@ -1165,6 +1180,13 @@ func _crash_event(kind: int, why: String) -> void:
 	elif kind == 3:
 		var frame := state.game_frame + state.elapsed_time1 + (0 if is_opponent and not human else guide.penalty)
 		plugins.event("finish", self, {"frame": frame})
+
+
+## For plugins (sim.shift_gear): a shift into `gear` as the gearbox makes
+## one, the knob moving before the gear holds.
+func shift_to(gear: int) -> void:
+	current_gear = gear
+	_begin_gear_change()
 
 
 func _begin_gear_change() -> void:

@@ -89,7 +89,7 @@ The **Plugins** page under **Options** switches each plugin on or off while the 
 
 A track that uses plugins gets a `.TRX` file beside it. A replay that uses plugins gets an `.RPX` file. The original still opens both.
 
-Analog controls, Boost, Respawn and Split screen change the race. They start off. The high score table lists times raced with them separately, in pink.
+Analog controls, Boost, Respawn, Reverse and Split screen change the race. They start off. The high score table lists times raced with them separately, in pink.
 
 | Plugin | What it does |
 |---|---|
@@ -105,6 +105,7 @@ Analog controls, Boost, Respawn and Split screen change the race. They start off
 | Shadows | Casts shadows from a fixed sun onto the track, the cars and the grass. |
 | Baked shadows | Casts the same shadows on handheld GPUs. The first race on a track takes a few seconds longer. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |
+| Reverse | Hold brake when stopped to shift into reverse and drive backwards. Accelerate shifts back into 1st. |
 
 ## Accuracy
 

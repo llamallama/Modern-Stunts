@@ -63,7 +63,13 @@ func _default_race(opponent := false, sim_plugins: SimPlugins = null, human_oppo
 				start = Vector3((c + 0.5) * 1024.0, 0.0, (r + 0.5) * 1024.0 - CarSim.Z_OFFSET)
 				heading = int(TrackMap.START_ELEMENTS[item]) * TAU / 1024.0
 	var driver: OpponentData = OpponentData.load_driver(dir, 1) if opponent else null
-	var race := Race.new(map, CarData.load_car(dir, "COUN"), driver, CarData.load_car(dir, "COUN") if opponent else null)
+	var car := CarData.load_car(dir, "COUN")
+	var opp_car := CarData.load_car(dir, "COUN") if opponent else null
+	if _host != null:  # the plugins' car_data filter, as TrackView runs it
+		car = _host.sim.filter_car(car, "COUN", "player")
+		if opp_car != null:
+			opp_car = _host.sim.filter_car(opp_car, "COUN", "opponent")
+	var race := Race.new(map, car, driver, opp_car)
 	race.human_opponent = human_opponent
 	race.set_plugins(sim_plugins)
 	race.place(start, heading)

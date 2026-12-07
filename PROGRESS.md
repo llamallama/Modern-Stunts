@@ -97,6 +97,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable
   - Baked shadows plugin: the same shadows in the handheld build, worked out once per track
   - Respawn plugin: a button puts a lost car back on its last road tile; crashed cars respawn
+  - Reverse plugin: holding brake when stopped shifts into reverse and drives the car backwards
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras
   - Plugin guide with reference pages generated from the code, and small example plugins
 - Releases
