@@ -17,7 +17,7 @@ Runs the gear box and the gear lever's knob, and sets the speed from gravity, ai
 - Arguments: `car: CarSim, input: int`
 - Returns: `void`
 - Wrap signature: `func (sim: SimApi, car: CarSim, input: int, original: Callable) -> void`
-- Reads: input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), state.fps, state.top_speed
+- Reads: input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), backwards (set_backwards: the slope pulls the other way, no top speed), state.fps, state.top_speed
 - Writes: speed, speed2, last_speed, last_rpm, currpm, current_gear, changing_gear, gear_ratio, gear_ratio_shr8, knob, knob_target, gear_timer, engine_limiter_timer, is_braking, is_accelerating, speed_diff, state.top_speed (player_op then copies last_rpm, speed, gear_ratio to state.residue_grip[0..2])
 
 ### upd_statef20_from_steer_input
@@ -37,7 +37,7 @@ Slows the car on grass, sets the grip that the turn demands against the grip the
 - Arguments: `car: CarSim`
 - Returns: `void`
 - Wrap signature: `func (sim: SimApi, car: CarSim, original: Callable) -> void`
-- Reads: on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid
+- Reads: on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, backwards (set_backwards: the slide angle mirrors), crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid
 - Writes: front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid
 
 ## crash_finish
@@ -69,7 +69,7 @@ Checks the car against the other car, the tile's solid objects, its warning sign
 - Arguments: `car: CarSim, other: CarSim (null without an opponent)`
 - Returns: `void`
 - Wrap signature: `func (sim: SimApi, car: CarSim, other: CarSim, original: Callable) -> void`
-- Reads: wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other
+- Reads: wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, backwards (set_backwards: a sign's throw), track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other
 - Writes: touching, wheel_angle36, state.signs_hit, state.debris, the pose (wheels.undo_pose), crash; the car-car steps (walls_cars) for a touch
 
 ## wheels_planes
@@ -81,7 +81,7 @@ Moves one wheel: the track probe, a wall, a fall, or a wheel below the plane. Ca
 - Arguments: `w: CarWheels, i: int`
 - Returns: `bool (a wall moved the wheels: the pass starts again)`
 - Wrap signature: `func (sim: SimApi, w: CarWheels, i: int, original: Callable) -> bool`
-- Reads: w.\_wp[i], w.\_wprev[i], w.whl1[i], w.\_f0, w.\_e4, w.\_speed_scaled, w.\_wheel_ang[i], sim.wheel_fall[i], sim.state.fps, sim.track_map
+- Reads: w.\_wp[i], w.\_wprev[i], w.whl1[i], w.\_f0, w.\_e4, w.\_speed_scaled, w.\_wheel_ang[i], sim.wheel_fall[i], sim.backwards (set_backwards: the rear wheels fall faster), sim.state.fps, sim.track_map
 - Writes: sim.surface_whl[i], w.\_wp, w.\_ip[i], sim.wheel_fall[i], w.stale_angle_used, crash, state.residue_opp (the rotation words)
 
 ### plane_move
@@ -91,7 +91,7 @@ Gives a move of `length` along the car's direction, bent onto plane `plane` (-1 
 - Arguments: `w: CarWheels, plane: int, length: int, wheel_angle: int`
 - Returns: `Vector3 (1/64 units)`
 - Wrap signature: `func (sim: SimApi, w: CarWheels, plane: int, length: int, wheel_angle: int, original: Callable) -> Vector3`
-- Reads: plane, length, wheel_angle, w.\_mat_unk, w.\_rot_x2, w.\_rot_z2, w.\_rot_y2, sim.track_map.planes
+- Reads: plane, length, wheel_angle, sim.backwards (set_backwards: the move turns round), w.\_mat_unk, w.\_rot_x2, w.\_rot_z2, w.\_rot_y2, sim.track_map.planes
 - Writes: nothing (the move it returns)
 
 ### cross_plane
@@ -133,7 +133,7 @@ When a wheel crosses a wall line, every wheel is pushed off the wall, and the re
 - Arguments: `w: CarWheels, hit: TrackMap.Hit, i: int`
 - Returns: `bool (it stopped the wheels: the pass starts again)`
 - Wrap signature: `func (sim: SimApi, w: CarWheels, hit: TrackMap.Hit, i: int, original: Callable) -> bool`
-- Reads: hit.wall_start, hit.wall_orientation, w.whl1[i], w.\_wp, w.\_wprev, w.\_speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.speed2
+- Reads: hit.wall_start, hit.wall_orientation, w.whl1[i], w.\_wp, w.\_wprev, w.\_speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.backwards (set_backwards), sim.speed2
 - Writes: w.\_wp (all four), sim.wheel_angle36, sim.skid (0x10), crash(1), state.residue_opp, the wall event
 
 ### push_out
@@ -163,7 +163,7 @@ The car that ran into the other loses the speed difference, and each car's slide
 - Arguments: `car: CarSim, other: CarSim`
 - Returns: `bool (a hard impact: both crash)`
 - Wrap signature: `func (sim: SimApi, car: CarSim, other: CarSim, original: Callable) -> bool`
-- Reads: both cars' speed2 and heading_units
+- Reads: both cars' speed2, heading_units and backwards (set_backwards)
 - Writes: touching (both), speed2, speed (both), wheel_angle36 (both)
 
 ### collides

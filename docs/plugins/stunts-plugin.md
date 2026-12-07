@@ -996,6 +996,18 @@ Car `car`'s engine power times `scale` / 256, timed as set_grip.
 
 Car `car`'s brakes times `scale` / 256, timed as set_grip.
 
+### set_backwards
+
+`func set_backwards(car: int, on: bool) -> bool`
+
+Car `car` travels against its heading while `on`, until a reset or respawn. False for no car (no warning) or the computer driver, which steers by its nose.
+
+### shift_gear
+
+`func shift_gear(car: int, gear: int) -> bool`
+
+Car `car` shifts into `gear` as its gearbox does: the knob moves, then the gear holds. False for no car (no warning) or a gear past its top.
+
 ### set_automatic
 
 `func set_automatic(car: int, on: bool) -> bool`

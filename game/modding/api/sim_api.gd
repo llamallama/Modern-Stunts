@@ -83,6 +83,32 @@ func set_brakes(car: int, scale: int, ticks := 0) -> bool:
 	return sim_car != null
 
 
+## Car `car` travels against its heading while `on`, until a reset or respawn.
+## False for no car (no warning) or the computer driver, which steers by its nose.
+func set_backwards(car: int, on: bool) -> bool:
+	var sim_car := _car(car)
+	if sim_car == null:
+		return false
+	if on and sim_car.is_opponent and not sim_car.human:
+		_refuse("set_backwards", "the computer driver steers by its nose")
+		return false
+	sim_car.backwards = on
+	return true
+
+
+## Car `car` shifts into `gear` as its gearbox does: the knob moves, then the
+## gear holds. False for no car (no warning) or a gear past its top.
+func shift_gear(car: int, gear: int) -> bool:
+	var sim_car := _car(car)
+	if sim_car == null:
+		return false
+	if gear < 0 or gear > sim_car.car.num_gears:
+		_refuse("shift_gear", "car %d has no gear %d" % [car, gear])
+		return false
+	sim_car.shift_to(gear)
+	return true
+
+
 ## Car `car`'s gearbox automatic or manual, until the race resets. False
 ## outside sim_reset.
 func set_automatic(car: int, on: bool) -> bool:

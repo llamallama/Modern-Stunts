@@ -45,6 +45,8 @@ func _run() -> void:
 		await _check_lost_rules()
 	if _wanted(["boost"]):
 		_check_boost_once()
+	if _wanted(["reverse"]):
+		await _check_reverse()
 	if _wanted(["analog_controls"]):
 		_check_steer_step()
 	if _wanted(["quiet_intro"]):
@@ -144,6 +146,46 @@ func _check_respawner() -> void:
 	_expect(presses == [true, true, false], "respawner: a press on a point kept blocked lapses after 1 second: %s" % [presses])
 	_check_respawn_computer(plugin)
 	await _host.switch(info, false)
+
+
+## The reverse plugin on DEFAULT.TRK: brake held at a stop shifts into reverse
+## and backs up; accelerate at a stop shifts back into 1st and drives on.
+func _check_reverse() -> void:
+	var info := _found("reverse")
+	if info == null or _default_race() == null:
+		_expect(false, "reverse: no plugin, or no DEFAULT.TRK in STUNTS_DIR")
+		return
+	await _host.switch(info, true)
+	var race := _plugin_race()
+	var car := race.player
+	var in_gear := func(gear: int) -> bool: return car.current_gear == gear and not car.changing_gear
+	var got := [_step_until(race, CarSim.INPUT_BRAKE, in_gear.bind(0)), car.backwards]
+	var back := _drive(race, CarSim.INPUT_BRAKE)
+	got.append(car.speed > 0)
+	got.append_array([_step_until(race, CarSim.INPUT_ACCELERATE, in_gear.bind(1)), not car.backwards])
+	var ahead := _drive(race, CarSim.INPUT_ACCELERATE)
+	got.append(back.length() > 0.0 and back.dot(ahead) < 0.0)
+	_expect(got == [true, true, true, true, true, true],
+		"reverse: brake shifts into reverse and backs up, accelerate drives on: %s" % [got])
+	await _host.switch(info, false)
+
+
+## Steps `race` with `input` until `done` is true, for at most 5 seconds.
+static func _step_until(race: Race, input: int, done: Callable) -> bool:
+	for t in race.state.fps * 5:
+		if done.call():
+			return true
+		race.step(input)
+	return done.call()
+
+
+## The player's move along the ground in 2 seconds of `input`.
+static func _drive(race: Race, input: int) -> Vector2:
+	var start := race.player.position
+	for t in race.state.fps * 2:
+		race.step(input)
+	var moved := race.player.position - start
+	return Vector2(moved.x, moved.z)
 
 
 ## The computer driver keeps a trail, a crash puts it back, and it drives on

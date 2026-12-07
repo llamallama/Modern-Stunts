@@ -9,7 +9,7 @@ const SPEED_STEER_GRIP := {
 	"update_car_speed": {
 		"args": "car: CarSim, input: int", "returns": "void", "wired": true,
 		"doc": "Runs the gear box and the gear lever's knob, and sets the speed from gravity, air, engine, or brakes. The original's update_car_speed (CarSim._update_speed).",
-		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), state.fps, state.top_speed",
+		"reads": "input (bit 1 accelerate, 2 brake, 0x10 / 0x20 manual shifts), speed, speed2, last_speed, currpm, current_gear, changing_gear, knob, knob_target, gear_timer, engine_limiter_timer, pseudo_gravity, on_ground, surface_whl[2..3], automatic, is_opponent, opponent_sped0, car (CarData: num_gears, gear_ratios, knob_points, idle / downshift / upshift / max_rpm, aero_table, braking_eff, idle_torque, torque_curve, mass), power_scale (set_power), brake_scale (set_brakes), backwards (set_backwards: the slope pulls the other way, no top speed), state.fps, state.top_speed",
 		"writes": "speed, speed2, last_speed, last_rpm, currpm, current_gear, changing_gear, gear_ratio, gear_ratio_shr8, knob, knob_target, gear_timer, engine_limiter_timer, is_braking, is_accelerating, speed_diff, state.top_speed (player_op then copies last_rpm, speed, gear_ratio to state.residue_grip[0..2])",
 	},
 	"upd_statef20_from_steer_input": {
@@ -21,7 +21,7 @@ const SPEED_STEER_GRIP := {
 	"update_grip": {
 		"args": "car: CarSim", "returns": "void", "wired": true,
 		"doc": "Slows the car on grass, sets the grip that the turn demands against the grip the tyres give, turns the front wheels, and makes the car slide. The original's update_grip (CarSim._update_grip).",
-		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid",
+		"reads": "on_ground, surface_whl, steering_angle, wheel_angle36, speed, speed2, car.grip, car.surface_grip, grip_scale (set_grip), heading_units, angle_z, backwards (set_backwards: the slide angle mirrors), crash_state, is_opponent, wheels.rot_z, wheels.body, track_map (the banked corners' elements), sliding (the opponent's is kept without a grip_scale), slip, skid",
 		"writes": "front_wheel_angle, sliding, speed, speed2, demanded_grip, grip_sum, heading_units, slip, angle_z, wheel_angle36, skid",
 	},
 }
@@ -42,7 +42,7 @@ const CRASH_FINISH := {
 	"hit_objects": {
 		"args": "car: CarSim, other: CarSim (null without an opponent)", "returns": "void", "wired": true,
 		"doc": "Checks the car against the other car, the tile's solid objects, its warning sign, and the start gate's posts. The end of the original's update_player_state (CarSim._hit_objects).",
-		"reads": "wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other",
+		"reads": "wheels.body, wheels.rot_x / rot_z, heading_units, touching, car.collide_box, backwards (set_backwards: a sign's throw), track_map (objects_near, sign_tiles, signs, gate_tile, gate_posts), state.signs_hit, other",
 		"writes": "touching, wheel_angle36, state.signs_hit, state.debris, the pose (wheels.undo_pose), crash; the car-car steps (walls_cars) for a touch",
 	},
 }
@@ -51,13 +51,13 @@ const WHEELS_PLANES := {
 	"wheel_pass": {
 		"args": "w: CarWheels, i: int", "returns": "bool (a wall moved the wheels: the pass starts again)", "wired": true,
 		"doc": "Moves one wheel: the track probe, a wall, a fall, or a wheel below the plane. CarWheels.move calls it for each wheel until one returns true. Its plane moves, plane crossings, and landings go through those routines. One wheel of the original's update_player_state pass (CarWheels._wheel_pass).",
-		"reads": "w._wp[i], w._wprev[i], w.whl1[i], w._f0, w._e4, w._speed_scaled, w._wheel_ang[i], sim.wheel_fall[i], sim.state.fps, sim.track_map",
+		"reads": "w._wp[i], w._wprev[i], w.whl1[i], w._f0, w._e4, w._speed_scaled, w._wheel_ang[i], sim.wheel_fall[i], sim.backwards (set_backwards: the rear wheels fall faster), sim.state.fps, sim.track_map",
 		"writes": "sim.surface_whl[i], w._wp, w._ip[i], sim.wheel_fall[i], w.stale_angle_used, crash, state.residue_opp (the rotation words)",
 	},
 	"plane_move": {
 		"args": "w: CarWheels, plane: int, length: int, wheel_angle: int", "returns": "Vector3 (1/64 units)", "wired": true,
 		"doc": "Gives a move of `length` along the car's direction, bent onto plane `plane` (-1 for the car's own tilt). CarWheels.move calls it with -1 for each moving wheel. _wheel_pass calls it for a wheel below the plane, and _cross_plane for the rest of a move. The original's plane_rotate_op (CarWheels._plane_move).",
-		"reads": "plane, length, wheel_angle, w._mat_unk, w._rot_x2, w._rot_z2, w._rot_y2, sim.track_map.planes",
+		"reads": "plane, length, wheel_angle, sim.backwards (set_backwards: the move turns round), w._mat_unk, w._rot_x2, w._rot_z2, w._rot_y2, sim.track_map.planes",
 		"writes": "nothing (the move it returns)",
 	},
 	"cross_plane": {
@@ -84,7 +84,7 @@ const WALLS_CARS := {
 	"wall": {
 		"args": "w: CarWheels, hit: TrackMap.Hit, i: int", "returns": "bool (it stopped the wheels: the pass starts again)", "wired": true,
 		"doc": "When a wheel crosses a wall line, every wheel is pushed off the wall, and the rest of the move slides along it. The car crashes above the angle's speed. The original's loc_1527C (CarWheels._wall).",
-		"reads": "hit.wall_start, hit.wall_orientation, w.whl1[i], w._wp, w._wprev, w._speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.speed2",
+		"reads": "hit.wall_start, hit.wall_orientation, w.whl1[i], w._wp, w._wprev, w._speed_scaled, w.rot_x, w.rot_z, sim.heading_units, sim.backwards (set_backwards), sim.speed2",
 		"writes": "w._wp (all four), sim.wheel_angle36, sim.skid (0x10), crash(1), state.residue_opp, the wall event",
 	},
 	"push_out": {
@@ -102,7 +102,7 @@ const WALLS_CARS := {
 	"car_car_speed_adjust": {
 		"args": "car: CarSim, other: CarSim", "returns": "bool (a hard impact: both crash)", "wired": true,
 		"doc": "The car that ran into the other loses the speed difference, and each car's slide turns. True for a hard impact, which crashes both. The original's car_car_speed_adjust_maybe (CarSim._car_car_speed_adjust).",
-		"reads": "both cars' speed2 and heading_units",
+		"reads": "both cars' speed2, heading_units and backwards (set_backwards)",
 		"writes": "touching (both), speed2, speed (both), wheel_angle36 (both)",
 	},
 	"collides": {

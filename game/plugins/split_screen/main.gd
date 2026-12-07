@@ -304,7 +304,7 @@ func _sim_after_opponent(sim: SimApi) -> void:
 ## update_car_speed's end (loc_17FBF): each player's own top speed.
 func _count_speed(_sim: SimApi, car: CarSim, keys: int, original: Callable) -> void:
 	original.call(car, keys)
-	if not _stats.two:
+	if not _stats.two or car.backwards:
 		return
 	if car.is_opponent:
 		_stats.o_top = maxi(_stats.o_top, car.speed2)

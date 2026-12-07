@@ -186,8 +186,8 @@ func tail(sim: CarSim) -> void:
 	var lx := floori(body.x)
 	var lz := floori(body.z)
 	var car := CameraRig.car_position(sim)
-	# mat_rot_zxy(vz, vy, vx, 1): world to car axes
-	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.heading_units, 1)
+	# mat_rot_zxy(vz, vy, vx, 1): world to car axes, facing the way it travels
+	var to_car := Mat14.rot_zxy(sim.wheels.rot_z, sim.wheels.rot_x, -sim.travel_heading(), 1)
 	var old45b := state45b
 	if own_tile:
 		_put_words(tile)
@@ -305,7 +305,7 @@ func _scan_piece(sim: CarSim, piece: int, car: Vector3i, to_car: PackedInt32Arra
 			a = vm.guide_point(piece, best - 1).point
 			b = vm.guide_point(piece, best).point
 		var along := BtoVm.polar_angle(a.x - b.x, b.z - a.z) & 0x3FF
-		var turn := (-sim.heading_units - along) & 0x3FF  # car_rotate.x is minus the heading
+		var turn := (-sim.travel_heading() - along) & 0x3FF  # car_rotate.x, along travel
 		if turn > 0x380 or turn < 0x80:
 			state45b = 0  # loc_17631
 			state45c = 1

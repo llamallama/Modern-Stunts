@@ -51,6 +51,7 @@ List the features that your plugin uses in `requires` ([plugin-cfg.md](plugin-cf
 |---|---|
 | `sim` | The `race` group, the `sim` object, the race hooks, `car_data`, `track_point`, and `sim_event` |
 | `sim_queries` | `sim.set_grip`, `set_power`, `set_brakes`, `surface_at`, `body_height`, and `mount_point`. Entity owners, `ignore_owner`, and a kind's `update` |
+| `backwards` | `sim.set_backwards` |
 | `track_path` | `sim.path`, `guide_points`, and `element_at`. `SimCar`'s `path_piece`, `lap`, and `guide_target` |
 | `respawn` | `sim.respawn` and `sim.set_respawns` |
 | `opponent_driver` | `race.set_opponent_driver` |
@@ -400,6 +401,34 @@ race example sets every car's grip from its Grip option.
 
 `sim.set_automatic(car, on)`, called in `sim_reset`, makes the car's gearbox automatic or manual
 until the race resets. Outside `sim_reset`, the call refuses, because a rewind would not undo the change.
+
+## Travelling backwards
+
+`sim.set_backwards(car, on)` makes a car travel against its heading. Its speed stays a positive
+number, and the race turns these round:
+
+| Part | Backwards |
+|---|---|
+| `plane_move` | Each wheel's move goes the other way |
+| `wheel_pass` | In the air the rear wheels fall faster than the front, as the front do going forward |
+| `update_car_speed` | The slope (`pseudo_gravity`) pulls the other way along the car |
+| `wall` | The car slides along the wall the way it travels |
+| `car_car_speed_adjust` | The impact uses the direction that each car travels |
+| `update_grip` | The slide angle mirrors, since a steer turns the car the other way |
+| `hit_objects` | A sign flies off the way the car travels |
+| The track guide | Its next point, turn arrows and wrong-way check go by the way the car travels |
+| Top speed | The car's speed does not count |
+
+It lasts until a plugin sets it off, or until a reset or respawn stands the car still. The state
+copies keep it. The call returns false for no car, and refuses the computer driver with a warning,
+since that driver steers by its nose. `game/plugins/reverse/` sets it as it shifts
+into reverse.
+
+## Shifting
+
+`sim.shift_gear(car, gear)` shifts the car into `gear` as the gearbox does. The knob moves first,
+and the gear takes hold when it arrives. Gear 0 is the neutral place, which the original never
+shifts into. A gear past the car's top is refused with a warning. Require `gear_shift`.
 
 ## SimCar
 

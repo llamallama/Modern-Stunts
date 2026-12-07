@@ -755,10 +755,77 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 	race.state.eval_replay = false
 	_expect(got == [[false, true], true, false, false, true, true, false, true] and _warnings.take().size() == 2,
 		"set_respawns in sim_reset only, the pieces' kinds and the evaluation replay %s" % [got])
+	car.speed = 0x2000
+	car.speed2 = car.speed
+	var moving := StateCopy.take(race)
+	var start := car.wheels.body
+	race.step(0)
+	var ahead := car.wheels.body - start
+	moving.restore(race)
+	got = [sim.set_backwards(7, true), sim.set_backwards(0, true)]
+	race.step(0)
+	var back := car.wheels.body - start
+	var flat_ahead := Vector2(ahead.x, ahead.z)
+	got.append_array([flat_ahead.length() > 0.0, flat_ahead.dot(Vector2(back.x, back.z)) < 0.0])
+	# alone, so only this car's speed can reach the top speed
+	var alone := _default_race(false, _host.sim.for_race())
+	alone.player.speed = 0x2000
+	alone.player.speed2 = alone.player.speed
+	var rolling := StateCopy.take(alone)
+	var tops := []
+	for backwards: bool in [false, true]:
+		rolling.restore(alone)
+		alone.player.backwards = backwards
+		var before := alone.state.top_speed
+		alone.step(0)
+		tops.append(alone.state.top_speed > before)
+	got.append(tops)
+	var computer := _default_race(true, _host.sim.for_race())
+	got.append(computer.plugins._sim_of(TEST_ID).set_backwards(1, true))
+	# one warning a tick (on_end's write to a read-only SimCar), one refusal
+	_expect(got == [false, true, true, true, [true, false], false] and _warnings.take().size() == 5,
+		"set_backwards moves the car against its heading, out of the top speed, false for no car %s" % [got])
+	var both_ways := func(run: Callable) -> Array:
+		var out := []
+		for backwards: bool in [false, true]:
+			moving.restore(race)
+			car.backwards = backwards
+			out.append(run.call())
+		return out
+	var slope: Array = both_ways.call(func() -> int:
+		car.pseudo_gravity = 0x40
+		car.update_speed(0)
+		return car.speed)
+	var impact: Array = both_ways.call(func() -> bool:
+		race.opponent.heading_units = car.heading_units
+		race.opponent.speed2 = car.speed2
+		return car._car_car_speed_adjust(race.opponent))
+	var slide: Array = both_ways.call(func() -> int:
+		car.speed = 0xF000
+		car.speed2 = car.speed
+		car.steering_angle = 0xF0
+		car.wheel_angle36 = 0
+		car.angle_z = 0
+		car._update_grip()
+		return car.wheel_angle36)
+	var fall: Array = both_ways.call(func() -> Array:
+		car.wheels.body.y += 0x2000
+		car.wheels.move()
+		return car.wheel_fall.duplicate())
+	got = [slope[0] > slope[1], impact, slide[0] != 0 and signi(slide[0]) == -signi(slide[1]),
+		fall[0][0] > fall[0][2] and fall[1][2] > fall[1][0]]
+	_expect(got == [true, [false, true], true, true],
+		"backwards the slope pulls the other way, impacts use travel, slides mirror, the rear falls first %s" % [got])
+	moving.restore(race)
+	var top_gear := car.car.num_gears
+	got = [sim.shift_gear(0, top_gear + 1), sim.shift_gear(7, 1), sim.shift_gear(0, top_gear),
+		car.current_gear == top_gear, car.changing_gear, car.knob_target == car.car.knob_points[top_gear]]
+	_expect(got == [false, false, true, true, true, true] and _warnings.take().size() == 1,
+		"shift_gear moves the knob, refuses a gear past the top, false for no car %s" % [got])
 	race.place(Vector3.ZERO, 0.0)
-	got = [seen["gearbox"], car.automatic, seen["respawns"], car.respawns]
-	_expect(got == [[true, true], false, [false, true], true],
-		"a reset gives back the gearbox and the crash wait before sim_reset %s" % [got])
+	got = [seen["gearbox"], car.automatic, seen["respawns"], car.respawns, car.backwards]
+	_expect(got == [[true, true], false, [false, true], true, false],
+		"a reset gives back the gearbox, the crash wait and the travel before sim_reset %s" % [got])
 
 	plugin.input.add_action("api_test.go")
 	var heard := []
