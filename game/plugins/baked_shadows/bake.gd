@@ -322,4 +322,3 @@ func _in_sun(shape_corners: PackedVector3Array, at: Transform3D) -> PackedVector
 	for v in shape_corners:
 		poly.append(at * (Vector3(v.x, v.y, -v.z) * ShapeMesh.SCALE))
 	return Transform3D(_axes.transposed(), Vector3.ZERO) * poly
-
