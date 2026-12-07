@@ -34,6 +34,7 @@ adds to main. The user runs it. Without DURATION and TOKENS, the limits are
    so audit the fix commits in the next round.
 5. Run `python3 .claude/scripts/secaudit_stamp.py --passed BRANCH`, then
    tell the user what the audit found and fixed.
+6. Clean up as the Cleanup section says.
 
 A later commit on the branch needs a new stamp, and step 1 limits that audit to the new commits. The skill
 is untracked, so the stamp can be written only in this checkout and its
@@ -208,3 +209,11 @@ changes: everything main accepts that `secaudit` refuses or reads
 differently, and everything `secaudit` accepts that main refused. A full
 report, when asked for, is a local HTML page in `scratch/secaudit-ledger/`,
 run through `/technical-writing`.
+
+## Cleanup
+
+Clean up once every fix is applied: in diff mode after the stamp, in a full
+pass after `secaudit` merges into main. Delete the run's ledger files and
+output in `scratch/secaudit-ledger/`, and the folder once it is empty. A full
+pass also deletes `scratch/secaudit/` with its attacks, and the `secaudit`
+branch. Delete only literal paths, never with a wildcard.
