@@ -14,6 +14,8 @@ var plugin_camera := -1
 var _own_dash := {}
 ## The frame's fresh: the plugin camera now shown did not draw the last picture.
 var fresh := true
+## transformed_shape_op clips points nearer than 12 units, 0.12 in Godot.
+const ORIGINAL_NEAR := 12.0 * ShapeMesh.SCALE
 ## Godot's widest field of view, in degrees.
 const MAX_FOV := 179.0
 ## Godot's narrowest field of view, in degrees.
@@ -45,7 +47,7 @@ func _show(mode: int, index: int) -> void:
 	plugin_camera = index
 	_view.rig.mode = mode
 	# the cockpit eye is only car_height - 6 up: a far near plane cuts the road
-	_view.camera.near = 0.02 if mode == 0 else 0.5
+	_view.camera.near = 0.02 if mode == 0 else ORIGINAL_NEAR
 	refresh_pose(true)
 	apply_view()
 
