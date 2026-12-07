@@ -3,7 +3,7 @@ extends RefCounted
 ## A plugin's shading stage (ViewRegistry.set_shading) spliced into the race's
 ## drawing shaders at four comment markers, which stay comments without one.
 
-## After render_mode: the stage's code and the world position varying.
+## After render_mode: the stage's code and the position varyings.
 const DECLARE := "//SHADE_DECLARE"
 ## Ends vertex(), followed on its line by the vertex's world position.
 const VERTEX := "//SHADE_VERTEX "
@@ -34,6 +34,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 		if at >= 0:
 			var indent := line.substr(0, at)
 			lines.append("%sshade_world = %s;" % [indent, line.substr(at + VERTEX.length())])
+			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
 			lines.append("%sif (%s)" % [indent, depth_test])
 			if kind == Kind.DECALS or kind == Kind.LINES:
 				lines.append("%s\tPOSITION = vec4(2.0, 2.0, 2.0, 1.0);" % indent)
@@ -42,6 +43,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 		elif line.strip_edges() == DECLARE:
 			lines.append(declare(stage, seat))
 			lines.append("varying vec3 shade_world;")
+			lines.append("varying vec3 shade_eye;")
 		elif line.strip_edges() == DEPTH:
 			lines.append("\tif (%s) {" % depth_test)
 			lines.append("\t\tALBEDO = stage_depth(shade_world);")
@@ -61,12 +63,13 @@ static func declare(stage: Dictionary, seat: int) -> String:
 	return "#define STAGE_SEAT %d\n%s" % [seat, str(stage["code"])]
 
 
-## The face's normal on the camera's side, from the position's derivatives.
+## The face's normal on the camera's side, from the derivatives of its offset
+## from the camera: world positions are too large to keep them precise.
 static func _facing(kind: Kind) -> String:
 	if kind == Kind.SPHERES or kind == Kind.LINES:
 		return "\tvec3 facing = vec3(0.0);"
-	return "\tvec3 facing = normalize(cross(dFdx(shade_world), dFdy(shade_world)));\n" \
-		+ "\tif (dot(facing, CAMERA_POSITION_WORLD - shade_world) < 0.0) facing = -facing;"
+	return "\tvec3 facing = normalize(cross(dFdx(shade_eye), dFdy(shade_eye)));\n" \
+		+ "\tif (dot(facing, shade_eye) > 0.0) facing = -facing;"
 
 
 ## A renderer's drawing materials with their vanilla shader code; each one
