@@ -632,7 +632,7 @@ body:has(#mods:target) {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  /* Each plugin's name and high scores on one line, what it does below. */
+  /* Each plugin's name and default on one line, what it does below. */
   .plugin-list thead {
     position: absolute;
     width: 1px;
