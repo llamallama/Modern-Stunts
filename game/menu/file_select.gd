@@ -113,7 +113,9 @@ static func _run(screen: MenuScreen, main_res: ResFile, path: String, ext: Strin
 				MenuScreen.KEY_ESC_CODE:
 					done = -1
 				MenuScreen.KEY_UP_CODE:
-					sel -= 1
+					# not in the original: a controller's Up stops at the first file
+					if sel != 0 or screen.last_key_typed:
+						sel -= 1
 				MenuScreen.KEY_DOWN_CODE:
 					if sel != names.size() - 1:
 						sel += 1
