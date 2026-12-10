@@ -54,6 +54,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Dashboard toggle
 - Cockpit
   - Dashboard and gauges, steering wheel
+  - Custom cars' needle colours, as the modded Stunts versions show them
   - Windscreen cracks, sinking water
 - Opponents
   - Drivers from OPPn files, with their route

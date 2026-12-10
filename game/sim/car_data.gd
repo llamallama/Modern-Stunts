@@ -36,6 +36,9 @@ var spd_points := PackedByteArray()
 var rev_center := Vector2i.ZERO
 var rev_num_points := 0
 var rev_points := PackedByteArray()
+## Both needles' palette index, the low byte of SIMD word 0xAE. The original
+## never reads it. Modded Stunts does, and stock cars hold 16, which is white.
+var needle_color := 0
 
 
 ## The most gears a car has; gear_ratios and knob_points hold neutral at 0 too.
@@ -66,6 +69,7 @@ static func parse(simd: PackedByteArray) -> CarData:
 	c.torque_curve = simd.slice(59, 59 + 512)
 	c.torque_curve.resize(512)
 	c.grip = simd.decode_s16(164)
+	c.needle_color = simd[0xAE]
 	for i in 6:  # update_grip indexes SIMD.sliding by the surface type, water (5) included
 		c.surface_grip.append(simd.decode_u16(180 + i * 2))
 	c.collide_box = Vector4(simd.decode_s16(200), simd.decode_s16(202), simd.decode_s16(204), simd.decode_s16(206))
