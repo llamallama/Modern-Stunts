@@ -5,8 +5,6 @@ extends RefCounted
 
 const WIDTH := 320
 const HEIGHT := 200
-## meter_needle_color = dialog_fnt_colour, 15 in dseg.
-const NEEDLE_COLOR := 15
 const WINDOW_CACHE_MAX := 256
 ## NativeBitmap combines sprites when the library is there; else _combine
 ## goes pixel by pixel.
@@ -150,8 +148,8 @@ func _window(wheel: int, mode: int, spd: int, rev: int) -> Image:
 	if mode == 1:
 		_draw_digits(img, spd)
 	elif mode == 0:
-		PreRenderLine.draw(img, car.spd_center.x, car.spd_center.y, car.spd_points[spd * 2], car.spd_points[spd * 2 + 1], index_color(NEEDLE_COLOR))
-	PreRenderLine.draw(img, car.rev_center.x, car.rev_center.y, car.rev_points[rev * 2], car.rev_points[rev * 2 + 1], index_color(NEEDLE_COLOR))
+		PreRenderLine.draw(img, car.spd_center.x, car.spd_center.y, car.spd_points[spd * 2], car.spd_points[spd * 2 + 1], index_color(car.needle_color))
+	PreRenderLine.draw(img, car.rev_center.x, car.rev_center.y, car.rev_points[rev * 2], car.rev_points[rev * 2 + 1], index_color(car.needle_color))
 	if wheel == 0:
 		_and(img, shapes["inm1"], shapes["inm1"].pos_x, shapes["inm1"].pos_y)
 		_or(img, shapes["ins1"], shapes["ins1"].pos_x, shapes["ins1"].pos_y)

@@ -14,7 +14,7 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 - **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, with rumble.
 - **Analog driving.** The stick steers, and the triggers press the throttle and brake part of the way.
 - **Your own music.** Your MP3 and Ogg files replace the menu songs and play as a radio in races.
-- **More cars.** Custom cars in 3SH or H3D format go in the car menu after the original's 32 cars.
+- **More cars.** Custom cars in 3SH or H3D format go in the car menu after the original's 32 cars. A custom car's own needle colour shows on its dashboard.
 
 | Split screen | The Plugins page |
 |---|---|
