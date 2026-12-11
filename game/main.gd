@@ -316,6 +316,20 @@ func current_race() -> Race:
 	return _race.race if in_race() else null
 
 
+## The drive held `ticks` back (TrackView.rewind_by); -1 without a drive.
+func rewind_by(ticks: int) -> int:
+	return _race.rewind_by(ticks) if _has_race() else -1
+
+
+## The drive going on after rewind_by; false when no rewind holds it.
+func drive_on() -> bool:
+	return _has_race() and _race.drive_on()
+
+
+func _has_race() -> bool:
+	return _race != null and is_instance_valid(_race) and _race.race != null
+
+
 ## RaceState.end_kind as it happens (1 crash, 2 water, 3 finish, 4 other end;
 ## 0 none); race_end comes only once the drive is over.
 func race_end_kind() -> int:

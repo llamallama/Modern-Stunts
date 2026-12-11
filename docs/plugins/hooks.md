@@ -171,7 +171,7 @@ When the race starts or stops standing still. It stands still while the drive is
 
 `func _replay_jump(jump: Dictionary) -> void`
 
-When the replay panel or View Replay puts a replay's state at another tick: back, or forward from a later saved copy. `jump` holds `from`, `to` (the tick that the state was put at), and `restart` (true when `to` is 0).
+When the replay panel, View Replay, or race.rewind_by puts a replay's state at another tick: back, or forward from a later saved copy. `jump` holds `from`, `to` (the tick that the state was put at), and `restart` (true when `to` is 0).
 
 - Kind: call
 - Arguments: `jump: Dictionary`

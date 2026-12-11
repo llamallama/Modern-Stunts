@@ -18,6 +18,21 @@ class TestGame:
 	func in_race() -> bool:
 		return racing or super()
 
+	## A drive at tick 10 that rewind_by holds at `held`, -1 while it drives.
+	var held := -1
+
+	func rewind_by(ticks: int) -> int:
+		if not racing:
+			return super(ticks)
+		held = clampi(10 - ticks, 0, 10)
+		return held
+
+	func drive_on() -> bool:
+		if held < 0:
+			return super()
+		held = -1
+		return true
+
 
 func _make_game() -> void:
 	_game = TestGame.new()

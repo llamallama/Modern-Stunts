@@ -142,9 +142,9 @@ func update_timer() -> void:
 				if line[1] != "":
 					_show_centred(line[0], line[1], line[2])
 		return
-	if _view.race.state.replaying:
+	if _view.race.state.replaying and not _view.race_rewinding():
 		# draw_ingame_text, game_replay_mode 2: "rpl" blinks, half of each second;
-		# frame.c draws the timer only in replay mode 0
+		# frame.c draws the timer only in replay mode 0. A rewind shows the timer.
 		var fps := _view.race.state.fps
 		if fps >> 1 > _view.race.state.game_frame % fps and _seatbelt_font != null and _replay_text != "":
 			_show_text(_replay_sprite, _seatbelt_font, _replay_text, 0x138 - 8 * _replay_text.length(), 0x0F)
