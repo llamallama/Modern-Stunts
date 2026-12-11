@@ -127,9 +127,10 @@ func _plugin_cameras() -> Array[Dictionary]:
 	return _view.views.cameras if _view.views != null else ([] as Array[Dictionary])
 
 
-## A camera with replays false is out while a replay or the demo plays.
+## A camera with replays false is out while a replay or the demo plays; a
+## rewind is still the drive.
 func _available(cam: Dictionary) -> bool:
-	return bool(cam["replays"]) or not _view.race.state.replaying
+	return bool(cam["replays"]) or not _view.race.state.replaying or _view.race_rewinding()
 
 
 ## The first available camera that replaces `mode`, else -1.

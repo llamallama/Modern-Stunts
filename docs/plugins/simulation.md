@@ -574,6 +574,22 @@ func _sim_before_player(sim: SimApi) -> void:
 path piece. It reads them with `car.guide_target()` and `sim.guide_points`. After 3 seconds, it
 respawns a crashed car 3 pieces back. That includes the computer driver's car.
 
+## Rewinding a drive
+
+Two calls of the `race` group work during a drive, outside race code. They need feature `rewind`.
+They do not make a race plugin.
+
+| Call | Does |
+|---|---|
+| `race.rewind_by(ticks)` | Holds the drive `ticks` before the tick where the hold began, as a stopped replay with no replay panel. 0 holds it where it is. Call it again to move. It returns the tick shown, or -1 when no drive is on or a second player drives the opponent's car |
+| `race.drive_on()` | Drives on from the tick shown. The recording after that tick is dropped. Unlike Continue Driving, the run can still set a high score |
+
+Each move fires `replay_jump`. The camera does not change. When the plugin is switched off during a
+hold, the drive goes on from the tick shown.
+
+`game/plugins/rewinder/` calls `rewind_by` each frame while its action is held, and `drive_on` when
+the action is let go.
+
 ## The car_data filter
 
 `car_data` is a filter: `func _car_data(data: CarData, car_id: String, role: String) -> CarData`. It

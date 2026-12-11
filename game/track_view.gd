@@ -94,6 +94,8 @@ var race_options := {}
 var piece_map: PieceMap
 var replaybar_toggle := true
 var replay_ended := false
+## A drive held at an earlier tick, as a stopped replay with no panel.
+var rewinding := false
 ## Stopped to ask "rbf", the replay buffer full (byte_46467).
 var buffer_full := false
 ## Stopped, the original draws only after a shortcut key or a jump (loop_game(3)
@@ -847,7 +849,8 @@ func replay_play(fast: bool) -> void:
 
 ## run_game's replaybar_enabled; never in the idle demo.
 func replay_bar_enabled() -> bool:
-	return race != null and race.state.replaying and not demo and (replaybar_toggle or replay_stopped)
+	return race != null and race.state.replaying and not demo and not rewinding \
+		and (replaybar_toggle or replay_stopped)
 
 
 ## loc_22298: is_in_replay 1, run_game ends (no evaluation).
@@ -898,6 +901,42 @@ func replay_restore(frame: int) -> void:
 		plugin_views.jumped(from, race.state.game_frame)
 
 
+## True while a rewind holds this view's race; a seat view asks its leader.
+func race_rewinding() -> bool:
+	return leader.rewinding if leader != null else rewinding
+
+
+## Holds the drive `ticks` before the tick the hold began at, as far back as
+## the copies go; the tick shown, or -1 when no drive is on or two drive.
+func rewind_by(ticks: int) -> int:
+	if not rewinding:
+		if not from_menu or halted or demo or leader != null or _recorder.replaying \
+				or race.state.replaying or race.state.intro_active or race.state.input_mode == 0 \
+				or (race.opponent != null and race.opponent.human):
+			return -1
+		_stop_as_replay()
+		rewinding = true
+		set_replay_stopped(true)
+	var target := clampi(replay_recorded - ticks, 0, replay_recorded)
+	if target != race.state.game_frame:
+		replay_restore(target)
+		_replay_catch_up(target)
+	return race.state.game_frame
+
+
+## Drives on from the tick a rewind shows, the recording after it dropped; the
+## run keeps its high score. False when no rewind holds the drive.
+func drive_on() -> bool:
+	if not rewinding:
+		return false
+	rewinding = false
+	race.state.replaying = false
+	_cut_recording()
+	set_replay_stopped(false)
+	_restart_clock()
+	return true
+
+
 ## handle_ingame_kb_shortcuts in loop_game(3): as in a drive, plus r the replay
 ## bar; then one picture is drawn.
 func replay_key(code: String) -> void:
@@ -920,17 +959,28 @@ func _escape_to_replay() -> void:
 
 ## Stopped over the last picture; game_recordedframes is the ticks driven.
 func enter_replay() -> void:
-	race.state.replaying = true
+	_stop_as_replay()
 	race.state.intro_active = false  # game_replay_mode 2 ends the intro's mode 1
+	drive_camera.replay_started()
+	if follower != null:
+		follower.drive_camera.replay_started()
+	replay_redraw = true
+
+
+func _stop_as_replay() -> void:
+	race.state.replaying = true
 	replay_stopped = true
 	replay_fast = false
 	replay_recorded = race.rpl.size()
 	replay_target = race.state.game_frame
 	replay_ended = false
-	drive_camera.replay_started()
-	if follower != null:
-		follower.drive_camera.replay_started()
-	replay_redraw = true
+
+
+## loc_244A7: the recording ends at this tick.
+func _cut_recording() -> void:
+	race.rpl.resize(race.state.game_frame)
+	if race.plugins != null:
+		race.rpl_bits.resize(race.state.game_frame)
 
 
 ## View Replay (byte_43966 4): run_game again on the recording, mode 0, no
@@ -1054,19 +1104,16 @@ func resume_drive(restart: bool) -> void:
 	race.state.eval_replay = false  # byte_43966 1 (Re-Start) or 3
 	if restart:
 		race.state.continued = false
-	elif replay_target != replay_recorded:
-		race.state.continued = true  # loc_24453, after "con"
-	if restart:
 		# loc_24416: framespersec2, init_game_state(-1), game_recordedframes 0
 		race.state.fps = CarSim.TICKS_PER_SECOND
 		replay = null
 		_rec_event("r")
 		_reset_car()
 	else:
+		if replay_target != replay_recorded:
+			race.state.continued = true  # loc_24453, after "con"
 		# loc_244A7: elapsed_time2 = game_recordedframes = game_frame
-		race.rpl.resize(race.state.game_frame)
-		if race.plugins != null:
-			race.rpl_bits.resize(race.state.game_frame)
+		_cut_recording()
 		race.state.end_kind = 0
 		race.state.end_ticks = 0
 		race.state.end_ticks_needed = 1

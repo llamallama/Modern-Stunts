@@ -668,7 +668,7 @@ True while a Controls page captures a new binding.
 
 ## race (RaceApi)
 
-The entry object's `race`: routine wraps, entity and attachment kinds, kept state, the opponent driver, and track pieces, each refused during a race.
+The entry object's `race`: routine wraps, entity and attachment kinds, kept state, the opponent driver, and track pieces, refused during a race; rewinds.
 
 ### wrap_routine
 
@@ -711,6 +711,18 @@ The opponent driven by `fn`(sim: SimView) -> input byte, as the opponent menu en
 `func add_piece(piece_id: String, spec: Dictionary) -> bool`
 
 Track piece `piece_id` (spec keys in track-pieces.md). False for an empty or taken id, or a stand-in that the original's editor does not place.
+
+### rewind_by
+
+`func rewind_by(ticks: int) -> int`
+
+Holds the drive `ticks` before where the hold began, 0 holding it there. The tick shown; -1 when no drive is on or two players drive (no warning).
+
+### drive_on
+
+`func drive_on() -> bool`
+
+Drives on from the tick that rewind_by shows; the later recording goes. False when no rewind holds the drive (no warning).
 
 ## MenusApi
 

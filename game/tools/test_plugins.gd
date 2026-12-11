@@ -166,6 +166,7 @@ func _run() -> void:
 	await _check_views(info, _found(OTHER_ID))
 	await _check_race_view(info)
 	await _check_menus(info, _found(OTHER_ID))
+	await _check_rewind(info)
 	var game_dir := OS.get_environment("STUNTS_DIR")
 	if FileAccess.file_exists(game_dir.path_join("GAME1.P3S")):
 		_open_game_folder(game_dir)
@@ -840,6 +841,25 @@ func _check_race(info: PluginInfo, other_info: PluginInfo) -> void:
 	await _off(info)
 	await _off(other_info)
 	_expect(_host.sim.for_race() == null and _host.track.pieces.is_empty(), "switch-off removes every race part")
+
+
+## rewind_by and drive_on answer -1 and false quietly with no drive; a
+## rewind still held at switch-off drives on; after it, both warn.
+func _check_rewind(info: PluginInfo) -> void:
+	await _host.switch(info, true)
+	var race_api := info.plugin.race
+	var test_game := _game as TestGame
+	_warnings.take()
+	var got := [race_api.rewind_by(5), race_api.drive_on()]
+	_set_racing(true)
+	got.append_array([race_api.rewind_by(0), race_api.rewind_by(30), race_api.rewind_by(4), test_game.held])
+	got.append_array([race_api.drive_on(), race_api.drive_on(), race_api.rewind_by(4)])
+	await _host.switch(info, false)
+	got.append(test_game.held)
+	got.append_array([race_api.rewind_by(4), race_api.drive_on()])
+	_set_racing(false)
+	_expect(got == [-1, false, 10, 0, 6, 6, true, false, 6, -1, -1, false] and _warnings.take().size() == 2,
+		"rewind_by and drive_on, switch-off drives on %s" % [got])
 
 
 ## The menus object that menus_ready passes: entries on each menu, screen

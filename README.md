@@ -75,6 +75,7 @@ Plugins add these keys:
 |---|---|---|---|---|
 | Boost | Boost | Shift | M | Cross |
 | Respawn | Respawn | Tab | H | Triangle |
+| Rewind | Rewind (held) | Q | | Square |
 | Jukebox | Next and previous radio song | N and B | | Right stick right and left |
 | Chase cameras | Near and medium camera | F2 and F3 | | |
 | Split screen | Drive | | I, J, K, and L | R2, L2, and left stick |
@@ -106,6 +107,7 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Baked shadows | Casts the same shadows on handheld GPUs. The first race on a track takes a few seconds longer. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |
 | Reverse | Hold brake when stopped to shift into reverse and drive backwards. Accelerate shifts back into 1st. |
+| Rewind | Hold the rewind key to run the race backwards. Let go to drive on from there. The run can still set a high score. Two-player races have no rewind. Ported from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/). |
 
 ## Accuracy
 

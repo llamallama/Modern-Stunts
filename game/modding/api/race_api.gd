@@ -1,6 +1,9 @@
 extends "api_group.gd"
 ## The entry object's `race`: routine wraps, entity and attachment kinds, kept
-## state, the opponent driver, and track pieces, each refused during a race.
+## state, the opponent driver, and track pieces, refused during a race; rewinds.
+
+var _rewound := false  # the undo is recorded
+var _holding := false  # this plugin's rewind holds the drive
 
 
 func _init(record: PluginRecord) -> void:
@@ -79,6 +82,38 @@ func add_piece(piece_id: String, spec: Dictionary) -> bool:
 	if not track.placeable(int(spec.get("stand_in", 0))):
 		return _refuse("add_piece", "the original's editor does not place stand_in %s" % spec.get("stand_in", 0))
 	return track.add_piece(piece_id, spec, _id())
+
+
+## Holds the drive `ticks` before where the hold began, 0 holding it there.
+## The tick shown; -1 when no drive is on or two players drive (no warning).
+func rewind_by(ticks: int) -> int:
+	if _off("rewind_by"):
+		return -1
+	var game := _record.host.game
+	var shown := game.rewind_by(ticks) if game != null else -1
+	if shown < 0:
+		return -1
+	_holding = true
+	if not _rewound:
+		_rewound = true
+		_record.add(_drive_on_at_off)
+	return shown
+
+
+## Drives on from the tick that rewind_by shows; the later recording goes.
+## False when no rewind holds the drive (no warning).
+func drive_on() -> bool:
+	if _off("drive_on"):
+		return false
+	_holding = false
+	var game := _record.host.game
+	return game != null and game.drive_on()
+
+
+func _drive_on_at_off() -> void:
+	var game := _record.host.game
+	if _holding and game != null:
+		game.drive_on()
 
 
 func _sim() -> SimRegistry:

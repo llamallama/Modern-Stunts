@@ -88,6 +88,7 @@ The plugins in `game/plugins/` ship with the game and use the same API:
 | `path_indicator` | The track's path and progress, a tile's drawings, and plugin nodes in the race's scene |
 | `chase_cam` | Cameras in place of original modes. They stay out of replays, and each has its own dashboard switch. |
 | `respawner` | Race hooks, plugin actions in the race, respawning, and the path and progress |
+| `rewinder` | `race.rewind_by` and `race.drive_on`, and a cosmetic action read only in races |
 | `shadows` | A shading stage, depth cameras on render layers, shader globals, both seat views, and a `device_check` that hides it when the GPU rounds float textures |
 
 ## Where plugins live
