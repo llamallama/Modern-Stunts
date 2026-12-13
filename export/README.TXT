@@ -1,9 +1,11 @@
 Modern Stunts
 =============
 
-Modern Stunts is a remake of the 1990 racing game Stunts. It needs
-your own copy of Stunts 1.1.
+Modern Stunts is a remake of the 1990 racing game Stunts.
 https://modernstunts.com
+
+It needs your own copy of Broderbund Stunts 1.1.
+A copy can be found at https://zak.stunts.hu/dl/stunts.zip
 
 Folders
 -------
