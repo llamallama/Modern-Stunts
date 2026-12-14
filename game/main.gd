@@ -4,6 +4,9 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
+## SHA-256 of Broderbund Stunts 1.1's GAME.PRE. Every other release has a
+## different GAME.PRE, so this hash identifies 1.1.
+const STUNTS_11_GAME_PRE := "1607dd74537cb16f723b9e15b840f4f3d6b8dabe268e11030d0007652d350fb7"
 const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "remote-input", "sound", "settings",
 		"plugins-dir", "record", "perf-log", "rumble-fd"]
 ## No user settings, no plugins.
@@ -83,6 +86,9 @@ func _ready() -> void:
 		if OS.get_name() == "macOS" and looked_beside and not LaunchFlags.can_untranslocate():
 			why += " If it is there, move Modern Stunts.app out of its folder and back in Finder, then open it again."
 		_refuse_start(why)
+		return
+	if FileAccess.get_sha256(dir.path_join("GAME.PRE")) != STUNTS_11_GAME_PRE:
+		_refuse_start("Modern Stunts needs Broderbund Stunts 1.1. The GAME.PRE in this folder is from another version: %s" % dir)
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
