@@ -86,6 +86,8 @@ func _action_pressed(action_id: String) -> void:
 
 func _start_radio() -> void:
 	_on = true
+	# a race starts moving; the last race's race_pause may come after its end
+	_held = false
 	if _radio == -1:
 		_play(1)
 
