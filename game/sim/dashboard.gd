@@ -17,6 +17,11 @@ var shapes := {}
 var roof_height := 0
 ## dashbmp_y: the 3D view's bottom row.
 var view_bottom := HEIGHT
+## dasm and dast over the live view at edge_rect (R the mask, G the top), else
+## null; edge_mixes when a pixel there keeps some of the view's colour.
+var edge: Image
+var edge_rect := Rect2i()
+var edge_mixes := false
 
 var _images := {}
 var _bases := {}
@@ -49,6 +54,8 @@ static func load_for(dir: String, car_id: String, car_data: CarData, into: Dashb
 				return null
 	d.view_bottom = d.shapes["dash"].pos_y
 	d.roof_height = d.shapes["roof"].height if d.shapes.has("roof") else 0
+	if d._has_edge():
+		d._make_edge()
 	return d
 
 
@@ -110,31 +117,80 @@ func _base(wheel: int) -> Image:
 	_copy(img, shapes["dash"], shapes["dash"].pos_x, shapes["dash"].pos_y)
 	var w: StuntsSprite = shapes["whl%d" % (wheel + 1)]
 	_copy(img, w, w.pos_x, w.pos_y)
-	if shapes.has("dast") and shapes.has("dasm"):
-		_draw_edge(img, shapes["dast"], shapes["dasm"])
+	if _has_edge():
+		_draw_edge(img)
 	_bases[wheel] = img
 	return img
 
 
-## A dasm pixel other than 0 or 255 would mix the view's colour in, which a
-## flat overlay can't show, so it warns.
-func _draw_edge(img: Image, dast: StuntsSprite, dasm: StuntsSprite) -> void:
-	var mixed := 0
-	for j in dasm.height:
-		for i in dasm.width:
-			var m := dasm.pixels[i + j * dasm.width]
-			var di := i + dasm.pos_x - dast.pos_x
-			var dj := j + dasm.pos_y - dast.pos_y
-			var d := 0
-			if di >= 0 and dj >= 0 and di < dast.width and dj < dast.height:
-				d = dast.pixels[di + dj * dast.width]
-			if m == 0:
-				_put(img, i + dasm.pos_x, j + dasm.pos_y, d)
-			elif m != 255 or d != 0:
-				mixed += 1
-				_put(img, i + dasm.pos_x, j + dasm.pos_y, d)
-	if mixed > 0:
-		push_warning("dashboard: %d edge pixels mix the 3D view's colour in (dasm/dast)" % mixed)
+## The edge, except that a live view pixel which keeps some of the view's
+## colour is left open for the edge overlay.
+func _draw_edge(img: Image) -> void:
+	var view := _view_rect()
+	var sprites := _edge_sprites_rect()
+	for y in range(sprites.position.y, sprites.end.y):
+		for x in range(sprites.position.x, sprites.end.x):
+			var e := _edge_at(x, y)
+			if e.x == 0:
+				_put(img, x, y, e.y)
+			elif not _mixes(e.x, e.y):
+				continue
+			elif view.has_point(Vector2i(x, y)):
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+			else:
+				var under := roundi(img.get_pixel(x, y).r * 255.0)
+				_put(img, x, y, (under & e.x) | e.y)
+
+
+## True when a mask and top pixel keep some of the view's colour.
+static func _mixes(mask: int, top: int) -> bool:
+	return mask != 0 and (mask != 255 or top != 0)
+
+
+## The edge (seg005): every frame the screen's colour index ANDs with dasm,
+## then ORs with dast, each at its own place, over every row they cover.
+func _make_edge() -> void:
+	edge_rect = _edge_sprites_rect().intersection(_view_rect())
+	if not edge_rect.has_area():
+		return
+	edge = Image.create(edge_rect.size.x, edge_rect.size.y, false, Image.FORMAT_RG8)
+	for y in edge_rect.size.y:
+		for x in edge_rect.size.x:
+			var e := _edge_at(edge_rect.position.x + x, edge_rect.position.y + y)
+			edge.set_pixel(x, y, Color8(e.x, e.y, 0))
+			edge_mixes = edge_mixes or _mixes(e.x, e.y)
+
+
+## dastbmp_y 0 means no edge (seg005).
+func _has_edge() -> bool:
+	return shapes.has("dasm") and shapes.has("dast") and shapes["dast"].pos_y != 0
+
+
+## The 3D view's rows, between the roof and the dash.
+func _view_rect() -> Rect2i:
+	return Rect2i(0, roof_height, WIDTH, view_bottom - roof_height)
+
+
+func _edge_sprites_rect() -> Rect2i:
+	var dasm: StuntsSprite = shapes["dasm"]
+	var dast: StuntsSprite = shapes["dast"]
+	var both := Rect2i(dasm.pos_x, dasm.pos_y, dasm.width, dasm.height)
+	both = both.merge(Rect2i(dast.pos_x, dast.pos_y, dast.width, dast.height))
+	return both.intersection(Rect2i(0, 0, WIDTH, HEIGHT))
+
+
+## dasm and dast at a screen pixel: 255 and 0 where a sprite does not reach.
+func _edge_at(x: int, y: int) -> Vector2i:
+	var dasm: StuntsSprite = shapes["dasm"]
+	var dast: StuntsSprite = shapes["dast"]
+	var e := Vector2i(255, 0)
+	var at := Vector2i(x - dasm.pos_x, y - dasm.pos_y)
+	if at.x >= 0 and at.y >= 0 and at.x < dasm.width and at.y < dasm.height:
+		e.x = dasm.pixels[at.x + at.y * dasm.width]
+	at = Vector2i(x - dast.pos_x, y - dast.pos_y)
+	if at.x >= 0 and at.y >= 0 and at.x < dast.width and at.y < dast.height:
+		e.y = dast.pixels[at.x + at.y * dast.width]
+	return e
 
 
 ## whlsprite1: ins2 with the meters, and a turned wheel's rim over the dials.
