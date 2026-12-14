@@ -13,6 +13,32 @@ void fragment() {
 	COLOR = vec4(texture(palette, vec2((index + 0.5) / 256.0, 0.5)).rgb, t.a);
 }
 """
+## Dashboard.edge over the view: its colour index, the palette entry nearest
+## the colour behind, ANDs with the mask (R), then ORs with the top (G).
+const EDGE_SHADER := """
+shader_type canvas_item;
+uniform sampler2D behind : hint_screen_texture, filter_nearest;
+uniform sampler2D palette : filter_nearest;
+void fragment() {
+	ivec2 edge = ivec2(texture(TEXTURE, UV).rg * 255.0 + 0.5);
+	// Dashboard._mixes in GLSL: change both together
+	if (edge.x == 0 || (edge.x == 255 && edge.y == 0))
+		discard;
+	vec3 colour = texture(behind, SCREEN_UV).rgb;
+	vec3 first = texelFetch(palette, ivec2(0, 0), 0).rgb - colour;
+	int best = 0;
+	float best_distance = dot(first, first);
+	for (int i = 1; i < 256; i++) {
+		vec3 d = texelFetch(palette, ivec2(i, 0), 0).rgb - colour;
+		if (dot(d, d) < best_distance) {
+			best_distance = dot(d, d);
+			best = i;
+		}
+	}
+	int index = (best & edge.x) | edge.y;
+	COLOR = vec4(texelFetch(palette, ivec2(index, 0), 0).rgb, 1.0);
+}
+"""
 
 var _view: TrackView
 ## Not in the original: the timer stops at the car's own finish, not race over.
@@ -27,6 +53,10 @@ var crack: WindscreenCrack
 var _crack_sprite: TextureRect
 var _crack_shown := Vector3i(-1, -1, -1)  # the line count and view rows drawn
 var _dash_sprite: TextureRect
+## Dashboard.edge, over the view's effects and under the dashboard (seg005),
+## with the screen copy it reads; null unless the edge mixes.
+var _edge_sprite: TextureRect
+var _edge_copy: BackBufferCopy
 var _timer_sprite: TextureRect
 var _timer_font: GameFont
 var _seatbelt_sprite: TextureRect
@@ -51,7 +81,7 @@ func _init(view: TrackView) -> void:
 	_view = view
 
 
-## Null without a dashboard; a plugin may move or stretch it after update().
+## Null without a dashboard.
 func dash_sprite() -> TextureRect:
 	return _dash_sprite
 
@@ -103,17 +133,33 @@ func build() -> void:
 	_near_sprite = _sprite(layer)
 	_penalty_sprite = _sprite(layer)
 	if _view.dashboard != null:
-		var shader := Shader.new()
-		shader.code = DASH_SHADER
-		var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
-		for i in 256:
-			palette.set_pixel(i, 0, _view.data.palette[i])
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
+		var palette := _palette_texture()
+		if _view.dashboard.edge_mixes:
+			_edge_copy = BackBufferCopy.new()
+			_edge_copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
+			layer.add_child(_edge_copy)
+			_edge_sprite = _sprite(layer)
+			_edge_sprite.material = _material(EDGE_SHADER, palette)
+			_edge_sprite.texture = ImageTexture.create_from_image(_view.dashboard.edge)
 		_dash_sprite = _sprite(layer)
-		_dash_sprite.material = material
+		_dash_sprite.material = _material(DASH_SHADER, palette)
 	_view.add_child(layer)
+
+
+func _palette_texture() -> ImageTexture:
+	var palette := Image.create(256, 1, false, Image.FORMAT_RGBA8)
+	for i in 256:
+		palette.set_pixel(i, 0, _view.data.palette[i])
+	return ImageTexture.create_from_image(palette)
+
+
+static func _material(code: String, palette: ImageTexture) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = code
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("palette", palette)
+	return material
 
 
 func _sprite(layer: CanvasLayer) -> TextureRect:
@@ -394,6 +440,9 @@ func update_dashboard() -> void:
 	if _dash_sprite == null:
 		return
 	_dash_sprite.visible = _view.drive_camera.dash_visible()
+	if _edge_sprite != null:
+		_edge_sprite.visible = _dash_sprite.visible
+		_edge_copy.visible = _dash_sprite.visible
 	if not _view.drive_camera.dash_visible():
 		return
 	if _view.dashboard.update(_view.sim.steering_angle, _view.sim.speed, _view.sim.currpm, _view.sim.knob, _view.sim.changing_gear, _view.sim.gear_timer) or _dash_sprite.texture == null:
@@ -401,3 +450,10 @@ func update_dashboard() -> void:
 	var place := _view.views.dashboard_rect(_view.get_viewport().get_visible_rect().size)
 	_dash_sprite.position = place.position
 	_dash_sprite.size = place.size
+	if _edge_sprite != null:
+		var px := place.size / Vector2(Dashboard.WIDTH, Dashboard.HEIGHT)
+		var rect := Rect2(place.position + Vector2(_view.dashboard.edge_rect.position) * px, Vector2(_view.dashboard.edge_rect.size) * px)
+		_edge_sprite.position = rect.position
+		_edge_sprite.size = rect.size
+		# whole pixels: a copy that ends inside a pixel leaves that row uncopied
+		_edge_copy.rect = Rect2(rect.position.floor(), rect.end.ceil() - rect.position.floor())
