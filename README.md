@@ -42,7 +42,7 @@ The game comes with these folders beside it:
 | `music/radio` | Songs for the radio in races |
 | `plugins` | Plugins you add |
 
-Modern Stunts ships none of the original's files and links to no downloads of them. The game refuses to start with files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
+Modern Stunts ships none of the original's files and links to no downloads of them. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
 
 Settings and logs go in the user folder:
 

@@ -307,6 +307,7 @@ The original keeps no settings. `GameSettings` writes this file in Godot's `Conf
 | `[sound]` | card | `ad`, `mt`, or a plugin's sound card id. With no card kept, the game uses `mt` when it finds the MT-32 ROMs, else `ad`. |
 | `[window]` | mode | `maximized`, the default, `windowed`, or `fullscreen` |
 | `[window]` | size | A Vector2i, for `windowed` |
+| `[stunts]` | folder | The Stunts 1.1 folder the player picked |
 | `[graphics]` | fps_counter | 1 on, or 0 off, the default |
 | `[input]` | each action | The keys bound to it. An action not listed has its defaults. |
 | `[controllers]` | bindings | A Dictionary of action to its controller inputs |

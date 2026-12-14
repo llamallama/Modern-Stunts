@@ -98,6 +98,16 @@ func set_sound_card(card: String) -> void:
 	_put("sound", "card", card)
 
 
+## [stunts] folder: the Stunts 1.1 folder the player picked; "" for none.
+func stunts_dir() -> String:
+	var dir: Variant = _cfg.get_value("stunts", "folder", "")
+	return dir if dir is String else ""
+
+
+func set_stunts_dir(dir: String) -> void:
+	_put("stunts", "folder", dir)
+
+
 ## [graphics] fps_counter: 1 on, 0 off; off when missing or not a number.
 func fps_counter() -> bool:
 	var v: Variant = _cfg.get_value("graphics", "fps_counter", 0)

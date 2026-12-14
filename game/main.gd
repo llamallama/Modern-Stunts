@@ -4,9 +4,6 @@ extends Node
 ## in MENU_FLAGS goes straight to a race (docs/flags.md).
 
 const TRACK_VIEW := preload("res://track_view.tscn")
-## SHA-256 of Broderbund Stunts 1.1's GAME.PRE. Every other release has a
-## different GAME.PRE, so this hash identifies 1.1.
-const STUNTS_11_GAME_PRE := "1607dd74537cb16f723b9e15b840f4f3d6b8dabe268e11030d0007652d350fb7"
 const MENU_FLAGS := ["data-dir", "window", "rpl", "rpl-play", "input-script", "remote-input", "sound", "settings",
 		"plugins-dir", "record", "perf-log", "rumble-fd"]
 ## No user settings, no plugins.
@@ -61,6 +58,32 @@ func _refuse_start(why: String) -> void:
 	get_tree().quit(1)
 
 
+## The Stunts 1.1 folder: the one the flag or STUNTS_DIR gives, else stunts/
+## beside the game, the one kept in settings, or one the player picks.
+func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
+	var given := flags.has("data-dir") or OS.get_environment("STUNTS_DIR") != ""
+	var dir := LaunchFlags.data_dir(flags)
+	var problem := StuntsFolder.problem(dir)
+	if not problem.is_empty() and not given and StuntsFolder.problem(settings.stunts_dir()).is_empty():
+		return settings.stunts_dir()
+	var picker := StuntsFolder.new()
+	while not problem.is_empty() and not given and not scripted and StuntsFolder.can_pick():
+		OS.alert(problem, "Modern Stunts")
+		dir = await picker.pick()
+		if dir.is_empty():
+			get_tree().quit()
+			return ""
+		problem = StuntsFolder.problem(dir)
+		if problem.is_empty():
+			settings.set_stunts_dir(dir)
+	if not problem.is_empty():
+		if OS.get_name() == "macOS" and not given and not LaunchFlags.can_untranslocate():
+			problem += " If stunts/ is beside the game, move Modern Stunts.app out of its folder and back in Finder."
+		_refuse_start(problem)
+		return ""
+	return dir
+
+
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -78,17 +101,6 @@ func _ready() -> void:
 			direct = true
 	if direct:
 		add_child(TRACK_VIEW.instantiate())
-		return
-	var dir := LaunchFlags.data_dir(flags)
-	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		var why := "Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR."
-		var looked_beside := not flags.has("data-dir") and OS.get_environment("STUNTS_DIR") == ""
-		if OS.get_name() == "macOS" and looked_beside and not LaunchFlags.can_untranslocate():
-			why += " If it is there, move Modern Stunts.app out of its folder and back in Finder, then open it again."
-		_refuse_start(why)
-		return
-	if FileAccess.get_sha256(dir.path_join("GAME.PRE")) != STUNTS_11_GAME_PRE:
-		_refuse_start("Modern Stunts needs Broderbund Stunts 1.1. The GAME.PRE in this folder is from another version: %s" % dir)
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
@@ -109,6 +121,9 @@ func _ready() -> void:
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
 		_apply_window()
+	var dir := await _stunts_dir(flags, scripted)
+	if dir.is_empty():
+		return
 	GameFiles.setup(dir)
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
