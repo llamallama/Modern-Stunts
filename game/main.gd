@@ -58,6 +58,37 @@ func _refuse_start(why: String) -> void:
 	get_tree().quit(1)
 
 
+## The Stunts 1.1 folder: the one the flag or STUNTS_DIR gives, else stunts/
+## beside the game, the one kept in settings, or one the player picks.
+func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
+	var given := flags.has("data-dir") or OS.get_environment("STUNTS_DIR") != ""
+	var dir := LaunchFlags.data_dir(flags)
+	var good := StuntsFolder.release(dir) == StuntsFolder.WANTED
+	if not good and not given and StuntsFolder.release(settings.stunts_dir()) == StuntsFolder.WANTED:
+		return settings.stunts_dir()
+	var folder := StuntsFolder.new()
+	while not good and not given and not scripted and StuntsFolder.can_pick():
+		if not await folder.ask(dir, self):
+			get_tree().quit()
+			return ""
+		var picked: Variant = await folder.pick()
+		if picked == null:
+			break
+		if picked.is_empty():
+			continue
+		dir = picked
+		good = StuntsFolder.release(dir) == StuntsFolder.WANTED
+		if good:
+			settings.set_stunts_dir(dir)
+	if not good:
+		var why := StuntsFolder.refusal(dir)
+		if OS.get_name() == "macOS" and not given and not LaunchFlags.can_untranslocate():
+			why += " If stunts/ is beside the game, move Modern Stunts.app out of its folder and back in Finder."
+		_refuse_start(why)
+		return ""
+	return dir
+
+
 func _ready() -> void:
 	# hidden everywhere: the menus draw their own pointer, a race shows none
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -75,14 +106,6 @@ func _ready() -> void:
 			direct = true
 	if direct:
 		add_child(TRACK_VIEW.instantiate())
-		return
-	var dir := LaunchFlags.data_dir(flags)
-	if dir.is_empty() or dir == "true" or not FileAccess.file_exists(dir.path_join("GAME1.P3S")):
-		var why := "Give the original Stunts game folder: stunts/ beside the game, --data-dir=PATH or env STUNTS_DIR."
-		var looked_beside := not flags.has("data-dir") and OS.get_environment("STUNTS_DIR") == ""
-		if OS.get_name() == "macOS" and looked_beside and not LaunchFlags.can_untranslocate():
-			why += " If it is there, move Modern Stunts.app out of its folder and back in Finder, then open it again."
-		_refuse_start(why)
 		return
 	var scripted := DisplayServer.get_name() == "headless"
 	for name in SCRIPTED_FLAGS:
@@ -103,6 +126,9 @@ func _ready() -> void:
 			get_window().size = Vector2i(int(size[0]), int(size[1]))
 	else:
 		_apply_window()
+	var dir := await _stunts_dir(flags, scripted)
+	if dir.is_empty():
+		return
 	GameFiles.setup(dir)
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))

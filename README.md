@@ -36,13 +36,13 @@ The game comes with these folders beside it:
 
 | Folder | What goes in it |
 |---|---|
-| `stunts` | The files from your own copy of Stunts 1.1, and any extra cars and tracks |
+| `stunts` | The files from your own copy of Broderbund Stunts 1.1, and any extra cars and tracks |
 | `roms` | MT-32 control and PCM ROMs read from your own Roland MT-32 or CM-32L |
 | `music/menus` | Songs named `title`, `menu`, `victory` or `gameover`, which replace those songs |
 | `music/radio` | Songs for the radio in races |
 | `plugins` | Plugins you add |
 
-Modern Stunts ships none of the original's files and links to no downloads of them. The sound drivers `AD15.DRV` and `MT15.DRV` must be the 1.1 versions. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
+Modern Stunts ships none of the original's files and links to no downloads of them. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
 
 Settings and logs go in the user folder:
 
