@@ -128,8 +128,6 @@ func _ready() -> void:
 	var dir := await _stunts_dir(flags, scripted)
 	if dir.is_empty():
 		return
-	# only now: the folder dialogs need the system's pointer
-	add_child(HiddenPointer.new())
 	GameFiles.setup(dir)
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))
@@ -139,6 +137,8 @@ func _ready() -> void:
 	if GameFont.load_file(dir.path_join("FONTDEF.FNT")) == null:
 		_refuse_start("FONTDEF.FNT, the menu font, is missing or damaged in the Stunts game folder: %s" % dir)
 		return
+	# only now: the folder dialogs and these alerts need the system's pointer
+	add_child(HiddenPointer.new())
 	input = InputRouter.new(settings)
 	add_child(input)
 	if not scripted:
