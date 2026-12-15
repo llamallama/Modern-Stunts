@@ -76,7 +76,7 @@ One short line per feature (at most about 150 characters): what it does, not how
 - Input and settings
   - Finds the original's files in stunts/ beside the game when no folder is given
   - Refuses a game folder from any version but Broderbund Stunts 1.1
-  - Asks for the Stunts folder in the system's folder picker when none is found, and remembers it
+  - Asks for the Stunts folder when none is found or it holds the wrong version, and remembers it
   - Settings kept between launches; launch flags override them once
   - Full screen from the Graphics page or F11
   - Frames-per-second counter, switched on in the Graphics page

@@ -63,23 +63,28 @@ func _refuse_start(why: String) -> void:
 func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
 	var given := flags.has("data-dir") or OS.get_environment("STUNTS_DIR") != ""
 	var dir := LaunchFlags.data_dir(flags)
-	var problem := StuntsFolder.problem(dir)
-	if not problem.is_empty() and not given and StuntsFolder.problem(settings.stunts_dir()).is_empty():
+	var good := StuntsFolder.release(dir) == StuntsFolder.WANTED
+	if not good and not given and StuntsFolder.release(settings.stunts_dir()) == StuntsFolder.WANTED:
 		return settings.stunts_dir()
-	var picker := StuntsFolder.new()
-	while not problem.is_empty() and not given and not scripted and StuntsFolder.can_pick():
-		OS.alert(problem, "Modern Stunts")
-		dir = await picker.pick()
-		if dir.is_empty():
+	var folder := StuntsFolder.new()
+	while not good and not given and not scripted and StuntsFolder.can_pick():
+		if not await folder.ask(dir, self):
 			get_tree().quit()
 			return ""
-		problem = StuntsFolder.problem(dir)
-		if problem.is_empty():
+		var picked: Variant = await folder.pick()
+		if picked == null:
+			break
+		if picked.is_empty():
+			continue
+		dir = picked
+		good = StuntsFolder.release(dir) == StuntsFolder.WANTED
+		if good:
 			settings.set_stunts_dir(dir)
-	if not problem.is_empty():
+	if not good:
+		var why := StuntsFolder.refusal(dir)
 		if OS.get_name() == "macOS" and not given and not LaunchFlags.can_untranslocate():
-			problem += " If stunts/ is beside the game, move Modern Stunts.app out of its folder and back in Finder."
-		_refuse_start(problem)
+			why += " If stunts/ is beside the game, move Modern Stunts.app out of its folder and back in Finder."
+		_refuse_start(why)
 		return ""
 	return dir
 
