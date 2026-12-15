@@ -90,8 +90,6 @@ func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
 
 
 func _ready() -> void:
-	# hidden everywhere: the menus draw their own pointer, a race shows none
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	var flags := LaunchFlags.read()
 	for name in ["input-script", "remote-input"]:
 		if Debug.ENABLED and flags.has(name):
@@ -105,6 +103,7 @@ func _ready() -> void:
 		if not name in MENU_FLAGS:
 			direct = true
 	if direct:
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 		add_child(TRACK_VIEW.instantiate())
 		return
 	var scripted := DisplayServer.get_name() == "headless"
@@ -129,6 +128,9 @@ func _ready() -> void:
 	var dir := await _stunts_dir(flags, scripted)
 	if dir.is_empty():
 		return
+	# hidden once the folder dialogs, which need it, are done: the menus draw
+	# their own pointer, and a race shows none
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	GameFiles.setup(dir)
 	_files_version = GameFiles.version
 	var pvs := ResFile.load_file(dir.path_join("SDMAIN.PVS"))

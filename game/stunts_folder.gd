@@ -94,10 +94,7 @@ func ask(dir: String, parent: Node) -> bool:
 	fit.call()
 	# a click outside the dialog takes its keyboard focus; give it back
 	window.focus_entered.connect(dialog.grab_focus)
-	var mouse := Input.mouse_mode
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var browse: bool = await _answered
-	Input.mouse_mode = mouse
 	window.size_changed.disconnect(fit)
 	window.focus_entered.disconnect(dialog.grab_focus)
 	dialog.queue_free()
