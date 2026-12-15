@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# native/build.sh [linux|linux-arm64|windows|macos]: builds
+# [RELEASE=1] native/build.sh [linux|linux-arm64|windows|macos]: builds
 # game/bin/libstunts_native in the compiler image; the first run fetches
 # godot-cpp, ymfm and Munt into third_party/
 set -euo pipefail
@@ -22,7 +22,13 @@ CONFIG=third_party/munt/mt32emu/src/config.h
 # cached layers make this quick, and a changed Containerfile rebuilds the image
 podman build -q -t "$IMAGE" -f Containerfile . >/dev/null
 SCONS="scons -j$(nproc) platform=$PLATFORM ${ARCH:+arch=$ARCH} target=template_release custom_tools=scons_tools"
-# Zig builds one macOS architecture per run; lipo joins them into one library
-[ "$PLATFORM" = macos ] && LIB=../game/bin/libstunts_native.macos && SCONS="$SCONS arch=arm64 && $SCONS arch=x86_64 \
+# a debug macOS build is for Apple silicon alone; a release one also builds for
+# Intel, one architecture per run with Zig, and lipo joins the two libraries
+if [ "$PLATFORM" = macos ] && [ -z "${RELEASE:-}" ]; then
+	SCONS="$SCONS arch=arm64"
+elif [ "$PLATFORM" = macos ]; then
+	LIB=../game/bin/libstunts_native.macos
+	SCONS="$SCONS arch=arm64 && $SCONS arch=x86_64 \
 	&& llvm-lipo-19 -create -output $LIB.universal.dylib $LIB.arm64.dylib $LIB.x86_64.dylib && rm $LIB.arm64.dylib $LIB.x86_64.dylib"
+fi
 podman run --rm -v "$PWD/..":/work:Z -w /work/native "$IMAGE" sh -c "$SCONS"

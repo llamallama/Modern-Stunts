@@ -10,7 +10,7 @@ You need podman. You don't need a local Godot install.
 |---|---|
 | `./build.sh Linux` | A debug export, `build/linux/modern-stunts`, with the native library |
 | `./build.sh Windows` | A debug export, `build/windows/modern-stunts.exe`, with the native library |
-| `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with a universal `.app` for Apple silicon and Intel Macs on macOS 26 or later |
+| `./build.sh macOS` | A debug export, `build/macos/stunts.zip`, with an `.app` for Apple silicon Macs on macOS 26 or later. With `RELEASE=1`, it also runs on Intel Macs. |
 | `./build.sh PortMaster` | A debug PortMaster port for ARM Linux handhelds, in `build/portmaster/` |
 | `./build.sh` | The same as `./build.sh Linux` |
 | `RELEASE=1 ./build.sh Linux` | A release export, `build/release/linux/modern-stunts`, and the same game as an AppImage in `build/release/stunts-appimage.tar.gz` |
