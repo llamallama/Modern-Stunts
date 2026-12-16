@@ -87,6 +87,10 @@ A call that repeats another call, a hook, a `plugin.cfg` key, or a one-line
 Godot call is not added. That is why `tag`, `read_json`, `settings.forget`,
 and the `takes_over` key are gone.
 
+## Packs
+
+A pack runs no code. Its parts make the API calls and own what they make.
+
 ## Versions
 
 `PluginHost.API_VERSION` and `API_OLDEST` are both 1. An addition gets a

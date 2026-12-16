@@ -48,6 +48,14 @@ put about 1,330 lines of its own behaviour into 31 core scripts.
 - Wait for the next frame with `await NextFrame.of(get_tree())`, never with
   `process_frame` directly. The `frame_waits` test fails on a direct wait.
 
+## Packs
+
+A pack is several plugins in one folder, with one switch.
+
+- The pack's `plugin.cfg` lists the plugin folders in `parts`. It has no `entry`.
+- Each part is an ordinary plugin, and every rule here applies to it.
+- If a part needs another part, name it in `depends`.
+
 ## Rules for core changes
 
 When the user approves new plugin API:
