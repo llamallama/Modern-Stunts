@@ -90,8 +90,6 @@ func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
 
 
 func _ready() -> void:
-	# hidden everywhere: the menus draw their own pointer, a race shows none
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	var flags := LaunchFlags.read()
 	for name in ["input-script", "remote-input"]:
 		if Debug.ENABLED and flags.has(name):
@@ -105,6 +103,7 @@ func _ready() -> void:
 		if not name in MENU_FLAGS:
 			direct = true
 	if direct:
+		add_child(HiddenPointer.new())
 		add_child(TRACK_VIEW.instantiate())
 		return
 	var scripted := DisplayServer.get_name() == "headless"
@@ -138,6 +137,8 @@ func _ready() -> void:
 	if GameFont.load_file(dir.path_join("FONTDEF.FNT")) == null:
 		_refuse_start("FONTDEF.FNT, the menu font, is missing or damaged in the Stunts game folder: %s" % dir)
 		return
+	# only now: the folder dialogs and these alerts need the system's pointer
+	add_child(HiddenPointer.new())
 	input = InputRouter.new(settings)
 	add_child(input)
 	if not scripted:

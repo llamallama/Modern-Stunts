@@ -34,6 +34,10 @@ const BLACK := Color("000000")
 const RED := Color("aa0000")
 const WHITE := Color("ffffff")
 
+## The picker's file filter. Without one, Godot 4.7's macOS picker throws before
+## it reports the folder (validateFilename, godot_open_save_delegate.mm).
+const ANY_FILE := "*.*"
+
 signal _answered(browse: bool)
 signal _picked(dir: String)
 
@@ -94,10 +98,7 @@ func ask(dir: String, parent: Node) -> bool:
 	fit.call()
 	# a click outside the dialog takes its keyboard focus; give it back
 	window.focus_entered.connect(dialog.grab_focus)
-	var mouse := Input.mouse_mode
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var browse: bool = await _answered
-	Input.mouse_mode = mouse
 	window.size_changed.disconnect(fit)
 	window.focus_entered.disconnect(dialog.grab_focus)
 	dialog.queue_free()
@@ -140,7 +141,7 @@ static func _box(fill: Color, border: Color, border_width: int, margin: int) -> 
 ## null when the picker can't open.
 func pick() -> Variant:
 	var opened := DisplayServer.file_dialog_show("Choose the Broderbund Stunts 1.1 folder", LaunchFlags.app_dir(),
-			"", false, DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, PackedStringArray(), _on_picked)
+			"", false, DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, PackedStringArray([ANY_FILE]), _on_picked)
 	if opened != OK:
 		push_warning("The folder picker did not open (error %d)." % opened)
 		return null
