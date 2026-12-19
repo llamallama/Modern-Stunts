@@ -2,8 +2,8 @@ extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
 ## on asphalt from one read of a small texture, cheap enough for a handheld.
 
-## The original's asphalt grey, and on terrain the greys that shade the hills
-## of asphalt ground. The see-through mesh on road pieces stays plain.
+## The original's asphalt grey, and on terrain the greys of the Destruction
+## derby plugin's hills. The see-through mesh on road pieces stays plain.
 const ASPHALT := 19
 const ASPHALT_TERRAIN := [20, 56, 57, 58]
 

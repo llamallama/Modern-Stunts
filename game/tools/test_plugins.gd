@@ -1386,6 +1386,7 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	got = ["road", "goup", "cfen", "sigl"].map(TrackMesh.part_of)
 	_expect(got == [TrackMesh.Part.ELEMENT, TrackMesh.Part.TERRAIN, TrackMesh.Part.FENCE, TrackMesh.Part.SIGN],
 		"each shape's part of the track %s" % [got])
+	_expect(TrackMesh.Part.size() * TrackMesh.PART_UNIT <= TrackMesh.DRAWING_UNIT, "every track part fits below a decal's drawing")
 	var off_face := on_face.duplicate()
 	off_face["face"] = 9999
 	var no_drawing := on_face.duplicate()

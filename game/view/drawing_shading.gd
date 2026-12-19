@@ -17,13 +17,6 @@ const END := "//SHADE_END"
 ## them; spheres, camera-facing discs without a facing; lines, with neither.
 enum Kind { FACES, DECALS, SPHERES, LINES }
 
-## TrackMesh.Part for a track surface's code.
-const PART_DEFINES := """#define PART_ELEMENT 0
-#define PART_TERRAIN 1
-#define PART_FENCE 2
-#define PART_SIGN 3
-"""
-
 ## A depth camera sees LAYER_DEPTH but not layer 1, which every camera that
 ## draws the picture sees.
 const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
@@ -47,7 +40,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
 			if surfaced:
 				lines.append("%sshade_material = int(round(COLOR.a * 255.0));" % indent)
-				lines.append("%sshade_part = (int(CUSTOM1.w) >> 1) & 3;" % indent)
+				lines.append("%sshade_part = int(CUSTOM1.w) %% %d / %d;" % [indent, TrackMesh.DRAWING_UNIT, TrackMesh.PART_UNIT])
 			if staged:
 				lines.append("%sif (%s)" % [indent, depth_test])
 				if kind == Kind.DECALS or kind == Kind.LINES:
@@ -84,7 +77,9 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 	var code := "#define STAGE_SEAT %d\n%s" % [seat, str(stage.get("code", ""))]
 	if not surface.is_empty():
-		code += "\n%s%s" % [PART_DEFINES, str(surface["code"])]
+		for part: String in TrackMesh.Part:
+			code += "\n#define PART_%s %d" % [part, TrackMesh.Part[part]]
+		code += "\n%s" % surface["code"]
 	return code
 
 

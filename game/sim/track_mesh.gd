@@ -18,8 +18,8 @@ const MARKING_SNAP_RANGE := 12.0
 enum Part { ELEMENT, TERRAIN, FENCE, SIGN }
 ## CUSTOM1.w is the parent flag, plus PART_UNIT times the face's part, plus
 ## DRAWING_UNIT times the index of a decal's drawing.
-const PART_UNIT := 2.0
-const DRAWING_UNIT := 8.0
+const PART_UNIT := 2
+const DRAWING_UNIT := 8
 ## A decal lies between its face's layer and the layer above (markings).
 const DECAL_LAYER := 0.5
 ## vector_op_unk2's view sectors, 0-31.
@@ -81,11 +81,11 @@ uniform int sectors_row = 0;
 uniform int look = 0;
 ivec4 state_at(ivec2 at) {
 	return ivec4(round(texelFetch(drawing_state, at, 0) * 255.0));
-}""", "SECTOR_READ\n": """	int drawing = int(CUSTOM1.w) >> 3;
+}""", "SECTOR_READ\n": """	int drawing = int(CUSTOM1.w) / DRAWING_UNIT;
 	int width = textureSize(drawing_state, 0).x;
 	ivec4 state = state_at(ivec2(drawing % width, drawing / width));
 	int view_sector = (look == 0 ? state.r : state.g) == 1 ? state_at(ivec2(state.a, sectors_row + look)).r - 1 : -1;
-""", "HIDDEN_TEST": "state.b == 0 || ", "PARENT_TEST": "(int(CUSTOM1.w) & 1) == 1"}
+""", "DRAWING_UNIT": "%d" % DRAWING_UNIT, "HIDDEN_TEST": "state.b == 0 || ", "PARENT_TEST": "(int(CUSTOM1.w) & 1) == 1"}
 
 ## Deviation: lines are quads 1/864 of the view high along the minor axis;
 ## UV.x is the depth layer, UV.y the side, CUSTOM0 the other end.
@@ -206,7 +206,7 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var key := "%s/%d" % [shape_name, paint]
 	if _cache.has(key):
 		return _cache[key]
-	var mesh: ArrayMesh = _build(shape_name, paint) if _data.shapes.has(shape_name) else null
+	var mesh := _build(shape_name, paint)
 	_cache[key] = mesh
 	return mesh
 
@@ -217,13 +217,12 @@ func surface_meshes(shape_name: String, paint: int) -> Array[ArrayMesh]:
 	if _cache.has(key):
 		return _cache[key]
 	var meshes: Array[ArrayMesh] = []
-	if _data.shapes.has(shape_name):
-		var surfaces := _surfaces(shape_name, paint)
-		for i in surfaces.size():
-			if not surfaces[i].verts.is_empty():
-				var mesh := ArrayMesh.new()
-				add_surface(mesh, surfaces[i], _hatch_material if i == 1 else _material)
-				meshes.append(mesh)
+	var surfaces := _surfaces(shape_name, paint)
+	for i in surfaces.size():
+		if not surfaces[i].verts.is_empty():
+			var mesh := ArrayMesh.new()
+			add_surface(mesh, surfaces[i], _hatch_material if i == 1 else _material)
+			meshes.append(mesh)
 	_cache[key] = meshes
 	return meshes
 
@@ -252,7 +251,7 @@ func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:
 func _faces_of(shape_name: String, paint: int) -> Array:
 	var key := "%s/%d/faces" % [shape_name, paint]
 	if not _cache.has(key):
-		_cache[key] = _faces(shape_name, paint) if _data.shapes.has(shape_name) else []
+		_cache[key] = _faces(shape_name, paint)
 	return _cache[key]
 
 
@@ -469,7 +468,9 @@ func _surfaces(shape_name: String, paint: int) -> Array[Dictionary]:
 ## Per prim of the shape in `paint`, how its polygon is drawn: {corners (shape
 ## units, as drawn), color, dithered, layer, attributes}; null draws nothing.
 func _faces(shape_name: String, paint: int) -> Array:
-	var shape: StuntsShape = _data.shapes[shape_name]
+	var shape: StuntsShape = _data.shapes.get(shape_name)
+	if shape == null:
+		return []
 	var base_layer := -1 if shape_name in BACK_SHAPES else 0
 	var part := part_of(shape_name)
 	var faces := []
