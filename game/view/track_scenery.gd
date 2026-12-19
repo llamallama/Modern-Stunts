@@ -107,6 +107,8 @@ func _build_terrain() -> void:
 ## seg003 "Draw the fence" at detail 0: word_3C0D6, the rotation per
 ## fence_TrkObjCodes[di] (even 214 fenc, odd 215 cfen, the corner).
 const FENCE_ROTATION := [0, 0, 256, 256, 512, 512, 768, 768]
+## The fence's two shapes are the fence part wherever they stand.
+const FENCE_SHAPES := ["fenc", "cfen"]
 
 
 func _build_fences() -> void:
@@ -195,7 +197,7 @@ func _overlay_object(index: int) -> Array:
 func _build_hill_base(span: int, col: int, row: int) -> void:
 	for dc in (2 if span & 2 else 1):
 		for dr in (2 if span & 1 else 1):
-			place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT, false, 0, TrackMesh.Part.ELEMENT)
+			place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT, false, 0, TrackMesh.Part.TERRAIN)
 
 
 ## The tiles a span covers: the anchor, the one east and the row south.
@@ -262,7 +264,7 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		x += 0.5
 	if span & 1:
 		z -= 0.5
-	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0, 0, TrackMesh.Part.ELEMENT)
+	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0, 0, TrackMesh.Part.FENCE if obj[0] in FENCE_SHAPES else TrackMesh.Part.ELEMENT)
 	if index < 0:
 		return
 	if obj[3] < 0:

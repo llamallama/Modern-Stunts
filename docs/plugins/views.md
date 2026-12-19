@@ -726,9 +726,9 @@ The game defines `part` as one of these before your code:
 | Define | The face belongs to |
 |---|---|
 | `PART_OTHER` | Anything else |
-| `PART_TERRAIN` | The terrain: grass, hills, water |
+| `PART_TERRAIN` | The terrain: grass, hills, water, and the base under an element on a hill |
 | `PART_FENCE` | The fences at the track's edge |
-| `PART_ELEMENT` | A road element, and the base under an element on a hill |
+| `PART_ELEMENT` | A road element |
 | `PART_SIGN` | A sign |
 
 The step runs on the track's faces only: not the cars, the lines, the decals, the sky's ground, or
@@ -739,6 +739,10 @@ view](#one-stage-per-view)).
 One plugin holds the surface at a time. The call is refused while another plugin holds it, and for
 a surface whose `code` is not a String. When the plugin lets go or is switched off, the track gets
 its own colours back at once.
+
+A shader's built-ins, such as `PROJECTION_MATRIX` and `VIEWPORT_SIZE`, are not readable in the
+functions of your code. Pass what you need in with a shader global
+([Shader globals](#shader-globals)) or read it from the function's arguments.
 
 A surface and a stage share one shader, so their function names must not clash. Start every name
 of your own with your plugin's id.
