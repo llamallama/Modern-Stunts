@@ -1,9 +1,6 @@
 extends RefCounted
-## The track surface step's GLSL (ViewRegistry.set_track_surface): grain on
-## asphalt from one small noise texture, which keeps it cheap on a handheld.
-
-## Which of the three looks is on: 1 fine, 2 chippings, 3 worn.
-const LOOK := 1
+## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
+## on asphalt from one read of a small texture, cheap enough for a handheld.
 
 ## The original's asphalt grey, on every part but the fence; its dithered
 ## greys on elements; its other greys on terrain.
@@ -11,29 +8,19 @@ const ASPHALT := 19
 const ASPHALT_ELEMENT := [22, 23]
 const ASPHALT_TERRAIN := [20, 56, 57, 58]
 
-## The noise: a random grey per texel, mixed with wider ones so that some
-## grain is left at any distance. Design choice: its size, seed and mix.
+## The flecks' texture: angular cells, each of one random grey. Design choice:
+## its size, its seed, a cell's width in texels, and the seam's blend.
 const NOISE_SIZE := 512
 const NOISE_SEED := 7
-const NOISE_OCTAVES := 4
-const NOISE_GAIN := 0.7
-## Design choice: world units of a grain, and how much it moves brightness.
-const GRAIN_CELL := 0.004
-const GRAIN_AMOUNT := 0.7
-## Design choice: the soft patches, whose noise repeats only after the whole
-## track, and their turn (radians), so no patch lines up with the road.
-const PATCH_CELL := 0.61
-const PATCH_AMOUNT := 0.3
-const PATCH_TURN := 0.6
-## Design choice (look 2): light stones where the noise passes STONE_LOW.
-const STONE_CELL := 0.006
-const STONE_LOW := 0.64
-const STONE_HIGH := 0.74
-const STONE_LIFT := 0.6
-## Design choice (look 3): stronger patches, and smaller ones among them.
-const WORN_AMOUNT := 0.75
-const WORN_CELL := 0.17
-const WORN_SMALL_AMOUNT := 0.4
+const CELL_TEXELS := 5.0
+const SEAM := 0.02
+## Design choice: a cell's width in world units, the share of the cells that
+## are light flecks (as many are dark), and how far they leave the plain grey.
+const FLECK_SIZE := 0.045
+const FLECK_SHARE := 0.07
+const FLECK_TONE := 0.16
+## The texture's turn (radians), so its repeats do not follow the road.
+const TURN := 0.6
 ## A face steeper than this (its normal's height) takes the noise from the
 ## side. No road face of the original's lies within 0.09 of it.
 const STEEP := 0.6
@@ -61,12 +48,6 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 	return abs(facing.x) > abs(facing.z) ? v.zy : v.xy;
 }
 
-// the noise about its mean, in cells of this size; a and b span the pixel
-float textures_read(vec2 p, vec2 a, vec2 b, float cell) {
-	float scale = 1.0 / (cell * {size});
-	return textureGrad({noise}, p * scale, a * scale, b * scale).r - {mean};
-}
-
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
 	if (!textures_is_asphalt(material, part)) return colour;
 	// the pixel on the road: `a` away from the eye, `b` across
@@ -75,54 +56,42 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	vec3 away = normalize(eye - facing * height);
 	vec2 a = textures_flat(away * (TEXTURES_PIXEL * far * far / max(abs(height), 1e-4)), facing);
 	vec2 b = textures_flat(cross(facing, away) * (TEXTURES_PIXEL * far), facing);
-	vec2 p = textures_flat(world, facing);
-	vec2 q = TEXTURES_TURN * p;
-	vec2 qa = TEXTURES_TURN * a;
-	vec2 qb = TEXTURES_TURN * b;
-	float grain = {grain_amount} * textures_read(p, a, b, {grain_cell});
-{look}	return colour * (1.0 + grain);
+	mat2 turn = TEXTURES_TURN / {period};
+	float grey = textureGrad({noise}, turn * textures_flat(world, facing), turn * a, turn * b).r - {mean};
+	// a pixel's change of grey at a cell's edge: random greys lie 1/3 apart
+	float edge = max(length(b) / (3.0 * {texel}), 0.02);
+	float light = clamp((grey - {limit}) / edge + 0.5, 0.0, 1.0);
+	float dark = clamp((-grey - {limit}) / edge + 0.5, 0.0, 1.0);
+	return colour * (1.0 + {tone} * (light - dark));
 }
 """
 
-const FINE := """	grain += {patch_amount} * textures_read(q, qa, qb, {patch_cell});
-"""
-const CHIPPINGS := """	grain += {stone_lift} * smoothstep({stone_low}, {stone_high}, textures_read(q, qa, qb, {stone_cell}) + {mean});
-	grain += {patch_amount} * textures_read(q, qa, qb, {patch_cell});
-"""
-const WORN := """	grain += {worn_amount} * textures_read(q, qa, qb, {patch_cell});
-	grain += {worn_small_amount} * textures_read(q, qa, qb, {worn_cell});
-"""
 
-
-## The noise with its mipmaps, which average the grain away with distance.
+## The cells with their mipmaps, which average the flecks away far off.
 static func noise_image() -> Image:
 	var noise := FastNoiseLite.new()
 	noise.seed = NOISE_SEED
-	noise.noise_type = FastNoiseLite.TYPE_VALUE
-	noise.frequency = 1.0
-	noise.fractal_octaves = NOISE_OCTAVES
-	noise.fractal_gain = NOISE_GAIN
-	# each octave is twice as wide as the one before
-	noise.fractal_lacunarity = 0.5
-	var image := noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE)
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	noise.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	noise.frequency = 1.0 / CELL_TEXELS
+	var image := noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE, false, false, SEAM)
 	image.generate_mipmaps()
 	return image
 
 
-## The step's code for the look LOOK, over `image` (noise_image).
+## The step's code over `image` (noise_image).
 static func code(image: Image) -> String:
-	var turn := Vector2.from_angle(PATCH_TURN)
+	var turn := Vector2.from_angle(TURN)
 	# the last mipmap is one texel, the mean of them all
 	var mean := image.get_data()[-1] / 255.0
-	return GLSL.replace("{look}", [FINE, CHIPPINGS, WORN][LOOK - 1]).format({
-		"noise": NOISE, "pixel_globals": _pixel_globals(), "size": _real(NOISE_SIZE), "mean": _real(mean),
+	return GLSL.format({
+		"noise": NOISE, "pixel_globals": _pixel_globals(), "mean": _real(mean),
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
 		"asphalt": ASPHALT, "element_test": _tests(ASPHALT_ELEMENT), "terrain_test": _tests(ASPHALT_TERRAIN),
-		"steep": _real(STEEP), "grain_amount": _real(GRAIN_AMOUNT), "grain_cell": _real(GRAIN_CELL),
-		"patch_amount": _real(PATCH_AMOUNT), "patch_cell": _real(PATCH_CELL),
-		"stone_lift": _real(STONE_LIFT), "stone_low": _real(STONE_LOW), "stone_high": _real(STONE_HIGH), "stone_cell": _real(STONE_CELL),
-		"worn_amount": _real(WORN_AMOUNT), "worn_cell": _real(WORN_CELL), "worn_small_amount": _real(WORN_SMALL_AMOUNT),
+		"steep": _real(STEEP), "tone": _real(FLECK_TONE), "limit": _real(0.5 - FLECK_SHARE),
+		"texel": _real(FLECK_SIZE / CELL_TEXELS), "period": _real(FLECK_SIZE / CELL_TEXELS * NOISE_SIZE),
 	})
 
 

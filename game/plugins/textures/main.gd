@@ -65,4 +65,4 @@ func _set_pixel(frame: Dictionary) -> void:
 	_angles[seat] = angle
 	if not views.set_shader_global(_surface.pixel_name(seat), angle) and not _warned:
 		_warned = true
-		log_warning("the pixel angle global was refused: the grain may not fade")
+		log_warning("the pixel angle global was refused: the flecks may not fade")
