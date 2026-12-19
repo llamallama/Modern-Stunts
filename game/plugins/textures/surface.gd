@@ -1,14 +1,22 @@
 extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
-## on asphalt from one read of a small texture, cheap enough for a handheld.
+## on asphalt and crumbs on dirt, from one read of a small texture per pixel.
 
 ## The original's asphalt grey, and on terrain the greys of the Destruction
 ## derby plugin's hills. The see-through mesh on road pieces stays plain.
 const ASPHALT := 19
 const ASPHALT_TERRAIN := [20, 56, 57, 58]
+## The original's dirt road, and the browns of the derby's gravel hills, which
+## bridges, signs and the windmill use too. The road's markings stay plain.
+const DIRT := 25
+const DIRT_TERRAIN := [27, 32, 26, 113]
 
-## The flecks' texture: angular cells, each of one random grey. Design choice:
-## its size, its seed, a cell's width in texels, and the seam's blend.
+## The texture's layers, each TEXTURE_SIZE texels wide.
+enum Layer { FLECKS, CRUMBS }
+const TEXTURE_SIZE := 1024
+
+## The flecks: angular cells, each of one random grey. Design choice: their
+## image's size, its seed, a cell's width in texels, and the seam's blend.
 const NOISE_SIZE := 512
 const NOISE_SEED := 7
 const CELL_TEXELS := 5.0
@@ -18,22 +26,58 @@ const SEAM := 0.02
 const FLECK_SIZE := 0.045
 const FLECK_SHARE := 0.07
 const FLECK_TONE := 0.16
+
+## Design choice: the crumbs' seed, how many shapes they share, how many lie
+## in a cluster, how many clusters there are, and a cluster's spread in texels.
+const CRUMB_SEED := 7
+const CRUMB_SHAPES := 96
+const CLUSTER_CRUMBS := 40
+const CLUSTERS := 130
+const CLUSTER_SPREAD := 38.0
+## Design choice: a crumb's middle and largest radius in texels, how much the
+## radii vary, its number of sides, and the share of the shapes that are dark.
+const CRUMB_RADIUS := 1.5
+const CRUMB_RADIUS_MAX := 6.5
+const CRUMB_SPREAD := 0.45
+const CRUMB_SIDES := 6
+const CRUMB_DARK := 0.65
+## Design choice: a texel's width in world units, and how far the crumbs leave
+## the plain brown.
+const CRUMB_TEXEL := 0.009
+const CRUMB_TONE := 0.16
+
 ## The texture's turn (radians), so its repeats do not follow the road.
 const TURN := 0.6
 
-const NOISE := "textures_noise"
+const TEXTURE := "textures_layers"
 ## The race's view and a seat view (STAGE_SEAT), each with its pixel angle.
 const SEATS := [0, 1]
 ## The pixel angle before a view's first picture: 900 lines at fov 65.
 const START_PIXEL := 0.0014
 
 const GLSL := """
-global uniform sampler2D {noise} : repeat_enable, filter_linear_mipmap_anisotropic;
+global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
 {pixel_globals}
 const mat2 TEXTURES_TURN = mat2({turn_x}, {turn_y});
 
+// how one layer of the texture draws
+struct TexturesLook {
+	float layer;
+	float texel; // its width in world units
+	float mean; // the layer's mean grey
+	float limit; // how far a shape's grey lies from the mean
+	float slope; // the change of grey per texel at a shape's edge
+	float tone; // how far a shape leaves the face's colour
+};
+const TexturesLook TEXTURES_FLECKS = TexturesLook({flecks});
+const TexturesLook TEXTURES_CRUMBS = TexturesLook({crumbs});
+
 bool textures_is_asphalt(int material, int part) {
-	return material == {asphalt} || (part == PART_TERRAIN && ({terrain_test}));
+	return {asphalt_test};
+}
+
+bool textures_is_dirt(int material, int part) {
+	return {dirt_test};
 }
 
 // `v` on the face's plane, seen along the axis nearest the face's normal
@@ -44,49 +88,112 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 }
 
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
-	if (!textures_is_asphalt(material, part)) return colour;
+	bool dirt = textures_is_dirt(material, part);
+	if (!dirt && !textures_is_asphalt(material, part)) return colour;
+	TexturesLook look = TEXTURES_FLECKS;
+	if (dirt) look = TEXTURES_CRUMBS;
 	// the pixel on the road: `a` away from the eye, `b` across
 	float height = dot(facing, eye);
 	float far = length(eye);
 	vec3 away = normalize(eye - facing * height);
 	vec2 a = textures_flat(away * (TEXTURES_PIXEL * far * far / max(abs(height), 1e-4)), facing);
 	vec2 b = textures_flat(cross(facing, away) * (TEXTURES_PIXEL * far), facing);
-	mat2 turn = TEXTURES_TURN / {period};
-	float grey = textureGrad({noise}, turn * textures_flat(world, facing), turn * a, turn * b).r - {mean};
-	// a pixel's change of grey at a cell's edge: random greys lie 1/3 apart
-	float edge = max(length(b) / (3.0 * {texel}), 0.02);
-	float light = clamp((grey - {limit}) / edge + 0.5, 0.0, 1.0);
-	float dark = clamp((-grey - {limit}) / edge + 0.5, 0.0, 1.0);
-	return colour * (1.0 + {tone} * (light - dark));
+	mat2 turn = TEXTURES_TURN / (look.texel * {size});
+	vec3 at = vec3(turn * textures_flat(world, facing), look.layer);
+	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean;
+	float edge = max(length(b) / look.texel * look.slope, 0.02);
+	float light = clamp((grey - look.limit) / edge + 0.5, 0.0, 1.0);
+	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
+	return colour * (1.0 + look.tone * (light - dark));
 }
 """
 
 
-## The cells with their mipmaps, which average the flecks away far off.
-static func noise_image() -> Image:
+## The texture's layers with their mipmaps, which average the shapes away far
+## off.
+static func layer_images() -> Array[Image]:
+	var layers: Array[Image] = [_fleck_image(), _crumb_image()]
+	for image in layers:
+		image.generate_mipmaps()
+	return layers
+
+
+## The flecks, repeated to fill a layer as large as the crumbs'.
+static func _fleck_image() -> Image:
 	var noise := FastNoiseLite.new()
 	noise.seed = NOISE_SEED
 	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
 	noise.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
 	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
 	noise.frequency = 1.0 / CELL_TEXELS
-	var image := noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE, false, false, SEAM)
-	image.generate_mipmaps()
+	var cells := noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE, false, false, SEAM)
+	var image := Image.create_empty(TEXTURE_SIZE, TEXTURE_SIZE, false, cells.get_format())
+	for y in range(0, TEXTURE_SIZE, NOISE_SIZE):
+		for x in range(0, TEXTURE_SIZE, NOISE_SIZE):
+			image.blit_rect(cells, Rect2i(Vector2i.ZERO, cells.get_size()), Vector2i(x, y))
 	return image
 
 
-## The step's code over `image` (noise_image).
-static func code(image: Image) -> String:
+## Black and white crumbs in clusters on mid grey.
+static func _crumb_image() -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = CRUMB_SEED
+	var shapes: Array[Image] = []
+	for i in CRUMB_SHAPES:
+		shapes.append(_crumb_shape(rng, Color.BLACK if i < CRUMB_SHAPES * CRUMB_DARK else Color.WHITE))
+	var image := Image.create_empty(TEXTURE_SIZE, TEXTURE_SIZE, false, Image.FORMAT_LA8)
+	image.fill(Color(0.5, 0.5, 0.5))
+	for cluster in CLUSTERS:
+		var middle := Vector2(rng.randf(), rng.randf()) * TEXTURE_SIZE
+		for crumb in CLUSTER_CRUMBS:
+			var offset := Vector2(rng.randfn(), rng.randfn()) * CLUSTER_SPREAD
+			_lay(image, shapes[rng.randi() % CRUMB_SHAPES], Vector2i(middle + offset))
+	image.convert(Image.FORMAT_L8)
+	return image
+
+
+## `shape` onto `image` at `at`, carried over each edge that it crosses.
+static func _lay(image: Image, shape: Image, at: Vector2i) -> void:
+	var from := Vector2i(posmod(at.x, TEXTURE_SIZE), posmod(at.y, TEXTURE_SIZE))
+	var over := from + shape.get_size() - image.get_size()
+	for x: int in [from.x, from.x - TEXTURE_SIZE] if over.x > 0 else [from.x]:
+		for y: int in [from.y, from.y - TEXTURE_SIZE] if over.y > 0 else [from.y]:
+			image.blend_rect(shape, Rect2i(Vector2i.ZERO, shape.get_size()), Vector2i(x, y))
+
+
+## One angular crumb, see-through round its sides.
+static func _crumb_shape(rng: RandomNumberGenerator, tone: Color) -> Image:
+	var radius := minf(CRUMB_RADIUS * exp(rng.randfn(0.0, CRUMB_SPREAD)), CRUMB_RADIUS_MAX)
+	# each side as its normal, scaled so that a point on the side gives 1
+	var sides := PackedVector2Array()
+	for i in CRUMB_SIDES:
+		var angle := TAU * (i + rng.randf()) / CRUMB_SIDES
+		sides.append(Vector2.from_angle(angle) / (radius * rng.randf_range(0.7, 1.2)))
+	var half := ceili(radius * 2.0)
+	var image := Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_LA8)
+	for y in image.get_height():
+		for x in image.get_width():
+			var reach := 0.0
+			for side in sides:
+				reach = maxf(reach, side.dot(Vector2(x - half, y - half)))
+			# the side runs through the middle of a ramp one texel wide
+			image.set_pixel(x, y, Color(tone, clampf((1.0 - reach) * radius + 0.5, 0.0, 1.0)))
+	return image
+
+
+## The step's code over `layers` (layer_images), for the textures that are on.
+static func code(layers: Array[Image], road: bool, dirt: bool) -> String:
 	var turn := Vector2.from_angle(TURN)
-	# the last mipmap is one texel, the mean of them all
-	var mean := image.get_data()[-1] / 255.0
+	# random greys lie 1/3 apart, and a crumb half the range from its ground
+	var flecks := [Layer.FLECKS, FLECK_SIZE / CELL_TEXELS, _mean(layers[Layer.FLECKS]), 0.5 - FLECK_SHARE, 1.0 / 3.0, FLECK_TONE]
+	var crumbs := [Layer.CRUMBS, CRUMB_TEXEL, _mean(layers[Layer.CRUMBS]), 0.25, 0.5, CRUMB_TONE]
 	return GLSL.format({
-		"noise": NOISE, "pixel_globals": _pixel_globals(), "mean": _real(mean),
+		"texture": TEXTURE, "pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
-		"asphalt": ASPHALT, "terrain_test": _tests(ASPHALT_TERRAIN),
-		"tone": _real(FLECK_TONE), "limit": _real(0.5 - FLECK_SHARE),
-		"texel": _real(FLECK_SIZE / CELL_TEXELS), "period": _real(FLECK_SIZE / CELL_TEXELS * NOISE_SIZE),
+		"flecks": ", ".join(flecks.map(_real)), "crumbs": ", ".join(crumbs.map(_real)),
+		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if road else "false",
+		"dirt_test": _test(DIRT, DIRT_TERRAIN) if dirt else "false",
 	})
 
 
@@ -102,10 +209,16 @@ static func _pixel_globals() -> String:
 	return "\n".join(out)
 
 
+## The last mipmap is one texel, the mean of them all.
+static func _mean(image: Image) -> float:
+	return image.get_data()[-1] / 255.0
+
+
 static func _real(value: float) -> String:
 	return "%.6f" % value
 
 
-## "material == a || material == b".
-static func _tests(materials: Array) -> String:
-	return " || ".join(materials.map(func(material: int) -> String: return "material == %d" % material))
+## GLSL: the face is of `anywhere`, or is terrain of one of `terrain`.
+static func _test(anywhere: int, terrain: Array) -> String:
+	var tests := " || ".join(terrain.map(func(material: int) -> String: return "material == %d" % material))
+	return "material == %d || (part == PART_TERRAIN && (%s))" % [anywhere, tests]

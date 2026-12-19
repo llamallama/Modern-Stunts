@@ -708,7 +708,8 @@ codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Stor
 ## The track's surface
 
 A track surface is GLSL that sets the colour of each pixel on the track's faces. It runs after the
-shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt.
+shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt and
+crumbs on dirt.
 
 ```gdscript
 views.set_track_surface({"code": code})   # feature "track_surface"
