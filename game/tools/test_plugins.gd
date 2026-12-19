@@ -193,6 +193,7 @@ func _run() -> void:
 	_check_option_problem()
 	_check_replay_round_trip()
 	_check_state_copy()
+	_check_rewind_copies()
 	_check_record_shift()
 	_check_outside_start()
 	_check_device_check()
@@ -1137,6 +1138,41 @@ func _check_state_copy() -> void:
 	_expect(ends[0] == ends[1] and ends[0][0] == 160 and ends[0][2] > 0, "state copy: a restored race repeats its ticks: %s" % [ends])
 
 
+## With RewindCopies a rewind runs no tick twice, and the race driven on from it
+## is the race that never rewound.
+func _check_rewind_copies() -> void:
+	var race := _default_race()
+	var straight := _default_race()
+	if race == null or straight == null:
+		_expect(false, "rewind copies: no DEFAULT.TRK in STUNTS_DIR")
+		return
+	var input := func(tick: int) -> int:
+		return CarSim.INPUT_ACCELERATE | (CarSim.INPUT_STEER_RIGHT if tick % 50 > 30 else 0)
+	race.rewind_copies = RewindCopies.new()
+	for tick in 150:
+		race.record(input.call(tick))
+		race.step(input.call(tick))
+	race.state.replaying = true
+	race.rewind_copies.begin_rewind()
+	var ran := 0
+	for tick in range(149, 89, -1):
+		race.restore_gamestate(tick, Callable())
+		while race.state.game_frame < tick:
+			race.step_replay()
+			ran += 1
+	race.rewind_copies.end_rewind()
+	race.state.replaying = false
+	# the last second runs from its start, tick 80
+	_expect(ran > 0 and ran <= 149 - 80, "rewind copies: back from 149 to 90 ran %d ticks" % ran)
+	for tick in range(90, 200):
+		race.step(input.call(tick))
+	for tick in 200:
+		straight.step(input.call(tick))
+	var ends := [race, straight].map(func(r: Race) -> Array:
+		return [r.state.game_frame, r.player.position, r.player.speed, r.player.heading_units, r.state.residue_grip, r.state.residue_plane])
+	_expect(ends[0] == ends[1] and ends[0][2] > 0, "rewind copies: driving on matches a straight drive: %s" % [ends])
+
+
 ## A plugin from outside the game starts off and asks first, whatever its
 ## default_on; one in the --plugins-dir folder follows default_on.
 func _check_outside_start() -> void:
@@ -1231,11 +1267,18 @@ func _check_record_shift() -> void:
 	var shift := race.state.fps * 30
 	race.rpl.resize(ReplayFile.BUFFER_SIZE)
 	race.rpl[shift] = 7
+	race.rewind_copies = RewindCopies.new()
+	var copied := ReplayFile.BUFFER_SIZE - race.state.fps
+	race.state.game_frame = copied
+	race.rewind_copies.before_tick(race)
 	race.state.game_frame = ReplayFile.BUFFER_SIZE
 	var asked := race.record(1)
 	var shifted := race.record(2)
 	var got := [asked, shifted, race.rpl.size(), race.rpl[0], race.rpl[race.rpl.size() - 1], race.state.elapsed_time1, race.state.game_frame]
 	_expect(got == [1, 0, ReplayFile.BUFFER_SIZE - shift + 1, 7, 2, shift, ReplayFile.BUFFER_SIZE - shift], "record shift: %s" % [got])
+	race.rewind_copies.begin_rewind()
+	var found := race.rewind_copies.restore(race, copied - shift)
+	_expect(found and race.state.game_frame == copied - shift, "record shift: a rewind copy moves back to tick %d" % race.state.game_frame)
 
 
 ## Music held by set_paused stays held when the music comes on, and is freed

@@ -27,6 +27,9 @@ var rpl := PackedByteArray()
 ## cvxptr: RST_CVX_NUM state copies, one every word_45A00 (30 s of) ticks.
 const CVX_COUNT := 20
 var cvx: Array = []
+var _copy_names := {}  # StateCopy.take's
+## More copies for quick rewinds; null without a plugin that rewinds.
+var rewind_copies: RewindCopies
 ## word_45D3E: the full-buffer question was asked; next time it moves on.
 var buffer_asked := false
 ## The start sequence's end or a respawn moved a car; the view clears it.
@@ -162,6 +165,8 @@ func step(input: int, bits := 0) -> void:
 	if state.game_frame % _cvx_interval() == 0:
 		_keep_copy()
 		caller_si = state.game_frame / _cvx_interval()
+	if rewind_copies != null:
+		rewind_copies.before_tick(self)
 	if state.input_mode == 0:
 		# the main loop keeps game_frame at 0 outside replays
 		if state.replaying:
@@ -225,12 +230,14 @@ func _keep_copy() -> void:
 		cvx.resize(CVX_COUNT)
 	var i := state.game_frame / _cvx_interval()
 	if i < CVX_COUNT:
-		cvx[i] = StateCopy.take(self)
+		cvx[i] = StateCopy.take(self, _copy_names)
 
 
 ## init_game_state(-1): no copies (field_3F4 0), elapsed_time1 0, no inputs.
 func clear_recording() -> void:
 	cvx.clear()
+	if rewind_copies != null:
+		rewind_copies.clear()
 	rpl = PackedByteArray()
 	if not rpl_bits.is_empty():
 		rpl_bits = PackedInt64Array()
@@ -243,6 +250,8 @@ func clear_recording() -> void:
 func restore_gamestate(frame: int, restart: Callable) -> void:
 	if frame == 0 and state.elapsed_time1 == 0:
 		restart.call()
+	elif rewind_copies != null and rewind_copies.restore(self, frame):
+		return
 	var cur := frame / _cvx_interval()
 	cur = mini(cur, CVX_COUNT - 1)  # at 10 fps the original indexes past them
 	if frame >= state.game_frame:
@@ -290,6 +299,8 @@ func record(input: int, bits := 0) -> int:
 		# the original's last copy duplicates the one before; restore finds it
 		if last < cvx.size():
 			cvx[last] = null
+		if rewind_copies != null:
+			rewind_copies.shift(shift)
 		rpl = rpl.slice(shift)
 		if plugins != null:
 			rpl_bits = rpl_bits.slice(shift)

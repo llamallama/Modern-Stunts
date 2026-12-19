@@ -579,6 +579,10 @@ respawns a crashed car 3 pieces back. That includes the computer driver's car.
 Two calls of the `race` group work during a drive, outside race code. They need feature `rewind`.
 They do not make a race plugin.
 
+List `rewind` in the `requires` key of `plugin.cfg`. The game then copies the race's state once a
+second, and a rewind runs each tick at most once. Without it, each move runs up to 30 seconds of
+ticks again.
+
 | Call | Does |
 |---|---|
 | `race.rewind_by(ticks)` | Holds the drive `ticks` before the tick where the hold began, as a stopped replay with no replay panel. 0 holds it where it is. Call it again to move. It returns the tick shown, or -1 when no drive is on or a second player drives the opponent's car |
