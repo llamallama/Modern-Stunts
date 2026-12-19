@@ -3,6 +3,12 @@ extends RefCounted
 ## asphalt, from value noise on the 3D world point, so a loop or a bank needs
 ## no mapping and no seam shows.
 
+## The views that draw a track: the race's and a seat view's.
+const SEATS := [0, 1]
+## Design choice: the pixel angle (radians) before a view's first picture,
+## about a 1440-pixel-high view at a 40 degree field of view.
+const START_PIXEL := 0.0008
+
 ## Which of the three looks is on: 1 fine, 2 chippings, 3 worn.
 const LOOK := 1
 
@@ -45,6 +51,7 @@ const GONE_PIXELS := 2.0
 const TURNS := [[Vector3(1.0, 2.0, 3.0), 0.61], [Vector3(2.0, -1.0, 2.0), 1.07], [Vector3(-3.0, 1.0, 1.0), 0.83]]
 
 const GLSL := """
+@PIXEL_GLOBALS
 uint road_texture_mix(uint h) {
 	h ^= h >> 16u;
 	h *= 0x7feb352du;
@@ -104,7 +111,7 @@ bool road_texture_is_asphalt(int material, int part) {
 
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
 	if (!road_texture_is_asphalt(material, part)) return colour;
-	float pixel = 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y) * dot(eye, eye) / max(abs(dot(facing, eye)), 1e-4);
+	float pixel = ROAD_TEXTURE_PIXEL * dot(eye, eye) / max(abs(dot(facing, eye)), 1e-4);
 	vec3 a = @TURN_0 * world;
 	vec3 b = @TURN_1 * world;
 	vec3 c = @TURN_2 * world;
@@ -116,7 +123,7 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 }
 """
 
-const STONES := """	grain += @STONE_LIFT * road_texture_stone(b, @STONE_CELL) * road_texture_fade(@STONE_CELL, pixel) - @STONE_SHIFT;
+const STONES := """	grain += road_texture_fade(@STONE_CELL, pixel) * (@STONE_LIFT * road_texture_stone(b, @STONE_CELL) - @STONE_SHIFT);
 """
 const PATCHES := """	grain += @PATCH_AMOUNT_0 * (road_texture_noise(a, @PATCH_CELL_0) - 0.5) * 2.0 * road_texture_fade(@PATCH_CELL_0, pixel);
 	grain += @PATCH_AMOUNT_1 * (road_texture_noise(b, @PATCH_CELL_1) - 0.5) * 2.0 * road_texture_fade(@PATCH_CELL_1, pixel);
@@ -126,7 +133,8 @@ const PATCHES := """	grain += @PATCH_AMOUNT_0 * (road_texture_noise(a, @PATCH_CE
 
 ## The step's code for the look LOOK.
 static func code() -> String:
-	var out := GLSL.replace("@LOOK_CODE", [STONES, PATCHES][LOOK - 2] if LOOK > 1 else "")
+	var out := GLSL.replace("@PIXEL_GLOBALS", _pixel_globals())
+	out = out.replace("@LOOK_CODE", [STONES, PATCHES][LOOK - 2] if LOOK > 1 else "")
 	var numbers := {
 		"SPECKLE_CELL": SPECKLE_CELL, "GRAIN_CELL": GRAIN_CELL, "MOTTLE_CELL": MOTTLE_CELL,
 		"SPECKLE_AMOUNT": SPECKLE_AMOUNT, "GRAIN_AMOUNT": GRAIN_AMOUNT, "MOTTLE_AMOUNT": MOTTLE_AMOUNT,
@@ -143,6 +151,24 @@ static func code() -> String:
 	for i in TURNS.size():
 		out = out.replace("@TURN_%d" % i, _turn(TURNS[i][0], TURNS[i][1]))
 	return out
+
+
+## The pixel angle's global of each view, and the name the code reads it by.
+static func _pixel_globals() -> String:
+	var lines := PackedStringArray()
+	for i in SEATS.size():
+		lines.append("#%s STAGE_SEAT == %d" % ["if" if i == 0 else "elif", SEATS[i]])
+		lines.append("global uniform float %s;" % pixel_name(SEATS[i]))
+		lines.append("#define ROAD_TEXTURE_PIXEL %s" % pixel_name(SEATS[i]))
+	lines.append("#else")
+	lines.append("#define ROAD_TEXTURE_PIXEL %s" % _real(START_PIXEL))
+	lines.append("#endif")
+	return "\n".join(lines)
+
+
+## The name of the global that holds the pixel angle of the view of `seat`.
+static func pixel_name(seat: int) -> String:
+	return "road_texture_pixel_%d" % seat
 
 
 ## A GLSL literal: an int stays an int.
