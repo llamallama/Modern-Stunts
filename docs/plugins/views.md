@@ -707,45 +707,58 @@ codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Stor
 
 ## The track's surface
 
-A track surface is GLSL that colours the track's faces after the shading stage, from the face's
-material and its part of the track. `game/plugins/textures/` uses one for flecks on asphalt.
+A track surface is GLSL that sets the colour of each pixel on the track's faces. It runs after the
+shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt.
 
 ```gdscript
 views.set_track_surface({"code": code})   # feature "track_surface"
 views.set_track_surface({})               # lets go
 ```
 
-`code` is a String of GLSL that defines one function:
+`code` is required. It is a String of GLSL that must define this function:
 
-| Function | Returns |
+```glsl
+vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye)
+```
+
+The function returns the colour to draw. It gets these arguments:
+
+| Argument | Value |
 |---|---|
-| `vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye)` | The colour to draw. `colour` is the colour after the shading stage, so already shadowed. `material` is the original's material number of the face. `part` is one of the defines below. `world` is the point in the scene. `facing` is the face's normal on the camera's side. `eye` is the point's offset from the camera |
+| `colour` | The face's colour after the shading stage. To keep the shadows, multiply this colour |
+| `material` | The face's material number in the original's files |
+| `part` | The part of the track that the face belongs to, as one of the defines below |
+| `world` | The point in the scene |
+| `facing` | The face's normal on the camera's side |
+| `eye` | The vector from the camera to the point |
 
-The game defines `part` as one of these before your code:
+The game defines these values of `part` ahead of your code:
 
 | Define | The face belongs to |
 |---|---|
-| `PART_OTHER` | Anything else |
 | `PART_TERRAIN` | The terrain: grass, hills, water, and the base under an element on a hill |
-| `PART_FENCE` | The fences at the track's edge |
+| `PART_FENCE` | A fence at the track's edge |
 | `PART_ELEMENT` | A road element |
 | `PART_SIGN` | A sign |
+| `PART_OTHER` | Anything else |
 
-The step runs on the track's faces only: not the cars, the lines, the decals, the sky's ground, or
-a depth camera. It runs after the shading stage, so a shadowed face keeps its shadow when your
-code multiplies `colour`. `STAGE_SEAT` is defined as for a stage ([One stage per
-view](#one-stage-per-view)).
+The cars, the lines, the decals, the sky's ground, and the depth cameras do not take the track
+surface.
 
-One plugin holds the surface at a time. The call is refused while another plugin holds it, and for
-a surface whose `code` is not a String. When the plugin lets go or is switched off, the track gets
-its own colours back at once.
+The game compiles the track surface once for each view, with the same `STAGE_SEAT` as the shading
+stage ([One stage per view](#one-stage-per-view)).
 
-A shader's built-ins, such as `PROJECTION_MATRIX` and `VIEWPORT_SIZE`, are not readable in the
-functions of your code. Pass what you need in with a shader global
-([Shader globals](#shader-globals)) or read it from the function's arguments.
+One plugin holds the track surface at a time. The call is refused while another plugin holds it, and
+for a track surface whose `code` is not a String. When the plugin lets go or is switched off, the
+track gets its own colours back at once.
 
-A surface and a stage share one shader, so their function names must not clash. Start every name
-of your own with your plugin's id.
+### Limits on the code
+
+- Your functions cannot read the built-ins of `fragment()`, such as `PROJECTION_MATRIX` and
+  `VIEWPORT_SIZE`. Use the arguments, or pass the value in a shader global
+  ([Shader globals](#shader-globals)).
+- The track surface and the shading stage share one shader, and another plugin may hold the stage.
+  Start the name of every function, constant, and uniform of your own with your plugin's id.
 
 ## Decals on the track
 
