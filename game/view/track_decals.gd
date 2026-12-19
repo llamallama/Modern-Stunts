@@ -33,6 +33,7 @@ var ground_material := ShaderMaterial.new()
 ## Per drawing a texel (far looking down, far looking up, drawn, rotation),
 ## then per look a row of each rotation's far sector + 1 (DECAL_CULLING).
 var _materials: Array[ShaderMaterial] = []
+var _shading := DrawingShading.Materials.new()
 var _state: Image
 var _state_texture := ImageTexture.new()
 var _state_changed := false
@@ -50,11 +51,17 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	for dithered in [false, true]:
 		var material := ShaderMaterial.new()
-		material.shader = DrawingShading.shader(TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING))
+		_shading.keep(material, TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING))
 		material.set_shader_parameter("drawing_state", _state_texture)
 		if dithered:
 			material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
 		_materials.append(material)
+
+
+## The decals on faces take `surface` as their faces do (TrackMesh); {} for
+## none.
+func set_surface(surface: Dictionary, seat: int) -> void:
+	_shading.set_surface(surface, seat)
 
 
 ## The renderer that draws the faces the decals lie on.
@@ -282,6 +289,6 @@ static func _scene_face(local: Dictionary, at: Transform3D, index: int) -> Dicti
 		"dithered": local.dithered, "alpha": local.alpha, "uv": local.uv,
 		"uv2": Vector2(uv2.x, scene_side.dot(at * on_plane)),
 		"c0": PackedFloat32Array([scene_side.x, scene_side.y, scene_side.z, c0[3]]),
-		"c1": PackedFloat32Array([parent.x, parent.y, parent.z, c1[3] + 2.0 * index]),
+		"c1": PackedFloat32Array([parent.x, parent.y, parent.z, c1[3] + TrackMesh.DRAWING_UNIT * index]),
 		"c2": PackedFloat32Array([parent_side.x, parent_side.y, parent_side.z, c2[3]]),
 		"c3": PackedFloat32Array(local.c3), "repeated": {}}

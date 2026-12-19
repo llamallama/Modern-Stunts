@@ -47,6 +47,7 @@ These rules hold for every call:
 | `add_node(frame, node)` | `race_frame` | [Adding nodes](#adding-nodes) |
 | `warm_up(frame, node)` | `warm_up` | [Warming up shaders](#warming-up-shaders) |
 | `set_shading(stage)` | `drawing_shading` | [Shading the race's drawings](#shading-the-races-drawings) |
+| `set_track_surface(surface)` | `track_surface` | [The track's surface](#the-tracks-surface) |
 | `add_shader_global(global_id, type, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `set_shader_global(global_id, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `remove_shader_global(global_id)` | `drawing_shading` | [Shader globals](#shader-globals) |
@@ -703,6 +704,60 @@ To make a depth camera:
 Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit channel,
 codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Store depth only in codes
 56 to 255.
+
+## The track's surface
+
+A track surface is GLSL that sets the colour of each pixel on the track's faces. It runs after the
+shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt.
+
+```gdscript
+views.set_track_surface({"code": code})   # feature "track_surface"
+views.set_track_surface({})               # lets go
+```
+
+`code` is required. It is a String of GLSL that must define this function:
+
+```glsl
+vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye)
+```
+
+The function returns the colour to draw. It gets these arguments:
+
+| Argument | Value |
+|---|---|
+| `colour` | The face's colour after the shading stage, or the colour of a decal on the face. To keep the shadows, multiply this colour |
+| `material` | The face's material number in the original's files |
+| `part` | The part of the track that the face belongs to, as one of the defines below |
+| `world` | The point in the scene |
+| `facing` | The face's normal on the camera's side |
+| `eye` | The vector from the camera to the point |
+
+The game defines these values of `part` ahead of your code:
+
+| Define | The face belongs to |
+|---|---|
+| `PART_TERRAIN` | The terrain: grass, hills, water, and the base under an element on a hill |
+| `PART_FENCE` | A fence at the track's edge |
+| `PART_ELEMENT` | Anything else: a road, a building, or a plant |
+| `PART_SIGN` | A sign |
+
+A decal on a face takes the track surface too, with the material and the part of its face. The cars,
+the lines, the sky's ground, the decals on the ground, and the depth cameras do not take it.
+
+The game compiles the track surface once for each view, with the same `STAGE_SEAT` as the shading
+stage ([One stage per view](#one-stage-per-view)).
+
+One plugin holds the track surface at a time. The call is refused while another plugin holds it, and
+for a track surface whose `code` is not a String. When the plugin lets go or is switched off, the
+track gets its own colours back at once.
+
+### Limits on the code
+
+- Your functions cannot read the built-ins of `fragment()`, such as `PROJECTION_MATRIX` and
+  `VIEWPORT_SIZE`. Use the arguments, or pass the value in a shader global
+  ([Shader globals](#shader-globals)).
+- The track surface and the shading stage share one shader, and another plugin may hold the stage.
+  Start the name of every function, constant, and uniform of your own with your plugin's id.
 
 ## Decals on the track
 

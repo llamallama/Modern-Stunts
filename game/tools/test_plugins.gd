@@ -190,6 +190,7 @@ func _run() -> void:
 	_check_dashboard_base()
 	_check_evaluation_lines()
 	_check_shading_markers()
+	_check_surface_compose()
 	_check_option_problem()
 	_check_replay_round_trip()
 	_check_state_copy()
@@ -597,9 +598,10 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.warm_up(frame, warm_2d),
 		views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0),
 		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
-		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make)]
+		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make),
+		views.set_track_surface({"code": "//api_test"})]
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
-		true, true, true, true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
+		true, true, true, true, true, true, true] and _warnings.take().is_empty(), "views adds each kind %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
 		views.add_pass("", material), other.add_pass("api_test.pass", material),
@@ -612,7 +614,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
 		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
-		views.set_shading({"code": 5}), other.set_dashboard_place(make)]
+		views.set_shading({"code": 5}), other.set_dashboard_place(make),
+		other.set_track_surface({"code": "//other"}), other.set_track_surface({}), views.set_track_surface({"code": 5})]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
 	var no_nodes: Array[Node3D] = []
@@ -623,8 +626,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		reg._pictures.has(hash(picture)), views.set_element_model(1, Callable()), views.remove_pass("api_test.pass"),
 		reg.passes.size(), views.remove_shader_global("api_test_g"), reg.shader_globals.size(),
 		views.set_race_container(Callable()), reg.race_container, views.set_shading({}), reg.shading,
-		views.set_dashboard_place(Callable()), reg.dashboard_place]
-	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}, true, {}],
+		views.set_dashboard_place(Callable()), reg.dashboard_place, views.set_track_surface({}), reg.track_surface]
+	_expect(got == [true, false, true, false, true, true, 0, true, 0, true, {}, true, {}, true, {}, true, {}],
 		"views let go of each place %s" % [got])
 	views.set_view_entry("hud", wrap)
 	views.set_picture(picture, image)
@@ -632,18 +635,20 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	views.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
 	views.set_race_container(make)
 	views.set_shading({"code": "//api_test"})
+	views.set_track_surface({"code": "//api_test"})
 	views.set_dashboard_place(make)
 	await _off(info)
 	got = [reg.replaced("hud"), reg.cameras.size(), reg.passes.size(), reg._pictures.has(hash(picture)),
 		reg.has_models(), overlay.is_queued_for_deletion(), node.is_queued_for_deletion(), reg.shader_globals.size(),
-		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place,
+		reg.race_container, reg.dashboard_base, reg.shading, reg.dashboard_place, reg.track_surface,
 		warm_3d.is_queued_for_deletion(), warm_2d.is_queued_for_deletion()]
-	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}, true, true],
+	_expect(got == [false, 0, 0, false, false, true, true, 0, {}, {}, {}, {}, {}, true, true],
 		"switch-off removes everything views added %s" % [got])
 	_warnings.take()
 	got = [views.add_pass("api_test.late", material), views.add_node(frame, not_a_root),
-		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass"), views.warm_up(frame, plain)]
-	_expect(got == [false, false, false, false, false] and _warnings.take().size() == got.size(),
+		views.set_shading({"code": "//late"}), views.remove_pass("api_test.pass"), views.warm_up(frame, plain),
+		views.set_track_surface({"code": "//late"})]
+	_expect(got == [false, false, false, false, false, false] and _warnings.take().size() == got.size(),
 		"views after switch-off %s" % [got])
 	await _host.switch(other_info, false)
 	stray.free()
@@ -1079,6 +1084,42 @@ func _check_shading_markers() -> void:
 		_expect(one and replaced and DrawingShading.compose(code, {}, 1, kind) == code, "shading markers: %s" % name)
 
 
+## DrawingShading.compose for a surface and a stage: each alone, both, and
+## neither; only faces take a surface, and a depth camera never runs it.
+func _check_surface_compose() -> void:
+	var stretch: String = ShapeMesh.H_STRETCH
+	var faces := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
+	var lines: String = TrackMesh.LINE_SHADER_CODE.replace("LINE_PUSH", str(TrackMesh.LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(TrackMesh.LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
+	var stage := {"code": "//STAGE_CODE\nvec3 stage_shade(vec3 c, vec3 w, vec3 f) { return c; }\nvec3 stage_depth(vec3 w) { return w; }"}
+	var surface := {"code": "//SURFACE_CODE\nvec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}
+	var both := DrawingShading.compose(faces, stage, 2, DrawingShading.Kind.FACES, surface)
+	var stage_only := DrawingShading.compose(faces, stage, 2)
+	var surface_only := DrawingShading.compose(faces, {}, 2, DrawingShading.Kind.FACES, surface)
+	var lines_surfaced := DrawingShading.compose(lines, {}, 2, DrawingShading.Kind.LINES, surface)
+	var got := [DrawingShading.compose(faces, {}, 2, DrawingShading.Kind.FACES, {}) == faces,
+		both.count("= surface_shade(") == 1 and both.count("= stage_shade(") == 1 and both.count("#define STAGE_SEAT 2") == 1,
+		both.find("= stage_shade(") < both.find("= surface_shade("), both.count("vec3 facing") == 1,
+		both.count("//SURFACE_CODE") == 1 and both.count("#define PART_FENCE") == 1,
+		stage_only.count("surface_shade") == 0 and stage_only.count("= stage_depth(") == 1,
+		surface_only.count("= surface_shade(") == 1 and surface_only.count("= stage_") == 0 and surface_only.count("vec3 facing") == 1,
+		surface_only.count("#define STAGE_SEAT 2") == 1 and surface_only.count("= stage_depth") == 0,
+		lines_surfaced == lines]
+	_expect(got.all(func(g: bool) -> bool: return g), "surface compose %s" % [got])
+	var shape_script: Script = ShapeMesh
+	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
+	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.FACES, {}) == shapes
+			and shape_script.get_script_method_list().all(func(m: Dictionary) -> bool: return m.name != "set_surface"),
+		"surface compose: a ShapeMesh takes no surface")
+	var materials := DrawingShading.Materials.new()
+	var material := ShaderMaterial.new()
+	materials.keep(material, faces)
+	var before := material.shader
+	materials.set_surface(surface, 0)
+	var surfaced := material.shader != before and material.shader.code.contains("= surface_shade(")
+	materials.set_surface({}, 0)
+	_expect(surfaced and material.shader == before, "surface: set and let go recompile the materials")
+
+
 ## race_option_problem names options of a plugin the replay lacks, and nothing
 ## for options and plugins that match.
 func _check_option_problem() -> void:
@@ -1334,6 +1375,18 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 		scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.d", [on_face])]
 	_expect(got == [true, true, true, true, false, true] and _warnings.take().is_empty(),
 		"track decals added, hidden and taken out %s" % [got])
+	var plain: MeshInstance3D = scenery.decals._sets["api_test.d"]["nodes"][0]
+	var surfaced := func() -> bool: return (plain.material_override as ShaderMaterial).shader.code.contains("= surface_shade(")
+	got = [surfaced.call()]
+	scenery.decals.set_surface({"code": "vec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}, 0)
+	got.append(surfaced.call())
+	scenery.decals.set_surface({}, 0)
+	got.append(surfaced.call())
+	_expect(got == [false, true, false], "track decals take the track surface and let go %s" % [got])
+	got = ["road", "goup", "cfen", "sigl"].map(TrackMesh.part_of)
+	_expect(got == [TrackMesh.Part.ELEMENT, TrackMesh.Part.TERRAIN, TrackMesh.Part.FENCE, TrackMesh.Part.SIGN],
+		"each shape's part of the track %s" % [got])
+	_expect(TrackMesh.Part.size() * TrackMesh.PART_UNIT <= TrackMesh.DRAWING_UNIT, "every track part fits below a decal's drawing")
 	var off_face := on_face.duplicate()
 	off_face["face"] = 9999
 	var no_drawing := on_face.duplicate()
