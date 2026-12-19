@@ -145,9 +145,9 @@ static func code() -> String:
 	return out
 
 
-## A GLSL float literal.
-static func _real(value: float) -> String:
-	return "%.5f" % value
+## A GLSL literal: an int stays an int.
+static func _real(value: Variant) -> String:
+	return str(value) if value is int else "%.5f" % value
 
 
 ## "material == a || material == b".
