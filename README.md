@@ -105,6 +105,7 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Chase cameras | Replaces the tracking and chase cameras with two that trail behind the car. |
 | Shadows | Casts shadows from a fixed sun onto the track, the cars and the grass. |
 | Baked shadows | Casts the same shadows on handheld GPUs. The first race on a track takes a few seconds longer. |
+| Textures | Adds light and dark flecks to the asphalt. They fade out with distance. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |
 | Reverse | Hold brake when stopped to shift into reverse and drive backwards. Accelerate shifts back into 1st. |
 | Rewind | Hold the rewind key to run the race backwards. Let go to drive on from there. The run can still set a high score. Two-player races have no rewind. Ported from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/). |
