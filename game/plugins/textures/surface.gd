@@ -2,10 +2,9 @@ extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
 ## on asphalt from one read of a small texture, cheap enough for a handheld.
 
-## The original's asphalt grey, on every part but the fence; its dithered
-## greys on elements; its other greys on terrain.
+## The original's asphalt grey, on every part but the fence, and its other
+## greys on terrain. The see-through mesh on road pieces stays plain.
 const ASPHALT := 19
-const ASPHALT_ELEMENT := [22, 23]
 const ASPHALT_TERRAIN := [20, 56, 57, 58]
 
 ## The flecks' texture: angular cells, each of one random grey. Design choice:
@@ -38,7 +37,6 @@ const mat2 TEXTURES_TURN = mat2({turn_x}, {turn_y});
 
 bool textures_is_asphalt(int material, int part) {
 	if (material == {asphalt}) return part != PART_FENCE;
-	if (part == PART_ELEMENT) return {element_test};
 	return part == PART_TERRAIN && ({terrain_test});
 }
 
@@ -89,7 +87,7 @@ static func code(image: Image) -> String:
 		"noise": NOISE, "pixel_globals": _pixel_globals(), "mean": _real(mean),
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
-		"asphalt": ASPHALT, "element_test": _tests(ASPHALT_ELEMENT), "terrain_test": _tests(ASPHALT_TERRAIN),
+		"asphalt": ASPHALT, "terrain_test": _tests(ASPHALT_TERRAIN),
 		"steep": _real(STEEP), "tone": _real(FLECK_TONE), "limit": _real(0.5 - FLECK_SHARE),
 		"texel": _real(FLECK_SIZE / CELL_TEXELS), "period": _real(FLECK_SIZE / CELL_TEXELS * NOISE_SIZE),
 	})
