@@ -47,6 +47,7 @@ These rules hold for every call:
 | `add_node(frame, node)` | `race_frame` | [Adding nodes](#adding-nodes) |
 | `warm_up(frame, node)` | `warm_up` | [Warming up shaders](#warming-up-shaders) |
 | `set_shading(stage)` | `drawing_shading` | [Shading the race's drawings](#shading-the-races-drawings) |
+| `set_track_surface(surface)` | `track_surface` | [The track's surface](#the-tracks-surface) |
 | `add_shader_global(global_id, type, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `set_shader_global(global_id, value)` | `drawing_shading` | [Shader globals](#shader-globals) |
 | `remove_shader_global(global_id)` | `drawing_shading` | [Shader globals](#shader-globals) |
@@ -703,6 +704,44 @@ To make a depth camera:
 Godot's Compatibility renderer converts every colour that a 3D shader writes. In each 8-bit channel,
 codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Store depth only in codes
 56 to 255.
+
+## The track's surface
+
+A track surface is GLSL that colours the track's faces after the shading stage, from the face's
+material and its part of the track. `game/plugins/road_texture/` uses one for grain on asphalt.
+
+```gdscript
+views.set_track_surface({"code": code})   # feature "track_surface"
+views.set_track_surface({})               # lets go
+```
+
+`code` is a String of GLSL that defines one function:
+
+| Function | Returns |
+|---|---|
+| `vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye)` | The colour to draw. `colour` is the colour after the shading stage, so already shadowed. `material` is the original's material number of the face. `part` is one of the defines below. `world` is the point in the scene. `facing` is the face's normal on the camera's side. `eye` is the point's offset from the camera |
+
+The game defines `part` as one of these before your code:
+
+| Define | The face belongs to |
+|---|---|
+| `PART_OTHER` | Anything else |
+| `PART_TERRAIN` | The terrain: grass, hills, water |
+| `PART_FENCE` | The fences at the track's edge |
+| `PART_ELEMENT` | A road element, and the base under an element on a hill |
+| `PART_SIGN` | A sign |
+
+The step runs on the track's faces only: not the cars, the lines, the decals, the sky's ground, or
+a depth camera. It runs after the shading stage, so a shadowed face keeps its shadow when your
+code multiplies `colour`. `STAGE_SEAT` is defined as for a stage ([One stage per
+view](#one-stage-per-view)).
+
+One plugin holds the surface at a time. The call is refused while another plugin holds it, and for
+a surface whose `code` is not a String. When the plugin lets go or is switched off, the track gets
+its own colours back at once.
+
+A surface and a stage share one shader, so their function names must not clash. Start every name
+of your own with your plugin's id.
 
 ## Decals on the track
 

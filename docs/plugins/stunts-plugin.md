@@ -430,6 +430,12 @@ The dashboard picture placed by `make`(view_size) -> Rect2. Callable() lets go. 
 
 GLSL spliced into the race's drawings (views.md). {} lets go. False for a bad stage, or while another plugin has it.
 
+### set_track_surface
+
+`func set_track_surface(surface: Dictionary) -> bool`
+
+GLSL that colours the track's faces after the shading stage (views.md). {} lets go. False for a surface without code (a String), or while another plugin has it.
+
 ## sound (SoundApi)
 
 The entry object's `sound`: sound cards, sound events, streams by handle, the card's effects and notes. Switch-off stops and removes them all.
