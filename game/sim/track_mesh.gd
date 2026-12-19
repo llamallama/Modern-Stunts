@@ -14,9 +14,12 @@ const MARKING_LIFT := 0.5
 ## Real markings are at most 10.8 units off their surface; the next distance,
 ## 40, is polygons that merely carry the z-bias flag.
 const MARKING_SNAP_RANGE := 12.0
-## The parts of the track a face belongs to (views.set_track_surface):
-## kept in CUSTOM1.w above the parent flag.
-enum Part { OTHER, TERRAIN, FENCE, ELEMENT, SIGN }
+## The parts of the track a face belongs to (views.set_track_surface).
+enum Part { ELEMENT, TERRAIN, FENCE, SIGN }
+## CUSTOM1.w is the parent flag, plus PART_UNIT times the face's part, plus
+## DRAWING_UNIT times the index of a decal's drawing.
+const PART_UNIT := 2.0
+const DRAWING_UNIT := 8.0
 ## A decal lies between its face's layer and the layer above (markings).
 const DECAL_LAYER := 0.5
 ## vector_op_unk2's view sectors, 0-31.
@@ -24,6 +27,8 @@ const VIEW_SECTORS := 32
 ## Terrain under roads and buildings in its plane, one layer back; the track
 ## preview uses hig1-hig3 for multi-tile elements.
 const BACK_SHAPES := ["high", "hig1", "hig2", "hig3", "lake", "lakc", "goup", "gouo", "goui"]
+const FENCE_SHAPES := ["fenc", "cfen"]
+const SIGN_SHAPES := ["sigl", "sigr"]
 
 ## Culls as transformed_shape_op (seg006), a z-bias run with its parent; the
 ## vertex attributes are filled in `_build`, masks as 16-bit halves.
@@ -70,14 +75,13 @@ void fragment() {
 ## A track face's culling: one view sector for the whole material.
 const FACE_CULLING := {"SECTOR_DECLARE": "uniform int view_sector = -1;", "SECTOR_READ\n": "",
 	"HIDDEN_TEST": "", "PARENT_TEST": "(int(CUSTOM1.w) & 1) == 1"}
-## A decal's culling reads its drawing's state from TrackDecals' texture;
-## CUSTOM1.w holds the parent flag plus twice the drawing's index.
+## A decal's culling reads its drawing's state from TrackDecals' texture.
 const DECAL_CULLING := {"SECTOR_DECLARE": """uniform sampler2D drawing_state;
 uniform int sectors_row = 0;
 uniform int look = 0;
 ivec4 state_at(ivec2 at) {
 	return ivec4(round(texelFetch(drawing_state, at, 0) * 255.0));
-}""", "SECTOR_READ\n": """	int drawing = int(CUSTOM1.w) >> 1;
+}""", "SECTOR_READ\n": """	int drawing = int(CUSTOM1.w) >> 3;
 	int width = textureSize(drawing_state, 0).x;
 	ivec4 state = state_at(ivec2(drawing % width, drawing / width));
 	int view_sector = (look == 0 ? state.r : state.g) == 1 ? state_at(ivec2(state.a, sectors_row + look)).r - 1 : -1;
@@ -165,6 +169,14 @@ func set_shading(stage: Dictionary, seat: int) -> void:
 	_materials.set_shading(stage, seat)
 
 
+static func part_of(shape_name: String) -> Part:
+	if shape_name in BACK_SHAPES:
+		return Part.TERRAIN
+	if shape_name in FENCE_SHAPES:
+		return Part.FENCE
+	return Part.SIGN if shape_name in SIGN_SHAPES else Part.ELEMENT
+
+
 ## Every face material through `surface` (ViewRegistry.track_surface) for
 ## the view of `seat`; {} for none.
 func set_surface(surface: Dictionary, seat: int) -> void:
@@ -194,23 +206,19 @@ func get_mesh(shape_name: String, paint: int) -> ArrayMesh:
 	var key := "%s/%d" % [shape_name, paint]
 	if _cache.has(key):
 		return _cache[key]
-	var shape: StuntsShape = _data.shapes.get(shape_name)
-	var mesh: ArrayMesh = null
-	if shape != null:
-		mesh = _build(shape, paint, -1 if shape_name in BACK_SHAPES else 0)
+	var mesh: ArrayMesh = _build(shape_name, paint) if _data.shapes.has(shape_name) else null
 	_cache[key] = mesh
 	return mesh
 
 
 ## get_mesh's surfaces as one mesh each, so each takes its own material.
-func surface_meshes(shape_name: String, paint: int, part := Part.OTHER) -> Array[ArrayMesh]:
-	var key := "%s/%d/%d/surfaces" % [shape_name, paint, part]
+func surface_meshes(shape_name: String, paint: int) -> Array[ArrayMesh]:
+	var key := "%s/%d/surfaces" % [shape_name, paint]
 	if _cache.has(key):
 		return _cache[key]
 	var meshes: Array[ArrayMesh] = []
-	var shape: StuntsShape = _data.shapes.get(shape_name)
-	if shape != null:
-		var surfaces := _surfaces(shape, paint, -1 if shape_name in BACK_SHAPES else 0, part)
+	if _data.shapes.has(shape_name):
+		var surfaces := _surfaces(shape_name, paint)
 		for i in surfaces.size():
 			if not surfaces[i].verts.is_empty():
 				var mesh := ArrayMesh.new()
@@ -237,15 +245,14 @@ func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:
 	for i in triangulate(face.corners):
 		triangles.append(drawn[i])
 	return {"normal": Coplanar.poly_normal(drawn), "triangles": triangles, "dithered": face.dithered,
-		"alpha": face.color.a if face.dithered else 1.0, "uv": Vector2(face.layer + DECAL_LAYER, face.uv_y),
+		"alpha": face.color.a, "uv": Vector2(face.layer + DECAL_LAYER, face.uv_y),
 		"uv2": face.uv2, "c0": face.c0, "c1": face.c1, "c2": face.c2, "c3": face.c3}
 
 
 func _faces_of(shape_name: String, paint: int) -> Array:
 	var key := "%s/%d/faces" % [shape_name, paint]
 	if not _cache.has(key):
-		var shape: StuntsShape = _data.shapes.get(shape_name)
-		_cache[key] = _faces(shape, paint, -1 if shape_name in BACK_SHAPES else 0) if shape != null else []
+		_cache[key] = _faces(shape_name, paint) if _data.shapes.has(shape_name) else []
 	return _cache[key]
 
 
@@ -440,8 +447,8 @@ static func _side(prim: Dictionary, poly: PackedVector3Array) -> Vector4:
 	return Vector4(n.x, n.y, n.z, two_sided + 2 * (prim.cull1 & 0xFFFF))
 
 
-func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
-	var surfaces := _surfaces(shape, paint, base_layer)
+func _build(shape_name: String, paint: int) -> ArrayMesh:
+	var surfaces := _surfaces(shape_name, paint)
 	if surfaces[0].verts.is_empty() and surfaces[1].verts.is_empty():
 		return null
 	var mesh := ArrayMesh.new()
@@ -451,17 +458,20 @@ func _build(shape: StuntsShape, paint: int, base_layer: int) -> ArrayMesh:
 
 
 ## The polygons' vertex arrays: [opaque, hatch].
-func _surfaces(shape: StuntsShape, paint: int, base_layer: int, part := Part.OTHER) -> Array[Dictionary]:
+func _surfaces(shape_name: String, paint: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [empty_arrays(), empty_arrays()]
-	for face: Variant in _faces(shape, paint, base_layer):
+	for face: Variant in _faces(shape_name, paint):
 		if face != null:
-			_add_face(out, face, face.corners, face.color, face.layer, part)
+			_add_face(out, face, face.corners, face.color, face.layer)
 	return out
 
 
-## Per prim of `shape` in `paint`, how its polygon is drawn: {corners (shape
+## Per prim of the shape in `paint`, how its polygon is drawn: {corners (shape
 ## units, as drawn), color, dithered, layer, attributes}; null draws nothing.
-func _faces(shape: StuntsShape, paint: int, base_layer: int) -> Array:
+func _faces(shape_name: String, paint: int) -> Array:
+	var shape: StuntsShape = _data.shapes[shape_name]
+	var base_layer := -1 if shape_name in BACK_SHAPES else 0
+	var part := part_of(shape_name)
 	var faces := []
 	var layers := Coplanar.analyze(shape)
 	# a z-bias run's parent: [vertex, side, cull2, cull1], [] for no polygon
@@ -506,7 +516,7 @@ func _faces(shape: StuntsShape, paint: int, base_layer: int) -> Array:
 			"uv_y": float((prim.cull1 >> 16) & 0xFFFF),
 			"uv2": Vector2((p_cull1 >> 16) & 0xFFFF, Vector3(side.x, side.y, side.z).dot(poly[0]) if poly.size() > 0 else 0.0),
 			"c0": [side.x, side.y, side.z, side.w],
-			"c1": [p_vertex.x, p_vertex.y, p_vertex.z, 1.0 if has_parent else 0.0],
+			"c1": [p_vertex.x, p_vertex.y, p_vertex.z, (1.0 if has_parent else 0.0) + PART_UNIT * part],
 			"c2": [p_side.x, p_side.y, p_side.z, p_side.w],
 			"c3": [prim.cull2 & 0xFFFF, (prim.cull2 >> 16) & 0xFFFF, p_cull2 & 0xFFFF, (p_cull2 >> 16) & 0xFFFF],
 		}
@@ -514,8 +524,8 @@ func _faces(shape: StuntsShape, paint: int, base_layer: int) -> Array:
 
 
 ## `corners` (shape units, on `face`'s plane) as `face` draws, with `color`
-## and depth `layer`, of `part`, into out [opaque, hatch].
-func _add_face(out: Array[Dictionary], face: Dictionary, corners: PackedVector3Array, color: Color, layer: float, part: Part) -> void:
+## and depth `layer`, into out [opaque, hatch].
+func _add_face(out: Array[Dictionary], face: Dictionary, corners: PackedVector3Array, color: Color, layer: float) -> void:
 	var arrays: Dictionary = out[1] if face.dithered else out[0]
 	for i in triangulate(corners):
 		arrays.verts.append(_to_godot(corners[i]))
@@ -523,7 +533,7 @@ func _add_face(out: Array[Dictionary], face: Dictionary, corners: PackedVector3A
 		arrays.uvs.append(Vector2(layer, face.uv_y))
 		arrays.uv2s.append(face.uv2)
 		arrays.c0.append_array(face.c0)
-		arrays.c1.append_array([face.c1[0], face.c1[1], face.c1[2], face.c1[3] + 2.0 * part])
+		arrays.c1.append_array(face.c1)
 		arrays.c2.append_array(face.c2)
 		arrays.c3.append_array(face.c3)
 

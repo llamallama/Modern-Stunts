@@ -628,6 +628,7 @@ func add_seat_view(seat_no: int, keys: Dictionary, parent: Node) -> TrackView:
 func _apply_shading() -> void:
 	track_meshes.set_shading(views.shading, seat)
 	track_meshes.set_surface(views.track_surface, seat)
+	scenery.decals.set_surface(views.track_surface, seat)
 	meshes.set_shading(views.shading, seat)
 	_sky.set_shading(views.shading)
 

@@ -1,8 +1,7 @@
 class_name DrawingShading
 extends RefCounted
-## A plugin's shading stage (ViewRegistry.set_shading) and track surface
-## (ViewRegistry.set_track_surface) spliced into the race's drawing shaders at
-## four comment markers, which stay comments without one.
+## Splices ViewRegistry's shading and track_surface into the race's drawing
+## shaders at four comment markers, which stay comments without one.
 
 ## After render_mode: the stage's code and the position varyings.
 const DECLARE := "//SHADE_DECLARE"
@@ -18,12 +17,11 @@ const END := "//SHADE_END"
 ## them; spheres, camera-facing discs without a facing; lines, with neither.
 enum Kind { FACES, DECALS, SPHERES, LINES }
 
-## The parts of the track that views.set_track_surface tells apart.
-const PART_DEFINES := """#define PART_OTHER 0
+## TrackMesh.Part for a track surface's code.
+const PART_DEFINES := """#define PART_ELEMENT 0
 #define PART_TERRAIN 1
 #define PART_FENCE 2
-#define PART_ELEMENT 3
-#define PART_SIGN 4
+#define PART_SIGN 3
 """
 
 ## A depth camera sees LAYER_DEPTH but not layer 1, which every camera that
@@ -31,9 +29,8 @@ const PART_DEFINES := """#define PART_OTHER 0
 const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
 
 
-## `seat` is the view's (TrackView.seat), as the stage's STAGE_SEAT. A
-## surface only goes into faces, after the stage's colour and not for a depth
-## camera.
+## `seat` (TrackView.seat) is STAGE_SEAT. Only faces take a surface, after the
+## stage's colour and never for a depth camera.
 static func compose(template: String, stage: Dictionary, seat: int, kind := Kind.FACES, surface := {}) -> String:
 	var staged := not stage.is_empty()
 	var surfaced := not surface.is_empty() and kind == Kind.FACES
@@ -50,7 +47,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
 			if surfaced:
 				lines.append("%sshade_material = int(round(COLOR.a * 255.0));" % indent)
-				lines.append("%sshade_part = int(CUSTOM1.w) >> 1;" % indent)
+				lines.append("%sshade_part = (int(CUSTOM1.w) >> 1) & 3;" % indent)
 			if staged:
 				lines.append("%sif (%s)" % [indent, depth_test])
 				if kind == Kind.DECALS or kind == Kind.LINES:

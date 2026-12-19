@@ -725,7 +725,7 @@ The function returns the colour to draw. It gets these arguments:
 
 | Argument | Value |
 |---|---|
-| `colour` | The face's colour after the shading stage. To keep the shadows, multiply this colour |
+| `colour` | The face's colour after the shading stage, or the colour of a decal on the face. To keep the shadows, multiply this colour |
 | `material` | The face's material number in the original's files |
 | `part` | The part of the track that the face belongs to, as one of the defines below |
 | `world` | The point in the scene |
@@ -738,12 +738,11 @@ The game defines these values of `part` ahead of your code:
 |---|---|
 | `PART_TERRAIN` | The terrain: grass, hills, water, and the base under an element on a hill |
 | `PART_FENCE` | A fence at the track's edge |
-| `PART_ELEMENT` | A road element |
+| `PART_ELEMENT` | Anything else: a road, a building, or a plant |
 | `PART_SIGN` | A sign |
-| `PART_OTHER` | Anything else |
 
-The cars, the lines, the decals, the sky's ground, and the depth cameras do not take the track
-surface.
+A decal on a face takes the track surface too, with the material and the part of its face. The cars,
+the lines, the sky's ground, the decals on the ground, and the depth cameras do not take it.
 
 The game compiles the track surface once for each view, with the same `STAGE_SEAT` as the shading
 stage ([One stage per view](#one-stage-per-view)).

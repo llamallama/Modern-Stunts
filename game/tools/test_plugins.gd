@@ -1375,6 +1375,17 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 		scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.d", [on_face])]
 	_expect(got == [true, true, true, true, false, true] and _warnings.take().is_empty(),
 		"track decals added, hidden and taken out %s" % [got])
+	var plain: MeshInstance3D = scenery.decals._sets["api_test.d"]["nodes"][0]
+	var surfaced := func() -> bool: return (plain.material_override as ShaderMaterial).shader.code.contains("= surface_shade(")
+	got = [surfaced.call()]
+	scenery.decals.set_surface({"code": "vec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}, 0)
+	got.append(surfaced.call())
+	scenery.decals.set_surface({}, 0)
+	got.append(surfaced.call())
+	_expect(got == [false, true, false], "track decals take the track surface and let go %s" % [got])
+	got = ["road", "goup", "cfen", "sigl"].map(TrackMesh.part_of)
+	_expect(got == [TrackMesh.Part.ELEMENT, TrackMesh.Part.TERRAIN, TrackMesh.Part.FENCE, TrackMesh.Part.SIGN],
+		"each shape's part of the track %s" % [got])
 	var off_face := on_face.duplicate()
 	off_face["face"] = 9999
 	var no_drawing := on_face.duplicate()

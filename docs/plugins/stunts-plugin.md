@@ -434,7 +434,7 @@ GLSL spliced into the race's drawings (views.md). {} lets go. False for a bad st
 
 `func set_track_surface(surface: Dictionary) -> bool`
 
-GLSL that colours the track's faces after the shading stage (views.md). {} lets go. False for a surface without code (a String), or while another plugin has it.
+GLSL that colours the track's faces (views.md); {} lets go. False for a surface without code (a String), or while another plugin has it.
 
 ## sound (SoundApi)
 
