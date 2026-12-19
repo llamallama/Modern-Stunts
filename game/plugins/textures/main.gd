@@ -3,8 +3,8 @@ extends StuntsPlugin
 ## the track surface step (views.set_track_surface).
 
 var _surface: GDScript
-## The surface step's GLSL, "" until it can draw.
-var _code := ""
+## The texture's layers, empty until the surface step can draw.
+var _layers: Array[Image] = []
 var _warned := false
 ## Per seat, the pixel angle its shader global holds.
 var _angles := {}
@@ -15,11 +15,11 @@ func _plugin_loaded() -> void:
 	if _surface == null:
 		fail("its surface script did not load")
 		return
-	var image: Image = _surface.noise_image()
-	if not _add_globals(image):
+	var layers: Array[Image] = _surface.layer_images()
+	if not _add_globals(layers):
 		log_warning("a shader global was refused: no textures")
 		return
-	_code = _surface.code(image)
+	_layers = layers
 	_take_surface()
 
 
@@ -29,15 +29,21 @@ func _setting_changed(_key: String, _value: Variant) -> void:
 
 ## Draws the textures that are on, and lets the track go with none.
 func _take_surface() -> void:
-	if _code.is_empty():
+	if _layers.is_empty():
 		return
-	if not views.set_track_surface({"code": _code} if settings.value("road") else {}):
+	var road: bool = settings.value("road")
+	var dirt: bool = settings.value("dirt")
+	var surface := {"code": _surface.code(_layers, road, dirt)} if road or dirt else {}
+	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 
 
 ## False when the views refused one of the globals.
-func _add_globals(image: Image) -> bool:
-	if not views.add_shader_global(_surface.NOISE, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, ImageTexture.create_from_image(image)):
+func _add_globals(layers: Array[Image]) -> bool:
+	var texture := Texture2DArray.new()
+	if texture.create_from_images(layers) != OK:
+		return false
+	if not views.add_shader_global(_surface.TEXTURE, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2DARRAY, texture):
 		return false
 	for seat: int in _surface.SEATS:
 		if not views.add_shader_global(_surface.pixel_name(seat), RenderingServer.GLOBAL_VAR_TYPE_FLOAT, _surface.START_PIXEL):
@@ -65,4 +71,4 @@ func _set_pixel(frame: Dictionary) -> void:
 	_angles[seat] = angle
 	if not views.set_shader_global(_surface.pixel_name(seat), angle) and not _warned:
 		_warned = true
-		log_warning("the pixel angle global was refused: the flecks may not fade")
+		log_warning("the pixel angle global was refused: the shapes may not fade")
