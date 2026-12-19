@@ -277,6 +277,8 @@ func _sync_files() -> void:
 ## is gone back to COUN.
 func plugins_changed() -> void:
 	_sync_files()
+	if _has_race():
+		_race.prepare_rewinds()
 	var menus := plugins.menus if plugins != null else null
 	if menus == null:
 		return

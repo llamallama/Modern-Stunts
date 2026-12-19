@@ -367,6 +367,7 @@ func _setup_drive(dir: String, car_id: String) -> void:
 	race.human_opponent = human_opponent()
 	if plugins != null:
 		race.set_plugins(plugins.sim.for_race())
+		prepare_rewinds()
 		race_plugins = plugins.sim_plugin_versions()
 		race_plugins.merge(piece_plugins)
 		race_options = plugins.option_values_of(race_plugins)
@@ -908,6 +909,14 @@ func race_rewinding() -> bool:
 	return leader.rewinding if leader != null else rewinding
 
 
+## Copies for quick rewinds, only while a plugin that is on rewinds.
+func prepare_rewinds() -> void:
+	if race.human_opponent or not plugins.needs_feature("rewind"):
+		race.rewind_copies = null
+	elif race.rewind_copies == null:
+		race.rewind_copies = RewindCopies.new()
+
+
 ## Holds the drive `ticks` before the tick the hold began at, as far back as
 ## the copies go; the tick shown, or -1 when no drive is on or two drive.
 func rewind_by(ticks: int) -> int:
@@ -918,6 +927,8 @@ func rewind_by(ticks: int) -> int:
 			return -1
 		_stop_as_replay()
 		rewinding = true
+		if race.rewind_copies != null:
+			race.rewind_copies.begin_rewind()
 		set_replay_stopped(true)
 	var target := clampi(replay_recorded - ticks, 0, replay_recorded)
 	if target != race.state.game_frame:
@@ -932,6 +943,8 @@ func drive_on() -> bool:
 	if not rewinding:
 		return false
 	rewinding = false
+	if race.rewind_copies != null:
+		race.rewind_copies.end_rewind()
 	race.state.replaying = false
 	_cut_recording()
 	set_replay_stopped(false)

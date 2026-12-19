@@ -10,6 +10,12 @@ const EXCLUDED := {
 	"TrackGuide": ["penalty_time", "show_penalty", "own_tile"],  # penalty_time, show_penalty_counter
 	"CameraRig": ["mode", "dashboard_on", "path_height", "distance", "azimuth", "elevation", "vec1", "path_index"],
 }
+## Of EXCLUDED, what running the ticks before a point leaves there: a copy with
+## `whole` keeps it, so no ticks need to run after it.
+const LEFT_BY_TICKS := {
+	"RaceState": ["residue_grip", "residue_plane", "residue_opp"],
+	"TrackGuide": ["penalty_time", "show_penalty"],
+}
 ## The interpreter's state bytes (state.game_vec1 to state.field_45E).
 const VM_FROM := "state.game_vec1"
 const VM_TO := "state.field_45E"
@@ -18,10 +24,15 @@ var _objects: Array = []  # [object, {name: value}] in a fixed order
 var _vm_bytes := PackedByteArray()
 
 
-static func take(race: Race) -> StateCopy:
+## `names` keeps each script's variable names for the next take with the same
+## `whole`; reading the property lists is most of a copy's time.
+static func take(race: Race, names := {}, whole := false) -> StateCopy:
 	var c := StateCopy.new()
 	for o in _objects_of(race):
-		c._objects.append([o, _vars(o)])
+		var script: Script = o.get_script()
+		if not names.has(script):
+			names[script] = _names_of(o, whole)
+		c._objects.append([o, _vars(o, names[script])])
 	if race.map != null:
 		var at: int = BtoData.SYMBOLS[VM_FROM]
 		c._vm_bytes = race.map.vm.read_bytes(at, BtoData.SYMBOLS[VM_TO] + 1 - at)
@@ -65,9 +76,12 @@ static func _class(o: Object) -> String:
 	return s.get_global_name() if s != null else ""
 
 
-static func _vars(o: Object) -> Dictionary:
+static func _names_of(o: Object, whole: bool) -> Array[StringName]:
 	var skip: Array = EXCLUDED.get(_class(o), [])
-	var out := {}
+	if whole:
+		var kept: Array = LEFT_BY_TICKS.get(_class(o), [])
+		skip = skip.filter(func(n: String) -> bool: return not kept.has(n))
+	var out: Array[StringName] = []
 	for p in o.get_property_list():
 		if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 or skip.has(p.name):
 			continue
@@ -75,12 +89,19 @@ static func _vars(o: Object) -> Dictionary:
 			continue  # declared so: never a plain value, even when null now
 		if p.type == TYPE_ARRAY and p.hint == PROPERTY_HINT_ARRAY_TYPE and _is_object_type(p.hint_string):
 			continue  # a typed array of objects, empty or not
-		var v: Variant = o.get(p.name)
+		out.append(StringName(p.name))
+	return out
+
+
+static func _vars(o: Object, names: Array[StringName]) -> Dictionary:
+	var out := {}
+	for name in names:
+		var v: Variant = o.get(name)
 		if v is Object or v is Callable or v is Signal:
 			continue  # shared, owned (copied on its own) or a hook
 		if v is Array and not v.is_empty() and v[0] is Object:
 			continue
-		out[p.name] = _dup(v)
+		out[name] = _dup(v)
 	return out
 
 

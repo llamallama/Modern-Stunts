@@ -734,6 +734,11 @@ func has_feature(feature: String) -> bool:
 	return FEATURES.has(feature)
 
 
+## A plugin that is on names `feature` in its `requires`.
+func needs_feature(feature: String) -> bool:
+	return loaded.any(func(info: PluginInfo) -> bool: return info.requires.has(feature))
+
+
 ## Joins `hook_name` with `fn` at `order` (lower first, ties in join order) for
 ## `owner` ("": fn's plugin, else acting); false for an unknown hook.
 func add_hook(hook_name: String, fn: Callable, order := 0, owner := "") -> bool:
