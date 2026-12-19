@@ -79,6 +79,8 @@ var cameras: Array[Dictionary] = []
 var race_container := {}
 ## set_shading's {code, ground, owner}, {} without.
 var shading := {}
+## set_track_surface's {code, owner}, {} without.
+var track_surface := {}
 ## set_dashboard_base's {make, owner}, {} without.
 var dashboard_base := {}
 ## set_dashboard_place's {make, owner}, {} without.
@@ -160,6 +162,7 @@ func _rebuild(entry: String) -> void:
 ## Entries are rebuilt from the game's own with the other plugins' wraps.
 func remove_owner(owner: String) -> void:
 	remove_shading(owner)
+	remove_track_surface(owner)
 	for global_id: String in shader_globals.keys():
 		if shader_globals[global_id] == owner:
 			remove_shader_global(global_id)
@@ -407,6 +410,28 @@ func set_shading(stage: Dictionary, owner := "") -> bool:
 func remove_shading(owner: String) -> void:
 	if shading.get("owner", "") == owner:
 		shading = {}
+		shading_changed.emit()
+
+
+## The track's surface step (docs/plugins/views.md): `code`, GLSL with
+## surface_shade.
+func set_track_surface(surface: Dictionary, owner := "") -> bool:
+	owner = PluginHost.owner_or(owner)
+	if not track_surface.is_empty() and track_surface["owner"] != owner:
+		push_warning("%sthe track surface is %s's already; not taken." % [PluginHost.tag(owner), track_surface["owner"]])
+		return false
+	if not surface.get("code") is String:
+		push_warning("%sa track surface needs code (a String); not set." % PluginHost.tag(owner))
+		return false
+	track_surface = {"code": surface["code"], "owner": owner}
+	shading_changed.emit()
+	return true
+
+
+## Takes `owner`'s surface out of the track at once.
+func remove_track_surface(owner: String) -> void:
+	if track_surface.get("owner", "") == owner:
+		track_surface = {}
 		shading_changed.emit()
 
 

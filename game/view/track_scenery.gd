@@ -101,7 +101,7 @@ func _build_terrain() -> void:
 			var entry: Array = TrackObjects.TERRAIN[t]
 			if _plugin_model(true, t, t, t, col, row, entry[1], HILL_HEIGHT if t == 6 else 0.0, 0):
 				continue
-			place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0)
+			place(entry[0], 0, entry[1], col + 0.5, row + 0.5, HILL_HEIGHT if t == 6 else 0.0, false, 0, TrackMesh.Part.TERRAIN)
 
 
 ## seg003 "Draw the fence" at detail 0: word_3C0D6, the rotation per
@@ -127,7 +127,7 @@ func _build_fences() -> void:
 			if di < 0:
 				continue
 			var entry: Array = TrackObjects.TABLE[214] if di % 2 == 0 else TrackObjects.TERRAIN[0]
-			place(entry[0], 0, FENCE_ROTATION[di], col + 0.5, row + 0.5, 0.0)
+			place(entry[0], 0, FENCE_ROTATION[di], col + 0.5, row + 0.5, 0.0, false, 0, TrackMesh.Part.FENCE)
 
 
 ## update_frame (seg003 loc_1A774): an element on a slope (terrain 7-10) is
@@ -195,7 +195,7 @@ func _overlay_object(index: int) -> Array:
 func _build_hill_base(span: int, col: int, row: int) -> void:
 	for dc in (2 if span & 2 else 1):
 		for dr in (2 if span & 1 else 1):
-			place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT)
+			place("high", 0, 0, col + dc + 0.5, row - dr + 0.5, HILL_HEIGHT, false, 0, TrackMesh.Part.ELEMENT)
 
 
 ## The tiles a span covers: the anchor, the one east and the row south.
@@ -262,7 +262,7 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 		x += 0.5
 	if span & 1:
 		z -= 0.5
-	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0)
+	var index := place(obj[0], maxi(obj[3], 0), obj[1], x, z, height, span != 0, 0, TrackMesh.Part.ELEMENT)
 	if index < 0:
 		return
 	if obj[3] < 0:
@@ -279,14 +279,15 @@ func _add_object(obj: Array, col: int, row: int, height: float, tiles: Array[Vec
 
 
 ## Height in original units; `unk`: ts_unk, 0 for frame.c's 0x400 (multi-tile)
-## or 0x800. -1 without polygons, else its index; it shows at the next flush.
-func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0) -> int:
-	var surfaces := _meshes.surface_meshes(shape_name, paint)
+## or 0x800; `part` the track part it is (TrackMesh.Part). -1 without
+## polygons, else its index; it shows at the next flush.
+func place(shape_name: String, paint: int, rotation: int, tile_x: float, tile_row: float, height: float, multi_tile := false, unk := 0, part := TrackMesh.Part.OTHER) -> int:
+	var surfaces := _meshes.surface_meshes(shape_name, paint, part)
 	if surfaces.is_empty():
 		return -1
 	var p := Vector3(tile_x * TILE, height * ShapeMesh.SCALE, -tile_row * TILE)
 	var at := Transform3D(Basis.from_euler(Vector3(0.0, -TAU * float(rotation) / 1024.0, 0.0)), p)
-	placed.append({"name": shape_name, "paint": paint, "transform": at,
+	placed.append({"name": shape_name, "paint": paint, "part": part, "transform": at,
 		"floats": TrackBatches.floats_of(at), "surfaces": surfaces,
 		"lines": _line_meshes(shape_name, paint), "shown": true,
 		"batched": Look.values().map(func(_look: int) -> Array: return [])})
@@ -399,7 +400,7 @@ func update_animated(frame: int) -> void:
 		var entry := placed[index]
 		for look: int in Look.values():
 			_unbatch(index, look)
-		var surfaces := _meshes.surface_meshes(entry.name, paint)
+		var surfaces := _meshes.surface_meshes(entry.name, paint, entry.part)
 		entry.lines = _line_meshes(entry.name, paint)
 		entry.shown = not surfaces.is_empty()
 		if entry.shown:
@@ -521,7 +522,7 @@ func update_signs(signs_hit: Array[bool]) -> void:
 
 func _batch_sign(index: int, standing: bool) -> void:
 	var floats := TrackBatches.floats_of(_sign_places[index])
-	for mesh: ArrayMesh in _meshes.surface_meshes(_sign_shapes[index], 0):
+	for mesh: ArrayMesh in _meshes.surface_meshes(_sign_shapes[index], 0, TrackMesh.Part.SIGN):
 		if standing:
 			_sign_batches.add([mesh], mesh, index, floats)
 		else:
