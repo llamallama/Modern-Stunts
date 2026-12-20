@@ -15,6 +15,8 @@ var _ground_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
 ## The ground quad draws (ViewRegistry.shading or track_surface has `ground`).
 var _shaded_ground := false
+## The sky draws through a surface's `sky`.
+var _shaded_sky := false
 ## run_game_random: get_kevinrandom() << 3 at race start turns the clouds.
 var _cloud_random := 0
 
@@ -41,15 +43,23 @@ float horizon_above(vec2 r) {
 }
 """
 
-## The ground's colour at the point on height 0 a pixel shows, through SHADE;
-## `ground_ray` turns a screen point into its ray; H_STRETCH stretches x.
-const GROUND_CODE := """
+## A screen point's ray from the camera, through the pixel `px`; the sky and
+## the ground share it. `ground_ray` turns a screen point into its ray, and
+## `ground_stretch` stretches x.
+const RAY_CODE := """
 uniform mat3 ground_ray;
-uniform vec3 ground_eye;
 uniform float ground_stretch = 1.0;
-vec3 ground_colour(vec2 px, vec3 colour) {
+vec3 screen_ray(vec2 px) {
 	vec2 ndc = vec2((px.x / view_size.x * 2.0 - 1.0) / ground_stretch, 1.0 - px.y / view_size.y * 2.0);
-	vec3 ray = ground_ray * vec3(ndc, 1.0);
+	return ground_ray * vec3(ndc, 1.0);
+}
+"""
+
+## The ground's colour at the point on height 0 a pixel shows, through SHADE.
+const GROUND_CODE := RAY_CODE + """
+uniform vec3 ground_eye;
+vec3 ground_colour(vec2 px, vec3 colour) {
+	vec3 ray = screen_ray(px);
 	if (ray.y >= 0.0)
 		return colour;
 	vec3 eye = ray * (-ground_eye.y / ray.y);
@@ -57,6 +67,15 @@ vec3 ground_colour(vec2 px, vec3 colour) {
 	vec3 facing = vec3(0.0, 1.0, 0.0);
 SHADE
 	return colour;
+}
+"""
+
+## The sky's colour at a pixel, through a surface's `sky_shade`, which gets
+## the flat colour and the unit ray (y up); SKY is that GLSL.
+const SKY_CODE := RAY_CODE + """
+SKY
+vec3 sky_colour(vec2 px, vec3 colour) {
+	return sky_shade(colour, normalize(screen_ray(px)));
 }
 """
 
@@ -120,10 +139,8 @@ func build(world_env: WorldEnvironment, flags: Dictionary) -> void:
 	if _horizon == null:
 		push_warning("Cannot load the scenery file of skybox %d" % _view.track.skybox)
 		return
-	var shader := Shader.new()
-	shader.code = SKY_SHADER % HORIZON_CODE
 	_sky_material = ShaderMaterial.new()
-	_sky_material.shader = shader
+	_sky_material.shader = _sky_shader("")
 	_sky_material.set_shader_parameter("sky_col", _view.meshes.material_color(MaterialColors.SKY))
 	_sky_material.set_shader_parameter("grd_col", _view.meshes.material_color(MaterialColors.GROUND))
 	var sharp := _horizon.sharp != null
@@ -186,10 +203,15 @@ func _update() -> void:
 			material.set_shader_parameter("t_" + key, t[key])
 	for key: String in ["along_y", "length", "phase"]:
 		_sky_material.set_shader_parameter("t_" + key, t[key])
+	var ray := _screen_ray(camera)
+	var stretch := ShapeMesh.horizontal_stretch(camera)
+	if _shaded_sky:
+		_sky_material.set_shader_parameter("ground_ray", ray)
+		_sky_material.set_shader_parameter("ground_stretch", stretch)
 	if _shaded_ground:
-		_ground_material.set_shader_parameter("ground_ray", _screen_ray(camera))
+		_ground_material.set_shader_parameter("ground_ray", ray)
 		_ground_material.set_shader_parameter("ground_eye", camera.global_position)
-		_ground_material.set_shader_parameter("ground_stretch", ShapeMesh.horizontal_stretch(camera))
+		_ground_material.set_shader_parameter("ground_stretch", stretch)
 	# frame.c draws clouds only at the highest detail, the only one here
 	for node in _cloud_nodes:
 		node.visible = false
@@ -220,11 +242,25 @@ static func _screen_ray(camera: Camera3D) -> Basis:
 	return camera.global_basis * Basis(Vector3(1.0 / lens.x.x, 0.0, 0.0), Vector3(0.0, 1.0 / lens.y.y, 0.0), middle)
 
 
-## The ground through `stage`'s code, then `surface`'s, each when it asks for
-## it (`ground`).
+## The sky's shader: flat, or where it draws the sky's colour through `sky`.
+static func _sky_shader(sky: String) -> Shader:
+	var shader := Shader.new()
+	if sky.is_empty():
+		shader.code = SKY_SHADER % HORIZON_CODE
+	else:
+		var code := SKY_SHADER % (HORIZON_CODE + SKY_CODE.replace("SKY", sky))
+		shader.code = code.replace("above > 0.0 ? sky_col :", "above > 0.0 ? vec4(sky_colour(px, sky_col.rgb), 1.0) :")
+	return shader
+
+
+## The sky through `surface`'s `sky`, and the ground through `stage`'s code,
+## then `surface`'s, each when it asks for it (`ground`).
 func set_shading(stage: Dictionary, surface: Dictionary) -> void:
 	if _sky_material == null:
 		return
+	var sky: String = surface.get("sky", "")
+	_shaded_sky = not sky.is_empty()
+	_sky_material.shader = _sky_shader(sky)
 	var staged: bool = stage.get("ground", false)
 	var surfaced: bool = surface.get("ground", false)
 	_shaded_ground = staged or surfaced

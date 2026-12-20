@@ -19,7 +19,7 @@ const CLOUD_DISTANCE := 15000
 ## The strips' bottoms on the last row; transparent above each strip.
 var panorama: Image
 ## `sharp_scale` times the size when a strip has a sharper picture
-## (ViewRegistry.set_picture), else null; not in the original.
+## (set_picture), else null; transparent where it has the sky's colour.
 var sharp: Image
 var sharp_scale := 1
 ## word_454CE: the tallest strip.
@@ -76,7 +76,18 @@ static func load_dir(dir: String, skybox: int, palette: PackedColorArray) -> Hor
 			if s.hires != null:
 				sky.sharp.blit_rect(s.hires_at(k), Rect2i(0, 0, s.width * k, s.height * k), Vector2i(x, sky.max_height - s.height) * k)
 			x += s.width
+		sky.sharp = _without_color(sky.sharp, palette[MaterialColors.PALETTE_INDEX[MaterialColors.SKY]])
 	return sky
+
+
+## `image` (RGBA8) with every pixel of exactly `color` transparent.
+static func _without_color(image: Image, color: Color) -> Image:
+	var opaque := PackedByteArray([color.r8, color.g8, color.b8, 255]).decode_s32(0)
+	var pixels := image.get_data().to_int32_array()
+	for i in pixels.size():
+		if pixels[i] == opaque:
+			pixels[i] = 0
+	return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, pixels.to_byte_array())
 
 
 # The original's matrices in floats, not its 14 bit fixed point.
