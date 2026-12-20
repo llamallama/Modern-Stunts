@@ -27,24 +27,23 @@ const TEXTURE_SIZE := 1024
 const PICTURES := {Layer.GRIT: "grit.png", Layer.CRACKS: "cracks.png", Layer.GRASS: "grass.png"}
 
 ## The flecks: angular cells, each of one random grey. Design choice: their
-## image's size, its seed, a cell's width in texels, and the seam's blend.
-const NOISE_SIZE := 512
+## seed, a cell's width in texels, and the seam's blend.
 const NOISE_SEED := 7
-const CELL_TEXELS := 5.0
+const CELL_TEXELS := 8.0
 const SEAM := 0.02
 ## Design choice: a cell's width in world units, the share of the cells that
 ## are light flecks (as many are dark), and how far they leave the plain grey.
-const FLECK_SIZE := 0.045
-const FLECK_SHARE := 0.07
-const FLECK_TONE := 0.16
+const FLECK_SIZE := 0.011
+const FLECK_SHARE := 0.17
+const FLECK_TONE := 0.12
 
 ## Design choice: the crumbs' seed, how many shapes they share, how many lie
 ## in a cluster, how many clusters there are, and a cluster's spread in texels.
 const CRUMB_SEED := 7
 const CRUMB_SHAPES := 96
 const CLUSTER_CRUMBS := 40
-const CLUSTERS := 130
-const CLUSTER_SPREAD := 38.0
+const CLUSTERS := 500
+const CLUSTER_SPREAD := 70.0
 ## Design choice: a crumb's middle and largest radius in texels, how much the
 ## radii vary, its number of sides, and the share of the shapes that are dark.
 const CRUMB_RADIUS := 1.5
@@ -54,12 +53,13 @@ const CRUMB_SIDES := 6
 const CRUMB_DARK := 0.65
 ## Design choice: a texel's width in world units, and how far the crumbs leave
 ## the plain brown.
-const CRUMB_TEXEL := 0.009
-const CRUMB_TONE := 0.16
+const CRUMB_TEXEL := 0.0027
+const CRUMB_TONE := 0.13
 
-## Design choice: a texel's width in world units on ice, and how far each
-## shape leaves the pale ice: to white, to grey stone, and to clear blue ice.
-const ICE_TEXEL := 0.0075
+## Design choice: a texel's width in world units in the grit and the cracks,
+## and how far each shape goes to white, to grey stone, and to clear blue ice.
+const GRIT_TEXEL := 0.0022
+const CRACK_TEXEL := 0.0045
 const ICE_WHITE := Vector3(0.164, 0.0, 0.0)
 const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
@@ -68,17 +68,21 @@ const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
 const GRASS_TEXEL := 0.003
 const GRASS_LIGHT := Vector3(0.22, 0.12, 0.10)
 const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
-## Design choice: the widths in world units of the grass's large and small
-## light and dark areas, and how far each moves its strokes' greys.
-const DRIFT_WIDTHS := Vector2(2.6, 1.1)
+## Design choice: the widths in world units of the large and small areas, which
+## bend the patches' edges and make the grass lighter and darker.
+const AREA_WIDTHS := Vector2(2.6, 1.1)
+## Design choice: how far each moves the greys of the grass's strokes.
 const DRIFT_SHARES := Vector2(0.32, 0.18)
 ## The most they move together: less than the 0.25 in _drawn_look, or the
 ## plain green between the strokes would change too.
 const DRIFT_LIMIT := 0.22
-## Design choice: the width in world units of a patch of grass with its own
-## shift of the layer, and how far the areas bend its edges, in patches.
+## Design choice: the width in world units of a patch with its own shift of the
+## layer, and how far the areas bend its edges, in patches.
 const PATCH_WIDTH := 1.4
 const PATCH_BEND := 0.35
+## Design choice: the width in world units of the rags along a patch's edge,
+## so that a shape which the edge cuts ends in no straight line.
+const RAG_WIDTH := 0.05
 
 ## The texture's turn (radians), so its repeats do not follow the road.
 const TURN := 0.6
@@ -126,15 +130,16 @@ float textures_areas(vec2 at) {
 	return mix(south, north, f.y);
 }
 
-// the grass's large and small areas at a place, which never repeat
-vec2 textures_grass_areas(vec2 at) {
-	return vec2(textures_areas(TEXTURES_TURN * at / {drift_large}), textures_areas(at * TEXTURES_TURN / {drift_small}));
+// the large and small areas at a place, which never repeat
+vec2 textures_both_areas(vec2 at) {
+	return vec2(textures_areas(TEXTURES_TURN * at / {area_large}), textures_areas(at * TEXTURES_TURN / {area_small}));
 }
 
-// how far the grass's layer is shifted at a place: another way in each patch,
-// so that its strokes do not repeat; the areas bend the patches' edges
+// how far the layer is shifted at a place: another way in each patch, so that
+// its shapes do not repeat; the areas bend the patches' edges, which are ragged
 vec2 textures_patch_shift(vec2 at, vec2 areas) {
-	ivec2 patch_at = ivec2(floor(at / {patch} + {patch_bend} * areas));
+	vec2 rag = vec2(textures_areas(at / {rag}), textures_areas(at.yx / {rag} + 0.5)) * {rag};
+	ivec2 patch_at = ivec2(floor((at + rag) / {patch} + {patch_bend} * areas));
 	return vec2(textures_random(patch_at), textures_random(patch_at.yx + ivec2(977, 331)));
 }
 
@@ -177,12 +182,15 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
 	TexturesLook look;
 	bool grass = textures_is_grass(material);
+	bool cracks = false;
 	if (grass) look = TEXTURES_GRASS;
 	else if (textures_is_asphalt(material, part)) look = TEXTURES_FLECKS;
 	else if (textures_is_dirt(material, part)) look = TEXTURES_CRUMBS;
 	else if (!textures_is_ice(material)) return colour;
-	else if (textures_is_on_water(world)) look = TEXTURES_CRACKS;
-	else look = TEXTURES_GRIT;
+	else {
+		cracks = textures_is_on_water(world);
+		look = cracks ? TEXTURES_CRACKS : TEXTURES_GRIT;
+	}
 	// the pixel on the road: `a` away from the eye, `b` across
 	float height = dot(facing, eye);
 	float far = length(eye);
@@ -190,12 +198,13 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	vec2 a = textures_flat(away * (TEXTURES_PIXEL * far * far / max(abs(height), 1e-4)), facing);
 	vec2 b = textures_flat(cross(facing, away) * (TEXTURES_PIXEL * far), facing);
 	mat2 turn = TEXTURES_TURN / (look.texel * {size});
-	vec3 at = vec3(turn * textures_flat(world, facing), look.layer);
+	vec2 place = textures_flat(world, facing);
+	vec3 at = vec3(turn * place, look.layer);
 	float drift = 0.0;
-	if (grass) {
-		vec2 areas = textures_grass_areas(textures_flat(world, facing));
-		at.xy += textures_patch_shift(textures_flat(world, facing), areas);
-		drift = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
+	if (!cracks) { // a shift would cut the cracks, which are long
+		vec2 areas = textures_both_areas(place);
+		at.xy += textures_patch_shift(place, areas);
+		if (grass) drift = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
 	}
 	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean + drift;
 	float edge = max(length(b) / look.texel * look.slope, 0.02);
@@ -217,7 +226,6 @@ static func layer_images(pictures: Dictionary) -> Array[Image]:
 	return layers
 
 
-## The flecks, repeated to fill a layer as large as the crumbs'.
 static func _fleck_image() -> Image:
 	var noise := FastNoiseLite.new()
 	noise.seed = NOISE_SEED
@@ -225,12 +233,7 @@ static func _fleck_image() -> Image:
 	noise.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
 	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
 	noise.frequency = 1.0 / CELL_TEXELS
-	var cells := noise.get_seamless_image(NOISE_SIZE, NOISE_SIZE, false, false, SEAM)
-	var image := Image.create_empty(TEXTURE_SIZE, TEXTURE_SIZE, false, cells.get_format())
-	for y in range(0, TEXTURE_SIZE, NOISE_SIZE):
-		for x in range(0, TEXTURE_SIZE, NOISE_SIZE):
-			image.blit_rect(cells, Rect2i(Vector2i.ZERO, cells.get_size()), Vector2i(x, y))
-	return image
+	return noise.get_seamless_image(TEXTURE_SIZE, TEXTURE_SIZE, false, false, SEAM)
 
 
 ## Black and white crumbs in clusters on mid grey.
@@ -293,12 +296,12 @@ static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool, grass:
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
 		"flecks": _fleck_look(layers[Layer.FLECKS]),
 		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
-		"grit": _drawn_look(Layer.GRIT, layers, ICE_TEXEL, ICE_WHITE, GRIT_DARK),
-		"cracks": _drawn_look(Layer.CRACKS, layers, ICE_TEXEL, ICE_WHITE, CLEAR_DARK),
+		"grit": _drawn_look(Layer.GRIT, layers, GRIT_TEXEL, ICE_WHITE, GRIT_DARK),
+		"cracks": _drawn_look(Layer.CRACKS, layers, CRACK_TEXEL, ICE_WHITE, CLEAR_DARK),
 		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK),
-		"drift_large": _real(DRIFT_WIDTHS.x), "drift_small": _real(DRIFT_WIDTHS.y),
+		"area_large": _real(AREA_WIDTHS.x), "area_small": _real(AREA_WIDTHS.y),
 		"drift_shares": "vec2(%s, %s)" % [_real(DRIFT_SHARES.x), _real(DRIFT_SHARES.y)],
-		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND),
+		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND), "rag": _real(RAG_WIDTH),
 		"drift_limit": _real(DRIFT_LIMIT),
 		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if road else "false",
 		"dirt_test": _test(DIRT, DIRT_TERRAIN) if dirt else "false",
