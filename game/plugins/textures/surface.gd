@@ -59,8 +59,8 @@ const CRUMB_TONE := 0.13
 ## Design choice: a texel's width in world units in the grit and the cracks,
 ## and how far each shape goes to white, to grey stone, and to clear blue ice.
 const GRIT_TEXEL := 0.0022
-const CRACK_TEXEL := 0.0045
-const ICE_WHITE := Vector3(0.164, 0.0, 0.0)
+const CRACK_TEXEL := 0.0022
+const ICE_WHITE := Vector3(0.164, 0.164, 0.164)
 const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
 ## Design choice: a texel's width in world units on grass, and how far its
