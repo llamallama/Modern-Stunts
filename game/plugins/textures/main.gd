@@ -1,6 +1,9 @@
 extends StuntsPlugin
-## Textures plugin: textures on the track's faces, each an option, through
-## the track surface step (views.set_track_surface).
+## Textures plugin: textures on the track's faces and the ground, each an
+## option, through the track surface step (views.set_track_surface).
+
+## The options, one for each texture.
+const TEXTURES := ["road", "dirt", "ice", "grass", "water"]
 
 var _surface: GDScript
 ## The texture's layers, empty until the surface step can draw.
@@ -8,7 +11,7 @@ var _layers: Array[Image] = []
 var _warned := false
 ## Per seat, the pixel angle its shader global holds.
 var _angles := {}
-## The track_drawings that the water globals were set from.
+## The track_drawings that the lake globals were set from.
 var _drawings := []
 
 
@@ -39,14 +42,12 @@ func _setting_changed(_key: String, _value: Variant) -> void:
 func _take_surface() -> void:
 	if _layers.is_empty():
 		return
-	var road: bool = settings.value("road")
-	var dirt: bool = settings.value("dirt")
-	var ice: bool = settings.value("ice")
-	var grass: bool = settings.value("grass")
-	var water: bool = settings.value("water")
+	var on := {}
+	for key: String in TEXTURES:
+		on[key] = settings.value(key)
 	var surface := {}
-	if road or dirt or ice or grass or water:
-		surface = {"code": _surface.code(_layers, road, dirt, ice, grass, water), "ground": grass}
+	if on.values().has(true):
+		surface = {"code": _surface.code(_layers, on), "ground": on["grass"]}
 	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 
@@ -65,15 +66,15 @@ func _add_globals(layers: Array[Image]) -> bool:
 	for id: String in [_surface.WATER_SHIFT, _surface.WATER_PHASE]:
 		if not views.add_shader_global(id, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0):
 			return false
-	for index: int in _surface.WATER_GLOBALS:
-		if not views.add_shader_global(_surface.water_name(index), RenderingServer.GLOBAL_VAR_TYPE_IVEC4, Vector4i.ZERO):
+	for index: int in _surface.LAKE_GLOBALS:
+		if not views.add_shader_global(_surface.lake_name(index), RenderingServer.GLOBAL_VAR_TYPE_IVEC4, Vector4i.ZERO):
 			return false
 	return true
 
 
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
-	_set_water(frame["track_drawings"])
+	_set_lakes(frame["track_drawings"])
 	if not _layers.is_empty():
 		views.set_shader_global(_surface.WATER_SHIFT, _surface.water_shift(frame["time"]))
 		views.set_shader_global(_surface.WATER_PHASE, _surface.water_phase(frame["time"]))
@@ -98,10 +99,10 @@ func _set_pixel(frame: Dictionary) -> void:
 
 
 ## Tells the shader where a new track's lakes are.
-func _set_water(drawings: Array) -> void:
+func _set_lakes(drawings: Array) -> void:
 	if _layers.is_empty() or is_same(drawings, _drawings):
 		return
 	_drawings = drawings
-	var tiles: Array[Vector4i] = _surface.water_tiles(drawings)
+	var tiles: Array[Vector4i] = _surface.lake_tiles(drawings)
 	for index in tiles.size():
-		views.set_shader_global(_surface.water_name(index), tiles[index])
+		views.set_shader_global(_surface.lake_name(index), tiles[index])

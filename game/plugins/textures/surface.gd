@@ -95,8 +95,8 @@ const WATER_BEND := 0.16
 const AREA_WIDTHS := Vector2(2.6, 1.1)
 ## Design choice: how far each moves the greys of the strokes and the waves.
 const DRIFT_SHARES := Vector2(0.32, 0.18)
-## The most they move together: less than the 0.25 at which a shape starts on
-## grass and water, or the plain colour between the shapes would change too.
+## The most they move together: less than the 0.25 at which a shape starts, so
+## that close up the colour between the shapes of grass and water stays plain.
 const DRIFT_LIMIT := 0.22
 ## Design choice: the width in world units of a patch with its own shift of the
 ## layer, and how far the areas bend its edges, in patches.
@@ -117,15 +117,15 @@ const WATER_PHASE := "textures_water_phase"
 ## The race's view and a seat view (STAGE_SEAT), each with its pixel angle.
 const SEATS := [0, 1]
 ## The lake tiles, a bit per tile: a row from the south is one int of an ivec4.
-const WATER_ROWS := 4
-const WATER_GLOBALS := 8
+const LAKE_ROWS := 4
+const LAKE_GLOBALS := 8
 ## The pixel angle before a view's first picture: 900 lines at fov 65.
 const START_PIXEL := 0.0014
 
 const GLSL := """
 global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
 {pixel_globals}
-{water_globals}
+{lake_globals}
 global uniform float {water_shift};
 global uniform float {water_phase};
 const mat2 TEXTURES_TURN = mat2({turn_x}, {turn_y});
@@ -205,9 +205,9 @@ bool textures_is_water(int material) {
 
 // whether the tile under `world` is a lake
 bool textures_is_on_water(vec3 world) {
-	ivec4 rows[{water_count}] = ivec4[{water_count}]({water_names});
+	ivec4 rows[{lake_count}] = ivec4[{lake_count}]({lake_names});
 	ivec2 tile = clamp(ivec2(floor(vec2(world.x, -world.z) / {tile})), ivec2(0), ivec2({last_tile}));
-	return ((rows[tile.y / {water_rows}][tile.y % {water_rows}] >> tile.x) & 1) == 1;
+	return ((rows[tile.y / {lake_rows}][tile.y % {lake_rows}] >> tile.x) & 1) == 1;
 }
 
 // `v` on the face's plane, seen along the axis nearest the face's normal
@@ -325,14 +325,15 @@ static func _crumb_shape(rng: RandomNumberGenerator, tone: Color) -> Image:
 	return image
 
 
-## The step's code over `layers` (layer_images), for the textures that are on.
-static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool, grass: bool, water: bool) -> String:
+## The step's code over `layers` (layer_images), `on` holding each option's
+## value by its key.
+static func code(layers: Array[Image], on: Dictionary) -> String:
 	var turn := Vector2.from_angle(TURN)
-	var lakes := range(WATER_GLOBALS).map(water_name)
+	var lakes := range(LAKE_GLOBALS).map(lake_name)
 	return GLSL.format({
 		"texture": TEXTURE, "pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
-		"water_globals": "\n".join(lakes.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
-		"water_names": ", ".join(lakes), "water_count": WATER_GLOBALS, "water_rows": WATER_ROWS,
+		"lake_globals": "\n".join(lakes.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
+		"lake_names": ", ".join(lakes), "lake_count": LAKE_GLOBALS, "lake_rows": LAKE_ROWS,
 		"tile": _real(TrackView.TILE), "last_tile": Track.SIZE - 1,
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
@@ -349,11 +350,11 @@ static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool, grass:
 		"drift_shares": "vec2(%s, %s)" % [_real(DRIFT_SHARES.x), _real(DRIFT_SHARES.y)],
 		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND), "rag": _real(RAG_WIDTH),
 		"drift_limit": _real(DRIFT_LIMIT),
-		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if road else "false",
-		"dirt_test": _test(DIRT, DIRT_TERRAIN) if dirt else "false",
-		"ice_test": "material == %d" % ICE if ice else "false",
-		"grass_test": "material == %d || (material >= %d && material <= %d)" % [GRASS, GRASS_FIRST, GRASS_LAST] if grass else "false",
-		"water_test": "material == %d" % WATER if water else "false",
+		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if on["road"] else "false",
+		"dirt_test": _test(DIRT, DIRT_TERRAIN) if on["dirt"] else "false",
+		"ice_test": "material == %d" % ICE if on["ice"] else "false",
+		"grass_test": "material == %d || (material >= %d && material <= %d)" % [GRASS, GRASS_FIRST, GRASS_LAST] if on["grass"] else "false",
+		"water_test": "material == %d" % WATER if on["water"] else "false",
 	})
 
 
@@ -386,20 +387,20 @@ static func water_phase(time: float) -> float:
 	return fposmod(time / WATER_FADE_TIME, 1.0)
 
 
-static func water_name(index: int) -> String:
-	return "textures_water_%d" % index
+static func lake_name(index: int) -> String:
+	return "textures_lake_%d" % index
 
 
-## The values of the water globals for a frame's track_drawings.
-static func water_tiles(drawings: Array) -> Array[Vector4i]:
+## The values of the lake globals for a frame's track_drawings.
+static func lake_tiles(drawings: Array) -> Array[Vector4i]:
 	var out: Array[Vector4i] = []
-	out.resize(WATER_GLOBALS)
+	out.resize(LAKE_GLOBALS)
 	for drawing: Dictionary in drawings:
 		if drawing["shape_name"] != LAKE:
 			continue
 		var at: Vector3 = drawing["transform"].origin / TrackView.TILE
 		var row := floori(-at.z)
-		out[row / WATER_ROWS][row % WATER_ROWS] |= 1 << floori(at.x)
+		out[row / LAKE_ROWS][row % LAKE_ROWS] |= 1 << floori(at.x)
 	return out
 
 

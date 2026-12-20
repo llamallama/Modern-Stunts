@@ -65,7 +65,7 @@ SHADE
 const GROUND_SURFACE := "colour = surface_shade(colour, %d, PART_TERRAIN, world, facing, eye);" % MaterialColors.GROUND
 
 ## The ground pixels no drawing covers, last of the opaque drawings, so the
-## depth test skips the covered ones before the stage's shading runs.
+## depth test skips the covered ones before the stage or surface runs.
 const GROUND_QUAD_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
