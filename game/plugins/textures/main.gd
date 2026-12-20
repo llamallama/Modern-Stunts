@@ -43,9 +43,10 @@ func _take_surface() -> void:
 	var dirt: bool = settings.value("dirt")
 	var ice: bool = settings.value("ice")
 	var grass: bool = settings.value("grass")
+	var water: bool = settings.value("water")
 	var surface := {}
-	if road or dirt or ice or grass:
-		surface = {"code": _surface.code(_layers, road, dirt, ice, grass), "ground": grass}
+	if road or dirt or ice or grass or water:
+		surface = {"code": _surface.code(_layers, road, dirt, ice, grass, water), "ground": grass}
 	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 
