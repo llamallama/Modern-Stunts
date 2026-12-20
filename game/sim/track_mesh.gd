@@ -22,6 +22,14 @@ const PART_UNIT := 2
 const DRAWING_UNIT := 8
 ## A decal lies between its face's layer and the layer above (markings).
 const DECAL_LAYER := 0.5
+## Pieces reach a few units into their neighbours' plane. Where two materials
+## meet there, the one with more steps shows; steps stay below DECAL_LAYER.
+const JOIN_STEP := 0.1
+const JOIN_STEPS := {
+	23: 1, 25: 1, 28: 2,  # over asphalt: the pipe's inside, dirt, ice
+	32: 1, 35: 2, 36: 3,  # over a road's lightest side: its darker sides
+	104: 1, 105: 2,  # over a slope's lightest side: its darker sides
+}
 ## vector_op_unk2's view sectors, 0-31.
 const VIEW_SECTORS := 32
 ## Terrain under roads and buildings in its plane, one layer back; the track
@@ -501,7 +509,7 @@ func _faces(shape_name: String, paint: int) -> Array:
 				continue
 			dithered = true
 		# z-biased polygons (road markings) sit on top of their surface
-		var layer := float(base_layer + maxi(layers[prim_index], 1 if zbias else 0))
+		var layer: float = base_layer + maxi(layers[prim_index], 1 if zbias else 0) + JOIN_STEP * JOIN_STEPS.get(mat, 0)
 		var shape_poly := PackedVector3Array()
 		for idx in prim.indices:
 			shape_poly.append(shape.verts[idx])
