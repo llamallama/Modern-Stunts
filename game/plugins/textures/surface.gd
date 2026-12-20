@@ -1,6 +1,7 @@
 extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
-## on asphalt and crumbs on dirt, from one read of a small texture per pixel.
+## on asphalt, crumbs on dirt, and grit or cracks on ice, from one read of a
+## small texture per pixel.
 
 ## The original's asphalt grey, and on terrain the greys of the Destruction
 ## derby plugin's hills. The see-through mesh on road pieces stays plain.
@@ -10,10 +11,16 @@ const ASPHALT_TERRAIN := [20, 56, 57, 58]
 ## bridges, signs and the windmill use too. The road's markings stay plain.
 const DIRT := 25
 const DIRT_TERRAIN := [27, 32, 26, 113]
+## The original's ice road, which nothing else uses. Its markings stay plain.
+const ICE := 28
+## The terrain shape that is water all over: ice on its tile shows cracks.
+const LAKE := "lake"
 
 ## The texture's layers, each TEXTURE_SIZE texels wide.
-enum Layer { FLECKS, CRUMBS }
+enum Layer { FLECKS, CRUMBS, GRIT, CRACKS }
 const TEXTURE_SIZE := 1024
+## The layers drawn as pictures: white and black shapes on mid grey.
+const PICTURES := {Layer.GRIT: "grit.png", Layer.CRACKS: "cracks.png"}
 
 ## The flecks: angular cells, each of one random grey. Design choice: their
 ## image's size, its seed, a cell's width in texels, and the seam's blend.
@@ -46,18 +53,29 @@ const CRUMB_DARK := 0.65
 const CRUMB_TEXEL := 0.009
 const CRUMB_TONE := 0.16
 
+## Design choice: a texel's width in world units on ice, and how far each
+## shape leaves the pale ice: to white, to grey stone, and to clear blue ice.
+const ICE_TEXEL := 0.0075
+const ICE_WHITE := Vector3(0.164, 0.0, 0.0)
+const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
+const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
+
 ## The texture's turn (radians), so its repeats do not follow the road.
 const TURN := 0.6
 
 const TEXTURE := "textures_layers"
 ## The race's view and a seat view (STAGE_SEAT), each with its pixel angle.
 const SEATS := [0, 1]
+## The lake tiles, a bit per tile: a row from the south is one int of an ivec4.
+const WATER_ROWS := 4
+const WATER_GLOBALS := 8
 ## The pixel angle before a view's first picture: 900 lines at fov 65.
 const START_PIXEL := 0.0014
 
 const GLSL := """
 global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
 {pixel_globals}
+{water_globals}
 const mat2 TEXTURES_TURN = mat2({turn_x}, {turn_y});
 
 // how one layer of the texture draws
@@ -65,12 +83,15 @@ struct TexturesLook {
 	float layer;
 	float texel; // its width in world units
 	float mean; // the layer's mean grey
-	float limit; // how far a shape's grey lies from the mean
+	float limit; // how far from the mean a shape starts
 	float slope; // the change of grey per texel at a shape's edge
-	float tone; // how far a shape leaves the face's colour
+	vec3 light; // how far a light shape leaves the face's colour
+	vec3 dark; // the same for a dark shape
 };
 const TexturesLook TEXTURES_FLECKS = TexturesLook({flecks});
 const TexturesLook TEXTURES_CRUMBS = TexturesLook({crumbs});
+const TexturesLook TEXTURES_GRIT = TexturesLook({grit});
+const TexturesLook TEXTURES_CRACKS = TexturesLook({cracks});
 
 bool textures_is_asphalt(int material, int part) {
 	return {asphalt_test};
@@ -78,6 +99,17 @@ bool textures_is_asphalt(int material, int part) {
 
 bool textures_is_dirt(int material, int part) {
 	return {dirt_test};
+}
+
+bool textures_is_ice(int material) {
+	return {ice_test};
+}
+
+// whether the tile under `world` is a lake
+bool textures_is_on_water(vec3 world) {
+	ivec4 rows[{water_count}] = ivec4[{water_count}]({water_names});
+	ivec2 tile = clamp(ivec2(floor(vec2(world.x, -world.z) / {tile})), ivec2(0), ivec2({last_tile}));
+	return ((rows[tile.y / {water_rows}][tile.y % {water_rows}] >> tile.x) & 1) == 1;
 }
 
 // `v` on the face's plane, seen along the axis nearest the face's normal
@@ -88,10 +120,12 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 }
 
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
-	bool dirt = textures_is_dirt(material, part);
-	if (!dirt && !textures_is_asphalt(material, part)) return colour;
-	TexturesLook look = TEXTURES_FLECKS;
-	if (dirt) look = TEXTURES_CRUMBS;
+	TexturesLook look;
+	if (textures_is_asphalt(material, part)) look = TEXTURES_FLECKS;
+	else if (textures_is_dirt(material, part)) look = TEXTURES_CRUMBS;
+	else if (!textures_is_ice(material)) return colour;
+	else if (textures_is_on_water(world)) look = TEXTURES_CRACKS;
+	else look = TEXTURES_GRIT;
 	// the pixel on the road: `a` away from the eye, `b` across
 	float height = dot(facing, eye);
 	float far = length(eye);
@@ -104,15 +138,17 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	float edge = max(length(b) / look.texel * look.slope, 0.02);
 	float light = clamp((grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
-	return colour * (1.0 + look.tone * (light - dark));
+	// far off the two cancel out, which leaves the plain colour
+	float shape = light - dark;
+	return colour * (1.0 + max(shape, 0.0) * look.light + max(-shape, 0.0) * look.dark);
 }
 """
 
 
-## The texture's layers with their mipmaps, which average the shapes away far
-## off.
-static func layer_images() -> Array[Image]:
-	var layers: Array[Image] = [_fleck_image(), _crumb_image()]
+## The texture's layers, `pictures` by Layer among them, with their mipmaps,
+## which average the shapes away far off.
+static func layer_images(pictures: Dictionary) -> Array[Image]:
+	var layers: Array[Image] = [_fleck_image(), _crumb_image(), pictures[Layer.GRIT], pictures[Layer.CRACKS]]
 	for image in layers:
 		image.generate_mipmaps()
 	return layers
@@ -182,19 +218,59 @@ static func _crumb_shape(rng: RandomNumberGenerator, tone: Color) -> Image:
 
 
 ## The step's code over `layers` (layer_images), for the textures that are on.
-static func code(layers: Array[Image], road: bool, dirt: bool) -> String:
+static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool) -> String:
 	var turn := Vector2.from_angle(TURN)
-	# random greys lie 1/3 apart, and a crumb half the range from its ground
-	var flecks := [Layer.FLECKS, FLECK_SIZE / CELL_TEXELS, _mean(layers[Layer.FLECKS]), 0.5 - FLECK_SHARE, 1.0 / 3.0, FLECK_TONE]
-	var crumbs := [Layer.CRUMBS, CRUMB_TEXEL, _mean(layers[Layer.CRUMBS]), 0.25, 0.5, CRUMB_TONE]
+	var water := range(WATER_GLOBALS).map(water_name)
 	return GLSL.format({
 		"texture": TEXTURE, "pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
+		"water_globals": "\n".join(water.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
+		"water_names": ", ".join(water), "water_count": WATER_GLOBALS, "water_rows": WATER_ROWS,
+		"tile": _real(TrackView.TILE), "last_tile": Track.SIZE - 1,
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
-		"flecks": ", ".join(flecks.map(_real)), "crumbs": ", ".join(crumbs.map(_real)),
+		"flecks": _fleck_look(layers[Layer.FLECKS]),
+		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
+		"grit": _drawn_look(Layer.GRIT, layers, ICE_TEXEL, ICE_WHITE, GRIT_DARK),
+		"cracks": _drawn_look(Layer.CRACKS, layers, ICE_TEXEL, ICE_WHITE, CLEAR_DARK),
 		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if road else "false",
 		"dirt_test": _test(DIRT, DIRT_TERRAIN) if dirt else "false",
+		"ice_test": "material == %d" % ICE if ice else "false",
 	})
+
+
+## The flecks' TexturesLook: random greys, which lie 1/3 apart on average.
+static func _fleck_look(image: Image) -> String:
+	var limit := 0.5 - FLECK_SHARE
+	return _look(Layer.FLECKS, FLECK_SIZE / CELL_TEXELS, _mean(image), limit, 1.0 / 3.0, Vector3.ONE * FLECK_TONE, Vector3.ONE * -FLECK_TONE)
+
+
+## A TexturesLook of black and white shapes on mid grey: an edge is half the
+## range high, and the limit is halfway up it.
+static func _drawn_look(layer: Layer, layers: Array[Image], texel: float, light: Vector3, dark: Vector3) -> String:
+	return _look(layer, texel, _mean(layers[layer]), 0.25, 0.5, light, dark)
+
+
+## The arguments of the GLSL's TexturesLook.
+static func _look(layer: Layer, texel: float, mean: float, limit: float, slope: float, light: Vector3, dark: Vector3) -> String:
+	var numbers := [layer, texel, mean, limit, slope].map(_real)
+	return ", ".join(numbers + [_vec3(light), _vec3(dark)])
+
+
+static func water_name(index: int) -> String:
+	return "textures_water_%d" % index
+
+
+## The values of the water globals for a frame's track_drawings.
+static func water_tiles(drawings: Array) -> Array[Vector4i]:
+	var out: Array[Vector4i] = []
+	out.resize(WATER_GLOBALS)
+	for drawing: Dictionary in drawings:
+		if drawing["shape_name"] != LAKE:
+			continue
+		var at: Vector3 = drawing["transform"].origin / TrackView.TILE
+		var row := floori(-at.z)
+		out[row / WATER_ROWS][row % WATER_ROWS] |= 1 << floori(at.x)
+	return out
 
 
 static func pixel_name(seat: int) -> String:
@@ -216,6 +292,10 @@ static func _mean(image: Image) -> float:
 
 static func _real(value: float) -> String:
 	return "%.6f" % value
+
+
+static func _vec3(value: Vector3) -> String:
+	return "vec3(%s, %s, %s)" % [_real(value.x), _real(value.y), _real(value.z)]
 
 
 ## GLSL: the face is of `anywhere`, or is terrain of one of `terrain`.

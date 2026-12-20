@@ -8,6 +8,8 @@ var _layers: Array[Image] = []
 var _warned := false
 ## Per seat, the pixel angle its shader global holds.
 var _angles := {}
+## The track_drawings that the water globals were set from.
+var _drawings := []
 
 
 func _plugin_loaded() -> void:
@@ -15,7 +17,13 @@ func _plugin_loaded() -> void:
 	if _surface == null:
 		fail("its surface script did not load")
 		return
-	var layers: Array[Image] = _surface.layer_images()
+	var pictures := {}
+	for layer: int in _surface.PICTURES:
+		pictures[layer] = files.load_image(_surface.PICTURES[layer])
+		if pictures[layer] == null:
+			log_warning("a picture did not load: no textures")
+			return
+	var layers: Array[Image] = _surface.layer_images(pictures)
 	if not _add_globals(layers):
 		log_warning("a shader global was refused: no textures")
 		return
@@ -33,7 +41,8 @@ func _take_surface() -> void:
 		return
 	var road: bool = settings.value("road")
 	var dirt: bool = settings.value("dirt")
-	var surface := {"code": _surface.code(_layers, road, dirt)} if road or dirt else {}
+	var ice: bool = settings.value("ice")
+	var surface := {"code": _surface.code(_layers, road, dirt, ice)} if road or dirt or ice else {}
 	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 
@@ -49,11 +58,15 @@ func _add_globals(layers: Array[Image]) -> bool:
 		if not views.add_shader_global(_surface.pixel_name(seat), RenderingServer.GLOBAL_VAR_TYPE_FLOAT, _surface.START_PIXEL):
 			return false
 		_angles[seat] = _surface.START_PIXEL
+	for index: int in _surface.WATER_GLOBALS:
+		if not views.add_shader_global(_surface.water_name(index), RenderingServer.GLOBAL_VAR_TYPE_IVEC4, Vector4i.ZERO):
+			return false
 	return true
 
 
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
+	_set_water(frame["track_drawings"])
 
 
 func _seat_frame(frame: Dictionary) -> void:
@@ -72,3 +85,13 @@ func _set_pixel(frame: Dictionary) -> void:
 	if not views.set_shader_global(_surface.pixel_name(seat), angle) and not _warned:
 		_warned = true
 		log_warning("the pixel angle global was refused: the shapes may not fade")
+
+
+## Tells the shader where a new track's lakes are.
+func _set_water(drawings: Array) -> void:
+	if _layers.is_empty() or is_same(drawings, _drawings):
+		return
+	_drawings = drawings
+	var tiles: Array[Vector4i] = _surface.water_tiles(drawings)
+	for index in tiles.size():
+		views.set_shader_global(_surface.water_name(index), tiles[index])
