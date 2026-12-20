@@ -63,7 +63,7 @@ From back to front, the picture has these layers:
 | Order | Layer | What it holds |
 |---|---|---|
 | 1 | CanvasLayer -1 | The sky, behind the 3D scene |
-| 2 | The 3D scene | The track, the cars, and the plugin nodes, sorted by depth. When `ground` is true, it also holds [the sky's ground](#the-skys-ground), behind every drawing |
+| 2 | The 3D scene | The track, the cars, and the plugin nodes, sorted by depth. When a shading stage or a track surface sets `ground`, it also holds [the sky's ground](#the-skys-ground), behind every drawing |
 | 3 | CanvasLayer 0 | The race's HUD |
 | 4 | CanvasLayer 0, after the HUD | The plugin overlays, sorted by order |
 | 5 | CanvasLayer 1 | The menus and the replay panel |
@@ -709,14 +709,19 @@ codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Stor
 
 A track surface is GLSL that sets the colour of each pixel on the track's faces. It runs after the
 shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt,
-crumbs on dirt, and grit or cracks on ice.
+crumbs on dirt, grit or cracks on ice, short strokes on grass, and waves on water.
 
 ```gdscript
-views.set_track_surface({"code": code})   # feature "track_surface"
-views.set_track_surface({})               # lets go
+views.set_track_surface({"code": code, "ground": true})   # feature "track_surface"
+views.set_track_surface({})                               # lets go
 ```
 
-`code` is required. It is a String of GLSL that must define this function:
+| Key | Value |
+|---|---|
+| `code` | A String of GLSL that defines `surface_shade`. Required |
+| `ground` | A bool. True also colours the sky's ground and the decals on the ground. Default: false |
+
+`code` must define this function:
 
 ```glsl
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye)
@@ -742,15 +747,17 @@ The game defines these values of `part` ahead of your code:
 | `PART_ELEMENT` | Anything else: a road, a building, or a plant |
 | `PART_SIGN` | A sign |
 
-A decal on a face takes the track surface too, with the material and the part of its face. The cars,
-the lines, the sky's ground, the decals on the ground, and the depth cameras do not take it.
+A decal on a face takes the track surface too, with the material and the part of its face. When
+`ground` is true, [the sky's ground](#the-skys-ground) and the decals on the ground take it with the
+material `MaterialColors.GROUND` and `PART_TERRAIN`. The cars, the lines, and the depth cameras
+never take it.
 
 The game compiles the track surface once for each view, with the same `STAGE_SEAT` as the shading
 stage ([One stage per view](#one-stage-per-view)).
 
 One plugin holds the track surface at a time. The call is refused while another plugin holds it, and
-for a track surface whose `code` is not a String. When the plugin lets go or is switched off, the
-track gets its own colours back at once.
+for a track surface whose `code` is not a String or whose `ground` is not a bool. When the plugin
+lets go or is switched off, the track gets its own colours back at once.
 
 ### Limits on the code
 

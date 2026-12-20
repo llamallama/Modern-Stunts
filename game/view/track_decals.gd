@@ -13,17 +13,26 @@ const GROUND_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform bool horizon_known = false;
-%s
+varying vec3 shade_world;
+varying vec3 shade_eye;
+DECLARE
 void vertex() {
+	shade_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	shade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;
 	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
-	POSITION.x *= %s;
+	POSITION.x *= STRETCH;
 	// depth 0, the far plane: the depth test passes only where nothing drew
 	POSITION.z = -POSITION.w;
 }
 void fragment() {
 	if (horizon_known && horizon_above(horizon_offset(FRAGCOORD.xy)) > 0.0)
 		discard;
-	ALBEDO = COLOR.rgb;
+	vec3 colour = COLOR.rgb;
+	vec3 world = shade_world;
+	vec3 eye = shade_eye;
+	vec3 facing = vec3(0.0, 1.0, 0.0);
+	SURFACE
+	ALBEDO = colour;
 }
 """
 
@@ -46,7 +55,7 @@ var _scenery_ref: WeakRef
 func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	_parent = parent
 	_scenery_ref = weakref(scenery)
-	ground_material.shader = DrawingShading.shader(GROUND_SHADER % [SkyView.HORIZON_CODE, ShapeMesh.H_STRETCH])
+	_set_ground_surface({}, 0)
 	# the opaque drawings draw by priority: these last, after the sky's ground
 	ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	for dithered in [false, true]:
@@ -58,10 +67,17 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 		_materials.append(material)
 
 
-## The decals on faces take `surface` as their faces do (TrackMesh); {} for
-## none.
+## The decals on faces take `surface` as their faces do (TrackMesh), and the
+## ground's when it has `ground`, as the ground does (SkyView); {} for none.
 func set_surface(surface: Dictionary, seat: int) -> void:
 	_shading.set_surface(surface, seat)
+	_set_ground_surface(surface if surface.get("ground", false) else {}, seat)
+
+
+func _set_ground_surface(surface: Dictionary, seat: int) -> void:
+	ground_material.shader = DrawingShading.shader(GROUND_SHADER.replace("STRETCH", ShapeMesh.H_STRETCH) \
+		.replace("SURFACE", "" if surface.is_empty() else SkyView.GROUND_SURFACE) \
+		.replace("DECLARE", SkyView.HORIZON_CODE + DrawingShading.declare({}, seat, surface)))
 
 
 ## The renderer that draws the faces the decals lie on.

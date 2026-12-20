@@ -631,7 +631,7 @@ func _apply_shading() -> void:
 	track_meshes.set_surface(views.track_surface, seat)
 	scenery.decals.set_surface(views.track_surface, seat)
 	meshes.set_shading(views.shading, seat)
-	_sky.set_shading(views.shading)
+	_sky.set_shading(views.shading, views.track_surface)
 
 
 ## Car `index` (0 the player) drawn on its own render layer.

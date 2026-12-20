@@ -264,16 +264,16 @@ func set_shading(stage: Dictionary) -> bool:
 	return _views().set_shading(stage, _id())
 
 
-## GLSL that colours the track's faces (views.md); {} lets go. False for a
-## surface without code (a String), or while another plugin has it.
+## GLSL that colours the track's faces (views.md), and the sky's ground with
+## `ground`; {} lets go. False for a bad surface, or while another has it.
 func set_track_surface(surface: Dictionary) -> bool:
 	if _off("set_track_surface") or _held_by_other("set_track_surface", _views().track_surface, "the track surface"):
 		return false
 	if surface.is_empty():
 		_views().remove_track_surface(_id())
 		return true
-	if not (surface.get("code") is String):
-		return _refuse("set_track_surface", "a surface needs code (a String)")
+	if not (surface.get("code") is String) or not (surface.get("ground", false) is bool):
+		return _refuse("set_track_surface", "a surface needs code (a String) and ground (a bool)")
 	return _views().set_track_surface(surface, _id())
 
 
