@@ -212,12 +212,12 @@ static func horizontal_stretch(camera: Camera3D) -> float:
 func _init(data: StuntsData) -> void:
 	_data = data
 	var opaque := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, ""]
-	_materials.keep(_material, opaque)
+	_materials.keep(_material, opaque, DrawingShading.Kind.SHAPES)
 	var blend := SHADER_CODE % [str(LAYER_DEPTH_PUSH), str(LAYER_DEPTH_BIAS), H_STRETCH, HATCH_CODE]
-	_materials.keep(_blend_material, blend)
+	_materials.keep(_blend_material, blend, DrawingShading.Kind.SHAPES)
 	# transformed_shape_op skips a polygon facing away unless it is two-sided
-	_materials.keep(_material_cull, opaque.replace("cull_disabled", "cull_back"))
-	_materials.keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"))
+	_materials.keep(_material_cull, opaque.replace("cull_disabled", "cull_back"), DrawingShading.Kind.SHAPES)
+	_materials.keep(_blend_material_cull, blend.replace("cull_disabled", "cull_back"), DrawingShading.Kind.SHAPES)
 	var masks := PackedInt32Array(MaterialColors.PATTERN_MASK)
 	_blend_material.set_shader_parameter("hatch_masks", masks)
 	_blend_material_cull.set_shader_parameter("hatch_masks", masks)

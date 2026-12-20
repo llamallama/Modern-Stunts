@@ -24,6 +24,13 @@ const OFFSET_TEXELS := 1.5
 ## the depth a tilted face spans between a texel's centre and its corner.
 const BIAS_TEXELS := 1.0
 const HALF_DIAGONAL := 0.7071
+## The lakes' material, which no other face has.
+const WATER := 100
+## Water's refractive index, a physical fact.
+const WATER_INDEX := 1.33
+## Design choice: how deep the lakes' pretend bed lies, in world units (a tile
+## is 10.24). A deeper bed shifts the shadows on the water more.
+const WATER_DEPTH := 0.4
 ## A track triangle must be this much nearer the sun (world units) to shade a
 ## point: the build's and the shader's transforms round apart.
 const TRACK_EPS := 1e-3
@@ -129,6 +136,8 @@ static func code(scenery: bool) -> String:
 		"offset": "%.3f" % OFFSET_TEXELS, "bias": "%.3f" % BIAS_TEXELS, "half_diagonal": "%.4f" % HALF_DIAGONAL, "eps": "%.6f" % TRACK_EPS,
 		"triangles": TRIANGLES, "cells": CELLS, "refs": REFS, "signs": SIGNS,
 		"grid": GRID, "grid_size": GRID_SIZE, "pose": POSE, "edge": EDGE,
+		"water": WATER, "water_index": "%.3f" % WATER_INDEX, "water_depth": "%.3f" % WATER_DEPTH,
+		"water_back": _vec(water_back()),
 		"map": TRACK_MAP, "map_place": TRACK_MAP_PLACE, "map_size": TRACK_MAP_SIZE,
 	}
 	var out := PackedStringArray()
@@ -142,8 +151,18 @@ static func code(scenery: bool) -> String:
 			out.append(track)
 		out.append(_seat_code(seat, scenery))
 		out.append("#endif")
+	out.append(WATER_CODE.format(names))
 	out.append(SHADE_CODE if scenery else CAST_ONLY_CODE)
 	return "\n".join(out)
+
+
+## From a pretend bed point back up along the sun's ray in the water to the
+## surface: the horizontal part of the sun's direction shrinks by the index.
+static func water_back() -> Vector3:
+	var sun := to_sun()
+	var flat := Vector2(sun.x, sun.z) / WATER_INDEX
+	var up := sqrt(1.0 - flat.length_squared())
+	return Vector3(flat.x / up, 1.0, flat.y / up) * WATER_DEPTH
 
 
 static func _vec(v: Vector3) -> String:
@@ -281,10 +300,21 @@ bool track_shadow(vec3 world) {
 }
 """
 
+## The place to look up a pixel's shadow. On a lake the shadow lies on the bed,
+## so it is where the sunlight that reaches the bed entered the water.
+const WATER_CODE := """
+vec3 shadow_point(vec3 world, vec3 eye, int material) {
+	if (material != {water})
+		return world;
+	vec3 down = refract(normalize(eye), vec3(0.0, 1.0, 0.0), 1.0 / {water_index});
+	return world + down * ({water_depth} / -down.y) + {water_back};
+}
+"""
+
 const SHADE_CODE := """
-vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
+vec3 stage_shade(vec3 colour, vec3 world, vec3 facing, int material, vec3 eye) {
 	float light = dot(facing, facing) > 0.0 ? dot(facing, TO_SUN) / FULL_LIGHT : 1.0;
-	if (light > 0.0 && in_shadow(world, facing))
+	if (light > 0.0 && in_shadow(shadow_point(world, eye, material), facing))
 		light = 0.0;
 	return lit_colour(colour, light);
 }
@@ -292,8 +322,8 @@ vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
 
 ## Only the maps' shadows, on faces towards the sun; every other colour stays.
 const CAST_ONLY_CODE := """
-vec3 stage_shade(vec3 colour, vec3 world, vec3 facing) {
+vec3 stage_shade(vec3 colour, vec3 world, vec3 facing, int material, vec3 eye) {
 	bool sunlit = dot(facing, facing) == 0.0 || dot(facing, TO_SUN) > 0.0;
-	return sunlit && in_shadow(world, facing) ? lit_colour(colour, 0.0) : colour;
+	return sunlit && in_shadow(shadow_point(world, eye, material), facing) ? lit_colour(colour, 0.0) : colour;
 }
 """

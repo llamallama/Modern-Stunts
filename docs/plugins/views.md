@@ -597,10 +597,11 @@ views.set_shading({})                                # lets go
 |---|---|
 | `code` | Required. A String of GLSL that defines the two functions below |
 | `ground` | A bool. True also shades the sky's ground ([The sky's ground](#the-skys-ground)). Default: false |
+| `material` | A bool. True gives `stage_shade` two more arguments ([The stage's functions](#the-stages-functions)). Default: false. It needs the feature `shading_material` |
 
 One plugin holds the stage at a time. The call is refused while another plugin holds it, and for a
-stage whose `code` is not a String or whose `ground` is not a bool. When the plugin lets go or is
-switched off, the drawings get their own colours back at once.
+stage whose `code` is not a String or whose `ground` or `material` is not a bool. When the plugin
+lets go or is switched off, the drawings get their own colours back at once.
 
 ### The stage's functions
 
@@ -610,6 +611,17 @@ switched off, the drawings get their own colours back at once.
 |---|---|
 | `vec3 stage_shade(vec3 colour, vec3 world, vec3 facing)` | The colour to draw. `colour` is the drawing's palette colour, `world` is the point in the scene, and `facing` is the face's normal on the camera's side. `facing` is zero for spheres and lines |
 | `vec3 stage_depth(vec3 world)` | The colour that a drawing writes for a depth camera |
+
+When `material` is true, `stage_shade` takes two more arguments:
+
+```glsl
+vec3 stage_shade(vec3 colour, vec3 world, vec3 facing, int material, vec3 eye)
+```
+
+| Argument | Value |
+|---|---|
+| `material` | A track face's material number in the original's files. For the sky's ground it is `MaterialColors.GROUND`, and for every other drawing it is -1 |
+| `eye` | The vector from the camera to the point |
 
 ### One stage per view
 
