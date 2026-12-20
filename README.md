@@ -103,7 +103,7 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Jukebox | Plays its own menu songs and a radio in races. Your songs in `music` replace them. |
 | Path indicator | Marks the next road tile to reach after a spin, a crash or a wrong turn. |
 | Chase cameras | Replaces the tracking and chase cameras with two that trail behind the car. |
-| Shadows | Casts shadows from a fixed sun onto the track, the cars and the grass. |
+| Shadows | Casts shadows from a fixed sun onto the track, the cars and the grass. Shadows on lakes lie under the water and look bent. |
 | Baked shadows | Casts the same shadows on handheld GPUs. The first race on a track takes a few seconds longer. |
 | Textures | Adds light and dark flecks to the asphalt, crumbs to the dirt, short strokes to the grass, and waves to the lakes. Ice gets grit, or cracks where it is over water. They fade out with distance. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |

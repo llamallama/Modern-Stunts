@@ -53,6 +53,8 @@ func _run() -> void:
 		_check_song_files()
 	if _wanted(["chase_cam"]):
 		await _check_stand_ins()
+	if _wanted(["shadows"]):
+		await _check_shadow_overlay()
 	finish(1 if _bad else 0)
 
 
@@ -517,6 +519,20 @@ func _check_song_files() -> void:
 	GameFiles.remove_plugin(info)
 	got.append(GameFiles.gives(info, "SKIDTITL.KMS"))
 	_expect(got == [true, false, false, false], "song files: [own, other's, other file, removed] %s" % [got])
+
+
+## The car menu's shadow overlay compiles with the stage's code in it. A
+## shader that does not compile lists no uniforms.
+func _check_shadow_overlay() -> void:
+	var info := _found("shadows")
+	await _host.switch(info, true)
+	var stage: GDScript = load("res://plugins/shadows/stage.gd")
+	var menu: GDScript = load("res://plugins/shadows/menu_shadow.gd")
+	var shader := Shader.new()
+	shader.code = menu.overlay_code(stage, ViewRegistry.MENU_VIEW)
+	var uniforms := shader.get_shader_uniform_list().size()
+	_expect(uniforms > 0, "shadows: the car menu's overlay compiles (%d uniforms)" % uniforms)
+	await _host.switch(info, false)
 
 
 ## C, F2/F3 and D with cameras in modes 1 and 2's places: in a drive, then

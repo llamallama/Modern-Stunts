@@ -10,7 +10,7 @@ uniform sampler2D behind : hint_screen_texture, filter_nearest;
 uniform sampler2D palette : filter_nearest;
 uniform sampler2D palette_lab : filter_nearest;
 uniform mat4 from_screen;
-uniform vec3 eye;
+uniform vec3 camera_at;
 uniform float stretch = 1.0;
 uniform float base;
 #define STAGE_SEAT %d
@@ -42,10 +42,10 @@ vec3 nearest_shadow(vec3 colour) {
 void fragment() {
 	vec2 ndc = vec2((UV.x * 2.0 - 1.0) / stretch, 1.0 - UV.y * 2.0);
 	vec4 far = from_screen * vec4(ndc, 1.0, 1.0);
-	vec3 ray = far.xyz / far.w - eye;
+	vec3 ray = far.xyz / far.w - camera_at;
 	if (ray.y >= 0.0)
 		discard;
-	vec3 world = eye + ray * ((base - eye.y) / ray.y);
+	vec3 world = camera_at + ray * ((base - camera_at.y) / ray.y);
 	if (!in_shadow(world, vec3(0.0, 1.0, 0.0)))
 		discard;
 	COLOR = vec4(nearest_shadow(texture(behind, SCREEN_UV).rgb), 1.0);
@@ -68,8 +68,7 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	if not _map.placed:
 		return
 	var shader := Shader.new()
-	# the overlay reads only in_shadow, which has no track in the car menu
-	shader.code = OVERLAY % [seat, _stage.code(true), str(_stage.SHADE)]
+	shader.code = overlay_code(_stage, seat)
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("palette", palette_tex)
@@ -81,6 +80,12 @@ func _init(stage: GDScript, shadow_map: GDScript, views: StuntsPlugin.ViewsApi, 
 	placed = views.add_overlay(frame, _overlay)
 	if not placed:
 		_overlay.free()
+
+
+## The overlay's shader for the view of `seat`. It reads only `stage`'s
+## in_shadow, which has no track in the car menu.
+static func overlay_code(stage: GDScript, seat: int) -> String:
+	return OVERLAY % [seat, stage.code(true), str(stage.SHADE)]
 
 
 func update(frame: Dictionary) -> void:
@@ -101,7 +106,7 @@ func update(frame: Dictionary) -> void:
 	var material: ShaderMaterial = _overlay.material
 	var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
 	material.set_shader_parameter("from_screen", view.inverse())
-	material.set_shader_parameter("eye", camera.global_position)
+	material.set_shader_parameter("camera_at", camera.global_position)
 	material.set_shader_parameter("stretch", ShapeMesh.horizontal_stretch(camera))
 	material.set_shader_parameter("base", base)
 

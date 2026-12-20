@@ -259,8 +259,8 @@ func set_shading(stage: Dictionary) -> bool:
 	if stage.is_empty():
 		_views().remove_shading(_id())
 		return true
-	if not (stage.get("code") is String) or not (stage.get("ground", false) is bool):
-		return _refuse("set_shading", "a stage needs code (a String) and ground (a bool)")
+	if not (stage.get("code") is String) or not (stage.get("ground", false) is bool) or not (stage.get("material", false) is bool):
+		return _refuse("set_shading", "a stage needs code (a String), and ground and material must be bools")
 	return _views().set_shading(stage, _id())
 
 
