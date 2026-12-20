@@ -79,6 +79,14 @@ const WATER_LIGHT := Vector3(0.0, 0.10, 0.04)
 const WATER_DARK := Vector3(0.0, -0.14, -0.10)
 ## Half a wave in water.png is 21 texels across, from the lowest grey to white.
 const WATER_SLOPE := 1.0 / 21.0
+## Design choice: how fast the waves move, in world units a second.
+const WATER_SPEED := 0.08
+## Design choice: the seconds in which the waves' colours fade out and back, and
+## how much of them goes. Light parts fade while the dark ones return.
+const WATER_FADE_TIME := 5.0
+const WATER_FADE := 0.8
+## Design choice: how much of a fade each area puts between two places.
+const WATER_FADE_SPREAD := Vector2(0.5, 0.5)
 ## Design choice: how far, in world units, the areas push the waves aside, so
 ## that no two repeats look the same.
 const WATER_BEND := 0.16
@@ -102,6 +110,10 @@ const RAG_WIDTH := 0.05
 const TURN := 0.6
 
 const TEXTURE := "textures_layers"
+## How far the waves have moved, as a share of their picture.
+const WATER_SHIFT := "textures_water_shift"
+## How far the waves are through a fade, from 0 to 1.
+const WATER_PHASE := "textures_water_phase"
 ## The race's view and a seat view (STAGE_SEAT), each with its pixel angle.
 const SEATS := [0, 1]
 ## The lake tiles, a bit per tile: a row from the south is one int of an ivec4.
@@ -114,6 +126,8 @@ const GLSL := """
 global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
 {pixel_globals}
 {water_globals}
+global uniform float {water_shift};
+global uniform float {water_phase};
 const mat2 TEXTURES_TURN = mat2({turn_x}, {turn_y});
 
 // how one layer of the texture draws
@@ -128,6 +142,7 @@ struct TexturesLook {
 	bool shifts; // each patch shifts the layer its own way, which cuts shapes
 	float bend; // how far the areas push the shapes aside, in world units
 	bool drifts; // the areas make the shapes lighter and darker
+	bool moves; // the shapes move and fade with the race's clock
 };
 // a random number from -1 to 1 for a whole-number place
 float textures_random(ivec2 at) {
@@ -160,13 +175,13 @@ vec2 textures_patch_shift(vec2 at, vec2 areas) {
 	return vec2(textures_random(patch_at), textures_random(patch_at.yx + ivec2(977, 331)));
 }
 
-// the last three: shifts, bend, drifts; a shift would cut the long cracks
-const TexturesLook TEXTURES_FLECKS = TexturesLook({flecks}, true, 0.0, false);
-const TexturesLook TEXTURES_CRUMBS = TexturesLook({crumbs}, true, 0.0, false);
-const TexturesLook TEXTURES_GRIT = TexturesLook({grit}, true, 0.0, false);
-const TexturesLook TEXTURES_CRACKS = TexturesLook({cracks}, false, 0.0, false);
-const TexturesLook TEXTURES_GRASS = TexturesLook({grass}, true, 0.0, true);
-const TexturesLook TEXTURES_WATER = TexturesLook({water}, false, {water_bend}, true);
+// the last four: shifts, bend, drifts, moves; a shift would cut the long cracks
+const TexturesLook TEXTURES_FLECKS = TexturesLook({flecks}, true, 0.0, false, false);
+const TexturesLook TEXTURES_CRUMBS = TexturesLook({crumbs}, true, 0.0, false, false);
+const TexturesLook TEXTURES_GRIT = TexturesLook({grit}, true, 0.0, false, false);
+const TexturesLook TEXTURES_CRACKS = TexturesLook({cracks}, false, 0.0, false, false);
+const TexturesLook TEXTURES_GRASS = TexturesLook({grass}, true, 0.0, true, false);
+const TexturesLook TEXTURES_WATER = TexturesLook({water}, false, {water_bend}, true, true);
 
 bool textures_is_asphalt(int material, int part) {
 	return {asphalt_test};
@@ -220,12 +235,14 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	vec2 place = textures_flat(world, facing);
 	vec2 shift = vec2(0.0);
 	float drift = 0.0;
+	vec2 areas = vec2(0.0);
 	if (look.shifts || look.drifts) {
-		vec2 areas = textures_both_areas(place);
+		areas = textures_both_areas(place);
 		if (look.shifts) shift = textures_patch_shift(place, areas);
 		if (look.drifts) drift = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
 		place += areas * look.bend;
 	}
+	if (look.moves) shift.y += {water_shift}; // across the waves
 	vec3 at = vec3(turn * place + shift, look.layer);
 	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean + drift;
 	float edge = max(length(b) / look.texel * look.slope, 0.02);
@@ -233,6 +250,10 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	// far off the two cancel out, which leaves the plain colour
 	float shape = light - dark;
+	if (look.moves) {
+		float fade = sin({tau} * ({water_phase} + dot(areas, {fade_spread})));
+		shape *= 1.0 - {water_fade} * (0.5 + 0.5 * (shape > 0.0 ? fade : -fade));
+	}
 	return colour * (1.0 + max(shape, 0.0) * look.light + max(-shape, 0.0) * look.dark);
 }
 """
@@ -321,7 +342,9 @@ static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool, grass:
 		"cracks": _drawn_look(Layer.CRACKS, layers, CRACK_TEXEL, ICE_WHITE, CLEAR_DARK),
 		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK),
 		"water": _look(Layer.WATER, WATER_TEXEL, _mean(layers[Layer.WATER]), 0.5 - WATER_SHARE, WATER_SLOPE, WATER_LIGHT, WATER_DARK),
-		"water_bend": _real(WATER_BEND),
+		"water_bend": _real(WATER_BEND), "water_shift": WATER_SHIFT,
+		"water_phase": WATER_PHASE, "water_fade": _real(WATER_FADE), "tau": _real(TAU),
+		"fade_spread": "vec2(%s, %s)" % [_real(WATER_FADE_SPREAD.x), _real(WATER_FADE_SPREAD.y)],
 		"area_large": _real(AREA_WIDTHS.x), "area_small": _real(AREA_WIDTHS.y),
 		"drift_shares": "vec2(%s, %s)" % [_real(DRIFT_SHARES.x), _real(DRIFT_SHARES.y)],
 		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND), "rag": _real(RAG_WIDTH),
@@ -350,6 +373,17 @@ static func _drawn_look(layer: Layer, layers: Array[Image], texel: float, light:
 static func _look(layer: Layer, texel: float, mean: float, limit: float, slope: float, light: Vector3, dark: Vector3) -> String:
 	var numbers := [layer, texel, mean, limit, slope].map(_real)
 	return ", ".join(numbers + [_vec3(light), _vec3(dark)])
+
+
+## WATER_SHIFT's value at `time` on the race's clock. It starts again at 0 where
+## the picture repeats, which keeps it precise.
+static func water_shift(time: float) -> float:
+	return fposmod(time * WATER_SPEED / (WATER_TEXEL * TEXTURE_SIZE), 1.0)
+
+
+## WATER_PHASE's value at `time` on the race's clock.
+static func water_phase(time: float) -> float:
+	return fposmod(time / WATER_FADE_TIME, 1.0)
 
 
 static func water_name(index: int) -> String:

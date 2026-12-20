@@ -62,6 +62,9 @@ func _add_globals(layers: Array[Image]) -> bool:
 		if not views.add_shader_global(_surface.pixel_name(seat), RenderingServer.GLOBAL_VAR_TYPE_FLOAT, _surface.START_PIXEL):
 			return false
 		_angles[seat] = _surface.START_PIXEL
+	for id: String in [_surface.WATER_SHIFT, _surface.WATER_PHASE]:
+		if not views.add_shader_global(id, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0):
+			return false
 	for index: int in _surface.WATER_GLOBALS:
 		if not views.add_shader_global(_surface.water_name(index), RenderingServer.GLOBAL_VAR_TYPE_IVEC4, Vector4i.ZERO):
 			return false
@@ -71,6 +74,9 @@ func _add_globals(layers: Array[Image]) -> bool:
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
 	_set_water(frame["track_drawings"])
+	if not _layers.is_empty():
+		views.set_shader_global(_surface.WATER_SHIFT, _surface.water_shift(frame["time"]))
+		views.set_shader_global(_surface.WATER_PHASE, _surface.water_phase(frame["time"]))
 
 
 func _seat_frame(frame: Dictionary) -> void:
