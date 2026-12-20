@@ -770,7 +770,8 @@ vec3 sky_shade(vec3 colour, vec3 ray)
 
 `colour` is the flat sky colour. `ray` is the unit vector from the camera through the pixel, with y
 up, so the gradient follows the camera's pitch and roll. The function runs only where the sky shows:
-not on the ground and not on the mountains. The sky's shader holds `sky` alone, never `code`, and
+not on the ground and not on the mountains. In a `set_picture` picture of the horizon, every pixel of
+exactly the flat sky colour counts as sky. The sky's shader holds `sky` alone, never `code`, and
 `sky` works without `ground`. With no `sky` the sky stays flat. Start the name of every function of
 your own with your plugin's id.
 
