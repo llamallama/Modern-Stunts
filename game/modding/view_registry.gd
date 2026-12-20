@@ -77,7 +77,7 @@ var _piece_models := {}
 var cameras: Array[Dictionary] = []
 ## set_race_container's {make, owner}, {} without.
 var race_container := {}
-## set_shading's {code, ground, owner}, {} without.
+## set_shading's {code, ground, material, owner}, {} without.
 var shading := {}
 ## set_track_surface's {code, ground, sky, owner}, {} without.
 var track_surface := {}
@@ -391,17 +391,17 @@ func set_race_container(make: Callable, owner := "") -> bool:
 	return true
 
 
-## The race drawings' shading stage (docs/plugins/views.md): `code`, GLSL
-## with stage_shade and stage_depth; `ground` true: the sky's ground too.
+## The race drawings' shading stage: `code`, GLSL, with `ground` and `material`
+## as docs/plugins/views.md says. False for a bad stage or a taken place.
 func set_shading(stage: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not shading.is_empty() and shading["owner"] != owner:
 		push_warning("%sthe shading stage is %s's already; not taken." % [PluginHost.tag(owner), shading["owner"]])
 		return false
-	if not stage.get("code") is String or not stage.get("ground", false) is bool:
-		push_warning("%sa shading stage needs code (a String) and ground (a bool); not set." % PluginHost.tag(owner))
+	if not stage.get("code") is String or not stage.get("ground", false) is bool or not stage.get("material", false) is bool:
+		push_warning("%sa shading stage needs code (a String), ground and material (bools); not set." % PluginHost.tag(owner))
 		return false
-	shading = {"code": stage["code"], "ground": stage.get("ground", false), "owner": owner}
+	shading = {"code": stage["code"], "ground": stage.get("ground", false), "material": stage.get("material", false), "owner": owner}
 	shading_changed.emit()
 	return true
 

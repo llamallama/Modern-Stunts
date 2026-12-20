@@ -162,7 +162,7 @@ func _setting_changed(key: String, _value: Variant) -> void:
 func _take_stage() -> void:
 	if not _globals_added:
 		return
-	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true})
+	_staged = views.set_shading({"code": _stage.code(settings.value("scenery")), "ground": true, "material": true})
 	if not _staged:
 		log_warning("another plugin shades the drawings: no shadows")
 

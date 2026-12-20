@@ -191,6 +191,7 @@ func _run() -> void:
 	_check_evaluation_lines()
 	_check_shading_markers()
 	_check_surface_compose()
+	_check_material_compose()
 	_check_option_problem()
 	_check_replay_round_trip()
 	_check_state_copy()
@@ -618,7 +619,7 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		other.add_shader_global("api_test_g", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0),
 		other.set_shader_global("api_test_g", 0.0), other.remove_shader_global("api_test_g"),
 		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
-		views.set_shading({"code": 5}), other.set_dashboard_place(make),
+		views.set_shading({"code": 5}), views.set_shading({"code": "//api_test", "material": 1}), other.set_dashboard_place(make),
 		other.set_track_surface({"code": "//other"}), other.set_track_surface({}), views.set_track_surface({"code": 5}),
 		views.set_track_surface({"code": "//api_test", "ground": 1}),
 		views.set_track_surface({"code": "//api_test", "sky": 1})]
@@ -1072,7 +1073,7 @@ func _check_shading_markers() -> void:
 		"track faces": [TrackMesh.SHADER_CODE % ["", track_push, track_bias, stretch, ""], DrawingShading.Kind.FACES],
 		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.FACES],
 		"track lines": [track_line, DrawingShading.Kind.LINES],
-		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.FACES],
+		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.SHAPES],
 		"shape decals": [ShapeMesh.decal_shader_code(), DrawingShading.Kind.DECALS],
 		"shape lines": [shape_line, DrawingShading.Kind.LINES],
 		"shape spheres": [ShapeMesh.SPHERE_SHADER_CODE % [bias, stretch], DrawingShading.Kind.SPHERES],
@@ -1088,6 +1089,34 @@ func _check_shading_markers() -> void:
 		var replaced := not out.contains("//SHADE_") and out.count("//STAGE_CODE") == 1 and out.count("#define STAGE_SEAT 1") == 1 \
 				and out.count("shade_world = ") == 1 and out.count("stage_depth(") == 1 and out.count("stage_shade(") == 1
 		_expect(one and replaced and DrawingShading.compose(code, {}, 1, kind) == code, "shading markers: %s" % name)
+
+
+## DrawingShading.compose for a stage with `material`: its call per kind of
+## drawing, the material varying declared once, and a plain stage as before.
+func _check_material_compose() -> void:
+	var stretch: String = ShapeMesh.H_STRETCH
+	var faces := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
+	var lines: String = TrackMesh.LINE_SHADER_CODE.replace("LINE_PUSH", str(TrackMesh.LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(TrackMesh.LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
+	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
+	var spheres: String = ShapeMesh.SPHERE_SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_BIAS), stretch]
+	var stage := {"code": "//STAGE_CODE", "material": true}
+	var plain := {"code": "//STAGE_CODE"}
+	var surface := {"code": "//SURFACE_CODE"}
+	var track := DrawingShading.compose(faces, stage, 0, DrawingShading.Kind.FACES)
+	var track_surfaced := DrawingShading.compose(faces, stage, 0, DrawingShading.Kind.FACES, surface)
+	var shape := DrawingShading.compose(shapes, stage, 0, DrawingShading.Kind.SHAPES)
+	var line := DrawingShading.compose(lines, stage, 0, DrawingShading.Kind.LINES)
+	var sphere := DrawingShading.compose(spheres, stage, 0, DrawingShading.Kind.SPHERES)
+	var call := "stage_shade(ALBEDO, shade_world, facing, %s, shade_eye);"
+	var got := [track.contains(call % "shade_material") and track.count("varying flat int shade_material;") == 1
+			and track.count("shade_material = int(") == 1 and track.count("shade_part") == 0,
+		track_surfaced.count("varying flat int shade_material;") == 1 and track_surfaced.count("shade_material = int(") == 1
+			and track_surfaced.count("varying flat int shade_part;") == 1,
+		shape.contains(call % "-1") and shape.count("shade_material") == 0,
+		line.contains(call % "-1") and sphere.contains(call % "-1"),
+		DrawingShading.compose(faces, plain, 0).contains("stage_shade(ALBEDO, shade_world, facing);")
+			and DrawingShading.compose(faces, plain, 0).count("shade_material") == 0]
+	_expect(got.all(func(g: bool) -> bool: return g), "material compose %s" % [got])
 
 
 ## DrawingShading.compose for a surface and a stage: each alone, both, and
@@ -1113,7 +1142,7 @@ func _check_surface_compose() -> void:
 	_expect(got.all(func(g: bool) -> bool: return g), "surface compose %s" % [got])
 	var shape_script: Script = ShapeMesh
 	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
-	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.FACES, {}) == shapes
+	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.SHAPES, {}) == shapes
 			and shape_script.get_script_method_list().all(func(m: Dictionary) -> bool: return m.name != "set_surface"),
 		"surface compose: a ShapeMesh takes no surface")
 	var materials := DrawingShading.Materials.new()

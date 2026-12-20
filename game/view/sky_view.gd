@@ -272,7 +272,10 @@ func set_shading(stage: Dictionary, surface: Dictionary) -> void:
 		_build_ground_quad()
 	var shade := PackedStringArray()
 	if staged:
-		shade.append("\tcolour = stage_shade(colour, world, facing);")
+		if stage.get("material", false):
+			shade.append("\tcolour = stage_shade(colour, world, facing, %d, eye);" % MaterialColors.GROUND)
+		else:
+			shade.append("\tcolour = stage_shade(colour, world, facing);")
 	if surfaced:
 		shade.append("\t" + GROUND_SURFACE)
 	var declared := DrawingShading.declare(stage if staged else {}, _view.seat, surface if surfaced else {})

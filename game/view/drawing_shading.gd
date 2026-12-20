@@ -13,9 +13,12 @@ const DEPTH := "//SHADE_DEPTH"
 ## Ends fragment(): the stage's colour.
 const END := "//SHADE_END"
 
-## What a template draws: faces; decals, which lie on a face that casts for
-## them; spheres, camera-facing discs without a facing; lines, with neither.
-enum Kind { FACES, DECALS, SPHERES, LINES }
+## What a template draws. FACES are the track's, with the material in COLOR.a;
+## SHAPES a car's, crash piece's or truck's; DECALS lie on a face that casts.
+enum Kind { FACES, SHAPES, DECALS, SPHERES, LINES }
+
+## The material that a stage gets for a drawing other than a track face.
+const NO_MATERIAL := -1
 
 ## A depth camera sees LAYER_DEPTH but not layer 1, which every camera that
 ## draws the picture sees.
@@ -27,6 +30,8 @@ const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
 static func compose(template: String, stage: Dictionary, seat: int, kind := Kind.FACES, surface := {}) -> String:
 	var staged := not stage.is_empty()
 	var surfaced := not surface.is_empty() and kind == Kind.FACES
+	var stage_takes_material: bool = stage.get("material", false)
+	var has_material := kind == Kind.FACES and (surfaced or stage_takes_material)
 	if not staged and not surfaced:
 		return template
 	var depth := ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
@@ -38,8 +43,9 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			var indent := line.substr(0, at)
 			lines.append("%sshade_world = %s;" % [indent, line.substr(at + VERTEX.length())])
 			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
-			if surfaced:
+			if has_material:
 				lines.append("%sshade_material = int(round(COLOR.a * 255.0));" % indent)
+			if surfaced:
 				lines.append("%sshade_part = int(CUSTOM1.w) %% %d / %d;" % [indent, TrackMesh.DRAWING_UNIT, TrackMesh.PART_UNIT])
 			if staged:
 				lines.append("%sif (%s)" % [indent, depth_test])
@@ -51,8 +57,9 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append(declare(stage, seat, surface if surfaced else {}))
 			lines.append("varying vec3 shade_world;")
 			lines.append("varying vec3 shade_eye;")
-			if surfaced:
+			if has_material:
 				lines.append("varying flat int shade_material;")
+			if surfaced:
 				lines.append("varying flat int shade_part;")
 		elif line.strip_edges() == DEPTH:
 			if staged:
@@ -63,7 +70,11 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append(_facing(kind))
 		elif line.strip_edges() == END:
 			if staged:
-				lines.append("\tALBEDO = stage_shade(ALBEDO, shade_world, facing);")
+				if stage_takes_material:
+					var material := "shade_material" if has_material else str(NO_MATERIAL)
+					lines.append("\tALBEDO = stage_shade(ALBEDO, shade_world, facing, %s, shade_eye);" % material)
+				else:
+					lines.append("\tALBEDO = stage_shade(ALBEDO, shade_world, facing);")
 			if surfaced:
 				lines.append("\tALBEDO = surface_shade(ALBEDO, shade_material, shade_part, shade_world, facing, shade_eye);")
 			if staged:
