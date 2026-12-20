@@ -103,10 +103,6 @@ void fragment() {
 }
 """
 
-## How far a strip's pixel may be from the sky's colour, a colour channel's
-## rounding in the picture, and still be sky.
-const SKY_MATCH := "0.002"
-
 const SKY_SHADER := """
 shader_type canvas_item;
 uniform sampler2D pano : filter_nearest, repeat_disable;
@@ -253,9 +249,7 @@ static func _sky_shader(sky: String) -> Shader:
 		shader.code = SKY_SHADER % HORIZON_CODE
 	else:
 		var code := SKY_SHADER % (HORIZON_CODE + SKY_CODE.replace("SKY", sky))
-		code = code.replace("above > 0.0 ? sky_col :", "above > 0.0 ? vec4(sky_colour(px, sky_col.rgb), 1.0) :")
-		# the strips' own pixels of the sky's colour count as sky
-		shader.code = code.replace("t.a > 0.5", "t.a > 0.5 && distance(t.rgb, sky_col.rgb) > " + SKY_MATCH)
+		shader.code = code.replace("above > 0.0 ? sky_col :", "above > 0.0 ? vec4(sky_colour(px, sky_col.rgb), 1.0) :")
 	return shader
 
 
