@@ -63,6 +63,9 @@ func _add_globals(layers: Array[Image]) -> bool:
 		return false
 	if not views.add_shader_global(_surface.TEXTURE, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2DARRAY, texture):
 		return false
+	var random := ImageTexture.create_from_image(_surface.random_image())
+	if not views.add_shader_global(_surface.RANDOM, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, random):
+		return false
 	for seat: int in _surface.SEATS:
 		if not views.add_shader_global(_surface.pixel_name(seat), RenderingServer.GLOBAL_VAR_TYPE_FLOAT, _surface.START_PIXEL):
 			return false
