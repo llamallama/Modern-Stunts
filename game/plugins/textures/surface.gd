@@ -75,7 +75,7 @@ const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
 ## waves that is light (as much is dark), and how far each leaves the blue.
 const WATER_TEXEL := 0.003
 const WATER_SHARE := 0.25
-const WATER_LIGHT := Vector3(0.0, 0.20, 0.08)
+const WATER_LIGHT := Vector3(0.0, 0.10, 0.04)
 const WATER_DARK := Vector3(0.0, -0.14, -0.10)
 ## Half a wave in water.png is 21 texels across, from the lowest grey to white.
 const WATER_SLOPE := 1.0 / 21.0
