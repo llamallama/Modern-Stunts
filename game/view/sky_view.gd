@@ -60,6 +60,10 @@ SHADE
 }
 """
 
+## A track surface's colour at `world` on the flat ground, whose normal is
+## `facing`, seen along `eye`.
+const GROUND_SURFACE := "colour = surface_shade(colour, %d, PART_TERRAIN, world, facing, eye);" % MaterialColors.GROUND
+
 ## The ground pixels no drawing covers, last of the opaque drawings, so the
 ## depth test skips the covered ones before the stage's shading runs.
 const GROUND_QUAD_SHADER := """
@@ -234,7 +238,7 @@ func set_shading(stage: Dictionary, surface: Dictionary) -> void:
 	if staged:
 		shade.append("\tcolour = stage_shade(colour, world, facing);")
 	if surfaced:
-		shade.append("\tcolour = surface_shade(colour, %d, PART_TERRAIN, world, facing, eye);" % MaterialColors.GROUND)
+		shade.append("\t" + GROUND_SURFACE)
 	var declared := DrawingShading.declare(stage if staged else {}, _view.seat, surface if surfaced else {})
 	var code := HORIZON_CODE + declared + GROUND_CODE.replace("SHADE", "\n".join(shade))
 	var shader := Shader.new()
