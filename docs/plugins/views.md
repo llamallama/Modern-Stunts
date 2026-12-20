@@ -449,7 +449,7 @@ The frame is read-only. It has these keys:
 | `dashboard_picture` | A copy of the dashboard's 320x200 Image, null without a dashboard. Its red channel times 255 is a `palette` index, and alpha 0 is see-through |
 | `gear_box` | True while the gear box is drawn over `dashboard_picture` |
 | `tile_drawings` | `Callable(col, row) -> Array`: the original's drawings of a tile ([A tile's drawings](#a-tiles-drawings)). Feature `tile_drawings` |
-| `fresh` | True in a plugin camera's `place` when that camera did not draw the picture before. That happens when it was just switched to, when the followed car changed, or when the race restarted or jumped. False everywhere else, `race_frame` included. Feature `camera_fresh` |
+| `fresh` | True in a plugin camera's `place` when that camera did not draw the picture before. That happens when it was just switched to, when the followed car changed, when the race restarted or jumped, or when the truck's drive at the start ended. False everywhere else, `race_frame` included. Feature `camera_fresh` |
 | `ground` | `Callable(at: Vector3) -> float`: the height of the ground or road under the point `at`, both in the frame's units. It runs the original's probe without plugin code. Feature `ground` |
 | `cars` | One read-only Dictionary per car, the player first ([Each car](#each-car)) |
 | `path` | The track's path pieces, read-only ([The track's path](#the-tracks-path)). Empty without a track. Feature `track_path` |
