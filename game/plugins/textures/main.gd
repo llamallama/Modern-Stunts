@@ -1,9 +1,11 @@
 extends StuntsPlugin
-## Textures plugin: textures on the track's faces and the ground, each an
-## option, through the track surface step (views.set_track_surface).
+## Textures plugin: textures on the track's faces and the ground, and a
+## gradient in the sky, each an option, through the track surface step
+## (views.set_track_surface).
 
-## The options, one for each texture.
+## The options, one for each texture, and the sky's.
 const TEXTURES := ["road", "dirt", "ice", "grass", "water"]
+const SKY := "sky"
 
 var _surface: GDScript
 ## The texture's layers, empty until the surface step can draw.
@@ -46,8 +48,10 @@ func _take_surface() -> void:
 	for key: String in TEXTURES:
 		on[key] = settings.value(key)
 	var surface := {}
-	if on.values().has(true):
+	if on.values().has(true) or settings.value(SKY):
 		surface = {"code": _surface.code(_layers, on), "ground": on["grass"]}
+		if settings.value(SKY):
+			surface["sky"] = _surface.sky_code()
 	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 

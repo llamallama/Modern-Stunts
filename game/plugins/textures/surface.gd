@@ -77,6 +77,10 @@ const WATER_TEXEL := 0.003
 const WATER_SHARE := 0.25
 const WATER_LIGHT := Vector3(0.0, 0.10, 0.04)
 const WATER_DARK := Vector3(0.0, -0.14, -0.10)
+## Design choice: the sky's colour at the horizon and straight overhead.
+const SKY_HORIZON := Vector3(214.0, 248.0, 255.0) / 255.0
+const SKY_OVERHEAD := Vector3(10.0, 95.0, 200.0) / 255.0
+
 ## Half a wave in water.png is 21 texels across, from the lowest grey to white.
 const WATER_SLOPE := 1.0 / 21.0
 ## Design choice: how fast the waves move, in world units a second.
@@ -323,6 +327,16 @@ static func _crumb_shape(rng: RandomNumberGenerator, tone: Color) -> Image:
 			# the side runs through the middle of a ramp one texel wide
 			image.set_pixel(x, y, Color(tone, clampf((1.0 - reach) * radius + 0.5, 0.0, 1.0)))
 	return image
+
+
+## The sky's GLSL: from the horizon's colour to the overhead one, quickly at
+## first, by the ray's height.
+static func sky_code() -> String:
+	return """
+vec3 sky_shade(vec3 colour, vec3 ray) {
+	return mix(%s, %s, sqrt(max(ray.y, 0.0)));
+}
+""" % [_vec3(SKY_HORIZON), _vec3(SKY_OVERHEAD)]
 
 
 ## The step's code over `layers` (layer_images), `on` holding each option's

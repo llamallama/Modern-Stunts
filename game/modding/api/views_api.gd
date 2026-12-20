@@ -265,15 +265,16 @@ func set_shading(stage: Dictionary) -> bool:
 
 
 ## GLSL that colours the track's faces (views.md), and the sky's ground with
-## `ground`; {} lets go. False for a bad surface, or while another has it.
+## `ground`, and the sky's colour through `sky`; {} lets go. False for a bad
+## surface, or while another has it.
 func set_track_surface(surface: Dictionary) -> bool:
 	if _off("set_track_surface") or _held_by_other("set_track_surface", _views().track_surface, "the track surface"):
 		return false
 	if surface.is_empty():
 		_views().remove_track_surface(_id())
 		return true
-	if not (surface.get("code") is String) or not (surface.get("ground", false) is bool):
-		return _refuse("set_track_surface", "a surface needs code (a String) and ground (a bool)")
+	if not (surface.get("code") is String) or not (surface.get("ground", false) is bool) or not (surface.get("sky", "") is String):
+		return _refuse("set_track_surface", "a surface needs code (a String), ground (a bool) and sky (a String)")
 	return _views().set_track_surface(surface, _id())
 
 

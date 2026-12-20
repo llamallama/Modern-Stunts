@@ -601,9 +601,10 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_shader_global("api_test_g", 2.0), views.set_race_container(make),
 		views.set_dashboard_base(make), views.set_shading({"code": "//api_test"}), views.set_dashboard_place(make),
 		views.set_track_surface({"code": "//api_test"}), reg.track_surface["ground"],
-		views.set_track_surface({"code": "//api_test", "ground": true}), reg.track_surface["ground"]]
+		views.set_track_surface({"code": "//api_test", "ground": true}), reg.track_surface["ground"],
+		views.set_track_surface({"code": "//api_test", "sky": "//sky"}), reg.track_surface["sky"]]
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
-		true, true, true, true, true, true, true, false, true, true] and _warnings.take().is_empty(),
+		true, true, true, true, true, true, true, false, true, true, true, "//sky"] and _warnings.take().is_empty(),
 		"views adds each kind %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
@@ -619,7 +620,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		other.set_race_container(make), other.set_dashboard_base(make), other.set_shading({}),
 		views.set_shading({"code": 5}), other.set_dashboard_place(make),
 		other.set_track_surface({"code": "//other"}), other.set_track_surface({}), views.set_track_surface({"code": 5}),
-		views.set_track_surface({"code": "//api_test", "ground": 1})]
+		views.set_track_surface({"code": "//api_test", "ground": 1}),
+		views.set_track_surface({"code": "//api_test", "sky": 1})]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
 	var no_nodes: Array[Node3D] = []

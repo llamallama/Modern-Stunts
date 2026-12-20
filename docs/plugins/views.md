@@ -720,6 +720,7 @@ views.set_track_surface({})                               # lets go
 |---|---|
 | `code` | A String of GLSL that defines `surface_shade`. Required |
 | `ground` | A bool. True also colours the sky's ground and the decals on the ground. Default: false |
+| `sky` | A String of GLSL that defines `sky_shade`. It colours the sky ([The sky's colour](#the-skys-colour)). Default: `""`, a flat sky |
 
 `code` must define this function:
 
@@ -756,8 +757,22 @@ The game compiles the track surface once for each view, with the same `STAGE_SEA
 stage ([One stage per view](#one-stage-per-view)).
 
 One plugin holds the track surface at a time. The call is refused while another plugin holds it, and
-for a track surface whose `code` is not a String or whose `ground` is not a bool. When the plugin
+for a track surface whose `code` is not a String, whose `ground` is not a bool, or whose `sky` is not a String. When the plugin
 lets go or is switched off, the track gets its own colours back at once.
+
+### The sky's colour
+
+`sky` must define this function:
+
+```glsl
+vec3 sky_shade(vec3 colour, vec3 ray)
+```
+
+`colour` is the flat sky colour. `ray` is the unit vector from the camera through the pixel, with y
+up, so the gradient follows the camera's pitch and roll. The function runs only where the sky shows:
+not on the ground and not on the mountains. The sky's shader holds `sky` alone, never `code`, and
+`sky` works without `ground`. With no `sky` the sky stays flat. Start the name of every function of
+your own with your plugin's id.
 
 ### Limits on the code
 
