@@ -579,6 +579,11 @@ func _check_stand_ins() -> void:
 	cam.fresh = false
 	cam.key("c")
 	_expect(on_switch and cam.fresh, "stand-ins: fresh on each switch")
+	cam.fresh = false
+	view.race.state.intro_active = true
+	view.race.skip_intro()
+	view._after_step()
+	_expect(cam.fresh, "stand-ins: fresh when the truck's drive ends")
 	cam.set_mode(0)
 	cam.key("c")
 	view.race.state.replaying = true

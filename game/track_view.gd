@@ -677,6 +677,11 @@ func _after_step() -> void:
 		# silent, as the cars are, while is_in_replay
 		_sounds_tick = race.state.game_frame
 		sounds.after_tick(race, race.state.replaying and replay_stopped)
+	if race.clock_restarted:
+		race.clock_restarted = false
+		drive_camera.fresh = true
+		if follower != null:
+			follower.drive_camera.fresh = true
 	if race.teleported:
 		race.teleported = false
 		_remember_pose()

@@ -34,6 +34,8 @@ var rewind_copies: RewindCopies
 var buffer_asked := false
 ## The start sequence's end or a respawn moved a car; the view clears it.
 var teleported := false
+## The start sequence's end set the race's clock back; the view clears it.
+var clock_restarted := false
 var plugins: SimPlugins
 ## Plugin action bits per tick beside `rpl`, only with plugins.
 var rpl_bits := PackedInt64Array()
@@ -404,5 +406,6 @@ func skip_intro() -> void:
 	if not state.intro_active:
 		return
 	teleported = true
+	clock_restarted = true
 	start_waiting(_start_pos, _start_heading)
 	clear_recording()
