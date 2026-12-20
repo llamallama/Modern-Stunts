@@ -9,11 +9,11 @@ const CLOUD_SCALE := 9.0
 var _view: TrackView
 var _horizon: Horizon
 var _sky_material: ShaderMaterial
-## With a stage's `ground`: the quad that shades the ground nothing covers.
+## With a `ground` stage or surface: the quad that shades the bare ground.
 var _ground_quad: MeshInstance3D
 var _ground_material: ShaderMaterial
 var _cloud_nodes: Array[MeshInstance3D] = []
-## The ground quad shades the ground through the stage (ViewRegistry.shading).
+## The ground quad draws (ViewRegistry.shading or track_surface has `ground`).
 var _shaded_ground := false
 ## run_game_random: get_kevinrandom() << 3 at race start turns the clouds.
 var _cloud_random := 0
@@ -41,20 +41,22 @@ float horizon_above(vec2 r) {
 }
 """
 
-## With a shading stage's `ground`: the ground's colour through the stage at
-## the point on height 0 a pixel shows; the drawings stretch x (H_STRETCH).
+## The ground's colour at the point on height 0 a pixel shows, through SHADE;
+## `ground_ray` turns a screen point into its ray; H_STRETCH stretches x.
 const GROUND_CODE := """
-uniform mat4 ground_from_screen;
+uniform mat3 ground_ray;
 uniform vec3 ground_eye;
 uniform float ground_stretch = 1.0;
 vec3 ground_colour(vec2 px, vec3 colour) {
 	vec2 ndc = vec2((px.x / view_size.x * 2.0 - 1.0) / ground_stretch, 1.0 - px.y / view_size.y * 2.0);
-	vec4 far = ground_from_screen * vec4(ndc, 1.0, 1.0);
-	vec3 ray = far.xyz / far.w - ground_eye;
+	vec3 ray = ground_ray * vec3(ndc, 1.0);
 	if (ray.y >= 0.0)
 		return colour;
-	vec3 world = ground_eye + ray * (-ground_eye.y / ray.y);
-	return stage_shade(colour, world, vec3(0.0, 1.0, 0.0));
+	vec3 eye = ray * (-ground_eye.y / ray.y);
+	vec3 world = ground_eye + eye;
+	vec3 facing = vec3(0.0, 1.0, 0.0);
+SHADE
+	return colour;
 }
 """
 
@@ -181,8 +183,7 @@ func _update() -> void:
 	for key: String in ["along_y", "length", "phase"]:
 		_sky_material.set_shader_parameter("t_" + key, t[key])
 	if _shaded_ground:
-		var view := camera.get_camera_projection() * Projection(camera.global_transform.affine_inverse())
-		_ground_material.set_shader_parameter("ground_from_screen", view.inverse())
+		_ground_material.set_shader_parameter("ground_ray", _screen_ray(camera))
 		_ground_material.set_shader_parameter("ground_eye", camera.global_position)
 		_ground_material.set_shader_parameter("ground_stretch", ShapeMesh.horizontal_stretch(camera))
 	# frame.c draws clouds only at the highest detail, the only one here
@@ -207,18 +208,35 @@ func _update() -> void:
 		node.visible = node.mesh != null
 
 
-## The ground through `stage`'s code when it asks for it (`ground`).
-func set_shading(stage: Dictionary) -> void:
+## A screen point (x, y, 1), from -1 to 1, to its ray from the camera. The far
+## plane stays out of it: its rounding would make the ground's texture swim.
+static func _screen_ray(camera: Camera3D) -> Basis:
+	var lens := camera.get_camera_projection()
+	var middle := Vector3(lens.z.x / lens.x.x, lens.z.y / lens.y.y, -1.0)
+	return camera.global_basis * Basis(Vector3(1.0 / lens.x.x, 0.0, 0.0), Vector3(0.0, 1.0 / lens.y.y, 0.0), middle)
+
+
+## The ground through `stage`'s code, then `surface`'s, each when it asks for
+## it (`ground`).
+func set_shading(stage: Dictionary, surface: Dictionary) -> void:
 	if _sky_material == null:
 		return
-	_shaded_ground = stage.get("ground", false)
+	var staged: bool = stage.get("ground", false)
+	var surfaced: bool = surface.get("ground", false)
+	_shaded_ground = staged or surfaced
 	if not _shaded_ground:
 		if _ground_quad != null:
 			_ground_quad.visible = false
 		return
 	if _ground_quad == null:
 		_build_ground_quad()
-	var code := HORIZON_CODE + DrawingShading.declare(stage, _view.seat) + GROUND_CODE
+	var shade := PackedStringArray()
+	if staged:
+		shade.append("\tcolour = stage_shade(colour, world, facing);")
+	if surfaced:
+		shade.append("\tcolour = surface_shade(colour, %d, PART_TERRAIN, world, facing, eye);" % MaterialColors.GROUND)
+	var declared := DrawingShading.declare(stage if staged else {}, _view.seat, surface if surfaced else {})
+	var code := HORIZON_CODE + declared + GROUND_CODE.replace("SHADE", "\n".join(shade))
 	var shader := Shader.new()
 	shader.code = GROUND_QUAD_SHADER % code
 	_ground_material.shader = shader

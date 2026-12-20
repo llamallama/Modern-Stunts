@@ -1,7 +1,7 @@
 extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
-## on asphalt, crumbs on dirt, and grit or cracks on ice, from one read of a
-## small texture per pixel.
+## on asphalt, crumbs on dirt, grit or cracks on ice, and strokes on grass,
+## from one read of a small texture per pixel.
 
 ## The original's asphalt grey, and on terrain the greys of the Destruction
 ## derby plugin's hills. The see-through mesh on road pieces stays plain.
@@ -13,14 +13,18 @@ const DIRT := 25
 const DIRT_TERRAIN := [27, 32, 26, 113]
 ## The original's ice road, which nothing else uses. Its markings stay plain.
 const ICE := 28
+## The flat ground, and the greens of hills and the highway's strip.
+const GRASS := 16
+const GRASS_FIRST := 101
+const GRASS_LAST := 105
 ## The terrain shape that is water all over: ice on its tile shows cracks.
 const LAKE := "lake"
 
 ## The texture's layers, each TEXTURE_SIZE texels wide.
-enum Layer { FLECKS, CRUMBS, GRIT, CRACKS }
+enum Layer { FLECKS, CRUMBS, GRIT, CRACKS, GRASS }
 const TEXTURE_SIZE := 1024
 ## The layers drawn as pictures: white and black shapes on mid grey.
-const PICTURES := {Layer.GRIT: "grit.png", Layer.CRACKS: "cracks.png"}
+const PICTURES := {Layer.GRIT: "grit.png", Layer.CRACKS: "cracks.png", Layer.GRASS: "grass.png"}
 
 ## The flecks: angular cells, each of one random grey. Design choice: their
 ## image's size, its seed, a cell's width in texels, and the seam's blend.
@@ -59,6 +63,22 @@ const ICE_TEXEL := 0.0075
 const ICE_WHITE := Vector3(0.164, 0.0, 0.0)
 const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
+## Design choice: a texel's width in world units on grass, and how far its
+## shapes leave the plain green: to sunlit yellow-green, and to deep green.
+const GRASS_TEXEL := 0.003
+const GRASS_LIGHT := Vector3(0.22, 0.12, 0.10)
+const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
+## Design choice: the widths in world units of the grass's large and small
+## light and dark areas, and how far each moves its strokes' greys.
+const DRIFT_WIDTHS := Vector2(2.6, 1.1)
+const DRIFT_SHARES := Vector2(0.32, 0.18)
+## The most they move together: less than the 0.25 in _drawn_look, or the
+## plain green between the strokes would change too.
+const DRIFT_LIMIT := 0.22
+## Design choice: the width in world units of a patch of grass with its own
+## shift of the layer, and how far the areas bend its edges, in patches.
+const PATCH_WIDTH := 1.4
+const PATCH_BEND := 0.35
 
 ## The texture's turn (radians), so its repeats do not follow the road.
 const TURN := 0.6
@@ -88,10 +108,41 @@ struct TexturesLook {
 	vec3 light; // how far a light shape leaves the face's colour
 	vec3 dark; // the same for a dark shape
 };
+// a random number from -1 to 1 for a whole-number place
+float textures_random(ivec2 at) {
+	uint h = uint(at.x) * 0x9E3779B1u ^ uint(at.y) * 0x85EBCA77u;
+	h ^= h >> 15u;
+	h *= 0x2C1B3C6Du;
+	h ^= h >> 12u;
+	return float(h & 0xFFFFu) / 32767.5 - 1.0;
+}
+
+// random numbers one unit apart, blended in between
+float textures_areas(vec2 at) {
+	ivec2 cell = ivec2(floor(at));
+	vec2 f = smoothstep(0.0, 1.0, fract(at));
+	float south = mix(textures_random(cell), textures_random(cell + ivec2(1, 0)), f.x);
+	float north = mix(textures_random(cell + ivec2(0, 1)), textures_random(cell + ivec2(1, 1)), f.x);
+	return mix(south, north, f.y);
+}
+
+// the grass's large and small areas at a place, which never repeat
+vec2 textures_grass_areas(vec2 at) {
+	return vec2(textures_areas(TEXTURES_TURN * at / {drift_large}), textures_areas(at * TEXTURES_TURN / {drift_small}));
+}
+
+// how far the grass's layer is shifted at a place: another way in each patch,
+// so that its strokes do not repeat; the areas bend the patches' edges
+vec2 textures_patch_shift(vec2 at, vec2 areas) {
+	ivec2 patch_at = ivec2(floor(at / {patch} + {patch_bend} * areas));
+	return vec2(textures_random(patch_at), textures_random(patch_at.yx + ivec2(977, 331)));
+}
+
 const TexturesLook TEXTURES_FLECKS = TexturesLook({flecks});
 const TexturesLook TEXTURES_CRUMBS = TexturesLook({crumbs});
 const TexturesLook TEXTURES_GRIT = TexturesLook({grit});
 const TexturesLook TEXTURES_CRACKS = TexturesLook({cracks});
+const TexturesLook TEXTURES_GRASS = TexturesLook({grass});
 
 bool textures_is_asphalt(int material, int part) {
 	return {asphalt_test};
@@ -103,6 +154,10 @@ bool textures_is_dirt(int material, int part) {
 
 bool textures_is_ice(int material) {
 	return {ice_test};
+}
+
+bool textures_is_grass(int material) {
+	return {grass_test};
 }
 
 // whether the tile under `world` is a lake
@@ -121,7 +176,9 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
 	TexturesLook look;
-	if (textures_is_asphalt(material, part)) look = TEXTURES_FLECKS;
+	bool grass = textures_is_grass(material);
+	if (grass) look = TEXTURES_GRASS;
+	else if (textures_is_asphalt(material, part)) look = TEXTURES_FLECKS;
 	else if (textures_is_dirt(material, part)) look = TEXTURES_CRUMBS;
 	else if (!textures_is_ice(material)) return colour;
 	else if (textures_is_on_water(world)) look = TEXTURES_CRACKS;
@@ -134,7 +191,13 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 	vec2 b = textures_flat(cross(facing, away) * (TEXTURES_PIXEL * far), facing);
 	mat2 turn = TEXTURES_TURN / (look.texel * {size});
 	vec3 at = vec3(turn * textures_flat(world, facing), look.layer);
-	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean;
+	float drift = 0.0;
+	if (grass) {
+		vec2 areas = textures_grass_areas(textures_flat(world, facing));
+		at.xy += textures_patch_shift(textures_flat(world, facing), areas);
+		drift = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
+	}
+	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean + drift;
 	float edge = max(length(b) / look.texel * look.slope, 0.02);
 	float light = clamp((grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
@@ -148,7 +211,7 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 ## The texture's layers, `pictures` by Layer among them, with their mipmaps,
 ## which average the shapes away far off.
 static func layer_images(pictures: Dictionary) -> Array[Image]:
-	var layers: Array[Image] = [_fleck_image(), _crumb_image(), pictures[Layer.GRIT], pictures[Layer.CRACKS]]
+	var layers: Array[Image] = [_fleck_image(), _crumb_image(), pictures[Layer.GRIT], pictures[Layer.CRACKS], pictures[Layer.GRASS]]
 	for image in layers:
 		image.generate_mipmaps()
 	return layers
@@ -218,7 +281,7 @@ static func _crumb_shape(rng: RandomNumberGenerator, tone: Color) -> Image:
 
 
 ## The step's code over `layers` (layer_images), for the textures that are on.
-static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool) -> String:
+static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool, grass: bool) -> String:
 	var turn := Vector2.from_angle(TURN)
 	var water := range(WATER_GLOBALS).map(water_name)
 	return GLSL.format({
@@ -232,9 +295,15 @@ static func code(layers: Array[Image], road: bool, dirt: bool, ice: bool) -> Str
 		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
 		"grit": _drawn_look(Layer.GRIT, layers, ICE_TEXEL, ICE_WHITE, GRIT_DARK),
 		"cracks": _drawn_look(Layer.CRACKS, layers, ICE_TEXEL, ICE_WHITE, CLEAR_DARK),
+		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK),
+		"drift_large": _real(DRIFT_WIDTHS.x), "drift_small": _real(DRIFT_WIDTHS.y),
+		"drift_shares": "vec2(%s, %s)" % [_real(DRIFT_SHARES.x), _real(DRIFT_SHARES.y)],
+		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND),
+		"drift_limit": _real(DRIFT_LIMIT),
 		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if road else "false",
 		"dirt_test": _test(DIRT, DIRT_TERRAIN) if dirt else "false",
 		"ice_test": "material == %d" % ICE if ice else "false",
+		"grass_test": "material == %d || (material >= %d && material <= %d)" % [GRASS, GRASS_FIRST, GRASS_LAST] if grass else "false",
 	})
 
 

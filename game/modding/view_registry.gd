@@ -79,7 +79,7 @@ var cameras: Array[Dictionary] = []
 var race_container := {}
 ## set_shading's {code, ground, owner}, {} without.
 var shading := {}
-## set_track_surface's {code, owner}, {} without.
+## set_track_surface's {code, ground, owner}, {} without.
 var track_surface := {}
 ## set_dashboard_base's {make, owner}, {} without.
 var dashboard_base := {}
@@ -414,16 +414,16 @@ func remove_shading(owner: String) -> void:
 
 
 ## The track's surface step (docs/plugins/views.md): `code`, GLSL with
-## surface_shade.
+## surface_shade; `ground` true: the sky's ground too.
 func set_track_surface(surface: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not track_surface.is_empty() and track_surface["owner"] != owner:
 		push_warning("%sthe track surface is %s's already; not taken." % [PluginHost.tag(owner), track_surface["owner"]])
 		return false
-	if not surface.get("code") is String:
-		push_warning("%sa track surface needs code (a String); not set." % PluginHost.tag(owner))
+	if not surface.get("code") is String or not surface.get("ground", false) is bool:
+		push_warning("%sa track surface needs code (a String) and ground (a bool); not set." % PluginHost.tag(owner))
 		return false
-	track_surface = {"code": surface["code"], "owner": owner}
+	track_surface = {"code": surface["code"], "ground": surface.get("ground", false), "owner": owner}
 	shading_changed.emit()
 	return true
 
