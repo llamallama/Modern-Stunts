@@ -1071,7 +1071,7 @@ func _check_shading_markers() -> void:
 	var shape_line: String = ShapeMesh.LINE_SHADER_CODE.replace("LINE_BIAS", bias) % [stretch, stretch, stretch]
 	var templates := {
 		"track faces": [TrackMesh.SHADER_CODE % ["", track_push, track_bias, stretch, ""], DrawingShading.Kind.FACES],
-		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.FACES],
+		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.HATCHED],
 		"track lines": [track_line, DrawingShading.Kind.LINES],
 		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.SHAPES],
 		"shape decals": [ShapeMesh.decal_shader_code(), DrawingShading.Kind.DECALS],
@@ -1123,7 +1123,8 @@ func _check_material_compose() -> void:
 ## neither; only faces take a surface, and a depth camera never runs it.
 func _check_surface_compose() -> void:
 	var stretch: String = ShapeMesh.H_STRETCH
-	var faces := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
+	var faces := TrackMesh.face_code(false, TrackMesh.FACE_CULLING)
+	var hatched := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
 	var lines: String = TrackMesh.LINE_SHADER_CODE.replace("LINE_PUSH", str(TrackMesh.LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(TrackMesh.LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
 	var stage := {"code": "//STAGE_CODE\nvec3 stage_shade(vec3 c, vec3 w, vec3 f) { return c; }\nvec3 stage_depth(vec3 w) { return w; }"}
 	var surface := {"code": "//SURFACE_CODE\nvec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}
@@ -1138,7 +1139,9 @@ func _check_surface_compose() -> void:
 		stage_only.count("surface_shade") == 0 and stage_only.count("= stage_depth(") == 1,
 		surface_only.count("= surface_shade(") == 1 and surface_only.count("= stage_") == 0 and surface_only.count("vec3 facing") == 1,
 		surface_only.count("#define STAGE_SEAT 2") == 1 and surface_only.count("= stage_depth") == 0,
-		lines_surfaced == lines]
+		lines_surfaced == lines,
+		DrawingShading.compose(hatched, {}, 2, DrawingShading.Kind.HATCHED, surface) == hatched,
+		DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED, surface) == DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED)]
 	_expect(got.all(func(g: bool) -> bool: return g), "surface compose %s" % [got])
 	var shape_script: Script = ShapeMesh
 	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]

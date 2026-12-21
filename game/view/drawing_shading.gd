@@ -15,7 +15,8 @@ const END := "//SHADE_END"
 
 ## What a template draws. FACES are the track's, with the material in COLOR.a;
 ## SHAPES a car's, crash piece's or truck's; DECALS lie on a face that casts.
-enum Kind { FACES, SHAPES, DECALS, SPHERES, LINES }
+## HATCHED are the track's see-through faces: as FACES, but without a surface.
+enum Kind { FACES, SHAPES, DECALS, SPHERES, LINES, HATCHED }
 
 ## The material that a stage gets for a drawing other than a track face.
 const NO_MATERIAL := -1
@@ -25,13 +26,14 @@ const NO_MATERIAL := -1
 const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
 
 
-## `seat` (TrackView.seat) is STAGE_SEAT. Only faces take a surface, after the
+## `seat` (TrackView.seat) is STAGE_SEAT. Only FACES take a surface, after the
 ## stage's colour and never for a depth camera.
 static func compose(template: String, stage: Dictionary, seat: int, kind := Kind.FACES, surface := {}) -> String:
 	var staged := not stage.is_empty()
 	var surfaced := not surface.is_empty() and kind == Kind.FACES
 	var stage_takes_material: bool = stage.get("material", false)
-	var has_material := kind == Kind.FACES and (surfaced or stage_takes_material)
+	var on_track := kind == Kind.FACES or kind == Kind.HATCHED
+	var has_material := on_track and (surfaced or stage_takes_material)
 	if not staged and not surfaced:
 		return template
 	var depth := ViewRegistry.layer_bit(ViewRegistry.LAYER_DEPTH)
@@ -43,7 +45,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			var indent := line.substr(0, at)
 			lines.append("%sshade_world = %s;" % [indent, line.substr(at + VERTEX.length())])
 			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
-			if kind == Kind.FACES:
+			if on_track:
 				lines.append("%sshade_facing = normalize(mat3(MODEL_MATRIX) * NORMAL);" % indent)
 				lines.append("%sif (dot(shade_facing, shade_eye) > 0.0) shade_facing = -shade_facing;" % indent)
 			if has_material:
@@ -60,7 +62,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append(declare(stage, seat, surface if surfaced else {}))
 			lines.append("varying vec3 shade_world;")
 			lines.append("varying vec3 shade_eye;")
-			if kind == Kind.FACES:
+			if on_track:
 				lines.append("varying flat vec3 shade_facing;")
 			if has_material:
 				lines.append("varying flat int shade_material;")
@@ -102,7 +104,7 @@ static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 ## The face's normal on the camera's side: a track face's mesh holds it. Others
 ## take the derivatives of the offset from the camera, which stay precise.
 static func _facing(kind: Kind) -> String:
-	if kind == Kind.FACES:
+	if kind == Kind.FACES or kind == Kind.HATCHED:
 		return "\tvec3 facing = shade_facing;"
 	if kind == Kind.SPHERES or kind == Kind.LINES:
 		return "\tvec3 facing = vec3(0.0);"
@@ -140,7 +142,7 @@ class Materials:
 		_stage = stage
 		_recompile(seat)
 
-	## Every face material through `surface` (ViewRegistry.track_surface)
+	## Every FACES material through `surface` (ViewRegistry.track_surface)
 	## for the view of `seat`; {} for none.
 	func set_surface(surface: Dictionary, seat: int) -> void:
 		_surface = surface

@@ -157,7 +157,7 @@ func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
 	_materials.keep(_material, face_code(false, FACE_CULLING))
-	_materials.keep(_hatch_material, face_code(true, FACE_CULLING))
+	_materials.keep(_hatch_material, face_code(true, FACE_CULLING), DrawingShading.Kind.HATCHED)
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
 	_materials.keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
 
@@ -185,8 +185,8 @@ static func part_of(shape_name: String) -> Part:
 	return Part.SIGN if shape_name in SIGN_SHAPES else Part.ELEMENT
 
 
-## Every face material through `surface` (ViewRegistry.track_surface) for
-## the view of `seat`; {} for none.
+## Every solid face's material through `surface` (ViewRegistry.track_surface)
+## for the view of `seat`; {} for none.
 func set_surface(surface: Dictionary, seat: int) -> void:
 	_materials.set_surface(surface, seat)
 

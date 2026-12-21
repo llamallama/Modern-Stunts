@@ -60,7 +60,8 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	for dithered in [false, true]:
 		var material := ShaderMaterial.new()
-		_shading.keep(material, TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING))
+		var kind := DrawingShading.Kind.HATCHED if dithered else DrawingShading.Kind.FACES
+		_shading.keep(material, TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING), kind)
 		material.set_shader_parameter("drawing_state", _state_texture)
 		if dithered:
 			material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))

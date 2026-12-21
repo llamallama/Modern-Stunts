@@ -264,9 +264,9 @@ func set_shading(stage: Dictionary) -> bool:
 	return _views().set_shading(stage, _id())
 
 
-## GLSL that colours the track's faces (views.md), and the sky's ground with
-## `ground`, and the sky's colour through `sky`; {} lets go. False for a bad
-## surface, or while another has it.
+## GLSL that colours the track's solid faces (views.md), and the sky's ground
+## with `ground`, and the sky's colour through `sky`; {} lets go. False for a
+## bad surface, or while another has it.
 func set_track_surface(surface: Dictionary) -> bool:
 	if _off("set_track_surface") or _held_by_other("set_track_surface", _views().track_surface, "the track surface"):
 		return false
