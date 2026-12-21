@@ -8,8 +8,8 @@ const TEXTURES := ["road", "dirt", "ice", "grass", "water"]
 const SKY := "sky"
 
 var _surface: GDScript
-## The texture's layers, empty until the surface step can draw.
-var _layers: Array[Image] = []
+## How each texture draws (surface.gd's looks), empty until the step can draw.
+var _looks := {}
 var _warned := false
 ## Per seat, the pixel angle its shader global holds.
 var _angles := {}
@@ -32,7 +32,7 @@ func _plugin_loaded() -> void:
 	if not _add_globals(layers):
 		log_warning("a shader global was refused: no textures")
 		return
-	_layers = layers
+	_looks = _surface.looks(layers)
 	_take_surface()
 
 
@@ -42,14 +42,14 @@ func _setting_changed(_key: String, _value: Variant) -> void:
 
 ## Draws the textures that are on, and lets the track go with none.
 func _take_surface() -> void:
-	if _layers.is_empty():
+	if _looks.is_empty():
 		return
 	var on := {}
 	for key: String in TEXTURES:
 		on[key] = settings.value(key)
 	var surface := {}
 	if on.values().has(true) or settings.value(SKY):
-		surface = {"code": _surface.code(_layers, on), "ground": on["grass"]}
+		surface = {"code": _surface.code(_looks, on), "ground": on["grass"]}
 		if settings.value(SKY):
 			surface["sky"] = _surface.sky_code()
 	if not views.set_track_surface(surface):
@@ -82,7 +82,7 @@ func _add_globals(layers: Array[Image]) -> bool:
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
 	_set_lakes(frame["track_drawings"])
-	if not _layers.is_empty():
+	if not _looks.is_empty():
 		views.set_shader_global(_surface.WATER_SHIFT, _surface.water_shift(frame["time"]))
 		views.set_shader_global(_surface.WATER_PHASE, _surface.water_phase(frame["time"]))
 
@@ -107,7 +107,7 @@ func _set_pixel(frame: Dictionary) -> void:
 
 ## Tells the shader where a new track's lakes are.
 func _set_lakes(drawings: Array) -> void:
-	if _layers.is_empty() or is_same(drawings, _drawings):
+	if _looks.is_empty() or is_same(drawings, _drawings):
 		return
 	_drawings = drawings
 	var tiles: Array[Vector4i] = _surface.lake_tiles(drawings)

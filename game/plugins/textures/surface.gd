@@ -248,8 +248,8 @@ vec3 textures_draw(TexturesLook look, vec3 colour, vec2 place, mat2 place_step, 
 	if (shapes) {
 		mat2 turn = TEXTURES_TURN / (look.texel * {size});
 		vec3 at = vec3(turn * place + shift, look.layer);
-		mat2 step = turn * place_step;
-		grey += textureGrad({texture}, at, step[0], step[1]).r - look.mean;
+		mat2 texture_step = turn * place_step;
+		grey += textureGrad({texture}, at, texture_step[0], texture_step[1]).r - look.mean;
 	}
 	float light = clamp((grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
@@ -265,7 +265,10 @@ vec3 textures_draw(TexturesLook look, vec3 colour, vec2 place, mat2 place_step, 
 // each look is a constant, so the compiler drops what that look does not use
 vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
 	vec2 place = textures_flat(world, facing);
-	mat2 place_step = mat2(dFdx(place), dFdy(place)); // before any branch
+	// from the camera's offset, as `world` is too coarse far from the origin,
+	// and not in a branch below, where derivatives are undefined
+	vec2 offset = textures_flat(eye, facing);
+	mat2 place_step = mat2(dFdx(offset), dFdy(offset));
 	float pixel = TEXTURES_PIXEL * length(eye);
 	if (textures_is_grass(material)) return textures_draw(TEXTURES_GRASS, colour, place, place_step, pixel);
 	if (textures_is_asphalt(material, part)) return textures_draw(TEXTURES_FLECKS, colour, place, place_step, pixel);
@@ -365,12 +368,25 @@ vec3 sky_shade(vec3 colour, vec3 ray) {
 """ % [_vec3(SKY_HORIZON), _vec3(SKY_OVERHEAD)]
 
 
-## The step's code over `layers` (layer_images), `on` holding each option's
-## value by its key.
-static func code(layers: Array[Image], on: Dictionary) -> String:
+## Each TexturesLook's arguments by its name in GLSL, from `layers`
+## (layer_images). Comparing all their texels takes a while.
+static func looks(layers: Array[Image]) -> Dictionary:
+	return {
+		"flecks": _fleck_look(layers),
+		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
+		"grit": _drawn_look(Layer.GRIT, layers, GRIT_TEXEL, ICE_WHITE, GRIT_DARK),
+		"cracks": _drawn_look(Layer.CRACKS, layers, CRACK_TEXEL, ICE_WHITE, CLEAR_DARK),
+		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK, DRIFT_LIMIT),
+		"water": _look(Layer.WATER, layers, WATER_TEXEL, 0.5 - WATER_SHARE, WATER_SLOPE, WATER_LIGHT, WATER_DARK, DRIFT_LIMIT),
+	}
+
+
+## The step's code with `made_looks` (looks), `on` holding each option's value
+## by its key.
+static func code(made_looks: Dictionary, on: Dictionary) -> String:
 	var turn := Vector2.from_angle(TURN)
 	var lakes := range(LAKE_GLOBALS).map(lake_name)
-	return GLSL.format({
+	return GLSL.format(made_looks).format({
 		"texture": TEXTURE, "random": RANDOM, "random_size": _real(RANDOM_SIZE), "random_last": RANDOM_SIZE - 1,
 		"pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
 		"lake_globals": "\n".join(lakes.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
@@ -378,12 +394,6 @@ static func code(layers: Array[Image], on: Dictionary) -> String:
 		"tile": _real(TrackView.TILE), "last_tile": Track.SIZE - 1,
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
-		"flecks": _fleck_look(layers),
-		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
-		"grit": _drawn_look(Layer.GRIT, layers, GRIT_TEXEL, ICE_WHITE, GRIT_DARK),
-		"cracks": _drawn_look(Layer.CRACKS, layers, CRACK_TEXEL, ICE_WHITE, CLEAR_DARK),
-		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK, DRIFT_LIMIT),
-		"water": _look(Layer.WATER, layers, WATER_TEXEL, 0.5 - WATER_SHARE, WATER_SLOPE, WATER_LIGHT, WATER_DARK, DRIFT_LIMIT),
 		"water_bend": _real(WATER_BEND), "water_shift": WATER_SHIFT,
 		"water_phase": WATER_PHASE, "water_fade": _real(WATER_FADE), "tau": _real(TAU),
 		"fade_spread": "vec2(%s, %s)" % [_real(WATER_FADE_SPREAD.x), _real(WATER_FADE_SPREAD.y)],
@@ -415,10 +425,15 @@ static func _drawn_look(layer: Layer, layers: Array[Image], texel: float, light:
 ## most the areas move its greys.
 static func _look(layer: Layer, layers: Array[Image], texel: float, limit: float, slope: float, light: Vector3, dark: Vector3, drift := 0.0) -> String:
 	var spreads := _spreads(layers[layer])
-	var tint := maxf(light.abs()[light.abs().max_axis_index()], dark.abs()[dark.abs().max_axis_index()])
+	var tint := maxf(_largest_part(light), _largest_part(dark))
 	var ends := [_unseen_from(spreads, slope, tint, 0.0), _unseen_from(spreads, slope, tint, drift)]
 	var numbers := [layer, texel, _mean(layers[layer]), limit, slope].map(_real)
 	return ", ".join(numbers + [_vec3(light), _vec3(dark)] + ends.map(_real))
+
+
+static func _largest_part(v: Vector3) -> float:
+	var sizes := v.abs()
+	return maxf(sizes.x, maxf(sizes.y, sizes.z))
 
 
 ## The narrowest pixel, in texels, at which greys up to `drift` past the mean of
@@ -445,6 +460,7 @@ static func _spreads(image: Image) -> PackedFloat32Array:
 		var side := image.get_width() >> level
 		var start := image.get_mipmap_offset(level)
 		var here := Image.create_from_data(side, side, false, Image.FORMAT_L8, data.slice(start, start + side * side))
+		# the engine finds the largest difference from a flat image of the mean
 		var flat := PackedByteArray()
 		flat.resize(side * side)
 		flat.fill(data[-1])

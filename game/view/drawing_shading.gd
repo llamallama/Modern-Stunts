@@ -13,10 +13,15 @@ const DEPTH := "//SHADE_DEPTH"
 ## Ends fragment(): the stage's colour.
 const END := "//SHADE_END"
 
-## What a template draws. FACES are the track's, with the material in COLOR.a;
-## SHAPES a car's, crash piece's or truck's; DECALS lie on a face that casts.
-## HATCHED are the track's see-through faces: as FACES, but without a surface.
-enum Kind { FACES, SHAPES, DECALS, SPHERES, LINES, HATCHED }
+## What a template draws.
+enum Kind {
+	FACES, ## The track's solid faces, with the material in COLOR.a.
+	HATCHED, ## The track's see-through ones, the same but without a surface.
+	SHAPES, ## A car's, crash piece's or truck's faces.
+	DECALS, ## On a face that casts.
+	SPHERES,
+	LINES,
+}
 
 ## The material that a stage gets for a drawing other than a track face.
 const NO_MATERIAL := -1
@@ -32,7 +37,7 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 	var staged := not stage.is_empty()
 	var surfaced := not surface.is_empty() and kind == Kind.FACES
 	var stage_takes_material: bool = stage.get("material", false)
-	var on_track := kind == Kind.FACES or kind == Kind.HATCHED
+	var on_track := _is_on_track(kind)
 	var has_material := on_track and (surfaced or stage_takes_material)
 	if not staged and not surfaced:
 		return template
@@ -91,6 +96,10 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 	return "\n".join(lines)
 
 
+static func _is_on_track(kind: Kind) -> bool:
+	return kind == Kind.FACES or kind == Kind.HATCHED
+
+
 ## The code for the view of `seat`: the stage's, then the surface's.
 static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 	var code := "#define STAGE_SEAT %d\n%s" % [seat, str(stage.get("code", ""))]
@@ -104,7 +113,7 @@ static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 ## The face's normal on the camera's side: a track face's mesh holds it. Others
 ## take the derivatives of the offset from the camera, which stay precise.
 static func _facing(kind: Kind) -> String:
-	if kind == Kind.FACES or kind == Kind.HATCHED:
+	if _is_on_track(kind):
 		return "\tvec3 facing = shade_facing;"
 	if kind == Kind.SPHERES or kind == Kind.LINES:
 		return "\tvec3 facing = vec3(0.0);"

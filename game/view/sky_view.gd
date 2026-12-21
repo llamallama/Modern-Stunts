@@ -100,9 +100,8 @@ void vertex() {
 	float line = clamp(-horizon_above(horizon_offset(middle)) / length(rise), -reach, reach);
 	vec2 px = middle + up * (line + (VERTEX.y - 1.0) * reach) + vec2(-up.y, up.x) * VERTEX.x * reach;
 	ground_view = screen_ray(px);
-	// depth 0 is the Compatibility renderer's far plane and cleared value, so
-	// its greater-or-equal test passes the quad only where nothing was drawn;
-	// it draws upside down, so POSITION's y runs down the screen as px's does
+	// the Compatibility renderer's y runs down the screen, as px's does, and
+	// depth 0 is its far plane, which passes only where nothing was drawn
 	POSITION = vec4(px / view_size * 2.0 - 1.0, -1.0, 1.0);
 }
 void fragment() {
