@@ -241,6 +241,12 @@ func draws_face(shape_name: String, paint: int, prim_index: int) -> bool:
 	return prim_index >= 0 and prim_index < faces.size() and faces[prim_index] != null
 
 
+## Whether each of `paints` draws prim `prim_index` of the shape alike.
+func draws_face_alike(shape_name: String, paints: Array, prim_index: int) -> bool:
+	var face: Variant = _faces_of(shape_name, paints[0])[prim_index]
+	return paints.all(func(paint: int) -> bool: return _faces_of(shape_name, paint)[prim_index] == face)
+
+
 ## Prim `prim_index` as drawn, for a decal on it, in the drawing's space:
 ## its normal, its flat parts (_add_face), a layer above, its attributes.
 func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:

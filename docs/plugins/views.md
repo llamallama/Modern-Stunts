@@ -828,7 +828,7 @@ for what lies on the grass beyond the track's own drawings.
 
 | Call | Refused for |
 |---|---|
-| `views.add_track_decals(frame, decal_id, decals)` | A frame that is not a race view's, an empty id, an id that any plugin already has in that view, and a decal that has the wrong keys, fewer than three corners, a drawing that is not there or is animated (its `animated` is true), or a face that the game does not draw |
+| `views.add_track_decals(frame, decal_id, decals)` | A frame that is not a race view's, an empty id, an id that any plugin already has in that view, and a decal that has the wrong keys, fewer than three corners, a drawing that is not there, a face that the game does not draw, or a face of an animated drawing that some of its paints (`TrackScenery.ANIMATED_PAINT`) draw differently |
 | `views.remove_track_decals(frame, decal_id)` | A set that this plugin did not add in that view |
 | `views.set_track_decals_shown(frame, decal_id, shown)` | A set that this plugin did not add in that view |
 

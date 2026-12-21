@@ -1433,6 +1433,8 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	var meshes := TrackMesh.new(data)
 	scenery.setup(Track.load_file(dir.path_join("DEFAULT.TRK")), meshes)
 	scenery.build()
+	var highway_start := scenery.placed.size()
+	scenery._add_object(["gwro", 0, 0, -1, 0], 0, 0, 0.0)
 	var drawings := []
 	var face := Vector2i(-1, -1)
 	for drawing: Dictionary in scenery.drawings():
@@ -1487,6 +1489,16 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 		scenery.decals.has("api_test.e")]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size() - 1,
 		"track decal refusals %s" % [got])
+	var still := []
+	var changing := []
+	for prim in (drawings[highway_start]["shape"] as StuntsShape).prims.size():
+		if meshes.draws_face("gwro", 0, prim):
+			var alike := meshes.draws_face_alike("gwro", TrackScenery.ANIMATED_PAINT, prim)
+			(still if alike else changing).append({"drawing": highway_start, "face": prim, "polygon": corners, "colour": Color.BLACK})
+	got = [still.is_empty(), changing.is_empty(), views.add_track_decals(frame, "api_test.g", still),
+		views.add_track_decals(frame, "api_test.h", changing)]
+	_expect(got == [false, false, true, false] and _warnings.take().size() == 1,
+		"an animated drawing takes track decals on its still faces only %s" % [got])
 	await _off(info)
 	_warnings.take()
 	got = [scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.f", [on_face])]

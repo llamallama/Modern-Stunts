@@ -366,10 +366,10 @@ static func _decal_problem(decal: Variant, drawings: Array, meshes: TrackMesh, f
 	if faces.has(key):
 		return ""
 	var drawing: Dictionary = drawings[index]
-	if drawing["animated"]:
-		return "is on an animated drawing"
 	if not meshes.draws_face(drawing["shape_name"], drawing["paint"], key.y):
 		return "names no drawn face of its drawing"
+	if drawing["animated"] and not meshes.draws_face_alike(drawing["shape_name"], TrackScenery.ANIMATED_PAINT, key.y):
+		return "is on a face that changes as its drawing animates"
 	faces[key] = true
 	return ""
 

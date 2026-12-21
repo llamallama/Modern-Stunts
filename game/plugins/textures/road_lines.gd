@@ -1,6 +1,6 @@
 extends RefCounted
-## The lines along a road's sides where it meets grass or water, as decals for
-## views.add_track_decals. Lengths are world units, 100 of the original's.
+## The lines along a road's sides where it meets grass or water, and along the
+## raised sides of banks and ramps, as views.add_track_decals takes them. Lengths are world units, 100 of the original's.
 
 ## The original's asphalt, dirt and ice roads. Design choice: the palette index
 ## of each one's line: white, tan and cyan.
@@ -107,8 +107,8 @@ var _ends := {}
 func _init(drawings: Array, palette: PackedColorArray) -> void:
 	_palette = palette
 	for drawing: int in drawings.size():
-		# decals are refused on animated drawings, and signs fall over
-		if drawings[drawing]["shape"] != null and not drawings[drawing]["animated"] and drawings[drawing]["sign"] < 0:
+		# signs fall over
+		if drawings[drawing]["shape"] != null and drawings[drawing]["sign"] < 0:
 			_add_faces(drawings[drawing], drawing)
 	for face in _faces:
 		if face.kind == Kind.ROAD:
@@ -177,7 +177,7 @@ func _add_sides(road: Face) -> void:
 		side.inward = side.along.orthogonal() * -signf(area)
 		side.near = _near(side)
 		for stretch in _open_stretches(side):
-			if stretch.y - stretch.x >= SHORTEST and _meets_green(side, stretch):
+			if stretch.y - stretch.x >= SHORTEST and (_meets_green(side, stretch) or _is_held_up(side, stretch)):
 				_add_line(side, side.from + side.along * stretch.x, side.from + side.along * stretch.y)
 
 
@@ -210,14 +210,14 @@ func _near(side: RoadSide) -> Array[Face]:
 	return out
 
 
-## The stretches of the side, each from x to y along it, that have no road and
-## no wall beside them.
+## The stretches of the side, each from x to y along it, that have no road beside
+## them and no wall that rises from them.
 func _open_stretches(side: RoadSide) -> Array[Vector2]:
 	var out: Array[Vector2] = [Vector2(0.0, side.from.distance_to(side.to))]
 	var middle := (side.from + side.to) / 2.0
 	var beside := PackedVector2Array([side.from - side.inward * BESIDE, side.to - side.inward * BESIDE])
 	for face in side.near:
-		if face.kind == Kind.GREEN or _is_kerb(face, side.road):
+		if face.kind == Kind.GREEN or _is_kerb(face, side.road) or _hangs(face, side.road):
 			continue
 		# the next piece's road carries on this side, and is not beside it
 		if face.kind == Kind.WALL or face.drawing == side.road.drawing:
@@ -231,8 +231,9 @@ func _open_stretches(side: RoadSide) -> Array[Vector2]:
 	return out
 
 
+## Whether `face` is part of a kerb: low, and not a ramp's see-through road.
 static func _is_kerb(face: Face, road: Face) -> bool:
-	if face.kind != Kind.WALL:
+	if face.kind != Kind.WALL or MaterialColors.PATTERN[face.material] != 0:
 		return false
 	for corner in face.corners:
 		if absf(corner.y - road.height(Vector2(corner.x, corner.z))) > KERB_HEIGHT:
@@ -240,15 +241,30 @@ static func _is_kerb(face: Face, road: Face) -> bool:
 	return true
 
 
+## Whether `face` is a steep wall that reaches nowhere above `road`.
+static func _hangs(face: Face, road: Face) -> bool:
+	if face.kind != Kind.WALL or absf(face.plane.normal.y) >= UPRIGHT:
+		return false
+	for corner in face.corners:
+		if corner.y > road.height(Vector2(corner.x, corner.z)) + LEVEL:
+			return false
+	return true
+
+
 ## The stretch of the side that the edge from `a` to `b` lies on, or none.
 static func _shared(side: RoadSide, a: Vector3, b: Vector3) -> Vector2:
-	var from := side.road.place(side.from)
-	var along := from.direction_to(side.road.place(side.to))
-	if (a - from).cross(along).length() > LEVEL or (b - from).cross(along).length() > LEVEL:
-		return Vector2.ZERO
 	var start := side.along.dot(Vector2(a.x, a.z) - side.from)
 	var end := side.along.dot(Vector2(b.x, b.z) - side.from)
-	return Vector2(minf(start, end), maxf(start, end))
+	if start > end:
+		return _shared(side, b, a)
+	var stretch := Vector2(maxf(start, 0.0), minf(end, side.from.distance_to(side.to)))
+	if stretch.x >= stretch.y:
+		return Vector2.ZERO
+	for distance: float in [stretch.x, stretch.y]:
+		var on_edge := a.lerp(b, (distance - start) / (end - start))
+		if on_edge.distance_to(side.road.place(side.from + side.along * distance)) > LEVEL:
+			return Vector2.ZERO
+	return stretch
 
 
 static func _without(stretches: Array[Vector2], cut: Vector2) -> Array[Vector2]:
@@ -272,6 +288,30 @@ func _meets_green(side: RoadSide, stretch: Vector2) -> bool:
 		if not _is_green_beside(side, side.from + side.along * distance):
 			return false
 	return true
+
+
+## Whether the road slopes, as a bank or a ramp, and a wall below the stretch
+## holds it up.
+static func _is_held_up(side: RoadSide, stretch: Vector2) -> bool:
+	var road := side.road
+	if not _slopes(road):
+		return false
+	var middle := (stretch.x + stretch.y) / 2.0
+	for face in side.near:
+		if not _hangs(face, road):
+			continue
+		for i in face.corners.size():
+			var shared := _shared(side, face.corners[i], face.corners[(i + 1) % face.corners.size()])
+			if shared.x < middle and middle <= shared.y:
+				return true
+	return false
+
+
+static func _slopes(road: Face) -> bool:
+	for corner in road.corners:
+		if absf(corner.y - road.corners[0].y) > LEVEL:
+			return true
+	return false
 
 
 func _is_green_beside(side: RoadSide, at: Vector2) -> bool:
