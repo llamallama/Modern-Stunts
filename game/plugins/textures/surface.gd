@@ -1,6 +1,6 @@
 extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
-## on asphalt, crumbs on dirt, grit or cracks on ice, strokes on grass, and
+## on asphalt, crumbs on dirt, grit or cracks on ice, blades on grass, and
 ## waves on water, from a small texture of shapes and one of random numbers.
 
 ## The original's asphalt grey, and on terrain the greys of the Destruction
@@ -68,7 +68,7 @@ const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
 ## Design choice: a texel's width in world units on grass, and how far its
 ## shapes leave the plain green: to sunlit yellow-green, and to deep green.
-const GRASS_TEXEL := 0.003
+const GRASS_TEXEL := 0.012
 const GRASS_LIGHT := Vector3(0.22, 0.12, 0.10)
 const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
 ## Design choice: a texel's width in world units on water, the share of the
