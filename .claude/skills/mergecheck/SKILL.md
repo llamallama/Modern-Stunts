@@ -1,6 +1,6 @@
 ---
 name: mergecheck
-description: "Review the current branch before a merge for hacks, workarounds, unreadable code and work repeated per pixel or per frame, against CLAUDE.md's rules. Only when the user types /mergecheck."
+description: "Review the current branch before a merge for hacks, workarounds, unreadable code, work repeated per pixel or per frame and drawing work that can't be seen, against CLAUDE.md's rules. Only when the user types /mergecheck."
 disable-model-invocation: true
 ---
 
@@ -54,6 +54,7 @@ These come from CLAUDE.md:
   with the conversation that wrote it.
 - Never compute per pixel or per frame what can be computed once and looked
   up.
+- Don't make the computer do drawing work whose result you can't see.
 
 Each of these is a hack or workaround:
 
@@ -84,8 +85,8 @@ Sort each finding as must fix or advice:
 
 - **Must fix.** A confirmed bug, such as wrong behaviour, a crash, or broken
   determinism or replays. Also a confirmed hack or workaround as defined
-  above, and work repeated per pixel or per frame that could be computed
-  once and looked up.
+  above, work repeated per pixel or per frame that could be computed once
+  and looked up, and drawing work whose result you can't see.
 - **Advice.** Readability points, smaller design notes, and anything the
   agent could not confirm.
 
