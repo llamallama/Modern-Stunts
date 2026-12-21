@@ -99,7 +99,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Path indicator plugin: after a spin, a crash, or a wrong turn, the next road tile glows under a small arrow
   - Shadows plugin: hard sun shadows on the track, cars, grass, and car menu turntable
   - Baked shadows plugin: the same shadows in the handheld build, worked out once per track
-  - Textures plugin: flecks on asphalt, crumbs on dirt, grit or cracks on ice, strokes on grass, and waves on lakes, which fade out with distance, and a sky gradient
+  - Textures plugin: flecks on asphalt, crumbs on dirt, grit or cracks on ice, blades on grass, and waves on lakes, which fade out with distance, and a sky gradient
   - Respawn plugin: a button puts a lost car back on its last road tile; crashed cars respawn
   - Reverse plugin: holding brake when stopped shifts into reverse and drives the car backwards
   - Rewind plugin: holding a button runs the race backwards; letting go drives on from there

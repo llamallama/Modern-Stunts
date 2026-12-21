@@ -1,7 +1,7 @@
 extends RefCounted
 ## The track surface step's GLSL (ViewRegistry.set_track_surface): flat flecks
-## on asphalt, crumbs on dirt, grit or cracks on ice, strokes on grass, and
-## waves on water, from one read of a small texture per pixel.
+## on asphalt, crumbs on dirt, grit or cracks on ice, blades on grass, and
+## waves on water, from a small texture of shapes and one of random numbers.
 
 ## The original's asphalt grey, and on terrain the greys of the Destruction
 ## derby plugin's hills. The see-through mesh on road pieces stays plain.
@@ -68,7 +68,7 @@ const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
 ## Design choice: a texel's width in world units on grass, and how far its
 ## shapes leave the plain green: to sunlit yellow-green, and to deep green.
-const GRASS_TEXEL := 0.003
+const GRASS_TEXEL := 0.012
 const GRASS_LIGHT := Vector3(0.22, 0.12, 0.10)
 const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
 ## Design choice: a texel's width in world units on water, the share of the
@@ -97,7 +97,7 @@ const WATER_BEND := 0.16
 ## Design choice: the widths in world units of the large and small areas, which
 ## bend patches' edges and waves, and make grass and water lighter and darker.
 const AREA_WIDTHS := Vector2(2.6, 1.1)
-## Design choice: how far each moves the greys of the strokes and the waves.
+## Design choice: how far each moves the greys of the blades and the waves.
 const DRIFT_SHARES := Vector2(0.32, 0.18)
 ## The most they move together: less than the 0.25 at which a shape starts, so
 ## that close up the colour between the shapes of grass and water stays plain.
@@ -114,6 +114,11 @@ const RAG_WIDTH := 0.05
 const TURN := 0.6
 
 const TEXTURE := "textures_layers"
+## The random numbers that the areas and patches read, two in each texel.
+## Design choice: seed and side, a power of two. Rags repeat every 25.6 units.
+const RANDOM := "textures_random_numbers"
+const RANDOM_SIZE := 512
+const RANDOM_SEED := 7
 ## How far the waves have moved, as a share of their picture.
 const WATER_SHIFT := "textures_water_shift"
 ## How far the waves are through a fade, from 0 to 1.
@@ -128,6 +133,7 @@ const START_PIXEL := 0.0014
 
 const GLSL := """
 global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
+global uniform sampler2D {random} : repeat_enable, filter_linear;
 {pixel_globals}
 {lake_globals}
 global uniform float {water_shift};
@@ -148,35 +154,29 @@ struct TexturesLook {
 	bool drifts; // the areas make the shapes lighter and darker
 	bool moves; // the shapes move and fade with the race's clock
 };
-// a random number from -1 to 1 for a whole-number place
-float textures_random(ivec2 at) {
-	uint h = uint(at.x) * 0x9E3779B1u ^ uint(at.y) * 0x85EBCA77u;
-	h ^= h >> 15u;
-	h *= 0x2C1B3C6Du;
-	h ^= h >> 12u;
-	return float(h & 0xFFFFu) / 32767.5 - 1.0;
+// two random numbers from -1 to 1 for a whole-number place
+vec2 textures_random(ivec2 at) {
+	return texelFetch({random}, at & ivec2({random_last}), 0).rg * 2.0 - 1.0;
 }
 
-// random numbers one unit apart, blended in between
-float textures_areas(vec2 at) {
-	ivec2 cell = ivec2(floor(at));
+// two sets of random numbers one unit apart, blended in between: the linear
+// filter blends texel centres, so a smoothstep offset gives the smooth blend
+vec2 textures_areas(vec2 at) {
 	vec2 f = smoothstep(0.0, 1.0, fract(at));
-	float south = mix(textures_random(cell), textures_random(cell + ivec2(1, 0)), f.x);
-	float north = mix(textures_random(cell + ivec2(0, 1)), textures_random(cell + ivec2(1, 1)), f.x);
-	return mix(south, north, f.y);
+	return texture({random}, (floor(at) + f + 0.5) / {random_size}).rg * 2.0 - 1.0;
 }
 
-// the large and small areas at a place, which never repeat
+// the large and small areas at a place
 vec2 textures_both_areas(vec2 at) {
-	return vec2(textures_areas(TEXTURES_TURN * at / {area_large}), textures_areas(at * TEXTURES_TURN / {area_small}));
+	return vec2(textures_areas(TEXTURES_TURN * at / {area_large}).x, textures_areas(at * TEXTURES_TURN / {area_small}).x);
 }
 
 // how far the layer is shifted at a place: another way in each patch, so that
 // its shapes do not repeat; the areas bend the patches' edges, which are ragged
 vec2 textures_patch_shift(vec2 at, vec2 areas) {
-	vec2 rag = vec2(textures_areas(at / {rag}), textures_areas(at.yx / {rag} + 0.5)) * {rag};
+	vec2 rag = textures_areas(at / {rag}) * {rag};
 	ivec2 patch_at = ivec2(floor((at + rag) / {patch} + {patch_bend} * areas));
-	return vec2(textures_random(patch_at), textures_random(patch_at.yx + ivec2(977, 331)));
+	return textures_random(patch_at);
 }
 
 // the last four: shifts, bend, drifts, moves; a shift would cut the long cracks
@@ -272,6 +272,17 @@ static func layer_images(pictures: Dictionary) -> Array[Image]:
 	return layers
 
 
+## RANDOM_SIZE texels a side of random bytes in two channels.
+static func random_image() -> Image:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = RANDOM_SEED
+	var bytes := PackedByteArray()
+	bytes.resize(RANDOM_SIZE * RANDOM_SIZE * 2)
+	for offset: int in range(0, bytes.size(), 4):
+		bytes.encode_u32(offset, rng.randi())
+	return Image.create_from_data(RANDOM_SIZE, RANDOM_SIZE, false, Image.FORMAT_RG8, bytes)
+
+
 static func _fleck_image() -> Image:
 	var noise := FastNoiseLite.new()
 	noise.seed = NOISE_SEED
@@ -345,7 +356,8 @@ static func code(layers: Array[Image], on: Dictionary) -> String:
 	var turn := Vector2.from_angle(TURN)
 	var lakes := range(LAKE_GLOBALS).map(lake_name)
 	return GLSL.format({
-		"texture": TEXTURE, "pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
+		"texture": TEXTURE, "random": RANDOM, "random_size": _real(RANDOM_SIZE), "random_last": RANDOM_SIZE - 1,
+		"pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
 		"lake_globals": "\n".join(lakes.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
 		"lake_names": ", ".join(lakes), "lake_count": LAKE_GLOBALS, "lake_rows": LAKE_ROWS,
 		"tile": _real(TrackView.TILE), "last_tile": Track.SIZE - 1,
