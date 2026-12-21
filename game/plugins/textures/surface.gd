@@ -115,7 +115,7 @@ const TURN := 0.6
 
 const TEXTURE := "textures_layers"
 ## The random numbers that the areas and patches read, two in each texel.
-## Design choice: the side in texels, after which the areas repeat, and seed.
+## Design choice: the seed, and the side, a power of two beyond the track.
 const RANDOM := "textures_random_numbers"
 const RANDOM_SIZE := 512
 const RANDOM_SEED := 7
@@ -278,8 +278,8 @@ static func random_image() -> Image:
 	rng.seed = RANDOM_SEED
 	var bytes := PackedByteArray()
 	bytes.resize(RANDOM_SIZE * RANDOM_SIZE * 2)
-	for at in range(0, bytes.size(), 4):
-		bytes.encode_u32(at, rng.randi())
+	for offset in range(0, bytes.size(), 4):
+		bytes.encode_u32(offset, rng.randi())
 	return Image.create_from_data(RANDOM_SIZE, RANDOM_SIZE, false, Image.FORMAT_RG8, bytes)
 
 
