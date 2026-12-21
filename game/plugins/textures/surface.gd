@@ -68,9 +68,9 @@ const GRIT_DARK := Vector3(-0.30, -0.29, -0.24)
 const CLEAR_DARK := Vector3(-0.34, -0.13, -0.03)
 ## Design choice: a texel's width in world units on grass, and how far its
 ## shapes leave the plain green: to sunlit yellow-green, and to deep green.
-const GRASS_TEXEL := 0.012
-const GRASS_LIGHT := Vector3(0.22, 0.12, 0.10)
-const GRASS_DARK := Vector3(-0.16, -0.12, -0.10)
+const GRASS_TEXEL := 0.0035
+const GRASS_LIGHT := Vector3(0.26, 0.17, 0.12)
+const GRASS_DARK := Vector3(-0.22, -0.18, -0.15)
 ## Design choice: a texel's width in world units on water, the share of the
 ## waves that is light (as much is dark), and how far each leaves the blue.
 const WATER_TEXEL := 0.003
