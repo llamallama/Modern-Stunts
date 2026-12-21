@@ -97,7 +97,7 @@ const WATER_BEND := 0.16
 ## Design choice: the widths in world units of the large and small areas, which
 ## bend patches' edges and waves, and make grass and water lighter and darker.
 const AREA_WIDTHS := Vector2(2.6, 1.1)
-## Design choice: how far each moves the greys of the strokes and the waves.
+## Design choice: how far each moves the greys of the blades and the waves.
 const DRIFT_SHARES := Vector2(0.32, 0.18)
 ## The most they move together: less than the 0.25 at which a shape starts, so
 ## that close up the colour between the shapes of grass and water stays plain.
@@ -115,7 +115,7 @@ const TURN := 0.6
 
 const TEXTURE := "textures_layers"
 ## The random numbers that the areas and patches read, two in each texel.
-## Design choice: the seed, and the side, a power of two beyond the track.
+## Design choice: seed and side, a power of two. Rags repeat every 25.6 units.
 const RANDOM := "textures_random_numbers"
 const RANDOM_SIZE := 512
 const RANDOM_SEED := 7
@@ -278,7 +278,7 @@ static func random_image() -> Image:
 	rng.seed = RANDOM_SEED
 	var bytes := PackedByteArray()
 	bytes.resize(RANDOM_SIZE * RANDOM_SIZE * 2)
-	for offset in range(0, bytes.size(), 4):
+	for offset: int in range(0, bytes.size(), 4):
 		bytes.encode_u32(offset, rng.randi())
 	return Image.create_from_data(RANDOM_SIZE, RANDOM_SIZE, false, Image.FORMAT_RG8, bytes)
 
