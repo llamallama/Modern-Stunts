@@ -1,10 +1,10 @@
 ---
-name: hackcheck
-description: "Review the current branch for hacks, workarounds and unreadable code, against CLAUDE.md's rules. Only when the user types /hackcheck."
+name: mergecheck
+description: "Review the current branch before a merge for hacks, workarounds, unreadable code and work repeated per pixel or per frame, against CLAUDE.md's rules. Only when the user types /mergecheck."
 disable-model-invocation: true
 ---
 
-# Hack check
+# Merge check
 
 Review the current branch's changes against main:
 
@@ -52,6 +52,8 @@ These come from CLAUDE.md:
 - Code a person can read: clear names, no dead or debug code, comments of at
   most two lines of at most 80 characters, and nothing that only makes sense
   with the conversation that wrote it.
+- Never compute per pixel or per frame what can be computed once and looked
+  up.
 
 Each of these is a hack or workaround:
 
@@ -82,7 +84,8 @@ Sort each finding as must fix or advice:
 
 - **Must fix.** A confirmed bug, such as wrong behaviour, a crash, or broken
   determinism or replays. Also a confirmed hack or workaround as defined
-  above.
+  above, and work repeated per pixel or per frame that could be computed
+  once and looked up.
 - **Advice.** Readability points, smaller design notes, and anything the
   agent could not confirm.
 
