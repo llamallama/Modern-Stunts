@@ -551,12 +551,24 @@ static func empty_arrays() -> Dictionary:
 	return {"verts": PackedVector3Array(), "colors": PackedColorArray(), "uvs": PackedVector2Array(), "uv2s": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "c2": PackedFloat32Array(), "c3": PackedFloat32Array()}
 
 
+## Each triangle's normal at its three corners, on either side of its plane.
+static func _normals(verts: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(verts.size())
+	for i in range(0, verts.size(), 3):
+		var normal := (verts[i + 1] - verts[i]).cross(verts[i + 2] - verts[i]).normalized()
+		for corner in 3:
+			out[i + corner] = normal
+	return out
+
+
 static func add_surface(mesh: ArrayMesh, data: Dictionary, material: Material) -> void:
 	if data.verts.is_empty():
 		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.verts
+	arrays[Mesh.ARRAY_NORMAL] = _normals(data.verts)
 	arrays[Mesh.ARRAY_COLOR] = data.colors
 	arrays[Mesh.ARRAY_TEX_UV] = data.uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = data.uv2s

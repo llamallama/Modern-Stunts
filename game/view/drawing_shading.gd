@@ -43,6 +43,9 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			var indent := line.substr(0, at)
 			lines.append("%sshade_world = %s;" % [indent, line.substr(at + VERTEX.length())])
 			lines.append("%sshade_eye = shade_world - INV_VIEW_MATRIX[3].xyz;" % indent)
+			if kind == Kind.FACES:
+				lines.append("%sshade_facing = normalize(mat3(MODEL_MATRIX) * NORMAL);" % indent)
+				lines.append("%sif (dot(shade_facing, shade_eye) > 0.0) shade_facing = -shade_facing;" % indent)
 			if has_material:
 				lines.append("%sshade_material = int(round(COLOR.a * 255.0));" % indent)
 			if surfaced:
@@ -57,6 +60,8 @@ static func compose(template: String, stage: Dictionary, seat: int, kind := Kind
 			lines.append(declare(stage, seat, surface if surfaced else {}))
 			lines.append("varying vec3 shade_world;")
 			lines.append("varying vec3 shade_eye;")
+			if kind == Kind.FACES:
+				lines.append("varying flat vec3 shade_facing;")
 			if has_material:
 				lines.append("varying flat int shade_material;")
 			if surfaced:
@@ -94,9 +99,11 @@ static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 	return code
 
 
-## The face's normal on the camera's side, from the derivatives of its offset
-## from the camera: world positions are too large to keep them precise.
+## The face's normal on the camera's side: a track face's mesh holds it. Others
+## take the derivatives of the offset from the camera, which stay precise.
 static func _facing(kind: Kind) -> String:
+	if kind == Kind.FACES:
+		return "\tvec3 facing = shade_facing;"
 	if kind == Kind.SPHERES or kind == Kind.LINES:
 		return "\tvec3 facing = vec3(0.0);"
 	return "\tvec3 facing = normalize(cross(dFdx(shade_eye), dFdy(shade_eye)));\n" \
