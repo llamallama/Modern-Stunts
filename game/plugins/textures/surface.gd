@@ -130,6 +130,9 @@ const LAKE_ROWS := 4
 const LAKE_GLOBALS := 8
 ## The pixel angle before a view's first picture: 900 lines at fov 65.
 const START_PIXEL := 0.0014
+## Design choice: the colour change too small to see, half an 8-bit step. Work
+## that changes a pixel by less is skipped.
+const UNSEEN := 0.5 / 255.0
 
 const GLSL := """
 global uniform sampler2DArray {texture} : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -149,6 +152,8 @@ struct TexturesLook {
 	float slope; // the change of grey per texel at a shape's edge
 	vec3 light; // how far a light shape leaves the face's colour
 	vec3 dark; // the same for a dark shape
+	float shapes_end; // the pixel width in texels from which no shape shows
+	float layer_end; // from which nothing of the layer shows
 	bool shifts; // each patch shifts the layer its own way, which cuts shapes
 	float bend; // how far the areas push the shapes aside, in world units
 	bool drifts; // the areas make the shapes lighter and darker
@@ -163,7 +168,7 @@ vec2 textures_random(ivec2 at) {
 // filter blends texel centres, so a smoothstep offset gives the smooth blend
 vec2 textures_areas(vec2 at) {
 	vec2 f = smoothstep(0.0, 1.0, fract(at));
-	return texture({random}, (floor(at) + f + 0.5) / {random_size}).rg * 2.0 - 1.0;
+	return textureLod({random}, (floor(at) + f + 0.5) / {random_size}, 0.0).rg * 2.0 - 1.0;
 }
 
 // the large and small areas at a place
@@ -174,9 +179,11 @@ vec2 textures_both_areas(vec2 at) {
 // how far the layer is shifted at a place: another way in each patch, so that
 // its shapes do not repeat; the areas bend the patches' edges, which are ragged
 vec2 textures_patch_shift(vec2 at, vec2 areas) {
-	vec2 rag = textures_areas(at / {rag}) * {rag};
-	ivec2 patch_at = ivec2(floor((at + rag) / {patch} + {patch_bend} * areas));
-	return textures_random(patch_at);
+	vec2 cell = at / {patch} + {patch_bend} * areas;
+	vec2 middle = abs(fract(cell) - 0.5);
+	// a rag moves a place at most {rag_reach} of a patch, so only near an edge
+	if (max(middle.x, middle.y) > 0.5 - {rag_reach}) cell += textures_areas(at / {rag}) * {rag_reach};
+	return textures_random(ivec2(floor(cell)));
 }
 
 // the last four: shifts, bend, drifts, moves; a shift would cut the long cracks
@@ -221,35 +228,29 @@ vec2 textures_flat(vec3 v, vec3 facing) {
 	return size.x > size.z ? v.zy : v.xy;
 }
 
-vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
-	TexturesLook look;
-	if (textures_is_grass(material)) look = TEXTURES_GRASS;
-	else if (textures_is_asphalt(material, part)) look = TEXTURES_FLECKS;
-	else if (textures_is_dirt(material, part)) look = TEXTURES_CRUMBS;
-	else if (textures_is_water(material)) look = TEXTURES_WATER;
-	else if (textures_is_ice(material)) look = textures_is_on_water(world) ? TEXTURES_CRACKS : TEXTURES_GRIT;
-	else return colour;
-	// the pixel on the road: `a` away from the eye, `b` across
-	float height = dot(facing, eye);
-	float far = length(eye);
-	vec3 away = normalize(eye - facing * height);
-	vec2 a = textures_flat(away * (TEXTURES_PIXEL * far * far / max(abs(height), 1e-4)), facing);
-	vec2 b = textures_flat(cross(facing, away) * (TEXTURES_PIXEL * far), facing);
-	mat2 turn = TEXTURES_TURN / (look.texel * {size});
-	vec2 place = textures_flat(world, facing);
+// `colour` with a look's shapes at `place` on its face. `place_step` is how the
+// place changes per pixel, and `pixel` the pixel's width in world units.
+vec3 textures_draw(TexturesLook look, vec3 colour, vec2 place, mat2 place_step, float pixel) {
+	float width = pixel / look.texel; // of the pixel, in texels
+	if (width >= look.layer_end) return colour;
+	bool shapes = width < look.shapes_end;
+	float edge = max(width * look.slope, 0.02);
 	vec2 shift = vec2(0.0);
-	float drift = 0.0;
+	float grey = 0.0;
 	vec2 areas = vec2(0.0);
-	if (look.shifts || look.drifts) {
+	if (look.drifts || (shapes && look.shifts)) {
 		areas = textures_both_areas(place);
-		if (look.shifts) shift = textures_patch_shift(place, areas);
-		if (look.drifts) drift = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
+		if (shapes && look.shifts) shift = textures_patch_shift(place, areas);
+		if (look.drifts) grey = clamp(dot(areas, {drift_shares}), -{drift_limit}, {drift_limit});
 		place += areas * look.bend;
 	}
 	if (look.moves) shift.y += {water_shift}; // across the waves
-	vec3 at = vec3(turn * place + shift, look.layer);
-	float grey = textureGrad({texture}, at, turn * a, turn * b).r - look.mean + drift;
-	float edge = max(length(b) / look.texel * look.slope, 0.02);
+	if (shapes) {
+		mat2 turn = TEXTURES_TURN / (look.texel * {size});
+		vec3 at = vec3(turn * place + shift, look.layer);
+		mat2 step = turn * place_step;
+		grey += textureGrad({texture}, at, step[0], step[1]).r - look.mean;
+	}
 	float light = clamp((grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	float dark = clamp((-grey - look.limit) / edge + 0.5, 0.0, 1.0);
 	// far off the two cancel out, which leaves the plain colour
@@ -259,6 +260,20 @@ vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing,
 		shape *= 1.0 - {water_fade} * (0.5 + 0.5 * (shape > 0.0 ? fade : -fade));
 	}
 	return colour * (1.0 + max(shape, 0.0) * look.light + max(-shape, 0.0) * look.dark);
+}
+
+// each look is a constant, so the compiler drops what that look does not use
+vec3 surface_shade(vec3 colour, int material, int part, vec3 world, vec3 facing, vec3 eye) {
+	vec2 place = textures_flat(world, facing);
+	mat2 place_step = mat2(dFdx(place), dFdy(place)); // before any branch
+	float pixel = TEXTURES_PIXEL * length(eye);
+	if (textures_is_grass(material)) return textures_draw(TEXTURES_GRASS, colour, place, place_step, pixel);
+	if (textures_is_asphalt(material, part)) return textures_draw(TEXTURES_FLECKS, colour, place, place_step, pixel);
+	if (textures_is_dirt(material, part)) return textures_draw(TEXTURES_CRUMBS, colour, place, place_step, pixel);
+	if (textures_is_water(material)) return textures_draw(TEXTURES_WATER, colour, place, place_step, pixel);
+	if (!textures_is_ice(material)) return colour;
+	if (textures_is_on_water(world)) return textures_draw(TEXTURES_CRACKS, colour, place, place_step, pixel);
+	return textures_draw(TEXTURES_GRIT, colour, place, place_step, pixel);
 }
 """
 
@@ -363,19 +378,19 @@ static func code(layers: Array[Image], on: Dictionary) -> String:
 		"tile": _real(TrackView.TILE), "last_tile": Track.SIZE - 1,
 		"turn_x": "vec2(%s, %s)" % [_real(turn.x), _real(turn.y)],
 		"turn_y": "vec2(%s, %s)" % [_real(-turn.y), _real(turn.x)],
-		"flecks": _fleck_look(layers[Layer.FLECKS]),
+		"flecks": _fleck_look(layers),
 		"crumbs": _drawn_look(Layer.CRUMBS, layers, CRUMB_TEXEL, Vector3.ONE * CRUMB_TONE, Vector3.ONE * -CRUMB_TONE),
 		"grit": _drawn_look(Layer.GRIT, layers, GRIT_TEXEL, ICE_WHITE, GRIT_DARK),
 		"cracks": _drawn_look(Layer.CRACKS, layers, CRACK_TEXEL, ICE_WHITE, CLEAR_DARK),
-		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK),
-		"water": _look(Layer.WATER, WATER_TEXEL, _mean(layers[Layer.WATER]), 0.5 - WATER_SHARE, WATER_SLOPE, WATER_LIGHT, WATER_DARK),
+		"grass": _drawn_look(Layer.GRASS, layers, GRASS_TEXEL, GRASS_LIGHT, GRASS_DARK, DRIFT_LIMIT),
+		"water": _look(Layer.WATER, layers, WATER_TEXEL, 0.5 - WATER_SHARE, WATER_SLOPE, WATER_LIGHT, WATER_DARK, DRIFT_LIMIT),
 		"water_bend": _real(WATER_BEND), "water_shift": WATER_SHIFT,
 		"water_phase": WATER_PHASE, "water_fade": _real(WATER_FADE), "tau": _real(TAU),
 		"fade_spread": "vec2(%s, %s)" % [_real(WATER_FADE_SPREAD.x), _real(WATER_FADE_SPREAD.y)],
 		"area_large": _real(AREA_WIDTHS.x), "area_small": _real(AREA_WIDTHS.y),
 		"drift_shares": "vec2(%s, %s)" % [_real(DRIFT_SHARES.x), _real(DRIFT_SHARES.y)],
 		"patch": _real(PATCH_WIDTH), "patch_bend": _real(PATCH_BEND), "rag": _real(RAG_WIDTH),
-		"drift_limit": _real(DRIFT_LIMIT),
+		"drift_limit": _real(DRIFT_LIMIT), "rag_reach": _real(RAG_WIDTH / PATCH_WIDTH),
 		"asphalt_test": _test(ASPHALT, ASPHALT_TERRAIN) if on["road"] else "false",
 		"dirt_test": _test(DIRT, DIRT_TERRAIN) if on["dirt"] else "false",
 		"ice_test": "material == %d" % ICE if on["ice"] else "false",
@@ -385,21 +400,59 @@ static func code(layers: Array[Image], on: Dictionary) -> String:
 
 
 ## The flecks' TexturesLook: random greys, which lie 1/3 apart on average.
-static func _fleck_look(image: Image) -> String:
+static func _fleck_look(layers: Array[Image]) -> String:
 	var limit := 0.5 - FLECK_SHARE
-	return _look(Layer.FLECKS, FLECK_SIZE / CELL_TEXELS, _mean(image), limit, 1.0 / 3.0, Vector3.ONE * FLECK_TONE, Vector3.ONE * -FLECK_TONE)
+	return _look(Layer.FLECKS, layers, FLECK_SIZE / CELL_TEXELS, limit, 1.0 / 3.0, Vector3.ONE * FLECK_TONE, Vector3.ONE * -FLECK_TONE)
 
 
 ## A TexturesLook of black and white shapes on mid grey: an edge is half the
 ## range high, and the limit is halfway up it.
-static func _drawn_look(layer: Layer, layers: Array[Image], texel: float, light: Vector3, dark: Vector3) -> String:
-	return _look(layer, texel, _mean(layers[layer]), 0.25, 0.5, light, dark)
+static func _drawn_look(layer: Layer, layers: Array[Image], texel: float, light: Vector3, dark: Vector3, drift := 0.0) -> String:
+	return _look(layer, layers, texel, 0.25, 0.5, light, dark, drift)
 
 
-## The arguments of the GLSL's TexturesLook, up to its `shifts`.
-static func _look(layer: Layer, texel: float, mean: float, limit: float, slope: float, light: Vector3, dark: Vector3) -> String:
-	var numbers := [layer, texel, mean, limit, slope].map(_real)
-	return ", ".join(numbers + [_vec3(light), _vec3(dark)])
+## The arguments of the GLSL's TexturesLook, up to its `shifts`; `drift` is the
+## most the areas move its greys.
+static func _look(layer: Layer, layers: Array[Image], texel: float, limit: float, slope: float, light: Vector3, dark: Vector3, drift := 0.0) -> String:
+	var spreads := _spreads(layers[layer])
+	var tint := maxf(light.abs()[light.abs().max_axis_index()], dark.abs()[dark.abs().max_axis_index()])
+	var ends := [_unseen_from(spreads, slope, tint, 0.0), _unseen_from(spreads, slope, tint, drift)]
+	var numbers := [layer, texel, _mean(layers[layer]), limit, slope].map(_real)
+	return ", ".join(numbers + [_vec3(light), _vec3(dark)] + ends.map(_real))
+
+
+## The narrowest pixel, in texels, at which greys up to `drift` past the mean of
+## `spreads` (by mipmap level) change no colour by UNSEEN.
+static func _unseen_from(spreads: PackedFloat32Array, slope: float, tint: float, drift: float) -> float:
+	var needed := 0.0
+	for level: int in spreads.size():
+		# anisotropic filtering may read a level finer than the width gives, so
+		# this level serves widths from 2 to 4 times its texels
+		var narrowest := pow(2.0, level + 1)
+		# light and dark change by 1 per edge width, so their difference by 2
+		needed = maxf(narrowest, 2.0 * tint * (spreads[level] + drift) / (UNSEEN * slope))
+		if needed < narrowest * 2.0:
+			break
+	return needed
+
+
+## By mipmap level: the farthest the layer's grey gets from the mean there or in
+## any coarser level, which bounds what that level's blends can return.
+static func _spreads(image: Image) -> PackedFloat32Array:
+	var data := image.get_data()
+	var levels := PackedFloat32Array()
+	for level: int in range(image.get_mipmap_count() + 1):
+		var side := image.get_width() >> level
+		var start := image.get_mipmap_offset(level)
+		var here := Image.create_from_data(side, side, false, Image.FORMAT_L8, data.slice(start, start + side * side))
+		var flat := PackedByteArray()
+		flat.resize(side * side)
+		flat.fill(data[-1])
+		var mean := Image.create_from_data(side, side, false, Image.FORMAT_L8, flat)
+		levels.append(here.compute_image_metrics(mean, false)["max"] / 255.0)
+	for level: int in range(levels.size() - 2, -1, -1):
+		levels[level] = maxf(levels[level], levels[level + 1])
+	return levels
 
 
 ## WATER_SHIFT's value at `time` on the race's clock. It starts again at 0 where
