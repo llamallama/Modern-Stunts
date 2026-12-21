@@ -211,7 +211,7 @@ func _near(side: RoadSide) -> Array[Face]:
 
 
 ## The stretches of the side, each from x to y along it, that have no road beside
-## them and no wall that rises from them.
+## them and no wall of the road's own piece that rises from them.
 func _open_stretches(side: RoadSide) -> Array[Vector2]:
 	var out: Array[Vector2] = [Vector2(0.0, side.from.distance_to(side.to))]
 	var middle := (side.from + side.to) / 2.0
@@ -219,8 +219,9 @@ func _open_stretches(side: RoadSide) -> Array[Vector2]:
 	for face in side.near:
 		if face.kind == Kind.GREEN or _is_kerb(face, side.road) or _hangs(face, side.road):
 			continue
-		# the next piece's road carries on this side, and is not beside it
-		if face.kind == Kind.WALL or face.drawing == side.road.drawing:
+		# another piece's road carries on this side, and a tunnel's walls stand
+		# over a plain road, which keeps its lines
+		if face.drawing == side.road.drawing:
 			for i in face.corners.size():
 				out = _without(out, _shared(side, face.corners[i], face.corners[(i + 1) % face.corners.size()]))
 		if face.kind == Kind.ROAD and absf(face.height(middle) - side.road.height(middle)) < LEVEL:
