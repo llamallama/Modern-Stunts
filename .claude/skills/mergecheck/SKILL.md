@@ -1,10 +1,10 @@
 ---
-name: hackcheck
-description: "Review the current branch for hacks, workarounds and unreadable code, against CLAUDE.md's rules. Only when the user types /hackcheck."
+name: mergecheck
+description: "Review the current branch before a merge for hacks, workarounds, unreadable code and work repeated per pixel or per frame, against CLAUDE.md's rules. Only when the user types /mergecheck."
 disable-model-invocation: true
 ---
 
-# Hack check
+# Merge check
 
 Review the current branch's changes against main:
 
