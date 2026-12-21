@@ -6,6 +6,8 @@ extends StuntsPlugin
 ## The options, one for each texture, and the sky's.
 const TEXTURES := ["road", "dirt", "ice", "grass", "water"]
 const SKY := "sky"
+## The option of the lines along the roads, and their decal set's id.
+const LINES := "lines"
 
 var _surface: GDScript
 ## How each texture draws (surface.gd's looks), empty until the step can draw.
@@ -15,12 +17,21 @@ var _warned := false
 var _angles := {}
 ## The track_drawings that the lake globals were set from.
 var _drawings := []
+var _lines_script: GDScript
+## The track's lines (road_lines.gd), and the track_drawings they are for.
+var _lines: RefCounted
+var _lined := []
+## Per seat, the plugin root of the view whose lines are up to date, and
+## whether that view has them.
+var _line_roots := {}
+var _has_lines := {}
 
 
 func _plugin_loaded() -> void:
 	_surface = files.load_script("surface.gd")
-	if _surface == null:
-		fail("its surface script did not load")
+	_lines_script = files.load_script("road_lines.gd")
+	if _surface == null or _lines_script == null:
+		fail("a script did not load")
 		return
 	var pictures := {}
 	for layer: int in _surface.PICTURES:
@@ -81,6 +92,7 @@ func _add_globals(layers: Array[Image]) -> bool:
 
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
+	_match_lines(frame)
 	_set_lakes(frame["track_drawings"])
 	if not _looks.is_empty():
 		views.set_shader_global(_surface.WATER_SHIFT, _surface.water_shift(frame["time"]))
@@ -89,6 +101,27 @@ func _race_frame(frame: Dictionary) -> void:
 
 func _seat_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
+	_match_lines(frame)
+
+
+## Adds or takes out the roads' lines on the view of `frame`, as their option
+## says, made first for a new track.
+func _match_lines(frame: Dictionary) -> void:
+	var seat: int = frame["seat"]
+	if frame["root"] != _line_roots.get(seat):
+		_line_roots[seat] = frame["root"]
+		_has_lines[seat] = false
+	var on: bool = settings.value(LINES)
+	if on == _has_lines[seat]:
+		return
+	_has_lines[seat] = on
+	if not on:
+		views.remove_track_decals(frame, LINES)
+		return
+	if _lines == null or not is_same(frame["track_drawings"], _lined):
+		_lined = frame["track_drawings"]
+		_lines = _lines_script.new(_lined, frame["palette"])
+	views.add_track_decals(frame, LINES, _lines.decals)
 
 
 ## The view's pixel angle, from the camera and the viewport that draw it.

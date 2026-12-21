@@ -7,6 +7,9 @@ extends RefCounted
 const GROUND := -1
 ## The state texture's texels per row.
 const STATE_WIDTH := 256
+## Design choice: the side of the square whose decals make one mesh, so that
+## the engine leaves out the squares beside and behind the camera.
+const BLOCK := 10.0 * TrackView.TILE
 ## The ground's decals where no drawing covers the ground, below the horizon
 ## line as the sky's ground (SkyView); `horizon_known` once that draws.
 const GROUND_SHADER := """
@@ -36,7 +39,7 @@ void fragment() {
 }
 """
 
-## Decal id -> {owner, nodes: [plain, hatched, ground]}.
+## Decal id -> {owner, nodes}, a node per material and block that has decals.
 var _sets := {}
 var ground_material := ShaderMaterial.new()
 ## Per drawing a texel (far looking down, far looking up, drawn, rotation),
@@ -52,6 +55,13 @@ var _parent: Node3D
 var _scenery_ref: WeakRef
 
 
+## The decals of one square: those on [plain, hatched] faces, and the ground's.
+class Block:
+	var faces: Array[Dictionary] = [TrackMesh.empty_arrays(), TrackMesh.empty_arrays()]
+	var ground := PackedVector3Array()
+	var ground_colours := PackedColorArray()
+
+
 func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	_parent = parent
 	_scenery_ref = weakref(scenery)
@@ -63,6 +73,8 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 		var kind := DrawingShading.Kind.HATCHED if dithered else DrawingShading.Kind.FACES
 		_shading.keep(material, TrackMesh.face_code(dithered, TrackMesh.DECAL_CULLING), kind)
 		material.set_shader_parameter("drawing_state", _state_texture)
+		# drawn first, a decal keeps the face under it from being drawn there
+		material.render_priority = Material.RENDER_PRIORITY_MIN
 		if dithered:
 			material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
 		_materials.append(material)
@@ -105,35 +117,39 @@ func add(decal_id: String, owner: String, decals: Array) -> void:
 		_build_state()
 	var drawings := _scenery().drawings()
 	var faces := {}
-	var arrays: Array[Dictionary] = [TrackMesh.empty_arrays(), TrackMesh.empty_arrays()]
-	var ground := {"verts": PackedVector3Array(), "colors": PackedColorArray()}
+	var blocks := {}
 	for decal: Dictionary in decals:
 		var index: int = decal["drawing"]
 		var polygon: PackedVector3Array = decal["polygon"]
 		var colour: Color = decal["colour"]
+		var at := Vector2i((Vector2(polygon[0].x, polygon[0].z) / BLOCK).floor())
+		if not blocks.has(at):
+			blocks[at] = Block.new()
+		var block: Block = blocks[at]
 		if index == GROUND:
 			for k in range(1, polygon.size() - 1):
-				ground.verts.append_array([polygon[0], polygon[k], polygon[k + 1]])
-				ground.colors.append_array([colour, colour, colour])
+				block.ground.append_array([polygon[0], polygon[k], polygon[k + 1]])
+				block.ground_colours.append_array([colour, colour, colour])
 			continue
 		var key := Vector2i(index, decal["face"])
 		if not faces.has(key):
 			var drawing: Dictionary = drawings[index]
 			var face := meshes().decal_face(drawing["shape_name"], drawing["paint"], key.y)
 			faces[key] = _scene_face(face, drawing["transform"], index)
-		_add_fan(arrays, faces[key], polygon, colour)
+		_add_polygon(block.faces, faces[key], polygon, colour)
 	var nodes: Array[MeshInstance3D] = []
-	for kind in 2:
-		nodes.append(_new_node(_materials[kind]))
-		if not arrays[kind].verts.is_empty():
-			TrackMesh.add_surface(nodes[kind].mesh, arrays[kind], _materials[kind])
-	nodes.append(_new_node(ground_material))
-	if not ground.verts.is_empty():
-		var surface := []
-		surface.resize(Mesh.ARRAY_MAX)
-		surface[Mesh.ARRAY_VERTEX] = ground.verts
-		surface[Mesh.ARRAY_COLOR] = ground.colors
-		nodes[2].mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
+	for block: Block in blocks.values():
+		for kind in 2:
+			if not block.faces[kind].verts.is_empty():
+				nodes.append(_new_node(_materials[kind]))
+				TrackMesh.add_surface(nodes[-1].mesh, block.faces[kind], _materials[kind])
+		if not block.ground.is_empty():
+			var surface := []
+			surface.resize(Mesh.ARRAY_MAX)
+			surface[Mesh.ARRAY_VERTEX] = block.ground
+			surface[Mesh.ARRAY_COLOR] = block.ground_colours
+			nodes.append(_new_node(ground_material))
+			nodes[-1].mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
 	_sets[decal_id] = {"owner": owner, "nodes": nodes}
 
 
@@ -216,14 +232,12 @@ func _new_node(material: Material) -> MeshInstance3D:
 	node.material_override = material
 	node.layers = ViewRegistry.layer_bit(1)
 	_parent.add_child(node)
-	# its faces cull one by one in the shader, never as a box
-	RenderingServer.instance_set_ignore_culling(node.get_instance(), true)
 	return node
 
 
-## A decal cut by each triangle that `face` is drawn in (_scene_face), each
-## part moved onto its triangle and fanned, into the [plain, hatched] arrays.
-static func _add_fan(pair: Array[Dictionary], face: Dictionary, polygon: PackedVector3Array, colour: Color) -> void:
+## A decal cut by each flat part that `face` is drawn in (_scene_face), and
+## moved onto it, into the [plain, hatched] arrays.
+static func _add_polygon(pair: Array[Dictionary], face: Dictionary, polygon: PackedVector3Array, colour: Color) -> void:
 	var arrays: Dictionary = pair[1 if face.dithered else 0]
 	colour.a = face.alpha
 	var normal: Vector3 = face.normal
@@ -231,17 +245,17 @@ static func _add_fan(pair: Array[Dictionary], face: Dictionary, polygon: PackedV
 	var flat := PackedVector2Array()
 	for p in polygon:
 		flat.append(_across(across, p))
-	var triangles: PackedVector3Array = face.triangles
-	for k in range(0, triangles.size(), 3):
-		var plane := Plane(triangles[k], triangles[k + 1], triangles[k + 2])
-		var outline := PackedVector2Array([_across(across, triangles[k]),
-			_across(across, triangles[k + 1]), _across(across, triangles[k + 2])])
+	for part: PackedVector3Array in face.parts:
+		var plane := Plane(part[0], part[1], part[2])
+		var outline := PackedVector2Array()
+		for p in part:
+			outline.append(_across(across, p))
 		for piece in Geometry2D.intersect_polygons(flat, outline):
 			var on_face := PackedVector3Array()
 			for q in piece:
 				var point := across.x * q.x + across.y * q.y
 				on_face.append(point + normal * (plane.d - plane.normal.dot(point)) / plane.normal.dot(normal))
-			_add_piece(arrays, face, on_face, colour)
+			_add_piece(arrays, face, on_face, Geometry2D.triangulate_polygon(piece), colour)
 
 
 ## `p` across `across`'s normal (its z), in its x and y.
@@ -249,11 +263,11 @@ static func _across(across: Basis, p: Vector3) -> Vector2:
 	return Vector2(across.x.dot(p), across.y.dot(p))
 
 
-## A convex piece on a face's triangle, fanned from its first corner.
-static func _add_piece(arrays: Dictionary, face: Dictionary, on_face: PackedVector3Array, colour: Color) -> void:
-	for k in range(1, on_face.size() - 1):
-		arrays.verts.append_array([on_face[0], on_face[k], on_face[k + 1]])
-	var corners := 3 * (on_face.size() - 2)
+## A piece on a face's flat part, drawn as `triangles` of its corners.
+static func _add_piece(arrays: Dictionary, face: Dictionary, on_face: PackedVector3Array, triangles: PackedInt32Array, colour: Color) -> void:
+	for i in triangles:
+		arrays.verts.append(on_face[i])
+	var corners := triangles.size()
 	var repeated := _repeated(face, corners)
 	var colours := PackedColorArray()
 	colours.resize(corners)
@@ -285,7 +299,7 @@ static func _repeated(face: Dictionary, corners: int) -> Dictionary:
 
 
 ## TrackMesh.decal_face's face of drawing `index` moved into the scene by
-## `at`: its triangles, planes, and parent's corner and side (DECAL_CULLING).
+## `at`: its flat parts, planes, and parent's corner and side (DECAL_CULLING).
 static func _scene_face(local: Dictionary, at: Transform3D, index: int) -> Dictionary:
 	var normals := at.basis.inverse().transposed()
 	var normal: Vector3 = local.normal
@@ -299,10 +313,10 @@ static func _scene_face(local: Dictionary, at: Transform3D, index: int) -> Dicti
 	var on_plane := side * uv2.y / side.length_squared() if side != Vector3.ZERO else Vector3.ZERO
 	var scene_side := normals * side
 	var scene_normal := (normals * normal).normalized()
-	var triangles := PackedVector3Array()
-	for p: Vector3 in local.triangles:
-		triangles.append(at * p)
-	return {"normal": scene_normal, "triangles": triangles, "across": TrackMesh.axes_across(scene_normal),
+	var parts: Array[PackedVector3Array] = []
+	for part: PackedVector3Array in local.parts:
+		parts.append(at * part)
+	return {"normal": scene_normal, "parts": parts, "across": TrackMesh.axes_across(scene_normal),
 		"dithered": local.dithered, "alpha": local.alpha, "uv": local.uv,
 		"uv2": Vector2(uv2.x, scene_side.dot(at * on_plane)),
 		"c0": PackedFloat32Array([scene_side.x, scene_side.y, scene_side.z, c0[3]]),

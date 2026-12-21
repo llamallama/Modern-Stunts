@@ -820,8 +820,8 @@ Each decal is a Dictionary:
 | `polygon` | A PackedVector3Array of at least three corners on the face, in the scene. The game moves each corner onto the face as it draws the face, so a marking's decal lies on the marking |
 | `colour` | A Color. A dithered face keeps its dither pattern |
 
-The game draws a polygon as a fan from its first corner, so give convex polygons. A concave one
-comes out wrong.
+Give convex polygons. The game draws a decal on the ground as a fan from its first corner, so a
+concave one comes out wrong there.
 
 The ground's decals show only where no drawing covers the ground, and below the horizon. Use them
 for what lies on the grass beyond the track's own drawings.
@@ -832,9 +832,10 @@ for what lies on the grass beyond the track's own drawings.
 | `views.remove_track_decals(frame, decal_id)` | A set that this plugin did not add in that view |
 | `views.set_track_decals_shown(frame, decal_id, shown)` | A set that this plugin did not add in that view |
 
-A refused `add_track_decals` adds none of the set's decals. A set is drawn in up to three draw
-calls: one for plain faces, one for dithered faces, and one for the ground. Add many decals in one
-set rather than many sets.
+A refused `add_track_decals` adds none of the set's decals. The game splits a set into squares of
+10 by 10 tiles (`TrackDecals.BLOCK`) and skips the squares out of view. Each square in view takes up
+to three draw calls: one for plain faces, one for dithered faces, and one for the ground. Add many
+decals in one set rather than many sets.
 
 Decals are on layer 1, so depth cameras leave them out, and they cast no shadow.
 

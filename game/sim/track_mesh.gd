@@ -242,18 +242,33 @@ func draws_face(shape_name: String, paint: int, prim_index: int) -> bool:
 
 
 ## Prim `prim_index` as drawn, for a decal on it, in the drawing's space:
-## its normal, its triangles (_add_face), a layer above, its attributes.
+## its normal, its flat parts (_add_face), a layer above, its attributes.
 func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:
 	var face: Dictionary = _faces_of(shape_name, paint)[prim_index]
 	var drawn := PackedVector3Array()
 	for corner: Vector3 in face.corners:
 		drawn.append(_to_godot(corner))
-	var triangles := PackedVector3Array()
-	for i in triangulate(face.corners):
-		triangles.append(drawn[i])
-	return {"normal": Coplanar.poly_normal(drawn), "triangles": triangles, "dithered": face.dithered,
+	return {"normal": Coplanar.poly_normal(drawn), "parts": _flat_parts(drawn, triangulate(face.corners)), "dithered": face.dithered,
 		"alpha": face.color.a, "uv": Vector2(face.layer + DECAL_LAYER, face.uv_y),
 		"uv2": face.uv2, "c0": face.c0, "c1": face.c1, "c2": face.c2, "c3": face.c3}
+
+
+## The polygons that `triangles` of `corners` make up, where each triangle of a
+## fan joins the one before it when they lie on one plane.
+static func _flat_parts(corners: PackedVector3Array, triangles: PackedInt32Array) -> Array[PackedVector3Array]:
+	var parts: Array[PackedVector3Array] = []
+	var first := -1
+	var last := -1
+	for i in range(0, triangles.size(), 3):
+		var next := corners[triangles[i + 2]]
+		if triangles[i] == first and triangles[i + 1] == last \
+				and Plane(parts[-1][0], parts[-1][1], parts[-1][2]).has_point(next):
+			parts[-1].append(next)
+		else:
+			parts.append(PackedVector3Array([corners[triangles[i]], corners[triangles[i + 1]], next]))
+		first = triangles[i]
+		last = triangles[i + 2]
+	return parts
 
 
 func _faces_of(shape_name: String, paint: int) -> Array:

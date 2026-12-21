@@ -1447,7 +1447,12 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	parent.add_child(root)
 	var frame := {"root": root, "track_drawings": drawings}
 	var corners := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
-	var on_face := {"drawing": face.x, "face": face.y, "polygon": corners, "colour": Color.BLACK}
+	var on_drawing: Dictionary = drawings[face.x]
+	var shape: StuntsShape = on_drawing["shape"]
+	var face_corners := PackedVector3Array()
+	for i: int in shape.prims[face.y].indices:
+		face_corners.append(on_drawing["transform"] * (Vector3(shape.verts[i].x, shape.verts[i].y, -shape.verts[i].z) * ShapeMesh.SCALE))
+	var on_face := {"drawing": face.x, "face": face.y, "polygon": face_corners, "colour": Color.BLACK}
 	var on_ground := {"drawing": TrackDecals.GROUND, "polygon": corners, "colour": Color.BLACK}
 	_warnings.take()
 	var got := [views.add_track_decals(frame, "api_test.d", [on_face, on_ground]), scenery.decals.has("api_test.d"),
