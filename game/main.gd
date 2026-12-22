@@ -89,7 +89,20 @@ func _stunts_dir(flags: Dictionary, scripted: bool) -> String:
 	return dir
 
 
+## Godot's vsync on Wayland waits for the desktop before each frame, which
+## slows weak GPUs; the cap is the fastest screen's rate, as it hides which.
+func _pace_wayland() -> void:
+	if DisplayServer.get_name() != "Wayland" or DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_ENABLED:
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if Engine.max_fps > 0:
+		return
+	for screen in DisplayServer.get_screen_count():
+		Engine.max_fps = maxi(Engine.max_fps, roundi(DisplayServer.screen_get_refresh_rate(screen)))
+
+
 func _ready() -> void:
+	_pace_wayland()
 	var flags := LaunchFlags.read()
 	for name in ["input-script", "remote-input"]:
 		if Debug.ENABLED and flags.has(name):
