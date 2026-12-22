@@ -2,17 +2,15 @@
 
 [![Modern Stunts](website/shots/banner.png)](https://modernstunts.com/)
 
-**In glorious HD. Make it yours. Bring a friend.**
-
-Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broderbund, ported to Godot 4.7 from the original's machine code. Races and replays play out exactly as in DOS. Watch the trailer at [modernstunts.com](https://modernstunts.com/).
+Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broderbund, ported to Godot 4.7 from the original's machine code. Races and replays match the DOS game on every tick. Watch the trailer at [modernstunts.com](https://modernstunts.com/).
 
 ## New in Stunts
 
-- **HD pictures.** The game draws at your window's resolution, with sharper menus, portraits and horizons.
-- **Split screen.** Two players race side by side on one screen, a first for Stunts.
+- **HD pictures.** The game draws at your window's resolution. The menus, portraits and horizons have sharper pictures.
+- **Split screen.** Two players race side by side on one screen.
 - **Plugins.** A plugin can change the physics, cameras, sound, menus and track pieces. Fifteen ship with the game.
-- **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, with rumble.
-- **Analog driving.** The stick steers, and the triggers press the throttle and brake part of the way.
+- **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, and they rumble.
+- **Analog driving.** The stick steers, and the triggers press the accelerator and brake part of the way.
 - **Your own music.** Your MP3 and Ogg files replace the menu songs and play as a radio in races.
 - **More cars.** Custom cars in 3SH or H3D format go in the car menu after the original's 32 cars. A custom car's own needle colour shows on its dashboard.
 
@@ -42,7 +40,7 @@ The game comes with these folders beside it:
 | `music/radio` | Songs for the radio in races |
 | `plugins` | Plugins you add |
 
-Modern Stunts ships none of the original's files. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
+Modern Stunts ships none of the original's files. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. You can switch between them in the **Options** menu.
 
 Settings and logs go in the user folder:
 
@@ -97,7 +95,7 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Wide dashboard | Fills the sides of a wide window beside the cockpit dashboard. |
 | Minimap | Draws a small map of the track in a corner of the race. |
 | Boost | Every stunt fills a meter, and the boost key spends it. |
-| Analog controls | The stick steers, and the triggers press the pedals part of the way. |
+| Analog controls | The stick steers, and the triggers press the accelerator and brake part of the way. |
 | Split screen | A friend races as **Player 2**, which you pick on the opponent menu. Player 2 drives with the keys above or a second controller. |
 | Quiet intro | Silences the stuck high note in the MT-32 title song. |
 | Jukebox | Plays its own menu songs and a radio in races. Your songs in `music` replace them. |
@@ -105,14 +103,14 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Chase cameras | Replaces the tracking and chase cameras with two that trail behind the car. |
 | Shadows | Casts shadows from a fixed sun onto the track, the cars and the grass. Shadows on lakes lie under the water and look bent. |
 | Baked shadows | Casts the same shadows on handheld GPUs. The first race on a track takes a few seconds longer. |
-| Textures | Adds light and dark flecks to the asphalt, crumbs to the dirt, blades to the grass, and waves to the lakes. Ice gets grit, or cracks where it is over water. They fade out with distance. Lines mark the road's sides beside grass and water, and on banks and ramps. The sky shades from pale at the horizon to deep blue overhead. |
+| Textures | Adds light and dark flecks to the asphalt, crumbs to the dirt, blades to the grass, and waves to the lakes. Ice gets grit, or cracks where it is over water. These textures fade out with distance. Lines mark the road's sides beside grass and water, and on banks and ramps. The sky shades from pale at the horizon to deep blue overhead. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |
 | Reverse | Hold brake when stopped to shift into reverse and drive backwards. Accelerate shifts back into 1st. |
 | Rewind | Hold the rewind key to run the race backwards. Let go to drive on from there. The run can still set a high score. Two-player races have no rewind. Ported from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/). |
 
 ## Accuracy
 
-Modern Stunts ports the original's routines one by one from its machine code. A check plays 6907 replays that [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) collected. On every tick, it compares the game's state with the original's, from [restunts4d-oracles](https://github.com/CommonLoon102/restunts4d-oracles) by CommonLoon102. A second check runs the same track editor edits in both games, the original under DOSBox, and compares the screens pixel for pixel.
+Modern Stunts ports each of the original's routines from its machine code. A check plays 6907 replays that [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) collected. On every tick, it compares the game's state with the original's. The original's states come from [restunts4d-oracles](https://github.com/CommonLoon102/restunts4d-oracles) by CommonLoon102. A second check makes the same edits in both games' track editors and compares every pixel of the screens. The original runs under DOSBox.
 
 ## Working on the game
 
@@ -120,7 +118,7 @@ Modern Stunts ports the original's routines one by one from its machine code. A 
 
 ## Credits
 
-The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. So does the method that draws the horizon at any tilt. Its pictures are in `game/assets/updated_graphics/`.
+The sharper menu backgrounds, opponent portraits, and horizons come from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/) by CommonLoon102. The pictures are in `game/assets/updated_graphics/`. The method that draws the horizon at any tilt also comes from Chocolate Stunts.
 
 The menu songs are the [PlayStunts](https://playstunts.com/) project's Suno arrangements of the original game's music. PlayStunts gives no license for them.
 
