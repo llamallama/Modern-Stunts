@@ -719,8 +719,8 @@ codes 1 to 55 come back changed, and codes 0 and 56 to 255 come back exact. Stor
 
 ## The track's surface
 
-A track surface is GLSL that sets the colour of each pixel on the track's faces. It runs after the
-shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt,
+A track surface is GLSL that sets the colour of each pixel on the track's solid faces. The see-through
+faces, such as a pipe's walls, keep their plain colour. A track surface runs after the shading stage. `game/plugins/textures/` uses a track surface to draw flecks on asphalt,
 crumbs on dirt, grit or cracks on ice, blades on grass, and waves on water.
 
 ```gdscript
@@ -820,21 +820,22 @@ Each decal is a Dictionary:
 | `polygon` | A PackedVector3Array of at least three corners on the face, in the scene. The game moves each corner onto the face as it draws the face, so a marking's decal lies on the marking |
 | `colour` | A Color. A dithered face keeps its dither pattern |
 
-The game draws a polygon as a fan from its first corner, so give convex polygons. A concave one
-comes out wrong.
+Give convex polygons. The game draws a decal on the ground as a fan from its first corner, so a
+concave one comes out wrong there.
 
 The ground's decals show only where no drawing covers the ground, and below the horizon. Use them
 for what lies on the grass beyond the track's own drawings.
 
 | Call | Refused for |
 |---|---|
-| `views.add_track_decals(frame, decal_id, decals)` | A frame that is not a race view's, an empty id, an id that any plugin already has in that view, and a decal that has the wrong keys, fewer than three corners, a drawing that is not there or is animated (its `animated` is true), or a face that the game does not draw |
+| `views.add_track_decals(frame, decal_id, decals)` | A frame that is not a race view's, an empty id, an id that any plugin already has in that view, and a decal that has the wrong keys, fewer than three corners, a drawing that is not there, a face that the game does not draw, or a face of an animated drawing that some of its paints (`TrackScenery.ANIMATED_PAINT`) draw differently |
 | `views.remove_track_decals(frame, decal_id)` | A set that this plugin did not add in that view |
 | `views.set_track_decals_shown(frame, decal_id, shown)` | A set that this plugin did not add in that view |
 
-A refused `add_track_decals` adds none of the set's decals. A set is drawn in up to three draw
-calls: one for plain faces, one for dithered faces, and one for the ground. Add many decals in one
-set rather than many sets.
+A refused `add_track_decals` adds none of the set's decals. The game splits a set into squares of
+10 by 10 tiles (`TrackDecals.BLOCK`) and skips the squares out of view. Each square in view takes up
+to three draw calls: one for plain faces, one for dithered faces, and one for the ground. Add many
+decals in one set rather than many sets.
 
 Decals are on layer 1, so depth cameras leave them out, and they cast no shadow.
 

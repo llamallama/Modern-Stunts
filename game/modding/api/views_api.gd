@@ -264,9 +264,9 @@ func set_shading(stage: Dictionary) -> bool:
 	return _views().set_shading(stage, _id())
 
 
-## GLSL that colours the track's faces (views.md), and the sky's ground with
-## `ground`, and the sky's colour through `sky`; {} lets go. False for a bad
-## surface, or while another has it.
+## GLSL that colours the track's solid faces (views.md), and the sky's ground
+## with `ground`, and the sky's colour through `sky`; {} lets go. False for a
+## bad surface, or while another has it.
 func set_track_surface(surface: Dictionary) -> bool:
 	if _off("set_track_surface") or _held_by_other("set_track_surface", _views().track_surface, "the track surface"):
 		return false
@@ -366,10 +366,10 @@ static func _decal_problem(decal: Variant, drawings: Array, meshes: TrackMesh, f
 	if faces.has(key):
 		return ""
 	var drawing: Dictionary = drawings[index]
-	if drawing["animated"]:
-		return "is on an animated drawing"
 	if not meshes.draws_face(drawing["shape_name"], drawing["paint"], key.y):
 		return "names no drawn face of its drawing"
+	if drawing["animated"] and not meshes.draws_face_alike(drawing["shape_name"], TrackScenery.ANIMATED_PAINT, key.y):
+		return "is on a face that changes as its drawing animates"
 	faces[key] = true
 	return ""
 

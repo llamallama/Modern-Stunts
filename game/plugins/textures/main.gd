@@ -6,21 +6,32 @@ extends StuntsPlugin
 ## The options, one for each texture, and the sky's.
 const TEXTURES := ["road", "dirt", "ice", "grass", "water"]
 const SKY := "sky"
+## The option of the lines along the roads, and their decal set's id.
+const LINES := "lines"
 
 var _surface: GDScript
-## The texture's layers, empty until the surface step can draw.
-var _layers: Array[Image] = []
+## How each texture draws (surface.gd's looks), empty until the step can draw.
+var _looks := {}
 var _warned := false
 ## Per seat, the pixel angle its shader global holds.
 var _angles := {}
 ## The track_drawings that the lake globals were set from.
 var _drawings := []
+var _lines_script: GDScript
+## The track's lines (road_lines.gd), and the track_drawings they are for.
+var _lines: RefCounted
+var _lined := []
+## Per seat, the plugin root of the view whose lines are up to date, and
+## whether that view has them.
+var _line_roots := {}
+var _has_lines := {}
 
 
 func _plugin_loaded() -> void:
 	_surface = files.load_script("surface.gd")
-	if _surface == null:
-		fail("its surface script did not load")
+	_lines_script = files.load_script("road_lines.gd")
+	if _surface == null or _lines_script == null:
+		fail("a script did not load")
 		return
 	var pictures := {}
 	for layer: int in _surface.PICTURES:
@@ -32,7 +43,7 @@ func _plugin_loaded() -> void:
 	if not _add_globals(layers):
 		log_warning("a shader global was refused: no textures")
 		return
-	_layers = layers
+	_looks = _surface.looks(layers)
 	_take_surface()
 
 
@@ -42,14 +53,14 @@ func _setting_changed(_key: String, _value: Variant) -> void:
 
 ## Draws the textures that are on, and lets the track go with none.
 func _take_surface() -> void:
-	if _layers.is_empty():
+	if _looks.is_empty():
 		return
 	var on := {}
 	for key: String in TEXTURES:
 		on[key] = settings.value(key)
 	var surface := {}
 	if on.values().has(true) or settings.value(SKY):
-		surface = {"code": _surface.code(_layers, on), "ground": on["grass"]}
+		surface = {"code": _surface.code(_looks, on), "ground": on["grass"]}
 		if settings.value(SKY):
 			surface["sky"] = _surface.sky_code()
 	if not views.set_track_surface(surface):
@@ -81,14 +92,36 @@ func _add_globals(layers: Array[Image]) -> bool:
 
 func _race_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
+	_match_lines(frame)
 	_set_lakes(frame["track_drawings"])
-	if not _layers.is_empty():
+	if not _looks.is_empty():
 		views.set_shader_global(_surface.WATER_SHIFT, _surface.water_shift(frame["time"]))
 		views.set_shader_global(_surface.WATER_PHASE, _surface.water_phase(frame["time"]))
 
 
 func _seat_frame(frame: Dictionary) -> void:
 	_set_pixel(frame)
+	_match_lines(frame)
+
+
+## Adds or takes out the roads' lines on the view of `frame`, as their option
+## says, made first for a new track.
+func _match_lines(frame: Dictionary) -> void:
+	var seat: int = frame["seat"]
+	if frame["root"] != _line_roots.get(seat):
+		_line_roots[seat] = frame["root"]
+		_has_lines[seat] = false
+	var on: bool = settings.value(LINES)
+	if on == _has_lines[seat]:
+		return
+	_has_lines[seat] = on
+	if not on:
+		views.remove_track_decals(frame, LINES)
+		return
+	if _lines == null or not is_same(frame["track_drawings"], _lined):
+		_lined = frame["track_drawings"]
+		_lines = _lines_script.new(_lined, frame["palette"])
+	views.add_track_decals(frame, LINES, _lines.decals)
 
 
 ## The view's pixel angle, from the camera and the viewport that draw it.
@@ -107,7 +140,7 @@ func _set_pixel(frame: Dictionary) -> void:
 
 ## Tells the shader where a new track's lakes are.
 func _set_lakes(drawings: Array) -> void:
-	if _layers.is_empty() or is_same(drawings, _drawings):
+	if _looks.is_empty() or is_same(drawings, _drawings):
 		return
 	_drawings = drawings
 	var tiles: Array[Vector4i] = _surface.lake_tiles(drawings)

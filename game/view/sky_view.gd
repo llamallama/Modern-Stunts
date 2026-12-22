@@ -55,11 +55,10 @@ vec3 screen_ray(vec2 px) {
 }
 """
 
-## The ground's colour at the point on height 0 a pixel shows, through SHADE.
+## The ground's colour at the point on height 0 along `ray`, through SHADE.
 const GROUND_CODE := RAY_CODE + """
 uniform vec3 ground_eye;
-vec3 ground_colour(vec2 px, vec3 colour) {
-	vec3 ray = screen_ray(px);
+vec3 ground_colour(vec3 ray, vec3 colour) {
 	if (ray.y >= 0.0)
 		return colour;
 	vec3 eye = ray * (-ground_eye.y / ray.y);
@@ -89,17 +88,24 @@ const GROUND_QUAD_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 grd_col;
+varying vec3 ground_view;
 %s
 void vertex() {
-	// depth 0 is the Compatibility renderer's far plane and cleared value, so
-	// its greater-or-equal test passes the quad only where nothing was drawn
-	POSITION = vec4(VERTEX.xy, -1.0, 1.0);
+	// the quad hangs from the horizon line, `up` its upward way on the screen,
+	// and reaches past the view's other edges, so no sky pixel runs this
+	vec2 rise = vec2(t_above_x / col_px, -t_ny / row_px);
+	vec2 up = normalize(rise);
+	vec2 middle = view_size * 0.5;
+	float reach = length(view_size);
+	float line = clamp(-horizon_above(horizon_offset(middle)) / length(rise), -reach, reach);
+	vec2 px = middle + up * (line + (VERTEX.y - 1.0) * reach) + vec2(-up.y, up.x) * VERTEX.x * reach;
+	ground_view = screen_ray(px);
+	// the Compatibility renderer's y runs down the screen, as px's does, and
+	// depth 0 is its far plane, which passes only where nothing was drawn
+	POSITION = vec4(px / view_size * 2.0 - 1.0, -1.0, 1.0);
 }
 void fragment() {
-	vec2 px = FRAGCOORD.xy;
-	if (horizon_above(horizon_offset(px)) > 0.0)
-		discard;
-	ALBEDO = ground_colour(px, grd_col.rgb);
+	ALBEDO = ground_colour(ground_view, grd_col.rgb);
 }
 """
 

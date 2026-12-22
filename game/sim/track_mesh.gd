@@ -157,7 +157,7 @@ func _init(data: StuntsData) -> void:
 	_data = data
 	var stretch: String = ShapeMesh.H_STRETCH
 	_materials.keep(_material, face_code(false, FACE_CULLING))
-	_materials.keep(_hatch_material, face_code(true, FACE_CULLING))
+	_materials.keep(_hatch_material, face_code(true, FACE_CULLING), DrawingShading.Kind.HATCHED)
 	_hatch_material.set_shader_parameter("hatch_masks", PackedInt32Array(MaterialColors.PATTERN_MASK))
 	_materials.keep(_line_material, LINE_SHADER_CODE.replace("LINE_PUSH", str(LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch], DrawingShading.Kind.LINES)
 
@@ -185,8 +185,8 @@ static func part_of(shape_name: String) -> Part:
 	return Part.SIGN if shape_name in SIGN_SHAPES else Part.ELEMENT
 
 
-## Every face material through `surface` (ViewRegistry.track_surface) for
-## the view of `seat`; {} for none.
+## Every solid face's material through `surface` (ViewRegistry.track_surface)
+## for the view of `seat`; {} for none.
 func set_surface(surface: Dictionary, seat: int) -> void:
 	_materials.set_surface(surface, seat)
 
@@ -241,19 +241,40 @@ func draws_face(shape_name: String, paint: int, prim_index: int) -> bool:
 	return prim_index >= 0 and prim_index < faces.size() and faces[prim_index] != null
 
 
+## Whether each of `paints` draws prim `prim_index` of the shape alike.
+func draws_face_alike(shape_name: String, paints: Array, prim_index: int) -> bool:
+	var face: Variant = _faces_of(shape_name, paints[0])[prim_index]
+	return paints.all(func(paint: int) -> bool: return _faces_of(shape_name, paint)[prim_index] == face)
+
+
 ## Prim `prim_index` as drawn, for a decal on it, in the drawing's space:
-## its normal, its triangles (_add_face), a layer above, its attributes.
+## its normal, its flat parts (_add_face), a layer above, its attributes.
 func decal_face(shape_name: String, paint: int, prim_index: int) -> Dictionary:
 	var face: Dictionary = _faces_of(shape_name, paint)[prim_index]
 	var drawn := PackedVector3Array()
 	for corner: Vector3 in face.corners:
 		drawn.append(_to_godot(corner))
-	var triangles := PackedVector3Array()
-	for i in triangulate(face.corners):
-		triangles.append(drawn[i])
-	return {"normal": Coplanar.poly_normal(drawn), "triangles": triangles, "dithered": face.dithered,
+	return {"normal": Coplanar.poly_normal(drawn), "parts": _flat_parts(drawn, triangulate(face.corners)), "dithered": face.dithered,
 		"alpha": face.color.a, "uv": Vector2(face.layer + DECAL_LAYER, face.uv_y),
 		"uv2": face.uv2, "c0": face.c0, "c1": face.c1, "c2": face.c2, "c3": face.c3}
+
+
+## The polygons that `triangles` of `corners` make up, where each triangle of a
+## fan joins the one before it when they lie on one plane.
+static func _flat_parts(corners: PackedVector3Array, triangles: PackedInt32Array) -> Array[PackedVector3Array]:
+	var parts: Array[PackedVector3Array] = []
+	var first := -1
+	var last := -1
+	for i in range(0, triangles.size(), 3):
+		var next := corners[triangles[i + 2]]
+		if triangles[i] == first and triangles[i + 1] == last \
+				and Plane(parts[-1][0], parts[-1][1], parts[-1][2]).has_point(next):
+			parts[-1].append(next)
+		else:
+			parts.append(PackedVector3Array([corners[triangles[i]], corners[triangles[i + 1]], next]))
+		first = triangles[i]
+		last = triangles[i + 2]
+	return parts
 
 
 func _faces_of(shape_name: String, paint: int) -> Array:
@@ -551,12 +572,24 @@ static func empty_arrays() -> Dictionary:
 	return {"verts": PackedVector3Array(), "colors": PackedColorArray(), "uvs": PackedVector2Array(), "uv2s": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "c2": PackedFloat32Array(), "c3": PackedFloat32Array()}
 
 
+## Each triangle's normal at its three corners, on either side of its plane.
+static func _normals(verts: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(verts.size())
+	for i in range(0, verts.size(), 3):
+		var normal := (verts[i + 1] - verts[i]).cross(verts[i + 2] - verts[i]).normalized()
+		for corner in 3:
+			out[i + corner] = normal
+	return out
+
+
 static func add_surface(mesh: ArrayMesh, data: Dictionary, material: Material) -> void:
 	if data.verts.is_empty():
 		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.verts
+	arrays[Mesh.ARRAY_NORMAL] = _normals(data.verts)
 	arrays[Mesh.ARRAY_COLOR] = data.colors
 	arrays[Mesh.ARRAY_TEX_UV] = data.uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = data.uv2s

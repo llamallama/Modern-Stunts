@@ -1071,7 +1071,7 @@ func _check_shading_markers() -> void:
 	var shape_line: String = ShapeMesh.LINE_SHADER_CODE.replace("LINE_BIAS", bias) % [stretch, stretch, stretch]
 	var templates := {
 		"track faces": [TrackMesh.SHADER_CODE % ["", track_push, track_bias, stretch, ""], DrawingShading.Kind.FACES],
-		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.FACES],
+		"track hatch": [TrackMesh.SHADER_CODE % [TrackMesh.HATCH_UNIFORM, track_push, track_bias, stretch, TrackMesh.HATCH_CODE], DrawingShading.Kind.HATCHED],
 		"track lines": [track_line, DrawingShading.Kind.LINES],
 		"shape faces": [ShapeMesh.SHADER_CODE % [push, bias, stretch, ""], DrawingShading.Kind.SHAPES],
 		"shape decals": [ShapeMesh.decal_shader_code(), DrawingShading.Kind.DECALS],
@@ -1123,7 +1123,8 @@ func _check_material_compose() -> void:
 ## neither; only faces take a surface, and a depth camera never runs it.
 func _check_surface_compose() -> void:
 	var stretch: String = ShapeMesh.H_STRETCH
-	var faces := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
+	var faces := TrackMesh.face_code(false, TrackMesh.FACE_CULLING)
+	var hatched := TrackMesh.face_code(true, TrackMesh.FACE_CULLING)
 	var lines: String = TrackMesh.LINE_SHADER_CODE.replace("LINE_PUSH", str(TrackMesh.LAYER_DEPTH_PUSH)).replace("LINE_BIAS", str(TrackMesh.LAYER_DEPTH_BIAS)) % [stretch, stretch, stretch]
 	var stage := {"code": "//STAGE_CODE\nvec3 stage_shade(vec3 c, vec3 w, vec3 f) { return c; }\nvec3 stage_depth(vec3 w) { return w; }"}
 	var surface := {"code": "//SURFACE_CODE\nvec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}
@@ -1138,7 +1139,9 @@ func _check_surface_compose() -> void:
 		stage_only.count("surface_shade") == 0 and stage_only.count("= stage_depth(") == 1,
 		surface_only.count("= surface_shade(") == 1 and surface_only.count("= stage_") == 0 and surface_only.count("vec3 facing") == 1,
 		surface_only.count("#define STAGE_SEAT 2") == 1 and surface_only.count("= stage_depth") == 0,
-		lines_surfaced == lines]
+		lines_surfaced == lines,
+		DrawingShading.compose(hatched, {}, 2, DrawingShading.Kind.HATCHED, surface) == hatched,
+		DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED, surface) == DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED)]
 	_expect(got.all(func(g: bool) -> bool: return g), "surface compose %s" % [got])
 	var shape_script: Script = ShapeMesh
 	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
@@ -1430,6 +1433,8 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	var meshes := TrackMesh.new(data)
 	scenery.setup(Track.load_file(dir.path_join("DEFAULT.TRK")), meshes)
 	scenery.build()
+	var highway_start := scenery.placed.size()
+	scenery._add_object(["gwro", 0, 0, -1, 0], 0, 0, 0.0)
 	var drawings := []
 	var face := Vector2i(-1, -1)
 	for drawing: Dictionary in scenery.drawings():
@@ -1444,7 +1449,12 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	parent.add_child(root)
 	var frame := {"root": root, "track_drawings": drawings}
 	var corners := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
-	var on_face := {"drawing": face.x, "face": face.y, "polygon": corners, "colour": Color.BLACK}
+	var on_drawing: Dictionary = drawings[face.x]
+	var shape: StuntsShape = on_drawing["shape"]
+	var face_corners := PackedVector3Array()
+	for i: int in shape.prims[face.y].indices:
+		face_corners.append(on_drawing["transform"] * (Vector3(shape.verts[i].x, shape.verts[i].y, -shape.verts[i].z) * ShapeMesh.SCALE))
+	var on_face := {"drawing": face.x, "face": face.y, "polygon": face_corners, "colour": Color.BLACK}
 	var on_ground := {"drawing": TrackDecals.GROUND, "polygon": corners, "colour": Color.BLACK}
 	_warnings.take()
 	var got := [views.add_track_decals(frame, "api_test.d", [on_face, on_ground]), scenery.decals.has("api_test.d"),
@@ -1479,6 +1489,16 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 		scenery.decals.has("api_test.e")]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size() - 1,
 		"track decal refusals %s" % [got])
+	var still := []
+	var changing := []
+	for prim in (drawings[highway_start]["shape"] as StuntsShape).prims.size():
+		if meshes.draws_face("gwro", 0, prim):
+			var alike := meshes.draws_face_alike("gwro", TrackScenery.ANIMATED_PAINT, prim)
+			(still if alike else changing).append({"drawing": highway_start, "face": prim, "polygon": corners, "colour": Color.BLACK})
+	got = [still.is_empty(), changing.is_empty(), views.add_track_decals(frame, "api_test.g", still),
+		views.add_track_decals(frame, "api_test.h", changing)]
+	_expect(got == [false, false, true, false] and _warnings.take().size() == 1,
+		"an animated drawing takes track decals on its still faces only %s" % [got])
 	await _off(info)
 	_warnings.take()
 	got = [scenery.decals.has("api_test.d"), views.add_track_decals(frame, "api_test.f", [on_face])]
