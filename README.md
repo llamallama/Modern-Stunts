@@ -106,7 +106,7 @@ Analog controls, Boost, Respawn, Reverse and Split screen change the race. They 
 | Textures | Adds light and dark flecks to the asphalt, crumbs to the dirt, blades to the grass, and waves to the lakes. Ice gets grit, or cracks where it is over water. These textures fade out with distance. Lines mark the road's sides beside grass and water, and on banks and ramps. The sky shades from pale at the horizon to deep blue overhead. |
 | Respawn | The respawn key puts your car back on the last road tile you reached. Three seconds after a crash, the car goes back on the road. |
 | Reverse | Hold brake when stopped to shift into reverse and drive backwards. Accelerate shifts back into 1st. |
-| Rewind | Hold the rewind key to run the race backwards. Let go to drive on from there. The run can still set a high score. Two-player races have no rewind. Ported from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/). |
+| Rewind | Hold the rewind key to rewind the race. Let go to drive on from there. The run can still set a high score. Two-player races have no rewind. Ported from [Chocolate Stunts](https://commonloon102.github.io/restunts-bb11/). |
 
 ## Accuracy
 
