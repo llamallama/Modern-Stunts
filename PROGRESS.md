@@ -102,7 +102,7 @@ One short line per feature (at most about 150 characters): what it does, not how
   - Textures plugin: flecks on asphalt, crumbs on dirt, grit or cracks on ice, blades on grass, waves on lakes, lines on roads, a sky gradient
   - Respawn plugin: a button puts a lost car back on its last road tile; crashed cars respawn
   - Reverse plugin: holding brake when stopped shifts into reverse and drives the car backwards
-  - Rewind plugin: holding a button rewinds the race; letting go drives on from there
+  - Rewind plugin: holding a button goes back in the race, to try again from there
   - Chase cameras plugin: near and medium trailing cameras replace the tracking and chase cameras
   - Plugin guide with reference pages generated from the code, and small example plugins
 - Releases
