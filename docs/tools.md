@@ -45,13 +45,13 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | `linux-arm64` | `game/bin/libstunts_native.linux.arm64.so`, built with Zig for glibc 2.28, which Godot's own Linux templates need |
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
 | `macos` | `game/bin/libstunts_native.macos.arm64.dylib`, built with Zig for macOS 26 or later |
-| `macos`, with `RELEASE=1` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
+| `macos`, with `RELEASE=1` | `game/bin/libstunts_native.macos.universal.dylib`, for macOS 26 or later. Zig builds an arm64 library and an x86_64 library, and `llvm-lipo` joins them. |
 
 The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, the unpacker for packed game files, and `NativeBitmap`'s rectangle copies for menu and dashboard pictures.
 
 The first run fetches three libraries into `native/third_party/`: godot-cpp 4.4, ymfm, and Munt (libmt32emu 2.7.3). It also writes Munt's `config.h`. Every run rebuilds the compiler image when `native/Containerfile` has changed.
 
-Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build needs no Xcode SDK. godot-cpp builds for macOS only through osxcross, so `native/scons_tools/macos.py` replaces its macOS tool through godot-cpp's `custom_tools` option. The library uses no Apple framework. `native/scons_tools/linux.py` builds arm64 with Zig the same way and leaves x86_64 to godot-cpp's Linux tool.
+Zig's Clang comes with macOS headers and a libSystem stub, so the macOS build needs no Xcode SDK. godot-cpp's own macOS tool needs osxcross. `native/scons_tools/macos.py` replaces that tool through godot-cpp's `custom_tools` option. The library uses no Apple framework. `native/scons_tools/linux.py` builds arm64 with Zig the same way and leaves x86_64 to godot-cpp's Linux tool.
 
 ## Parallel jobs
 
@@ -418,7 +418,7 @@ The script launches the game from the project root. Relative paths in the flags,
 
 This script runs the original in the DOSBox Staging Flatpak with `tools/dosbox/stunts.conf`. It passes its arguments on to DOSBox.
 
-Among its settings, that configuration file does these things:
+`stunts.conf` does these things, among others:
 
 - It mounts `~/Games/Modern Stunts` as `C:`.
 - It sets 10000 cycles.
