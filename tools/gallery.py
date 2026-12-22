@@ -61,7 +61,7 @@ def run(name, args):
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "w") as f:
         try:
-            done = subprocess.run([EXE, "--audio-driver", "Dummy", "--"] + args, cwd=ROOT, env=GAME_ENV,
+            done = subprocess.run([EXE, "--display-driver", "x11", "--audio-driver", "Dummy", "--"] + args, cwd=ROOT, env=GAME_ENV,
                                   stdout=f, stderr=subprocess.STDOUT, timeout=GAME_TIMEOUT)
         except subprocess.TimeoutExpired:
             sys.exit(f"the game ran past {GAME_TIMEOUT} s, log in {log}")
