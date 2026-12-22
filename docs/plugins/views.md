@@ -584,7 +584,7 @@ on to the panel's target in the ticks after the jump.
 ## Shading the race's drawings
 
 A shading stage is GLSL that the game puts into every drawing shader of the race: the track, the
-cars, the crash pieces, and the start truck. The stage sets the colour of each pixel. It also sets
+track's decals, the cars, the crash pieces, and the start truck. The stage sets the colour of each pixel. It also sets
 what the drawings write for a depth camera. `game/plugins/shadows/` uses a stage to draw sun
 shadows.
 
@@ -620,7 +620,7 @@ vec3 stage_shade(vec3 colour, vec3 world, vec3 facing, int material, vec3 eye)
 
 | Argument | Value |
 |---|---|
-| `material` | A track face's material number in the original's files. For the sky's ground it is `MaterialColors.GROUND`, and for every other drawing it is -1 |
+| `material` | A track face's material number in the original's files, which a decal on the face also gets. For the sky's ground and the decals on it, it is `MaterialColors.GROUND`. For every other drawing, it is -1 |
 | `eye` | The vector from the camera to the point |
 
 ### One stage per view
@@ -644,6 +644,7 @@ drawing covers it:
 - `facing` points up.
 - The game draws the ground in the 3D scene, on layer 1.
 - The ground stays behind every drawing, as the original's fill does.
+- The decals on the ground take `stage_shade` as the ground does.
 - The clouds never take the stage.
 
 ### Shader globals

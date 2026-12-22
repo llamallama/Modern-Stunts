@@ -34,7 +34,7 @@ void fragment() {
 	vec3 world = shade_world;
 	vec3 eye = shade_eye;
 	vec3 facing = vec3(0.0, 1.0, 0.0);
-	SURFACE
+	SHADE
 	ALBEDO = colour;
 }
 """
@@ -65,7 +65,7 @@ class Block:
 func _init(parent: Node3D, scenery: TrackScenery) -> void:
 	_parent = parent
 	_scenery_ref = weakref(scenery)
-	_set_ground_surface({}, 0)
+	_set_ground_shading({}, {}, 0)
 	# the opaque drawings draw by priority: these last, after the sky's ground
 	ground_material.render_priority = Material.RENDER_PRIORITY_MAX
 	for dithered in [false, true]:
@@ -80,17 +80,17 @@ func _init(parent: Node3D, scenery: TrackScenery) -> void:
 		_materials.append(material)
 
 
-## The decals on faces take `surface` as their faces do (TrackMesh), and the
-## ground's when it has `ground`, as the ground does (SkyView); {} for none.
-func set_surface(surface: Dictionary, seat: int) -> void:
-	_shading.set_surface(surface, seat)
-	_set_ground_surface(surface if surface.get("ground", false) else {}, seat)
+## The decals take the shading `stage` and `surface` as the faces under them
+## do (TrackMesh), and on the ground as the sky's ground does (SkyView).
+func set_shading(stage: Dictionary, surface: Dictionary, seat: int) -> void:
+	_shading.set_shading(stage, surface, seat)
+	_set_ground_shading(DrawingShading.on_ground(stage), DrawingShading.on_ground(surface), seat)
 
 
-func _set_ground_surface(surface: Dictionary, seat: int) -> void:
+func _set_ground_shading(stage: Dictionary, surface: Dictionary, seat: int) -> void:
 	ground_material.shader = DrawingShading.shader(GROUND_SHADER.replace("STRETCH", ShapeMesh.H_STRETCH) \
-		.replace("SURFACE", "" if surface.is_empty() else SkyView.GROUND_SURFACE) \
-		.replace("DECLARE", SkyView.HORIZON_CODE + DrawingShading.declare({}, seat, surface)))
+		.replace("SHADE", SkyView.ground_shade(stage, surface)) \
+		.replace("DECLARE", SkyView.HORIZON_CODE + DrawingShading.declare(stage, seat, surface)))
 
 
 ## The renderer that draws the faces the decals lie on.

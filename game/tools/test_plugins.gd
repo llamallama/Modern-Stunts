@@ -1171,15 +1171,15 @@ func _check_surface_compose() -> void:
 	var shape_script: Script = ShapeMesh
 	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
 	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.SHAPES, {}) == shapes
-			and shape_script.get_script_method_list().all(func(m: Dictionary) -> bool: return m.name != "set_surface"),
+			and shape_script.get_script_method_list().all(func(m: Dictionary) -> bool: return m.name != "set_shading" or m.args.size() == 2),
 		"surface compose: a ShapeMesh takes no surface")
 	var materials := DrawingShading.Materials.new()
 	var material := ShaderMaterial.new()
 	materials.keep(material, faces)
 	var before := material.shader
-	materials.set_surface(surface, 0)
+	materials.set_shading({}, surface, 0)
 	var surfaced := material.shader != before and material.shader.code.contains("= surface_shade(")
-	materials.set_surface({}, 0)
+	materials.set_shading({}, {}, 0)
 	_expect(surfaced and material.shader == before, "surface: set and let go recompile the materials")
 
 
@@ -1490,11 +1490,29 @@ func _check_decals(info: PluginInfo, other_info: PluginInfo) -> void:
 	var plain: MeshInstance3D = scenery.decals._sets["api_test.d"]["nodes"][0]
 	var surfaced := func() -> bool: return (plain.material_override as ShaderMaterial).shader.code.contains("= surface_shade(")
 	got = [surfaced.call()]
-	scenery.decals.set_surface({"code": "vec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}, 0)
+	scenery.decals.set_shading({}, {"code": "vec3 surface_shade(vec3 c, int m, int p, vec3 w, vec3 f, vec3 e) { return c; }"}, 0)
 	got.append(surfaced.call())
-	scenery.decals.set_surface({}, 0)
+	scenery.decals.set_shading({}, {}, 0)
 	got.append(surfaced.call())
 	_expect(got == [false, true, false], "track decals take the track surface and let go %s" % [got])
+	var stage_calls := func() -> Array:
+		return [plain.material_override, scenery.decals.ground_material].map(func(material: ShaderMaterial) -> String:
+			var code := material.shader.code
+			return code.get_slice("= stage_shade(", 1).get_slice(";", 0) if code.contains("= stage_shade(") else "")
+	var face_call := "ALBEDO, shade_world, facing"
+	var ground_call := "colour, world, facing"
+	var ground_number := ", %d, eye)" % MaterialColors.GROUND
+	var stage_code := "vec3 stage_shade(vec3 c, vec3 w, vec3 f%s) { return c; }\nvec3 stage_depth(vec3 w) { return w; }"
+	var plain_code := stage_code % ""
+	for case: Array in [
+			[{}, ["", ""]],
+			[{"code": plain_code}, [face_call + ")", ""]],
+			[{"code": plain_code, "ground": true}, [face_call + ")", ground_call + ")"]],
+			[{"code": stage_code % ", int m, vec3 e", "ground": true, "material": true}, [face_call + ", shade_material, shade_eye)", ground_call + ground_number]],
+			[{}, ["", ""]]]:
+		scenery.decals.set_shading(case[0], {}, 0)
+		got = stage_calls.call()
+		_expect(got == case[1], "track decals take the shading stage %s: %s" % [case[0], got])
 	got = ["road", "goup", "cfen", "sigl"].map(TrackMesh.part_of)
 	_expect(got == [TrackMesh.Part.ELEMENT, TrackMesh.Part.TERRAIN, TrackMesh.Part.FENCE, TrackMesh.Part.SIGN],
 		"each shape's part of the track %s" % [got])

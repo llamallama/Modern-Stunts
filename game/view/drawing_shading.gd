@@ -100,6 +100,11 @@ static func _is_on_track(kind: Kind) -> bool:
 	return kind == Kind.FACES or kind == Kind.HATCHED
 
 
+## The stage or surface `step` where it shades the ground, else {}.
+static func on_ground(step: Dictionary) -> Dictionary:
+	return step if step.get("ground", false) else {}
+
+
 ## The code for the view of `seat`: the stage's, then the surface's.
 static func declare(stage: Dictionary, seat: int, surface := {}) -> String:
 	var code := "#define STAGE_SEAT %d\n%s" % [seat, str(stage.get("code", ""))]
@@ -145,19 +150,11 @@ class Materials:
 	func code_of(base: Material) -> String:
 		return _templates[base][0] if _templates.has(base) else ""
 
-	## Every material through `stage` (ViewRegistry.shading) for the view of
-	## `seat`; {} for none.
-	func set_shading(stage: Dictionary, seat: int) -> void:
+	## Every material through `stage` (ViewRegistry.shading) and every FACES one
+	## through `surface` (track_surface), for the view of `seat`; {} for none.
+	func set_shading(stage: Dictionary, surface: Dictionary, seat: int) -> void:
 		_stage = stage
-		_recompile(seat)
-
-	## Every FACES material through `surface` (ViewRegistry.track_surface)
-	## for the view of `seat`; {} for none.
-	func set_surface(surface: Dictionary, seat: int) -> void:
 		_surface = surface
-		_recompile(seat)
-
-	func _recompile(seat: int) -> void:
 		_seat = seat
 		for material: ShaderMaterial in _templates:
 			keep(material, _templates[material][0], _templates[material][1])
