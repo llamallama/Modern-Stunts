@@ -232,7 +232,7 @@ func _init(data: StuntsData) -> void:
 ## Gives every drawing material the stage (ViewRegistry.shading) for the
 ## view of `seat`; {} for none.
 func set_shading(stage: Dictionary, seat: int) -> void:
-	_materials.set_shading(stage, seat)
+	_materials.set_shading(stage, {}, seat)
 
 
 ## Not cached: a car's lines follow its moving wheel vertices.

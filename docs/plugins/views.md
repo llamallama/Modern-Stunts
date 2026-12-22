@@ -584,9 +584,9 @@ on to the panel's target in the ticks after the jump.
 ## Shading the race's drawings
 
 A shading stage is GLSL that the game puts into every drawing shader of the race: the track, the
-cars, the crash pieces, and the start truck. The stage sets the colour of each pixel. It also sets
-what the drawings write for a depth camera. `game/plugins/shadows/` uses a stage to draw sun
-shadows.
+track's decals, the cars, the crash pieces, and the start truck. The stage sets the colour of each
+pixel. It also sets what the drawings write for a depth camera. `game/plugins/shadows/` uses a stage
+to draw sun shadows.
 
 ```gdscript
 views.set_shading({"code": code, "ground": true})   # feature "drawing_shading"
@@ -620,7 +620,7 @@ vec3 stage_shade(vec3 colour, vec3 world, vec3 facing, int material, vec3 eye)
 
 | Argument | Value |
 |---|---|
-| `material` | A track face's material number in the original's files. For the sky's ground it is `MaterialColors.GROUND`, and for every other drawing it is -1 |
+| `material` | The material number of a track face in the original's files. A decal gets the number of its face. The sky's ground and the decals on it get `MaterialColors.GROUND`. Every other drawing gets -1 |
 | `eye` | The vector from the camera to the point |
 
 ### One stage per view
@@ -644,6 +644,7 @@ drawing covers it:
 - `facing` points up.
 - The game draws the ground in the 3D scene, on layer 1.
 - The ground stays behind every drawing, as the original's fill does.
+- The decals on the ground take `stage_shade` too.
 - The clouds never take the stage.
 
 ### Shader globals
@@ -821,7 +822,7 @@ Each decal is a Dictionary:
 | `drawing` | The drawing's index in the frame's `track_drawings`, or -1 for the ground |
 | `face` | The index of the polygon in the drawing's `shape.prims`. Not used for the ground |
 | `polygon` | A PackedVector3Array of at least three corners on the face, in the scene. The game moves each corner onto the face as it draws the face, so a marking's decal lies on the marking |
-| `colour` | A Color. A dithered face keeps its dither pattern |
+| `colour` | A Color, before the [shading stage](#shading-the-races-drawings) and the track surface change it. A dithered face keeps its dither pattern |
 
 Give convex polygons. The game draws a decal on the ground as a fan from its first corner, so a
 concave one comes out wrong there.

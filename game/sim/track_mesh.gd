@@ -171,10 +171,10 @@ static func face_code(dithered: bool, culling: Dictionary) -> String:
 	return code
 
 
-## Gives every drawing material the stage (ViewRegistry.shading) for the
-## view of `seat`; {} for none.
-func set_shading(stage: Dictionary, seat: int) -> void:
-	_materials.set_shading(stage, seat)
+## Every drawing material through `stage` (ViewRegistry.shading), the solid
+## faces' through `surface` (track_surface) too, for the view of `seat`.
+func set_shading(stage: Dictionary, surface: Dictionary, seat: int) -> void:
+	_materials.set_shading(stage, surface, seat)
 
 
 static func part_of(shape_name: String) -> Part:
@@ -183,12 +183,6 @@ static func part_of(shape_name: String) -> Part:
 	if shape_name in FENCE_SHAPES:
 		return Part.FENCE
 	return Part.SIGN if shape_name in SIGN_SHAPES else Part.ELEMENT
-
-
-## Every solid face's material through `surface` (ViewRegistry.track_surface)
-## for the view of `seat`; {} for none.
-func set_surface(surface: Dictionary, seat: int) -> void:
-	_materials.set_surface(surface, seat)
 
 
 ## A copy of `base` that never takes the shading stage (the clouds').

@@ -259,6 +259,20 @@ static func _sky_shader(sky: String) -> Shader:
 	return shader
 
 
+## The GLSL that shades `colour` on the ground: `stage`'s, then `surface`'s;
+## {} for one that leaves the ground alone (DrawingShading.on_ground).
+static func ground_shade(stage: Dictionary, surface: Dictionary) -> String:
+	var shade := PackedStringArray()
+	if not stage.is_empty():
+		if stage.get("material", false):
+			shade.append("\tcolour = stage_shade(colour, world, facing, %d, eye);" % MaterialColors.GROUND)
+		else:
+			shade.append("\tcolour = stage_shade(colour, world, facing);")
+	if not surface.is_empty():
+		shade.append("\t" + GROUND_SURFACE)
+	return "\n".join(shade)
+
+
 ## The sky through `surface`'s `sky`, and the ground through `stage`'s code,
 ## then `surface`'s, each when it asks for it (`ground`).
 func set_shading(stage: Dictionary, surface: Dictionary) -> void:
@@ -267,25 +281,17 @@ func set_shading(stage: Dictionary, surface: Dictionary) -> void:
 	var sky: String = surface.get("sky", "")
 	_shaded_sky = not sky.is_empty()
 	_sky_material.shader = _sky_shader(sky)
-	var staged: bool = stage.get("ground", false)
-	var surfaced: bool = surface.get("ground", false)
-	_shaded_ground = staged or surfaced
+	var ground_stage := DrawingShading.on_ground(stage)
+	var ground_surface := DrawingShading.on_ground(surface)
+	_shaded_ground = not (ground_stage.is_empty() and ground_surface.is_empty())
 	if not _shaded_ground:
 		if _ground_quad != null:
 			_ground_quad.visible = false
 		return
 	if _ground_quad == null:
 		_build_ground_quad()
-	var shade := PackedStringArray()
-	if staged:
-		if stage.get("material", false):
-			shade.append("\tcolour = stage_shade(colour, world, facing, %d, eye);" % MaterialColors.GROUND)
-		else:
-			shade.append("\tcolour = stage_shade(colour, world, facing);")
-	if surfaced:
-		shade.append("\t" + GROUND_SURFACE)
-	var declared := DrawingShading.declare(stage if staged else {}, _view.seat, surface if surfaced else {})
-	var code := HORIZON_CODE + declared + GROUND_CODE.replace("SHADE", "\n".join(shade))
+	var declared := DrawingShading.declare(ground_stage, _view.seat, ground_surface)
+	var code := HORIZON_CODE + declared + GROUND_CODE.replace("SHADE", ground_shade(ground_stage, ground_surface))
 	var shader := Shader.new()
 	shader.code = GROUND_QUAD_SHADER % code
 	_ground_material.shader = shader
