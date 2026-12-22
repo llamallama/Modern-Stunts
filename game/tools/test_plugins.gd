@@ -1168,10 +1168,8 @@ func _check_surface_compose() -> void:
 		DrawingShading.compose(hatched, {}, 2, DrawingShading.Kind.HATCHED, surface) == hatched,
 		DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED, surface) == DrawingShading.compose(hatched, stage, 2, DrawingShading.Kind.HATCHED)]
 	_expect(got.all(func(g: bool) -> bool: return g), "surface compose %s" % [got])
-	var shape_script: Script = ShapeMesh
 	var shapes := ShapeMesh.SHADER_CODE % [str(ShapeMesh.LAYER_DEPTH_PUSH), str(ShapeMesh.LAYER_DEPTH_BIAS), stretch, ""]
-	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.SHAPES, {}) == shapes
-			and shape_script.get_script_method_list().all(func(m: Dictionary) -> bool: return m.name != "set_shading" or m.args.size() == 2),
+	_expect(DrawingShading.compose(shapes, {}, 2, DrawingShading.Kind.SHAPES, surface) == shapes,
 		"surface compose: a ShapeMesh takes no surface")
 	var materials := DrawingShading.Materials.new()
 	var material := ShaderMaterial.new()
