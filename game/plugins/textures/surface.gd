@@ -34,6 +34,9 @@ const PICTURES := {Layer.GRIT: "grit.png", Layer.CRACKS: "cracks.png", Layer.GRA
 const NOISE_SEED := 7
 const CELL_TEXELS := 8.0
 const SEAM := 0.02
+## Design choice: the narrowest grey range that a shape's edge blends over
+## close up.
+const MIN_EDGE := 0.02
 ## Design choice: a cell's width in world units, the share of the cells that
 ## are light flecks (as many are dark), and how far they leave the plain grey.
 const FLECK_SIZE := 0.011
@@ -234,7 +237,7 @@ vec3 textures_draw(TexturesLook look, vec3 colour, vec2 place, mat2 place_step, 
 	float width = pixel / look.texel; // of the pixel, in texels
 	if (width >= look.layer_end) return colour;
 	bool shapes = width < look.shapes_end;
-	float edge = max(width * look.slope, 0.02);
+	float edge = max(width * look.slope, {min_edge});
 	vec2 shift = vec2(0.0);
 	float grey = 0.0;
 	vec2 areas = vec2(0.0);
@@ -387,7 +390,7 @@ static func code(made_looks: Dictionary, on: Dictionary) -> String:
 	var turn := Vector2.from_angle(TURN)
 	var lakes := range(LAKE_GLOBALS).map(lake_name)
 	return GLSL.format(made_looks).format({
-		"texture": TEXTURE, "random": RANDOM, "random_size": _real(RANDOM_SIZE), "random_last": RANDOM_SIZE - 1,
+		"min_edge": _real(MIN_EDGE), "texture": TEXTURE, "random": RANDOM, "random_size": _real(RANDOM_SIZE), "random_last": RANDOM_SIZE - 1,
 		"pixel_globals": _pixel_globals(), "size": _real(TEXTURE_SIZE),
 		"lake_globals": "\n".join(lakes.map(func(id: String) -> String: return "global uniform ivec4 %s;" % id)),
 		"lake_names": ", ".join(lakes), "lake_count": LAKE_GLOBALS, "lake_rows": LAKE_ROWS,

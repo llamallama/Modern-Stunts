@@ -35,7 +35,7 @@ const _DEPTH_TEST := "(CAMERA_VISIBLE_LAYERS & %du) == %du"
 ## stage's colour and never for a depth camera.
 static func compose(template: String, stage: Dictionary, seat: int, kind := Kind.FACES, surface := {}) -> String:
 	var staged := not stage.is_empty()
-	var surfaced := not surface.is_empty() and kind == Kind.FACES
+	var surfaced := not str(surface.get("code", "")).is_empty() and kind == Kind.FACES
 	var stage_takes_material: bool = stage.get("material", false)
 	var on_track := _is_on_track(kind)
 	var has_material := on_track and (surfaced or stage_takes_material)

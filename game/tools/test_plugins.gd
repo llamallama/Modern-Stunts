@@ -564,6 +564,7 @@ func _check_input(info: PluginInfo, other_info: PluginInfo) -> void:
 ## views: each kind added once, its refusals, each place let go, and
 ## nothing left after switch-off; a frame comes from a view outside the tree.
 func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
+	_check_seat_drawings()
 	await _host.switch(info, true)
 	await _host.switch(other_info, true)
 	var views := info.plugin.views
@@ -607,6 +608,15 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 	_expect(got == [true, true, 1, true, true, true, true, 1, true, true, true, true, true, true, true, true, true,
 		true, true, true, true, true, true, true, false, true, true, true, "//sky"] and _warnings.take().is_empty(),
 		"views adds each kind %s" % [got])
+	var emitted := [0]
+	var count := func() -> void: emitted[0] += 1
+	reg.shading_changed.connect(count)
+	got = [views.set_track_surface({"sky": "//sky"}), views.set_track_surface({"sky": "//sky"}), emitted[0]]
+	reg.shading_changed.disconnect(count)
+	var faces := TrackMesh.face_code(false, TrackMesh.FACE_CULLING)
+	got.append(DrawingShading.compose(faces, {}, 0, DrawingShading.Kind.FACES, reg.track_surface) == faces)
+	_expect(got == [true, true, 1, true] and _warnings.take().is_empty(),
+		"a sky alone is taken once and leaves the faces plain %s" % [got])
 	got = [views.set_view_entry("no_such_entry", wrap), views.add_camera("", {"place": model}),
 		other.add_camera("api_test.cam", {"place": model}), other.add_camera("api_other.cam", {}),
 		views.add_pass("", material), other.add_pass("api_test.pass", material),
@@ -622,7 +632,8 @@ func _check_views(info: PluginInfo, other_info: PluginInfo) -> void:
 		views.set_shading({"code": 5}), views.set_shading({"code": "//api_test", "material": 1}), other.set_dashboard_place(make),
 		other.set_track_surface({"code": "//other"}), other.set_track_surface({}), views.set_track_surface({"code": 5}),
 		views.set_track_surface({"code": "//api_test", "ground": 1}),
-		views.set_track_surface({"code": "//api_test", "sky": 1})]
+		views.set_track_surface({"code": "//api_test", "sky": 1}), views.set_track_surface({"ground": false}),
+		views.set_track_surface({"sky": "//sky", "ground": true})]
 	_expect(got.all(func(g: bool) -> bool: return not g) and _warnings.take().size() == got.size(),
 		"views refusals %s" % [got])
 	var no_nodes: Array[Node3D] = []
@@ -1117,6 +1128,20 @@ func _check_material_compose() -> void:
 		DrawingShading.compose(faces, plain, 0).contains("stage_shade(ALBEDO, shade_world, facing);")
 			and DrawingShading.compose(faces, plain, 0).count("shade_material") == 0]
 	_expect(got.all(func(g: bool) -> bool: return g), "material compose %s" % [got])
+
+
+## A seat view hands plugins its leader's track_drawings array.
+func _check_seat_drawings() -> void:
+	var lead := TrackView.new()
+	var seated := TrackView.new()
+	seated.leader = lead
+	lead.plugin_views = PluginViews.new(lead, _host, _game.views)
+	seated.plugin_views = PluginViews.new(seated, _host, _game.views)
+	lead.plugin_views._track_drawings.append({})
+	_expect(is_same(seated.plugin_views.track_drawings(), lead.plugin_views.track_drawings()),
+		"a seat view's track_drawings is its leader's array")
+	lead.free()
+	seated.free()
 
 
 ## DrawingShading.compose for a surface and a stage: each alone, both, and

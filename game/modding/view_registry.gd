@@ -414,19 +414,37 @@ func remove_shading(owner: String) -> void:
 
 
 ## The track's surface step (docs/plugins/views.md): `code`, GLSL with
-## surface_shade; `ground` true: the sky's ground too; `sky`: GLSL with
-## sky_shade, which colours the sky.
+## surface_shade, `ground`, and `sky`, GLSL with sky_shade.
 func set_track_surface(surface: Dictionary, owner := "") -> bool:
 	owner = PluginHost.owner_or(owner)
 	if not track_surface.is_empty() and track_surface["owner"] != owner:
 		push_warning("%sthe track surface is %s's already; not taken." % [PluginHost.tag(owner), track_surface["owner"]])
 		return false
-	if not surface.get("code") is String or not surface.get("ground", false) is bool or not surface.get("sky", "") is String:
-		push_warning("%sa track surface needs code (a String), ground (a bool) and sky (a String); not set." % PluginHost.tag(owner))
+	var problem := surface_problem(surface)
+	if not problem.is_empty():
+		push_warning("%s%s; not set." % [PluginHost.tag(owner), problem])
 		return false
-	track_surface = {"code": surface["code"], "ground": surface.get("ground", false), "sky": surface.get("sky", ""), "owner": owner}
+	var taken := {"code": surface.get("code", ""), "ground": surface.get("ground", false), "sky": surface.get("sky", ""), "owner": owner}
+	# the same surface again would only rebuild the sky's shaders
+	if taken == track_surface:
+		return true
+	track_surface = taken
 	shading_changed.emit()
 	return true
+
+
+## What is wrong with `surface` as a track surface, "" when nothing is.
+static func surface_problem(surface: Dictionary) -> String:
+	var code: Variant = surface.get("code", "")
+	var ground: Variant = surface.get("ground", false)
+	var sky: Variant = surface.get("sky", "")
+	if not code is String or not ground is bool or not sky is String:
+		return "a track surface's code and sky are Strings and its ground a bool"
+	if code.is_empty() and sky.is_empty():
+		return "a track surface needs code or sky"
+	if code.is_empty() and ground:
+		return "a track surface with ground needs code"
+	return ""
 
 
 ## Takes `owner`'s surface out of the track at once.

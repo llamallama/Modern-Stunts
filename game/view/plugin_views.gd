@@ -107,7 +107,10 @@ func jumped(from: int, to: int) -> void:
 
 
 ## Read-only copies of TrackScenery.drawings with their shapes, made once.
+## A seat view hands out its leader's, so one race has one array.
 func track_drawings() -> Array:
+	if _view.leader != null:
+		return _view.leader.plugin_views.track_drawings()
 	if _track_drawings.is_empty():
 		for drawing: Dictionary in _view.scenery.drawings():
 			drawing["shape"] = _view.data.shapes.get(drawing["shape_name"])

@@ -264,17 +264,17 @@ func set_shading(stage: Dictionary) -> bool:
 	return _views().set_shading(stage, _id())
 
 
-## GLSL that colours the track's solid faces (views.md), and the sky's ground
-## with `ground`, and the sky's colour through `sky`; {} lets go. False for a
-## bad surface, or while another has it.
+## GLSL over the track's solid faces (`code`, `ground`) and the sky (`sky`), {}
+## lets go. False with neither, `ground` without `code`, a wrong type, or taken.
 func set_track_surface(surface: Dictionary) -> bool:
 	if _off("set_track_surface") or _held_by_other("set_track_surface", _views().track_surface, "the track surface"):
 		return false
 	if surface.is_empty():
 		_views().remove_track_surface(_id())
 		return true
-	if not (surface.get("code") is String) or not (surface.get("ground", false) is bool) or not (surface.get("sky", "") is String):
-		return _refuse("set_track_surface", "a surface needs code (a String), ground (a bool) and sky (a String)")
+	var problem := ViewRegistry.surface_problem(surface)
+	if not problem.is_empty():
+		return _refuse("set_track_surface", problem)
 	return _views().set_track_surface(surface, _id())
 
 
