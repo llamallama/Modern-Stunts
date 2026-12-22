@@ -566,7 +566,7 @@ class Game:
         os.makedirs(self.looks, exist_ok=True)
         self.log = os.path.join(sdir, "game.log")
         self.proc = subprocess.Popen(
-            [GODOT_BUILD, "--audio-driver", "Dummy", "--rendering-driver", "opengl3", "--fixed-fps", "60",
+            [GODOT_BUILD, "--display-driver", "x11", "--audio-driver", "Dummy", "--rendering-driver", "opengl3", "--fixed-fps", "60",
              "--max-fps", "60", "--disable-vsync", "--",
              f"--data-dir={game}", "--window=640x480", f"--input-script={self.cmds}"],
             env=dict(os.environ, DISPLAY=f":{num}"), stdout=open(self.log, "w"), stderr=subprocess.STDOUT)

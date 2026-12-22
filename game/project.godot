@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.7")
 
 [display]
 
+display_server/driver.linuxbsd="wayland"
 window/size/mode=2
 window/size/window_width_override=1920
 window/size/window_height_override=1440

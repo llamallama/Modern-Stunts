@@ -41,7 +41,7 @@ echo quit >> "$CMDS"
 xvfb "$SIZE" || exit 1
 trap 'kill $XPID 2> /dev/null' EXIT
 game() {  # COMMANDS LOG: the game on this display, driven by a command file
-  timeout 300 "$BIN" --audio-driver Dummy --windowed --resolution "$SIZE" --fixed-fps 20 -- \
+  timeout 300 "$BIN" --display-driver x11 --audio-driver Dummy --windowed --resolution "$SIZE" --fixed-fps 20 -- \
     --data-dir="$DATA" --window="$SIZE" --input-script="$1" > "$2" 2>&1
 }
 game "$CMDS" "$OUT/log.txt"
