@@ -59,10 +59,10 @@ func _take_surface() -> void:
 	for key: String in TEXTURES:
 		on[key] = settings.value(key)
 	var surface := {}
-	if on.values().has(true) or settings.value(SKY):
+	if on.values().has(true):
 		surface = {"code": _surface.code(_looks, on), "ground": on["grass"]}
-		if settings.value(SKY):
-			surface["sky"] = _surface.sky_code()
+	if settings.value(SKY):
+		surface["sky"] = _surface.sky_code()
 	if not views.set_track_surface(surface):
 		log_warning("another plugin textures the track: no textures")
 

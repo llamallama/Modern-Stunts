@@ -434,7 +434,7 @@ GLSL spliced into the race's drawings (views.md). {} lets go. False for a bad st
 
 `func set_track_surface(surface: Dictionary) -> bool`
 
-GLSL that colours the track's solid faces (views.md), and the sky's ground with `ground`, and the sky's colour through `sky`; {} lets go. False for a bad surface, or while another has it.
+GLSL over the track's solid faces (`code`, `ground`) and the sky (`sky`), {} lets go. False with neither, `ground` without `code`, a wrong type, or taken.
 
 ## sound (SoundApi)
 
