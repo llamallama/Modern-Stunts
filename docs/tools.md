@@ -35,7 +35,7 @@ Every export runs in `localhost/stunts-godot`, which the script builds from `exp
 
 ### native/build.sh
 
-`native/build.sh [linux|linux-arm64|windows|macos]`
+`[RELEASE=1] native/build.sh [linux|linux-arm64|windows|macos]`
 
 This script builds the native library in a compiler image, `localhost/stunts-native`, made from `native/Containerfile`. The default platform is Linux.
 
@@ -44,7 +44,8 @@ This script builds the native library in a compiler image, `localhost/stunts-nat
 | `linux` | `game/bin/libstunts_native.linux.x86_64.so` |
 | `linux-arm64` | `game/bin/libstunts_native.linux.arm64.so`, built with Zig for glibc 2.28, which Godot's own Linux templates need |
 | `windows` | `game/bin/libstunts_native.windows.x86_64.dll`, built with MinGW |
-| `macos` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
+| `macos` | `game/bin/libstunts_native.macos.arm64.dylib`, built with Zig for macOS 26 or later |
+| `macos`, with `RELEASE=1` | `game/bin/libstunts_native.macos.universal.dylib`, built with Zig for arm64 and x86_64 on macOS 26 or later, then joined with `llvm-lipo` |
 
 The library holds the sound machine, the AdLib chip, the MT-32, the C++ interpreter core, the track probe, the unpacker for packed game files, and `NativeBitmap`'s rectangle copies for menu and dashboard pictures.
 
@@ -419,7 +420,7 @@ This script runs the original in the DOSBox Staging Flatpak with `tools/dosbox/s
 
 Among its settings, that configuration file does these things:
 
-- It mounts `~/Downloads` as `C:`.
+- It mounts `~/Games/Modern Stunts` as `C:`.
 - It sets 10000 cycles.
 - It runs `STUNTS_K.EXE` in `C:\stunts`.
 

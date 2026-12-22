@@ -10,7 +10,7 @@ Modern Stunts is Stunts, the 1990 racing game by Distinctive Software and Broder
 
 - **HD pictures.** The game draws at your window's resolution, with sharper menus, portraits and horizons.
 - **Split screen.** Two players race side by side on one screen, a first for Stunts.
-- **Plugins.** A plugin can change the physics, cameras, sound, menus and track pieces. Twelve ship with the game.
+- **Plugins.** A plugin can change the physics, cameras, sound, menus and track pieces. Fifteen ship with the game.
 - **Controllers.** PlayStation, Xbox, Switch and Steam Deck controllers work without setup, with rumble.
 - **Analog driving.** The stick steers, and the triggers press the throttle and brake part of the way.
 - **Your own music.** Your MP3 and Ogg files replace the menu songs and play as a radio in races.
@@ -42,7 +42,7 @@ The game comes with these folders beside it:
 | `music/radio` | Songs for the radio in races |
 | `plugins` | Plugins you add |
 
-Modern Stunts ships none of the original's files and links to no downloads of them. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
+Modern Stunts ships none of the original's files. Without a Stunts 1.1 folder beside it, the game asks you to pick one and remembers it. The handheld port quits instead. The game refuses files from any other version, such as Stunts 1.0 or 4D Sports Driving. The game plays MT-32 sound when it finds your ROMs, and AdLib sound otherwise. The **Options** menu swaps the two.
 
 Settings and logs go in the user folder:
 
