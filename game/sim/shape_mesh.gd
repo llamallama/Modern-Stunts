@@ -346,18 +346,18 @@ func set_car_line_div(div: Vector2) -> void:
 
 
 ## is_facing_camera per wheel as a bit mask: set when the first cap is nearer.
+## Not projected, as a point level with the camera has no place on screen.
 func wheel_facing(shape: StuntsShape, car: Transform3D, camera: Camera3D) -> int:
 	var mask := 0
 	var wheel := 0
+	var eye := car.affine_inverse() * camera.get_camera_transform().origin / SCALE
 	for prim in shape.prims:
 		if prim.type != StuntsShape.PRIM_WHEEL:
 			continue
-		var points: Array[Vector2] = []
-		for k in 3:
-			points.append(camera.unproject_position(car * to_scene(shape.verts[prim.indices[k]])))
-		var d0 := points[0] - points[1]
-		var d1 := points[2] - points[1]
-		if d1.x * d0.y - d0.x * d1.y > 0.0:
+		var center := flip_z(shape.verts[prim.indices[0]])
+		var a := flip_z(shape.verts[prim.indices[1]]) - center
+		var b := flip_z(shape.verts[prim.indices[2]]) - center
+		if a.cross(b).dot(center - eye) > 0.0:
 			mask |= 1 << wheel
 		wheel += 1
 	return mask
